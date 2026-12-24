@@ -2,6 +2,7 @@
 
 /** One piece of work given to the AI: the screen its state asks for. */
 import { useState } from 'react'
+import { CircleStop, Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -168,6 +169,7 @@ export function AICheckPage({ id }: { id: string }) {
         >
           {actions.includes('cancel') && (
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setEnding(true)}>
+              <CircleStop aria-hidden />
               {t('aiWork.action.end', 'End the work')}
             </Button>
           )}
@@ -178,6 +180,7 @@ export function AICheckPage({ id }: { id: string }) {
               disabled={busy}
               onClick={() => void act(() => sendCheckCommand(id, 'suspend'))}
             >
+              <Pause aria-hidden />
               {t('aiWork.action.pause', 'Pause')}
             </Button>
           )}
@@ -188,6 +191,7 @@ export function AICheckPage({ id }: { id: string }) {
               disabled={busy}
               onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
             >
+              <Play aria-hidden />
               {t('aiWork.action.continue', 'Continue')}
             </Button>
           )}

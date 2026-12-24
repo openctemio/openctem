@@ -108,6 +108,8 @@ export function DecisionDialog({
   }, [checkId, groupKey, order, t])
 
   const total = (preview?.decide_now ?? 0) + (preview?.to_approval ?? 0)
+  // Zero findings need no reason and no button that says "0".
+  const nothing = !!preview && total === 0
   const least = Math.max(1, preview?.note_min_length ?? 1)
   const noteNeeded = useReasonNeeded(note, least)
 
@@ -173,7 +175,8 @@ export function DecisionDialog({
                 )
               )}
             </div>
-            {dismisses && (
+            {/* The rules can allow it for another reason. */}
+            {dismisses && (!nothing || preview.not_allowed > 0) && (
               <div className="space-y-2">
                 <Label htmlFor="ai-check-closure">
                   {t('aiWork.decide.why', 'Why it is false')}
@@ -192,35 +195,39 @@ export function DecisionDialog({
                 </Select>
               </div>
             )}
-            <div className="space-y-2">
-              <Label htmlFor="ai-check-note">{t('aiWork.decide.note', 'Your reason')}</Label>
-              <Textarea
-                id="ai-check-note"
-                rows={3}
-                maxLength={2000}
-                aria-required="true"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                aria-describedby={noteNeeded ? 'ai-check-note-needed' : undefined}
-              />
-              <ReasonNeededHint id="ai-check-note-needed" reason={noteNeeded} />
-            </div>
+            {!nothing && (
+              <div className="space-y-2">
+                <Label htmlFor="ai-check-note">{t('aiWork.decide.note', 'Your reason')}</Label>
+                <Textarea
+                  id="ai-check-note"
+                  rows={3}
+                  maxLength={2000}
+                  aria-required="true"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  aria-describedby={noteNeeded ? 'ai-check-note-needed' : undefined}
+                />
+                <ReasonNeededHint id="ai-check-note-needed" reason={noteNeeded} />
+              </div>
+            )}
           </DialogBody>
           <DialogSubmitError message={error} testId="ai-check-decide-error" />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-              {t('common.cancel', 'Cancel')}
+              {nothing ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}
             </Button>
-            <Button
-              type="submit"
-              disabled={saving || !preview?.token || total === 0 || !!noteNeeded}
-              aria-describedby={noteNeeded ? 'ai-check-note-needed' : undefined}
-            >
-              {saving && <Loader2 className="animate-spin" aria-hidden />}
-              {dismisses
-                ? t('aiWork.decide.false', 'Mark {count} as false positive', { count: total })
-                : t('aiWork.decide.real', 'Confirm {count} as real', { count: total })}
-            </Button>
+            {!nothing && (
+              <Button
+                type="submit"
+                disabled={saving || !preview?.token || !!noteNeeded}
+                aria-describedby={noteNeeded ? 'ai-check-note-needed' : undefined}
+              >
+                {saving && <Loader2 className="animate-spin" aria-hidden />}
+                {dismisses
+                  ? t('aiWork.decide.false', 'Mark {count} as false positive', { count: total })
+                  : t('aiWork.decide.real', 'Confirm {count} as real', { count: total })}
+              </Button>
+            )}
           </DialogFooter>
         </DialogForm>
       </DialogContent>
