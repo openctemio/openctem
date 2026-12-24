@@ -211,8 +211,9 @@ log "install took ${install_s}s"
 
 if [[ -n "$console_via" ]]; then
 	# The summary's own words lead to the console.
-	grep -qF "ssh -L 8443:127.0.0.1:8443 you@$ipA" "$work/install.log" && grep -qF "https://localhost:8443/" "$work/install.log" ||
+	if ! grep -qF "ssh -L 8443:127.0.0.1:8443 you@$ipA" "$work/install.log" || ! grep -qF "https://localhost:8443/" "$work/install.log"; then
 		die "the installer's summary does not say how to open the console"
+	fi
 	# What sshd does for that tunnel: a connection from host A itself to its
 	# loopback port, for a client elsewhere.
 	docker cp "$here/forward.py" "$A:/usr/local/bin/forward.py"
