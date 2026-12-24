@@ -1022,7 +1022,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/settings/domains` | owner or admin (`RequireAdmin`) + `settings:read` (the organization's own domains only) |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
-| `POST /api/v1/auth/organization-deletion/cancel` | refresh-token session (body, or cookie + CSRF pair); the service requires an **active owner** of the organization (same 403 otherwise, existing or not) whose session meets the organization's entry rules (`CheckEntry`: two-factor, single sign-on); token-exchange rate limit |
+| `POST /api/v1/auth/organization-deletion/cancel` | refresh-token session (body, or cookie + CSRF pair); the service requires an **active owner** of the organization (same 403 otherwise, existing or not) whose session meets the organization's entry rules (`CheckEntryToStopDeletion`: a rule nobody can meet while the organization is closed is replaced by a sign-in within the last 10 minutes); token-exchange rate limit |
 | `POST /api/v1/organization/leave` | any member (`team:read`) + **re-verification when the organization requires it** (sensitive), for themselves in the credential's organization; refused for the only owner (RFC-104) |
 | `DELETE /api/v1/me/account` | the caller's own account + **step-up**; refused while the caller is the only owner of an organization (RFC-104) |
 

@@ -11,7 +11,7 @@ organization at once from the console.
 | Route | `DELETE /api/v1/tenants/{tenant}` (owner, `team:delete`, recent sign-in) answers 202 with `deletion_due_at` | `POST /api/v1/admin/tenants/{tenantId}/purge` (super_admin, fresh authenticator code, reason, and a second super administrator's approval: 428 `SECOND_APPROVAL_REQUIRED` until given) |
 | Effect | `tenants.status = 'pending_deletion'`, `deletion_due_at = now + 14 days`; refused to every credential at once (the organization access gate, see `organization-suspension.md`); live connections close | deleted at once, whatever its status |
 | Audit | critical entry in the organization's log (`tenant.deletion_scheduled`); the deletion itself on the platform chain (`tenant.deleted`) | critical admin audit rows with the reason: `organization.purge_requested` before anything is deleted, `organization.purged` with the outcome, plus `tenant.deleted` |
-| Undo | `POST /api/v1/auth/organization-deletion/cancel` by any active owner whose sign-in meets the organization's own rules (two-factor, single sign-on) until the due time (`tenant.deletion_canceled`) | none |
+| Undo | `POST /api/v1/auth/organization-deletion/cancel` by any active owner whose sign-in meets the organization's own rules (exceptions below) until the due time (`tenant.deletion_canceled`) | none |
 
 The purge worker (`organization-delete`, every `WORKER_INVITATION_PURGE_INTERVAL`)
 deletes the organizations whose grace ended through the same
@@ -62,6 +62,26 @@ the cookie with the CSRF pair), like the first-team and onboarding steps.
 The service re-checks that the caller is an active owner (effective role
 `owner`, active membership, active account) in the database; anyone else
 gets the same 403 whether or not the organization exists.
+
+### The organization's sign-in rules
+
+A cancel asks for the sign-in the organization itself asks for
+(`AuthService.CheckEntryToStopDeletion`). While the organization is closed
+nobody can change its settings or repair its identity provider, so a rule must
+never keep every owner out until it is deleted:
+
+| Rule | While the deletion waits |
+|---|---|
+| Two-factor required, not set up | Holds. Signing in with a password leads to the set-up first, also for a closed organization. |
+| Verified e-mail required | Holds. The verification link does not need the organization. |
+| The session comes from another organization's identity provider | Holds. The person signs in with their own account. |
+| Single sign-on enforced, owner without a second factor | An owner who signed in within the last 10 minutes is enough. |
+| Second factor confirmed by the identity provider; personal accounts blocked; two-factor on a session that cannot set one up | The same: a fresh sign-in is enough. |
+
+An older session gets 403 `REAUTH_REQUIRED`. A rule that was passed over is
+named in the audit entry (`sign_in_rules_not_met`). Losing an organization is
+worse than reopening one: a reopened organization still asks for every rule
+before anyone gets in.
 
 ## Threat model
 
@@ -114,5 +134,8 @@ window in batches. A table added without a foreign key needs a step here.
   schedule refused at the gate at once, nothing deleted before the grace,
   cancel reopens, the worker deletes after the grace through the real tenant
   delete, member accounts kept.
+- `internal/infra/http/handler/organization_deletion_cancel_db_test.go`: an
+  owner can stop the deletion of a closed organization under each sign-in
+  rule; an old session, a member and a missing second factor are refused.
 - Web: the delete dialog's scheduled message, the sign-in cancel dialog, the
   console badge, notice and "Delete now".

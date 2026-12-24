@@ -113,10 +113,12 @@ func (h *LocalAuthHandler) CancelOrganizationDeletion(w http.ResponseWriter, r *
 		ActorID: ident.User.ID().String(), ActorEmail: ident.User.Email(),
 		ActorIP: middleware.ClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
 	}
-	// The same sign-in as opening the organization: its two-factor and single
-	// sign-on rules hold here too. Someone who is not a member gets the answer
-	// of a non-owner, whether or not the organization exists.
-	if err := h.authService.CheckEntry(r.Context(), ident.SessionID.String(), ident.User.ID().String(), tenantID.String()); err != nil {
+	// The same sign-in as opening the organization, except for a rule nobody
+	// can meet while it is closed: then an owner who just signed in is enough.
+	// Someone who is not a member gets the answer of a non-owner, whether or
+	// not the organization exists.
+	passed, err := h.authService.CheckEntryToStopDeletion(r.Context(), ident.SessionID.String(), ident.User.ID().String(), tenantID.String())
+	if err != nil {
 		var refusal *auth.EntryRefusal
 		switch {
 		case errors.As(err, &refusal):
@@ -128,7 +130,7 @@ func (h *LocalAuthHandler) CancelOrganizationDeletion(w http.ResponseWriter, r *
 		}
 		return
 	}
-	if err := h.deletions.Cancel(r.Context(), actx, tenantID, ident.User.ID()); err != nil {
+	if err := h.deletions.Cancel(r.Context(), actx, tenantID, ident.User.ID(), passed...); err != nil {
 		writeDeletionError(w, err, h.logger)
 		return
 	}
