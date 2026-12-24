@@ -74,7 +74,7 @@ describe('MarkFixedDialog result', () => {
     render(<MarkFixedDialog task={task} open onOpenChange={() => {}} onConfirm={() => {}} />)
     expect(
       screen.getByText(
-        /waits? under Awaiting verification in Findings until a re-check passes or a person verifies it/
+        /waits? under Awaiting verification until a re-check passes or a person verifies/
       )
     ).toBeInTheDocument()
     expect(screen.queryByText(/checked again on its own/)).toBeNull()
