@@ -15,7 +15,8 @@ import (
 //
 // A repository finding closes only when a later run of the SAME tool and the
 // SAME scan profile, bound to a command that completed cleanly, covered its
-// asset, ran the same rules (rulesKeptSQL) and did not report it. A finding
+// asset, ran the same rules (rulesKeptSQL) and the same checks (sameChecksSQL)
+// and did not report it. A finding
 // last seen under another profile (a different config, a wider ruleset) or by a report not tied to a command (a
 // v1 or CI upload) is never a candidate.
 
@@ -101,7 +102,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				SELECT 1 FROM unnest($4::text[]) cur(report_id)
 				CROSS JOIN LATERAL (SELECT `+reportToolSQL("d.scan_id")+` AS prev, `+reportToolSQL("cur.report_id")+` AS cur) x
 				WHERE `+rulesKeptSQL("d.source", "x.prev", "x.cur")+` = ''
-			) AS changed
+			) OR `+sameChecksSQL("d.scan_id", "$8")+` <> '' AS changed
 			FROM (SELECT DISTINCT scan_id::text AS scan_id, source::text AS source FROM candidates WHERE stale) d
 		), judged AS (
 			SELECT c.id, c.tenant_id, c.branch_id, c.open_total, c.stale AND NOT COALESCE(t.changed, false) AS stale
@@ -110,7 +111,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 		SELECT c.id::text, c.open_total, c.stale,
 			c.stale AND `+openOnOtherCountingBranchSQL("c")+` AS kept
 		FROM judged c`,
-		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String())
+		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String(), q.CommandID.String())
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("repository coverage stale findings: %w", err)
 	}
