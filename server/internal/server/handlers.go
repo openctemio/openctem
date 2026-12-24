@@ -1564,6 +1564,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	if svc.SensorGrant != nil {
 		svc.SensorGrant.SetStepUpGate(gate)
 	}
+	if svc.Ingest != nil {
+		// Applying sensor results without a job instead of holding them.
+		svc.Ingest.SetStepUpGate(gate)
+	}
 	if svc.TenantAI != nil {
 		// Widening automatic AI triage.
 		svc.TenantAI.SetStepUpGate(gate)

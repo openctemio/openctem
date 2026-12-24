@@ -96,6 +96,10 @@ type Service struct {
 	// audit_log_chain_append), whichever path wrote it.
 	auditSvc *auditapp.AuditService
 
+	// stepUp asks for a recent re-authentication before the policy for
+	// unsolicited results is loosened (quarantine.go).
+	stepUp shared.RecentAuthGate
+
 	// assetExposureProjector promotes recon-discovered assets (open ports,
 	// exposed services, TLS certificates) into the Exposure Register. Runs
 	// post-asset-insert, best-effort. Nil-safe: when unwired, recon assets are
