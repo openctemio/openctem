@@ -103,6 +103,24 @@ describe('step-up with a security key', () => {
     expect(stepUp?.body).toBe(JSON.stringify({ id: 'k1' }))
   })
 
+  it.each([
+    [undefined, /covers the next five minutes/, /asked every time/],
+    [{ every_time: true }, /asked every time/, /covers the next five minutes/],
+  ])('promises only what holds for the action (%o)', async (details, shown, hidden) => {
+    renderPrompt()
+    protectedAnswers.push(
+      new Response(
+        JSON.stringify({ code: 'ADMIN_STEP_UP_REQUIRED', message: 'Confirm', details }),
+        { status: 401 }
+      )
+    )
+    const result = adminFetch('/x', { method: 'POST' }).catch((e: unknown) => e)
+    expect(await screen.findByText(shown)).toBeInTheDocument()
+    expect(screen.queryByText(hidden)).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Cancel' }))
+    await result
+  })
+
   it('keeps the authenticator code as the fallback', async () => {
     const user = userEvent.setup()
     renderPrompt()
