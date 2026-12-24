@@ -25,14 +25,21 @@
 #                        backup is as sensitive as the database itself)
 #   VERSION              OPENCTEM_VERSION of the stack that was backed up
 #
-# Encryption: set BACKUP_AGE_RECIPIENT to an age public key (age1...) or to the
-# path of an age recipients file and every file above except VERSION is written
-# as <name>.age, encrypted as it is produced: no plaintext copy ever reaches
-# the disk, also when a run fails or is killed. Whoever can
-# read the backup directory then still cannot read the data without the private
-# key, which should not live on this host. verify and restore decrypt with
-# BACKUP_AGE_IDENTITY (path of the age identity file). Without a recipient the
-# files are plaintext and the script warns on every run.
+# Encryption is an option, off at first: ./openctem backup-encryption on
+# (or the installer's question) encrypts new backups with the recovery
+# passphrase. Every file above except VERSION is then written as <name>.age,
+# encrypted as it is produced: no plaintext copy ever reaches the disk, also
+# when a run fails or is killed. The backup also holds KEY, the secret key
+# sealed to the passphrase, so the backup and the passphrase are all a restore
+# needs; verify and restore ask for it, or read the first line of
+# --passphrase-file FILE. Without encryption the files are readable by whoever
+# can read the directory: keep it in a protected place.
+#
+# A key of your own instead: set BACKUP_AGE_RECIPIENT to an age public key
+# (age1...) or to the path of an age recipients file. It wins over the option,
+# needs the age command on this host, and verify and restore then need
+# BACKUP_AGE_IDENTITY (path of the age identity file, which should not live
+# here).
 #
 # Backups land on this host. They protect against a bad upgrade or deleted data,
 # not against losing the host: copy $BACKUP_DIR elsewhere, and run
@@ -75,28 +82,74 @@ admin_sql() { dc exec -T postgres psql -U "$db_super" -d postgres -v ON_ERROR_ST
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
-warn_plain() { log "WARNING: BACKUP_AGE_RECIPIENT is not set: this backup (database, volumes, CA keys and .env with APP_ENCRYPTION_KEY) is stored in PLAINTEXT. Anyone who can read ${BACKUP_DIR} can read every tenant's data and credentials. Set BACKUP_AGE_RECIPIENT to an age public key." >&2; }
+be_dir="$(env_get BACKUP_SECRETS_DIR)"
+be_dir="${be_dir:-./backup-secrets}"
+[[ "$be_dir" == /* ]] || be_dir="${here}/${be_dir#./}"
+# shellcheck source=lib/backup-encryption.sh
+. "$here/lib/backup-encryption.sh"
 
-# age wrappers. The recipient is a public key or the path of a recipients file.
-age_encrypt() { # stdin -> stdout
-	if [ -f "$BACKUP_AGE_RECIPIENT" ]; then age -R "$BACKUP_AGE_RECIPIENT"; else age -r "$BACKUP_AGE_RECIPIENT"; fi
+# How this run writes: own (BACKUP_AGE_RECIPIENT, with the age command of this
+# host), passphrase (the option; seal_to is its public key) or empty (plain).
+seal_mode="" seal_to=""
+choose_seal() {
+	if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+		command -v age >/dev/null || die "BACKUP_AGE_RECIPIENT is set but the age command is not installed"
+		[ -f "$BACKUP_AGE_RECIPIENT" ] || [[ "$BACKUP_AGE_RECIPIENT" == age1* ]] || die "BACKUP_AGE_RECIPIENT is neither an age public key (age1...) nor an existing recipients file"
+		seal_mode=own
+	elif be_is_on; then
+		seal_to="$(be_recipient "$(be_file)")"
+		[ -n "$seal_to" ] || die "$(be_file) holds no key: run ./openctem backup-encryption on (or off). Nothing was backed up"
+		be_find_image
+		seal_mode=passphrase
+	fi
 }
 sink() { # sink <file>: stdin to <file>.age when encrypting (the plaintext never touches the disk, so a killed run leaves none), else to <file>
-	if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then age_encrypt >"$1.age"; else cat >"$1"; fi
+	case "$seal_mode" in
+	own) if [ -f "$BACKUP_AGE_RECIPIENT" ]; then age -R "$BACKUP_AGE_RECIPIENT"; else age -r "$BACKUP_AGE_RECIPIENT"; fi >"$1.age" ;;
+	passphrase) be_run seal -recipient "$seal_to" >"$1.age" ;;
+	*) cat >"$1" ;;
+	esac
 }
 unseal() { # unseal <base>: plaintext of <base> (or <base>.age) on stdout; use in a pipeline (pipefail)
-	if [ -f "$1.age" ]; then
+	if [ ! -f "$1.age" ]; then
+		cat "$1"
+	elif [ -n "${BACKUP_AGE_IDENTITY:-}" ]; then
 		age -d -i "$BACKUP_AGE_IDENTITY" "$1.age"
 	else
-		cat "$1"
+		be_unseal "$(dirname "$1")/KEY" "$1.age"
 	fi
 }
 have_file() { [ -s "$1" ] || [ -s "$1.age" ]; }
-need_identity() { # need_identity <backup dir>: refuse early when the backup is encrypted
-	if [ -n "$(find "$1" -maxdepth 1 -name '*.age' -print -quit)" ]; then
-		[ -n "${BACKUP_AGE_IDENTITY:-}" ] && [ -f "$BACKUP_AGE_IDENTITY" ] || die "$1 is encrypted: set BACKUP_AGE_IDENTITY to your age identity file"
+# open_backup <backup dir> <passphrase file>: get what decrypts it, and refuse
+# early when it does not open.
+open_backup() {
+	local first
+	first="$(find "$1" -maxdepth 1 -name '*.age' -size +0 | sort | head -n 1)"
+	[ -n "$first" ] || return 0
+	if [ -n "${BACKUP_AGE_IDENTITY:-}" ] || [ ! -f "$1/KEY" ]; then
+		[ -n "${BACKUP_AGE_IDENTITY:-}" ] && [ -f "$BACKUP_AGE_IDENTITY" ] || die "$1 is encrypted with your own age key: set BACKUP_AGE_IDENTITY to your age identity file"
 		command -v age >/dev/null || die "the age command is not installed"
+		return 0
 	fi
+	be_find_image
+	if [ -n "$2" ]; then
+		be_passphrase_from_file "$2"
+	elif [ -t 0 ]; then
+		be_ask_passphrase "Recovery passphrase of this backup"
+	else
+		die "$1 is encrypted, and there is no terminal to ask for the recovery passphrase: give it with --passphrase-file FILE"
+	fi
+	[ -n "$be_pass" ] || die "the passphrase is empty"
+	# Encrypting nothing to its key and opening that checks the passphrase
+	# without reading a large file.
+	be_run seal -recipient "$(be_recipient "$1/KEY")" </dev/null | be_unseal "$1/KEY" - >/dev/null || die "the passphrase does not open $1 (above). Nothing was changed"
+}
+check_archives() { # check_archives <backup dir>: every volume archive and the .env read to their end
+	local v
+	for v in api-data gateway-data signer-keys signer-state env; do
+		have_file "$1/${v}.tar.gz" || continue
+		unseal "$1/${v}.tar.gz" | gzip -t || die "${v}.tar.gz is damaged. Nothing was changed"
+	done
 }
 
 STATUS_DIR="${BACKUP_STATUS_DIR:-${here}/backup-status}"
@@ -130,17 +183,16 @@ volume_tar() { # volume_tar <volume> <out.tar.gz>
 }
 
 do_backup() {
-	local ts dir
+	local ts dir how="not encrypted"
+	choose_seal
+	[ -z "$seal_mode" ] || how="encrypted"
 	ts="$(date -u +%Y%m%dT%H%M%SZ)"
 	dir="${BACKUP_DIR}/${ts}"
 	mkdir -p "$dir"
 	chmod 0700 "$BACKUP_DIR" "$dir"
 	# On failure no plaintext may stay behind when encryption is on.
-	trap 'metrics 1; [ -z "${BACKUP_AGE_RECIPIENT:-}" ] || find "$dir" -type f ! -name "*.age" ! -name VERSION -delete; log "FAILED; partial backup left in ${dir}"' ERR
-	if [ -z "${BACKUP_AGE_RECIPIENT:-}" ]; then warn_plain; else
-		command -v age >/dev/null || die "BACKUP_AGE_RECIPIENT is set but the age command is not installed"
-		[ -f "$BACKUP_AGE_RECIPIENT" ] || [[ "$BACKUP_AGE_RECIPIENT" == age1* ]] || die "BACKUP_AGE_RECIPIENT is neither an age public key (age1...) nor an existing recipients file"
-	fi
+	trap 'metrics 1; [ -z "$seal_mode" ] || find "$dir" -type f ! -name "*.age" ! -name VERSION ! -name KEY -delete; log "FAILED; partial backup left in ${dir}"' ERR
+	[ "$seal_mode" != passphrase ] || cp "$(be_file)" "${dir}/KEY"
 
 	log "database ${db_name} -> ${dir}/openctem.dump"
 	# The archive is checked with pg_restore --list on the way through (tee -p:
@@ -176,7 +228,7 @@ do_backup() {
 		find "$old" -mindepth 1 -delete && rmdir "$old"
 	done
 	metrics 0
-	log "OK ${dir} ($(du -sh "$dir" | cut -f1))"
+	log "OK ${dir} ($(du -sh "$dir" | cut -f1), ${how})"
 }
 
 newest() { find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*Z' | sort | tail -1; }
@@ -185,9 +237,10 @@ newest() { find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*Z' | sor
 count_sql="SELECT format('%s %s', c.relname, (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY 1"
 
 do_verify() {
-	local dir="${1:-$(newest)}"
+	local dir="$1"
+	dir="${dir:-$(newest)}"
 	[ -n "$dir" ] && have_file "${dir}/openctem.dump" || die "no backup found in ${BACKUP_DIR}"
-	need_identity "$dir"
+	open_backup "$dir" "$pass_file"
 	name="openctem-restore-check-$$"
 	log "restoring ${dir}/openctem.dump into a throwaway Postgres (${name})"
 	docker run -d --name "$name" --network none -e POSTGRES_PASSWORD=check -e POSTGRES_DB=check "$HELPER_IMAGE" >/dev/null
@@ -219,9 +272,10 @@ do_verify() {
 
 do_restore() {
 	local dir="$1"
-	[ "${2:-}" = "--yes" ] || die "restore replaces the database and volumes of the running stack; rerun with --yes"
+	[ -n "$assume_yes" ] || die "restore replaces the database and volumes of the running stack; rerun with --yes"
 	have_file "${dir}/openctem.dump" || die "${dir} is not a backup"
-	need_identity "$dir"
+	open_backup "$dir" "$pass_file"
+	check_archives "$dir"
 	if [ -f "${dir}/VERSION" ] && [ "$(cat "${dir}/VERSION")" != "$(env_get OPENCTEM_VERSION)" ]; then
 		log "WARNING: the backup was taken on $(cat "${dir}/VERSION"); the stack runs $(env_get OPENCTEM_VERSION)."
 		log "         Restore with the backup's OPENCTEM_VERSION, then upgrade (migrations run on start)."
@@ -275,9 +329,22 @@ do_restore() {
 	fi
 }
 
-case "${1:-backup}" in
-	backup) do_backup ;;
-	verify) do_verify "${2:-}" ;;
-	restore) [ -n "${2:-}" ] || die "usage: $0 restore <backup dir> --yes"; do_restore "$2" "${3:-}" ;;
-	*) die "usage: $0 [backup | verify [dir] | restore <dir> --yes]" ;;
+usage() { die "usage: $0 [backup | verify [dir] [--passphrase-file FILE] | restore <dir> --yes [--passphrase-file FILE]]"; }
+cmd="${1:-backup}"
+[ $# -eq 0 ] || shift
+backup_arg="" assume_yes="" pass_file=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--yes) assume_yes=1 ;;
+	--passphrase-file) [ -n "${2:-}" ] || usage; pass_file="$2"; shift ;;
+	-*) usage ;;
+	*) [ -z "$backup_arg" ] || usage; backup_arg="$1" ;;
+	esac
+	shift
+done
+case "$cmd" in
+	backup) [ -z "$backup_arg$assume_yes$pass_file" ] || usage; do_backup ;;
+	verify) do_verify "$backup_arg" ;;
+	restore) [ -n "$backup_arg" ] || usage; do_restore "$backup_arg" ;;
+	*) usage ;;
 esac
