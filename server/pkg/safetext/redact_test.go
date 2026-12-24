@@ -166,24 +166,94 @@ func TestFindSecrets_MatchesRedactSecrets(t *testing.T) {
 }
 
 // A password inside a URL (user:password@host) is secret material too; the
-// user name and the host stay so the text still says where.
+// scheme, the user name and the host stay so the text still says where.
 func TestRedactSecrets_URLPassword(t *testing.T) {
-	in := "Connects with postgres://admin:Sup3rSecretPw@db.internal:5432/app and https://svc:t0pS3cret@api.example.test/v1"
-	got := RedactSecrets(in)
-	for _, leaked := range []string{"Sup3rSecretPw", "t0pS3cret"} {
-		if strings.Contains(got, leaked) {
-			t.Fatalf("URL password %q survived: %s", leaked, got)
+	cases := []struct {
+		name, in string
+		gone     []string // must not survive
+		kept     []string // must survive
+	}{
+		{"user and password", "postgres://admin:Sup3rSecretPw@db.internal:5432/app", []string{"Sup3rSecretPw"}, []string{"postgres://admin:", "@db.internal:5432/app"}},
+		{"empty user (redis)", "redis://:secretvalue@cache.internal:6379/0", []string{"secretvalue"}, []string{"redis://:", "@cache.internal:6379/0"}},
+		{"@ in the password", "https://bob:p@ssw0rd@host.example/x", []string{"p@ss", "ssw0rd"}, []string{"https://bob:", "@host.example/x"}},
+		{"several @ in the password", "https://bob:a@b@c@host.example", []string{"a@b", "b@c"}, []string{"https://bob:", "@host.example"}},
+		{"brackets in the password", "https://bob:pa[ss]word1@host.example", []string{"pa[ss]", "word1"}, []string{"@host.example"}},
+		{"two URLs on one line", "a https://u:one1one@h1.example b https://v:two2two@h2.example c", []string{"one1one", "two2two"}, []string{"@h1.example", "@h2.example", " b ", " c"}},
+		{"two URLs, no space between", "https://u:one1one@h1.example,https://v:two2two@h2.example", []string{"one1one", "two2two"}, []string{"@h1.example", "@h2.example"}},
+		{"in quotes", `url = "https://svc:q-pass-9@api.example/v1"`, []string{"q-pass-9"}, []string{`"https://svc:`, `@api.example/v1"`}},
+		{"in angle brackets", "<https://svc:ang-pass@api.example>", []string{"ang-pass"}, []string{"@api.example>"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := RedactSecrets(c.in)
+			for _, g := range c.gone {
+				if strings.Contains(got, g) {
+					t.Fatalf("%q survived: %s", g, got)
+				}
+			}
+			for _, k := range c.kept {
+				if !strings.Contains(got, k) {
+					t.Fatalf("%q was removed: %s", k, got)
+				}
+			}
+			if again := RedactSecrets(got); again != got {
+				t.Fatalf("a second pass changed it: %s -> %s", got, again)
+			}
+			if spans := FindSecrets(got); len(spans) != 0 {
+				t.Fatalf("masked text still reports %+v: %s", spans, got)
+			}
+		})
+	}
+}
+
+// Text without a password is not changed: a host and port, a user without a
+// password, a plain URL, an address after a path.
+func TestRedactSecrets_URLWithoutPasswordUnchanged(t *testing.T) {
+	for _, in := range []string{
+		"see https://example.test/docs and mailto:a@b.test",
+		"http://host.example:8080/path",
+		"http://host.example:8080",
+		"ssh://deploy@host.example:22/repo",
+		"https://example.test/a:b@c",
+		"ftp://host.example, then user@host.example",
+	} {
+		if got := RedactSecrets(in); got != in {
+			t.Errorf("RedactSecrets(%q) = %q", in, got)
 		}
 	}
-	for _, kept := range []string{"postgres://admin:", "@db.internal:5432/app", "https://svc:", "@api.example.test/v1"} {
-		if !strings.Contains(got, kept) {
-			t.Fatalf("%q was removed: %s", kept, got)
+}
+
+// A password with a "/" is not recognised: the URL ends at the slash, so
+// "https://bob:pa/ss@host" reads as a host "bob" with port "pa". Nothing of it
+// is masked and the whole password stays readable. This is the known limit of
+// recognising a password by shape; the assignment and token rules still apply.
+func TestRedactSecrets_URLPasswordWithSlashIsNotRecognised(t *testing.T) {
+	in := "https://bob:pa/ss@host.example"
+	if got := RedactSecrets(in); got != in {
+		t.Fatalf("limit changed: %q", got)
+	}
+}
+
+// Masked text reports no span: callers refuse a value when FindSecrets finds
+// anything, and text the platform already masked must pass.
+func TestFindSecrets_MaskedTextReportsNothing(t *testing.T) {
+	for _, in := range []string{
+		"Cookie: sid=abc123def456\nSet-Cookie: x=yyyyyyyy; Path=/",
+		`{"Authorization": "Bearer abcdefgh12345678"}`,
+		"password=hunter2hunter token=abcdef123456 api_key: k3yv4lu3xyz",
+		"-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\n-----END RSA PRIVATE KEY-----",
+		"ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 and AKIAABCDEFGHIJKLMNOP",
+		"https://u:Sup3rSecretPw@h.example redis://:zz-secret@c.example",
+	} {
+		masked := RedactSecrets(in)
+		if spans := FindSecrets(masked); len(spans) != 0 {
+			t.Errorf("masked %q still reports %+v", masked, spans)
 		}
-	}
-	if again := RedactSecrets(got); again != got {
-		t.Fatalf("a second pass changed it: %s", again)
-	}
-	if RedactSecrets("see https://example.test/docs and mailto:a@b.test") != "see https://example.test/docs and mailto:a@b.test" {
-		t.Fatal("a URL without a password was changed")
+		if again := RedactSecrets(masked); again != masked {
+			t.Errorf("a second pass changed %q -> %q", masked, again)
+		}
+		if len(FindSecrets(in)) == 0 {
+			t.Errorf("unmasked %q reports nothing", in)
+		}
 	}
 }

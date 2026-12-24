@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -99,5 +100,93 @@ func TestAutomationList_SummaryByKind_TwoOrganizations_DB(t *testing.T) {
 	if len(res2.Data) != 1 || res2.Data[0].ID != other || res2.Data[0].Summary.TriggerType != "manual" ||
 		len(res2.Data[0].Summary.Steps) != 1 || res2.Data[0].Summary.Steps[0].Kind != "create_ticket" {
 		t.Fatalf("other organization's list = %+v", res2.Data)
+	}
+}
+
+// A running automation executes its published version, so the list shows the
+// kinds of that version, not of a draft that differs, and says the draft has
+// unpublished changes. A draft equal to the published version shows as it is.
+func TestAutomationList_SummaryFollowsPublishedVersion_DB(t *testing.T) {
+	ctx := context.Background()
+	db := openScanDB(t)
+	tenant := seedScanTriggerTenant(ctx, t, db)
+	repo := NewAutomationRepository(&DB{DB: db})
+
+	mk := func(name string) shared.ID {
+		id := shared.NewID()
+		if _, err := db.ExecContext(ctx, `INSERT INTO automations (id, tenant_id, name) VALUES ($1, $2, $3)`, id.String(), tenant.String(), name); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	draftNode := func(wf shared.ID, key, typ, config string, order int) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO automation_nodes (id, automation_id, node_key, node_type, name, description, ui_position_x, ui_position_y, config, created_at)
+			VALUES ($1, $2, $3, $4, $3, '', 0, 0, $5::jsonb, now() + ($6 || ' seconds')::interval)`,
+			shared.NewID().String(), wf.String(), key, typ, config, order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish := func(wf shared.ID, nodes []automation.DefinitionNode) {
+		t.Helper()
+		var cap int
+		if err := db.QueryRowContext(ctx, `SELECT max_changes_per_run FROM automations WHERE id = $1`, wf.String()).Scan(&cap); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(automation.Definition{Nodes: nodes, Edges: []automation.DefinitionEdge{}, MaxChangesPerRun: cap})
+		if err != nil {
+			t.Fatal(err)
+		}
+		vid := shared.NewID()
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO automation_versions (id, tenant_id, automation_id, version, definition, digest, risk_class, status, published_at)
+			VALUES ($1, $2, $3, 1, $4::jsonb, 'x', 'low', 'published', now())`, vid.String(), tenant.String(), wf.String(), string(raw)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE automations SET mode = 'live', published_version_id = $2 WHERE id = $1`, wf.String(), vid.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trigger := automation.DefinitionNode{NodeKey: "n1", NodeType: automation.NodeTypeTrigger, Name: "n1", Config: automation.NodeConfig{TriggerType: "manual"}}
+	tags := automation.DefinitionNode{NodeKey: "n2", NodeType: automation.NodeTypeAction, Name: "n2", Config: automation.NodeConfig{ActionType: "add_tags"}}
+
+	// The draft was changed after publishing: assign_user and a notification.
+	changed := mk("live-changed")
+	draftNode(changed, "n1", "trigger", `{"trigger_type":"manual"}`, 1)
+	draftNode(changed, "n2", "action", `{"action_type":"assign_user"}`, 2)
+	draftNode(changed, "n3", "notification", `{"notification_type":"slack"}`, 3)
+	publish(changed, []automation.DefinitionNode{trigger, tags})
+
+	// The draft is the published version.
+	same := mk("live-same")
+	draftNode(same, "n1", "trigger", `{"trigger_type":"manual"}`, 1)
+	draftNode(same, "n2", "action", `{"action_type":"add_tags"}`, 2)
+	publish(same, []automation.DefinitionNode{trigger, tags})
+
+	// A simulate automation runs its draft: the draft is shown, no flag.
+	sim := mk("simulate")
+	draftNode(sim, "n1", "trigger", `{"trigger_type":"manual"}`, 1)
+	draftNode(sim, "n2", "action", `{"action_type":"assign_user"}`, 2)
+
+	res, err := repo.List(ctx, automation.WorkflowFilter{TenantID: &tenant}, pagination.Pagination{Page: 1, PerPage: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	by := map[shared.ID]*automation.Workflow{}
+	for _, w := range res.Data {
+		by[w.ID] = w
+	}
+	c := by[changed].Summary
+	if c == nil || !c.DraftChanged || c.TriggerType != "manual" || len(c.Steps) != 1 || c.Steps[0].Kind != "add_tags" {
+		t.Fatalf("running automation with a changed draft = %+v, want the published steps (add_tags) and DraftChanged", c)
+	}
+	sm := by[same].Summary
+	if sm == nil || sm.DraftChanged || len(sm.Steps) != 1 || sm.Steps[0].Kind != "add_tags" {
+		t.Fatalf("running automation, draft equal = %+v", sm)
+	}
+	si := by[sim].Summary
+	if si == nil || si.DraftChanged || len(si.Steps) != 1 || si.Steps[0].Kind != "assign_user" {
+		t.Fatalf("simulate automation = %+v, want its draft", si)
 	}
 }

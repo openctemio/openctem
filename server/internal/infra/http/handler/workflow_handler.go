@@ -1222,6 +1222,7 @@ func toWorkflowResponse(wf *automation.Workflow) *WorkflowResponse {
 			sum.Steps[i] = WorkflowStepResponse{NodeType: st.NodeType, Kind: st.Kind}
 		}
 		resp.Summary = sum
+		resp.DraftChanged = wf.Summary.DraftChanged
 	}
 
 	if len(wf.Nodes) > 0 {

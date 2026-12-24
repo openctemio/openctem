@@ -74,6 +74,9 @@ type Workflow struct {
 type WorkflowSummary struct {
 	TriggerType string
 	Steps       []StepKind
+	// DraftChanged: the automation runs its published version and the draft
+	// differs from it; the kinds are those of the published version.
+	DraftChanged bool
 }
 
 // StepKind is one step of a summary: its node type (action, condition,

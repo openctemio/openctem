@@ -593,6 +593,11 @@ export default function WorkflowsPage() {
               />
             </p>
             <UnsupportedBadge features={row.original.unsupported_features ?? []} />
+            {row.original.draft_changed && (
+              <Badge variant="outline" className="shrink-0 text-xs">
+                {t('automations.version.unpublished', 'Unpublished changes')}
+              </Badge>
+            )}
           </div>
           {row.original.description && (
             <p className="truncate text-xs text-muted-foreground">{row.original.description}</p>

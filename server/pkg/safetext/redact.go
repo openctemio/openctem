@@ -60,11 +60,17 @@ var (
 // token too, so a second pass leaves masked text as it is.
 var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)(\[REDACTED\]|[A-Za-z0-9\-._~+/]{8,}=*)`)
 
-// urlPasswordRE matches the password of a URL with credentials
-// (scheme://user:password@host): the scheme, the user and the "@" stay, the
-// password goes. The placeholder is no password character, so a second pass
-// leaves masked text as it is.
-var urlPasswordRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@'"<>]+:)([^\s/@'"<>\[\]]+)(@)`)
+// urlPasswordRE matches a URL with credentials, scheme://[user]:password@host.
+// The user may be empty (redis://:secret@host). The password is everything up
+// to the last "@" before the next slash, white space, quote or angle bracket,
+// so a password with "@", "[" or "]" in it is masked whole. The scheme, the
+// user and the "@" stay; the password goes.
+//
+// Limits: a password with a "/" in it is not recognised (the URL ends at the
+// slash, so "https://u:pa/ss@host" reads as host "u", port "pa") and stays
+// readable. A URL with a port and no credentials, and a user without a
+// password, do not match.
+var urlPasswordRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@'"<>]*:)[^\s/'"<>]+@`)
 
 // RedactSecrets removes secret material from text before it leaves the
 // platform for a third-party system (Jira, GitHub issues). It is the one
@@ -79,7 +85,7 @@ func RedactSecrets(text string) string {
 	out = cookieRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
 	out = cookieQuotedRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
 	out = bearerRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
-	out = urlPasswordRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder+"${3}")
+	out = urlPasswordRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder+"@")
 	out = secretAssignmentRE.ReplaceAllString(out, "${1}${2}${3}"+RedactionPlaceholder+"${5}")
 	for _, re := range secretShapes {
 		out = re.ReplaceAllString(out, RedactionPlaceholder)
@@ -110,12 +116,16 @@ func FindSecrets(text string) []SecretSpan {
 		return nil
 	}
 	var out []SecretSpan
+	// Text already masked is not a secret: a span that is the placeholder is
+	// skipped, so masked text reports nothing.
+	push := func(s, e int, kind string) {
+		if s >= 0 && e > s && text[s:e] != RedactionPlaceholder {
+			out = append(out, SecretSpan{Start: s, End: e, Kind: kind})
+		}
+	}
 	add := func(re *regexp.Regexp, group int, kind string) {
 		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-			s, e := m[2*group], m[2*group+1]
-			if s >= 0 && e > s {
-				out = append(out, SecretSpan{Start: s, End: e, Kind: kind})
-			}
+			push(m[2*group], m[2*group+1], kind)
 		}
 	}
 	add(pemBlockRE, 0, "private_key")
@@ -123,13 +133,14 @@ func FindSecrets(text string) []SecretSpan {
 	// The header name stays: the value is everything after the prefix group.
 	for _, re := range []*regexp.Regexp{cookieRE, cookieQuotedRE} {
 		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-			if m[3] < m[1] {
-				out = append(out, SecretSpan{Start: m[3], End: m[1], Kind: "cookie"})
-			}
+			push(m[3], m[1], "cookie")
 		}
 	}
 	add(bearerRE, 2, "authorization")
-	add(urlPasswordRE, 2, "url_password")
+	// The password is what lies between the prefix and the final "@".
+	for _, m := range urlPasswordRE.FindAllStringSubmatchIndex(text, -1) {
+		push(m[3], m[1]-1, "url_password")
+	}
 	add(secretAssignmentRE, 4, "credential")
 	for i, re := range secretShapes {
 		add(re, 0, shapeKinds[i])

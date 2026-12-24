@@ -142,10 +142,16 @@ func (r *AutomationRepository) List(ctx context.Context, filter automation.Workf
 	return pagination.NewResult(workflows, total, page), nil
 }
 
-// attachSummaries sets the Summary of each listed workflow with one query for
-// the whole page: the kinds of the trigger and the steps, in builder order,
-// read inside the tenant (the join on automations carries tenant_id) and
-// without any configuration value.
+// attachSummaries sets the Summary of each listed workflow: the kinds of its
+// trigger and steps, never a configuration value, read inside the tenant (each
+// read joins automations on tenant_id). A simulate automation runs its draft,
+// so its draft is shown. A running automation executes its published version:
+// when that version differs from the draft, the version's kinds are shown and
+// DraftChanged is set, so the list never shows a step that does not run.
+//
+// Cost: one read of the draft nodes for the page; when the page holds running
+// automations, one more for their draft edges and one for their published
+// versions. All three are by id list, never one per row.
 func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *shared.ID, workflows []*automation.Workflow) error {
 	if tenantID == nil || len(workflows) == 0 {
 		return nil
@@ -155,45 +161,138 @@ func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *sh
 	for i, w := range workflows {
 		ids[i] = w.ID.String()
 		byID[ids[i]] = w
-		w.Summary = &automation.WorkflowSummary{}
 	}
+	tid := tenantID.String()
+
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT n.automation_id, n.node_type,
-		       COALESCE(n.config->>'trigger_type', ''),
-		       COALESCE(n.config->>'action_type', ''),
-		       COALESCE(n.config->>'notification_type', '')
+		SELECT n.id, n.automation_id, n.node_key, n.node_type, n.name, n.description,
+		       n.ui_position_x, n.ui_position_y, n.config, n.created_at
 		FROM automation_nodes n
 		JOIN automations a ON a.id = n.automation_id
 		WHERE a.tenant_id = $1 AND n.automation_id = ANY($2)
-		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`,
-		tenantID.String(), pq.Array(ids))
+		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`, tid, pq.Array(ids))
 	if err != nil {
 		return fmt.Errorf("failed to summarize workflows: %w", err)
 	}
-	defer rows.Close()
+	nodes := make(map[string][]*automation.Node, len(workflows))
 	for rows.Next() {
-		var id, nodeType, trigger, action, notification string
-		if err := rows.Scan(&id, &nodeType, &trigger, &action, &notification); err != nil {
-			return fmt.Errorf("failed to scan workflow summary: %w", err)
+		n, err := scanNode(rows)
+		if err != nil {
+			rows.Close()
+			return err
 		}
-		w := byID[id]
-		if w == nil {
-			continue
-		}
-		switch nodeType {
-		case string(automation.NodeTypeTrigger):
-			if w.Summary.TriggerType == "" {
-				w.Summary.TriggerType = trigger
-			}
-		case string(automation.NodeTypeAction):
-			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType, Kind: action})
-		case string(automation.NodeTypeNotification):
-			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType, Kind: notification})
-		default:
-			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType})
+		nodes[n.WorkflowID.String()] = append(nodes[n.WorkflowID.String()], n)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	// Running automations with a published version: compare it with the draft.
+	var runningIDs, versionIDs []string
+	for _, w := range workflows {
+		if w.Mode == automation.ModeLive && w.PublishedVersionID != nil {
+			runningIDs = append(runningIDs, w.ID.String())
+			versionIDs = append(versionIDs, w.PublishedVersionID.String())
 		}
 	}
-	return rows.Err()
+	edges := map[string][]*automation.Edge{}
+	published := map[string]automation.Definition{}
+	if len(runningIDs) > 0 {
+		erows, err := r.db.QueryContext(ctx, `
+			SELECT e.id, e.automation_id, e.source_node_key, e.target_node_key, e.source_handle, e.label, e.created_at
+			FROM automation_edges e
+			JOIN automations a ON a.id = e.automation_id
+			WHERE a.tenant_id = $1 AND e.automation_id = ANY($2)`, tid, pq.Array(runningIDs))
+		if err != nil {
+			return fmt.Errorf("failed to summarize workflow edges: %w", err)
+		}
+		for erows.Next() {
+			e, err := scanEdge(erows)
+			if err != nil {
+				erows.Close()
+				return err
+			}
+			edges[e.WorkflowID.String()] = append(edges[e.WorkflowID.String()], e)
+		}
+		if err := erows.Err(); err != nil {
+			erows.Close()
+			return err
+		}
+		erows.Close()
+
+		vrows, err := r.db.QueryContext(ctx, `
+			SELECT v.id, v.definition
+			FROM automation_versions v
+			WHERE v.tenant_id = $1 AND v.id = ANY($2)`, tid, pq.Array(versionIDs))
+		if err != nil {
+			return fmt.Errorf("failed to summarize workflow versions: %w", err)
+		}
+		for vrows.Next() {
+			var vid string
+			var raw []byte
+			if err := vrows.Scan(&vid, &raw); err != nil {
+				vrows.Close()
+				return fmt.Errorf("failed to scan workflow version: %w", err)
+			}
+			var def automation.Definition
+			if json.Unmarshal(raw, &def) == nil {
+				published[vid] = def
+			}
+		}
+		if err := vrows.Err(); err != nil {
+			vrows.Close()
+			return err
+		}
+		vrows.Close()
+	}
+
+	for _, w := range workflows {
+		draft := nodes[w.ID.String()]
+		w.Summary = summarizeNodes(draft)
+		if w.Mode != automation.ModeLive || w.PublishedVersionID == nil {
+			continue
+		}
+		def, ok := published[w.PublishedVersionID.String()]
+		if !ok {
+			continue
+		}
+		cur := automation.DefinitionOf(&automation.Workflow{
+			Nodes: draft, Edges: edges[w.ID.String()], MaxChangesPerRun: w.MaxChangesPerRun,
+		})
+		if cur.Digest() == def.Digest() {
+			continue
+		}
+		stored := make([]*automation.Node, 0, len(def.Nodes))
+		for _, n := range def.Nodes {
+			stored = append(stored, &automation.Node{NodeKey: n.NodeKey, NodeType: n.NodeType, Config: n.Config})
+		}
+		w.Summary = summarizeNodes(stored)
+		w.Summary.DraftChanged = true
+	}
+	return nil
+}
+
+// summarizeNodes reduces nodes, in the order given, to the kinds of the first
+// trigger and of each other step.
+func summarizeNodes(nodes []*automation.Node) *automation.WorkflowSummary {
+	sum := &automation.WorkflowSummary{}
+	for _, n := range nodes {
+		switch n.NodeType {
+		case automation.NodeTypeTrigger:
+			if sum.TriggerType == "" {
+				sum.TriggerType = string(n.Config.TriggerType)
+			}
+		case automation.NodeTypeAction:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType), Kind: string(n.Config.ActionType)})
+		case automation.NodeTypeNotification:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType), Kind: string(n.Config.NotificationType)})
+		default:
+			sum.Steps = append(sum.Steps, automation.StepKind{NodeType: string(n.NodeType)})
+		}
+	}
+	return sum
 }
 
 // Update updates a workflow.

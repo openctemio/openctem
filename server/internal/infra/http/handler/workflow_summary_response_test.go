@@ -44,3 +44,19 @@ func TestToWorkflowResponse_SummaryHasKindsOnly(t *testing.T) {
 		t.Fatalf("a list answer carries configuration: %s", raw)
 	}
 }
+
+// A running automation whose draft differs from its published version is
+// flagged in the list answer.
+func TestToWorkflowResponse_SummaryFlagsUnpublishedChanges(t *testing.T) {
+	wf := &automation.Workflow{
+		ID: shared.NewID(), TenantID: shared.NewID(), Name: "x",
+		Summary: &automation.WorkflowSummary{TriggerType: "manual", DraftChanged: true},
+	}
+	if !toWorkflowResponse(wf).DraftChanged {
+		t.Fatal("draft_changed is false for a summary with unpublished changes")
+	}
+	wf.Summary.DraftChanged = false
+	if toWorkflowResponse(wf).DraftChanged {
+		t.Fatal("draft_changed is true without unpublished changes")
+	}
+}

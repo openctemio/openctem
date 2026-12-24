@@ -77,8 +77,27 @@ vi.mock('@/lib/api/workflow-hooks', () => ({
           updated_at: '2026-10-01T00:00:00Z',
           summary: { step_count: 0, steps: [] },
         },
+        {
+          id: 'w3',
+          tenant_id: 't1',
+          name: 'Running with edits',
+          is_active: true,
+          mode: 'live',
+          draft_changed: true,
+          total_runs: 0,
+          successful_runs: 0,
+          failed_runs: 0,
+          created_at: '2026-10-01T00:00:00Z',
+          updated_at: '2026-10-01T00:00:00Z',
+          // The kinds of the published version, the one that runs.
+          summary: {
+            trigger_type: 'manual',
+            step_count: 1,
+            steps: [{ node_type: 'action', kind: 'add_tags' }],
+          },
+        },
       ],
-      total: 2,
+      total: 3,
     },
     isLoading: false,
     error: undefined,
@@ -115,6 +134,15 @@ globalThis.ResizeObserver ??= class {
 }
 
 describe('Automations list', () => {
+  it('marks a running automation whose draft differs, and shows the steps that run', () => {
+    render(<WorkflowsPage />)
+    const row = screen.getByText('Running with edits').closest('tr') as HTMLElement
+    expect(within(row).getByText('Unpublished changes')).toBeInTheDocument()
+    expect(within(row).getByText('Add tags')).toBeInTheDocument()
+    const other = screen.getByText('Escalate criticals').closest('tr') as HTMLElement
+    expect(within(other).queryByText('Unpublished changes')).toBeNull()
+  })
+
   it('shows the real trigger and the steps from the list answer', () => {
     render(<WorkflowsPage />)
     const row = screen.getByText('Escalate criticals').closest('tr') as HTMLElement
