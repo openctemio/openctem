@@ -8,7 +8,11 @@ package integration
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
@@ -63,7 +67,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 		var complete, dates bool
 		if err := db.QueryRow(`SELECT e.tenant_id, e.asset_id, e.severity, e.state, e.resolved_at,
 				e.details->'record' = to_jsonb(x), e.first_seen_at = x.created_at AND e.last_seen_at = x.updated_at
-			FROM exposure_events e JOIN exposures x ON x.id = e.id WHERE e.id = $1`, id).
+			FROM exposure_events e JOIN exposures x ON e.fingerprint = 'exposures:' || x.id WHERE x.id = $1`, id).
 			Scan(&tenant, &asset, &severity, &state, &resolved, &complete, &dates); err != nil {
 			t.Fatalf("copy of %s: %v", id, err)
 		}
@@ -98,18 +102,146 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 	if n := count(`SELECT count(*) FROM exposures WHERE id = $1`, onMerge); n != 0 {
 		t.Errorf("the old row of the merged asset is still there")
 	}
-	if n := count(`SELECT count(*) FROM exposure_events WHERE id = ANY(ARRAY[$1, $2]::uuid[]) AND asset_id = $3`, onKeep, onMerge, keep.String()); n != 2 {
+	if n := count(`SELECT count(*) FROM exposure_events WHERE fingerprint IN ('exposures:' || $1::text, 'exposures:' || $2::text) AND asset_id = $3`, onKeep, onMerge, keep.String()); n != 2 {
 		t.Errorf("%d of 2 copies on the kept asset after the merge", n)
 	}
 
 	// Down: a decision made on a copy, and the only record of a merged row, stay.
-	if _, err := db.Exec(`UPDATE exposure_events SET state = 'false_positive' WHERE id = $1`, working); err != nil {
+	if _, err := db.Exec(`UPDATE exposure_events SET state = 'false_positive' WHERE fingerprint = 'exposures:' || $1::text`, working); err != nil {
 		t.Fatal(err)
 	}
 	testdb.Migrate(t, db, dir, v, v, true)
 	for id, stays := range map[string]int{onKeep: 0, accepted: 0, ofB: 0, onMerge: 1, working: 1} {
-		if n := count(`SELECT count(*) FROM exposure_events WHERE id = $1`, id); n != stays {
+		if n := count(`SELECT count(*) FROM exposure_events WHERE fingerprint = 'exposures:' || $1::text`, id); n != stays {
 			t.Errorf("after down: %d copies of %s, want %d", n, id, stays)
 		}
+	}
+}
+
+// Every value the old table accepts is copied: the widest texts, each status
+// with each severity, a missing source, and an id an exposure event already has.
+func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
+	const dir = "../../migrations"
+	db := testdb.PrivateDatabase(t, "migcopyfit", dir)
+	v := testdb.MigrationVersion(t, dir, "copy_old_exposures")
+	tenant := createTestTenant(t, db, "copyexpfit")
+	asset := createTestAsset(t, db, tenant, "fit-copyexp")
+
+	title, source := strings.Repeat("ế", 500), strings.Repeat("ế", 100)
+	statuses := map[string]string{"open": "active", "in_progress": "in_progress", "resolved": "resolved", "accepted": "accepted", "false_positive": "false_positive"}
+	severities := map[string]string{"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "info", "none": "info"}
+	rows := 0
+	for status := range statuses {
+		for severity := range severities {
+			if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, description, category, severity, status, source, source_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, tenant.String(), asset.String(), title, strings.Repeat("d", 100000),
+				strings.Repeat("c", 50), severity, status, source, strings.Repeat("s", 255)); err != nil {
+				t.Fatal(err)
+			}
+			rows++
+		}
+	}
+	// No source, an empty one, and nothing optional at all.
+	for _, src := range []any{nil, ""} {
+		if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, category, severity, source, metadata)
+			VALUES ($1, $2, 'bare', 'c', 'low', $3, NULL)`, tenant.String(), asset.String(), src); err != nil {
+			t.Fatal(err)
+		}
+		rows++
+	}
+	taken := shared.NewID().String()
+	if _, err := db.Exec(`INSERT INTO exposure_events (id, tenant_id, event_type, title, fingerprint, source) VALUES ($1, $2, 'port_open', 'a newer event', 'fp', 's')`,
+		taken, tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO exposures (id, tenant_id, asset_id, title, category, severity) VALUES ($1, $2, $3, 'same id', 'c', 'low')`,
+		taken, tenant.String(), asset.String()); err != nil {
+		t.Fatal(err)
+	}
+	rows++
+
+	testdb.Migrate(t, db, dir, v, v, false)
+
+	var copies, complete, texts int
+	if err := db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE e.details->'record' = to_jsonb(x)),
+			count(*) FILTER (WHERE e.title = x.title AND e.description IS NOT DISTINCT FROM x.description
+				AND e.source = COALESCE(NULLIF(x.source, ''), 'exposures'))
+		FROM exposures x JOIN exposure_events e ON e.tenant_id = x.tenant_id AND e.fingerprint = 'exposures:' || x.id`).
+		Scan(&copies, &complete, &texts); err != nil {
+		t.Fatal(err)
+	}
+	if copies != rows || complete != rows || texts != rows {
+		t.Errorf("of %d old rows %d were copied, %d with the complete record, %d with title, text and source uncut", rows, copies, complete, texts)
+	}
+	for status, state := range statuses {
+		for severity, want := range severities {
+			var n int
+			if err := db.QueryRow(`SELECT count(*) FROM exposure_events WHERE details->'record'->>'status' = $1 AND details->'record'->>'severity' = $2
+				AND details->'record'->>'title' = $3 AND state = $4 AND severity = $5`, status, severity, title, state, want).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != 1 {
+				t.Errorf("%s/%s: %d copies with state %s and severity %s, want 1", status, severity, n, state, want)
+			}
+		}
+	}
+}
+
+// An asset or an organization that is deleted while the copy runs does not
+// stop the upgrade.
+func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
+	const dir = "../../migrations"
+	db := testdb.PrivateDatabase(t, "migcopydel", dir)
+	files, err := filepath.Glob(filepath.Join(dir, "*_copy_old_exposures.up.sql"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("migration files: %v (%v)", files, err)
+	}
+	up, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, del string
+		copies    int
+	}{
+		{"asset", `DELETE FROM assets WHERE id = $2 AND tenant_id = $1`, 1},
+		{"organization", `WITH a AS (SELECT $2::uuid) DELETE FROM tenants WHERE id = $1`, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tenant := createTestTenant(t, db, "copyexpdel"+c.name)
+			asset := createTestAsset(t, db, tenant, "del-copyexp-"+c.name)
+			if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, category, severity) VALUES ($1, $2, 't', 'c', 'low')`,
+				tenant.String(), asset.String()); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.Exec(c.del, tenant.String(), asset.String()); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, err := db.Exec(string(up)); done <- err }()
+			select {
+			case err := <-done:
+				t.Fatalf("the copy did not wait for the delete (%v)", err)
+			case <-time.After(time.Second):
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("the copy failed: %v", err)
+			}
+			var n int
+			if err := db.QueryRow(`SELECT count(*) FROM exposure_events WHERE tenant_id = $1 AND asset_id IS NULL`, tenant.String()).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != c.copies {
+				t.Errorf("%d copies without an asset, want %d", n, c.copies)
+			}
+		})
 	}
 }
