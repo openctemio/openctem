@@ -226,3 +226,25 @@ func TestDurableJobs_RequeuedAfterTheClockWasSetBack_DB(t *testing.T) {
 		}
 	}
 }
+
+// A delay longer than the longest one is refused, not cut short: Claim would
+// take such a job for one written while the clock ran ahead.
+func TestDurableJobs_TooLongDelayIsRefused_DB(t *testing.T) {
+	ctx := context.Background()
+	db := &DB{DB: openGroupsDB(t)}
+	store := NewDurableJobRepository(db)
+	job := durablejob.Job{Kind: durablejob.KindJiraStatusSync, TenantID: seedTestTenant(ctx, t, db.DB), SubjectID: shared.NewID()}
+	queued := func() (n int) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM durable_jobs WHERE subject_id = $1`, job.SubjectID.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := store.Enqueue(ctx, durablejob.MaxDelay+time.Second, job); err == nil || queued() != 0 {
+		t.Errorf("a delay above the limit: err = %v, %d jobs queued; want an error and none", err, queued())
+	}
+	if err := store.Enqueue(ctx, durablejob.MaxDelay, job); err != nil || queued() != 1 {
+		t.Errorf("the longest delay: err = %v, %d jobs queued; want one", err, queued())
+	}
+}
