@@ -48,6 +48,8 @@ func registerAssetRoutes(
 		r.POST("/bulk/sync", h.BulkSync, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/status", h.BulkUpdateStatus, middleware.Require(permission.AssetsWrite))
 		r.POST("/bulk/tags", h.BulkChangeTags, middleware.Require(permission.AssetsWrite))
+		// Undoes a delete: who may delete may take it back.
+		r.POST("/bulk/restore", h.BulkRestore, middleware.Require(permission.AssetsDelete))
 		// Owners say an asset is theirs or not (assets:read; the service lets
 		// only a listed owner or an assets:write holder answer).
 		r.POST("/owner-confirmation/bulk", h.AnswerOwnerConfirmationBulk, middleware.Require(permission.AssetsRead))

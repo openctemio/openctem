@@ -166,6 +166,7 @@ const (
 	ActionAssetCreated           Action = "asset.created"
 	ActionAssetUpdated           Action = "asset.updated"
 	ActionAssetDeleted           Action = "asset.deleted"
+	ActionAssetRestored          Action = "asset.restored"
 	ActionAssetStatusChanged     Action = "asset.status_changed"
 	ActionAssetBulkStatusChanged Action = "asset.bulk_status_changed"
 	// ActionAssetBulkTagsChanged: tags added to or removed from many assets
@@ -1009,7 +1010,7 @@ func (a Action) IsValid() bool {
 		ActionScopeTargetSelfApproved, ActionScopeTargetApproversReminded,
 		ActionScopeTargetAttested, ActionScopeTargetAttestationRequested, ActionScopeTargetT2Downgraded,
 		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged,
-		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetStatusChanged,
+		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetRestored, ActionAssetStatusChanged,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionMemberRemoved, ActionMemberRoleChanged, ActionOwnerRoleDriftRemoved,
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,

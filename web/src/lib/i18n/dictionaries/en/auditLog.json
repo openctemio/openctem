@@ -93,6 +93,7 @@
   "auditLog.action.asset.provider_addresses_restored": "Provider shared addresses restored",
   "auditLog.action.asset.reactivated": "Asset reactivated",
   "auditLog.action.asset.renamed": "Asset renamed",
+  "auditLog.action.asset.restored": "Deleted asset restored",
   "auditLog.action.asset.status_changed": "Asset status changed",
   "auditLog.action.asset.unassigned": "Asset unassigned",
   "auditLog.action.asset.updated": "Asset updated",

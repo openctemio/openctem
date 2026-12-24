@@ -4,8 +4,8 @@
  * The one confirmation for deleting an asset, used by every page that
  * deletes one. Deletes go through features/assets/lib/safe-delete.
  *
- * Deleting cannot be undone from the console: the asset is detached from its
- * groups, owners, relationships and scope, so the user types its name.
+ * Deleting takes the asset out of its groups, owners and relationships, so
+ * the user types its name. The toast after it offers Undo.
  * An asset that has findings cannot be deleted (the API refuses it, 409
  * asset_has_findings). When the caller knows it has findings and offers
  * onArchive, the dialog offers Archive (reversible) instead of a delete that
@@ -83,8 +83,8 @@ export function AssetDeleteDialogShared({
           : t('confirm.asset.deleteTitleUnnamed', 'Delete this {type}?', { type })
       }
       desc={t(
-        'confirm.asset.deleteDescIrreversible',
-        'This cannot be undone. It leaves every list and is removed from its groups, owners, relationships and scope; its name can be used again. An asset that has findings is not deleted: archive it instead, so its finding history is kept.'
+        'confirm.asset.deleteDesc',
+        'It leaves every list and is removed from its groups, owners and relationships. You can undo this right after deleting. An asset that has findings is not deleted: archive it instead.'
       )}
       confirmText={
         isSubmitting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')
