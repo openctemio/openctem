@@ -80,7 +80,7 @@ func newBulkRightsHarness(t *testing.T, admin bool, n int) *brHarness {
 
 	tid, uid := h.tenant.String(), h.author.String()
 	h.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'author')`, uid, uid+"@ds.test")
-	t.Cleanup(func() { _, _ = h.db.Exec(`DELETE FROM users WHERE id = $1`, uid) })
+	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, uid) })
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, $3, 'domain', 'public', 'high')`,
 		h.assetC.String(), tid, "br-"+h.assetC.String()+".example.com")
 	h.exec(`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($1, $2, $3, 'Bulk author', 30)`,
@@ -142,7 +142,7 @@ func (h *brHarness) changed(assets ...shared.ID) int {
 	n := 0
 	for _, a := range assets {
 		var k int
-		if err := h.db.QueryRow(`SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND asset_id = $2 AND tool_name = 'br'
+		if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND asset_id = $2 AND tool_name = 'br'
 			AND (status <> $3 OR assigned_to IS NOT NULL)`, h.tenant.String(), a.String(), h.start).Scan(&k); err != nil {
 			h.t.Fatal(err)
 		}
@@ -223,7 +223,7 @@ func (h *brHarness) assertStopped(op brOperation, n int, reason string) {
 		h.t.Errorf("error = %q, want a plain reason", op.Error)
 	}
 	var stopped int
-	if err := h.db.QueryRow(`SELECT COUNT(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'finding.bulk_updated'
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'finding.bulk_updated'
 		AND metadata->>'operation_id' = $2 AND metadata->>'phase' = 'stopped' AND metadata->>'stop_reason' = $3`,
 		h.tenant.String(), op.ID, reason).Scan(&stopped); err != nil || stopped != 1 {
 		h.t.Errorf("%d audit rows say why it stopped (%v), want 1", stopped, err)
@@ -369,7 +369,7 @@ func TestBulkByFilterRights_OtherOrganizationUntouched(t *testing.T) {
 		h := newBulkRightsHarness(t, true, 300)
 		other, asset := shared.NewID().String(), shared.NewID().String()
 		h.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, other, "br-"+other)
-		t.Cleanup(func() { _, _ = h.db.Exec(`DELETE FROM tenants WHERE id = $1`, other) })
+		t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, other) })
 		h.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, h.author.String(), other)
 		h.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, h.author.String(), other, brAdminRole)
 		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, $3, 'domain', 'public', 'high')`,
@@ -378,7 +378,7 @@ func TestBulkByFilterRights_OtherOrganizationUntouched(t *testing.T) {
 			SELECT g.id, $1, $2, 'sast', 'br', 'br', 'low', g.id::text, 'new'
 			FROM (SELECT uuid_generate_v7() AS id FROM generate_series(1, 20)) g`, other, asset)
 		return h, other, func() (changed, operations int) {
-			if err := h.db.QueryRow(`SELECT (SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND status <> 'new'),
+			if err := h.db.QueryRowContext(context.Background(), `SELECT (SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND status <> 'new'),
 				(SELECT COUNT(*) FROM operations WHERE tenant_id = $1)`, other).Scan(&changed, &operations); err != nil {
 				t.Fatal(err)
 			}

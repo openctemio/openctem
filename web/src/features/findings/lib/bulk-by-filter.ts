@@ -110,7 +110,7 @@ export function summarizeStopped(
     kind: 'warning',
     message: t(
       'findings.bulk.stopped',
-      'Stopped: {changed} of {total} findings changed, {left} not reached',
+      'Stopped: changed {changed} of {total, plural, one {# finding} other {# findings}}, {left} not reached',
       { changed: op.succeeded, total: op.total, left }
     ),
     description:

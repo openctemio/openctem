@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { translate } from '@/lib/i18n'
+import { en } from '@/lib/i18n/dictionaries/en'
 
 const post = vi.fn()
 const get = vi.fn()
@@ -132,8 +134,8 @@ describe('operationAsBulkResult', () => {
 })
 
 describe('summarizeStopped', () => {
-  const t = (_key: string, fallback = '', params: Record<string, string | number> = {}) =>
-    fallback.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
+  const t = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+    translate(en, key, fallback, vars, 'en')
   const op = {
     id: 'o',
     status: 'stopped' as const,
@@ -148,7 +150,7 @@ describe('summarizeStopped', () => {
   it('says what was changed, what was left and why', () => {
     expect(summarizeStopped({ ...op, stop_reason: 'permission_lost' }, t)).toEqual({
       kind: 'warning',
-      message: 'Stopped: 98 of 300 findings changed, 200 not reached',
+      message: 'Stopped: changed 98 of 300 findings, 200 not reached',
       description:
         'You no longer have a permission this change needs. The changes already made stay.',
     })

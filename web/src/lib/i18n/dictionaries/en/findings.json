@@ -387,7 +387,7 @@
   "findings.bulk.status": "Status",
   "findings.bulk.statusFailed": "Failed to update findings",
   "findings.bulk.stillRunning": "The change is still running; reload the list later",
-  "findings.bulk.stopped": "Stopped: {changed} of {total} findings changed, {left} not reached",
+  "findings.bulk.stopped": "Stopped: changed {changed} of {total, plural, one {# finding} other {# findings}}, {left} not reached",
   "findings.bulk.stoppedAccess": "You no longer have access to this organization. The changes already made stay.",
   "findings.bulk.stoppedPermission": "You no longer have a permission this change needs. The changes already made stay.",
   "findings.bulkDecide.approve": "Approve selected",
