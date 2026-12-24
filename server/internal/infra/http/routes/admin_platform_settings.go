@@ -31,7 +31,7 @@ import (
 //	                                           + reason (critical audit, admins told)
 //	/admin/settings/ai             any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told);
-//	                                           test: super_admin
+//	                                           test: super_admin + step-up window
 //	/admin/settings/social-login-providers   any admin   PUT /{provider}: super_admin + fresh step-up
 //	                                           + reason (critical audit, admins told);
 //	                                           test: super_admin
@@ -143,7 +143,7 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 	router.Group("/api/v1/admin/settings/ai", func(r Router) {
 		r.GET("/", on(ai, ps.GetPlatformAI))
 		r.PUT("/", on(ai, ps.UpdatePlatformAI), freshStepUp("settings.ai"))
-		r.POST("/test", on(ai, ps.TestPlatformAI))
+		r.POST("/test", on(ai, ps.TestPlatformAI), stepUp("settings.ai_test"))
 		r.PUT("/internal", on(ai, ps.MarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
 		r.DELETE("/internal", on(ai, ps.UnmarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
 		r.PUT("/org-policy", on(ai, ps.UpdateOrgAIPolicy), freshStepUp("settings.ai_org_policy"))

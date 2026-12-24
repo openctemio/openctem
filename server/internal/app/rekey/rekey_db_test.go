@@ -69,8 +69,8 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	intgID := "44444444-4444-7444-8444-444444444444"
 
 	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'rekey', 'rekey')`, tenantID)
-	exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, key_enc) VALUES ($1, 'own', 'openai', $2)`,
-		tenantID, put("tenant_ai_settings.key_enc", "sk-llm-key"))
+	exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, key_enc, headers_enc) VALUES ($1, 'own', 'openai', $2, $3)`,
+		tenantID, put("tenant_ai_settings.key_enc", "sk-llm-key"), put("tenant_ai_settings.headers_enc", `{"x-gateway-key":"gw"}`))
 	exec(`INSERT INTO tool_source_keys (tenant_id, source, key_enc) VALUES ($1, 'shodan', $2)`,
 		tenantID, put("tool_source_keys.key_enc", "shodan-source-key"))
 	exec(`INSERT INTO edge_links (tenant_id, name, link_id, mailbox, sign_seed_enc, decrypt_key_enc)
@@ -110,9 +110,10 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		put("platform_settings.value.password_encrypted", "smtp-pass"))
 	// The console's platform AI provider key.
 	exec(`INSERT INTO platform_settings (key, value) VALUES ('ai.platform',
-		jsonb_build_object('enabled', true, 'provider', 'claude', 'key_encrypted', $1::text))
+		jsonb_build_object('enabled', true, 'provider', 'openai_compatible', 'key_encrypted', $1::text, 'headers_encrypted', $2::text))
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-		put("platform_settings.value.key_encrypted", "platform-llm-key"))
+		put("platform_settings.value.key_encrypted", "platform-llm-key"),
+		put("platform_settings.value.headers_encrypted", `{"x-gateway-key":"platform-gw"}`))
 	// The console's CAPTCHA secret and alert webhook address and secret.
 	exec(`INSERT INTO platform_settings (key, value) VALUES ('captcha.turnstile',
 		jsonb_build_object('site_key', '0x4AAAAAAAexample', 'secret_encrypted', $1::text))
@@ -216,6 +217,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	out := map[string]string{}
 	for loc, q := range map[string]string{
 		"tenant_ai_settings.key_enc":                                     `SELECT key_enc FROM tenant_ai_settings`,
+		"tenant_ai_settings.headers_enc":                                 `SELECT headers_enc FROM tenant_ai_settings`,
 		"tool_source_keys.key_enc":                                       `SELECT key_enc FROM tool_source_keys`,
 		"edge_links.sign_seed_enc":                                       `SELECT sign_seed_enc FROM edge_links`,
 		"edge_links.decrypt_key_enc":                                     `SELECT decrypt_key_enc FROM edge_links`,
@@ -239,6 +241,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"settings.value_json.secret_key":                                 `SELECT value_json->>'secret_key' FROM settings WHERE key = 'storage_config'`,
 		"platform_settings.value.password_encrypted":                     `SELECT value->>'password_encrypted' FROM platform_settings WHERE key = 'email.smtp'`,
 		"platform_settings.value.key_encrypted":                          `SELECT value->>'key_encrypted' FROM platform_settings WHERE key = 'ai.platform'`,
+		"platform_settings.value.headers_encrypted":                      `SELECT value->>'headers_encrypted' FROM platform_settings WHERE key = 'ai.platform'`,
 		"platform_settings.value.secret_encrypted@captcha.turnstile":     `SELECT value->>'secret_encrypted' FROM platform_settings WHERE key = 'captcha.turnstile'`,
 		"platform_settings.value.url_encrypted@alerts.webhook":           `SELECT value->>'url_encrypted' FROM platform_settings WHERE key = 'alerts.webhook'`,
 		"platform_settings.value.secret_encrypted@alerts.webhook":        `SELECT value->>'secret_encrypted' FROM platform_settings WHERE key = 'alerts.webhook'`,

@@ -158,7 +158,7 @@ var adminWriteInventory = map[string]struct {
 	"DELETE /api/v1/admin/settings/ai/internal":                              {stepUpRoute, "removes the mark of the platform AI model as internal (fresh)"},
 	"PUT /api/v1/admin/settings/ai/internal":                                 {stepUpRoute, "lets organizations choose to send the platform AI model real data (fresh)"},
 	"PUT /api/v1/admin/settings/ai/org-policy":                               {stepUpRoute, "whether organizations may use their own AI provider (fresh)"},
-	"POST /api/v1/admin/settings/ai/test":                                    {routine, "one minimal request with the stored key; changes nothing"},
+	"POST /api/v1/admin/settings/ai/test":                                    {stepUpRoute, "one short question to a typed address, which can be a private one; changes nothing"},
 	"PUT /api/v1/admin/settings/limits/":                                     {stepUpRoute, "self-service default limits"},
 	"PUT /api/v1/admin/settings/scan-approval-policy/":                       {stepUpRoute, "scan governance default"},
 	"PUT /api/v1/admin/settings/platform-sensor-proof/":                      {stepUpRoute, "platform sensor domain proof"},
