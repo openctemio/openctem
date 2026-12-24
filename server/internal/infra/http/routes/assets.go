@@ -318,9 +318,10 @@ func registerScopeRoutes(
 		// bring into scope); writes nothing. It counts like a scope check.
 		r.POST("/preview", h.PreviewTarget, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
 		// Which of the values about to be added no sensor reaches; writes
-		// nothing. Choosing the sensor of an entry changes scan zones: it
+		// nothing, names no sensor and no zone, and counts like a scope
+		// check. Choosing the sensor of an entry changes scan zones: it
 		// needs their permission, and the entry must be readable.
-		r.POST("/reach", h.AskReach, middleware.Require(permission.ScopeWrite))
+		r.POST("/reach", h.AskReach, append([]Middleware{middleware.Require(permission.ScopeWrite)}, scopeCheckLimit()...)...)
 		r.POST("/{id}/sensor", h.ChooseTargetSensor, middleware.RequireAll(permission.ScopeRead, permission.ScanZonesWrite))
 		r.PUT("/{id}", h.UpdateTarget, middleware.Require(permission.ScopeWrite))
 		r.POST("/{id}/activate", h.ActivateTarget, middleware.Require(permission.ScopeWrite))

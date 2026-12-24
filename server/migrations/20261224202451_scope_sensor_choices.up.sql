@@ -21,5 +21,10 @@ CREATE TABLE IF NOT EXISTS scope_sensor_choices (
 CREATE INDEX IF NOT EXISTS idx_scope_sensor_choices_sensor ON scope_sensor_choices (tenant_id, sensor_id);
 CREATE INDEX IF NOT EXISTS idx_scope_sensor_choices_chosen_by ON scope_sensor_choices (chosen_by);
 
+DROP POLICY IF EXISTS scope_sensor_choices_tenant_isolation ON scope_sensor_choices;
+CREATE POLICY scope_sensor_choices_tenant_isolation ON scope_sensor_choices USING (
+    tenant_id = (NULLIF(current_setting('app.current_tenant_id', true), ''))::uuid
+    OR current_setting('app.is_platform_admin', true) = 'true');
+
 COMMENT ON TABLE scope_sensor_choices IS
     'The sensor chosen for the private range of a scope entry that waits for approval.';

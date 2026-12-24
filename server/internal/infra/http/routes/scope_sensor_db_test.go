@@ -230,6 +230,17 @@ func TestScopeSensor_AskAndBulk_DB(t *testing.T) {
 	if want := []string{"missing", "not_needed", "too_wide", "not_needed"}; !slices.Equal(ask.Sensor, want) {
 		t.Fatalf("ask = %v, want %v", ask.Sensor, want)
 	}
+	// At most 200 values; only for who may add scope; another organization's
+	// zones never answer.
+	many := strings.Repeat(`{"target_type":"cidr","pattern":"10.1.0.0/16"},`, 200) + `{"target_type":"cidr","pattern":"10.1.0.0/16"}`
+	h.expect(h.owner, http.MethodPost, scopeTargetsPath+"/reach", `{"items":[`+many+`]}`, http.StatusBadRequest)
+	h.expect(h.person(permission.ScopeRead), http.MethodPost, scopeTargetsPath+"/reach",
+		`{"items":[{"target_type":"cidr","pattern":"10.3.4.0/24"}]}`, http.StatusForbidden)
+	stranger := h.member(h.tenant(), "owner")
+	if got := h.expect(stranger, http.MethodPost, scopeTargetsPath+"/reach",
+		`{"items":[{"target_type":"cidr","pattern":"10.3.4.0/24"}]}`, http.StatusOK); strings.TrimSpace(got) != `{"sensor":["missing"]}` {
+		t.Fatalf("another organization is told %s", got)
+	}
 	var bulk handler.BulkCreateScopeTargetsResponse
 	if err := json.Unmarshal([]byte(h.expect(h.owner, http.MethodPost, scopeTargetsPath+"/bulk", fmt.Sprintf(
 		`{"sensor_id":%q,"items":[{"target_type":"cidr","pattern":"10.1.0.0/16"},{"target_type":"cidr","pattern":"10.2.0.0/16"},
@@ -293,6 +304,18 @@ func TestScopeSensor_Approval_DB(t *testing.T) {
 	out := h.call(approver, http.MethodPost, path(rejected.ID, "reject"), "", http.StatusOK)
 	expectSensor(t, "rejected", out, "rejected", scopereach.NotNeeded)
 	h.expectZones()
+	// The choice goes with a refused entry, and with a deleted one.
+	left := func(id string) int {
+		return h.count(`SELECT count(*) FROM scope_sensor_choices WHERE tenant_id = $1 AND target_id = $2`, h.org, id)
+	}
+	deleted := h.add(h.owner, "10.3.0.0/16", s)
+	if left(rejected.ID) != 0 || left(deleted.ID) != 1 || left(e.ID) != 1 {
+		t.Fatalf("choices kept: rejected %d, waiting %d and %d", left(rejected.ID), left(deleted.ID), left(e.ID))
+	}
+	h.expect(h.owner, http.MethodDelete, scopeTargetsPath+"/"+deleted.ID, "", http.StatusNoContent)
+	if left(deleted.ID) != 0 {
+		t.Fatal("the choice of a deleted entry is kept")
+	}
 	out = h.call(approver, http.MethodPost, path(e.ID, "approve"), "", http.StatusOK)
 	expectSensor(t, "approved", out, "active", scopereach.NotNeeded)
 	h.expectZones(fmt.Sprintf("%s networks [10.1.0.0/16] -> [%s]", h.sensorName(s), s))
