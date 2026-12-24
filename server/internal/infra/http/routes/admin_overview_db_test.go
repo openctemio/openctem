@@ -137,12 +137,17 @@ func TestAdminOverviewSecurityCounts(t *testing.T) {
 	}
 	ins("console.break_glass_sign_in", true, time.Hour)
 	ins("console.break_glass_sign_in", true, 8*24*time.Hour) // older than 7 days
+	ins("platform.signup_burst", true, time.Hour)
+	ins("platform.signup_burst", true, 25*time.Hour) // older than 24 hours
 	ins("console.mfa_failed", false, time.Hour)
 	ins("console.mfa_failed", false, 25*time.Hour) // older than 24 hours
 
 	after := read()
 	if d := after.Security.BreakGlassSignIns7d - before.Security.BreakGlassSignIns7d; d != 1 {
 		t.Fatalf("break-glass sign-ins moved by %d, want 1", d)
+	}
+	if d := after.Security.SignupBursts24h - before.Security.SignupBursts24h; d != 1 {
+		t.Fatalf("sign-up bursts moved by %d, want 1", d)
 	}
 	// The recent break-glass row is a success; only the recent failure counts.
 	if d := after.Security.FailedAdminActions24h - before.Security.FailedAdminActions24h; d != 1 {
