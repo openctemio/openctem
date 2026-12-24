@@ -5,6 +5,7 @@ package assetlist
 // request without a person are refused.
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -37,12 +38,14 @@ func TestOwnedByMeBindsTheActingUser(t *testing.T) {
 	if !strings.Contains(w.SQL, "asset_owners") || !strings.Contains(w.SQL, "'primary'") || !strings.Contains(w.SQL, "'secondary'") {
 		t.Fatalf("owned_by=me SQL: %s", w.SQL)
 	}
-	if strings.Contains(w.SQL, "group_id") {
-		t.Fatalf("owned_by=me must not count group ownership: %s", w.SQL)
+	// The data-scope clause has its own group_id; check the owned_by part only.
+	own := w.SQL[strings.Index(w.SQL, "asset_owners mo"):]
+	if strings.Contains(own, "group_id") {
+		t.Fatalf("owned_by=me must not count group ownership: %s", own)
 	}
 	found := false
 	for _, a := range w.Args {
-		if a == user.String() {
+		if fmt.Sprint(a) == user.String() {
 			found = true
 		}
 	}

@@ -133,11 +133,9 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
 }))
 
 const ownedCount = vi.fn((_enabled: boolean) => 3 as number | undefined)
-vi.mock('../components/owned-assets-link', () => ({
+vi.mock('../components/owned-assets-link', async (orig) => ({
+  ...(await orig<object>()),
   useOwnedAssetCount: (enabled: boolean) => ownedCount(enabled),
-  OwnedAssetsLinkButton: ({ count }: { count: number }) => (
-    <a href="/assets?owned_by=me">Assets I own {count}</a>
-  ),
 }))
 
 import { MyWorkPage } from '../components/my-work-page'
@@ -439,6 +437,17 @@ describe('My Work page', () => {
   })
 
   it('enters triage mode on the Needs triage view', async () => {
+    // The queue has a row (Triage these shows on a queue with rows); set here
+    // so the test does not depend on what an earlier test left in the mock.
+    findingQueue.mockReturnValue({
+      data: {
+        data: [{ id: 'f9', title: 'Outdated OpenSSL', severity: 'high', status: 'new' }],
+        total: 1,
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
     renderPage()
     // One main action per screen: the queue's Triage these is filled; there is no page-level Triage.
     expect(screen.getByRole('button', { name: 'Triage these' })).toHaveAttribute(

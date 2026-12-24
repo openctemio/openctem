@@ -119,7 +119,6 @@ import {
   parseInventoryFilters,
   asksForOutOfScope,
   attributionQuery,
-  statusQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
   countActiveFilters,
@@ -849,9 +848,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   // "Mine" with nothing owned: say how a person becomes an owner. It comes
   // before the other empty states, which would point at the wrong cause.
   const mineEmpty = showsMineEmpty(filters, total, isLoading) ? (
-    <MineEmptyState
-      onShowAll={() => setFilters({ ...filters, ownedBy: undefined, page: 1 })}
-    />
+    <MineEmptyState onShowAll={() => setFilters({ ...filters, ownedBy: undefined, page: 1 })} />
   ) : undefined
   // An empty list while the default hide is on is not "nothing yet": say what
   // is left out and offer to show it.
