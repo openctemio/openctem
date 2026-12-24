@@ -52,3 +52,43 @@ func TestRepositoryName_StaysOneRepository(t *testing.T) {
 		}
 	}
 }
+
+// The same holds where the owner and the name arrive separately (GitHub
+// issues) and at the self-hosted Bitbucket and Azure addresses.
+func TestRepositoryName_SeparatePartsStayOneRepository(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.EscapedPath())
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	gh := newGitHubClientForTest(srv.URL, "t")
+	bb := &BitbucketClient{config: Config{Provider: ProviderBitbucket, AccessToken: "t"},
+		httpClient: srv.Client(), baseURL: srv.URL}
+	az := &AzureClient{config: Config{Provider: ProviderAzure, AccessToken: "t", Organization: "acme"},
+		httpClient: srv.Client(), baseURL: srv.URL}
+	ctx := context.Background()
+	calls := map[string]func(owner, name string) error{
+		"github create issue": func(o, n string) error {
+			_, _, err := gh.CreateIssue(ctx, o, n, "t", "b", nil)
+			return err
+		},
+		"github recent issues": func(o, n string) error { _, err := gh.RecentIssues(ctx, o, n, "l"); return err },
+		"github issue state":   func(o, n string) error { return gh.UpdateIssueState(ctx, o, n, 1, "closed") },
+		"bitbucket server":     func(o, n string) error { _, err := bb.GetRepository(ctx, o+"/"+n); return err },
+		"azure":                func(o, n string) error { _, err := az.GetRepository(ctx, o+"/"+n); return err },
+	}
+	for name, call := range calls {
+		for _, bad := range [][2]string{{"..", "user"}, {"o", ".."}, {".", "r"}, {"o", "."}, {"", "r"}, {"o", ""}, {"o", "r/x"}} {
+			paths = nil
+			if err := call(bad[0], bad[1]); !errors.Is(err, ErrNotFound) || len(paths) > 0 {
+				t.Errorf("%s %q: err %v, asked %v; want not found and no request", name, bad, err, paths)
+			}
+		}
+		paths = nil
+		_ = call("acme", "web app.1?x#y")
+		if len(paths) == 0 || !strings.Contains(paths[0], "/web%20app.1%3Fx%23y") {
+			t.Errorf("%s: asked %v, want the name escaped", name, paths)
+		}
+	}
+}
