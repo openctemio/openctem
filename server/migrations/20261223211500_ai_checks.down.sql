@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS ai_budget_limits;
+DROP TABLE IF EXISTS ai_triage_verdicts;
+DROP TABLE IF EXISTS ai_check_mails;
+DROP TABLE IF EXISTS ai_check_opened;
+DROP TABLE IF EXISTS ai_check_judgements;
+DROP TABLE IF EXISTS ai_check_findings;
+DROP TABLE IF EXISTS ai_check_decisions;
+DROP TABLE IF EXISTS ai_check_questions;
+DROP TABLE IF EXISTS ai_checks;
