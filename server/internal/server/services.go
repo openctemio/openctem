@@ -376,7 +376,13 @@ func (m assetOwnerMatcher) FindUserIDByEmail(ctx context.Context, tenantID share
 // tracker issues (no caller scope: the background sync and the inbound
 // webhook act for the organization).
 type taskIssueReader struct {
-	repo *postgres.RemediationTaskRepository
+	repo taskMemberRepo
+}
+
+// taskMemberRepo is the part of the task repository taskIssueReader reads.
+type taskMemberRepo interface {
+	GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error)
+	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediationdom.MemberFilter, page pagination.Pagination) (pagination.Result[remediationdom.TaskMember], error)
 }
 
 func (r taskIssueReader) GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error) {
@@ -400,7 +406,11 @@ func (r taskIssueReader) OpenMemberIDs(ctx context.Context, tenantID, taskID sha
 // task; a larger task is refused (fail closed) rather than half checked.
 const maxEgressTaskMembers = 10000
 
+// EgressMemberIDs lists every finding of the task for the outbound gate. The
+// member list narrows to the recorded viewer; the gate must see all of them,
+// whoever asks.
 func (r taskIssueReader) EgressMemberIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error) {
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	const pageSize = 500
 	var ids []shared.ID
 	for page := 1; ; page++ {
@@ -2362,6 +2372,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-autonomy.md).
 		s.AIExecutor.SetAutonomy(s.TenantAI)
 		s.AITriage.SetUseCases(s.TenantAI)
+		s.AITriage.SetAutonomy(s.TenantAI)
 		if s.PlatformAI != nil {
 			s.AIExecutor.SetOwnProviderPolicy(s.PlatformAI.OrgProviderAllowed)
 		}

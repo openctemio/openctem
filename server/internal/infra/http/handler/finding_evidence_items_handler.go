@@ -116,7 +116,7 @@ func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time) FindingEvide
 	out := FindingEvidenceItemResponse{
 		ID: rec.ID.String(), FindingID: rec.FindingID.String(), Origin: string(rec.Origin), Kind: rec.Kind,
 		Role: string(rec.Role), Position: rec.Position,
-		ToolName: rec.ToolName, RuleID: rec.RuleID, TemplateDigest: rec.TemplateDigest, Item: rec.Item,
+		ToolName: rec.ToolName, RuleID: rec.RuleID, TemplateDigest: rec.TemplateDigest, Item: readableEvidence(rec.Item),
 		ContentSHA256: rec.ContentSHA256, SizeBytes: rec.SizeBytes, Truncated: rec.Truncated,
 		Revealable: rec.Placeholders, SecretsAvailable: rec.SecretsAvailable(now), SecretsExpireAt: rec.SecretsExpireAt,
 		CapturedAt: rec.CapturedAt, CreatedAt: rec.CreatedAt,

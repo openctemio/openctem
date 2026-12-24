@@ -111,7 +111,10 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		}
 		return got.Connection
 	}
-	confirm := func(mark string) string { return `{"mark":"` + mark + `","under_our_control":true}` }
+	confirm := func(mark string) string {
+		t.Helper()
+		return `{"mark":"` + mark + `","version":"` + connection(orgAdmin).Version + `","under_our_control":true}`
+	}
 
 	// Not marked: not offered, and asking for it is refused.
 	if c := connection(orgAdmin); c.MayHaveRealData || c.Mark != "" {
@@ -129,7 +132,8 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatal("the mark alone let real data go")
 	}
 	h.expect(writer, http.MethodPost, real, confirm(first.Mark), http.StatusForbidden)
-	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`"}`, http.StatusBadRequest)
+	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`","version":"`+first.Version+`"}`, http.StatusBadRequest)
+	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`","under_our_control":true}`, http.StatusConflict)
 	h.expect(orgAdmin, http.MethodPost, real, confirm(uuid.NewString()), http.StatusConflict)
 	h.expect(orgAdmin, http.MethodPost, secrets, confirm(first.Mark), http.StatusConflict)
 	if may(org).Allowed {
@@ -149,11 +153,21 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatalf("secrets off: %+v", got)
 	}
 
-	// The model name does not end it; the address does, for good.
+	// Another model ends it: behind one address a gateway can send each model
+	// somewhere else. So does another address, for good.
 	server.Model = "llama4"
 	update(server)
+	if may(org).Allowed {
+		t.Fatal("the choice counts for another model")
+	}
+	h.expect(orgAdmin, http.MethodPost, real, confirm(first.Mark), http.StatusBadRequest)
+	mark()
+	if may(org).Allowed {
+		t.Fatal("the mark of the other model brought the choice back")
+	}
+	h.expect(orgAdmin, http.MethodPost, real, confirm(connection(orgAdmin).Mark), http.StatusOK)
 	if !may(org).Allowed {
-		t.Error("another model name ended the choice")
+		t.Fatal("chosen for the other model, but not allowed")
 	}
 	moved := server
 	moved.BaseURL = "http://10.0.0.6:11434/v1"
@@ -199,7 +213,7 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := h.auditRows(org, "ai_settings.real_data_allowed")
-	if leaks != 0 || len(allowed) != 2 || allowed[0].severity != "critical" {
+	if leaks != 0 || len(allowed) != 3 || allowed[0].severity != "critical" {
 		t.Errorf("audit: %d rows with the address, %d allowed", leaks, len(allowed))
 	}
 }
