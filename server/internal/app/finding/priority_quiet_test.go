@@ -43,7 +43,7 @@ func TestEnrichAndClassifyQuietly_AnnouncesOnlyWhatIsKept(t *testing.T) {
 	}
 }
 
-type downKEV struct{ emptyKEV }
+type downKEV struct{}
 
 func (downKEV) GetByCVEIDs(context.Context, []string) (map[string]KEVData, error) {
 	return nil, errors.New("down")

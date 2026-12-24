@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 
@@ -210,7 +211,8 @@ func TestExceptionLevels_TwoAtOnce_DB(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if !(codes[0] == http.StatusOK && codes[1] == http.StatusConflict || codes[1] == http.StatusOK && codes[0] == http.StatusConflict) {
+	slices.Sort(codes)
+	if !slices.Equal(codes, []int{http.StatusOK, http.StatusConflict}) {
 		t.Fatalf("answers %v, want one 200 and one 409", codes)
 	}
 	var approvals, closed int

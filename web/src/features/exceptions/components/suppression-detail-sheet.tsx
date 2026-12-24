@@ -206,7 +206,7 @@ export function SuppressionDetailSheet({
                 {rule.waiting_capped
                   ? t(
                       'exceptions.detail.shortWaitingCapped',
-                      'More than {count} open findings wait for it.',
+                      'More than {count, plural, one {# open finding waits} other {# open findings wait}} for it.',
                       { count: rule.waiting_findings }
                     )
                   : t(

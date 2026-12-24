@@ -30,7 +30,7 @@ var holdGapFindingsSQL = `
 		AND f.branch_id IS NULL
 		AND a.tenant_id = $1 AND a.id = f.asset_id
 		AND ` + assetHostSQL("a") + ` = ANY($3::text[])
-	RETURNING f.id, f.severity, f.status IN ('false_positive', 'accepted')`
+	RETURNING f.id, f.severity, ` + vulnerability.DispositionedStatusSQL("f.status")
 
 // HoldGapFindings holds, for one command of the tenant, the findings its
 // reports sighted first on the given hosts, for the given reasons, and

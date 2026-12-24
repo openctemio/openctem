@@ -317,7 +317,7 @@ func (s *Service) ApprovalRefusal(ctx context.Context, rule *Rule, viewer shared
 	}
 	judged := *rule
 	if s.approvable(&judged) != nil {
-		return nil
+		return nil //nolint:nilerr // nothing to approve is no refusal
 	}
 	if judged.RaisedFrom() != "" && s.assertRuleReach(ctx, rule, true) != nil {
 		// The answer would tell a reader with a narrower data scope that

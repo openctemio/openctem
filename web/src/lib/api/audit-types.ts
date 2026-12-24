@@ -400,6 +400,8 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'scan_zone.sensor_unassigned': 'Sensor unassigned from scan zone',
   'scope_exclusion.created': 'Scope exclusion requested',
   'suppression_rule.self_approved': 'Suppression rule self-approved by owner',
+  'suppression_rule.created': 'Suppression rule requested',
+  'suppression_rule.approved_alone': 'Suppression rule approved without another person',
   'exposure.disposition_requested': 'Exposure disposition requested',
   'exposure.disposition_approved': 'Exposure disposition approved by a second approver',
   'exposure.disposition_self_approved': 'Exposure disposition self-approved by owner',

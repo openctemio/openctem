@@ -30,7 +30,7 @@
   "exceptions.detail.shortBody": "It has: {has}. Your organization now asks for: {needs}. Until then it closes no new findings that need this.",
   "exceptions.detail.shortTitle": "Needs another approval",
   "exceptions.detail.shortWaiting": "{count, plural, one {# open finding waits} other {# open findings wait}} for it.",
-  "exceptions.detail.shortWaitingCapped": "More than {count} open findings wait for it.",
+  "exceptions.detail.shortWaitingCapped": "More than {count, plural, one {# open finding waits} other {# open findings wait}} for it.",
   "exceptions.detail.tool": "Tool",
   "exceptions.detail.waitingBody": "The exception suppresses nothing until someone with the approve permission accepts it.",
   "exceptions.detail.waitingTitle": "Waiting for approval",
