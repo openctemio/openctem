@@ -32,7 +32,7 @@ func TestReopenForCIRun_ReadsTheClosingRunByID(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if p := plan.String(); !strings.Contains(p, "ci_runs c") || strings.Contains(p, "(c.id)::text") {
+	if p := plan.String(); !strings.Contains(p, "(id = (InitPlan") {
 		t.Errorf("the closing run is not read by its id:\n%s", p)
 	}
 }
