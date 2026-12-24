@@ -1,4 +1,4 @@
-### Changed: DNS checks follow the organization's exclusions
+### Changed: the lame delegation check follows the organization's exclusions
 
 - The check for lame delegations asks a name server directly only when the name, the name server and its address are not
   excluded. Otherwise the asset's Coverage says "Not checked, excluded from scope" and an open exposure stays open.

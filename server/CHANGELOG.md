@@ -14,7 +14,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 #### Before you upgrade
 
-- **Behaviour change: AI files fewer false-positive requests, and only checked ones**: expect fewer false-positive requests filed by AI. Findings without a code location (web, network, most imports) no longer get one, and the opinions of AI workers become comments that ask a person to decide. A finding's text is written by scanners, pages and reporters and can say anything, so it no longer argues its own finding away.
+- **Behaviour change: AI files fewer false-positive requests, and only checked ones**: expect fewer false-positive requests filed by AI. Findings without a code location (web, network, most imports) no longer get one, and the opinions of AI workers become comments that ask a person to decide. A finding's text is written by scanners, pages and reporters and can say anything, so an opinion that rests only on that text files no request.
 - **Behaviour change: dashboards and the attack surface no longer count out-of-scope assets**: daily figures already stored are kept as they were. The rule applies from the day of the upgrade, so a trend line may step on that day. The attack surface score changes with its next calculation.
 - **Behaviour change: dashboards leave out-of-scope findings out and say how many there are**: migration `dashboard_facts_out_of_scope` changes how the precomputed dashboard facts are counted and asks for a rebuild, which runs in the background: about 25 seconds for an organization with 5,000 assets and 100,000 findings on a busy test server, one organization after another. Dashboards stay available. Each asset keeps its old figures until the rebuild reaches it, so until the end totals are partly old, partly new. The fixed count and the closure figures drop where findings had been closed without a fix. Stored risk snapshots keep their values, so a trend line may step on the day of the upgrade.
 - **Behaviour change: "do not scan" no longer counts as out of sight**: migration `out_of_scope_hides` adds one function, asks it in two trigger functions and one trigger, and marks the state of every organization as not yet applied; it changes no finding, exposure or asset. The first passes after the upgrade bring back what "do not scan" had hidden, in small batches.
@@ -56,7 +56,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Changed: the text filter for AI prompts covers more wordings (`ai-text-filter-wordings.md`)
 - Changed: AI triage requests wait in a fair line (`ai-work-queue.md`)
 - Changed: an approval counts only while both owners are active (`approval-lapses-with-its-owners.md`)
-- Fixed: approval rules count every asset of a scan (`approval-target-count.md`)
+- Fixed: approval rules count the assets of groups and wildcards (`approval-target-count.md`)
 - Changed: exposure chains and attack paths count pentest findings for campaign members only (`chain-counts-pentest.md`)
 - Added: a gate policy can fail a CI job when the platform cannot be reached (`ci-fail-on-outage.md`)
 - Changed: a security key confirms one named console action (`console-fresh-confirmation.md`)
@@ -64,15 +64,15 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Changed: The check before a compensating control or business service is changed (`control-links-check.md`)
 - Fixed: a deep job queue no longer slows down claiming (`dispatch-bounded-claim.md`)
 - Changed: a Domain exclusion also covers the addresses of the name (`domain-exclusion-addresses.md`)
-- Changed: DNS checks follow the organization's exclusions (`easm-dns-excluded-servers.md`)
+- Changed: the lame delegation check follows the organization's exclusions (`easm-dns-excluded-servers.md`)
 - Added: DNS posture lookups on platform sensors, not used yet (`easm-dns-lookup-jobs.md`)
 - Added: expiring and expired domains are exposures (`easm-domain-expiry.md`)
 - Changed: takeover exposures and the scan preview name public addresses (`easm-exposure-addresses.md`)
 - Changed: Emerging threat notices count the hosts in the reader's data scope (`emerging-threat-notice-counts.md`)
-- Changed: a task or run about a finding is read by the access rule of the finding (`finding-tasks-read-one-rule.md`)
+- Changed: the content of a task or run about a finding follows the access rule of the finding (`finding-tasks-read-one-rule.md`)
 - Fixed: bulk changes and re-imports of thousands of findings on a busy installation (`finding-update-triggers.md`)
 - Fixed: a first large import no longer slows down with every batch (`first-import-statistics.md`)
-- Changed: "verified" always means a second person (`fix-claimer-does-not-verify.md`)
+- Changed: the person who marked a fix applied does not verify it (`fix-claimer-does-not-verify.md`)
 - Added: Fixer and Fix lead, built-in roles for the people who fix findings (`fixer-and-fix-lead-roles.md`)
 - Added: changes from Jira without a webhook (`jira-changes-without-webhook.md`)
 - Changed: AI applications cannot use the product's name, and requests show their publisher (`mcp-client-names.md`)
@@ -83,7 +83,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Behaviour change: "do not scan" no longer counts as out of sight (`out-of-scope-rule.md`)
 - Changed: no email about findings that are out of scope (`personal-email-out-of-scope.md`)
 - Added: email about your own work (`personal-email.md`)
-- Changed: requests from the console state the organization they were made for (`request-states-organization.md`)
+- Changed: API requests of the console state the organization they were made for (`request-states-organization.md`)
 - Added: the risk score says when it counts findings you may not open (`risk-score-findings-you-may-not-open.md`)
 - Changed: a role held through a team counts wherever people are listed by role (`roles-through-teams.md`)
 - Changed: target names in scans and runs follow the reader's data scope (`run-names-data-scope.md`)
@@ -127,7 +127,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Changed: AI triage requests wait in a fair line (`ai-work-queue.md`)
 - Fixed: the API reference page opens in the browser again (`api-docs-page-type.md`)
 - Changed: an approval counts only while both owners are active (`approval-lapses-with-its-owners.md`)
-- Fixed: approval rules count every asset of a scan (`approval-target-count.md`)
+- Fixed: approval rules count the assets of groups and wildcards (`approval-target-count.md`)
 - Fixed: at the asset limit, a report still updates the assets the organization already has (`asset-limit-splits-batch.md`)
 - Added: preview of a rule that chooses assets (`asset-selection-preview.md`)
 - Added: ask the in-product assistant (`assistant-answers.md`)
@@ -142,14 +142,14 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Fixed: a job signer outage no longer churns the queue or fails jobs (`dispatch-signer-breaker.md`)
 - Fixed: texts now match what the product does (`docs-found-wording.md`)
 - Changed: a Domain exclusion also covers the addresses of the name (`domain-exclusion-addresses.md`)
-- Changed: DNS checks follow the organization's exclusions (`easm-dns-excluded-servers.md`)
+- Changed: the lame delegation check follows the organization's exclusions (`easm-dns-excluded-servers.md`)
 - Added: expiring and expired domains are exposures (`easm-domain-expiry.md`)
 - Changed: takeover exposures and the scan preview name public addresses (`easm-exposure-addresses.md`)
 - Changed: Emerging threat notices count the hosts in the reader's data scope (`emerging-threat-notice-counts.md`)
 - Changed: Emerging threats answers "are we affected, where, and since when" (`emerging-threat-tabs.md`)
 - Fixed: Exposure chains shows targets on the internet without relationships (`exposure-chains-honest-figures.md`)
-- Changed: a task or run about a finding is read by the access rule of the finding (`finding-tasks-read-one-rule.md`)
-- Changed: "verified" always means a second person (`fix-claimer-does-not-verify.md`)
+- Changed: the content of a task or run about a finding follows the access rule of the finding (`finding-tasks-read-one-rule.md`)
+- Changed: the person who marked a fix applied does not verify it (`fix-claimer-does-not-verify.md`)
 - Added: Fixer and Fix lead, built-in roles for the people who fix findings (`fixer-and-fix-lead-roles.md`)
 - Fixed: an invitation is not lost on the way through sign-in (`invitation-sign-in.md`)
 - Added: changes from Jira without a webhook (`jira-changes-without-webhook.md`)
@@ -169,7 +169,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Fixed: the platform console stays reachable with the plain-HTTP gateway overlay (`plain-http-console-port.md`)
 - Changed: promoting an existing account says up front when the platform cannot send email (`promote-needs-email-says-so-first.md`)
 - Fixed: a sensor whose work the platform refuses is no longer shown as online (`refused-sensor.md`)
-- Changed: requests from the console state the organization they were made for (`request-states-organization.md`)
+- Changed: API requests of the console state the organization they were made for (`request-states-organization.md`)
 - Added: the risk score says when it counts findings you may not open (`risk-score-findings-you-may-not-open.md`)
 - Changed: a role held through a team counts wherever people are listed by role (`roles-through-teams.md`)
 - Changed: target names in scans and runs follow the reader's data scope (`run-names-data-scope.md`)
@@ -208,7 +208,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 ### Behaviour change: AI files fewer false-positive requests, and only checked ones
 
 - An AI's false positive or lower severity becomes a request only when it quotes the code location (or, for a severity, that the finding is not reachable from the internet) and when the AI, asked a second time without the finding's own text, comes to the same opinion. Otherwise the opinion is "unsure", asks for a person, and the timeline says why.
-- **Upgrade note:** expect fewer false-positive requests filed by AI. Findings without a code location (web, network, most imports) no longer get one, and the opinions of AI workers become comments that ask a person to decide. A finding's text is written by scanners, pages and reporters and can say anything, so it no longer argues its own finding away.
+- **Upgrade note:** expect fewer false-positive requests filed by AI. Findings without a code location (web, network, most imports) no longer get one, and the opinions of AI workers become comments that ask a person to decide. A finding's text is written by scanners, pages and reporters and can say anything, so an opinion that rests only on that text files no request.
 - The second question is asked only when a request would be filed; it counts toward the monthly budget and the usage figures. A person decides every request, as before.
 - What stops an AI agent's run is read again after the second question, so an AI agent paused meanwhile files nothing.
 - Docs: server/docs/architecture/ai-triage.md
@@ -549,7 +549,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 ### Changed: the text filter for AI prompts covers more wordings
 
-- The filter recognizes more English wordings, with words in between and any spacing, and Vietnamese with and without marks.
+- The filter recognizes more English wordings, with some words in between and more than one space, and Vietnamese with and without marks.
 - A phrase the filter recognizes is replaced by the filter's marker before it reaches the model, as before. The stored finding does not change.
 - Docs: none (the filter works as described, with more wordings)
 
@@ -573,7 +573,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 ### Changed: an approval counts only while both owners are active
 
-- A second-owner approval is still valid for 24 hours and one use. It now counts only while both the person who asked and the person who approved are active platform owners at the moment it is spent. This tightens every protected change.
+- A second-owner approval is still valid for 24 hours and one use. It now counts only while both the person who asked and the person who approved are active platform owners at the moment it is spent. This applies to the changes that need a second owner.
 - If either is deactivated, demoted or made an emergency access account, the change answers "approval required" and the approval is not spent. It works again if that person is restored within the 24 hours.
 - Docs: server/docs/architecture/platform-console.md
 
@@ -644,7 +644,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - The address stays out until the link in the inventory or the exclusion is removed.
 - Docs: server/docs/how-to/mark-out-of-scope.md, server/docs/architecture/active-probe-gate.md
 
-### Changed: DNS checks follow the organization's exclusions
+### Changed: the lame delegation check follows the organization's exclusions
 
 - The check for lame delegations asks a name server directly only when the name, the name server and its address are not
   excluded. Otherwise the asset's Coverage says "Not checked, excluded from scope" and an open exposure stays open.
@@ -689,7 +689,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Integration credentials, organizations' AI keys and finding evidence secrets are refused, never stored in clear, if a service is ever built without an encryption key. Configured installations are unaffected: the server does not start without an encryption key.
 - Docs: none (internal safeguard)
 
-### Changed: a task or run about a finding is read by the access rule of the finding
+### Changed: the content of a task or run about a finding follows the access rule of the finding
 
 - A command's logs, payload and result and a retest or validation run use the same check as the finding's own page, its pentest campaign included.
 - Docs: server/docs/architecture/ai-analysis.md, server/docs/architecture/scan-run-log.md
@@ -702,10 +702,10 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - Column choices saved in a view or a link are shown as saved; one saved before Signals could be hidden still shows it.
 - Docs: web/docs/findings-list.md, server/docs/specs/findings-list-clarity.md
 
-### Changed: "verified" always means a second person
+### Changed: the person who marked a fix applied does not verify it
 
-- A fix is verified by someone other than the person who marked it applied. When that person closes the finding alone, it says "Closed by the person who fixed it" on the finding, in the audit log and in reports, not "Security review".
-- "Proof needed to close" has a new level, "Every finding": someone other than the fixer closes every finding, whatever its severity. The levels for critical and high findings ask the same for those findings, also for a VEX `fixed` statement. The default, a note is enough, still lets the fixer close; no organization's level changes.
+- A person verifies a fix only when somebody else marked it applied; a retest or a scan can confirm it as before. When the person who marked it applied closes the finding alone, it says "Closed by the person who fixed it" on the finding, in the audit log and in reports, not "Security review".
+- "Proof needed to close" has a new level, "Every finding": whoever marked a fix applied closes no finding alone, whatever its severity, unless a retest confirmed the fix or nobody else can verify it. The levels for critical and high findings ask the same for those findings, also for a VEX `fixed` statement. The default, a note is enough, still lets the fixer close; no organization's level changes.
 - When nobody else can verify a finding, its fixer closes it. A person can verify through their own role or a team's, while their membership is active and they can open the finding. An organization with a level set can therefore see more findings wait for a second person.
 - Docs: server/docs/architecture/finding-status-lifecycle.md, server/docs/architecture/finding-verification-plan.md
 
@@ -730,7 +730,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 - An AI application whose name starts with the product's name can no longer ask for access, unless your organization registered it or the operator trusts its publisher. Existing connections keep working.
 - A status change or pentest draft proposed by an AI application now shows the host that publishes the application next to its name.
-- A fixed rule keeps administration, credentials, sensors, deletion and approvals out of every AI connection. No current permission changes.
+- A fixed rule keeps administration, credentials, sensors, deletion and approvals out of the connections of AI applications (MCP). No current permission changes.
 - Docs: server/docs/architecture/mcp-authorization.md
 
 ### Changed: one hourly request budget per person for AI assistants
@@ -749,9 +749,9 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 - Docs: none (a dialog text; the behaviour is described by the dialog itself)
 
-### Changed: requests from the console state the organization they were made for
+### Changed: API requests of the console state the organization they were made for
 
-- Requests from the console state the organization they were made for, and the web server compares it with the session before it calls the API.
+- API requests of an organization's pages state the organization they were made for, and the web server compares it with the session before it calls the API.
 - Docs: web/docs/organization-switch.md
 
 ### Changed: a role held through a team counts wherever people are listed by role
@@ -763,11 +763,11 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 ### Changed: target names in scans and runs follow the reader's data scope
 
-- A person with a limited data scope sees, in scans, previews, approvals, runs, run logs and exports, the target names the inventory shows them, and how many more there are. Counts stay complete. Error texts and task logs open when all targets are in their scope.
+- A person with a limited data scope sees, in scans, previews, approvals, runs, run logs and exports, the target names the inventory shows them, and how many more there are. Counts stay complete. The error texts and task logs of a run open when all its targets are in their scope.
 - A scan's rule that chooses assets shows them the values of name, domain and address conditions the same way; the other conditions stay. A scan with something left out can be cloned only by people who see all of it.
 - "Was this us?" answers them for hosts in their scope, otherwise "not recorded".
 - Administrators and people with full data access see no difference. An API key counts as the person it belongs to.
-- An API key that belongs to nobody gets no target names, and `targets_hidden` in an export counts them. For complete exports, use a key of a person with full data access.
+- An API key that belongs to nobody gets no target names in these places, and `targets_hidden` in an export counts them. For complete exports, use a key of a person with full data access.
 - Docs: server/docs/architecture/scan-run-names.md
 
 ### Changed: who may change a scan of asset groups
@@ -783,7 +783,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 ### Changed: background work stops when its person may no longer act
 
-- Scheduled reports, asset group rules, dashboards, scheduled scans and queued uploads that run in the name of a person stop as soon as the person's account is deactivated, their membership ends or they hold no role. An asset group rule is paused and a scheduled scan is paused, as for a person who left.
+- Scheduled reports, asset group rules, dashboards, scheduled scans and queued uploads that run in the name of a person check that person at each run. They do not run when the person's account is deactivated, their membership has ended or they hold no role. An asset group rule is paused and a scheduled scan is paused, as for a person who left.
 - Report mails to members and push messages go only to active accounts.
 - Docs: server/docs/architecture/authorization-matrix.md
 
@@ -824,7 +824,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 
 ### Changed: AI triage and AI agents apply one rule to identifier fields
 
-- The source, tool, CVE, CWE, OWASP and compliance fields of a finding follow the rule AI agents already apply before anything is sent to the AI provider: a value that looks like a credential is left out, and the other fields stay.
+- The source, tool, CVE, CWE, OWASP and compliance fields of a finding follow the rule AI agents already apply before anything is sent to the AI provider: a value the platform recognizes as a credential is left out, and the other fields stay.
 - Docs: none (the settings and the feature stay as described)
 
 ### Changed: the UI style contract has a words and decoration section, and decoration is counted
@@ -843,7 +843,7 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - An exclusion of kind URL now compares scheme, host, port and normalized path. Everything it excluded before stays excluded; it may exclude more targets than before.
 - An exclusion of `https://app.example.com/admin` now also covers what is under it (`/admin/users`, not `/administrator`), as the how-to says. `https://app.example.com` covers the whole site for that scheme and port. An entry with a query covers that query on that path only.
 - A URL whose path cannot be read is left out when its host has a URL exclusion, and the run and the scope check give that reason.
-- Crawls and template scans keep out of the path of a URL exclusion: it is a deny path of the job. A site a URL exclusion covers is no longer given to web tools as a target, and endpoints under an exclusion are recorded as excluded. The run lists what was left out.
+- The path of a URL exclusion is a deny path of crawls and template scans. A site a URL exclusion covers is no longer given to web tools as a target, and endpoints under an exclusion are recorded as excluded. The run lists what was left out.
 - To keep every tool away from a host, exclude the host by its name. An exclusion of one URL keeps the rest of the site in scans and does not cover every way to reach that URL.
 - An exclusion whose path starts with `*`, such as `https://app.example.com/*.pdf`, now takes the whole site off the target list of web tools for that scheme and port. To keep the rest of the site, write the start of the path, such as `https://app.example.com/files/*`. The run names the exclusion and says the same.
 - A template scan of a host with an excluded path needs a sensor with a confined tool network, as it does for path exclusions. Without one, only that part of the scan is refused, and the message names the exclusion.
@@ -893,9 +893,9 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - The grouped view of findings (`group_by` severity, source, type and family) picks its column from a fixed list in code. The statements and the results are the same as before.
 - Docs: none (the page and the query behave as the API reference already describes)
 
-### Fixed: approval rules count every asset of a scan
+### Fixed: approval rules count the assets of groups and wildcards
 
-- Scans of asset groups and wildcards now count all their assets toward approval rules, each asset once; such scans may ask for approval that did not before.
+- Scans of asset groups and wildcards now count their assets toward approval rules, each asset once; such scans may ask for approval that did not before.
 - Approval rules on tags, criticality and crown jewels also read the asset a target is on, whatever the spelling of the target, and the addresses inside a range.
 - Docs: server/docs/architecture/scan-approval.md
 
