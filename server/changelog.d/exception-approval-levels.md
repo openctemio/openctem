@@ -1,0 +1,8 @@
+### Behaviour change: exceptions follow the approval levels of today
+
+- An approved exception closes a new finding only when as many people approved it as the organization's approval levels ask now for a finding this serious. Before, the number was checked only when the exception was approved, so raising a level had no effect on the exceptions already in force. The CI gate checks the same: a finding whose exception lacks an approval counts, and the message says so without naming the exception.
+- An exception in force can get the approval it lacks: somebody else opens it and approves. The person who requested it or changed what it matches does not count, and nobody counts twice. The last approval closes the open findings that waited for it.
+- `GET /api/v1/suppressions/{id}` returns `needs_tier`, `waiting_findings` and `waiting_capped` for such an exception, the list returns `below_level`, and `GET /api/v1/findings/{id}` returns `approval_short`.
+- A new finding an exception closes at import no longer sends a priority change or the notice about critical findings that wait for a check.
+- **Upgrade note:** this matters when your organization's approval level for false positives or accepted risks is "serious only" or "always". Exceptions approved by too few people then stop closing new findings, so the number of open findings may rise, and a pipeline that passed before may block. Findings already closed stay closed. The Exceptions page marks the ones that need a second person. With both levels off nothing changes.
+- Docs: server/docs/architecture/suppression-rules.md, server/docs/how-to/connect-ci-pipelines.md

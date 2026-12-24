@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tool"
 )
@@ -101,8 +102,9 @@ type Rule struct {
 	reviewFlaggedAt *time.Time
 	reviewReason    string
 
-	// newEditor: see NewEditor (never stored).
-	newEditor shared.ID
+	// newEditor: see NewEditor; raisedFrom: see RaisedFrom (never stored).
+	newEditor  shared.ID
+	raisedFrom approvalpolicy.Tier
 
 	// Approval policy (RFC-111): the structured reason, the tier and the
 	// number of approvers; collected sign-offs (read only).
@@ -324,6 +326,44 @@ func (r *Rule) Approve(approvedBy shared.ID) error {
 	r.approvedBy = &approvedBy
 	r.approvedAt = &now
 	r.updatedAt = now
+	return nil
+}
+
+// ApprovedTier is how many people stand behind the rule's approval: the tier
+// it was approved under. A rule from before tiers were stored was approved by
+// one other person, or by its requester alone.
+func (r *Rule) ApprovedTier() approvalpolicy.Tier {
+	switch t := approvalpolicy.Tier(r.tier); {
+	case t.IsValid():
+		return t
+	case r.approvedBy != nil && *r.approvedBy != r.requestedBy:
+		return approvalpolicy.TierPeer
+	}
+	return approvalpolicy.TierSingle
+}
+
+// EnoughFor reports whether the rule was approved by as many people as a
+// finding with facts f needs.
+func (r *Rule) EnoughFor(needs approvalpolicy.RuleNeeds, f approvalpolicy.Facts) bool {
+	return r.ApprovedTier().Rank() >= needs.Tier(KindOf(r.suppressionType), f).Rank()
+}
+
+// RaisedFrom is the tier of a rule in force that more people are approving
+// now ("" while a rule is approved for the first time).
+func (r *Rule) RaisedFrom() approvalpolicy.Tier { return r.raisedFrom }
+
+// complete records the last approval the rule needed, with the tier judged at
+// that moment. A rule in force keeps who approved it first and when; its trail
+// and the sign-offs name the others.
+func (r *Rule) complete(by shared.ID, tier approvalpolicy.Tier, required int) error {
+	if r.raisedFrom == "" {
+		if err := r.Approve(by); err != nil {
+			return err
+		}
+	} else {
+		r.updatedAt = time.Now().UTC()
+	}
+	r.SetPolicy(string(tier), required)
 	return nil
 }
 

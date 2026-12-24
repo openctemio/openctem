@@ -107,6 +107,9 @@ type Result struct {
 	Class Class `json:"risk_class"`
 	Tier  Tier  `json:"tier"`
 	Floor Tier  `json:"floor"`
+	// Needed is the tier the facts ask for under the policy and the levels,
+	// before the checks of who made the request.
+	Needed Tier `json:"-"`
 	// Required is how many people other than the requester must sign off.
 	Required int `json:"required_approvals"`
 	// Reasons explain the class and the tier (stable codes).
@@ -206,13 +209,13 @@ func Evaluate(p Policy, r Request) Result {
 		if r.Kind == KindRuleAccepted {
 			level = r.AcceptLevel
 		}
-		if !LevelNeedsSecond(level, MaterialForFalsePositive(r.Facts, threshold)) {
-			res.Floor = TierSingle
-			tier = ruleLevelTier(p, r.Kind, class)
+		var alone bool
+		if tier, res.Floor, alone = ruleTier(p, r.Kind, level, r.Facts); alone {
 			res.Reasons = append(res.Reasons, ReasonRuleLevel)
 		}
 	}
 	tier = MaxTier(res.Floor, tier)
+	res.Needed = tier
 
 	isOwner := func(id shared.ID) bool { return containsID(r.AssetOwners, id) }
 	if tier == TierSingle {

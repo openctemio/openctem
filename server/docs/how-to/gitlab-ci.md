@@ -159,7 +159,8 @@ capability, so findings appear in the merge request security widget.
 - What fails is set in OpenCTEM under **Discovery > CI/CD > Gate** (organization, business unit or repository; `scans:ci:policy`):
   severity threshold, KEV, EPSS, and whether only **new** findings count
   (default: compared with the default branch). Committed secrets always fail;
-  false positives and approved suppressions never do, and accepted risks do
+  false positives and approved suppressions never do (an exception with
+  [enough approvals](connect-ci-pipelines.md)), and accepted risks do
   not until their end date. A project with expected scans (**Coverage**,
   **Expect**) fails a pipeline that drops one. **Warn** mode reports what
   would fail and passes.

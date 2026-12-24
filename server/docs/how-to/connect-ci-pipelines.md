@@ -284,6 +284,18 @@ secrets always fail; false positives and approved suppressions are always
 honored, accepted risks until their end date; a scanner that fails to run fails the job. **Warn** mode reports what
 would fail and passes.
 
+**Exceptions and their approvals.** The gate honors an approved exception
+(suppression rule) only when as many people approved it as your organization
+asks today for a finding this serious. Otherwise the finding counts, and its
+message says that an exception matches it but a second approval is missing. Open
+the run in the console with permission to read exceptions to see which one,
+then ask somebody else to approve it. Two things to know:
+
+- A sensor that judges results on its own, without asking the platform, uses
+  the list of approved exceptions as it is and does not check the number of
+  approvals.
+- A finding an exception closed earlier stays closed and does not count.
+
 When a release cannot wait, **Break-glass** lets one commit pass for a limited
 time (at most 7 days) with a reason. It needs the full commit id (40 or 64
 hex characters) and covers exactly that commit; it is audited, and so is each run it lets through. Every

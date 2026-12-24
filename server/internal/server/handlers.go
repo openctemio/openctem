@@ -539,6 +539,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	vulnHandler.SetFindingCorrelations(repos.FindingCorrelation)
 	vulnHandler.SetProvenanceLister(repos.Finding)
+	if svc.Suppression != nil {
+		vulnHandler.SetExceptionReader(svc.Suppression) // the exception short of approval behind an open finding
+	}
 	vulnHandler.SetPackageFixLister(repos.Finding)
 	vulnHandler.SetIntelFeeds(repos.ThreatIntel.EPSS(), repos.ThreatIntel.KEV())
 	// The approvals inbox names each requester from this tenant's members.

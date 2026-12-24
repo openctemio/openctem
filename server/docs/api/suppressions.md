@@ -223,11 +223,26 @@ Authorization: Bearer <access_token>
 }
 ```
 
+For an approved rule that needs more approvals under the organization's levels
+of today, the answer also has:
+
+| Field | Meaning |
+|-------|---------|
+| `needs_tier` | The approval the rule needs now: `peer`, `security` or `dual` (`tier` is what it has) |
+| `waiting_findings` | Open findings the rule matches but does not close because of it, on assets in your data scope |
+| `waiting_capped` | `true` when more than 10,000 wait |
+| `below_level` | The rule has fewer approvals than the level asks of every rule. Also in the list |
+
+The fields are absent when the rule has enough approvals.
+
 ---
 
 ## Approve Suppression Rule
 
-Approves a pending suppression rule, making it active.
+Approves a pending suppression rule, making it active. The same call adds a
+missing approval to an approved rule that has `needs_tier`; it stays in force
+meanwhile, and the last approval closes the findings that waited. For any other
+approved rule the answer is `400`.
 
 ### Request
 

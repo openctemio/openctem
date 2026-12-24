@@ -77,11 +77,23 @@ type SuppressionRuleResponse struct {
 	// ReasonCode is the rule's structured reason; Tier, ApprovalsRequired
 	// and ApprovalsCollected come from the approval policy.
 	ReasonCode         string `json:"reason_code,omitempty"`
-	Tier               string `json:"tier,omitempty" enums:"peer,security,dual"`
+	Tier               string `json:"tier,omitempty" enums:"single,peer,security,dual"`
 	ApprovalsRequired  int    `json:"approvals_required"`
 	ApprovalsCollected int    `json:"approvals_collected"`
-	// ViewerApprovalRefusal (read of one pending rule, approvers only): why
-	// the caller cannot approve it now; absent when they can.
+	// NeedsTier (read of one rule in force): more people must approve the
+	// rule before it closes every finding the caller sees that it matches;
+	// absent when enough did. WaitingFindings is how many of those findings
+	// are open now, in the caller's data scope (at least that many when
+	// WaitingCapped).
+	NeedsTier       string `json:"needs_tier,omitempty" enums:"peer,security,dual"`
+	WaitingFindings *int   `json:"waiting_findings,omitempty"`
+	WaitingCapped   bool   `json:"waiting_capped,omitempty"`
+	// BelowLevel (list and read): the rule is in force and was approved by
+	// fewer people than the organization's level asks of every rule.
+	BelowLevel bool `json:"below_level,omitempty"`
+	// ViewerApprovalRefusal (read of one rule that waits for an approval,
+	// approvers only): why the caller cannot approve it now; absent when they
+	// can.
 	ViewerApprovalRefusal *SuppressionApprovalRefusal `json:"viewer_approval_refusal,omitempty"`
 }
 
@@ -281,9 +293,15 @@ func (h *SuppressionHandler) ListRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	below, err := h.service.BelowLevel(r.Context(), tenantUUID, rules)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
 	response := make([]SuppressionRuleResponse, len(rules))
 	for i, rule := range rules {
 		response[i] = toSuppressionRuleResponse(rule)
+		response[i].BelowLevel = below[rule.ID()]
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -394,10 +412,24 @@ func (h *SuppressionHandler) GetRule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := toSuppressionRuleResponse(rule)
+	short, err := h.service.Shortfall(r.Context(), rule)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	if short != nil {
+		resp.NeedsTier, resp.WaitingFindings, resp.WaitingCapped = string(short.Needs), &short.Waiting, short.Capped
+	}
+	below, err := h.service.BelowLevel(r.Context(), tenantUUID, []*suppression.Rule{rule})
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	resp.BelowLevel = below[rule.ID()]
 	// An approver learns before clicking Approve when the policy will refuse
 	// them (they requested it, they own the matched asset, they already
 	// signed). Only code and reason travel; Approve re-checks everything.
-	if middleware.HasPermission(r.Context(), permission.SuppressionsApprove.String()) {
+	if (rule.Status() == suppression.RuleStatusPending || short != nil) && middleware.HasPermission(r.Context(), permission.SuppressionsApprove.String()) {
 		if viewer, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
 			if ref := h.service.ApprovalRefusal(r.Context(), rule, viewer); ref != nil {
 				resp.ViewerApprovalRefusal = &SuppressionApprovalRefusal{Code: ref.Code, Reason: ref.Reason}
@@ -632,6 +664,10 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 		msg = fmt.Sprintf("Suppression rule approved by one approver (%d of %d); it needs more approvals",
 			result.ApprovalsCollected, result.ApprovalsRequired)
 	}
+	raisedFrom := string(rule.RaisedFrom())
+	if raisedFrom != "" && !result.Pending {
+		msg = "Suppression rule in force approved by more people, as the approval levels ask now"
+	}
 	if result.SelfApproved {
 		action = auditdom.ActionSuppressionRuleSelfApproved
 		msg = "Suppression rule approved by the person who requested or changed it (the owner, the only eligible approver) with a fresh authenticator code"
@@ -652,6 +688,9 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 		WithMetadata("applied_findings", result.AppliedFindings).
 		WithMetadata("capped", result.Capped).
 		WithSeverity(auditdom.SeverityForAction(action))
+	if raisedFrom != "" {
+		event = event.WithMetadata("raised_from", raisedFrom)
+	}
 	if err := h.auditService.LogEvent(r.Context(), actx, event); err != nil {
 		h.logger.Warn("failed to audit suppression approval", "error", err)
 	}

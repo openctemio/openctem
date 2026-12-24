@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 )
 
 // An exception closes a finding only when it was approved by as many people
@@ -334,6 +335,35 @@ func TestExceptionLevels_ListMark_DB(t *testing.T) {
 	h.levels(org, "off", "off")
 	if n := marked(); n != 0 {
 		t.Fatalf("level off: %d marked, want 0", n)
+	}
+}
+
+// The finding tells which exception is short of approval; nothing once one
+// that matches has enough.
+func TestExceptionLevels_ShortOnFinding_DB(t *testing.T) {
+	h := newRulePolicyHarness(t)
+	org := h.org()
+	a, c := h.member(org, "admin"), h.member(org, "admin")
+	r := h.aloneRule(org, a, "go.short")
+	h.aloneRule(org, a, "go.other")
+	f, assetID := h.matchedFinding(org, "go.short", "low")
+	ctx := context.Background()
+	id := func(s string) shared.ID {
+		v, err := shared.IDFromString(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	match := suppression.FindingMatch{RuleID: "go.short", AssetID: id(assetID)}
+	got, err := h.svc.ShortOn(ctx, id(org), id(f), match)
+	if err != nil || got == nil || got.Rule.ID().String() != r.ID || got.Has != "single" || got.Needs != "peer" {
+		t.Fatalf("short of approval: %+v, %v", got, err)
+	}
+	h.levels(org, "all", "all")
+	h.raise(c, r.ID, http.StatusOK)
+	if got, err = h.svc.ShortOn(ctx, id(org), id(f), match); err != nil || got != nil {
+		t.Fatalf("after a second person approved: %+v, %v", got, err)
 	}
 }
 

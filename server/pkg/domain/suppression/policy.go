@@ -28,6 +28,8 @@ import (
 // (wired from the application layer).
 type PolicySource interface {
 	EvaluateRule(ctx context.Context, rule *Rule) (approvalpolicy.Result, error)
+	// RuleNeeds is what the organization asks of the approval of a rule now.
+	RuleNeeds(ctx context.Context, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error)
 }
 
 // SignoffRecord is one approval of a rule.
@@ -38,6 +40,15 @@ type SignoffRecord struct {
 	StepUp       bool
 }
 
+// SignoffDecision is the outcome of judging one approval under the rule's
+// lock: what to record, how many approvals count with it, and whether it is
+// the last one needed.
+type SignoffDecision struct {
+	Record    SignoffRecord
+	Collected int
+	Complete  bool
+}
+
 // signoffRepository records sign-offs of rules
 // (*postgres.SuppressionRepository).
 type signoffRepository interface {
@@ -45,13 +56,14 @@ type signoffRepository interface {
 	// RuleEditors are the people who changed what the rule matches (its rule
 	// id, tool or path) since it was made, from the rule's own trail.
 	RuleEditors(ctx context.Context, tenantID, ruleID shared.ID) ([]shared.ID, error)
-	// ApproveWithSignoff locks the rule (pending, the reviewed version),
-	// judges the signer with decide against the sign-offs in, records the
-	// sign-off and, when it completes the rule, calls finish (which approves
-	// the entity) and approves it as Approve does, in one transaction.
-	ApproveWithSignoff(ctx context.Context, rule *Rule, reviewedUpdatedAt time.Time, rec SignoffRecord,
-		decide func(prior []approvalpolicy.Signoff) (bool, error), finish func() error,
-		details map[string]any, limit int) (res ApplyResult, collected int, complete bool, err error)
+	// ApproveWithSignoff locks the rule (pending, or in force and approved by
+	// more people: Rule.RaisedFrom; the reviewed version), judges the signer
+	// with decide against the sign-offs in, records the sign-off and, when it
+	// completes the rule, calls finish (which approves the entity) and
+	// approves it as Approve does, in one transaction.
+	ApproveWithSignoff(ctx context.Context, rule *Rule, reviewedUpdatedAt time.Time,
+		decide func(prior []approvalpolicy.Signoff) (SignoffDecision, error), finish func() error,
+		details map[string]any, limit int) (ApplyResult, SignoffDecision, error)
 }
 
 // SetApprovalPolicy wires the approval policy. Without it, rules keep the
@@ -116,54 +128,138 @@ func (s *Service) stampPolicy(ctx context.Context, rule *Rule) error {
 
 // approveUnderPolicy records approvedBy's sign-off of the rule under the
 // policy evaluated now and approves the rule when it is the last one needed.
+// The policy is judged once to refuse early, and again under the rule's lock:
+// that judgement decides, so two approvals at once cannot both be the last.
 func (s *Service) approveUnderPolicy(ctx context.Context, rule *Rule, input ApproveRuleInput) (*ApproveResult, error) {
 	repo, ok := s.repo.(signoffRepository)
 	if !ok {
 		return nil, fmt.Errorf("%w: rule sign-offs are not available", shared.ErrNotImplemented)
 	}
-	res, err := s.policy.EvaluateRule(ctx, rule)
-	if err != nil {
-		return nil, err
-	}
-	res = res.ByAnotherPerson()
-	// An accepted-risk or won't-fix rule ends no later than the cap of the
-	// worst finding it matches now.
-	if res.MaxAcceptance > 0 && rule.ExpiresAt() != nil && rule.ExpiresAt().After(time.Now().Add(res.MaxAcceptance)) {
-		return nil, fmt.Errorf("%w: this rule may accept the risk of what it matches for at most %d days; edit its end date",
-			shared.ErrValidation, int(res.MaxAcceptance/(24*time.Hour)))
-	}
 	prior, err := repo.RuleSignoffs(ctx, input.TenantID, input.RuleID)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := res.Sign(input.ApprovedBy, prior); err != nil {
+	res, _, err := s.judgeSignoff(ctx, rule, input.ApprovedBy, prior)
+	if err != nil {
 		return nil, err
 	}
-	if res.StepUp {
-		if s.stepUp == nil {
-			return nil, ErrStepUpNotWired
-		}
-		if err := stepup.Require(ctx, s.stepUp, input.ApprovedBy.String(), stepup.TierSensitive); err != nil {
-			return nil, err
-		}
+	if err := s.requireStepUp(ctx, res, input.ApprovedBy); err != nil {
+		return nil, err
 	}
-	rec := SignoffRecord{UserID: input.ApprovedBy, PoolFallback: res.PoolFallback, StepUp: res.StepUp}
-	for _, id := range res.EligiblePool {
-		rec.SecurityPool = rec.SecurityPool || id == input.ApprovedBy
+	details := map[string]any{}
+	if from := rule.RaisedFrom(); from != "" {
+		details["raised_from"] = string(from)
 	}
-	details := map[string]any{"tier": string(res.Tier), "approvals_required": res.Required}
-	applied, collected, complete, err := repo.ApproveWithSignoff(ctx, rule, *input.ReviewedUpdatedAt, rec,
-		func(prior []approvalpolicy.Signoff) (bool, error) { return res.Sign(input.ApprovedBy, prior) },
-		func() error { return rule.Approve(input.ApprovedBy) },
+	applied, d, err := repo.ApproveWithSignoff(ctx, rule, *input.ReviewedUpdatedAt,
+		func(prior []approvalpolicy.Signoff) (SignoffDecision, error) {
+			steppedUp := res.StepUp
+			var (
+				d   SignoffDecision
+				err error
+			)
+			if res, d, err = s.judgeSignoff(ctx, rule, input.ApprovedBy, prior); err != nil {
+				return d, err
+			}
+			if !steppedUp {
+				if err := s.requireStepUp(ctx, res, input.ApprovedBy); err != nil {
+					return d, err
+				}
+			}
+			details["tier"], details["approvals_required"] = string(res.Tier), res.Required
+			return d, nil
+		},
+		func() error { return rule.complete(input.ApprovedBy, res.Tier, res.Required) },
 		details, MaxFindingsAppliedOnApprove)
 	if err != nil {
 		return nil, err
 	}
-	rule.SetPolicyInfo(rule.ReasonCode(), rule.Tier(), res.Required, collected)
+	rule.SetPolicyInfo(rule.ReasonCode(), rule.Tier(), res.Required, d.Collected)
 	return &ApproveResult{
 		Rule: rule, AppliedFindings: applied.Applied, Capped: applied.Capped,
-		Pending: !complete, ApprovalsCollected: collected, ApprovalsRequired: res.Required,
+		Pending: !d.Complete, ApprovalsCollected: d.Collected, ApprovalsRequired: res.Required,
 	}, nil
+}
+
+// judgeSignoff evaluates the rule now and judges signer's approval against
+// the approvals in.
+func (s *Service) judgeSignoff(ctx context.Context, rule *Rule, signer shared.ID, prior []approvalpolicy.Signoff) (approvalpolicy.Result, SignoffDecision, error) {
+	res, err := s.policy.EvaluateRule(ctx, rule)
+	if err != nil {
+		return res, SignoffDecision{}, err
+	}
+	raised := rule.RaisedFrom() != ""
+	if raised && res.Needed.Rank() <= rule.RaisedFrom().Rank() {
+		return res, SignoffDecision{}, ErrRuleNotPending
+	}
+	res = res.ByAnotherPerson()
+	if raised {
+		prior = earlierApprovals(rule, res, prior)
+	}
+	complete, err := res.Sign(signer, prior)
+	if err != nil {
+		return res, SignoffDecision{}, err
+	}
+	// An accepted-risk or won't-fix rule ends no later than the cap of the
+	// worst finding it matches now.
+	if res.MaxAcceptance > 0 && rule.ExpiresAt() != nil && rule.ExpiresAt().After(time.Now().Add(res.MaxAcceptance)) {
+		what := "edit its end date"
+		if raised {
+			what = "request a new rule that ends earlier"
+		}
+		return res, SignoffDecision{}, fmt.Errorf("%w: this rule may accept the risk of what it matches for at most %d days; %s",
+			shared.ErrValidation, int(res.MaxAcceptance/(24*time.Hour)), what)
+	}
+	d := SignoffDecision{Complete: complete, Collected: len(res.ValidPrior(prior)) + 1,
+		Record: SignoffRecord{UserID: signer, PoolFallback: res.PoolFallback, StepUp: res.StepUp,
+			SecurityPool: slices.Contains(res.EligiblePool, signer)}}
+	return res, d, nil
+}
+
+// earlierApprovals are the approvals a rule in force already has: its
+// sign-offs, and who approved it when none was recorded. An approval by
+// somebody who may never approve this rule (its requester, a person who
+// changed what it matches) is none; ValidPrior also drops who is not an
+// approver any more.
+func earlierApprovals(rule *Rule, res approvalpolicy.Result, prior []approvalpolicy.Signoff) []approvalpolicy.Signoff {
+	out := make([]approvalpolicy.Signoff, 0, len(prior)+1)
+	add := func(so approvalpolicy.Signoff) {
+		_, excluded := res.Excluded[so.UserID]
+		if !excluded && !slices.ContainsFunc(out, func(o approvalpolicy.Signoff) bool { return o.UserID == so.UserID }) {
+			out = append(out, so)
+		}
+	}
+	for _, so := range prior {
+		add(so)
+	}
+	if by := rule.ApprovedBy(); by != nil {
+		add(approvalpolicy.Signoff{UserID: *by})
+	}
+	return out
+}
+
+// requireStepUp asks for the signer's recent re-authentication when the tier
+// needs it.
+func (s *Service) requireStepUp(ctx context.Context, res approvalpolicy.Result, signer shared.ID) error {
+	if !res.StepUp {
+		return nil
+	}
+	if s.stepUp == nil {
+		return ErrStepUpNotWired
+	}
+	return stepup.Require(ctx, s.stepUp, signer.String(), stepup.TierSensitive)
+}
+
+// approvable prepares an approval of the rule: a pending rule, or a rule in
+// force that may need more people now (judgeSignoff tells).
+func (s *Service) approvable(rule *Rule) error {
+	switch {
+	case rule.Status() == RuleStatusPending:
+		return nil
+	case rule.IsActive() && s.policy != nil:
+		rule.raisedFrom = rule.ApprovedTier()
+		return nil
+	}
+	return ErrRuleNotPending
 }
 
 // errRuleNoLongerAlone: the policy evaluated under the rule's lock no
@@ -190,16 +286,16 @@ func (s *Service) approveAlone(ctx context.Context, rule *Rule) error {
 		return err
 	}
 	details := map[string]any{"tier": string(approvalpolicy.TierSingle), "approvals_required": 0, "decided_alone": true}
-	_, _, _, err = repo.ApproveWithSignoff(ctx, rule, stored.UpdatedAt(), SignoffRecord{UserID: requester},
-		func([]approvalpolicy.Signoff) (bool, error) {
+	_, _, err = repo.ApproveWithSignoff(ctx, rule, stored.UpdatedAt(),
+		func([]approvalpolicy.Signoff) (SignoffDecision, error) {
 			res, err := s.policy.EvaluateRule(ctx, rule)
 			if err != nil {
-				return false, err
+				return SignoffDecision{}, err
 			}
 			if res.Tier != approvalpolicy.TierSingle {
-				return false, errRuleNoLongerAlone
+				return SignoffDecision{}, errRuleNoLongerAlone
 			}
-			return true, nil
+			return SignoffDecision{Complete: true, Collected: 1, Record: SignoffRecord{UserID: requester}}, nil
 		},
 		func() error { return rule.Approve(requester) },
 		details, MaxFindingsAppliedOnApprove)
@@ -210,15 +306,25 @@ func (s *Service) approveAlone(ctx context.Context, rule *Rule) error {
 }
 
 // ApprovalRefusal tells, before anyone clicks, why viewer cannot approve the
-// pending rule now: the same policy check Approve runs (requester, owner of
-// the matched asset, already signed, not enough approvers). It returns nil
-// when the viewer may approve, when the rule is not pending, or when the
-// answer cannot be told; Approve re-checks everything either way.
+// rule now: the same policy check Approve runs (requester, owner of the
+// matched asset, already signed, not enough approvers). It covers a pending
+// rule and a rule in force that is short of approval (Shortfall). It returns
+// nil when the viewer may approve, when there is nothing to approve, or when
+// the answer cannot be told; Approve re-checks everything either way.
 func (s *Service) ApprovalRefusal(ctx context.Context, rule *Rule, viewer shared.ID) *approvalpolicy.RefusalError {
-	if rule == nil || rule.Status() != RuleStatusPending || viewer.IsZero() || s.policy == nil {
+	if rule == nil || viewer.IsZero() || s.policy == nil {
 		return nil
 	}
-	if ref, ok := approvalpolicy.IsRefusal(s.trySign(ctx, rule, viewer)); ok {
+	judged := *rule
+	if s.approvable(&judged) != nil {
+		return nil
+	}
+	if judged.RaisedFrom() != "" && s.assertRuleReach(ctx, rule, true) != nil {
+		// The answer would tell a reader with a narrower data scope that
+		// findings they do not see are waiting.
+		return nil
+	}
+	if ref, ok := approvalpolicy.IsRefusal(s.trySign(ctx, &judged, viewer)); ok {
 		return ref
 	}
 	return nil
@@ -244,15 +350,11 @@ func (s *Service) trySign(ctx context.Context, rule *Rule, viewer shared.ID) err
 			return err
 		}
 	}
-	res, err := s.policy.EvaluateRule(ctx, rule)
-	if err != nil {
-		return err
-	}
 	prior, err := repo.RuleSignoffs(ctx, rule.TenantID(), rule.ID())
 	if err != nil {
 		return err
 	}
-	_, err = res.ByAnotherPerson().Sign(viewer, prior)
+	_, _, err = s.judgeSignoff(ctx, rule, viewer, prior)
 	return err
 }
 

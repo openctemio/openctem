@@ -130,7 +130,8 @@ func (g *AssetRiskGovernance) simulate(ctx context.Context, tenantID shared.ID, 
 				sim.impact.ManualOverridesKept++
 			}
 		}
-		for _, fc := range g.prio.enrichAndContextualize(ctx, tenantID, res.Data, assets) {
+		contexts, _ := g.prio.enrichAndContextualize(ctx, tenantID, res.Data, assets)
+		for _, fc := range contexts {
 			old := fc.finding.PriorityClass()
 			if old == nil {
 				continue

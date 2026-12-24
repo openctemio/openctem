@@ -76,6 +76,15 @@ func (e *RulePolicyEvaluator) EvaluateRule(ctx context.Context, rule *suppressio
 	}), nil
 }
 
+// RuleNeeds is what the organization asks of the approval of a rule now.
+func (e *RulePolicyEvaluator) RuleNeeds(ctx context.Context, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error) {
+	op, err := e.svc.orgApprovalPolicy(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return &approvalpolicy.RuleNeeds{Policy: op.policy, FPLevel: op.fpLevel, AcceptLevel: op.acceptLevel}, nil
+}
+
 // containsApprover reports whether id is among the members who may approve
 // rules.
 func containsApprover(approvers []shared.ID, id shared.ID) bool {

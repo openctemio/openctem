@@ -13,6 +13,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -835,8 +836,9 @@ func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID s
 	return n, err
 }
 
-// runFindingColumns are the columns scanRunFindings reads, from findings f.
-const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
+// runFindingColumns are the columns scanRunFindings reads, from findings f and
+// its asset a (runFindingAsset).
+var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),
 			COALESCE(f.file_path, ''), COALESCE(f.start_line, 0),
 			COALESCE(f.is_in_kev, FALSE), f.epss_score,
@@ -846,7 +848,13 @@ const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(
 				WHERE s.finding_id = f.id AND sr.status = 'approved'
 				  AND (sr.expires_at IS NULL OR sr.expires_at > NOW())),
 			f.acceptance_expires_at, f.first_detected_at, f.last_reopened_at,
-			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', '')`
+			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', ''),
+			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
+			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
+
+// runFindingAsset joins the asset of findings f.
+const runFindingAsset = `
+		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id`
 
 // RunFindings returns the findings on the run's asset that the run recorded.
 //
@@ -857,7 +865,7 @@ const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(
 func (r *CIRunRepository) RunFindings(ctx context.Context, tenantID, runID, assetID shared.ID) ([]cirun.RunFinding, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
 		FROM ci_run_findings rf
-		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint
+		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint`+runFindingAsset+`
 		WHERE rf.tenant_id = $1 AND rf.run_id = $2 AND f.asset_id = $3
 		ORDER BY f.severity, f.id
 		LIMIT 100000`, tenantID.String(), runID.String(), assetID.String())
@@ -877,7 +885,7 @@ func (r *CIRunRepository) FindingsByFingerprints(ctx context.Context, tenantID, 
 		fingerprints = fingerprints[:cirun.MaxRunFindings]
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
-		FROM findings f
+		FROM findings f`+runFindingAsset+`
 		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.fingerprint = ANY($3)`,
 		tenantID.String(), assetID.String(), pq.Array(fingerprints))
 	if err != nil {
@@ -903,7 +911,8 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 		)
 		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
-			&secretValid, &f.SecretType, &f.SecretFingerprint); err != nil {
+			&secretValid, &f.SecretType, &f.SecretFingerprint,
+			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
 			return nil, err
 		}
 		f.ID, _ = shared.IDFromString(id)

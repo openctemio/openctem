@@ -626,26 +626,45 @@ func (s *PriorityClassificationService) EnrichAndClassifyBatch(
 	findings []*vulnerability.Finding,
 	assets map[shared.ID]*asset.Asset,
 ) error {
+	announce, err := s.EnrichAndClassifyQuietly(ctx, tenantID, findings, assets)
+	if announce != nil {
+		announce(ctx, func(*vulnerability.Finding) bool { return true })
+	}
+	if errors.Is(err, vulnerability.ErrPriorityIncomplete) {
+		return nil // classified; the next sweep fills in the rest
+	}
+	return err
+}
+
+// EnrichAndClassifyQuietly is EnrichAndClassifyBatch without its change
+// events: announce sends them for the findings the caller keeps, once it
+// knows which of them are open (at import an approved exception may close
+// some first). ErrPriorityIncomplete comes with the findings classified and
+// announce set.
+func (s *PriorityClassificationService) EnrichAndClassifyQuietly(
+	ctx context.Context,
+	tenantID shared.ID,
+	findings []*vulnerability.Finding,
+	assets map[shared.ID]*asset.Asset,
+) (announce func(context.Context, func(*vulnerability.Finding) bool), err error) {
 	if len(findings) == 0 {
-		return nil
+		return func(context.Context, func(*vulnerability.Finding) bool) {}, nil
 	}
 
 	// Shared, batch, read-only enrichment (EPSS/KEV + compensating controls +
 	// business context + attack-path reachability + open-threat-path) → one
 	// PriorityContext per classifiable finding, no per-finding N+1.
-	contexts := s.enrichAndContextualize(ctx, tenantID, findings, assets)
+	contexts, complete := s.enrichAndContextualize(ctx, tenantID, findings, assets)
 
 	// Load override rules once.
 	rules, err := s.ruleRepo.ListActiveByTenant(ctx, tenantID)
 	if err != nil {
 		s.logger.Warn("failed to load override rules", "error", err)
+		complete = false
 	}
 
 	auditEntries := make([]PriorityAuditEntry, 0, len(contexts))
-	// A baseline fill of the feed value (the stream's first import) changes
-	// the class like a scoring change: no event per finding, except a move
-	// into P0 (publishIfChanged).
-	quietCtx := WithCoalescedChangeEvents(ctx)
+	changes := make([]classChange, 0, len(contexts))
 	for _, fc := range contexts {
 		f := fc.finding
 		classification := classifyContext(rules, fc.pctx)
@@ -664,14 +683,8 @@ func (s *PriorityClassificationService) EnrichAndClassifyBatch(
 		if entry, ok := s.classChangeEntry(tenantID, f, previousClass, classification); ok {
 			auditEntries = append(auditEntries, entry)
 		}
-		// batch classification also emits change events so the
-		// reclassification sweep reuses the same path and downstream consumers
-		// see every transition.
-		pubCtx := ctx
-		if fc.feedBaseline && previousClass != nil {
-			pubCtx = quietCtx
-		}
-		s.publishIfChanged(pubCtx, tenantID, f.ID(), previousClass, classification)
+		changes = append(changes, classChange{finding: f, previous: previousClass, now: classification,
+			baseline: fc.feedBaseline && previousClass != nil})
 	}
 
 	s.logClassChanges(ctx, auditEntries)
@@ -680,7 +693,39 @@ func (s *PriorityClassificationService) EnrichAndClassifyBatch(
 		"findings", len(findings),
 	)
 
-	return nil
+	if !complete {
+		return s.announcer(tenantID, changes), vulnerability.ErrPriorityIncomplete
+	}
+	return s.announcer(tenantID, changes), nil
+}
+
+// classChange is one classification of a batch, for its change event.
+type classChange struct {
+	finding  *vulnerability.Finding
+	previous *vulnerability.PriorityClass
+	now      vulnerability.PriorityClassification
+	// baseline: a baseline fill of the feed value (the stream's first
+	// import) changes the class like a scoring change: no event per finding,
+	// except a move into P0 (publishIfChanged).
+	baseline bool
+}
+
+// announcer sends the change events of a batch, so the reclassification sweep
+// reuses the same path and downstream consumers see every transition.
+func (s *PriorityClassificationService) announcer(tenantID shared.ID, changes []classChange) func(context.Context, func(*vulnerability.Finding) bool) {
+	return func(ctx context.Context, keep func(*vulnerability.Finding) bool) {
+		quietCtx := WithCoalescedChangeEvents(ctx)
+		for _, c := range changes {
+			if !keep(c.finding) {
+				continue
+			}
+			pubCtx := ctx
+			if c.baseline {
+				pubCtx = quietCtx
+			}
+			s.publishIfChanged(pubCtx, tenantID, c.finding.ID(), c.previous, c.now)
+		}
+	}
 }
 
 // findingContext pairs a finding with its fully-built PriorityContext and the
@@ -705,13 +750,15 @@ type findingContext struct {
 // rules, classify, persist, or emit events; the caller owns that. Findings with
 // no loaded asset, or with a manual priority override (which bypasses rule/auto
 // classification entirely), are enriched but omitted from the returned set —
-// exactly the set of findings a rule can affect.
+// exactly the set of findings a rule can affect. complete is false when the
+// EPSS or KEV lookup failed.
 func (s *PriorityClassificationService) enrichAndContextualize(
 	ctx context.Context,
 	tenantID shared.ID,
 	findings []*vulnerability.Finding,
 	assets map[shared.ID]*asset.Asset,
-) []findingContext {
+) (contexts []findingContext, complete bool) {
+	complete = true
 	// Collect CVE IDs for batch enrichment.
 	cveIDs := make([]string, 0)
 	for _, f := range findings {
@@ -732,12 +779,13 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		if err != nil {
 			s.logger.Warn("failed to batch lookup EPSS", "error", err)
 			epssMap = make(map[string]EPSSData)
+			complete = false
 		}
 		kevMap, err = s.kevRepo.GetByCVEIDs(ctx, cveIDs)
 		if err != nil {
 			s.logger.Warn("failed to batch lookup KEV", "error", err)
 			kevMap = make(map[string]KEVData)
-			kevKnown = false
+			kevKnown, complete = false, false
 		}
 	}
 	ssvcMap, ssvcKnown := s.lookupSSVC(ctx, cveIDs)
@@ -808,7 +856,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 	}
 	unconfirmed := s.unconfirmedAssets(ctx, tenantID, attrAssetIDs)
 
-	contexts := make([]findingContext, 0, len(findings))
+	contexts = make([]findingContext, 0, len(findings))
 	for _, f := range findings {
 		// Enrich with EPSS.
 		if epss, ok := epssMap[f.CVEID()]; ok {
@@ -858,7 +906,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 
 		contexts = append(contexts, findingContext{finding: f, pctx: pctx, critReason: critReason, feedBaseline: feedBaseline})
 	}
-	return contexts
+	return contexts, complete
 }
 
 // classifyContext applies the tenant's active override rules (first match wins,
@@ -1129,7 +1177,8 @@ func (s *PriorityClassificationService) DryRunRule(
 			return DryRunResult{}, err
 		}
 		// Reuse the SAME batch enrichment the classifier uses — no reimplementation.
-		for _, fc := range s.enrichAndContextualize(ctx, tenantID, findings, pageAssets) {
+		contexts, _ := s.enrichAndContextualize(ctx, tenantID, findings, pageAssets)
+		for _, fc := range contexts {
 			s.tallyDryRun(&result, fc, draft, draftClass, sampleSize)
 		}
 		if len(findings) < perPage || int64(read) >= res.Total {

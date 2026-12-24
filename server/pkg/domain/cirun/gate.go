@@ -412,7 +412,17 @@ type GateReason struct {
 	// with. SecretType is the kind of a secret.
 	PreExisting bool   `json:"pre_existing,omitempty"`
 	SecretType  string `json:"secret_type,omitempty"`
+	// ExceptionShort: an exception matches the finding, but not enough people
+	// approved it. Exception names it, only when a reader who may read
+	// exceptions opens the run in the console: the stored verdict, which goes
+	// to pipeline logs, never carries the name.
+	ExceptionShort bool   `json:"exception_short,omitempty"`
+	Exception      string `json:"exception,omitempty"`
 }
+
+// exceptionShortNote follows the message of a reason whose finding an
+// exception matches without enough approvals.
+const exceptionShortNote = "; an exception matches it, but a second approval of that exception is missing"
 
 // GateSummary counts the run's findings.
 type GateSummary struct {
@@ -552,19 +562,19 @@ func Evaluate(in GateInput) GateVerdict {
 	}
 	blocking := 0
 	listed := 0
-	add := func(r GateReason) {
-		blocking++
+	// note lists a reason that does not block.
+	note := func(r GateReason) {
 		if listed < maxReasons {
+			if r.ExceptionShort {
+				r.Message += exceptionShortNote
+			}
 			v.Reasons = append(v.Reasons, r)
 			listed++
 		}
 	}
-	// note lists a reason that does not block.
-	note := func(r GateReason) {
-		if listed < maxReasons {
-			v.Reasons = append(v.Reasons, r)
-			listed++
-		}
+	add := func(r GateReason) {
+		blocking++
+		note(r)
 	}
 	if in.ScanFailures > 0 {
 		add(GateReason{Code: ReasonScanFailure,
@@ -612,7 +622,7 @@ func Evaluate(in GateInput) GateVerdict {
 			v.Summary.PreExisting++
 		}
 		base := GateReason{FindingID: f.ID.String(), Fingerprint: f.Fingerprint, Title: f.Title, Severity: f.Severity,
-			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine, PreExisting: !isNew, SecretType: f.SecretType}
+			RuleID: f.RuleID, File: f.FilePath, Line: f.StartLine, PreExisting: !isNew, SecretType: f.SecretType, ExceptionShort: f.ExceptionShort}
 		if in.FindingURL != nil && !f.ID.IsZero() {
 			base.URL = in.FindingURL(f.ID)
 		}

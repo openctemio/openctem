@@ -372,7 +372,9 @@ func (s *Service) PreviewRule(ctx context.Context, tenantID, ruleID shared.ID) (
 	return p, nil
 }
 
-// ApproveRule approves a pending suppression rule.
+// ApproveRule approves a pending suppression rule, or adds an approval to a
+// rule in force that needs more people than approved it: the organization's
+// level was raised since, or it matches a more serious finding now.
 //
 // Four-eyes (owner decision B16): the approver must not be the requester when
 // the organization has at least two people who can approve. In an
@@ -405,6 +407,9 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 	if !rule.UpdatedAt().Equal(*input.ReviewedUpdatedAt) {
 		return nil, ErrRuleChangedSinceReview
 	}
+	if err := s.approvable(rule); err != nil {
+		return nil, err
+	}
 
 	selfApproved := false
 	selfRequest, err := s.wroteRule(ctx, rule, input.ApprovedBy)
@@ -435,11 +440,11 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 		selfApproved = true
 	}
 
-	if err := rule.Approve(input.ApprovedBy); err != nil {
+	details := map[string]any{}
+	if err := s.approveBySole(ctx, rule, input.ApprovedBy, details); err != nil {
 		return nil, err
 	}
 
-	details := map[string]any{}
 	if selfApproved {
 		details["self_approved"] = true
 		details["reason"] = strings.TrimSpace(input.SelfApprovalReason)
@@ -458,6 +463,28 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 		AppliedFindings: applied.Applied,
 		Capped:          applied.Capped,
 	}, nil
+}
+
+// approveBySole approves the rule by the one person who can (the sole active
+// owner, or anyone without a policy). The rule keeps the tier it needs now: in
+// an organization of one person that approval is all there can be, and the
+// audit log names it as their own.
+func (s *Service) approveBySole(ctx context.Context, rule *Rule, by shared.ID, details map[string]any) error {
+	if s.policy == nil {
+		return rule.Approve(by)
+	}
+	res, err := s.policy.EvaluateRule(ctx, rule)
+	if err != nil {
+		return err
+	}
+	if from := rule.RaisedFrom(); from != "" {
+		if res.Needed.Rank() <= from.Rank() {
+			return ErrRuleNotPending
+		}
+		details["raised_from"] = string(from)
+	}
+	details["tier"], details["approvals_required"] = string(res.Tier), res.Required
+	return rule.complete(by, res.Tier, res.Required)
 }
 
 // verifySelfApproval requires the reason and a fresh authenticator code of
