@@ -106,6 +106,9 @@ type Finding struct {
 	Method string
 	URL    string
 	Params string
+	// Parameter is the weak parameter the identity key names ("query:id"),
+	// "" when it names none. Two weak parameters of one address are two issues.
+	Parameter string
 	// Family is the same-check family of a DAST finding's rule (from the
 	// template facts content), "" when its template is in none.
 	Family    string
@@ -246,7 +249,17 @@ func dastPointKey(f Finding) (Key, bool) {
 		return Key{}, false
 	}
 	point := strings.ToLower(u.Host) + u.EscapedPath()
-	return Key{Kind: KindDASTPoint, Key: hashKey(KindDASTPoint, f.AssetID, rule, strings.ToUpper(strings.TrimSpace(f.Method)), point, strings.TrimSpace(f.Params)), Locator: scheme}, true
+	return Key{Kind: KindDASTPoint, Key: hashKey(KindDASTPoint, f.AssetID, rule, strings.ToUpper(strings.TrimSpace(f.Method)), point, f.paramsKey()), Locator: scheme}, true
+}
+
+// paramsKey is the parameter part of the DAST keys: the names of the address
+// and the weak one, when it is known.
+func (f Finding) paramsKey() string {
+	p := strings.TrimSpace(f.Params)
+	if f.Parameter != "" {
+		p += "\x1f" + f.Parameter
+	}
+	return p
 }
 
 // dastCheckKey is the key of a DAST finding whose template is in a
@@ -260,7 +273,7 @@ func dastCheckKey(f Finding) (Key, bool) {
 	if f.AssetID == "" || rule == "" || family == "" || u == "" {
 		return Key{}, false
 	}
-	return Key{Kind: KindDASTCheck, Key: hashKey(KindDASTCheck, f.AssetID, family, strings.ToUpper(strings.TrimSpace(f.Method)), u, strings.TrimSpace(f.Params)), Locator: CheckLocator(rule)}, true
+	return Key{Kind: KindDASTCheck, Key: hashKey(KindDASTCheck, f.AssetID, family, strings.ToUpper(strings.TrimSpace(f.Method)), u, f.paramsKey()), Locator: CheckLocator(rule)}, true
 }
 
 // CheckLocator is the dast_check locator of a template: a short hash of its

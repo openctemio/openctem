@@ -354,7 +354,7 @@ func (h *JiraWebhookHandler) CreateTaskIssue(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *JiraWebhookHandler) taskIssueError(w http.ResponseWriter, err error) {
-	if writeEgressRefusal(w, err) {
+	if writeEgressRefusal(w, err) || writeFindingsChanged(w, err) {
 		return
 	}
 	switch {

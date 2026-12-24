@@ -8,6 +8,312 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.36.2 (2026-12-24)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Added: extra headers for an AI connection**: a server version from before this setting calls the same address without the extra headers. Before going back to one, remove them or turn the connection off.
+- **Fixed: a new problem is no longer hidden by a decision made on another one**: no migration and no data change. A false positive may come back once, linked to its old decision, when a report says for the first time exactly what it is about. If it is the same problem, make the same decision again on the new finding.
+- **Fixed: an old finding no longer stops an import from closing fixed findings**: no migration and no data change. To close what an earlier import left open, import a new scan of the host.
+- **Fixed: a finding with a very long address or rule id is no longer lost**: two short migrations: one unused index is dropped and one column becomes text. The upgrade changes no rows.
+
+#### Destructive migrations (read before upgrading)
+
+- Fixed: a finding with a very long address or rule id is no longer lost (`long-producer-values.md`)
+
+#### Database migrations
+
+- Added: a private certificate authority for an organization's AI connection (`ai-connection-authority.md`)
+- Added: Gemini at an address of your own (`ai-connection-gemini.md`)
+- Added: extra headers for an AI connection (`ai-connection-headers.md`)
+- Added: AI connections in the OpenAI Responses format (`ai-connection-responses.md`)
+- Changed: the console tests an AI connection before it is saved (`ai-connection-test-before-saving.md`)
+- Changed: the test of an AI connection says what is wrong (`ai-connection-test-says-why.md`)
+- Added: the connection test finds the format of an AI server (`ai-format-search.md`)
+- Added: AI connections through a gateway (`ai-gateway-connections.md`)
+- Added: AI with a model in your own network (`ai-local-model.md`)
+- Added: the AI connection test finds the models and checks the length (`ai-model-list-and-window.md`)
+- Added: AI providers by name (`ai-provider-choices.md`)
+- Changed: Real data for an AI model is allowed for the connection on the page (`ai-real-data-version.md`)
+- Changed: AI connections find their own speed (`ai-speed-adjusts-itself.md`)
+- Changed: an open sensor approval follows a sensor that asked again (`approval-follows-repeat.md`)
+- Changed: a bulk change by filter follows its author's access while it runs (`bulk-change-rights.md`)
+- Fixed: a new problem is no longer hidden by a decision made on another one (`decision-on-an-old-line.md`)
+- Fixed: an old finding no longer stops an import from closing fixed findings (`import-closes-with-old-finding.md`)
+- Fixed: the asset list applies the "missing details", "missing link" and "owner not confirmed" filters from a link (`inventory-address-filters.md`)
+- Fixed: a finding with a very long address or rule id is no longer lost (`long-producer-values.md`)
+- Fixed: a code finding imported from SARIF keeps the rule's text (`sarif-rule-text.md`)
+- Fixed: a sensor whose first pairing answer was lost can try again (`sensor-repeat-first-step.md`)
+- Fixed: Going back from a deep page no longer replaces the console with an error page (`web-back-breadcrumb-crash.md`)
+
+#### Finding identity and fingerprint changes
+
+- Fixed: a new problem is no longer hidden by a decision made on another one (`decision-on-an-old-line.md`)
+- Fixed: a finding with a very long address or rule id is no longer lost (`long-producer-values.md`)
+
+#### API contract changes
+
+- Added: a private certificate authority for an organization's AI connection (`ai-connection-authority.md`)
+- Added: Gemini at an address of your own (`ai-connection-gemini.md`)
+- Added: extra headers for an AI connection (`ai-connection-headers.md`)
+- Added: AI connections in the OpenAI Responses format (`ai-connection-responses.md`)
+- Changed: the console tests an AI connection before it is saved (`ai-connection-test-before-saving.md`)
+- Changed: the test of an AI connection says what is wrong (`ai-connection-test-says-why.md`)
+- Added: the connection test finds the format of an AI server (`ai-format-search.md`)
+- Added: AI connections through a gateway (`ai-gateway-connections.md`)
+- Added: AI with a model in your own network (`ai-local-model.md`)
+- Added: the AI connection test finds the models and checks the length (`ai-model-list-and-window.md`)
+- Added: AI providers by name (`ai-provider-choices.md`)
+- Changed: Real data for an AI model is allowed for the connection on the page (`ai-real-data-version.md`)
+- Changed: AI connections find their own speed (`ai-speed-adjusts-itself.md`)
+- Changed: switching AI off or pausing it also holds for an AI triage that is running (`ai-triage-switches-read-again.md`)
+- Changed: an open sensor approval follows a sensor that asked again (`approval-follows-repeat.md`)
+- Added: a Mine view on the asset list, and "Assets I own" on My work (`assets-i-own.md`)
+- Changed: a bulk change by filter follows its author's access while it runs (`bulk-change-rights.md`)
+- Changed: values that look like credentials are masked in a finding's code (`code-credentials-without-quotes.md`)
+- Fixed: a sensor whose first pairing answer was lost can try again (`sensor-repeat-first-step.md`)
+- Changed: ticket text follows one masking rule (`ticket-text-one-rule.md`)
+- Fixed: Going back from a deep page no longer replaces the console with an error page (`web-back-breadcrumb-crash.md`)
+
+### Added: a private certificate authority for an organization's AI connection
+
+- Settings > AI > Own provider > Advanced takes the certificate of the authority that issued the server's certificate, like the console does. It is trusted for that connection only; the name and the dates are still checked, and private addresses stay the platform's decision.
+- Both pages show the name of each saved authority and the day it expires. A private key pasted by mistake is refused with a sentence that says so. Up to 20 certificates and 64 KB; the console no longer refuses a bundle above 8 KB as an invalid request.
+- Another authority needs the API key and the extra headers again, and ends the choice to send real data.
+- Database: a new column `ca_pem` in `tenant_ai_settings`; no stored value changes.
+- Docs: server/docs/architecture/ai-triage.md (Providers), server/docs/specs/ai-api-standards-3.md
+
+### Added: Gemini at an address of your own
+
+- New provider kind "Gemini-compatible server", for an organization's own AI and in the console: a gateway that speaks Google's Gemini format, at your own address.
+- An answer from Gemini that ended for another reason than being complete is no longer used as an answer.
+- Docs: server/docs/architecture/ai-triage.md (Providers)
+
+### Added: extra headers for an AI connection
+
+- A server at your own address can get up to 10 extra headers with every request, for a gateway that wants a key of its own beside the provider's. In Settings > AI > Own provider and in the console, under Advanced.
+- The values are encrypted and never shown again. Changing them asks for the key again, like another address does.
+- Upgrade note: a server version from before this setting calls the same address without the extra headers. Before going back to one, remove them or turn the connection off.
+- Docs: server/docs/architecture/ai-triage.md (Extra headers)
+
+### Added: AI connections in the OpenAI Responses format
+
+- New provider kind "OpenAI Responses server", for an organization's own AI and in the console: OpenAI itself or a gateway that speaks the Responses format, at the address you enter.
+- Every request asks the provider not to store it (`store: false`). A server that refuses this gets no question.
+- Docs: server/docs/architecture/ai-triage.md (Providers)
+
+### Added: the connection test finds the format of an AI server
+
+- When a server at your own address answers, but not in the format chosen, the test tries the other formats at the same address and selects the one that works. Nothing is saved until you save it.
+- API: the answer of `POST /api/v1/organization/settings/ai/test` has `format`; in the console it is `details.format`.
+- Docs: server/docs/architecture/ai-triage.md (What a test finds out)
+
+### Added: AI connections through a gateway
+
+- New provider kind "Anthropic-compatible server" beside "OpenAI-compatible server", for an organization's own AI and in the console: a gateway or model server that speaks the Anthropic Messages format, at your own address.
+- Under Advanced: where the key goes (bearer, another header, or no key), requests a minute, and the time for an answer (10 seconds to 10 minutes) for slow models. The console also has a share for each organization and a certificate authority for this connection only.
+- A connection that does not work now says why: key refused, not allowed, no credit, wrong address, a web page answered, certificate not trusted, model not there. `Retry-After` is followed.
+- A server that refuses the JSON option is asked without it, and tokens it does not report are estimated for the monthly limit.
+- A changed address, provider kind or sign-in needs the API key again. Another model at your own address ends the choice to send it real data and the mark as internal model. Existing connections keep working as they are.
+- Docs: server/docs/architecture/ai-triage.md (Providers, Capacity), server/docs/specs/ai-api-standards.md
+
+### Added: AI with a model in your own network
+
+- Models that think before they answer now work: the thinking is left out of the answer, and gets room of its own instead of cutting the answer.
+- Answers in parts (thinking, then text) are read, and a Gemini-compatible address may hold its version anywhere in the path.
+- JSON inside a code fence is read, and a model may be named by its folder (`/models/name`).
+- A finding too long for the model's window says so with vLLM, llama.cpp and SGLang; the others go on.
+- Docs: server/docs/deployment/air-gapped.md (AI with a model in the own network), server/docs/architecture/ai-triage.md
+
+### Added: the AI connection test finds the models and checks the length
+
+- The test reads which models the server has and offers their names. A server at your own address can be tested without a model; if it has only one, that one is filled in.
+- At your own address the test also says whether a question as long as a typical finding fits. Some servers cut a longer one without an error.
+- The test says when a model is still loading, and waits up to 50 seconds for a server at your own address. Before, the page and the API ended it after 30.
+- API: both AI connection tests answer with `models`, `model` and `window`; new codes `model_loading` and `choose_model`.
+- Docs: server/docs/architecture/ai-triage.md (What a test finds out)
+
+### Added: AI providers by name
+
+- The provider list offers Azure OpenAI, Amazon Bedrock, Claude on Amazon Bedrock, Vertex AI, Mistral, Cohere, DeepSeek, Groq and OpenRouter. The address, the format and the sign-in are filled in; Azure asks for the resource and Bedrock for the region.
+- Amazon Bedrock and Vertex AI work with an API key only for now. Such a key can expire.
+- An error a gateway puts inside an answer is now shown as that error.
+- Docs: server/docs/architecture/ai-triage.md (Providers)
+
+### Added: a Mine view on the asset list, and "Assets I own" on My work
+
+- The asset list's Views menu has a starter view "Mine". It lists the assets on which you are a primary or secondary owner by name, with the list's usual columns, filters and phone layout. A group's ownership and the stakeholder, informed and regulatory kinds do not count.
+- With nothing owned, the list says how a person becomes an owner and offers to show every asset.
+- My work links to "Assets I own" with the count, when you have `assets:read` and own at least one asset. The count and the list come from the same read.
+- API: `GET /api/v1/assets?owned_by=me`, also in the stats and count reads and in query text (`owned_by = me`). `me` is the only value: an id or any other value is refused (400), and so is a request without a person. A saved or shared view means whoever opens it. The data scope still applies. No migration.
+- `GET /api/v1/me/assets` is unchanged. Its description now says it lists the assets you may see (your data scope), not the ones you own.
+- Docs: server/docs/specs/assets-i-own.md, server/docs/architecture/asset-ownership.md, server/docs/architecture/my-work.md
+
+### Changed: the console tests an AI connection before it is saved
+
+- System > AI provider tests the values on the page; nothing is stored. The saved key and extra headers go only to the destination they were entered for, so another address, format, sign-in, authority or private-network switch needs them again. It also says when the server does not take the JSON option or does not report tokens.
+- A test needs the confirmation of protected actions, once for the tests that follow. Each administrator has 3 tests at once, then one every 5 seconds. Every test is audited (`platform.ai_provider_tested`) without a key, a header's value or a certificate; the audit row of an organization's test has its address too.
+- API: `POST /api/v1/admin/settings/ai/test` takes the fields of the settings, or no body for the saved ones, and answers 200 with `json_refused` and `usage_missing` instead of 204.
+- Docs: server/docs/architecture/ai-triage.md (Providers), server/docs/specs/ai-api-standards-3.md
+
+### Changed: the test of an AI connection says what is wrong
+
+- The test tells apart: key refused, no permission, wrong address, a base URL without `/v1`, model not found, certificate not trusted, no answer in time, too many requests, and an answer in another format. Each comes with what to do, in English and Vietnamese.
+- The console also names problems of the network (name not found, connection refused, no connection in time, the outbound proxy) and shows the reason under the Test button. Its API answers the name of the problem in `details.problem`.
+- Settings > AI has one sentence for an address that cannot be used, on save (`AI_ADDRESS_REFUSED`) and on test. Saves of an address are limited like tests, for each person.
+- In the console, a private or http address with "Allow private addresses" off is refused with a sentence that names the switch.
+- Docs: server/docs/architecture/ai-triage.md (Providers), server/docs/specs/ai-api-standards.md
+
+### Changed: Real data for an AI model is allowed for the connection on the page
+
+- When the AI connection was changed after the page was opened, turning on real data or secret values is refused: "The connection has changed. Look at it again."
+- **API:** `POST /api/v1/organization/settings/ai/masking/real-data` and `.../real-data/secrets` need `version`, taken from `connection.version` of `GET /api/v1/organization/settings/ai/masking`. Without it they answer 409.
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Changed: AI connections find their own speed
+
+- When "Requests at the same time" is empty, a connection tries more while work waits, up to 16, and keeps what brings more answers in the same time. After late answers it uses fewer and tries again 10 minutes later; when that fails too, it waits longer each time, up to 2 hours.
+- At a server of your own, the default of 20 requests a minute for each organization no longer holds back the triage queue. The organizations still take turns.
+- A number you entered, or set with `AI_RATE_LIMIT_RPM` or `AI_RATE_LIMIT_TENANT_RPM`, stays a hard limit.
+- Docs: server/docs/architecture/ai-triage.md (Capacity)
+
+### Changed: switching AI off or pausing it also holds for an AI triage that is running
+
+- When AI, its module, its use case or the AI work is turned off or paused while the model answers, the result is kept as a suggestion and says why. It files no request and starts no automation. Its tokens are counted.
+- While changes without a person are paused, AI triage files no false-positive request. Automations get the result marked for review.
+- Docs: server/docs/architecture/ai-triage.md, server/docs/architecture/ai-autonomy.md
+
+### Changed: an open sensor approval follows a sensor that asked again
+
+- When a sensor waiting for approval starts again with the same token, the open approval dialog shows its new fingerprints and says "The sensor asked again. Check the new code." The fingerprint picked before and the typed password or code are cleared; the name and the other choices stay. A request that would do something else, such as replace another sensor, is reviewed from the start.
+- Approving or rejecting the replaced request in that moment does the same.
+- Docs: server/docs/architecture/sensor-pairing.md
+
+### Changed: a bulk change by filter follows its author's access while it runs
+
+- A change of all matching findings reads its author's membership, permissions and data access again before every 100 findings. If the author no longer has access, or no longer has a permission the change needs, it stops: what was changed stays, and the result says how many findings were changed, how many were not reached and why. Findings the author can no longer see are skipped and counted.
+- Bulk dismiss does the same before every 100 findings and before it asks for approval of the rest. Findings that were not reached are skipped with the reason `access_lost`.
+- API: an operation can end with the status `stopped`, with `stop_reason` (`person_inactive` or `permission_lost`). Every operation now has `remaining`, the number of items that were not reached.
+- Migrations 20261224054559 and 20261224054600 allow the new status. No data is changed.
+- Docs: server/docs/architecture/work-rights.md
+
+### Changed: a repository scan closes a finding only when it ran the same rules
+
+- When a tool's rules or version changed since a finding was last reported, a scan that no longer reports it leaves it open. It is marked no longer reported and its timeline says why. This applies to CI runs and sensor scans, on every branch.
+- The next time the new rules report it and then stop, it closes as before. Dependency and container image findings close as before.
+- The same applies when the record of the scan that last reported it is no longer kept. Scanners that never sent their version close findings as before.
+- A finding fixed at the same time as the rules changed stays open as "no longer reported" and has to be closed by hand: filter the findings list by Observation "Not seen recently" to find them.
+- Docs: server/docs/architecture/branch-only-findings.md, server/docs/architecture/sensors.md
+
+### Changed: values that look like credentials are masked in a finding's code
+
+- In the code of a finding, a value that stands after a name such as password, token, secret or API key is masked, with and without quotes, in configuration files, scripts and source code. The name and the rest of the line stay readable.
+- This holds for the finding, its data flow, sources, evidence and proposed fix, and for what goes to an AI model. The server does it, so CI jobs and sensors need no update.
+- "Secret values too" for an AI model is about the title and description of a finding. Passwords, keys and tokens in lines of code go to no model.
+- Findings keep their identity, status and decisions.
+- Host names in text for an AI model are masked whatever sign stands before them.
+- Docs: server/docs/architecture/code-scanning.md
+
+### Changed: ticket text follows one masking rule
+
+- The text sent to a ticket system now follows one rule in every place it appears: the ticket itself, its mapped fields, the title, description and findings table of a remediation task, comments and GitHub issues. Phone, identity and card numbers follow it too.
+- Tickets that already exist are not changed and are not created again.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Fixed: one finding the AI model fails on no longer holds up the other requests of the same person
+
+- When the provider answers the request for one finding with a server error or as overloaded each time, that request is tried again behind the others, a little later each time. Before, it was taken first again, and the other findings the same person had selected, or the automatic triage of the organization, waited.
+- Docs: server/docs/architecture/ai-triage.md
+
+### Fixed: a new problem is no longer hidden by a decision made on another one
+
+- A code finding that was marked not a real issue, accepted or a duplicate keeps that decision for its own code only. When a scanner later reports a problem on the same line without its code, the problem is shown as a new, open finding. It used to take over the old decision when the decided code had moved away.
+- A decision made on a finding without code no longer moves to the first code a scanner reports on that line. The result is a new, open finding. It used to take over the decision every time.
+- A decision made on a secret known by its mask only (`AKIA****`) no longer moves to the first secret with that mask when a scanner starts to send a keyed hash of the value. Two secrets in one file can have the same mask. The other way round, a scanner that sends the mask only no longer lands on a secret decided by its hash.
+- Two weak parameters of one web address (`/search?a=1&b=2`, weak in `a` and in `b`) are two findings. The second one used to be dropped, or hidden behind a decision made on the first.
+- A false positive or accepted risk on an address with several parameters no longer covers a result that names its parameter: nothing said which one was judged. With one parameter in the address, the decision stays.
+- The decided finding keeps its decision and its history, and the timelines of the two name each other.
+- **Upgrade note:** no migration and no data change. A false positive may come back once, linked to its old decision, when a report says for the first time exactly what it is about. If it is the same problem, make the same decision again on the new finding.
+- Docs: server/docs/architecture/deduplication.md
+
+### Fixed: dashboard Fix next keeps the finding title, key figures keep value and unit together
+
+- In a narrow card the Fix next rows show the title on its own line with the host and due text below; the EPSS bar shows where the row has room for it. The card width decides, not the window width, so a long title and a long host no longer leave a row with no title.
+- A change in Key figures, such as "-36 hr", stays on one line next to its arrow; only the comparison text wraps.
+- The scope and "Updated" texts under the dashboard title share one baseline.
+- The "Act here" and crown jewel labels of the exposure flow float over the focused stage instead of adding a row, so the five stages and the card keep their height.
+- Docs: none (layout fixes, no new behaviour)
+
+### Fixed: an old finding no longer stops an import from closing fixed findings
+
+- When a host had an open finding that no scan had reported for more than 90 days, or one stored without a type, importing a new scan of that host closed nothing: findings that were fixed stayed open. The import now closes them. The old finding stays open, and the receipt counts it as kept.
+- **Upgrade note:** no migration and no data change. To close what an earlier import left open, import a new scan of the host.
+- Docs: server/docs/architecture/finding-import.md
+
+### Fixed: the installer no longer stops or misreads a long output
+
+- `install.sh` could now and then end without a message right after it wrote `.env`. Running it
+  again finished the install.
+- When more output followed the line it looks for, it could also stop with "changed between the
+  signature check and the pull" although the image was the right one, or report an enrolled sensor
+  as not enrolled.
+- `backup.sh`, `support.sh` and the off-host backup container read lists the same way and are fixed
+  too.
+- Docs: none (the documented behaviour is unchanged)
+
+### Fixed: the asset list applies the "missing details", "missing link" and "owner not confirmed" filters from a link
+
+- Needs attention's "Open in inventory" for Missing details, Missing link and Owner not confirmed opened the asset list with `health=` or `owner_confirmation=` in the address. The list read the filter but did not send it, so the rows, the total and the export showed every asset. The list now sends both.
+- A test now checks that every filter the asset list reads from its address reaches its read.
+- Docs: none (restores the documented filters of GET /assets; no wording changes)
+
+### Fixed: a finding with a very long address or rule id is no longer lost
+
+- A web finding whose address is longer than 1,000 characters is stored with its complete address. It used to be left out of the import, with an error line in the result.
+- An address over 16 KB is stored with its first 16 KB and a hash of the complete one. Two long addresses that differ only at the end stay two findings.
+- A rule id, tool name, branch, correlation id or resource name that is too long for its field is stored shortened, with a hash at the end. A link that is too long is left empty. The complete rule id, correlation id, resource name and link are in the source data of the finding, up to 4,096 characters each; a longer one is cut there, with a mark.
+- Limits that stay: of an address over 16 KB only the first part and the hash are kept. A title or a rule name is cut at 500 characters, and no complete copy is kept.
+- The import result counts findings stored with a shortened value, and those whose complete value was too long to keep.
+- **Upgrade note:** two short migrations: one unused index is dropped and one column becomes text. The upgrade changes no rows.
+- Docs: server/docs/architecture/deduplication.md, server/docs/architecture/ingest-receipts.md
+
+### Fixed: priorities are recalculated without a pause when one organization has many assets waiting
+
+- On an install with one organization, the background work took at most 50 waiting assets every 10 seconds, also when they were done after a second. It now goes on with the next ones for as long as a run may start assets (7.5 of every 10 seconds). With several organizations each still gets its turn.
+- Docs: server/docs/architecture/scoring-versions.md
+
+### Fixed: a code finding imported from SARIF keeps the rule's text
+
+- The long description of the rule, its advice on the fix and the scanner's whole message about the place are now stored with the finding. Until now only the short description was.
+- Findings that are already stored get the text with the next import or scan of the same tool; nothing has to be deleted, and no finding is stored twice.
+- A second report now also updates the fix advice of a stored finding, for every scanner. Steps and other text that a person wrote stay as they are.
+- Advice that a rule gives for every match does not put findings into one remediation group.
+- Docs: server/docs/architecture/finding-source-records.md, server/docs/architecture/ctis-receiver.md
+
+### Fixed: a sensor whose first pairing answer was lost can try again
+
+- A sensor that starts with an enrollment token and does not receive the platform's answer may repeat that step with the same token. The repeat replaces its open request, counts no second use and does not extend the 10 minutes. Before, a single-use token was spent and the sensor needed a new one. The same key is required; any other key with a used token is refused as before.
+- Approving or denying a request the sensor has replaced answers `409 PAIRING_REPLACED`: "The sensor asked again. Check the new code."
+- Revoking an enrollment token closes the requests it opened that nobody approved yet.
+- The audit log records a repeated start, and refused starts with a known token at most once per sensor key in 10 minutes, with a count of the others.
+- Migration `20261223101500` adds the column `repeats` with a constant default to `sensor_pairings`; no table rewrite.
+- Docs: server/docs/architecture/sensor-pairing.md, server/docs/rfcs/RFC-052-sensor-pairing-and-authorization.md
+
+### Fixed: Going back from a deep page no longer replaces the console with an error page
+
+- On a window too narrow for the whole breadcrumb, leaving a deep page (such as a ticket mapping) for a page with fewer levels could replace the whole console with "Something went wrong". Back and links now always open the page.
+- Error reports from the browser also say what caught the error (a section, the whole console, an uncaught error or a promise), so operators can find such a fault sooner. Still no message, stack or address.
+- Docs: server/docs/operations/monitoring.md
+
+### Fixed: background work goes on at once after the server clock ran ahead and was set back
+
+- When the server clock ran hours ahead for a moment and was set back, background jobs (sensor health, asset coverage, dashboards, vulnerability matching, ticket sync, threat alerts and others) waited until the clock reached that time again, also after a restart, and nothing said so. A job lease whose times cannot be real is now taken over at once, and the log names the job and how far ahead the time was. A valid lease is never taken.
+- The same for work of one organization that waits for its last run: asset health, owner confirmation, the nightly dashboard check, automatic retests, reading changes from Jira and the hourly threat alert summary, and for the platform's version check. The time a ticket system asks to wait is still kept.
+- Sign-in lockouts and other security waits are not changed.
+- Docs: server/docs/operations/monitoring.md (the server clock ran ahead), server/docs/architecture/scan-lifecycle.md (controller leases, schedule watch)
+
 ## v0.36.1 (2026-12-24)
 
 ### Upgrade notes

@@ -1,0 +1,69 @@
+package tenantai
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/app/aibundle"
+	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+)
+
+type fakeOwnNames struct {
+	own     []string
+	known   bool
+	err     error
+	tenant  shared.ID
+	asked   []string
+	lookups int
+}
+
+func (f *fakeOwnNames) OwnNames(_ context.Context, id shared.ID, names []string) ([]string, bool, error) {
+	f.tenant, f.asked = id, names
+	f.lookups++
+	return f.own, f.known, f.err
+}
+
+// An identifier in code is readable only when the organization's names could be
+// looked up and it is none of them.
+func TestBundleInput_NamesInCode(t *testing.T) {
+	const code = "import com.globex.app\nrun(req.query.name)"
+	for name, tc := range map[string]struct {
+		names *fakeOwnNames
+		keep  bool
+	}{
+		"looked up": {&fakeOwnNames{own: []string{"globex.com"}, known: true}, true},
+		"not known": {&fakeOwnNames{own: []string{"globex.com"}}, false},
+		"not read":  {&fakeOwnNames{known: true, err: errors.New("away")}, false},
+		"not wired": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, tA, _, f, _ := maskingFixture(t)
+			if tc.names != nil {
+				s.SetOwnNames(tc.names)
+			}
+			f.SetSnippet(code)
+			f.SetLocation("a.py", 1, 2, 0, 0)
+			in, err := s.BundleInput(context.Background(), tA, f, aipolicy.ClassRestricted, tenant.AIConnection{}, make([]byte, aimask.KeySize))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := aibundle.NewMasker(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := m.MaskCode(code, "a.py")
+			if strings.Contains(got, "com.globex.app") || strings.Contains(got, "req.query.name") != tc.keep {
+				t.Errorf("got %s", got)
+			}
+			if tc.names != nil && (tc.names.tenant != tA || !slices.Contains(tc.names.asked, "globex.com")) {
+				t.Errorf("asked %v for %s", tc.names.asked, tc.names.tenant)
+			}
+		})
+	}
+}

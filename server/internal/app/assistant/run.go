@@ -63,6 +63,27 @@ type Run struct {
 	question string
 	page     string
 	release  func()
+	// callTime is the longest one model call may take, limit the longest the
+	// whole answer may.
+	callTime, limit time.Duration
+}
+
+// Limit is the longest the answer may take.
+func (r *Run) Limit() time.Duration { return r.limit }
+
+// times returns the limits of one model call and of the whole answer. They follow
+// the time the organization's AI connection has for an answer.
+func (s *Service) times(ctx context.Context, tenantID string) (call, run time.Duration) {
+	call, run = callTimeout, s.runTimeout
+	p, _, err := s.d.Providers.AssistantProvider(ctx, tenantID)
+	if err != nil {
+		return call, run // the answer itself says what is wrong
+	}
+	if t := llm.AnswerTime(p); t > 0 && t+answerRoom > call {
+		call = t + answerRoom
+		run = max(run, 2*call)
+	}
+	return call, run
 }
 
 // Begin checks and records a question. Everything that can refuse it refuses
@@ -90,7 +111,8 @@ func (s *Service) Begin(ctx context.Context, in AskInput, sess Session) (*Run, e
 	}
 	r := &Run{s: s, in: in, conv: conv, set: set, sess: sess, id: shared.NewID().String(),
 		question: question, page: page, release: release}
-	started, err := s.d.Runs.Start(ctx, conv.ID.String(), r.id, runTTL)
+	r.callTime, r.limit = s.times(ctx, in.Caller.TenantID)
+	started, err := s.d.Runs.Start(ctx, conv.ID.String(), r.id, r.limit+runGrace)
 	if err != nil {
 		release()
 		return nil, errors.Join(ErrStoreDown, err)
@@ -235,7 +257,7 @@ func (r *Run) describe(ctx context.Context, refs []Ref) map[Ref]Record {
 // an answer or a reason.
 func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record, emit func(Progress)) (out outcome) {
 	parent := ctx
-	ctx, cancel := context.WithTimeout(ctx, r.s.runTimeout)
+	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
 	stopped := r.watchCancel(ctx, cancel)
 	out.status = assistantdom.StatusFailed
@@ -276,7 +298,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 	}
 	for ref, rec := range known {
 		if ref.Type == RefAsset {
-			masker.Seed(aimask.ClassHost, rec.Label)
+			masker.Seed(aimask.ClassHost, visible(rec.Label))
 		}
 	}
 	in := promptInput{product: r.s.d.Product, fence: "data-" + rand.Text(), page: r.page, now: r.s.now()}
@@ -303,9 +325,9 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		in.repair = badTurns > 0
 		// Masked again on every call: a result may have named an asset the
 		// question or an earlier answer mentions.
-		in.question, in.history = masker.MaskText(r.question), nil
+		in.question, in.history = masker.MaskText(visible(r.question)), nil
 		for _, e := range history {
-			in.history = append(in.history, exchange{question: masker.MaskText(e.question), answer: masker.MaskText(defuse(e.answer))})
+			in.history = append(in.history, exchange{question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.
@@ -352,12 +374,12 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out *outcome) (string, error) {
 	system, user := in.system(), in.user()
 	if r.s.d.Budget != nil {
-		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens); err != nil {
+		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
 			return "", err
 		}
 	}
 	out.sent = system + "\n\n" + user
-	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	cctx, cancel := context.WithTimeout(ctx, r.callTime)
 	defer cancel()
 	res, err := p.Complete(cctx, llm.CompletionRequest{
 		SystemPrompt: system, UserPrompt: user, MaxTokens: answerTokens, Temperature: 0.1, JSONMode: true,

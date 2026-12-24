@@ -36,8 +36,18 @@ const base: AISettings = {
   model: '',
   key: { set: false },
   own_provider_allowed: true,
-  providers: ['claude', 'openai', 'gemini', 'openai_compatible'],
+  providers: ['claude', 'openai', 'gemini', 'openai_compatible', 'anthropic_compatible'],
 }
+
+const gateway: AISettings = {
+  ...base,
+  source: 'own',
+  provider: 'openai_compatible',
+  base_url: 'https://llm.example.com/v1',
+  model: 'llama3',
+  key: { set: true, last4: '6789' },
+}
+const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
 
 describe('AI source', () => {
   beforeEach(() => {
@@ -111,9 +121,10 @@ describe('AI source', () => {
       max_parallel: 4,
     }
     render(<AISourceCard settings={own} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
     const field = screen.getByLabelText('Requests at the same time')
     expect(field).toHaveValue(4)
-    expect(field).toHaveAttribute('placeholder', '2')
+    expect(field).toHaveAttribute('placeholder', 'Automatic')
     await userEvent.clear(field)
     await userEvent.type(field, '0')
     expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
@@ -122,6 +133,14 @@ describe('AI source', () => {
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(expect.objectContaining({ max_parallel: 0 }))
     )
+  })
+
+  it('a typed 0 is an unsaved change that can be discarded, not ignored', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    await userEvent.type(screen.getByLabelText('Requests at the same time'), '0')
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Discard/ })).toBeEnabled()
   })
 
   it('sends a typed key once and does not keep it in the form after saving', async () => {
@@ -171,9 +190,7 @@ describe('AI source', () => {
       />
     )
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
-    expect(
-      await screen.findByText(/not allowed: it must be a public https address/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument()
     expect(testProvider).toHaveBeenCalledWith({
       provider: 'openai_compatible',
       base_url: 'https://x.example.com/v1',
@@ -193,6 +210,199 @@ describe('AI source', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Google Gemini' }))
     expect(screen.getByText(/saved key belongs to the previous provider/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+  })
+
+  it('keeps the limits and the sign-in under Advanced, and sends only what changed', async () => {
+    update.mockResolvedValue(gateway)
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    expect(screen.queryByLabelText('Requests a minute')).not.toBeInTheDocument()
+    await openAdvanced()
+    await userEvent.type(screen.getByLabelText('Requests a minute'), '120')
+    const time = screen.getByLabelText('Time for an answer, in seconds')
+    await userEvent.type(time, '9')
+    expect(screen.getByText('A whole number from 10 to 600.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.clear(time)
+    await userEvent.type(time, '300')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        source: 'own',
+        provider: 'openai_compatible',
+        base_url: 'https://llm.example.com/v1',
+        model: 'llama3',
+        calls_per_minute: 120,
+        answer_seconds: 300,
+      })
+    )
+  })
+
+  it('asks for the key again for another address or sign-in, unless no key is used', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    const save = () => screen.getByRole('button', { name: /Save changes/ })
+    const address = screen.getByLabelText('Base URL')
+    await userEvent.clear(address)
+    await userEvent.type(address, 'https://other.example.com/v1')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    expect(save()).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(save()).toBeEnabled()
+    await userEvent.clear(screen.getByLabelText('API key'))
+    await openAdvanced()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Sign-in' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'No key' }))
+    expect(save()).toBeEnabled()
+    expect(screen.getByLabelText('API key')).toBeDisabled()
+  })
+
+  it('says where requests go and that another model ends real data', async () => {
+    render(
+      <AISourceCard
+        settings={{ ...gateway, provider: 'anthropic_compatible' }}
+        canEdit
+        onSaved={vi.fn()}
+      />
+    )
+    expect(
+      screen.getByText('Requests go to https://llm.example.com/v1/messages')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/turns off sending it real data/)).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Model'), '-2')
+    expect(screen.getByText(/turns off sending it real data/)).toBeInTheDocument()
+  })
+
+  it('shows saved extra headers by name, and asks for them again for another address', async () => {
+    const saved = { ...gateway, header_names: ['x-gateway-key'] }
+    update.mockResolvedValue(saved)
+    render(<AISourceCard settings={saved} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    expect(screen.getByText('Saved: x-gateway-key')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByLabelText('Header name 1')).toHaveValue('x-gateway-key')
+    expect(screen.getByLabelText('Value 1')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Value 1'), 'pk-fake')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ headers: { 'x-gateway-key': 'pk-fake' } })
+      )
+    )
+  })
+
+  it('says what a new header row needs, and calls it a mistake only once something is typed', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    await userEvent.click(screen.getByRole('button', { name: 'Add a header' }))
+    const text = () => screen.getByText(/Each header needs its own name/)
+    expect(text()).not.toHaveClass('text-destructive')
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Header name 1'), 'x-route')
+    expect(text()).toHaveClass('text-destructive')
+    await userEvent.type(screen.getByLabelText('Value 1'), 'a')
+    expect(screen.queryByText(/Each header needs its own name/)).not.toBeInTheDocument()
+  })
+
+  it('takes the authority of a private certificate, with the key again, and shows the saved one', async () => {
+    const saved = {
+      ...gateway,
+      key: { set: true, last4: '6789' },
+      ca_pem: 'OLD',
+      authorities: [
+        { name: 'CN=Example Root', expires_on: '2031-05-04', expired: false },
+        { name: 'CN=Old Root', expires_on: '2020-05-04', expired: true },
+      ],
+    }
+    update.mockResolvedValue(saved)
+    render(<AISourceCard settings={saved} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    expect(screen.getByText(/CN=Example Root, valid until/)).toBeInTheDocument()
+    expect(screen.getByText(/CN=Old Root, expired on/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Certificate authority'), 'NEW')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ ca_pem: 'OLDNEW' }))
+    )
+  })
+
+  it('a passed test still says what the server does not do', async () => {
+    testProvider.mockResolvedValue({
+      ok: true,
+      code: 'ok',
+      json_refused: true,
+      usage_missing: true,
+    })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/Connected/)).toBeInTheDocument()
+    expect(screen.getByText(/does not take the JSON option/)).toBeInTheDocument()
+    expect(screen.getByText(/does not report tokens/)).toBeInTheDocument()
+  })
+
+  it('offers the models of the server, for this address only', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'choose_model',
+      models: ['org/large', 'org/small'],
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/The address works/)).toBeInTheDocument()
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    const names = () => [...(field.list?.options ?? [])].map((o) => o.value)
+    expect(names()).toEqual(['org/large', 'org/small'])
+    await userEvent.type(field, 'org/small')
+    expect(field).toHaveValue('org/small')
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    expect(names()).toEqual([])
+  })
+
+  it('takes the only model of the server, and says when a finding does not fit', async () => {
+    testProvider.mockResolvedValue({
+      ok: true,
+      code: 'ok',
+      model: 'only',
+      models: ['only'],
+      window: 'too_small',
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/as long as a typical finding/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Model')).toHaveValue('only')
+  })
+
+  it('asks for the name when the server has no list', async () => {
+    testProvider.mockResolvedValue({ ok: false, code: 'choose_model', models: [] })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/does not list its models/)).toBeInTheDocument()
+  })
+
+  it('takes the format the server speaks and keeps the typed key', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'wrong_address',
+      format: 'anthropic_compatible',
+      models: [],
+    })
+    const settings = { ...gateway, provider: 'openai_compatible' as const }
+    render(<AISourceCard settings={settings} canEdit onSaved={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/It is now selected/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing answers at this address/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent(
+      'Anthropic-compatible server'
+    )
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-fake-0123456789')
+    expect(screen.getByLabelText('Base URL')).toHaveValue(settings.base_url)
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('disables Own provider when the platform forbids it, and warns when it was in use', () => {
@@ -221,5 +431,70 @@ describe('AI source', () => {
     )
     expect(screen.queryByRole('button', { name: /Save changes/ })).not.toBeInTheDocument()
     expect(screen.getByLabelText('API key')).toBeDisabled()
+  })
+
+  describe('ready-made providers', () => {
+    const choose = async (name: string) => {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+      await userEvent.click(await screen.findByRole('option', { name }))
+    }
+
+    it('fills in the format and the address, and needs the key again', async () => {
+      update.mockResolvedValue(gateway)
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await choose('Groq')
+      expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Requests go to https://api.groq.com/openai/v1/chat/completions')
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.type(screen.getByLabelText('API key'), 'gsk-fake-0123456789')
+      await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith({
+          source: 'own',
+          provider: 'openai_compatible',
+          base_url: 'https://api.groq.com/openai/v1',
+          model: 'llama3',
+          api_key: 'gsk-fake-0123456789',
+        })
+      )
+    })
+
+    it('shows the name of a saved one, and the address again for a server of one’s own', async () => {
+      render(
+        <AISourceCard
+          settings={{ ...gateway, base_url: 'https://api.mistral.ai/v1' }}
+          canEdit
+          onSaved={vi.fn()}
+        />
+      )
+      expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent('Mistral')
+      expect(screen.queryByText(/can expire/)).not.toBeInTheDocument()
+      await choose('OpenAI-compatible server')
+      expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.mistral.ai/v1')
+    })
+
+    it('asks for the region only, and says that the key can expire', async () => {
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await choose('Amazon Bedrock')
+      expect(screen.getByText(/Only an API key works for now, and it can expire/)).toBeVisible()
+      await userEvent.type(screen.getByLabelText('API key'), 'bedrock-fake-0123456789')
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.type(screen.getByLabelText('AWS region'), 'x.example.com/')
+      expect(screen.getByText('Letters, digits and - only.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await userEvent.clear(screen.getByLabelText('AWS region'))
+      await userEvent.type(screen.getByLabelText('AWS region'), 'eu-west-1')
+      expect(screen.getByText(/bedrock-runtime\.eu-west-1\.amazonaws\.com/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
+    })
+
+    it('offers none whose format the server does not know', async () => {
+      render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+      await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+      expect(await screen.findByRole('option', { name: 'Azure OpenAI' })).toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Vertex AI' })).not.toBeInTheDocument()
+    })
   })
 })

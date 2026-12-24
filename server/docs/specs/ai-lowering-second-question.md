@@ -35,7 +35,8 @@ attention and wear down their care.
   everything that may stop it: the organization's AI switch, the use case, the AI
   agent and the person who asked. When one of them ended or cannot be read,
   nothing more is written and the run says why. What the use case and the rights
-  allow is taken from this second read.
+  allow is taken from this second read. AI triage does the same with its switches,
+  its pauses and the rights of the person who asked.
 
 ## Acceptance scenarios
 
@@ -64,4 +65,4 @@ None. No migration.
 | R2, R4 | `aisecond`: `TestPrompt_*`, `TestNeutral*`, `TestKnownTools_CoverTheShippedOnes`, `TestAsk` |
 | R3, R5 | `TestAITriage_FalsePositiveNeedsEvidenceAndASecondLook`, `TestAIExecutor_LoweringNeedsASecondLook_DB` |
 | R6 | `TestAIWorkerResult_FalsePositiveIsOnlyAComment_DB` |
-| R8 | `TestAIRun_StoppedDuringTheSecondQuestion_DB` |
+| R8 | `TestAIRun_StoppedDuringTheSecondQuestion_DB`; `aitriage`: `TestAITriage_TurnedOffWhileTheModelAnswers` |

@@ -75,6 +75,13 @@ func WithRequestMemo(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(memoCtxKey{}).(*requestMemo); ok {
 		return ctx
 	}
+	return WithNewRequestMemo(ctx)
+}
+
+// WithNewRequestMemo is WithRequestMemo that starts from nothing, also when
+// ctx already carries answers: work that goes on after its request asks
+// again before each step.
+func WithNewRequestMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, memoCtxKey{}, &requestMemo{
 		created: time.Now(),
 		scopes:  map[scopeKey]scopeEntry{},

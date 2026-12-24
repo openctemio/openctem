@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aianalysis"
+	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -23,7 +24,7 @@ import (
 // countedTokens is a budget that only counts.
 type countedTokens struct{ n int }
 
-func (c *countedTokens) Check(context.Context, shared.ID, int) error { return nil }
+func (c *countedTokens) Check(context.Context, shared.ID, int, bool) error { return nil }
 func (c *countedTokens) Record(_ context.Context, _ shared.ID, tokens int) error {
 	c.n += tokens
 	return nil
@@ -236,5 +237,38 @@ func TestAIRun_StoppedDuringTheSecondQuestion_DB(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// noCounter is a budget whose counter cannot be read.
+type noCounter struct{ countedTokens }
+
+func (*noCounter) Check(_ context.Context, _ shared.ID, _ int, asked bool) error {
+	if asked {
+		return nil
+	}
+	return aitriage.ErrBudgetUnavailable
+}
+
+// A rule may start a run in a person's name. Without a counter it stops: the
+// name is not somebody who waits.
+func TestAIRun_CounterAwayStopsARuleInAPersonsName_DB(t *testing.T) {
+	h, _, _ := stoppable(t)
+	h.wexec.SetBudget(&noCounter{})
+	h.model.reply = `{"suggestions":[` + sgSummary + `]}`
+	owner := shared.MustIDFromString(h.owner.id)
+	a := h.aiAgent("triage")
+	for trigger, runs := range map[aidom.Trigger]bool{
+		aidom.TriggerOnDemand: true, aidom.TriggerWorkflow: false, aidom.TriggerSchedule: false, aidom.TriggerOnIngest: false,
+	} {
+		d, err := h.wexec.Analyze(context.Background(), aianalysis.AnalyzeRequest{TenantID: shared.MustIDFromString(h.org),
+			FindingID: shared.MustIDFromString(h.findingFor(a, "medium")), Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: trigger})
+		if d == nil || (err == nil) != runs || !runs && d.Run.ErrorCode != aianalysis.RunErrBudgetUnread {
+			t.Errorf("%s: %+v %v", trigger, d, err)
+		}
+	}
+	if _, err := h.wexec.Analyze(context.Background(), aianalysis.AnalyzeRequest{TenantID: shared.MustIDFromString(h.org),
+		FindingID: shared.MustIDFromString(h.findingFor(a, "medium")), Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner}); !errors.Is(err, shared.ErrValidation) {
+		t.Errorf("a run that does not say how it was started: %v", err)
 	}
 }

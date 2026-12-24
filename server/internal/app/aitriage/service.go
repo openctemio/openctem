@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -21,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -56,6 +58,27 @@ type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
 }
 
+// personWaits reports whether a person asked for the run and waits for it: by how
+// it was started, never by a name on the row, which a rule may carry too. Of a
+// run a policy started somebody may be waiting since; not readable: nobody.
+func (s *AITriageService) personWaits(ctx context.Context, r *aitriagedom.TriageResult) bool {
+	c, claimed := aitriagedom.ClaimOf(ctx)
+	if !claimed {
+		return r.TriageType() != aitriagedom.TriageTypeAuto && r.RequestedBy() != nil
+	}
+	if !c.Automatic {
+		return true // the queue holds it because somebody asked
+	}
+	if s.queue == nil {
+		return false
+	}
+	people, err := s.queue.People(ctx, c)
+	if err != nil {
+		s.logger.Error("AI triage: people who wait not read", "result_id", r.ID().String(), "error", err)
+	}
+	return err == nil && len(people) > 0
+}
+
 // SetRequesterRights wires the check of the person who asked. Without it no
 // request is filed for a person.
 func (s *AITriageService) SetRequesterRights(r RequesterRights) { s.requesterRights = r }
@@ -64,7 +87,7 @@ func (s *AITriageService) SetRequesterRights(r RequesterRights) { s.requesterRig
 // would file a request stays a suggestion, and says why ("" = it may file). The
 // person who asked needs their rights now, not only when they pressed. An
 // automatic run has no person.
-func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, person *shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting) string {
+func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, person *shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting, held string) string {
 	if len(analysis.ValidationWarnings) > 0 || !useCase.MayApply(analysis.FalsePositiveLikelihood) ||
 		analysis.FalsePositiveLikelihood < FalsePositiveProposalThreshold ||
 		(f.Severity() != vulnerability.SeverityMedium && f.Severity() != vulnerability.SeverityLow) {
@@ -72,6 +95,9 @@ func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f
 	}
 	if f.Source() == vulnerability.FindingSourcePentest {
 		return aitriagedom.NotFiledPentest
+	}
+	if held != "" {
+		return held
 	}
 	var people []shared.ID
 	if person != nil {
@@ -154,6 +180,7 @@ type TriageBroadcaster interface {
 
 // AITriageService handles AI-powered vulnerability triage operations.
 type AITriageService struct {
+	autonomy           AutonomySwitch      // nil: files nothing by itself
 	modules            AITriageModuleGuard // nil: auto-triage ignores modules
 	triageRepo         aitriagedom.Repository
 	findingRepo        vulnerability.FindingRepository
@@ -171,7 +198,6 @@ type AITriageService struct {
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
 	outputValidator    *TriageOutputValidator
-	promptSanitizer    *PromptSanitizer
 	// budget is the per-tenant LLM token budget service (RFC-008).
 	// nil-safe: when unset, Check/Record short-circuit. Also behind
 	// platformCfg.BudgetEnabled — Phase 1 ships flag OFF.
@@ -315,7 +341,6 @@ func NewAITriageService(
 		platformCfg:     platformCfg,
 		logger:          log.With("service", "ai_triage"),
 		outputValidator: NewTriageOutputValidator(),
-		promptSanitizer: NewPromptSanitizer(),
 	}
 }
 
@@ -349,6 +374,9 @@ func (s *AITriageService) checkEgress(ctx context.Context, tenantID shared.ID, f
 // (*module.ModuleService).
 type AITriageModuleGuard interface {
 	TenantDisabledModules(ctx context.Context, tenantID string) map[string]bool
+	// TenantModuleStateSnapshot is the modules that are off with their reason;
+	// cacheable is false when a part of it could not be read.
+	TenantModuleStateSnapshot(ctx context.Context, tenantID string) (states map[string]string, validUntil time.Time, cacheable bool)
 }
 
 // SetModuleGuard stops auto-triage for a tenant with the ai_triage module
@@ -765,7 +793,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		// is more accurate but we don't have it until after the call.
 		// Under-estimating is OK — we Record the real count below.
 		estimated := estimateTokens(triageSystemPrompt) + estimateTokens(prompt) + s.platformCfg.MaxTokens
-		if err := s.budget.Check(ctx, tenantID, estimated); err != nil {
+		if err := s.budget.Check(ctx, tenantID, estimated, s.personWaits(ctx, result)); err != nil {
 			if errors.Is(err, ErrBudgetExceeded) {
 				s.logTriageBudgetExhausted(ctx, tenantID.String(), resultID.String(), findingID.String())
 				metrics.AITriageBudgetExhaustedTotal.WithLabelValues().Inc()
@@ -774,7 +802,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				}
 				return s.failTriage(ctx, result, FailBudgetExhausted)
 			}
-			// ErrBudgetUnavailable (only returned when strict=true):
+			// ErrBudgetUnavailable (nobody asked, or strict):
 			// transient, the queue retries.
 			s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 			return fail(FailBudgetUnavailable)
@@ -805,7 +833,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		// The model was away, overloaded or without a free place: the row waits.
 		var wait *llm.WaitError
 		if errors.As(err, &wait) && aitriagedom.Queued(ctx) {
-			return s.releaseToWait(ctx, result, wait.After)
+			return s.releaseToWait(ctx, result, wait.After+behindOthers(ctx, err))
 		}
 		if errors.Is(err, llm.ErrConnectionChanged) {
 			return changed()
@@ -909,11 +937,18 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 	}
 
-	followUps := !personRequestOnly(finding)
-	notFiled := ""
-	if followUps {
-		notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase)
+	followUps, notFiled, held := false, "", ""
+	// readAgain reads what may have changed while the model was answering: the
+	// switches, the use case and the rights of the person who asked.
+	readAgain := func() {
+		followUps, held = false, ""
+		if notFiled, useCase = s.stoppedNow(ctx, tenantID); notFiled != "" || personRequestOnly(finding) {
+			return
+		}
+		followUps, held = true, s.changesHeld(ctx, tenantID)
+		notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase, held)
 	}
+	readAgain()
 	// Before a false-positive request is filed on its own, the model is asked
 	// again without the finding's own text; without the same answer the result
 	// is unsure and asks for a person. Nothing is asked for a request that may
@@ -938,13 +973,12 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			s.logger.Warn("AI triage: second question", "result_id", resultID.String(), "reason", r.Reason, "error", r.Err)
 		}
 		if r.Reason != "" {
-			unsure, propose = r.Reason, false
+			unsure = r.Reason
 			analysis.ValidationWarnings = append(analysis.ValidationWarnings, "the false-positive opinion was not confirmed without the finding's own text ("+r.Reason+")")
-		} else {
-			// That took time: the person may have lost their rights meanwhile.
-			notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase)
-			propose = notFiled == ""
 		}
+		// That took time too.
+		readAgain()
+		propose = followUps && notFiled == "" && s.wouldPropose(finding, analysis, useCase)
 	}
 	if notFiled != "" {
 		result.KeepAsSuggestion(notFiled)
@@ -1051,7 +1085,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"false_positive_likelihood": analysis.FalsePositiveLikelihood,
 			"false_positive_reason":     analysis.FalsePositiveReason,
 			"summary":                   analysis.Summary,
-			"needs_review":              len(analysis.ValidationWarnings) > 0,
+			"needs_review":              len(analysis.ValidationWarnings) > 0 || held != "",
 			"validation_warnings":       analysis.ValidationWarnings,
 		}
 		s.workflowDispatcher.DispatchAITriageCompleted(ctx, tenantID, findingID, resultID, triageData)
@@ -1123,6 +1157,18 @@ func (s *AITriageService) takePlace(ctx context.Context, tenantID shared.ID) (_ 
 		return ctx, none, &aitriagedom.WaitsError{After: wait.After}
 	}
 	return ctx, none, nil // the call itself reports it
+}
+
+// behindOthers is how much longer than the connection a run waits after its own
+// call failed as if the provider were away: the others get their turn first. It
+// can be this one finding the provider fails on, and at the head of the line
+// it would be the only one tried. A run that made no call keeps its place.
+func behindOthers(ctx context.Context, err error) time.Duration {
+	c, claimed := aitriagedom.ClaimOf(ctx)
+	if !claimed || !errors.Is(err, llm.ErrUnavailable) && !errors.Is(err, llm.ErrRateLimited) {
+		return 0
+	}
+	return min(failedRetry*time.Duration(max(c.Claim, 1)), behindOthersMax)
 }
 
 // releaseToWait puts a started row back among the waiting ones.
@@ -1616,8 +1662,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	var b strings.Builder
 	m = orFullMasker(m)
 
-	san := s.promptSanitizer
-	fence := newPromptFence()
+	fence := aiprompt.NewFence()
 	suspicious := false
 	// Only fields within the triage use case's data class ceiling are sent
 	// (aipolicy is the one registry of field classes); sent reports that at
@@ -1636,9 +1681,13 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	}
 
 	fenced := func(v string, mask bool) string {
-		clean := san.SanitizeForPrompt(v)
-		if strings.Contains(clean, filteredMarker) && !strings.Contains(v, filteredMarker) {
-			suspicious = true
+		cleaned := aiprompt.Clean(v)
+		clean := cleaned.Text
+		suspicious = suspicious || cleaned.Suspicious
+		// Secrets are looked for in the text as it is sent. MaskText finds
+		// them itself; the other fields come from scanners too.
+		if !m.Policy().RealSecrets && (!mask || carriesSecret(f)) {
+			clean = safetext.RedactSecrets(clean)
 		}
 		if mask {
 			clean = m.MaskText(clean)
@@ -1662,11 +1711,12 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		fmt.Fprintf(&b, "- **Title**: %s\n", masked(f.Title()))
 	}
 	if allow(aipolicy.FieldFindingDescription) {
-		// A secret finding's description can quote the credential; mask it
-		// before it leaves for the model provider.
+		// A secret finding's description can quote the credential: redacted
+		// here before the length limit could cut it in two, and in fenced.
 		desc := f.Description()
 		if carriesSecret(f) && !m.Policy().RealSecrets {
-			desc = safetext.RedactSecrets(desc)
+			seen, _ := safetext.CleanForModel(desc) // nothing invisible may split it
+			desc = safetext.RedactSecrets(seen)
 		}
 		fmt.Fprintf(&b, "- **Description**: %s\n", masked(desc))
 	}
@@ -1693,10 +1743,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	// line only, whatever the ceiling: masking is the producer's work and
 	// must not be the only thing between a live credential and an outside
 	// service.
-	if f.Snippet() != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
+	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
+		cleaned := aiprompt.CleanStored(code, f.FilePath())
 		// Restricted data: every class masked, whatever the policy.
-		snippet, hit := fence.Wrap("\n```\n" + m.MaskStrict(san.SanitizeCodeSnippet(f.Snippet())) + "\n```\n")
-		suspicious = suspicious || hit
+		snippet, hit := fence.Wrap("\n```\n" + m.MaskCode(cleaned.Text, f.FilePath()) + "\n```\n")
+		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
 
@@ -2157,7 +2208,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		switch {
 		case s.ownProviderBlocked(ctx, mode):
 			info.Reason = ConfigReasonOwnProviderNotAllowed
-		case aiSettings.APIKey == "" && aiSettings.Provider != tenant.LLMProviderOpenAICompatible,
+		case aiSettings.APIKey == "" && !aiSettings.Provider.OwnAddress(),
 			aiSettings.Provider == "":
 			info.Reason = ConfigReasonOwnProviderNotConfigured
 		}

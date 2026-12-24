@@ -101,6 +101,11 @@ const (
 	TriggerMention  Trigger = "mention"
 )
 
+// PersonWaits reports whether a person started the run and waits for its
+// answer. A rule or a schedule may start one in a person's name: the name on a
+// run says whose rights it has, not that anybody waits.
+func (t Trigger) PersonWaits() bool { return t == TriggerOnDemand || t == TriggerMention }
+
 // ParseTrigger validates a trigger.
 func ParseTrigger(s string) (Trigger, error) {
 	switch Trigger(s) {
