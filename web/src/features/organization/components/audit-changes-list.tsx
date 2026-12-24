@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { DetailField, DetailFieldGrid } from '@/features/shared/components/detail-sheet'
 import {
   auditFieldLabel,
   HIDDEN_VALUE,
@@ -29,20 +30,12 @@ export function AuditChangesList({ changes }: { changes: AuditFieldChange[] }) {
           <p className="font-medium break-words" title={c.field}>
             {auditFieldLabel(c.field)}
           </p>
-          <dl className="grid grid-cols-2 gap-4">
-            <div className="min-w-0">
-              <dt className="text-cap text-muted-foreground">
-                {t('auditLog.detail.before', 'Before')}
-              </dt>
-              <dd className="[overflow-wrap:anywhere] text-muted-foreground">{show(c.before)}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-cap text-muted-foreground">
-                {t('auditLog.detail.after', 'After')}
-              </dt>
-              <dd className="[overflow-wrap:anywhere]">{show(c.after)}</dd>
-            </div>
-          </dl>
+          <DetailFieldGrid className="grid-cols-2">
+            <DetailField label={t('auditLog.detail.before', 'Before')}>
+              {show(c.before)}
+            </DetailField>
+            <DetailField label={t('auditLog.detail.after', 'After')}>{show(c.after)}</DetailField>
+          </DetailFieldGrid>
         </li>
       ))}
     </ul>
