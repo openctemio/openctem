@@ -32,16 +32,35 @@ func (r *defaultRig) openAttempt(t *testing.T, branch string, number int, sha, a
 	if sha == "" {
 		sha = fmt.Sprintf("%040d", number)
 	}
-	code, ex := r.exchangeWith(r.tenant, r.idp.sign(t, map[string]any{
+	return opened(t)(r.exchangeWith(r.tenant, r.jobToken(t, branch, number, sha, attempt), nil))
+}
+
+// share is a job of develop that joins the one run of its pipeline.
+func (r *defaultRig) share(t *testing.T, number int, attempt string) job {
+	t.Helper()
+	resp, ex := r.post("/api/v1/ci/oidc/exchange", "", map[string]any{"tenant_id": r.tenant.String(),
+		"id_token": r.jobToken(t, "develop", number, fmt.Sprintf("%040d", number), attempt), "aggregate": true})
+	return opened(t)(resp.StatusCode, ex)
+}
+
+func (r *defaultRig) jobToken(t *testing.T, branch string, number int, sha, attempt string) string {
+	t.Helper()
+	return r.idp.sign(t, map[string]any{
 		"iss": cirun.GitHubIssuer, "aud": r.cfg.Audience, "sub": "repo:acme/api:ref:refs/heads/main",
 		"repository": "acme/api", "repository_id": "4242", "repository_owner": "acme", "repository_owner_id": "77",
 		"actor": "dev", "run_attempt": attempt, "workflow_ref": "acme/api/.github/workflows/scan.yml@refs/heads/main",
 	}, map[string]any{"jti": shared.NewID().String(), "ref": "refs/heads/" + branch, "event_name": "push",
-		"sha": sha, "run_id": fmt.Sprint(number)}), nil)
-	if code != http.StatusCreated {
-		t.Fatalf("exchange: %d %v", code, ex)
+		"sha": sha, "run_id": fmt.Sprint(number)})
+}
+
+func opened(t *testing.T) func(int, map[string]any) job {
+	return func(code int, ex map[string]any) job {
+		t.Helper()
+		if code != http.StatusCreated {
+			t.Fatalf("exchange: %d %v", code, ex)
+		}
+		return job{ex["run_id"].(string), ex["token"].(string)}
 	}
-	return job{ex["run_id"].(string), ex["token"].(string)}
 }
 
 func (r *defaultRig) send(t *testing.T, j job, made time.Time, f ...ctis.Finding) {
@@ -250,24 +269,31 @@ func TestOrder_AnotherToolsNewerRunDecidesNothing(t *testing.T) {
 	_ = k
 }
 
-// The jobs of one pipeline share its place in the order.
+// The jobs of one pipeline share its run and its place in the order, a job of
+// a later attempt included.
 func TestOrder_JobsOfOnePipeline(t *testing.T) {
 	r, k, x := closedRig(t)
 	b := odFinding("go.new", 12)
-	first, second := r.open(t, "develop", 2003, ""), r.open(t, "develop", 2003, "")
+	first, second := r.share(t, 2003, "1"), r.share(t, 2003, "1")
+	if first.id != second.id {
+		t.Fatal("setup: the two jobs do not share a run")
+	}
 	r.send(t, first, time.Now().UTC(), k)
 	r.whole(t, "develop", 2004, "", k, b)
 	r.send(t, second, time.Now().UTC(), k, x)
-	r.judge(t, first)
 	r.judge(t, second)
 	r.want(t, "reported by a late job of an older pipeline", "go.back", false)
 	r.want(t, "not known to the older pipeline", "go.new", true)
+	late := r.share(t, 2003, "2")
+	r.send(t, late, time.Now().UTC(), k, x)
+	r.judge(t, late)
+	r.want(t, "reported by the older pipeline's next attempt", "go.back", false)
+	r.want(t, "not known to the older pipeline's next attempt", "go.new", true)
 
-	// In the newest pipeline what either job reports is there.
-	first, second = r.open(t, "develop", 2005, ""), r.open(t, "develop", 2005, "")
+	// In the newest pipeline what one of its jobs reports is there.
+	first, second = r.share(t, 2005, "1"), r.share(t, 2005, "1")
 	r.send(t, first, time.Now().UTC(), k, x)
 	r.send(t, second, time.Now().UTC(), k)
-	r.judge(t, first)
 	r.judge(t, second)
 	r.want(t, "reported by one job of the newest pipeline", "go.back", true)
 	r.want(t, "reported by no job of the newest pipeline", "go.new", false)
