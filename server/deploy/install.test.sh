@@ -46,6 +46,10 @@ ps)
 	*config_files*) [ -n "${STUB_PS_FILES:-}" ] && echo "$STUB_PS_FILES" ;;
 	*) [ -n "${STUB_PS_DIR:-}" ] && echo 0123456789ab ;;
 	esac
+	case "$*" in
+	*--format*) ;;
+	*) [ -z "${STUB_MANY:-}" ] || exec seq -f '%012g' 1 200000 ;;
+	esac
 	exit 0 ;;
 network) exit 0 ;;
 image)
@@ -146,6 +150,15 @@ d="$(fixture)"
 rc="$(STUB_LONG_LOG=1 OPENCTEM_INSTALL_TENABLE_CONNECTOR=yes run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
 check "long logs: the install finishes" [ "$rc" = 0 ]
 check "long logs: the sensor is seen as enrolled" bash -c "! grep -q 'not enrolled yet' '$d/out' && grep -qi 'sensor.*enrolled' '$d/out'"
+# The same for what setup.sh prints: only its first paragraph is shown.
+d="$(fixture)"
+printf '\nseq -f "a later line %%g" 1 200000\n' >>"$d/deploy/setup.sh"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "long setup output: the install goes on after writing .env" bash -c "[ '$rc' = 0 ] && grep -q '^Wrote ' '$d/out' && ! grep -q 'a later line' '$d/out'"
+# And for a project with many running containers.
+d="$(fixture)"
+rc="$(STUB_MANY=1 run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "many running containers: the install finishes" [ "$rc" = 0 ]
 
 full_args=(--yes --host ctem.example.com --version v9.9.9 --admin-email admin@example.com
 	--backup-admin-email breakglass@example.com)
