@@ -2,6 +2,7 @@ package safetext
 
 import (
 	"regexp"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -68,10 +69,33 @@ var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:be
 // platform for a third-party system (Jira, GitHub issues). It is the one
 // redactor every ticket provider uses. Private key blocks are removed whole
 // (header, body and footer), so no line of the key survives.
+//
+// Characters nobody sees (zero-width, bidi and other controls) do not hide a
+// secret: every sender removes them later, which would make it whole again.
+// When only the text without them holds a secret, that text is masked.
 func RedactSecrets(text string) string {
 	if text == "" {
 		return text
 	}
+	if strings.ContainsFunc(text, isHiding) {
+		seen := strings.Map(func(r rune) rune {
+			if isHiding(r) {
+				return -1
+			}
+			return r
+		}, text)
+		if out := redact(seen); out != seen {
+			return out
+		}
+	}
+	return redact(text)
+}
+
+// isHiding reports a character Clean removes (it turns a CR into a line
+// break, so a CR hides nothing).
+func isHiding(r rune) bool { return r != '\r' && isInvisibleControl(r) }
+
+func redact(text string) string {
 	out := pemBlockRE.ReplaceAllString(text, RedactionPlaceholder)
 	out = pemOpenRE.ReplaceAllString(out, RedactionPlaceholder)
 	out = cookieRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
