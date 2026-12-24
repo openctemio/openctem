@@ -2,8 +2,10 @@ package scope
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -71,8 +73,20 @@ func TestOtherNames_LeaveOutTheAsset(t *testing.T) {
 	if err != nil || len(refs) != 1 || len(refs["new.example.com"]) != 1 {
 		t.Fatalf("rules %v (%v)", refs, err)
 	}
-	if text := refs["new.example.com"][0].ResolvedText(); text != "old.example.com is excluded and is a former name of this asset" {
+	if text := refs["new.example.com"][0].ResolvedText(); text != "another name of this asset is excluded" {
 		t.Errorf("the reason reads %q", text)
+	}
+	ref := refs["new.example.com"][0]
+	if ref.KnownAs != "old.example.com" || ref.Pattern != "old.example.com" || ref.OtherName != scopedom.OtherNameFormer {
+		t.Errorf("the rule %+v", ref)
+	}
+	if got := ref.WithoutNames(); got.KnownAs+got.Pattern+got.ID+got.ResolvedName != "" || got.OtherName != scopedom.OtherNameFormer {
+		t.Errorf("without names: %+v", got)
+	}
+	// A refusal goes to readers nobody checked.
+	refusal, _ := json.Marshal(scopedom.NewRefusal("new.example.com", scopedom.RefusalExcluded, &ref, 0))
+	if strings.Contains(string(refusal), "old.example.com") || strings.Contains(string(refusal), ref.ID) {
+		t.Errorf("the refusal names the exclusion: %s", refusal)
 	}
 }
 

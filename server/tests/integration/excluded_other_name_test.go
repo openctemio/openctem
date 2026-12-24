@@ -209,6 +209,32 @@ func TestExcludedOtherName_WhatCounts(t *testing.T) {
 	}
 }
 
+// Only the addresses the inventory lists for the asset now count. One that went
+// to another asset is that asset's.
+func TestExcludedOtherName_AddressMoved(t *testing.T) {
+	db := openLifecycleDB(t)
+	tenant := seedLifecycleTenant(context.Background(), t, db)
+	p := newExclusionPaths(t, db, tenant)
+	seedApprovedExclusion(t, db, tenant, "domain", "old.example.com")
+	id := p.asset(t, "new.example.com", "host", `{"ip_addresses":["203.0.113.61","203.0.113.62"]}`)
+	p.renamed(t, id, "old.example.com")
+	for _, a := range []string{"203.0.113.61", "203.0.113.62"} {
+		got, err := p.typed(t, a)
+		wantCase(t, "control: "+a+" while the asset has it", len(got) == 0, fmt.Sprintf("job targets %v, error %v", got, err))
+	}
+
+	if _, err := db.ExecContext(context.Background(), `UPDATE assets SET properties = '{"ip_addresses":["203.0.113.62"]}' WHERE id = $1`, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	p.asset(t, "shop.example.com", "host", `{"ip_addresses":["203.0.113.61"]}`)
+	after := newExclusionPaths(t, db, tenant) // a new service: addresses are kept for up to 30 seconds
+	after.scanned(t, "the address that moved", "203.0.113.61")
+	after.scanned(t, "the asset that has it now", "shop.example.com")
+	got, err := after.typed(t, "203.0.113.62")
+	wantCase(t, "the address the asset still has", len(got) == 0, fmt.Sprintf("job targets %v, error %v", got, err))
+	after.inNoJob(t, "new.example.com", id)
+}
+
 // The repository was renamed at its host, and the import renamed the asset.
 func TestExcludedOtherName_Repository(t *testing.T) {
 	db := openLifecycleDB(t)
