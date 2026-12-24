@@ -80,8 +80,10 @@ and can decide a group of equal findings in one step.
   counted against a question, the check waits, goes on by itself with 5 questions at once, and tells the people once. It is
   back at full speed when fewer than 5 of the last 20 are, or after 2 hours. A question that still gets no answer 12 hours after its
   first such end counts like one of R49, so that a check always ends.
-- **R39.** When more than 500 groups of results wait for a person, the check asks 5 questions at once and says
-  so. Under 400 it goes on at full speed. At the level Advise nobody decides groups, so none of them waits.
+- **R39.** When more than 5,000 groups of results wait for a person, the check asks 5 questions at once and says
+  so. Under 4,000 it goes on at full speed. This only keeps the pile for people small: what a check may do is
+  bound by the budget, its own limit, the stop after the first 500 (R42) and 72 hours without a visit. So the number is
+  high enough for a check of 13,000 findings to run through a night in which nobody decides. At the level Advise nobody decides groups, so none of them waits.
 - **R42.** After the first 500 findings of the rest the check stands still once. It shows for each kind how many Likely
   false positive answers people have looked at, and how many of those they overturned. A person continues with the rest.
 - **R41.** The person gives a check its level. *Advise*: the answers are written down, and nobody decides groups from the
@@ -307,7 +309,7 @@ replicas on one database.
 34. **New evidence** (R32): the next scan brings another response. The old answer is shown as no longer valid.
 35. **Export** (R36): a reader with a narrower scope gets only the rows they may open; cells cannot run as formulas.
 36. **A long output** (R20): thousands of lines. The matching part is sent, and the answer says that it was cut.
-37. **Far more than people can decide** (R39): with 501 groups waiting 5 questions run at once, and the person is told. With advice only it does not slow down.
+37. **Far more than people can decide** (R39): with 5,001 groups waiting 5 questions run at once, and the person is told. With advice only it does not slow down.
 38. **A hard one** (R38): the call breaks twice for one finding. It is in the list for people; the others go on.
 39. **A person is faster** (R18, R40): they dismiss a finding while it is asked. It stays dismissed; the answer is an opinion.
 40. **Stop everything** (R6, R7): an administrator pauses the AI work of the organization. No new question of any check; what

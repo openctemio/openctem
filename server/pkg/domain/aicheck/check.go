@@ -19,8 +19,10 @@ const (
 	// while the model answers others, before it goes to a person.
 	Strikes = 3
 
-	slowAbove = 500 // groups that wait for a person
-	fastBelow = 400
+	// Groups that wait for a person. A check of 13,000 findings runs through a
+	// night in which nobody decides.
+	slowAbove = 5000
+	fastBelow = 4000
 
 	refusalsInARow = 3
 	failWindow     = 20

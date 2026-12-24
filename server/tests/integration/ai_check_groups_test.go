@@ -414,8 +414,8 @@ func TestAICheckGroups_RecordFails(t *testing.T) {
 	}
 }
 
-// More than 500 groups wait for people: one question at a time, and it says so
-// once. Under 400 it goes at full speed again. It is not a stop.
+// More than 5,000 groups wait for people: few questions at a time, and it says so
+// once. Under 4,000 it goes at full speed again. It is not a stop.
 func TestAICheckGroups_SlowsDown(t *testing.T) {
 	g := newGroupRig(t)
 	check := g.made(g.lows(100)...)
@@ -435,7 +435,7 @@ func TestAICheckGroups_SlowsDown(t *testing.T) {
 			INSERT INTO ai_check_findings (check_id, tenant_id, finding_id, tool, check_name, verdict, reason_key, answered_at)
 			SELECT $1, $2, n.id, 'many', n.id::text, 'likely_false_positive', 'r', now() FROM n`, check.String(), g.tenant.String(), g.assetA.String(), n)
 	}
-	waiting(501)
+	waiting(5001)
 	g.step(check)
 	require.Equal(t, "20", inQueue(), "nobody decides groups of a check that only advises")
 	require.False(t, g.state(check).Slow)
@@ -452,11 +452,11 @@ func TestAICheckGroups_SlowsDown(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, slow)
-	waiting(450)
+	waiting(4500)
 	g.finish("")
 	g.step(check)
-	require.Equal(t, "5", inQueue(), "not before it is under 400")
-	waiting(350)
+	require.Equal(t, "5", inQueue(), "not before it is under 4,000")
+	waiting(3500)
 	g.step(check)
 	require.False(t, g.state(check).Slow)
 	require.NotEqual(t, "5", inQueue())
