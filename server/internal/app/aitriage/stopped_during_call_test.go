@@ -25,7 +25,7 @@ type switches struct {
 	set                                   aidom.UseCaseSetting
 	useCaseErr, changesErr, pauseErr      error
 	changesPaused, moduleOff, platformOff bool
-	settingsErr, moduleErr                error
+	settingsErr, moduleErr, planErr       error
 	settings                              *fakeAISettings
 }
 
@@ -47,7 +47,18 @@ func (o organizationModules) ListByTenant(context.Context, shared.ID) ([]*module
 	if o.s.moduleErr != nil {
 		return nil, o.s.moduleErr
 	}
-	return []*moduledom.TenantModuleOverride{{ModuleID: moduledom.ModuleAITriage, IsEnabled: !o.s.moduleOff}}, nil
+	return nil, nil
+}
+
+// plan is what the organization may use. An organization has no switch of its
+// own for this module: it goes off with the plan.
+type plan struct{ s *switches }
+
+func (p plan) NotEntitled(context.Context, string) (map[string]*time.Time, error) {
+	if p.s.moduleOff {
+		return map[string]*time.Time{moduledom.ModuleAITriage: nil}, nil
+	}
+	return nil, p.s.planErr
 }
 
 func (s *switches) PausedSince(ctx context.Context, scopes ...string) (*time.Time, error) {
@@ -114,6 +125,7 @@ func TestAITriage_TurnedOffWhileTheModelAnswers(t *testing.T) {
 			notFiled: aitriagedom.NotFiledPaused, events: 1, review: true},
 		"settings not readable": {during: func(_ *egressHarness, s *switches) { s.settingsErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"module not readable":   {during: func(_ *egressHarness, s *switches) { s.moduleErr = away }, notFiled: aitriagedom.NotFiledUnread},
+		"plan not readable":     {during: func(_ *egressHarness, s *switches) { s.planErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"use case not readable": {during: func(_ *egressHarness, s *switches) { s.useCaseErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"pause not readable":    {during: func(_ *egressHarness, s *switches) { s.pauseErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"changes not readable": {during: func(_ *egressHarness, s *switches) { s.changesErr = away },
@@ -127,6 +139,7 @@ func TestAITriage_TurnedOffWhileTheModelAnswers(t *testing.T) {
 				h.svc.SetAISettingsRepository(s)
 				modules := module.NewModuleService(nil, logger.NewNop())
 				modules.SetTenantModuleRepo(organizationModules{s: s})
+				modules.SetEntitlements(plan{s})
 				h.svc.SetModuleGuard(modules)
 				h.svc.SetOrgProviderPolicy(s)
 				if tc.own {

@@ -165,16 +165,17 @@ func TestAsk(t *testing.T) {
 }
 
 // The second question sends what the first one may send to this model, no more:
-// names only with real data on, secret values only with the second choice too.
+// names only with real data on. A credential in lines of code goes to no model,
+// whatever is chosen.
 func TestPrompt_FollowsTheChoiceForTheModel(t *testing.T) {
 	const host, secret = "db01.payroll.example.com", "Sup3rSecret!"
 	for name, c := range map[string]struct {
-		policy             aimask.Policy
-		sendHost, sendPass bool
+		policy   aimask.Policy
+		sendHost bool
 	}{
-		"masked":                    {aimask.FullPolicy(), false, false},
-		"real data":                 {aimask.RealPolicy(false), true, false},
-		"real data and secrets too": {aimask.RealPolicy(true), true, true},
+		"masked":                    {aimask.FullPolicy(), false},
+		"real data":                 {aimask.RealPolicy(false), true},
+		"real data and secrets too": {aimask.RealPolicy(true), true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := request(t, func(f *vulnerability.Finding) {
@@ -192,8 +193,8 @@ func TestPrompt_FollowsTheChoiceForTheModel(t *testing.T) {
 			if got := strings.Contains(p, host); got != c.sendHost {
 				t.Errorf("host sent: %v, want %v:\n%s", got, c.sendHost, p)
 			}
-			if got := strings.Contains(p, secret); got != c.sendPass {
-				t.Errorf("secret sent: %v, want %v:\n%s", got, c.sendPass, p)
+			if strings.Contains(p, secret) {
+				t.Errorf("the secret went out:\n%s", p)
 			}
 			if strings.Contains(p, "SAID") {
 				t.Errorf("free text went out:\n%s", p)
