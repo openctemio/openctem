@@ -8,6 +8,7 @@ package routes
 // compares the two, both ways.
 
 import (
+	"context"
 	"net/http"
 	"reflect"
 	"sort"
@@ -15,8 +16,14 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/internal/config"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
+	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/websocket"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/tools/lint/openapicontract"
 )
@@ -55,10 +62,36 @@ func fillParts(v reflect.Value, depth int) {
 	}
 }
 
+type readStates struct{}
+
+func (readStates) State(context.Context, shared.ID, shared.ID) (*jira.ReadState, error) {
+	return nil, nil
+}
+
+// switchOn gives h the parts that are not handlers (middleware, interfaces)
+// and that decide whether routes are registered.
+func switchOn(h *Handlers) {
+	pass := func(next http.Handler) http.Handler { return next }
+	h.AdminAuthMiddleware = middleware.NewAdminAuthMiddleware(inventorySessions{}, logger.NewNop())
+	h.SCIMAuth = pass
+	h.MCPAuth = pass
+	h.MCPDiscovery = &MCPDiscovery{Metadata: &handler.MCPResourceMetadataHandler{}}
+	h.WebSocket = &websocket.Handler{}
+	h.TaskSecrets = struct{ handler.TaskSecrets }{}
+	h.Assistant.SetAnswers(struct{ handler.AssistantAnswers }{}, h.MCP)
+	h.EASM.SetChanges(struct{ handler.EASMChangeLister }{})
+	h.EASM.SetReview(struct{ handler.EASMReviewer }{}, nil)
+	h.EASM.SetSuggestions(struct{ handler.EASMSuggester }{})
+	h.EASM.SetAddressDecisions(struct{ handler.EASMAddressDecider }{})
+	h.EASM.SetRules(struct{ handler.EASMRuleService }{})
+	h.TicketMapping.SetTicketSync(struct{ ticketsync.Repository }{}, readStates{})
+}
+
 func startedRoutes(t *testing.T) map[openapicontract.Op]bool {
 	t.Helper()
 	var h Handlers
 	fillHandlers(&h)
+	switchOn(&h)
 	cfg := &config.Config{}
 	cfg.Auth.Provider = config.AuthProviderHybrid
 	router := infrahttp.NewChiRouter()
