@@ -981,10 +981,13 @@ describe('findings whose value is hidden', () => {
 
   it('the list says it, and one press shows only them', async () => {
     search = 'verdict=cannot_tell'
-    results({
-      [url('verdict=cannot_tell')]: both,
-      [url('verdict=cannot_tell&why=value_hidden')]: list(both.data[0]),
-    })
+    results(
+      {
+        [url('verdict=cannot_tell')]: both,
+        [url('verdict=cannot_tell&why=value_hidden')]: list(both.data[0]),
+      },
+      { counts: { ...aiCheck().counts, value_hidden: 40 } }
+    )
     expect((await screen.findAllByText(said)).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Old cipher').length).toBeGreaterThan(0)
     const only = button('Only not asked')

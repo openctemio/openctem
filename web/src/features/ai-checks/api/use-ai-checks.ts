@@ -105,11 +105,16 @@ export function readSerious(id: string, page: number) {
 export function useCheckGroup(
   id: string,
   group: string | null,
-  { reason = '', oneByOne = false }: { reason?: string; oneByOne?: boolean } = {}
+  {
+    reason = '',
+    oneByOne = false,
+    page = 1,
+  }: { reason?: string; oneByOne?: boolean; page?: number } = {}
 ) {
   const query = new URLSearchParams({ per_page: '100' })
   if (reason) query.set('reason', reason)
   if (oneByOne) query.set('one_by_one', 'true')
+  if (page > 1) query.set('page', String(page))
   return useSWR<GroupView>(
     useCheckKey(group && `${aiCheckUrl(id, 'answer-groups', group)}?${query}`),
     read<GroupView>

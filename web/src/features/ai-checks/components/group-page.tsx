@@ -36,6 +36,9 @@ import { DecisionDialog, type DecisionTarget } from './decision-dialog'
 import { Example } from './example'
 import { Severities, seriousHref } from './results-page'
 
+/** Findings of a group in one answer of the server. */
+const PAGE = 100
+
 export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
   const { t } = useTranslation()
   const list = useListParams({ filters: { reason: '' } })
@@ -202,7 +205,9 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
             <Sample
               key={reason}
               checkId={id}
-              items={group.sample.length > 0 ? group.sample : group.items}
+              groupKey={groupKey}
+              reason={reason}
+              group={group}
               onOpened={(f) => setOpenedHere((s) => (s.has(f) ? s : new Set(s).add(f)))}
             />
           )}
@@ -285,20 +290,38 @@ function Reasons({
   )
 }
 
-/** The examples, one at a time, each with the finding and what the AI quotes. */
+/**
+ * One finding at a time with what the AI quotes: the examples to open, or every
+ * finding of a group that has no examples.
+ */
 function Sample({
   checkId,
-  items,
+  groupKey,
+  reason,
+  group,
   onOpened,
 }: {
   checkId: string
-  items: GroupItem[]
+  groupKey: string
+  reason: string
+  group: GroupView
   onOpened: (findingId: string) => void
 }) {
   const { t } = useTranslation()
   const [at, setAt] = useState(0)
-  const item = items[Math.min(at, items.length - 1)]
-  if (!item) return null
+  const examples = group.sample.length > 0
+  const total = examples ? group.sample.length : group.total
+  const n = Math.max(0, Math.min(at, total - 1))
+  // The group itself came with its first page of findings.
+  const page = examples ? 1 : Math.floor(n / PAGE) + 1
+  const later = useCheckGroup(checkId, page > 1 ? groupKey : null, { reason, page })
+  const items: GroupItem[] = examples
+    ? group.sample
+    : page === 1
+      ? group.items
+      : (later.data?.items ?? [])
+  const item = items[examples ? n : n % PAGE]
+  if (group.sample.length + group.items.length === 0) return null
   return (
     <section
       className="min-w-0 space-y-4"
@@ -306,16 +329,22 @@ function Sample({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-section">
-          {t('aiWork.sample.at', 'Example {n} of {total}', { n: at + 1, total: items.length })}
+          {examples
+            ? t('aiWork.sample.at', 'Example {n} of {total}', { n: n + 1, total })
+            : t('aiWork.sample.findingAt', 'Finding {n} of {total}', { n: n + 1, total })}
         </h2>
         <div className="flex gap-2">
           <Button
             type="button"
             variant="outline"
             size="icon"
-            disabled={at === 0}
-            onClick={() => setAt(at - 1)}
-            aria-label={t('aiWork.sample.previous', 'Previous example')}
+            disabled={n === 0}
+            onClick={() => setAt(n - 1)}
+            aria-label={
+              examples
+                ? t('aiWork.sample.previous', 'Previous example')
+                : t('aiWork.sample.previousFinding', 'Previous finding')
+            }
           >
             <ChevronLeft aria-hidden />
           </Button>
@@ -323,20 +352,34 @@ function Sample({
             type="button"
             variant="outline"
             size="icon"
-            disabled={at >= items.length - 1}
-            onClick={() => setAt(at + 1)}
-            aria-label={t('aiWork.sample.next', 'Next example')}
+            disabled={n >= total - 1}
+            onClick={() => setAt(n + 1)}
+            aria-label={
+              examples
+                ? t('aiWork.sample.next', 'Next example')
+                : t('aiWork.sample.nextFinding', 'Next finding')
+            }
           >
             <ChevronRight aria-hidden />
           </Button>
         </div>
       </div>
-      <Example
-        key={item.finding_id}
-        checkId={checkId}
-        findingId={item.finding_id}
-        onOpened={onOpened}
-      />
+      {later.error && !item ? (
+        <ErrorState
+          title={t('aiWork.results.group', 'Group')}
+          error={later.error}
+          onRetry={() => void later.mutate()}
+        />
+      ) : !item ? (
+        <Skeleton className="h-64 w-full rounded-lg" />
+      ) : (
+        <Example
+          key={item.finding_id}
+          checkId={checkId}
+          findingId={item.finding_id}
+          onOpened={onOpened}
+        />
+      )}
     </section>
   )
 }

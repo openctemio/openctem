@@ -24,7 +24,7 @@ import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAICheck, useCheckGroups } from '../api/use-ai-checks'
 import { useVisit } from '../api/use-visit'
-import { notAsked, verdictLabel, whyLabel } from '../lib/kinds'
+import { verdictLabel, whyLabel } from '../lib/kinds'
 import { parameterLabel } from '../lib/parameter'
 import type { CheckGroup, Verdict } from '../types'
 import { checkTitle } from './check-page'
@@ -114,12 +114,7 @@ export function ResultsPage({ id }: { id: string }) {
     perPage: list.perPage,
   })
   const hasHidden =
-    onlyHidden ||
-    (verdict === 'cannot_tell' &&
-      ((data?.data ?? []).some(notAsked) ||
-        (check?.estimate?.no_false_positive ?? []).some(
-          (r) => r.reason === 'value_hidden' && r.findings > 0
-        )))
+    onlyHidden || (verdict === 'cannot_tell' && (check?.counts.value_hidden ?? 0) > 0)
   const title = t('aiWork.results.title', 'Answers of the AI')
   useBreadcrumbTitle(title)
   useBreadcrumbTitle(check ? checkTitle(t, check) : undefined, `/ai-work/${encodeURIComponent(id)}`)
