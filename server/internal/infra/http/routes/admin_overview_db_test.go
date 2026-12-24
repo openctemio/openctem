@@ -36,7 +36,8 @@ func newOverviewHarness(t *testing.T) *chainHarness {
 				return postgres.ReadAdminOverview(ctx, db.DB, now)
 			},
 			func(ctx context.Context) (postgres.OpsSnapshot, error) { return postgres.ReadOpsSnapshot(ctx, db.DB) },
-			postgres.NewAdminRepository(db), 0, logger.NewNop())
+			postgres.NewAdminRepository(db), 0, logger.NewNop()).
+			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
 	})
 }
 
@@ -181,5 +182,52 @@ func TestAdminOverviewAccessRequests(t *testing.T) {
 	}
 	if after.Requests.AccessOldestSeconds < 7000 {
 		t.Fatalf("oldest pending = %ds, want about 2 hours", after.Requests.AccessOldestSeconds)
+	}
+}
+
+// Waiting approval requests are counted for the owner who may decide them: not
+// the ones they made, not decided or expired ones, and not for a role that can
+// never approve. A read-only session of an owner is told too, so they know to
+// elevate.
+func TestAdminOverviewWaitingApprovals(t *testing.T) {
+	read := func(c *consoleAdmin) handler.AdminOverviewRequests {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/overview", nil, false)
+		if code != http.StatusOK {
+			t.Fatalf("overview: %d %s", code, body)
+		}
+		var got handler.AdminOverviewResponse
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Requests
+	}
+	ownerH, supportH := newOverviewHarness(t), newOverviewHarness(t)
+	owner, support := ownerH.newAdmin(admin.AdminRoleSuperAdmin), supportH.newAdmin(admin.AdminRoleOpsAdmin)
+	owner.verify()
+	support.verify()
+	asker := ownerH.rosterTarget(admin.AdminRoleSuperAdmin)
+	before := read(owner)
+
+	ask := func(by *admin.AdminUser, expires, decision string) {
+		ownerH.exec(`INSERT INTO admin_approvals (id, action, target, reason, requested_by, requested_at, expires_at, decision, decided_at)
+			VALUES ($1, 'signup.open', $2, 'test', $3, now() - interval '2 hours', now() + $4::interval, NULLIF($5, ''),
+			        CASE WHEN $5 = '' THEN NULL ELSE now() END)`,
+			uuid.NewString(), "ovr-"+uuid.NewString(), by.ID().String(), expires, decision)
+	}
+	ask(asker, "22 hours", "")
+	ask(asker, "22 hours", "canceled")
+	ask(asker, "-1 hours", "")
+	ask(owner.a, "22 hours", "")
+
+	after := read(owner)
+	if d := after.ApprovalsWaiting - before.ApprovalsWaiting; d != 1 {
+		t.Fatalf("approvals waiting for the owner moved by %d, want 1", d)
+	}
+	if after.ApprovalsOldestSeconds < 7000 {
+		t.Fatalf("oldest waiting approval = %ds, want about 2 hours", after.ApprovalsOldestSeconds)
+	}
+	if got := read(support); got.ApprovalsWaiting != 0 || got.ApprovalsOldestSeconds != 0 {
+		t.Fatalf("an administrator who cannot approve sees %+v, want none", got)
 	}
 }

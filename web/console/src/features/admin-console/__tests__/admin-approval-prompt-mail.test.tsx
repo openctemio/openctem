@@ -1,11 +1,15 @@
-/** What the approval dialog says about e-mail is true for this installation. */
-import { act, render, screen, waitFor } from '@testing-library/react'
+/** What the approval dialog says after asking: sent, to whom, and by which way. */
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 
 import { AdminApprovalPrompt } from '../components/admin-approval-prompt'
+import { AdminConfirmDialog } from '../components/admin-confirm-dialog'
+import { ReasonConfirmDialog } from '../components/console-setting-parts'
+import { requestAdminApproval } from '../api/use-admin-approvals'
+import { useAdminUsers } from '../api/use-admin-users'
 import { useEmailSettings } from '../api/use-email-settings'
+import { AdminApiError } from '@console/lib/admin-api/client'
 
 let ask: (n: unknown) => void = () => undefined
 vi.mock('@console/lib/admin-api/client', async (original) => ({
@@ -14,47 +18,154 @@ vi.mock('@console/lib/admin-api/client', async (original) => ({
     if (fn) ask = fn
   },
 }))
+vi.mock('../components/admin-console-shell', () => ({
+  useAdmin: () => ({ id: 'me' }),
+  useAdminOrNull: () => ({ id: 'me' }),
+}))
 vi.mock('../api/use-admin-approvals', () => ({ requestAdminApproval: vi.fn() }))
 vi.mock('../api/use-email-settings', () => ({ useEmailSettings: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../api/use-admin-users', () => ({ useAdminUsers: vi.fn() }))
+vi.mock('../api/use-console-factors', () => ({ useConsoleFactors: () => ({ data: undefined }) }))
 
 const mail = (data: unknown) =>
   vi.mocked(useEmailSettings).mockReturnValue({ data } as ReturnType<typeof useEmailSettings>)
+const owner = (id: string, patch: object = {}) => ({
+  id,
+  email: `${id}@op.test`,
+  role: 'super_admin',
+  is_active: true,
+  is_break_glass: false,
+  ...patch,
+})
+const roster = (rows: unknown[] | undefined) =>
+  vi.mocked(useAdminUsers).mockReturnValue({
+    data: rows && { data: rows },
+  } as unknown as ReturnType<typeof useAdminUsers>)
 const needed = { action: 'second_approval.off', target: 'off' }
 
-async function askForIt(): Promise<string> {
+async function askForIt(): Promise<HTMLElement> {
   render(<AdminApprovalPrompt />)
   act(() => ask(needed))
   await userEvent.type(screen.getByLabelText(/reason/i), 'planned maintenance')
   await userEvent.click(screen.getByRole('button', { name: 'Ask for approval' }))
-  await waitFor(() => expect(toast.success).toHaveBeenCalled())
-  return String(vi.mocked(toast.success).mock.calls[0][0])
+  await screen.findByText('Request sent')
+  return screen.getByRole('dialog')
 }
 
 describe('AdminApprovalPrompt', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mail({ enabled: false })
+    roster([owner('me'), owner('second')])
+  })
+
+  it('stays open after asking and says the request was sent and to whom', async () => {
+    roster([
+      owner('me'),
+      owner('second'),
+      owner('third'),
+      owner('gone', { is_active: false }),
+      owner('emergency', { is_break_glass: true }),
+      owner('helper', { role: 'ops_admin' }),
+    ])
+    const dialog = await askForIt()
+    expect(dialog).toHaveTextContent('Your request went to second@op.test, third@op.test.')
+    expect(dialog).toHaveTextContent(/repeat the action within 24 hours/i)
+    for (const no of ['me@', 'gone@', 'emergency@', 'helper@'])
+      expect(dialog).not.toHaveTextContent(no)
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Ask for approval' })).toBeNull()
+    expect(within(dialog).getByRole('link', { name: 'Open approvals' })).toBeInTheDocument()
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says who gets it even when the list of administrators cannot be read', async () => {
+    roster(undefined)
+    expect(await askForIt()).toHaveTextContent('Your request went to every other platform owner.')
+  })
+
+  it('stays on the ask form with the reason when the request itself fails', async () => {
+    vi.mocked(requestAdminApproval).mockRejectedValueOnce(new Error('offline'))
+    render(<AdminApprovalPrompt />)
+    act(() => ask(needed))
+    await userEvent.type(screen.getByLabelText(/reason/i), 'planned maintenance')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for approval' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('Request sent')).toBeNull()
+  })
+
+  it('starts with the reason that was typed for the action', () => {
+    render(<AdminApprovalPrompt />)
+    act(() => ask({ ...needed, reason: 'moving to one owner' }))
+    expect(screen.getByLabelText(/reason/i)).toHaveValue('moving to one owner')
+  })
 
   it.each([
     ['no mail server', { enabled: false }],
     ['a mail server that is not known (yet)', undefined],
-  ])('says who can approve and nothing about e-mail with %s', async (_name, settings) => {
+  ])('says nothing about e-mail with %s', async (_name, settings) => {
     mail(settings)
-    const text = await askForIt()
-    expect(text).toMatch(/another platform owner/i)
-    expect(text).not.toMatch(/mail/i)
+    const dialog = await askForIt()
+    expect(dialog).toHaveTextContent('They see it under Security > Approvals.')
+    expect(dialog).not.toHaveTextContent(/e-?mail/i)
   })
 
   it('mentions e-mail when a mail server is set up', async () => {
     mail({ enabled: true, host: 'mail.example.com' })
-    expect(await askForIt()).toMatch(/another platform owner.*email/i)
+    expect(await askForIt()).toHaveTextContent(/were told by email/i)
   })
 
   it('says the same on a request that already waits', () => {
-    mail({ enabled: false })
     render(<AdminApprovalPrompt />)
     act(() => ask({ ...needed, pending_approval_id: 'a1' }))
     const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent(/another platform owner can approve it/i)
+    expect(dialog).toHaveTextContent('Waiting for another platform owner')
+    expect(dialog).toHaveTextContent('Your request went to second@op.test.')
     expect(dialog).not.toHaveTextContent(/e-?mail/i)
+  })
+})
+
+describe('the confirmation an approval takes over', () => {
+  const refused = () =>
+    Promise.reject(
+      new AdminApiError('server words', 428, 'SECOND_APPROVAL_REQUIRED', { ...needed })
+    )
+
+  it('closes without a red line (reason and code)', async () => {
+    const onOpenChange = vi.fn()
+    render(
+      <AdminConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Reset"
+        description="Resets it"
+        confirmLabel="Reset it"
+        reasonPlaceholder="Why"
+        onConfirm={refused}
+      />
+    )
+    await userEvent.type(screen.getByLabelText(/reason/i), 'lost the phone')
+    await userEvent.click(screen.getByRole('button', { name: 'Reset it' }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(screen.queryByText('server words')).toBeNull()
+  })
+
+  it('closes without a red line (settings)', async () => {
+    const onOpenChange = vi.fn()
+    render(
+      <ReasonConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Turn off"
+        desc="Turns it off"
+        confirmText="Turn it off"
+        onConfirm={refused}
+      />
+    )
+    await userEvent.type(screen.getByLabelText(/reason/i), 'one owner left')
+    await userEvent.click(screen.getByRole('button', { name: 'Turn it off' }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(screen.queryByText('server words')).toBeNull()
   })
 })

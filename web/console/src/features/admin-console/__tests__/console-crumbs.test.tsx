@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }),
 }))
 vi.mock('@console/lib/admin-api/client', () => ({ adminFetch: vi.fn() }))
+vi.mock('../api/use-admin-overview', () => ({ useApprovalsWaiting: () => 0 }))
 
 const { AdminConsoleSidebar } = await import('../components/admin-console-sidebar')
 

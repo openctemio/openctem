@@ -99,6 +99,27 @@ describe('buildAttention', () => {
     ).toEqual([])
   })
 
+  it('shows approval requests that wait for this owner', () => {
+    const items = buildAttention(
+      overview({
+        requests: {
+          access_pending: 0,
+          access_oldest_pending_seconds: 0,
+          approvals_waiting: 2,
+          approvals_oldest_pending_seconds: 7300,
+        },
+      }),
+      'super_admin'
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      id: 'approvals-waiting',
+      severity: 'warning',
+      vars: { count: 2, hours: 2 },
+      href: '/security/approvals',
+    })
+  })
+
   it('links one organization without an owner straight to it', () => {
     const [item] = buildAttention(
       overview({

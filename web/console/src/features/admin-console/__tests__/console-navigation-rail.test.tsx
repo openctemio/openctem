@@ -11,6 +11,9 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@console/lib/admin-api/client', () => ({ adminFetch: vi.fn() }))
 
+const waiting = vi.hoisted(() => ({ count: 0 }))
+vi.mock('../api/use-admin-overview', () => ({ useApprovalsWaiting: () => waiting.count }))
+
 const owner: AdminIdentity = {
   id: 'a',
   email: 'root@example.test',
@@ -45,6 +48,20 @@ describe('console sidebar and settings rail', () => {
     )
     expect(within(nav).queryByRole('link', { name: 'Email' })).not.toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Admin activity' })).toBeInTheDocument()
+  })
+
+  it('marks Approvals with what waits for this owner, and nothing at none', () => {
+    const approver: AdminIdentity = {
+      ...owner,
+      max_permissions: [...(owner.max_permissions ?? []), 'platform.approvals.read'],
+    }
+    const { unmount } = renderSidebar(approver)
+    expect(screen.getByRole('link', { name: 'Approvals' })).toBeInTheDocument()
+    unmount()
+    waiting.count = 2
+    renderSidebar(approver)
+    expect(screen.getByRole('link', { name: /Approvals.*2 requests wait for you/ })).toBeVisible()
+    waiting.count = 0
   })
 
   it('swaps to the settings rail on a settings page, with a way back', () => {
