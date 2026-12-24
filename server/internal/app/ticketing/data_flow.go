@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/email"
@@ -239,7 +240,7 @@ func DataFlowCode(f *vulnerability.Finding, flows []vulnerability.DataFlow) stri
 		if l == nil || strings.TrimSpace(l.Snippet) == "" {
 			continue
 		}
-		part := fmt.Sprintf("%d. %s\n%s", i+1, stepPlace(steps[i]), strings.Trim(safetext.RedactSecrets(l.Snippet), "\r\n"))
+		part := fmt.Sprintf("%d. %s\n%s", i+1, stepPlace(steps[i]), strings.Trim(safetext.RedactSecrets(codesecret.Mask(l.Snippet, l.Path)), "\r\n"))
 		n := utf8.RuneCountInString(part) + 1
 		if n > left {
 			break
