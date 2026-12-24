@@ -4,13 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
@@ -238,22 +236,18 @@ func TestExceptionLevels_StopAndRepeat_DB(t *testing.T) {
 		f, _ := h.matchedFinding(org, "go.stop", "low")
 		ids = append(ids, f)
 	}
-	name := "zz_stop_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
-	h.exec(`CREATE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'stopped'; END $$`)
-	h.exec(`CREATE TRIGGER ` + name + ` BEFORE INSERT ON finding_activities FOR EACH ROW
-		WHEN (NEW.tenant_id = '` + org + `') EXECUTE FUNCTION ` + name + `()`)
-	drop := func() { _, _ = h.db.ExecContext(context.Background(), `DROP FUNCTION IF EXISTS `+name+`() CASCADE`) }
-	t.Cleanup(drop)
-	h.raise(c, r.ID, http.StatusInternalServerError)
-	for _, id := range ids {
-		if st := h.findingStatus(id); st != "confirmed" {
-			t.Fatalf("finding %s after the stop", st)
+	t.Run("stopped", func(t *testing.T) {
+		testdb.InjectFault(t, context.Background(), "finding_activities", "INSERT", "tenant_id", org)
+		h.raise(c, r.ID, http.StatusInternalServerError)
+		for _, id := range ids {
+			if st := h.findingStatus(id); st != "confirmed" {
+				t.Fatalf("finding %s after the stop", st)
+			}
 		}
-	}
-	if got := h.shortRule(c, r.ID); got.Tier != "single" || got.Waiting == nil || *got.Waiting != 3 || got.Refusal != nil {
-		t.Fatalf("exception after the stop: %+v", got)
-	}
-	drop()
+		if got := h.shortRule(c, r.ID); got.Tier != "single" || got.Waiting == nil || *got.Waiting != 3 || got.Refusal != nil {
+			t.Fatalf("exception after the stop: %+v", got)
+		}
+	})
 	if out, _ := h.raise(c, r.ID, http.StatusOK); out.Applied != 3 || out.Tier != "peer" {
 		t.Fatalf("approved again: %+v", out)
 	}
@@ -355,7 +349,7 @@ func TestExceptionLevels_ShortOnFinding_DB(t *testing.T) {
 		}
 		return v
 	}
-	match := suppression.FindingMatch{RuleID: "go.short", AssetID: id(assetID)}
+	match := suppression.FindingMatch{ToolName: "semgrep", RuleID: "go.short", AssetID: id(assetID)}
 	got, err := h.svc.ShortOn(ctx, id(org), id(f), match)
 	if err != nil || got == nil || got.Rule.ID().String() != r.ID || got.Has != "single" || got.Needs != "peer" {
 		t.Fatalf("short of approval: %+v, %v", got, err)
