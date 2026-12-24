@@ -135,7 +135,65 @@ func (r *AutomationRepository) List(ctx context.Context, filter automation.Workf
 		return result, err
 	}
 
+	if err := r.attachSummaries(ctx, filter.TenantID, workflows); err != nil {
+		return result, err
+	}
+
 	return pagination.NewResult(workflows, total, page), nil
+}
+
+// attachSummaries sets the Summary of each listed workflow with one query for
+// the whole page: the kinds of the trigger and the steps, in builder order,
+// read inside the tenant (the join on automations carries tenant_id) and
+// without any configuration value.
+func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *shared.ID, workflows []*automation.Workflow) error {
+	if tenantID == nil || len(workflows) == 0 {
+		return nil
+	}
+	ids := make([]string, len(workflows))
+	byID := make(map[string]*automation.Workflow, len(workflows))
+	for i, w := range workflows {
+		ids[i] = w.ID.String()
+		byID[ids[i]] = w
+		w.Summary = &automation.WorkflowSummary{}
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT n.automation_id, n.node_type,
+		       COALESCE(n.config->>'trigger_type', ''),
+		       COALESCE(n.config->>'action_type', ''),
+		       COALESCE(n.config->>'notification_type', '')
+		FROM automation_nodes n
+		JOIN automations a ON a.id = n.automation_id
+		WHERE a.tenant_id = $1 AND n.automation_id = ANY($2)
+		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`,
+		tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("failed to summarize workflows: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, nodeType, trigger, action, notification string
+		if err := rows.Scan(&id, &nodeType, &trigger, &action, &notification); err != nil {
+			return fmt.Errorf("failed to scan workflow summary: %w", err)
+		}
+		w := byID[id]
+		if w == nil {
+			continue
+		}
+		switch nodeType {
+		case string(automation.NodeTypeTrigger):
+			if w.Summary.TriggerType == "" {
+				w.Summary.TriggerType = trigger
+			}
+		case string(automation.NodeTypeAction):
+			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType, Kind: action})
+		case string(automation.NodeTypeNotification):
+			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType, Kind: notification})
+		default:
+			w.Summary.Steps = append(w.Summary.Steps, automation.StepKind{NodeType: nodeType})
+		}
+	}
+	return rows.Err()
 }
 
 // Update updates a workflow.

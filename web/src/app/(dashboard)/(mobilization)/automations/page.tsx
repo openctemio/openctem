@@ -125,6 +125,10 @@ function getTriggerDisplay(
   triggerLabel: (type: string) => string
 ): string {
   const none = t('automations.trigger.none', 'No trigger configured')
+  // A list answer carries the kind of the trigger, not the nodes.
+  if (workflow.summary && !workflow.nodes) {
+    return workflow.summary.trigger_type ? triggerLabel(workflow.summary.trigger_type) : none
+  }
   if (!workflow.nodes || workflow.nodes.length === 0) return none
   const triggerNode = workflow.nodes.find((n) => n.node_type === 'trigger')
   if (!triggerNode) return none
@@ -152,9 +156,24 @@ function UnsupportedBadge({ features }: { features: string[] }) {
   )
 }
 
-// Helper to get action names from workflow
-function getActionNames(workflow: Workflow): string[] {
-  if (!workflow.nodes) return []
+// The names of a workflow's steps: from its nodes when it has them, else from
+// the kinds a list answer carries.
+function getActionNames(
+  workflow: Workflow,
+  labels: ReturnType<typeof useAutomationLabels>,
+  conditionLabel: string
+): string[] {
+  if (!workflow.nodes) {
+    return (workflow.summary?.steps ?? []).map((s) =>
+      s.node_type === 'action' && s.kind
+        ? labels.action(s.kind)
+        : s.node_type === 'notification' && s.kind
+          ? labels.notification(s.kind)
+          : s.node_type === 'condition'
+            ? conditionLabel
+            : (s.kind ?? s.node_type)
+    )
+  }
   return workflow.nodes
     .filter((n) => n.node_type === 'action' || n.node_type === 'notification')
     .map((n) => n.name)
@@ -613,7 +632,11 @@ export default function WorkflowsPage() {
       enableSorting: false,
       header: t('automations.columns.steps', 'Steps'),
       cell: ({ row }) => {
-        const actions = getActionNames(row.original)
+        const actions = getActionNames(
+          row.original,
+          labels,
+          t('automations.canvas.kindCondition', 'Condition')
+        )
         if (actions.length === 0) return <EmptyCell />
         return (
           <ChipList
@@ -1091,7 +1114,11 @@ export default function WorkflowsPage() {
         (() => {
           const wf = selectedWorkflow
           const successRate = rateOf(wf.successful_runs, wf.total_runs)
-          const actions = getActionNames(wf)
+          const actions = getActionNames(
+            wf,
+            labels,
+            t('automations.canvas.kindCondition', 'Condition')
+          )
           const unsupported = wf.unsupported_features ?? []
           return (
             <DetailSheet
