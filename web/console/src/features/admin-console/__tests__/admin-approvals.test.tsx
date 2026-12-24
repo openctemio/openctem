@@ -285,6 +285,24 @@ describe('second approval refusals', () => {
     })
   })
 
+  it('hands over what the page that asked needs from the dialog, and sends none of it', async () => {
+    const seen = vi.fn()
+    setAdminApprovalPrompt(seen)
+    refuseWith428({ action: 'signup.open', target: 'x' })
+    const onSent = vi.fn()
+    await adminFetch('/settings/signup/', {
+      method: 'PUT',
+      approval: { keepPage: true, onSent },
+    }).catch(() => undefined)
+    expect(seen).toHaveBeenCalledWith({
+      action: 'signup.open',
+      target: 'x',
+      keepPage: true,
+      onSent,
+    })
+    expect(vi.mocked(globalThis.fetch).mock.calls[0][1]?.body).toBeUndefined()
+  })
+
   it('asks another platform owner with a reason from the dialog', async () => {
     const user = userEvent.setup()
     vi.mocked(requestAdminApproval).mockResolvedValue(approval({}))

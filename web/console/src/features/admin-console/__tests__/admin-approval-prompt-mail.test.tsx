@@ -35,11 +35,13 @@ const owner = (id: string, patch: object = {}) => ({
   role: 'super_admin',
   is_active: true,
   is_break_glass: false,
+  last_used_at: '2026-12-20T08:00:00Z',
+  password_change_required: false,
   ...patch,
 })
-const roster = (rows: unknown[] | undefined) =>
+const roster = (rows: unknown[] | undefined, pages = 1) =>
   vi.mocked(useAdminUsers).mockReturnValue({
-    data: rows && { data: rows },
+    data: rows && { data: rows, total_pages: pages },
   } as unknown as ReturnType<typeof useAdminUsers>)
 const needed = { action: 'second_approval.off', target: 'off' }
 
@@ -67,11 +69,13 @@ describe('AdminApprovalPrompt', () => {
       owner('gone', { is_active: false }),
       owner('emergency', { is_break_glass: true }),
       owner('helper', { role: 'ops_admin' }),
+      owner('invited', { last_used_at: undefined }),
+      owner('temporary', { password_change_required: true }),
     ])
     const dialog = await askForIt()
     expect(dialog).toHaveTextContent('Your request went to second@op.test, third@op.test.')
     expect(dialog).toHaveTextContent(/repeat the action within 24 hours/i)
-    for (const no of ['me@', 'gone@', 'emergency@', 'helper@'])
+    for (const no of ['me@', 'gone@', 'emergency@', 'helper@', 'invited@', 'temporary@'])
       expect(dialog).not.toHaveTextContent(no)
     expect(within(dialog).queryByRole('alert')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Ask for approval' })).toBeNull()
@@ -80,9 +84,33 @@ describe('AdminApprovalPrompt', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('says who gets it even when the list of administrators cannot be read', async () => {
-    roster(undefined)
-    expect(await askForIt()).toHaveTextContent('Your request went to every other platform owner.')
+  it.each([
+    ['cannot be read', undefined, 1],
+    ['has more than one page', [owner('me'), owner('second')], 2],
+  ])('names nobody when the list of administrators %s', async (_name, rows, pages) => {
+    roster(rows, pages)
+    const dialog = await askForIt()
+    expect(dialog).toHaveTextContent('Your request went to the other platform owners.')
+    expect(dialog).not.toHaveTextContent('second@')
+  })
+
+  it('offers no way off a page that must stay, and tells the page that it was sent', async () => {
+    const onSent = vi.fn()
+    render(<AdminApprovalPrompt />)
+    act(() => ask({ ...needed, keepPage: true, onSent }))
+    await userEvent.type(screen.getByLabelText(/reason/i), 'planned maintenance')
+    expect(onSent).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for approval' }))
+    await screen.findByText('Request sent')
+    expect(onSent).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link', { name: 'Open approvals' })).toBeNull()
+  })
+
+  it('starts anew for another action', async () => {
+    await askForIt()
+    act(() => ask({ action: 'signup.open', target: 'open', reason: 'spring event' }))
+    expect(screen.queryByText('Request sent')).toBeNull()
+    expect(screen.getByLabelText(/reason/i)).toHaveValue('spring event')
   })
 
   it('stays on the ask form with the reason when the request itself fails', async () => {
