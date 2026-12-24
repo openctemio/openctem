@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 import { TRIAGE_IGNORE_SELECTOR } from '@/features/findings/lib/triage-keys'
 
@@ -8,10 +8,11 @@ import { TRIAGE_IGNORE_SELECTOR } from '@/features/findings/lib/triage-keys'
  */
 export function useChoiceKeys(keys: Record<string, () => void>, enabled = true) {
   const latest = useRef(keys)
-  useEffect(() => {
+  // Before the screen is painted: a key must never reach the finding shown before.
+  useLayoutEffect(() => {
     latest.current = keys
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
