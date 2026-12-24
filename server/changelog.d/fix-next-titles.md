@@ -1,4 +1,4 @@
-### Dashboard: Fix next keeps the finding title, key figures keep value and unit together
+### Fixed: dashboard Fix next keeps the finding title, key figures keep value and unit together
 
 - In a narrow card the Fix next rows show the title on its own line with the host and due text below; the EPSS bar is shown only in a wide card. The card width decides, not the window width, so a long title and a long host no longer leave a row with no title.
 - A change in Key figures, such as "-36 hr", stays on one line next to its arrow; only the comparison text wraps.
