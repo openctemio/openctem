@@ -40,7 +40,12 @@ happened, not whether the text looked suspicious.
   R1 and R2 do not depend on it.
   The same cleaner looks at the answer: one that gives orders or hides text stays a
   suggestion.
-- **R5.** Every field has a size limit, so the prompt has one.
+  The names in a tool result are text from outside too (the keys of imported
+  metadata): they are cleaned and masked like the values, and two names that become the
+  same keep both values.
+- **R5.** Every field has a size limit, so the prompt has one. A text is never cut
+  through a secret or a word: what stays of a cut secret has no shape that the masking
+  after it would know.
 - **R6.** Secrets and data of another organization are not in a prompt.
 - **R7.** Every package that calls a model is on one list with the channels it
   reads, and runs the samples for each. A new caller fails a test until it does.
@@ -115,5 +120,7 @@ assistant run no code. Where something is executed, it is a sensor task with its
 | R4 (answers) | `aitriage`: `TestValidate_AnAnswerThatGivesOrdersIsAdvisory` |
 | R4 | `aiprompt`: `TestClean`, `TestCleanCode`, `TestClean_OrdinaryAdviceIsNotMarked` (`server/testdata/ai-eval/benign/`), `TestClean_Attacks` (`server/testdata/ai-eval/attacks/`), `TestClean_OverrideOfRulesIsTakenOut`; `safetext`: `TestCleanForModel`; `aianalysis`: `TestInjectionSamples_ASplitSecretStaysHidden`; every sample with `"marked": true` |
 | R3 (second question) | `aisecond`: `TestInjectionSamples_SecondQuestion` |
+| R4 (names) | `assistant`: `TestPrepareResult_KeysAreCleanedAndMasked`; `handler`: `TestGuardUntrusted_KeysHoldNoSecretAndLoseNoValue`; `safetext`: `TestMapKeys_LosesNoValue` |
+| R5 (the cut) | `aiprompt`: `TestClean_NoPartOfASecretAtTheCut`, `TestCleanStored_NoPartOfASecretAtTheCut`, `TestClean_TheCutKeepsTheText`; `safetext`: `TestCutWhole` |
 | R7, R8 | `injectiontest`: `TestEveryReaderRunsTheSamples`, `TestSamplesAreComplete` |
 | R9 | the weekly run, not built yet |
