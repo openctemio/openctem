@@ -145,29 +145,37 @@ func CutWhole(text string, maxBytes int) string {
 	if len(short) == len(text) || len(short) == 0 {
 		return short
 	}
-	cut := len(short)
-	// Spans can overlap: a cut moved before one can land in another.
-	for spans, moved := FindSecrets(text), true; moved; {
-		moved = false
+	cut, spans := len(short), FindSecrets(text)
+	// A word's start can lie in a secret (a key block holds spaces), and a secret's
+	// start in a word. The cut only goes down, so this ends.
+	for last := -1; cut != last; {
+		last = cut
 		for _, sp := range spans {
 			if sp.Start < cut && cut < sp.End {
-				cut, moved = sp.Start, true
+				cut = sp.Start
 			}
 		}
+		cut = wordStart(text, cut)
 	}
+	return text[:cut]
+}
+
+// wordStart is the start of the word that text[:cut] would cut, or cut itself when
+// it cuts none, or one longer than maxCutWord.
+func wordStart(text string, cut int) int {
 	if next, _ := utf8.DecodeRuneInString(text[cut:]); unicode.IsSpace(next) {
-		return text[:cut]
+		return cut
 	}
 	at := cut
 	for at > 0 && cut-at < maxCutWord {
 		r, size := utf8.DecodeLastRuneInString(text[:at])
 		if unicode.IsSpace(r) {
-			return text[:at]
+			return at
 		}
 		at -= size
 	}
 	if at == 0 {
-		return "" // the whole text is a part of one word
+		return 0 // the whole text is a part of one word
 	}
-	return text[:cut]
+	return cut
 }
