@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -672,6 +673,38 @@ func (r *ThreatAlertRepository) PendingImmediate(ctx context.Context, tenantID s
 		if err != nil {
 			return nil, fmt.Errorf("pending immediate: %w", err)
 		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ImmediateInScope (see threatalert.PlannerStore).
+func (r *ThreatAlertRepository) ImmediateInScope(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID) ([]*threatalert.Alert, error) {
+	from, args, err := alertsInScope(ctx, r.db, tenantID, scope, oneAlert)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, pq.Array(alertIDStrings(ids)))
+	tx, err := beginAlertRead(ctx, r.db)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	//nolint:gosec // G202: fixed SQL, every value is bound
+	rows, err := tx.QueryContext(ctx, `SELECT `+alertColumns+`, `+viewerColumns+from+`
+		AND a.id = ANY($`+strconv.Itoa(len(args))+`::uuid[]) AND vs.level = 'immediate' ORDER BY vs.ets DESC, a.id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("immediate alerts in scope: %w", err)
+	}
+	defer rows.Close()
+	var out []*threatalert.Alert
+	for rows.Next() {
+		var v viewerFacts
+		a, err := scanAlert(rows, v.dest()...)
+		if err != nil {
+			return nil, fmt.Errorf("immediate alerts in scope: %w", err)
+		}
+		v.apply(a)
 		out = append(out, a)
 	}
 	return out, rows.Err()
