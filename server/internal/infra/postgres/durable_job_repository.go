@@ -33,9 +33,13 @@ func insertDurableJobsTx(ctx context.Context, tx *sql.Tx, jobs []durablejob.Job)
 // the same kind and subject is replaced (payload and due time): its subject
 // changed again before it ran, and the newest payload wins (a rotated
 // invitation token); with a delay the due time moves out again, so a burst
-// of changes to one subject runs once (a bulk decision re-judges once).
+// of changes to one subject runs once (a bulk decision re-judges once). A
+// delay above durablejob.MaxDelay is refused.
 func insertDelayedJobsTx(ctx context.Context, tx *sql.Tx, delay time.Duration, jobs []durablejob.Job) error {
-	delay = min(max(delay, 0), durablejob.MaxDelay)
+	if delay > durablejob.MaxDelay {
+		return fmt.Errorf("queue durable jobs: delay %s is longer than %s", delay, durablejob.MaxDelay)
+	}
+	delay = max(delay, 0)
 	for _, j := range jobs {
 		var payload any
 		if j.Payload != "" {
