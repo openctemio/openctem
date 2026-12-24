@@ -43,7 +43,7 @@ func TestCancelOrganizationDeletion_OwnerIsNeverLockedOut_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(context.Background()); err != nil {
 		t.Skipf("cannot reach DATABASE_URL: %v", err)
 	}
 	ctx := context.Background()
@@ -140,7 +140,7 @@ func TestCancelOrganizationDeletion_OwnerIsNeverLockedOut_DB(t *testing.T) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]string{"tenant_id": org.String(), "refresh_token": refresh})
 		rec := httptest.NewRecorder()
-		h.CancelOrganizationDeletion(rec, httptest.NewRequest(http.MethodPost,
+		h.CancelOrganizationDeletion(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost,
 			"/api/v1/auth/organization-deletion/cancel", strings.NewReader(string(body))))
 		return rec.Code, rec.Body.String()
 	}

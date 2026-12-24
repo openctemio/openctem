@@ -32,7 +32,7 @@ func TestRequireStepUpWhenFullCoverage(t *testing.T) {
 			h := requireStepUpWhenImportCloses()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
 			ctx := context.WithValue(req.Context(), middleware.UserIDKey, "u1")
 			ctx = context.WithValue(ctx, middleware.SessionIDKey, "s1")
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, "t1")
@@ -72,7 +72,7 @@ func TestImportStepUp_WhenTheFileCanClose(t *testing.T) {
 			h := requireStepUpWhenImportCloses()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
-			req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
 			ctx := context.WithValue(req.Context(), middleware.UserIDKey, "u1")
 			ctx = context.WithValue(ctx, middleware.TenantIDKey, "t1")
 			ctx = context.WithValue(ctx, middleware.PermissionsKey, c.perms)

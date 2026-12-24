@@ -64,7 +64,7 @@ func TestCancelOrganizationDeletion_AppliesTheEntryRules(t *testing.T) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]string{"tenant_id": tn.ID().String(), "refresh_token": tokens[email]})
 		rec := httptest.NewRecorder()
-		hd.CancelOrganizationDeletion(rec, httptest.NewRequest(http.MethodPost,
+		hd.CancelOrganizationDeletion(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost,
 			"/api/v1/auth/organization-deletion/cancel", strings.NewReader(string(body))))
 		return rec.Code, rec.Body.String()
 	}
