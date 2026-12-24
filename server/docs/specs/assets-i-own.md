@@ -173,12 +173,12 @@ columns, filters and phone layout.
 
 | Requirement | Test |
 |---|---|
-| R1, R3 | `pkg/domain/assetlist` field tests for `owned_by` (only `me`, a user id refused); `internal/infra/postgres` asset list repository test with owners of every kind, two tenants, a removed owner and a private program |
-| R2 | asset list stats and count with `owned_by=me`; querylang test for `owned_by = me` |
-| R4 | `web/src/features/assets/lib/__tests__/inventory-facets.test.ts` ("Mine" preset); `inventory-url` round trip of `owned_by` |
-| R5 | `web/src/features/assets/components/inventory/__tests__` empty state with "Mine" on |
-| R6 | `web/src/features/my-work/components/__tests__` link shown, hidden at 0 and without `assets:read` |
-| R9 | `inventory-facets` test that the "Mine" preset stores only `owned_by=me`; server test with two people reading the same filter |
-| R10, R11 | `my-work` component test: count from the list total, link after load, none on failure, none and no request without `assets:read` |
+| R1, R3 | `pkg/domain/assetlist/owned_by_test.go` (only `me`, a user id refused, no person refused); `internal/infra/postgres/asset_owned_by_db_test.go` (owners of every kind, two tenants, a removed owner, a private program) |
+| R2 | `internal/infra/postgres/asset_owned_by_db_test.go` (total equals rows); `pkg/querylang/owned_by_test.go` |
+| R4 | `web/src/features/assets/lib/__tests__/inventory-owned-by.test.ts` ("Mine" preset, `owned_by` in the URL and the API params) |
+| R5 | `web/src/features/assets/components/inventory/__tests__/inventory-mine-empty.test.tsx` |
+| R6 | `web/src/features/my-work/__tests__/owned-assets-link.test.tsx`; `my-work-page.test.tsx` (link in the header, not a tab) |
+| R9 | `inventory-owned-by.test.ts` (the preset stores only `owned_by=me`); `asset_owned_by_db_test.go` (two people read the same filter) |
+| R10, R11 | `owned-assets-link.test.tsx`: the same read as the list, none at 0, loading or failure, no read without `assets:read` |
 | R7 | e2e asset list with "Mine" at 1440 and 390 px |
-| R8 | swagger description check (route docs test) |
+| R8 | none: a description change, checked in review |

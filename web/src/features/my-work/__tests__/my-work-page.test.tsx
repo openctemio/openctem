@@ -131,6 +131,10 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
   ApprovalFindingSummary: ({ findingTitle }: { findingTitle?: string }) => <p>{findingTitle}</p>,
 }))
 
+vi.mock('../components/owned-assets-link', () => ({
+  OwnedAssetsLink: () => <a href="/assets?owned_by=me">Assets I own 3</a>,
+}))
+
 import { MyWorkPage } from '../components/my-work-page'
 
 const renderPage = () =>
@@ -169,6 +173,16 @@ describe('My Work page', () => {
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
+  })
+
+  it('links to the assets the person owns from the page header', () => {
+    renderPage()
+    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
+    expect(header).toBeTruthy()
+    const link = within(header).getByRole('link', { name: /Assets I own/ })
+    expect(link.getAttribute('href')).toBe('/assets?owned_by=me')
+    // Not a tab: the tab row is unchanged.
+    expect(screen.queryByRole('tab', { name: /Assets I own/ })).toBeNull()
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {
