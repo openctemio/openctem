@@ -323,7 +323,7 @@ func (s *Service) GetRun(ctx context.Context, tenantID, viewerID, runID shared.I
 	if run.SubjectType != aidom.SubjectFinding || s.scope == nil {
 		return nil, aidom.ErrRunNotFound
 	}
-	if err := s.scope.AssertFindingForUser(ctx, tenantID, viewerID, run.SubjectID); err != nil {
+	if err := s.assertReader(ctx, tenantID, viewerID, run.SubjectID); err != nil {
 		return nil, aidom.ErrRunNotFound
 	}
 	return run, nil
@@ -333,18 +333,17 @@ func (s *Service) GetRun(ctx context.Context, tenantID, viewerID, runID shared.I
 // be able to see the finding.
 func (s *Service) ListRunsForFinding(ctx context.Context, tenantID, viewerID, findingID shared.ID) ([]*aidom.Run, error) {
 	if s.scope != nil {
-		if err := s.scope.AssertFindingForUser(ctx, tenantID, viewerID, findingID); err != nil {
+		if err := s.assertReader(ctx, tenantID, viewerID, findingID); err != nil {
 			return nil, err
 		}
 	}
 	return s.runs.ListRunsBySubject(ctx, tenantID, aidom.SubjectFinding, findingID, 20)
 }
 
-// AssertViewer refuses a finding outside a person's data scope (out of scope
-// reads as not found).
+// AssertViewer refuses a finding a person may not open (reads as not found).
 func (s *Service) AssertViewer(ctx context.Context, tenantID, viewerID, findingID shared.ID) error {
 	if s.scope == nil {
 		return fmt.Errorf("%w: finding not found", shared.ErrNotFound)
 	}
-	return s.scope.AssertFindingForUser(ctx, tenantID, viewerID, findingID)
+	return s.assertReader(ctx, tenantID, viewerID, findingID)
 }
