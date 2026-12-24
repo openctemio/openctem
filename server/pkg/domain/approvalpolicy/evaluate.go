@@ -122,6 +122,20 @@ type Result struct {
 	Excluded map[shared.ID]ExcludeReason `json:"-"`
 	// MinNoteLength is the shortest note the request carries.
 	MinNoteLength int `json:"min_note_length"`
+	// stepUpAll: the organization asks every approver to re-authenticate.
+	stepUpAll bool
+}
+
+// ForWaiting is the evaluation of a request that is already waiting. Tier
+// single is decided when the request is made; one that waits all the same
+// (its requester's own approval failed, or the policy relaxed since) is
+// decided by one other eligible person. Under single nobody could sign it.
+func (r Result) ForWaiting() Result {
+	if r.Tier == TierSingle {
+		r.Tier, r.Required = TierPeer, TierPeer.RequiredApprovals()
+		r.StepUp = r.stepUpAll
+	}
+	return r
 }
 
 // SinglePerson reports whether the requester decides alone.
@@ -229,6 +243,7 @@ func Evaluate(p Policy, r Request) Result {
 	}
 	res.SecurityPool = tier.NeedsSecurityPool()
 	res.StepUp = tier.NeedsStepUp() || (p.StepUpAllTiers && tier != TierSingle)
+	res.stepUpAll = p.StepUpAllTiers
 	res.MinNoteLength = tier.MinNoteLength()
 	res.DecideWithin = p.DecideWithin()
 	if r.Kind.IsAcceptance() {

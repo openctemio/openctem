@@ -198,3 +198,28 @@ func TestSuppressionRule_DecidedAloneFails_IsSavedAndWaits_DB(t *testing.T) {
 		t.Fatalf("the waiting rule cannot be approved: %+v", out)
 	}
 }
+
+// The organization lets one person decide after a rule was asked for: the
+// waiting rule is still decided by another person, and somebody can.
+func TestSuppressionRule_WaitsWhileTheLevelRelaxes_DB(t *testing.T) {
+	h := newRulePolicyHarness(t)
+	org := h.org()
+	admin, second := h.member(org, "admin"), h.member(org, "admin")
+	r := h.createRule(admin, "false_positive", "test_or_example_code", "go.relaxed", http.StatusCreated)
+	if r.Status != "pending" || r.Tier == "single" {
+		t.Fatalf("the rule does not wait for a second person: %+v", r)
+	}
+	h.exec(`UPDATE tenants SET settings = jsonb_set(settings, '{finding_approvals}',
+		settings->'finding_approvals' || '{"fp_approval":"off","accept_approval":"off"}'::jsonb) WHERE id = $1`, org)
+
+	if got := h.getRule(admin, r.ID); got.Refusal == nil || got.Refusal.Reason != "requester" {
+		t.Fatalf("the requester is not told why they cannot approve: %+v", got.Refusal)
+	}
+	h.approveRule(admin, r.ID, http.StatusForbidden)
+	if got := h.getRule(second, r.ID); got.Refusal != nil {
+		t.Fatalf("a second person is refused: %+v", got.Refusal)
+	}
+	if out, _ := h.approveRule(second, r.ID, http.StatusOK); out.Status != "approved" {
+		t.Fatalf("the waiting rule cannot be approved: %+v", out)
+	}
+}

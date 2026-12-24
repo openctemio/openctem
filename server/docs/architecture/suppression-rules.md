@@ -46,6 +46,9 @@ Rules follow the organization's approval policy (RFC-111,
   transaction, the rule's audit and the organization's audit log record it
   with `decided_alone`). An
   organization cell above the platform default still applies.
+  A rule that is already waiting is never decided alone: when its requester's
+  own approval failed at creation, or the level was relaxed afterwards, one
+  other eligible person approves it (`Result.ForWaiting`).
 - **Who approves:** members with `findings:suppressions:approve` (owners and
   admins included), never the requester (except the lone-owner path above) and
   never an owner of the asset of a matched finding or of the rule's asset.

@@ -118,7 +118,7 @@ func (m *MockSuppressionRepository) FindMatchingRules(_ context.Context, tenantI
 }
 
 func (m *MockSuppressionRepository) ExpireRules(_ context.Context) ([]suppression.ExpiredRule, error) {
-	return 0, nil
+	return nil, nil
 }
 
 func (m *MockSuppressionRepository) RecordSuppression(_ context.Context, findingID, ruleID shared.ID, appliedBy string) error {
