@@ -33,7 +33,7 @@ vi.mock('@/hooks/use-list-params', async () => {
         Object.fromEntries(new URLSearchParams(search))
       )
       return {
-        filters: { verdict: '', reason: '', one: '', ...filters },
+        filters: { verdict: '', why: '', reason: '', one: '', ...filters },
         page: 1,
         perPage: 25,
         pagination: { pageIndex: 0, pageSize: 25 },
@@ -334,7 +334,7 @@ describe('what the AI cannot call a false positive', () => {
     const note = await screen.findByTestId('ai-check-no-false-positive')
     expect(note).toHaveTextContent('The AI cannot call 10,000 findings a false positive')
     expect(note).toHaveTextContent(
-      'Source code, all 10,000: the value is hidden, so the AI cannot tell an example from a live one.'
+      'Source code, all 10,000: the AI is not asked: the value is hidden, so an example and a live password look the same.'
     )
     expect(note).not.toHaveTextContent('Real')
     expect(within(note).queryByRole('link')).toBeNull()
@@ -507,7 +507,7 @@ describe('one list of what is decided one by one', () => {
     })
     expect(
       await screen.findByText(
-        'The value is hidden, so the AI cannot tell an example from a live one.'
+        'The AI was not asked: the value is hidden, so an example and a live password look the same. A person looks at each one.'
       )
     ).toBeInTheDocument()
   })
@@ -960,5 +960,95 @@ describe('a group of answers', () => {
     })
     await screen.findByText(/<b>bold<\/b>/)
     expect(document.querySelector('main script, main img, main b, main a[href^="http"]')).toBeNull()
+  })
+})
+
+// server/docs/specs/ai-check-findings.md R48: the AI was not asked, a person looks
+describe('findings whose value is hidden', () => {
+  const said =
+    'The AI was not asked: the value is hidden, so an example and a live password look the same. A person looks at each one.'
+  const hidden = { verdict: 'cannot_tell' as const, why: 'value_hidden' }
+  const url = (q: string) => `${base}/answer-groups?${q}&page=1&per_page=25`
+  const list = (...data: GroupView[]) => ({ data, page: 1, per_page: 25, has_more: false })
+  const both = list(
+    groupView({ ...hidden, key: 'h', check_name: 'Password in code' }),
+    groupView({ verdict: 'cannot_tell', why: 'no_evidence', key: 'e', check_name: 'Old cipher' })
+  )
+  const results = (more: Routes, check: Partial<AICheck> = {}) => {
+    serve({ [base]: aiCheck(check), ...more })
+    show(<ResultsPage id="c1" />)
+  }
+
+  it('the list says it, and one press shows only them', async () => {
+    search = 'verdict=cannot_tell'
+    results({
+      [url('verdict=cannot_tell')]: both,
+      [url('verdict=cannot_tell&why=value_hidden')]: list(both.data[0]),
+    })
+    expect((await screen.findAllByText(said)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Old cipher').length).toBeGreaterThan(0)
+    const only = button('Only not asked')
+    expect(only).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(only)
+    await waitFor(() => expect(screen.queryByText('Old cipher')).toBeNull())
+    expect(screen.getAllByText('Password in code').length).toBeGreaterThan(0)
+    await userEvent.click(button('Only not asked'))
+    expect((await screen.findAllByText('Old cipher')).length).toBeGreaterThan(0)
+  })
+
+  it('offers it when the check has such findings on another page of the list', async () => {
+    search = 'verdict=cannot_tell'
+    results(
+      { [url('verdict=cannot_tell')]: list(both.data[1]) },
+      {
+        estimate: {
+          questions: 1,
+          tokens: 1,
+          measured: false,
+          fits: true,
+          no_false_positive: [{ kind: 'code', reason: 'value_hidden', findings: 7, of: 9 }],
+        },
+      }
+    )
+    await screen.findAllByText('Old cipher')
+    expect(button('Only not asked')).toBeInTheDocument()
+  })
+
+  it('offers no filter that would find nothing, nor under another answer', async () => {
+    search = 'verdict=cannot_tell'
+    results({ [url('verdict=cannot_tell')]: list(both.data[1]) })
+    await screen.findAllByText('Old cipher')
+    expect(screen.queryByRole('button', { name: 'Only not asked' })).toBeNull()
+  })
+
+  it('a filter left in the address does not narrow another answer', async () => {
+    search = 'verdict=real&why=value_hidden'
+    results({
+      [url('verdict=real')]: list(groupView({ verdict: 'real', check_name: 'A real one' })),
+    })
+    expect((await screen.findAllByText('A real one')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Only not asked' })).toBeNull()
+  })
+
+  it.each(['prepare', 'advise'] as const)(
+    'the page of the group says it once, not as the word of the AI (%s)',
+    async (level) => {
+      const view = groupView({ ...hidden, check_name: 'Password in code' })
+      serve({ [base]: aiCheck({ level }), [`${base}/answer-groups/g1?per_page=100`]: view })
+      show(<GroupPage id="c1" groupKey="g1" />)
+      expect(await screen.findByText(said)).toBeInTheDocument()
+      expect(screen.queryByText('Suggested by AI triage')).toBeNull()
+    }
+  )
+
+  it('the answer to one finding is not marked as the word of the AI', async () => {
+    serve({
+      [base]: aiCheck(),
+      [`${base}/answer-groups/g1?per_page=100`]: groupView({ ...hidden, items: [item('a')] }),
+      [`${base}/answers/a`]: { ...hidden, reasons: [] },
+    })
+    show(<GroupPage id="c1" groupKey="g1" />)
+    await waitFor(() => expect(screen.getAllByText(said)).toHaveLength(2))
+    expect(screen.queryByText('Suggested by AI triage')).toBeNull()
   })
 })
