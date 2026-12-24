@@ -407,6 +407,14 @@ export function ScopeExclusionDialog({
                   </>
                 )}
               </div>
+              {!pathOnly && pattern && (kind === 'domain' || kind === 'repository') && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'scope.exclusion.dialog.otherNames',
+                    'Assets that had this name before are left out too.'
+                  )}
+                </p>
+              )}
             </div>
             <div className="space-y-3 rounded-md border p-3">
               <div className="flex items-start gap-2">

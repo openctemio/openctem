@@ -72,7 +72,7 @@ func (s *Service) excludedByOtherName(ctx context.Context, tenantID shared.ID, e
 			continue
 		}
 		ref := by.RefFor(o.Name)
-		ref.OtherName = o.Kind
+		ref.OtherName, ref.KnownAs = o.Kind, o.Name
 		for _, v := range valuesOf[storedForm(o.Asset)] {
 			if _, seen := out[v]; !seen {
 				out[v] = ref

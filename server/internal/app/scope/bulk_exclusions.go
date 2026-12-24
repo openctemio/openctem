@@ -158,6 +158,12 @@ type ExclusionMatch struct {
 	// ten of them.
 	Names      int
 	NameSample []string
+	// OtherNames is how many more assets a name or repository pattern leaves
+	// out because they had the name before, were merged with an asset that
+	// had it, or record it as their host name (other_names.go).
+	// OtherNameSample lists up to ten of their present names.
+	OtherNames      int
+	OtherNameSample []string
 }
 
 // ExclusionMatchCounter counts the matches of patterns in the database

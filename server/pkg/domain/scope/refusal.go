@@ -147,31 +147,39 @@ type RuleRef struct {
 	// OtherName: the exclusion holds another name of the asset. With
 	// ResolvedName, of an asset that has the address.
 	OtherName OtherNameKind `json:"other_name,omitempty"`
+	// KnownAs is that other name, only for a target that names the asset.
+	// Pattern, ID and KnownAs are for a reader who may see the exclusion and
+	// the asset; for anyone else, WithoutNames.
+	KnownAs string `json:"known_as,omitempty"`
+}
+
+// WithoutNames is the rule for a reader who may not see the exclusion or the
+// asset it is about: that another name is excluded, and no name.
+func (r RuleRef) WithoutNames() RuleRef {
+	return RuleRef{Kind: r.Kind, OtherName: r.OtherName}
 }
 
 // ResolvedText says why a target is left out by an exclusion that does not
 // name it: an address by the exclusion of a name, or an asset by the exclusion
-// of another name it has ("" for any other rule).
+// of another name it has ("" for any other rule). It goes into texts whose
+// reader is not known, so it does not say which other name.
 func (r RuleRef) ResolvedText() string {
 	if r.ResolvedName == "" {
 		if r.OtherName == "" {
 			return ""
 		}
-		if strings.HasPrefix(r.Pattern, "*") {
-			return r.Pattern + " is excluded and covers " + r.OtherName.text()
-		}
-		return r.Pattern + " is excluded and is " + r.OtherName.text()
+		return "another name of this asset is excluded"
 	}
 	seen := ""
 	if r.ResolvedAt != nil {
 		seen = " (last seen on " + r.ResolvedAt.UTC().Format(time.DateOnly) + ")"
 	}
+	if r.OtherName != "" {
+		return "another name of an asset with this address is excluded" + seen
+	}
 	name := r.ResolvedName
 	if strings.HasPrefix(name, "*") {
 		name = "a name under " + name
-	}
-	if r.OtherName != "" {
-		return name + " is excluded and is another name of an asset with this address" + seen
 	}
 	return name + " is excluded and resolves to this address" + seen
 }
@@ -241,6 +249,11 @@ func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
 	}
 	if code == RefusalExcluded && rule != nil && rule.ResolvedText() != "" {
 		r.Message = "Not scanned: " + rule.ResolvedText() + "."
+	}
+	if rule != nil && rule.OtherName != "" {
+		// Who reads a refusal is not known here.
+		general := rule.WithoutNames()
+		r.Rule, r.Fixes = &general, FixesFor(code, target, &general, oneOffDays)
 	}
 	return r
 }

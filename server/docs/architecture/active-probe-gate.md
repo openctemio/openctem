@@ -212,7 +212,14 @@ For each target, in order:
    dispatches nothing. The addresses of such an asset, and an address asset that
    records an excluded host name, are part of the addresses above. One step only:
    a name found this way leads to no further asset. The rule carries
-   `other_name` (`former`, `merged`, `recorded`). Ingest, certificate discovery
+   `other_name` (`former`, `merged`, `recorded`) and `known_as`, the name. The
+   run (`dispatch.excluded`), the preview and `GET /assets/{id}/attribution`
+   (`excluded_by`) give the names to a reader with `attack_surface:scope:read`
+   who may see the asset, and `other_name` alone to anyone else; refusals and
+   task texts never name them. A rename and its history row are one statement
+   (`AssetRepository.Update`, `UpsertBatch`), so a rename without its former
+   name is not stored. Addresses are the ones the inventory lists for the asset
+   now, not earlier ones. Ingest, certificate discovery
    and the direct questions to name servers compare the present name only.
    Indexes: `idx_asset_state_history_renamed`, `idx_assets_recorded_name`.
 

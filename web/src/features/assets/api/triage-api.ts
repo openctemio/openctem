@@ -25,6 +25,9 @@ export interface ExclusionPreviewItem extends ExclusionItem {
   /** Address, range or CIDR: names resolving to a dedicated address inside it that it also stops scanning. */
   resolving_names?: number
   resolving_sample?: string[]
+  /** Name or repository: more assets it leaves out, renamed from it, merged with it or recording it. Not in `matched`. */
+  other_names?: number
+  other_names_sample?: string[]
   /** A provider's shared front end: only the address is excluded and names served through it keep being scanned. */
   edge?: { class: string; provider: string; address?: string }
   names_unaffected?: boolean

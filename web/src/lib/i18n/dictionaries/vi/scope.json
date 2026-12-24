@@ -397,6 +397,7 @@
   "scope.exclusion.dialog.notRecognized": "Không nhận ra loại",
   "scope.exclusion.dialog.onlyPath": "Chỉ một đường dẫn",
   "scope.exclusion.dialog.onlyPathHint": "Chặn các yêu cầu dưới một đường dẫn (ví dụ /admin hoặc /api/payments) và giữ phần còn lại của máy chủ trong phạm vi.",
+  "scope.exclusion.dialog.otherNames": "Tài sản từng mang tên này cũng được bỏ qua.",
   "scope.exclusion.dialog.pathPrefix": "Tiền tố đường dẫn",
   "scope.exclusion.dialog.pathPrefixHint": "Bao gồm đường dẫn và mọi thứ bên dưới. Dấu * thay cho cả một đoạn.",
   "scope.exclusion.dialog.pickKind": "Chọn loại",

@@ -28,18 +28,6 @@ type OtherName struct {
 	Kind  OtherNameKind
 }
 
-func (k OtherNameKind) text() string {
-	switch k {
-	case OtherNameFormer:
-		return "a former name of this asset"
-	case OtherNameMerged:
-		return "the name of an asset merged into this one"
-	case OtherNameRecorded:
-		return "the host name recorded for this asset"
-	}
-	return ""
-}
-
 // HostName is a host name as exclusions compare it: lower case, ASCII, no
 // trailing dot. ok is false for anything else (a URL, host:port, a wildcard).
 func HostName(s string) (name string, ok bool) {

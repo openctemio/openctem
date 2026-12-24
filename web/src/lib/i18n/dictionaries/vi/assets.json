@@ -1654,6 +1654,7 @@
   "assets.triage.more": "và {count} mục khác",
   "assets.triage.preview.loading": "Đang kiểm tra…",
   "assets.triage.preview.matches": "khớp {count} tài sản",
+  "assets.triage.preview.otherNames": "Cũng bỏ qua {count} tài sản khác từng mang tên này: {sample}",
   "assets.triage.preview.refused": "Sẽ bị từ chối",
   "assets.triage.preview.total": "Tổng cộng khớp {count} tài sản mà bạn xem được.",
   "assets.triage.reason.label": "Lý do (không bắt buộc)",

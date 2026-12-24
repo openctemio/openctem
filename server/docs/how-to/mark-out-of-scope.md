@@ -127,10 +127,20 @@ A Domain or Repository exclusion also counts for the other names of an asset:
 - the host name it records (`hostname` or `fqdn`).
 
 So a machine you excluded stays out after a rename or a merge, with its
-addresses. The run and the preview say that another name of the asset is
-excluded. To scan the asset again, remove the exclusion. Other names never put
-an asset in scope, and reports are stored as before. The number shown before
-you save an exclusion counts present names only.
+addresses. Other names never put an asset in scope, and reports are stored as
+before.
+
+- The run, the preview and the asset page say which name it was and link to the
+  exclusion. Someone who may not see exclusions, or the asset, reads only that
+  another name is excluded.
+- To scan the asset again, remove the exclusion.
+- Only the addresses the inventory lists for the asset now are left out. When an
+  address goes to another asset and leaves this one, it is scanned again. While
+  both list it, the address stays out and the other asset is scanned by its
+  name.
+- Mark out of scope in the inventory shows how many more assets the exclusion
+  leaves out this way, next to the number it matches. Closing findings goes by
+  the present name only.
 
 An exclusion of an address also excludes the names that resolve to it, except
 when the address is a shared front end inside a range a CDN, edge or hosting

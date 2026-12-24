@@ -18,19 +18,19 @@ var _ scopeapp.OtherNameReader = (*AttributionRepository)(nil)
 const recordedNameDiffers = `(rtrim(lower(properties->>'hostname'), '.') <> rtrim(lower(name), '.')
 	OR rtrim(lower(properties->>'fqdn'), '.') <> rtrim(lower(name), '.'))`
 
-// otherNamesSQL selects (asset_id, n, kind) the hosts of all other names of the
-// assets of tenant $1: former names (idx_asset_state_history_renamed), names of
+// otherNamesSQL selects (asset_id, n, kind, raw) all other names of the assets
+// of tenant $1, n the host and raw the name in lower case: former names (idx_asset_state_history_renamed), names of
 // merged assets, and recorded host names (idx_assets_recorded_name).
 var otherNamesSQL = `
-	SELECT asset_id, ` + assetHostSQL("h") + ` AS n, 'former' AS kind
+	SELECT asset_id, ` + assetHostSQL("h") + ` AS n, 'former' AS kind, lower(h.name) AS raw
 	  FROM (SELECT asset_id, old_value AS name FROM asset_state_history WHERE tenant_id = $1 AND change_type = 'renamed') h
 	UNION ALL
-	SELECT asset_id, ` + assetHostSQL("m") + `, 'merged'
+	SELECT asset_id, ` + assetHostSQL("m") + `, 'merged', lower(m.name)
 	  FROM (SELECT al.asset_id, v.name FROM asset_aliases al
 	         CROSS JOIN LATERAL (VALUES (al.alias_name::text), (al.snapshot->'properties'->>'hostname'), (al.snapshot->'properties'->>'fqdn')) v(name)
 	         WHERE al.tenant_id = $1) m
 	UNION ALL
-	SELECT r.id, rtrim(lower(v.name), '.'), 'recorded'
+	SELECT r.id, rtrim(lower(v.name), '.'), 'recorded', lower(v.name)
 	  FROM (SELECT id, properties FROM assets WHERE tenant_id = $1 AND deleted_at IS NULL AND ` + recordedNameDiffers + `) r
 	 CROSS JOIN LATERAL (VALUES (r.properties->>'hostname'), (r.properties->>'fqdn')) v(name)`
 

@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/scanprofile"
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
@@ -657,6 +658,17 @@ type RunExclusionRule struct {
 	Kind    string `json:"kind"`
 	ID      string `json:"id"`
 	Pattern string `json:"pattern"`
+	// PathUnreadable: the path of the target, a URL, cannot be read.
+	PathUnreadable bool `json:"path_unreadable,omitempty"`
+	// ResolvedName: the target is an address, and this excluded name resolves
+	// to it (last seen at ResolvedAt).
+	ResolvedName string     `json:"resolved_name,omitempty"`
+	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	// OtherName: the exclusion holds another name of the asset (former,
+	// merged, recorded), KnownAs. A reader who may not see the exclusion or
+	// the asset gets OtherName alone, without id, pattern and names.
+	OtherName scopedom.OtherNameKind `json:"other_name,omitempty"`
+	KnownAs   string                 `json:"known_as,omitempty"`
 }
 
 // RunUncoveredTarget is a target the run did not scan.

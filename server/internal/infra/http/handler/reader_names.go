@@ -21,8 +21,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -313,12 +315,78 @@ func dropTaskText(tasks []RunTaskResponse) {
 
 // forRuns limits a page of runs: a list keeps the numbers and names nothing.
 func (n *ReaderNames) forRuns(ctx context.Context, tenant string, runs ...*RunResponse) error {
+	for _, run := range runs {
+		run.hideOtherNames(ctx)
+	}
 	r, err := n.limited(ctx, tenant)
 	if err != nil || r == nil {
 		return err
 	}
 	for _, run := range runs {
 		run.nameNothing()
+	}
+	return nil
+}
+
+// readsExclusions reports whether the reader may see the exclusions.
+func readsExclusions(ctx context.Context) bool {
+	return middleware.HasPermission(ctx, permission.ScopeRead.String())
+}
+
+// hideOtherNames leaves the general reason of the targets that an exclusion of
+// another name of the asset left out, for a reader who may not see exclusions.
+// Targets the reader may not see are taken out as a whole (filterNames).
+func (r *RunResponse) hideOtherNames(ctx context.Context) {
+	if r == nil || r.Dispatch == nil || readsExclusions(ctx) {
+		return
+	}
+	for i := range r.Dispatch.Excluded {
+		rules := r.Dispatch.Excluded[i].Rules
+		for j := range rules {
+			if rules[j].OtherName != "" {
+				rules[j] = RunExclusionRule{Kind: rules[j].Kind, OtherName: rules[j].OtherName}
+			}
+		}
+	}
+}
+
+// hideOtherNames is the same for a preview. A target there can be one the
+// reader typed: the names are only for a reader who may see the asset.
+func (n *ReaderNames) hideOtherNames(ctx context.Context, tenant string, items []scanapp.ExcludedTarget) error {
+	byOther := func(r scopedom.RuleRef) bool { return r.OtherName != "" }
+	var targets []string
+	for _, e := range items {
+		if slices.ContainsFunc(e.Rules, byOther) {
+			targets = append(targets, e.Target)
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	sees := func(string) bool { return false }
+	if readsExclusions(ctx) {
+		r, err := n.limited(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return nil
+		}
+		if sees, err = r.visible(ctx, targets); err != nil {
+			return err
+		}
+	}
+	for i := range items {
+		if sees(items[i].Target) {
+			continue
+		}
+		rules := slices.Clone(items[i].Rules)
+		for j := range rules {
+			if byOther(rules[j]) {
+				rules[j] = rules[j].WithoutNames()
+			}
+		}
+		items[i].Rules = rules
 	}
 	return nil
 }
@@ -332,6 +400,7 @@ func (r *RunResponse) nameNothing() {
 
 // forRun limits one run's page.
 func (n *ReaderNames) forRun(ctx context.Context, tenant string, run *RunResponse) error {
+	run.hideOtherNames(ctx)
 	r, err := n.limited(ctx, tenant)
 	if err != nil || r == nil {
 		return err
@@ -493,7 +562,13 @@ func (p previewNames) walkNames(keep func(string) bool) {
 // names only what the reader typed and what their selectors match, which the
 // preview already limits to their scope.
 func (n *ReaderNames) forPreview(ctx context.Context, tenant string, typed, groups []string, p *scanapp.ZoneRoutingPreview) error {
-	if len(groups) == 0 || p == nil {
+	if p == nil {
+		return nil
+	}
+	if err := n.hideOtherNames(ctx, tenant, p.ExcludedDetail); err != nil {
+		return err
+	}
+	if len(groups) == 0 {
 		return nil
 	}
 	r, err := n.limited(ctx, tenant)
