@@ -550,6 +550,7 @@
   "admin.auditAction.platform.ai_internal_removed": "Đã bỏ đánh dấu nội bộ của mô hình AI",
   "admin.auditAction.platform.ai_org_policy_changed": "Đã đổi quy định AI cho các tổ chức",
   "admin.auditAction.platform.ai_provider_changed": "Đã đổi nhà cung cấp AI",
+  "admin.auditAction.platform.ai_provider_tested": "Đã kiểm tra kết nối AI",
   "admin.auditAction.platform.alert_webhook_changed": "Đã đổi webhook cảnh báo",
   "admin.auditAction.platform.auth_mfa_changed": "Đã đổi quy định xác thực hai bước",
   "admin.auditAction.platform.captcha_changed": "Đã đổi captcha",

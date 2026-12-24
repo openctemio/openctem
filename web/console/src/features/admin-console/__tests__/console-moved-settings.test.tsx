@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { AdminApiError } from '@console/lib/admin-api/client'
 import {
   saveAlertWebhook,
   saveCaptcha,

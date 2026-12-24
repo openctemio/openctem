@@ -43,9 +43,9 @@ func TestAdminAuthValidateApprovalsWaiting(t *testing.T) {
 					}
 					return 3, 60, tc.err
 				})
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/auth/validate", nil)
+			req := httptest.NewRequestWithContext(context.WithValue(context.Background(), middleware.AdminUserKey, me), http.MethodGet, "/api/v1/admin/auth/validate", nil)
 			rec := httptest.NewRecorder()
-			h.Validate(rec, req.WithContext(context.WithValue(req.Context(), middleware.AdminUserKey, me)))
+			h.Validate(rec, req)
 			var got ValidateResponse
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
 				t.Fatalf("validate: %d %v", rec.Code, err)

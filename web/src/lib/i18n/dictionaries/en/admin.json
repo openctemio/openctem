@@ -550,6 +550,7 @@
   "admin.auditAction.platform.ai_internal_removed": "Internal mark of the AI model removed",
   "admin.auditAction.platform.ai_org_policy_changed": "AI rules for organizations changed",
   "admin.auditAction.platform.ai_provider_changed": "AI provider changed",
+  "admin.auditAction.platform.ai_provider_tested": "AI connection tested",
   "admin.auditAction.platform.alert_webhook_changed": "Alert webhook changed",
   "admin.auditAction.platform.auth_mfa_changed": "Two-step verification rule changed",
   "admin.auditAction.platform.captcha_changed": "Captcha changed",
