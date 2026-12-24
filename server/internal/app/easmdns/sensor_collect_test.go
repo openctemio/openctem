@@ -102,7 +102,7 @@ func TestInternalNamesNeverReachASharedSensor(t *testing.T) {
 	store := newMemStore(name)
 	res, err := NewService(ThroughSensor{Jobs: jobs}, store, store, logger.NewNop()).MonitorTenant(context.Background(), shared.NewID())
 	k := name.AssetID.String() + "|dangling"
-	if err != nil || res.Unknown != 1 || store.states[k] != OutcomeUnknown || store.errs[k] != ErrInternalDomain.Error() {
+	if err != nil || res.Unknown != 1 || store.states[k] != OutcomeInternalDomain {
 		t.Fatalf("%+v %v state %q error %q", res, err, store.states[k], store.errs[k])
 	}
 	if jobs.target != "" {

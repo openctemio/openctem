@@ -16,6 +16,7 @@ import (
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -96,6 +97,8 @@ type mcpFindingDTO struct {
 	EPSSScore       *float64  `json:"epss_score,omitempty"`
 	SLAStatus       string    `json:"sla_status,omitempty"`
 	FirstDetectedAt time.Time `json:"first_detected_at"`
+	// AssetOutOfScope: the finding's asset is out of scope now.
+	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
 func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
@@ -118,6 +121,7 @@ func toFindingDTO(f *vulnerability.Finding, assetName string) mcpFindingDTO {
 		EPSSScore:       f.EPSSScore(),
 		SLAStatus:       string(f.SLAStatus()),
 		FirstDetectedAt: f.FirstDetectedAt(),
+		AssetOutOfScope: f.AssetOutOfScope(),
 	}
 }
 
@@ -305,8 +309,9 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"assignee":{"type":"string","description":"me, or a user UUID"},` +
 	`"created_after":{"type":"string","description":"RFC 3339 time or YYYY-MM-DD"},` +
 	`"created_before":{"type":"string"},` +
-	`"updated_after":{"type":"string"},` +
+	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
+	`"out_of_scope":{"type":"string","description":"findings on out-of-scope assets: exclude (default), only or include; include marks them asset_out_of_scope"},` +
 	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`
@@ -335,6 +340,7 @@ type findingListArgs struct {
 	CreatedBefore string   `json:"created_before"`
 	UpdatedAfter  string   `json:"updated_after"`
 	UpdatedBefore string   `json:"updated_before"`
+	OutOfScope    string   `json:"out_of_scope"`
 	Informational *bool    `json:"informational"`
 	Sort          string   `json:"sort"`
 	Page          int      `json:"page"`
@@ -370,6 +376,7 @@ func (a findingListArgs) values() (url.Values, error) {
 	set("created_at_lte", a.CreatedBefore)
 	set("updated_at_gte", a.UpdatedAfter)
 	set("updated_at_lte", a.UpdatedBefore)
+	set(scope.OutOfScopeFilter, strings.ToLower(a.OutOfScope))
 	set("sort", a.Sort)
 	if a.KEV != nil {
 		q.Set("is_in_kev", fmt.Sprint(*a.KEV))

@@ -73,6 +73,12 @@ const (
 	FailNotAnAIAnswer = "not_an_ai_answer"
 	FailCertificate   = "certificate"
 	FailNotSupported  = "request_not_supported"
+	// FailRequesterGone: nobody who asked may see the finding any more.
+	FailRequesterGone = "requester_gone"
+	// FailCanceled: everybody who asked took it back.
+	FailCanceled = "canceled"
+	// FailJoinedOther: another run of the same finding answers it.
+	FailJoinedOther = "joined_other_run"
 )
 
 var failureCodes = map[string]bool{
@@ -82,8 +88,8 @@ var failureCodes = map[string]bool{
 	FailBudgetUnavailable: true, FailTokenLimit: true, FailEnqueue: true, FailStuck: true,
 	FailFindingNotAvailable: true, FailUseCaseOff: true, FailNothingToSend: true,
 	FailAnswerCut: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,
-	FailWaitedTooLong: true, FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true,
-	FailCertificate: true, FailNotSupported: true,
+	FailWaitedTooLong: true, FailRequesterGone: true, FailCanceled: true, FailJoinedOther: true,
+	FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true, FailCertificate: true, FailNotSupported: true,
 }
 
 // transientFailures are retried by the job queue while attempts are left;

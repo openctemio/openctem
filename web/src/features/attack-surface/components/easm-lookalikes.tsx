@@ -434,9 +434,7 @@ function ReviewSection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('lookalikes.reviewTitle', 'Registered lookalikes')}
-        </CardTitle>
+        <CardTitle>{t('lookalikes.reviewTitle', 'Registered lookalikes')}</CardTitle>
         <CardDescription>
           {t(
             'lookalikes.reviewDescription',
@@ -583,9 +581,7 @@ export function EASMLookalikes() {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {t('lookalikes.watchesTitle', 'Watched domains')}
-          </CardTitle>
+          <CardTitle>{t('lookalikes.watchesTitle', 'Watched domains')}</CardTitle>
           {/* The add action opens the add surface (owner 2026-11-30): the
               domain and its settings under their labels, never a field
               drawn above the list. */}

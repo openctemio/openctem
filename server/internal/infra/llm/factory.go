@@ -29,6 +29,8 @@ type Factory struct {
 
 	// places bounds the calls a connection gets at the same time (places.go).
 	places PlaceStore
+	// paused: see SetPause.
+	paused func(ctx context.Context, conn, tenantID string) (bool, error)
 
 	// shapes is what servers turned out not to take (own_address.go).
 	shapes shapeMemory
@@ -182,7 +184,7 @@ func (f *Factory) CreateProviderForTenant(tenantID string, aiSettings tenant.AIS
 		return f.createPlatformProvider(scope, tenantID)
 
 	case tenant.AIModeBYOK:
-		return f.createBYOKProvider(aiSettings, scope)
+		return f.createBYOKProvider(aiSettings, scope, tenantID)
 
 	default:
 		// Default to platform if mode is empty
@@ -207,7 +209,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		}
 		p, err := f.BuildPlatformProvider(c.Spec)
 		p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
-		return f.placed(p, err, scope, PlacesFor(c.Parallel, c.Provider))
+		return f.placed(p, err, scope, tenantID, PlacesFor(c.Parallel, c.Provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -225,7 +227,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
 	p, err = f.tenantShare(f.rateLimited(p, err, scope, 0))(tenantID, Connection{})
-	return f.placed(p, err, scope, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
 
 // createInternalProvider is the platform's provider for a request that may
@@ -250,7 +252,7 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 	c, _ := f.platformSource.PlatformConnection(ctx)
 	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
 	// The same connection as the platform's provider without a mark: one count.
-	return f.placed(p, err, scope, PlacesFor(c.Parallel, spec.Provider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(c.Parallel, spec.Provider))
 }
 
 // internalModelProvider asks before every call whether the mark is still in
@@ -400,7 +402,7 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 }
 
 // createBYOKProvider creates a provider using tenant's own API key.
-func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (Provider, error) {
+func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID string) (Provider, error) {
 	// A server at an own address may need no key (the settings allow that);
 	// every other provider does.
 	if settings.APIKey == "" && !settings.Provider.OwnAddress() {
@@ -446,7 +448,7 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
 		SignIn: settings.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
 	p, err = f.rateLimited(p, err, scope, settings.PerMinute)
-	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(settings.MaxParallel, provider))
 }
 
 func defaultModel(provider string) string {

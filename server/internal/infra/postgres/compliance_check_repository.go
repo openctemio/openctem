@@ -158,7 +158,9 @@ func latestPerControl(obs []compliancecheck.Observation, st *compliancecheck.Rec
 			continue
 		}
 		k := checkKey{o.AssetID.String(), o.BenchmarkKey, o.ControlID}
-		if prev, ok := by[k]; !ok || o.ObservedAt.After(prev.ObservedAt) {
+		prev, ok := by[k]
+		// Two results at one time: the failure is kept, in any order.
+		if !ok || o.ObservedAt.After(prev.ObservedAt) || (o.ObservedAt.Equal(prev.ObservedAt) && o.Result.OpensFinding() && !prev.Result.OpensFinding()) {
 			by[k] = o
 		}
 	}

@@ -43,3 +43,29 @@ func (m *FlagMoves) Add(o FlagMoves) {
 	m.Back += o.Back
 	m.Changed += o.Changed
 }
+
+// OutOfScopeFilter is the filter of every list whose rows hang off an asset:
+// what to do with rows of out-of-scope assets. Without it they are left out.
+const OutOfScopeFilter = "out_of_scope"
+
+// Values of OutOfScopeFilter.
+const (
+	OutOfScopeExclude = "exclude"
+	OutOfScopeOnly    = "only"
+	OutOfScopeInclude = "include"
+)
+
+// OutOfScopeFilterValues lists the values, the default first.
+func OutOfScopeFilterValues() []string {
+	return []string{OutOfScopeExclude, OutOfScopeOnly, OutOfScopeInclude}
+}
+
+// OutOfScopeFilterSQL is the predicate of each value over flag, a constant
+// boolean SQL expression that says the row's asset is out of scope.
+func OutOfScopeFilterSQL(flag string) map[string]string {
+	return map[string]string{
+		OutOfScopeExclude: "NOT " + flag,
+		OutOfScopeOnly:    flag,
+		OutOfScopeInclude: "TRUE",
+	}
+}

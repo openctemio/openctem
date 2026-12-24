@@ -1,6 +1,7 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -27,6 +28,8 @@ type smallModel struct {
 	calls     atomic.Int64
 	// fail, when set, answers call n (from 0) with an error.
 	fail func(n int64) error
+	// says is the answer; empty = an ordinary one.
+	says string
 }
 
 func (*smallModel) Name() string    { return "small" }
@@ -47,7 +50,7 @@ func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.Comp
 			return nil, err
 		}
 	}
-	return &llm.CompletionResponse{Content: validTriageJSON, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	return &llm.CompletionResponse{Content: cmp.Or(m.says, validTriageJSON), PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
 }
 
 // queue runs the attempts of a row as the job queue does: a waiting attempt
@@ -285,22 +288,4 @@ func (r *recoveryRepo) FindExpiredWaiting(_ context.Context, d time.Duration, _ 
 func (r *recoveryRepo) MarkStuckAsFailed(_ context.Context, _, id shared.ID, code string) (bool, error) {
 	r.failed[id] = code
 	return true, nil
-}
-
-// A row whose job is given up ends, unless somebody works on it or it is over.
-func TestGiveUp(t *testing.T) {
-	h := newEgressHarness(t)
-	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
-	waiting, started := h.pendingRow(t, f), h.pendingRow(t, f)
-	require.NoError(t, started.MarkProcessing())
-	for _, r := range []*aitriagedom.TriageResult{waiting, started} {
-		require.NoError(t, h.svc.GiveUp(t.Context(), r.ID(), h.tenantID))
-	}
-	require.Equal(t, FailInternal, waiting.ErrorMessage())
-	require.Equal(t, aitriagedom.TriageStatusFailed, waiting.Status())
-	require.Equal(t, aitriagedom.TriageStatusProcessing, started.Status())
-	require.NoError(t, h.svc.GiveUp(t.Context(), shared.NewID(), h.tenantID))
-	other := h.pendingRow(t, f)
-	require.NoError(t, h.svc.GiveUp(t.Context(), other.ID(), shared.NewID()), "another organization's row")
-	require.Equal(t, aitriagedom.TriageStatusPending, other.Status())
 }

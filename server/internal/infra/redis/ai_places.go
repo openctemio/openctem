@@ -28,6 +28,9 @@ const (
 	aiPlacesPrefix = "ai:places:"
 	aiHoldPrefix   = "ai:hold:"
 	aiClaimPrefix  = "ai:claim:"
+	aiLimitPrefix  = "ai:limit:"
+	// aiLimitTTL forgets that a connection was slow, a day after its last call.
+	aiLimitTTL = 24 * time.Hour
 	// aiHoldTTL forgets a hold nobody asked about.
 	aiHoldTTL = time.Hour
 )
@@ -37,15 +40,17 @@ local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 `
 
-// aiEnter: KEYS places, hold, claims of people who wait; ARGV token, places for
-// this kind of call, person, ttl ms, retry ms, claim ttl ms.
+// aiEnter: KEYS places, hold, claims of people who wait, limit; ARGV token,
+// places, person, ttl ms, retry ms, claim ttl ms, from how many places on one
+// stays free for people.
 // Answers {ms to wait, held}; {0, 0} is a place.
 var aiEnter = goredis.NewScript(aiNow + `
 local left = tonumber(redis.call('HGET', KEYS[2], 'until') or '0') - now
 if left > 0 then return {left, 1} end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now)
-local free = tonumber(ARGV[2])
+local free = math.min(tonumber(ARGV[2]), tonumber(redis.call('HGET', KEYS[4], 'n') or ARGV[2]))
+if ARGV[3] == '0' and free >= tonumber(ARGV[7]) then free = free - 1 end
 if redis.call('EXISTS', KEYS[2]) == 1 then free = 1 end
 local used = redis.call('ZCARD', KEYS[1])
 if ARGV[3] == '0' then used = used + redis.call('ZCARD', KEYS[3]) end
@@ -89,14 +94,58 @@ if opened > 0 and now - tonumber(ARGV[1]) > opened then redis.call('DEL', KEYS[1
 return 0
 `)
 
+// aiAdapt: KEYS limit; ARGV places, good, ago ms, answers for one more, ttl ms.
+var aiAdapt = goredis.NewScript(aiNow + `
+local places = tonumber(ARGV[1])
+local n = tonumber(redis.call('HGET', KEYS[1], 'n') or '0')
+if ARGV[2] == '0' then
+  if n > 0 and now - tonumber(ARGV[3]) <= tonumber(redis.call('HGET', KEYS[1], 'cut')) then return 0 end
+  if n == 0 or n > places then n = places end
+  redis.call('HSET', KEYS[1], 'n', math.max(1, math.floor(n / 2)), 'good', 0, 'cut', now)
+elseif n > 0 then
+  if redis.call('HINCRBY', KEYS[1], 'good', 1) >= tonumber(ARGV[4]) then
+    n = redis.call('HINCRBY', KEYS[1], 'n', 1)
+    redis.call('HSET', KEYS[1], 'good', 0)
+  end
+  if n >= places then redis.call('DEL', KEYS[1]) return 0 end
+else return 0 end
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
+return 0
+`)
+
+// aiUsed: KEYS places, limit; ARGV places. Answers {used, places now}.
+var aiUsed = goredis.NewScript(aiNow + `
+return {redis.call('ZCOUNT', KEYS[1], '(' .. string.format('%d', now), '+inf'),
+  math.min(tonumber(ARGV[1]), tonumber(redis.call('HGET', KEYS[2], 'n') or ARGV[1]))}
+`)
+
+// Adapt implements llm.PlaceStore.
+func (s *AIPlaces) Adapt(ctx context.Context, conn string, places int, good bool, ago time.Duration) error {
+	ok := "0"
+	if good {
+		ok = "1"
+	}
+	return aiAdapt.Run(ctx, s.client.Client(), []string{aiLimitPrefix + conn},
+		places, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds()).Err()
+}
+
+// Used implements llm.PlaceStore.
+func (s *AIPlaces) Used(ctx context.Context, conn string, places int) (used, now int, err error) {
+	got, err := aiUsed.Run(ctx, s.client.Client(), []string{aiPlacesPrefix + conn, aiLimitPrefix + conn}, places).Int64Slice()
+	if err != nil {
+		return 0, 0, err
+	}
+	return int(got[0]), int(got[1]), nil
+}
+
 // Enter implements llm.PlaceStore.
 func (s *AIPlaces) Enter(ctx context.Context, conn, token string, places int, person bool, ttl time.Duration) (time.Duration, bool, error) {
 	who := "1"
 	if !person {
-		who, places = "0", llm.BackgroundPlaces(places)
+		who = "0"
 	}
-	got, err := aiEnter.Run(ctx, s.client.Client(), []string{aiPlacesPrefix + conn, aiHoldPrefix + conn, aiClaimPrefix + conn},
-		token, places, who, ttl.Milliseconds(), llm.PlaceRetry.Milliseconds(), llm.ClaimTTL.Milliseconds()).Int64Slice()
+	got, err := aiEnter.Run(ctx, s.client.Client(), []string{aiPlacesPrefix + conn, aiHoldPrefix + conn, aiClaimPrefix + conn, aiLimitPrefix + conn},
+		token, places, who, ttl.Milliseconds(), llm.PlaceRetry.Milliseconds(), llm.ClaimTTL.Milliseconds(), llm.PlacesWithOneFree).Int64Slice()
 	if err != nil {
 		return 0, false, err
 	}

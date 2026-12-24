@@ -123,7 +123,7 @@ export function EASMPosture() {
           <div className="flex items-center gap-4">
             <PostureGrade grade={posture.score.grade} score={posture.score.score} />
             <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-lg font-semibold">
+              <span className="font-semibold text-body">
                 {root
                   ? t('attackSurface.posture.rootTitle', 'Posture of {root}', { root })
                   : posture.scoped

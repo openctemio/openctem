@@ -52,3 +52,33 @@ func TestDNSNameProber(t *testing.T) {
 		}
 	}
 }
+
+type countingProber struct{ asked int }
+
+func (p *countingProber) Probe(context.Context, string) NameClass {
+	p.asked++
+	return NameNoAnswer
+}
+
+// When DNS is asked through a sensor, or the choice cannot be read, the
+// platform asks nothing about names a scan left out: they stay unknown.
+func TestProbeUnless(t *testing.T) {
+	for name, c := range map[string]struct {
+		off   func(context.Context) (bool, error)
+		want  NameClass
+		asked int
+	}{
+		"not set":    {nil, NameNoAnswer, 1},
+		"direct":     {func(context.Context) (bool, error) { return false, nil }, NameNoAnswer, 1},
+		"sensor":     {func(context.Context) (bool, error) { return true, nil }, NameUnknown, 0},
+		"unreadable": {func(context.Context) (bool, error) { return false, errors.New("database is down") }, NameUnknown, 0},
+	} {
+		p := &countingProber{}
+		if got := ProbeUnless(c.off, p).Probe(context.Background(), "a.example.com"); got != c.want || p.asked != c.asked {
+			t.Errorf("%s: class %d, asked %d times", name, got, p.asked)
+		}
+	}
+	if ProbeUnless(nil, nil) != nil {
+		t.Error("no prober must stay no prober")
+	}
+}

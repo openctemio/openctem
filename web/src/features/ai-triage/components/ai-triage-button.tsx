@@ -15,6 +15,7 @@ import { useHasModule } from '@/features/integrations/api/use-tenant-modules'
 import { useTriageChannel } from '@/hooks/use-websocket'
 import { useRequestTriage, useTriageResult, useAIConfig } from '../api'
 import { triageFailureMessage, triageRequestErrorMessage } from '../lib/messages'
+import { triagePollInterval } from '../lib/poll-interval'
 import type { TriageStatus } from '../types'
 
 /** WebSocket triage event structure from backend */
@@ -164,9 +165,7 @@ export function AITriageButton({
       return
     }
 
-    // Increase interval: 2s -> 3s -> 4.5s -> 6.75s -> max 10s
-    const nextInterval = Math.min(2000 * Math.pow(1.5, pollCountRef.current), 10000)
-    setPollInterval(nextInterval)
+    setPollInterval(triagePollInterval(pollCountRef.current, triageResult?.waitSeconds))
     pollCountRef.current += 1
   }, [shouldPoll, isTriageInProgress, triageResult, wsConnected])
 
@@ -245,9 +244,25 @@ export function AITriageButton({
     setWsStatus(null) // Clear previous WebSocket status
 
     try {
-      const result = await requestTriage({ mode: 'quick' })
+      // With a result on screen the press means "once more", also when nothing
+      // changed; without one the last result, if there is one, is enough.
+      const again = currentStatus === 'completed'
+      const result = await requestTriage({ mode: 'quick', again })
 
-      if (result) {
+      if (result?.unchanged) {
+        toast.info(
+          t('findings.aiTriage.toast.unchanged', 'Nothing changed since the last analysis'),
+          {
+            id: `triage-${findingId}`,
+            description: t(
+              'findings.aiTriage.toast.completedDesc',
+              'The analysis is on the Overview tab.'
+            ),
+          }
+        )
+        void mutate()
+        onTriageCompleted?.()
+      } else if (result) {
         toast.info(t('findings.aiTriage.toast.queued', 'AI analysis queued'), {
           id: `triage-${findingId}`,
           description: t(
@@ -281,8 +296,10 @@ export function AITriageButton({
     }
   }, [
     isDisabled,
+    currentStatus,
     requestTriage,
     onTriageRequested,
+    onTriageCompleted,
     mutate,
     mutateConfig,
     wsConnected,

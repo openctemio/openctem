@@ -57,7 +57,7 @@ function ChangeCard({ change, onDecided }: { change: SSOChange; onDecided: () =>
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">
+        <CardTitle>
           {kindLabel[change.kind]
             ? t(kindLabel[change.kind].key, kindLabel[change.kind].fallback)
             : change.kind}

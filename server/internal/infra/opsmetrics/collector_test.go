@@ -26,6 +26,7 @@ func snapshot() postgres.OpsSnapshot {
 		CommandsPending:   4, CommandsRunning: 1, CommandOldestPendingSecs: 1800,
 		ScanRunsOpen: 2, ScanRunsPastDeadline: 1,
 		OutboxPending: 5, OutboxFailed: 1, OutboxDead: 7, OutboxOldestPendingSec: 90,
+		AIQueue:       []postgres.OpsAILane{{Lane: 1, Waiting: 4, Running: 2, OldestSeconds: 61}, {Lane: 9, Waiting: 5}},
 		SchemaVersion: 1299, SchemaKnown: true,
 	}
 }
@@ -51,13 +52,26 @@ openctem_scan_runs_past_deadline 1
 openctem_outbox_entries{status="dead"} 7
 openctem_outbox_entries{status="failed"} 1
 openctem_outbox_entries{status="pending"} 5
+# HELP openctem_ai_queue_oldest_waiting_seconds How long the longest waiting AI triage run of the lane has waited (0 = none waits)
+# TYPE openctem_ai_queue_oldest_waiting_seconds gauge
+openctem_ai_queue_oldest_waiting_seconds{lane="automatic"} 0
+openctem_ai_queue_oldest_waiting_seconds{lane="chosen"} 0
+openctem_ai_queue_oldest_waiting_seconds{lane="one"} 61
+# HELP openctem_ai_queue_runs AI triage runs by lane (one, chosen, automatic) and state (waiting, running)
+# TYPE openctem_ai_queue_runs gauge
+openctem_ai_queue_runs{lane="automatic",state="running"} 0
+openctem_ai_queue_runs{lane="automatic",state="waiting"} 0
+openctem_ai_queue_runs{lane="chosen",state="running"} 0
+openctem_ai_queue_runs{lane="chosen",state="waiting"} 0
+openctem_ai_queue_runs{lane="one",state="running"} 2
+openctem_ai_queue_runs{lane="one",state="waiting"} 4
 # HELP openctem_ops_collector_up 1 when the last read of the platform-wide counts succeeded
 # TYPE openctem_ops_collector_up gauge
 openctem_ops_collector_up 1
 `
 	if err := testutil.CollectAndCompare(c, strings.NewReader(want),
 		"openctem_commands", "openctem_schema_version", "openctem_scan_runs_past_deadline",
-		"openctem_outbox_entries", "openctem_ops_collector_up"); err != nil {
+		"openctem_outbox_entries", "openctem_ai_queue_runs", "openctem_ai_queue_oldest_waiting_seconds", "openctem_ops_collector_up"); err != nil {
 		t.Fatal(err)
 	}
 

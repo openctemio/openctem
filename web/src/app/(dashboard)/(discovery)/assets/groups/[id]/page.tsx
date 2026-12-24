@@ -564,7 +564,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
         <Main>
           <div className="flex flex-col items-center justify-center py-20">
             <FolderKanban className="h-16 w-16 text-muted-foreground/50 mb-4" />
-            <h2 className="text-xl font-semibold mb-2">
+            <h2 className="mb-2 text-section">
               {t('assetGroups.detail.notFound', 'Group not found')}
             </h2>
             <p className="text-muted-foreground mb-4">
@@ -838,9 +838,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Asset Distribution */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {t('assets.groups.detail.typesTitle', 'Assets by type')}
-                    </CardTitle>
+                    <CardTitle>{t('assets.groups.detail.typesTitle', 'Assets by type')}</CardTitle>
                     <CardDescription>
                       {assetsPartial
                         ? partialNote(safeAssets.length, group.assetCount)
@@ -883,7 +881,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Finding Severity */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
+                    <CardTitle>
                       {t('assets.groups.detail.severityTitle', 'Open findings by severity')}
                     </CardTitle>
                     <CardDescription>
@@ -921,7 +919,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Risk Score */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
+                    <CardTitle>
                       {t('assetGroups.detail.riskAssessment', 'Risk assessment')}
                     </CardTitle>
                     <CardDescription>
@@ -959,9 +957,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {/* Group Info */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {t('assetGroups.detail.info.title', 'Group information')}
-                    </CardTitle>
+                    <CardTitle>{t('assetGroups.detail.info.title', 'Group information')}</CardTitle>
                     <CardDescription>
                       {t('assetGroups.detail.info.desc', 'Metadata and details')}
                     </CardDescription>
@@ -1018,7 +1014,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {(group.owner || group.ownerEmail) && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
+                      <CardTitle className="flex items-center gap-2">
                         <User className="h-4 w-4" />
                         {t('assetGroups.detail.owner', 'Owner')}
                       </CardTitle>
@@ -1048,7 +1044,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 {group.tags && group.tags.length > 0 && (
                   <Card>
                     <CardHeader>
-                      <CardTitle className="text-lg flex items-center gap-2">
+                      <CardTitle className="flex items-center gap-2">
                         <Tags className="h-4 w-4" />
                         {t('assetGroups.detail.tags', 'Tags')}
                       </CardTitle>

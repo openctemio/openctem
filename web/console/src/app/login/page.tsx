@@ -130,7 +130,7 @@ export default function AdminSignInPage() {
       <CardHeader>
         {/* The page's one heading: the card title alone is a plain block. */}
         <CardTitle>
-          <h1 className="flex items-center gap-2 text-xl">
+          <h1 className="flex items-center gap-2 text-page">
             <ShieldCheck className="size-5 text-muted-foreground" />
             {t('admin.login.title', 'Platform administration')}
           </h1>

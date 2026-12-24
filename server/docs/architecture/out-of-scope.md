@@ -10,7 +10,8 @@ figures. This page describes the state behind that. The decisions are in
 | Part | State |
 |---|---|
 | Flag on assets, findings and exposures; reconciler; audit | Shipped |
-| Lists, figures, SLA clocks, notifications and exports that honour the flag | Planned |
+| Findings list, stats, groups, quick views, CVE views, export and query language; console switch, badge and notes | Shipped |
+| Asset inventory, dashboards, SLA clocks, notifications, work queues, gate, related objects | Planned |
 
 Until SLA clocks honour the flag, the deadlines of findings on out-of-scope assets keep running.
 
@@ -68,6 +69,36 @@ depend on it.
 
 The flag marks the asset for a dashboard recompute (`dash_dirty_assets`).
 
+## What honours it
+
+Rows of out-of-scope assets are left out by default and reachable on request. The request parameter is the same
+everywhere: `out_of_scope=exclude` (the default), `only` or `include`.
+
+| Surface | How |
+|---|---|
+| `GET /findings`, `/stats`, `/groups`, `/quick-views`, `/export`, CVE views, bulk actions by filter, MCP `list_findings` | `vulnerability.WithFindingDefaults` adds `out_of_scope=exclude` unless the filter names `out_of_scope`, explicit ids (`id`) or a notification group |
+| Query language, `findings` | a default filter: it applies unless the query names `out_of_scope` |
+| Findings page | "Out of scope hidden (N)" with Show; shown rows are dimmed and carry an "Out of scope" badge |
+| Finding page and drawer, opened by link | shown, with a note that it is kept but not counted |
+| An asset's findings tab | always lists the asset's findings, with a note when the asset is out of scope |
+
+While a change is still being applied, the findings list and the Scope page say "Applying your scope change", or that it
+could not be applied yet, and the list is read again when it is done. They ask `GET /api/v1/scope/effects`
+(`applying`, `failing`; `findings:read` or `assets:read`), every 3 seconds only while a change is being applied.
+
+N is the list's own request with `out_of_scope=only`, so it is counted inside the caller's tenant, data scope and
+campaign membership: hiding never tells a member about a finding they may not see.
+
+**Polling clients** must send `out_of_scope=include`: a default poll by `updated_at` misses a finding that arrived while
+its asset was hidden ([MCP server](mcp-server.md#polling-for-changes)).
+
+**Fixed means a fix.** The Fixed state (`state=fixed`, `by_state.fixed`) leaves out findings that went away without
+one (`ClosureReason.IsObsolete`: out of scope, asset or source gone, reclassified). They stay in Closed and All.
+
+`TestFindingReadsDeclareOutOfScope` reads every query of findings and exposures in the server. A query must use the
+flag, go through `WithFindingDefaults`, or be named in `internal/infra/postgres/testdata/out_of_scope_surfaces.txt`
+with the reason it does neither. The lines marked `pending` are the figures and queues that still have to follow.
+
 ## Audit
 
 `asset.out_of_scope` and `asset.back_in_scope`, one row per asset, name the reason before and after, the exclusions
@@ -78,6 +109,7 @@ medium.
 ## Key files
 
 - `internal/infra/postgres/scope_flags_repository.go`: the match, the flags, the copies, the audit rows
+- `pkg/domain/scope/out_of_scope.go`: the kinds and the `out_of_scope` filter
 - `internal/app/scope/effects.go`, `internal/infra/controller/scope_effects.go`: the pass and its schedule
 - migration `asset_out_of_scope_flag`: columns, copy trigger, dashboard marks
 - migration `findings_rollup_index_scope`: the findings roll-up index carries the flag, so default counts stay index-only

@@ -58,7 +58,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <Bot className="h-12 w-12 text-muted-foreground mb-4 animate-pulse" />
-            <h3 className="text-lg font-medium mb-2">
+            <h3 className="mb-2 text-section">
               {result.status === 'pending'
                 ? t('findings.aiTriage.card.pendingTitle', 'Triage pending')
                 : t('findings.aiTriage.card.analyzingTitle', 'Analyzing finding...')}
@@ -87,7 +87,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
         <CardContent className="pt-6">
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <XCircle className="h-12 w-12 text-destructive mb-4" />
-            <h3 className="text-lg font-medium mb-2">
+            <h3 className="mb-2 text-section">
               {t('findings.aiTriage.card.failedTitle', 'Triage failed')}
             </h3>
             <p className="text-sm text-muted-foreground mb-4">
@@ -104,7 +104,7 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
     <Card className={className}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <Bot className="h-5 w-5" />
             {t('findings.aiTriage.card.title', 'AI triage analysis')}
           </CardTitle>

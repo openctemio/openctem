@@ -34,6 +34,9 @@ vi.mock('@/features/organization/components/last-changed', () => ({
   LastChanged: () => <span>Last changed by owner@example.com</span>,
 }))
 vi.mock('../sensor-opt-in-banner', () => ({ SensorOptInBanner: () => null }))
+vi.mock('../sensor-short-install-policy-switch', () => ({
+  SensorShortInstallPolicySwitch: () => null,
+}))
 vi.mock('../sensor-identity-policy-switch', () => ({
   SensorIdentityPolicySwitch: () => <div data-testid="sensor-identity-policy" />,
 }))

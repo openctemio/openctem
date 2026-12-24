@@ -45,6 +45,9 @@ const FAILURES: Record<string, string> = {
     'The certificate of the AI connection’s address is not trusted. Contact your administrator.',
   request_not_supported:
     'The AI server does not take this kind of request. Contact your administrator.',
+  requester_gone: 'Nobody who asked for this can still change the finding, so it was not analyzed.',
+  canceled: 'The request was canceled.',
+  joined_other_run: 'Another analysis of this finding answered this request.',
   answer_cut:
     'The AI’s answer was cut off before it was complete, so nothing was kept. Try again, or use another model.',
   model_not_available:
@@ -76,6 +79,10 @@ const REQUEST_ERRORS: Record<string, string> = {
   AI_USE_CASE_OFF:
     'AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',
   CONFLICT: 'An analysis is already running for this finding.',
+  AI_QUEUE_FULL_PERSON:
+    'You already have as many requests waiting as one person may have. Wait for some of them, then try again.',
+  AI_QUEUE_FULL_ORG:
+    'Your organization already has as many requests waiting as it may have. Try again later.',
   RATE_LIMIT_EXCEEDED: 'Too many AI triage requests. Wait a minute and try again.',
 }
 

@@ -875,6 +875,7 @@ export interface Finding {
   // Data Flow (Attack Path / Taint Tracking)
   hasDataFlow?: boolean // Lightweight flag for list views
   branchOnly?: boolean // Seen only on a feature branch; not counted as exposure
+  assetOutOfScope?: boolean // Its asset is out of scope: kept, not counted
   dataFlow?: DataFlow // Full data when fetching single finding
 
   // Type-specific details (based on findingType)

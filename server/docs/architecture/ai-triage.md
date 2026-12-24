@@ -83,9 +83,8 @@ platform administrator sets up a provider in the console) or
   organization's own bucket in front of the platform key's
   (`AI_RATE_LIMIT_TENANT_RPM`, default 20), so one organization cannot starve
   the others.
-- HTTP rate limit: 10 triage requests per minute per organization and
-  replica; a bulk request spends one unit per finding and is refused (429)
-  past the allowance.
+- Requests that may wait: 100 per person and 1,000 per organization (see The
+  queue); past that a request is refused with the numbers (429).
 
 ## Flow
 
@@ -95,8 +94,9 @@ between them in this area).
 Entry points: `POST /api/v1/findings/{id}/ai-triage` (the button;
 `ai_triage:trigger` + `findings:write`), the workflow action
 `trigger_ai_triage`, auto-triage of new findings (organization setting) and
-`POST /api/v1/findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also
-`findings:bulk_update`). Every route under `/api/v1/findings/{id}` passes the
+`POST /api/v1/findings/ai-triage` for up to 100 findings (also
+`findings:bulk_update`; the older `/ai-triage/bulk` is deprecated, sunset
+2027-01-15). Every route under `/api/v1/findings/{id}` passes the
 data-scope guard (`middleware/data_scope_guard.go`: `AssertFinding` and
 `AssertFindingCampaign`), so an out-of-scope finding is 404 before the
 handler.
@@ -108,27 +108,27 @@ sequenceDiagram
   participant H as AITriageHandler
   participant S as aitriage.AITriageService
   participant DB as ai_triage_results
-  participant Q as asynq queue ai_triage
-  participant W as Worker (ProcessTriage)
+  participant W as QueueWorker (one per replica)
   box Outside the platform
     participant M as LLM provider (pkg/httpsec client)
   end
   U->>H: POST /api/v1/findings/{id}/ai-triage
-  H->>H: module gate ai_triage, AITriageRateLimiter (10 per minute per tenant and replica),<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
+  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
   H->>S: RequestTriage
   S->>S: loadAISettings: EffectiveMode not disabled, ownProviderBlocked,<br/>platformReady, requireTriageOn (use case not off)
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
-  S->>DB: HasPendingOrProcessing (409 when true), Create pending row
-  S->>Q: EnqueueAITriage (3 retries, Timeout 6 min)
-  S-->>H: 202 job id, WebSocket triage_pending, activity, audit
-  W->>W: llm.Reserve: a place at the model, else back to the queue as it is
-  W->>DB: AcquireTriageSlot: row FOR UPDATE, pending to processing, token limit
+  S->>DB: nothing changed since the last result: 200 with it, end
+  S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
+  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  W->>W: llm.Reserve: a place at the model, else nothing is claimed
+  W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
+  W->>W: rights of everybody who asked; nobody left: requester_gone
   W->>W: settings and use case again, ceiling, GetByID, checkEgress,<br/>refuseUnrequested, CreateProviderForTenant
   W->>W: buildTriagePromptSafe: fields under the ceiling, nonce fence,<br/>masked under the organization's policy (aimask)
   W->>W: BudgetService.Check (estimate)
   W->>M: provider.Complete (JSON mode)
   alt transient failure with retries left
-    W->>DB: releaseForRetry: back to pending, queue retries
+    W->>DB: PutBack: waits again, later
   else other failure
     W->>DB: failTriage with a fixed code
   end
@@ -139,8 +139,9 @@ sequenceDiagram
 
 Key files: `internal/app/aitriage/service.go` (request, worker, auto-triage),
 `internal/app/aitriage/errors.go` (failure codes), `internal/app/aipolicy`
-(AI data-egress policy), `internal/infra/jobs/ai_triage_tasks.go` (queue
-task), `internal/infra/llm` (providers, rate limit),
+(AI data-egress policy), `queue_requests.go` and `queue_worker.go` next to it
+(asking, running), `internal/infra/postgres/ai_work_queue_repository.go` (the
+queue), `internal/infra/llm` (providers, places, rate limit),
 `internal/infra/http/handler/ai_triage_handler.go`.
 
 ## AI data-egress policy
@@ -202,7 +203,8 @@ permission" when the reason is that AI is not available:
 | `AI_OWN_PROVIDER_NOT_ALLOWED` | 403 | the organization uses (or tries to use) its own provider and the platform policy forbids it | platform administrator (console) or organization administrator (switch to Platform AI) |
 | `AI_USE_CASE_OFF` | 403 | the triage use case is off (Settings > AI > Use cases) | organization administrator |
 | `AI_POLICY_RESTRICTED` | 403 | the AI data policy keeps this finding on the platform, or a bug-bounty finding was requested without a person | campaign lead or organization administrator |
-| (conflict) | 409 | a triage of this finding is pending or processing | wait |
+| `AI_QUEUE_FULL_PERSON`, `AI_QUEUE_FULL_ORG` | 429 | as many requests wait as one person, or the organization, may have (`waiting`, `limit` in the details) | wait, or cancel some |
+| `AI_RUN_STARTED` | 409 | a cancel came after the run started | wait for the result |
 
 A failed triage stores a fixed failure code in `error_message`; the API
 returns it as `error_code`, and the web UI translates it. Raw error text
@@ -215,7 +217,8 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
 `input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
-`stuck_timeout`, `waited_too_long`, `finding_not_available`, `answer_cut`,
+`stuck_timeout`, `waited_too_long`, `requester_gone`, `canceled`,
+`joined_other_run`, `finding_not_available`, `answer_cut`,
 `model_not_available`, `platform_model_not_available`, `access_denied`,
 `wrong_address`, `not_an_ai_answer`, `certificate`, `request_not_supported`.
 The last five say that the connection itself is not right: nothing is tried again
@@ -254,16 +257,14 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
 - Places are leases in Redis (`ai:places:<connection>`): 30 seconds, renewed
   every 10 while the call runs. A process that dies gives its place back by
   itself. Losing them in a Redis restart costs a moment with a few calls too
-  many, never a request: the waiting work is in the job queue and its rows in
-  Postgres. When Redis cannot be read, no call goes out.
+  many, never a request: what waits is a row in Postgres. When Redis cannot be read, no call goes out.
 - A provider that is away or overloaded (no connection, 429, 502, 503, 504, 529)
   is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
   Then one call tries; its answer opens the connection again for all.
 
-A triage run asks for its place before anything else. Without one it goes back to
-the queue as it is: the row stays `pending`, nothing is read or built, no worker
-is held and no attempt is used up. AI triage has a worker pool of its own, so
-nothing else in the job queue waits behind it.
+The number is the most a connection gets. After an answer that came too late, or a
+refusal for overload, half of it is used, at least one. After 20 answers in a row
+without either it is one more, up to the number.
 
 One call gets `AI_TIMEOUT_SECONDS` (60), and at least 120 seconds on a server at
 an own address. "Time for an answer" (10 to 600 seconds) sets it for one
@@ -279,23 +280,68 @@ applies to the next call.
 `Retry-After` is followed, in seconds or as a date, between 5 seconds and 5 minutes
 at a time, and for all API processes.
 
+## The queue
+
+Spec: [ai-work-queue.md](../specs/ai-work-queue.md). The waiting rows of
+`ai_triage_results` are the queue; no other store holds a request. Every replica
+runs a worker (`QueueWorker`). It takes a place at the model first and only then
+claims a run, so nothing is claimed that cannot be sent.
+
+- **Order**: one press, then several chosen at once, then automatic. Every fifth
+  run of a connection comes from the lower lane that has waited longest. Inside a
+  lane the organizations that share the connection take turns, then the people,
+  then the oldest first. The assistant and explanations have no row: a person
+  looks at the screen, so they have the first claim on a place.
+- **One finding, one run**: who asks for a finding that already waits or runs
+  joins that run. When nothing that is sent has changed since the last result
+  (the fields, the masking, the data class, the model, the prompt), that result
+  answers the request and no call is made; `again: true` always asks.
+- **Limits**: 100 waiting per person, 1,000 per organization. A selection is
+  queued whole or not at all. An automatic finding without room is marked
+  (`ai_triage_marks`) and queued when there is room, highest severity first. The
+  mark ends only when it is queued or automatic triage no longer covers it.
+- **Checked right before the call**: every person who asked, as in "What the
+  verdict changes" below. Who may not see the finding any more is taken off the
+  run; with nobody left it ends with `requester_gone` and nothing is sent.
+- **A replica that dies**: its runs go back after 2 minutes without a sign of
+  life, up to 3 times, then they end with `stuck_timeout`.
+- **Waiting**: a used-up budget, a pause and a provider that is away are reasons
+  to wait, told to the person. After 24 hours a run ends with `waited_too_long`.
+- **What a person sees** (`GET /findings/{id}/ai-triage`, `waiting`): whether they
+  wait for it, how many runs of their own organization go before it (left out
+  when none does), a rough time once five answers are known, or why it stands
+  still. On the platform's connection the time comes in steps. Counts and places
+  in use of that connection are for the platform administrator only: they would
+  show what other organizations do.
+- **The claim** goes from one organization of a lane to the next in
+  `idx_ai_triage_queue` before it locks the connection's row, so its cost
+  follows the number of organizations, not of waiting runs. Under the lock it
+  reads the turns, the pauses and the chosen organization's runs again: a run
+  canceled or paused meanwhile is not taken.
+- **Cancel**: `DELETE /findings/{id}/ai-triage/request` (own request),
+  `DELETE /findings/ai-triage/requests` (all of one's own),
+  `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
+  A run that started is not canceled. A run others joined goes on for them.
+- **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
+  waits and runs by lane, the longest wait, the places and the marked findings,
+  and pause or continue the organization's AI work. A pause also tells people who
+  ask the assistant.
+- **Audit**: `ai_triage.requested`, `.canceled`, `.queue_paused`,
+  `.queue_continued`. **Monitoring**: `openctem_ai_queue_runs` and others, see
+  [monitoring](../operations/monitoring.md).
+- **Upgrade**: rows that waited before the queue are taken up once. A task the
+  older version left in the job queue only wakes the worker; the row decides.
+
 ## Retries
 
-The queue runs up to four attempts (three retries, twelve minutes each, longer
-than the longest answer). An attempt that only waited is
-none of them.
+A run is tried up to three times. A try that only waited is none of them.
 
 - No answer in time (`provider_timeout`): one more try, later. A model that was
   too slow is not helped by the same question again at once.
 - The provider is away or overloaded: the run waits, see Capacity.
 - Another transient failure (`provider_unavailable`, `budget_unavailable`,
-  `internal_error` before the call) puts the row back to `pending` and the queue
-  retries it.
-- A row that cannot be read or taken is tried five more times, about 10 minutes.
-  Then the row ends with `internal_error`, and the job with it. A job that cannot
-  be read ends at once.
-- The last attempt, or any other failure, marks the row `failed` and the
-  queue does not retry it.
+  `internal_error` before the call) puts the run back, for longer each time.
+- The last try, or any other failure, marks the row `failed`.
 - A save failure after a successful call is final: the tokens are spent, and
   a retry would pay for the same analysis again.
 - The recovery job (`AI_TRIAGE_RECOVERY_*`) fails runs that started and did not
@@ -530,8 +576,8 @@ carries them over.
 
 Context enrichment and redaction with a "what was sent"
 record, a structured result schema, the result card with apply actions and
-history, "Triage selected" bulk on a fair-share queue with a result cache,
-an atomic de-duplication index, and an evaluation set (RFC-119).
+history, "Triage selected", the place in line and Cancel on the screen, the console's view
+of the platform's connection, a unique index for one live run per finding, and an evaluation set (RFC-119).
 
 ### Secret findings and the model provider
 

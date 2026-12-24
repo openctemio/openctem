@@ -284,7 +284,7 @@ export function VisualBuilderDialog({
                 <Server className="h-5 w-5 text-muted-foreground shrink-0" />
               )}
               <div className="min-w-0">
-                <DialogTitle className="text-base font-semibold truncate">
+                <DialogTitle className="truncate">
                   {workflow?.name || t('scans.workflowForm.visual.title')}
                 </DialogTitle>
                 <DialogDescription className="truncate text-xs text-muted-foreground">

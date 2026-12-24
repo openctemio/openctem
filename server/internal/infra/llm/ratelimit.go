@@ -108,6 +108,12 @@ func budgetScope(mode tenant.AIMode, tenantID string) string {
 	return byokBudgetScopePrefix + tenantID
 }
 
+// ConnectionOf names the connection an organization's calls use: its own, or the
+// platform's, which all organizations on it share.
+func ConnectionOf(mode tenant.AIMode, tenantID string) (name string, shared bool) {
+	return budgetScope(mode, tenantID), mode != tenant.AIModeBYOK
+}
+
 // limiterRegistry hands out one limiter per budget scope.
 type limiterRegistry struct {
 	mu       sync.Mutex

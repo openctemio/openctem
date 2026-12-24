@@ -359,3 +359,36 @@ func TestEASMDNSRepository_PrivateNameServerReason_DB(t *testing.T) {
 		t.Fatalf("after a good check: %s %q %q", state, reason, lastErr)
 	}
 }
+
+// A check that was not made says nothing about the asset: however often that
+// happens, no failure is counted, no alert is raised and nothing is paused.
+func TestEASMDNSRepository_UncheckedIsNoFailure_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	r := NewEASMDNSRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	now := time.Now().UTC().Add(-30 * 24 * time.Hour)
+	for _, outcome := range []string{easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeUnknown} {
+		asset := seedNamedAsset(ctx, t, r, tenant, outcome[:3]+".example.com", "subdomain", "active")
+		for i := range 12 {
+			if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, outcome, "", now.Add(time.Duration(i)*24*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var streak, platform int
+		var state, reason string
+		if err := db.QueryRowContext(ctx, `SELECT fail_streak, platform_fail_streak, state, reason FROM asset_coverage
+			WHERE tenant_id = $1 AND asset_id = $2 AND capability = 'dns.dangling'`, tenant.String(), asset.String()).Scan(&streak, &platform, &state, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if streak != 0 || platform != 0 || state != "failed" {
+			t.Errorf("%s: streak %d, platform streak %d, state %s", outcome, streak, platform, state)
+		}
+		if want := map[string]string{easmdns.OutcomeUnknown: ""}; reason != outcome && reason != want[outcome] {
+			t.Errorf("%s: reason %q", outcome, reason)
+		}
+		if h := coverage.Conditions([]coverage.CapabilityHealth{{Capability: "dns.dangling", Failing: 1}}); len(h) != 0 {
+			t.Errorf("%s: alert %v", outcome, h)
+		}
+	}
+}

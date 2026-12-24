@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/internal/safego"
 )
 
@@ -39,10 +40,14 @@ const (
 	// without asking again.
 	ClaimTTL = 2 * time.Second
 
-	// placesWithOneFree is from how many places on one stays free for people.
+	// PlacesWithOneFree is from how many places on one stays free for people.
 	// With fewer, half or all of the model would stand still for it: there a
 	// person has the first claim on the next place instead.
-	placesWithOneFree = 3
+	PlacesWithOneFree = 3
+
+	// AnswersForOneMore is after how many answers in a row a connection that had
+	// its places halved gets one back.
+	AnswersForOneMore = 20
 
 	// PlaceRetry is when to ask again after no place was free.
 	PlaceRetry = 5 * time.Second
@@ -69,7 +74,7 @@ func PlacesFor(chosen int, provider string) int {
 // BackgroundPlaces is how many of a connection's places work nobody watches may
 // use at the same time.
 func BackgroundPlaces(places int) int {
-	if places >= placesWithOneFree {
+	if places >= PlacesWithOneFree {
 		return places - 1
 	}
 	return places
@@ -97,6 +102,13 @@ type PlaceStore interface {
 	// Up ends the hold: a call that began `ago`, after the last failure, was
 	// answered.
 	Up(ctx context.Context, conn string, ago time.Duration) error
+	// Adapt changes how many of its places a connection gets: half of them after
+	// an answer that came too late or a refusal for overload (good = false), one
+	// more after AnswersForOneMore answers in a row, never more than places. A
+	// call that began before the last cut does not cut again.
+	Adapt(ctx context.Context, conn string, places int, good bool, ago time.Duration) error
+	// Used counts the calls that run, and the places the connection gets now.
+	Used(ctx context.Context, conn string, places int) (used, now int, err error)
 }
 
 // WaitError says that no call was made and when to ask again. It is not a
@@ -105,11 +117,16 @@ type WaitError struct {
 	After time.Duration
 	// Held: the connection is left alone after a failure.
 	Held bool
+	// Paused: an administrator stopped the AI work.
+	Paused bool
 }
 
 func (e *WaitError) Error() string {
 	why := "every place of the AI model is taken"
-	if e.Held {
+	switch {
+	case e.Paused:
+		why = "an administrator paused the AI work"
+	case e.Held:
 		why = "the AI model did not answer and is left alone for a moment"
 	}
 	return fmt.Sprintf("%s (again in %s)", why, e.After.Round(time.Second))
@@ -137,6 +154,8 @@ type placedProvider struct {
 	store  PlaceStore
 	conn   string
 	places int
+	// paused reports that an administrator stopped the work (nil: nobody can).
+	paused func(ctx context.Context) (bool, error)
 }
 
 // Reserve takes a place before the work of building the request, and returns a
@@ -175,6 +194,9 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		// organization past its own limit must not hold the connection it shares
 		// with others.
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrRateLimited):
+		if errors.Is(err, ErrRateLimited) {
+			_ = p.store.Adapt(nctx, p.conn, p.places, false, time.Since(began))
+		}
 		hold, derr := p.store.Down(nctx, p.conn, time.Since(began), toldToWait(err))
 		if derr != nil || hold <= 0 {
 			hold = HoldMin
@@ -182,6 +204,9 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return res, &downError{WaitError: WaitError{After: hold, Held: true}, cause: err}
 	case answered(err):
 		_ = p.store.Up(nctx, p.conn, time.Since(began))
+		_ = p.store.Adapt(nctx, p.conn, p.places, true, time.Since(began))
+	case errors.Is(err, ErrTimeout):
+		_ = p.store.Adapt(nctx, p.conn, p.places, false, time.Since(began))
 	}
 	return res, err
 }
@@ -209,6 +234,13 @@ func (p *placedProvider) enter(ctx context.Context) (leave func(), err error) {
 		wait = personWait
 		if deadline, ok := ctx.Deadline(); ok {
 			wait = min(wait, time.Until(deadline)/3)
+		}
+	}
+	if p.paused != nil {
+		if on, err := p.paused(ctx); err != nil {
+			return nil, fmt.Errorf("%w: %w", &WaitError{After: PlaceRetry}, err)
+		} else if on {
+			return nil, &WaitError{After: HoldMax, Paused: true}
 		}
 	}
 	until := time.Now().Add(wait)
@@ -243,6 +275,7 @@ func (p *placedProvider) enter(ctx context.Context) (leave func(), err error) {
 
 // hold shows a sign of life for a place until leave is called.
 func (p *placedProvider) hold(ctx context.Context, token string) (leave func()) {
+	metrics.AICallsInFlight.Inc()
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	safego.Go(nil, "llm:place", func() {
 		t := time.NewTicker(placeRenew)
@@ -260,6 +293,7 @@ func (p *placedProvider) hold(ctx context.Context, token string) (leave func()) 
 	return func() {
 		once.Do(func() {
 			cancel()
+			metrics.AICallsInFlight.Dec()
 			lctx, lcancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer lcancel()
 			_ = p.store.Leave(lctx, p.conn, token)
@@ -267,16 +301,52 @@ func (p *placedProvider) hold(ctx context.Context, token string) (leave func()) 
 	}
 }
 
+// PlacesOf is how many places of p's connection triage may use at once; 0
+// without places.
+func PlacesOf(p Provider) int {
+	if pp, ok := p.(*placedProvider); ok {
+		return BackgroundPlaces(pp.places)
+	}
+	return 0
+}
+
+// Usage is how a connection's places are used.
+type Usage struct {
+	// Places is the most the connection gets; Now is what it gets at the moment,
+	// less after late answers.
+	Places, Now, Used int
+}
+
+// UsageOf reads the places of p's connection.
+func UsageOf(ctx context.Context, p Provider) (Usage, bool) {
+	pp, ok := p.(*placedProvider)
+	if !ok {
+		return Usage{}, false
+	}
+	used, now, err := pp.store.Used(ctx, pp.conn, pp.places)
+	return Usage{Places: pp.places, Now: now, Used: used}, err == nil
+}
+
 // SetPlaces turns the places on; without a store only the minute limits apply.
 func (f *Factory) SetPlaces(s PlaceStore) { f.places = s }
 
+// SetPause lets an administrator stop the AI work: paused is asked before every
+// call, with the connection and the organization of the call.
+func (f *Factory) SetPause(paused func(ctx context.Context, conn, tenantID string) (bool, error)) {
+	f.paused = paused
+}
+
 // placed is the outermost wrapper: a call that finds no place spends nothing of
 // the minute limits.
-func (f *Factory) placed(p Provider, err error, conn string, places int) (Provider, error) {
+func (f *Factory) placed(p Provider, err error, conn, tenantID string, places int) (Provider, error) {
 	if err != nil || p == nil || f.places == nil {
 		return p, err
 	}
-	return WithPlaces(p, f.places, conn, places), nil
+	out := &placedProvider{Provider: p, store: f.places, conn: conn, places: places}
+	if f.paused != nil {
+		out.paused = func(ctx context.Context) (bool, error) { return f.paused(ctx, conn, tenantID) }
+	}
+	return out, nil
 }
 
 // WithPlaces lets p make at most places calls at the same time on conn, together
@@ -298,6 +368,9 @@ type memoryConn struct {
 	until   time.Time
 	opened  time.Time
 	backoff time.Duration
+	limit   int // places it gets now; 0 = all of them
+	good    int
+	cut     time.Time
 }
 
 // NewMemoryPlaces keeps the places in this process.
@@ -329,6 +402,9 @@ func (m *memoryPlaces) Enter(_ context.Context, conn, token string, places int, 
 				delete(m, t)
 			}
 		}
+	}
+	if c.limit > 0 {
+		places = min(places, c.limit)
 	}
 	free, used := places, len(c.taken)
 	if !person {
@@ -389,4 +465,41 @@ func (m *memoryPlaces) Up(_ context.Context, conn string, ago time.Duration) err
 		c.backoff, c.until, c.opened = 0, time.Time{}, time.Time{}
 	}
 	return nil
+}
+
+func (m *memoryPlaces) Adapt(_ context.Context, conn string, places int, good bool, ago time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, now := m.conn(conn), m.now()
+	switch {
+	case !good && !now.Add(-ago).After(c.cut) && c.limit > 0:
+	case !good:
+		if c.limit == 0 || c.limit > places {
+			c.limit = places
+		}
+		c.limit, c.good, c.cut = max(1, c.limit/2), 0, now
+	case c.limit > 0:
+		if c.good++; c.good >= AnswersForOneMore {
+			c.limit, c.good = c.limit+1, 0
+		}
+		if c.limit >= places {
+			c.limit = 0
+		}
+	}
+	return nil
+}
+
+func (m *memoryPlaces) Used(_ context.Context, conn string, places int) (used, now int, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.conn(conn)
+	for _, until := range c.taken {
+		if until.After(m.now()) {
+			used++
+		}
+	}
+	if c.limit > 0 {
+		places = min(places, c.limit)
+	}
+	return used, places, nil
 }

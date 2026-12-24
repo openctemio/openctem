@@ -26,12 +26,15 @@ const (
 	// OutcomePrivateServer: the delegation could not be judged because a name
 	// server has a private address, which is never asked. Nothing concluded.
 	OutcomePrivateServer = "private_name_server"
+	// OutcomeInternalDomain: the name is not under a public domain, so it is
+	// not looked up through a platform sensor. Nothing concluded.
+	OutcomeInternalDomain = "internal_domain"
 )
 
 // Undecided reports whether an outcome decides nothing: no exposure is raised
 // or resolved.
 func Undecided(outcome string) bool {
-	return outcome == OutcomeUnknown || outcome == OutcomePrivateServer
+	return outcome == OutcomeUnknown || outcome == OutcomePrivateServer || outcome == OutcomeInternalDomain
 }
 
 // Dangling is what the check found for one name. Zero value: nothing wrong.

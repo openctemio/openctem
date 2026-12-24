@@ -97,6 +97,7 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 	"/api/v1/audit-logs":              {isoSQL, nil, sqlHow},
 	"/api/v1/business-services":       {isoSQL, nil, sqlHow},
 	"/api/v1/business-units":          {isoSQL, nil, sqlHow},
+	"/api/v1/campaigns":               {isoSQL, nil, sqlHow + "; the kind read: each kind's service reads by tenant and id, and one 404 answers every refusal (TestResolveCampaign_EveryRefusalIsTheSame404)"},
 	"/api/v1/capabilities":            {isoSQL, nil, sqlHow + "; platform capabilities are shared"},
 	"/api/v1/ci":                      {isoSQL, nil, sqlHow + "; run tokens carry the tenant of the run"},
 	"/api/v1/commands":                {isoSQL, nil, sqlHow},
@@ -184,6 +185,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	// The kind of a campaign id: each kind's service reads by tenant and id, and
+	// another organization's id answers the one 404 of every refusal.
+	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAssistant_AnswerStreamsAndReopens",
@@ -220,6 +224,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/findings/bulk-dismissals/{id}/reopen":                  "test: TestBulkDismiss_Undo_DB",
 	"GET /api/v1/findings/{id}/decision-reviews/":                        "test: TestKeepDecision_DB",
 	"POST /api/v1/findings/{id}/decision-reviews/keep":                   "test: TestKeepDecision_DB",
+	"DELETE /api/v1/findings/{id}/ai-triage/request":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
+	"DELETE /api/v1/findings/{id}/ai-triage/waiting":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/sla-policies/{id}/default-preview":                      "test: TestSLADefaultPreview_DB",
 	"PUT /api/v1/ai/agents/{id}/executor":                                "test: TestAIWorker_ChangeExecutor_DB",
 	"GET /api/v1/ci/trust-configs/{id}/new-repositories":                 "test: TestCIAllProjects_PendingApproveBlock",

@@ -460,9 +460,7 @@ export function AddAssetsDialog({
                 <FolderPlus className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <DialogTitle className="text-lg">
-                  {t('assetGroups.manage.title', 'Manage group assets')}
-                </DialogTitle>
+                <DialogTitle>{t('assetGroups.manage.title', 'Manage group assets')}</DialogTitle>
                 <DialogDescription className="text-sm">
                   {t('assetGroups.manage.summary', '"{name}" - {inGroup} in group, {total} total', {
                     name: groupName,
