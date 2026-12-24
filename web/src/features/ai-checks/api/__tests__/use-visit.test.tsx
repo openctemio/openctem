@@ -68,6 +68,23 @@ describe('telling that a person has a check open', () => {
     expect(post).toHaveBeenCalledOnce()
   })
 
+  it('before the start every opening says it: the settings may have changed', () => {
+    const ready = aiCheck({ state: 'ready' })
+    open(ready).unmount()
+    open(ready)
+    expect(post).toHaveBeenCalledTimes(2)
+    fireEvent.pointerDown(document.body)
+    expect(post).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the page when the server knows, so that it reads the check again', async () => {
+    const told = vi.fn()
+    renderHook(() => useVisit(aiCheck({ state: 'ready' }), told))
+    expect(told).not.toHaveBeenCalled()
+    await vi.runAllTimersAsync()
+    expect(told).toHaveBeenCalledOnce()
+  })
+
   it('each check has its own hour', () => {
     open()
     open(aiCheck({ id: 'c2' }))

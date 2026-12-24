@@ -33,7 +33,7 @@ function openedByPerson(): boolean {
  * nobody opens for days stands still, so nothing that runs by itself (reading
  * again, a reload, a tab in the background) may count.
  */
-export function useVisit(check: AICheck | undefined) {
+export function useVisit(check: AICheck | undefined, _onTold?: () => void) {
   const id = check && check.state !== 'done' && check.state !== 'stopped' ? check.id : undefined
   useEffect(() => {
     if (!id) return

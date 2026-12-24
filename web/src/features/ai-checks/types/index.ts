@@ -119,6 +119,8 @@ export interface AICheck {
     /** Tokens the work's own limit lacks. */
     limit_short?: number
     fits: boolean
+    /** Findings the AI cannot call a false positive, per kind and reason. */
+    no_false_positive?: NoFalsePositive[]
   }
   /** Working time still needed; the hours of the day are not counted in. */
   time?: { seconds_left: number | null; basis: 'last_hour' | 'trial' | 'earlier_check' | null }
@@ -127,6 +129,14 @@ export interface AICheck {
   looked_at?: LookedAt[]
   /** What this reader may do now. */
   actions?: CheckAction[]
+}
+
+export interface NoFalsePositive {
+  kind: string
+  /** evidence_off and data_level are AI settings; the other two no setting changes. */
+  reason: 'evidence_off' | 'data_level' | 'not_recorded' | 'never'
+  findings: number
+  of: number
 }
 
 export interface AnswerReason {

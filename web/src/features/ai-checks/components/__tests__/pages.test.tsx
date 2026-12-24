@@ -4,7 +4,8 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { aiCheck, groupView, item } from '../../__tests__/fixtures'
-import type { AICheck, CheckAction, GroupView } from '../../types'
+import type { AICheck, CheckAction, GroupView, NoFalsePositive } from '../../types'
+import { ApiClientError } from '@/lib/api/error-handler'
 
 const get = vi.fn()
 const post = vi.fn()
@@ -48,6 +49,11 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({ hasPermission: () => true }),
 }))
+let maySet = true
+vi.mock('@/lib/permissions', async (real) => ({
+  ...(await real<typeof import('@/lib/permissions')>()),
+  useCanMutate: () => maySet,
+}))
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }))
@@ -82,6 +88,7 @@ const button = (name: RegExp | string) => screen.getByRole('button', { name })
 beforeEach(() => {
   vi.clearAllMocks()
   search = ''
+  maySet = true
   sessionStorage.clear()
 })
 
@@ -262,6 +269,105 @@ describe('when the tokens do not reach', () => {
     page({ ...ready, estimate: { ...short, budget_short: 0, fits: true } })
     await screen.findByText('Left for AI this month')
     expect(screen.queryByTestId('ai-check-short')).toBeNull()
+  })
+})
+
+// server/docs/specs/ai-check-findings.md: before the start, what cannot be a false positive
+describe('what the AI cannot call a false positive', () => {
+  const none = (kind: string, reason: NoFalsePositive['reason'], findings: number, of = findings) =>
+    ({ kind, reason, findings, of }) satisfies NoFalsePositive
+  const ready = (no_false_positive: NoFalsePositive[] | undefined, total = 10_000) => ({
+    state: 'ready' as const,
+    counts: { ...aiCheck().counts, total, left_out: 0, left_out_reasons: {}, answered: 0 },
+    estimate: { questions: 900, tokens: 1_000_000, measured: false, fits: true, no_false_positive },
+    actions: ['start', 'change', 'cancel'] as CheckAction[],
+  })
+  const page = (over: Partial<AICheck>) => {
+    serve({ [base]: aiCheck(over) })
+    show(<AICheckPage id="c1" />)
+  }
+  const all = 'With the current settings the AI can only answer Real or Cannot tell.'
+
+  it('says it per kind with the reason, and the person may still start', async () => {
+    page(ready([none('code', 'data_level', 9_200), none('network', 'not_recorded', 300, 800)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note).toHaveTextContent('The AI cannot call 9,500 findings a false positive')
+    const rows = within(note).getAllByRole('listitem')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Source code, all 9,200: the data level holds back the part that would show it.',
+      'Servers and network, 300 of 800: the scanner recorded nothing that would show it.',
+    ])
+    expect(note).not.toHaveTextContent(all)
+    expect(button('Try 50 findings first')).toBeEnabled()
+  })
+
+  it('says first and once when it is every finding', async () => {
+    page(ready([none('code', 'evidence_off', 9_200), none('secrets', 'never', 800)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note.textContent?.startsWith(all)).toBe(true)
+    expect(note.textContent?.split(all)).toHaveLength(2)
+    expect(button('Try 50 findings first')).toBeEnabled()
+  })
+
+  it('does not blame the settings when no setting helps', async () => {
+    page(ready([none('secrets', 'never', 10_000)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note).toHaveTextContent('Here the AI can only answer Real or Cannot tell.')
+    expect(note).not.toHaveTextContent('settings')
+    expect(within(note).queryByRole('link')).toBeNull()
+  })
+
+  it('who may change the settings gets the way there', async () => {
+    page(ready([none('code', 'data_level', 9_200)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(within(note).getByRole('link')).toHaveAttribute('href', '/settings/ai')
+    expect(note).not.toHaveTextContent('administrator')
+  })
+
+  it('others read who can, and get no link', async () => {
+    maySet = false
+    page(ready([none('code', 'data_level', 9_200)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note).toHaveTextContent('An administrator of the organization can change this')
+    expect(screen.queryByRole('link', { name: /settings/i })).toBeNull()
+  })
+
+  it.each([[undefined], [[]], [[none('code', 'data_level', 0, 10)]]])(
+    'says nothing when there is nothing to say (%j)',
+    async (list) => {
+      page(ready(list))
+      await screen.findByText('Findings to look at')
+      expect(screen.queryByTestId('ai-check-no-false-positive')).toBeNull()
+    }
+  )
+
+  it('opening the page reads the check again after it was told, for a new estimate', async () => {
+    let told = false
+    visit.mockImplementation(async () => {
+      told = true
+    })
+    serve({ [base]: () => aiCheck(told ? { state: 'preparing' } : ready([])) })
+    show(<AICheckPage id="c1" />)
+    expect(await screen.findByText(/Finding out which findings are the same/)).toBeInTheDocument()
+  })
+
+  it('an old estimate starts nothing: it says so and shows the new one', async () => {
+    let now: Partial<AICheck> = ready([])
+    patch.mockImplementation(async () => aiCheck(now))
+    post.mockImplementation(async () => {
+      now = ready([none('code', 'data_level', 9_200)])
+      throw new ApiClientError('The AI settings have changed.', 'CONFLICT', 409)
+    })
+    serve({ [base]: () => aiCheck(now) })
+    show(<AICheckPage id="c1" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Try 50 findings first' }))
+    expect(await screen.findByTestId('ai-check-remade')).toHaveTextContent(
+      'The AI settings have changed. The estimate is made again; look at it before you start.'
+    )
+    expect(await screen.findByTestId('ai-check-no-false-positive')).toBeInTheDocument()
+    post.mockResolvedValue(aiCheck({ state: 'trial' }))
+    await userEvent.click(button('Try 50 findings first'))
+    await waitFor(() => expect(screen.queryByTestId('ai-check-remade')).toBeNull())
   })
 })
 
