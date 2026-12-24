@@ -412,6 +412,29 @@ describe('an organization that waits for its deletion', () => {
     expect(screen.queryByTestId('welcome-notice')).not.toBeInTheDocument()
   })
 
+  // The API gives the date to an owner only: this is what everyone else gets.
+  it('a member who is not an owner sees no date and no button, and is sent to an owner', async () => {
+    mocks.tenants.mockReturnValue([MEMBERSHIP])
+    await renderHub(options(), { notice: 'organization_suspended', org: 'example' })
+    expect(screen.getByTestId('account-memberships')).not.toHaveTextContent('Deleted on')
+    expect(screen.queryByRole('button', { name: 'Cancel deletion' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('welcome-notice')).toHaveTextContent('Ask one of its owners')
+  })
+
+  it('every text for a closed organization names an owner first', () => {
+    for (const key of [
+      'auth.loginError.organization_unavailable',
+      'auth.organizationSuspended.message',
+      'auth.selectTenant.suspendedHint',
+      'auth.welcome.notice.suspendedBody',
+      'errors.auth.ORGANIZATION_SUSPENDED',
+      'org.organizationSuspended',
+    ]) {
+      expect((en as Record<string, string>)[key], key).toMatch(/Ask one of its owners/)
+      expect((vi_ as Record<string, string>)[key], key).toMatch(/Hãy hỏi một chủ sở hữu/)
+    }
+  })
+
   it('an old session: the one step is a new sign-in', async () => {
     mocks.cancelDeletion.mockResolvedValue({
       success: false,

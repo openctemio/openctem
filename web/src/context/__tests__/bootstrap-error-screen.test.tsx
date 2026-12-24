@@ -69,7 +69,11 @@ describe('a suspended organization', () => {
   it('says so and offers sign out, not "can\'t reach the server"', async () => {
     render(<OrganizationSuspendedScreen />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
-    expect(screen.getByText('This organization is suspended. Contact support.')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+      )
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     screen.getByRole('button', { name: 'Sign out' }).click()
     expect(localLogoutAction).toHaveBeenCalledWith('/login')
@@ -125,5 +129,33 @@ describe('a suspended organization', () => {
       </BootstrapContext.Provider>
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Can’t reach the server')
+  })
+
+  it('stays on the screen when the browser keeps nothing: a loop could not be stopped', () => {
+    navigate.mockClear()
+    const storage = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    render(
+      <BootstrapContext.Provider
+        value={
+          {
+            data: null,
+            isLoading: false,
+            error: Object.assign(new Error('x'), { code: 'ORGANIZATION_SUSPENDED' }),
+            isBootstrapped: true,
+            refresh: vi.fn(),
+            refreshModules: vi.fn(),
+          } as unknown as React.ContextType<typeof BootstrapContext>
+        }
+      >
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    storage.mockRestore()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Account settings' })).toBeInTheDocument()
   })
 })

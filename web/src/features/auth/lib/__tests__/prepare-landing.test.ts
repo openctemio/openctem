@@ -15,6 +15,7 @@ vi.mock('next/headers', () => ({
 vi.mock('@/lib/api/browser-context-headers', () => ({ browserContextHeaders: async () => ({}) }))
 
 import { env } from '@/lib/env'
+import { landingHref } from '../continue-href'
 import { prepareLanding } from '../sign-in-landing'
 
 const ORG = '0b1e2c3d-0000-4000-8000-000000000001'
@@ -91,6 +92,22 @@ describe('prepareLanding', () => {
       await expect(prepareLanding()).resolves.toEqual({ kind: 'unavailable' })
     }
   )
+
+  // Nothing is opened, so nothing sends the person back to the closed one.
+  it('a member whose only organization is suspended: the account space with the reason', async () => {
+    const fetchMock = api({ status: 403, body: {} }, 'ORGANIZATION_SUSPENDED')
+    vi.stubGlobal('fetch', fetchMock)
+    const landing = await prepareLanding()
+    expect(landing).toEqual({
+      kind: 'account',
+      refusal: { code: 'ORGANIZATION_SUSPENDED', slug: 'acme' },
+    })
+    expect(landingHref(landing, '/')).toBe(
+      '/account/organizations?notice=organization_suspended&org=acme'
+    )
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/auth/token'))).toBe(false)
+    expect(store.has(env.cookies.tenant)).toBe(false)
+  })
 
   // The organization waits for its deletion and this person owns it: the
   // account space offers to cancel, whatever else the organization asks.

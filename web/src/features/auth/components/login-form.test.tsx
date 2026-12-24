@@ -331,7 +331,9 @@ describe('LoginForm two-factor step', () => {
     const user = await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveAttribute('role', 'alert')
-    expect(notice).toHaveTextContent('This organization is suspended. Contact support.')
+    expect(notice).toHaveTextContent(
+      'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+    )
     expect(notice.closest('form')).toHaveAttribute('aria-describedby', notice.id)
     expect(toast.error).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: /sign in/i }))
@@ -339,7 +341,7 @@ describe('LoginForm two-factor step', () => {
     expect(loginAction).toHaveBeenCalledTimes(2)
     answer({ success: false, code: 'ORGANIZATION_SUSPENDED', error: 'x' })
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'This organization is suspended. Contact support.'
+      'This organization is suspended. Ask one of its owners; if you own it, contact support.'
     )
   })
 

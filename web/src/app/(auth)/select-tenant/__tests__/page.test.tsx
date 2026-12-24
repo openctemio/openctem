@@ -67,7 +67,7 @@ describe('SelectTenantPage with a suspended organization', () => {
     expect(rows[1]).toBeDisabled()
     expect(within(rows[1]).getByText('Suspended')).toBeInTheDocument()
     expect(rows[1]).toHaveAccessibleDescription(
-      'This organization is suspended and cannot be opened. Contact support.'
+      'This organization is suspended and cannot be opened. Ask one of its owners; if you own it, contact support.'
     )
     await userEvent.click(rows[1])
     expect(select).not.toHaveBeenCalled()
