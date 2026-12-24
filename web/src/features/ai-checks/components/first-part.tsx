@@ -12,7 +12,7 @@ export function FirstPart({ rows }: { rows: LookedAt[] }) {
   return (
     <ul
       className="bg-card divide-y rounded-lg border"
-      aria-label={t('aiWork.first.label', 'Likely false positives, by kind')}
+      aria-label={t('aiWork.first.label', 'Likely false positives')}
     >
       {rows.map((r) => (
         <li key={r.kind} className="flex flex-wrap items-center gap-x-8 gap-y-1 px-4 py-3 text-sm">

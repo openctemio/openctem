@@ -106,7 +106,7 @@ export function AIWorkListPage() {
           title={title}
           description={t(
             'aiWork.list.description',
-            'Findings you gave to the AI to look at. It prepares, people decide.'
+            'The AI prepares the findings you gave it, and people decide.'
           )}
         />
         {!mayRead ? (

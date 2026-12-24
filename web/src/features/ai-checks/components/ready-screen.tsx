@@ -68,7 +68,7 @@ export function ReadyScreen({
             label={t('aiWork.ready.estimate', 'About')}
             detail={t(
               'aiWork.ready.estimateHint',
-              'Findings that are the same are asked once. The trial corrects this number.'
+              'Identical findings are asked once, and the trial corrects this number.'
             )}
           >
             {t(

@@ -179,7 +179,7 @@ export function ResultsPage({ id }: { id: string }) {
           title={title}
           description={t(
             'aiWork.results.description',
-            'Findings with the same check and the same answer. Nothing changes until you decide.'
+            'Same check and same answer in one group; nothing changes until you decide.'
           )}
         />
         <SeriousBand

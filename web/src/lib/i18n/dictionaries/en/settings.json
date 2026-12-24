@@ -321,7 +321,7 @@
   "settings.ai.noButton.platform": "No AI provider is set up. A platform administrator adds one in the console, under Settings > AI > AI provider.",
   "settings.ai.noButton.role": "Your role does not include starting AI triage. Ask an administrator for it.",
   "settings.ai.noButton.sourceOff": "The AI source is Off. Choose another one below.",
-  "settings.ai.noButton.title": "The AI triage button is not shown on findings",
+  "settings.ai.noButton.title": "AI triage button is not shown",
   "settings.ai.off": "Off: no finding content is sent to an AI provider.",
   "settings.ai.provider": "Provider: {provider}, model {model}.",
   "settings.ai.readOnly": "Only owners and administrators can change this setting.",

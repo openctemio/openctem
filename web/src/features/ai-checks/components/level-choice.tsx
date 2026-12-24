@@ -13,7 +13,7 @@ export function LevelChoice({
   onChange: (level: CheckLevel) => void
 }) {
   const { t } = useTranslation()
-  const label = t('aiWork.level.label', 'How far may the AI go?')
+  const label = t('aiWork.level.label', 'What the AI does')
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
@@ -27,7 +27,7 @@ export function LevelChoice({
             label: t('aiWork.level.prepare', 'Prepare for my decision'),
             hint: t(
               'aiWork.level.prepareHint',
-              'Puts findings into groups with reason and evidence. You decide each group.'
+              'Groups findings with reason and evidence, and you decide each group.'
             ),
           },
           {

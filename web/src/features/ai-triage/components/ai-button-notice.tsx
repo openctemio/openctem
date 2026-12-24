@@ -92,7 +92,7 @@ export function AIButtonNotice({
     <Alert role="status" aria-labelledby={titleId}>
       <AlertTriangle className="h-4 w-4" aria-hidden />
       <AlertTitle id={titleId}>
-        {t('settings.ai.noButton.title', 'The AI triage button is not shown on findings')}
+        {t('settings.ai.noButton.title', 'AI triage button is not shown')}
       </AlertTitle>
       <AlertDescription>
         {reasons.map((text) => (

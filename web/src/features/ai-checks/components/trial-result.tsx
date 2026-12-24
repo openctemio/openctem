@@ -136,7 +136,7 @@ export function TrialResult({
               ? t('aiWork.result.none', 'No kind has passed, so there is nothing to go on with.')
               : t(
                   'aiWork.result.runHint',
-                  'After 500 the AI waits, so you can look at its answers before it does the rest.'
+                  'After 500 the AI waits until you have looked at its answers.'
                 )}
           </p>
         </div>

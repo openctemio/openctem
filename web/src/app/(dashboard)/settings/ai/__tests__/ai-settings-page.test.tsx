@@ -124,7 +124,7 @@ describe('Settings > AI', () => {
   })
 
   describe('says why the AI triage button is missing', () => {
-    const title = 'The AI triage button is not shown on findings'
+    const title = 'AI triage button is not shown'
     const on = { ...base, enabled: true, enabled_at: '2026-10-19T00:00:00Z' }
 
     it('names both reasons when AI is off and no provider is set up', () => {
