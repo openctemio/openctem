@@ -833,7 +833,7 @@ func (s *VulnerabilityService) bulkDismissRights(ctx context.Context, in BulkDis
 	if _, lost := workrights.AsRefusal(err); lost {
 		return ctx, BulkSkipAccessLost
 	}
-	s.logger.Error("bulk dismiss: read the author's rights", "error", logger.SanitizeError(err))
+	s.logger.Error("bulk dismiss: read the author's rights", "error", logger.SanitizeError(workrights.Cause(err)))
 	return ctx, BulkSkipFailed
 }
 

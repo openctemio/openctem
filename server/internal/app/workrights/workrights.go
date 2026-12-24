@@ -63,6 +63,22 @@ func AsRefusal(err error) (*Refusal, bool) {
 // must not run, and nobody lost a right.
 var ErrUnread = errors.New("the author's rights could not be read")
 
+// unread is ErrUnread with its cause. Its text never holds the cause, which
+// is for the log (Cause).
+type unread struct{ cause error }
+
+func (*unread) Error() string     { return ErrUnread.Error() }
+func (u *unread) Unwrap() []error { return []error{ErrUnread, u.cause} }
+
+// Cause returns what made the read fail, for the log only; another error is
+// returned as it is.
+func Cause(err error) error {
+	if u, ok := errors.AsType[*unread](err); ok {
+		return u.cause
+	}
+	return err
+}
+
 // Work is what the next step needs.
 type Work struct {
 	TenantID shared.ID
@@ -128,7 +144,7 @@ func (c *Checker) SetRetryWaits(waits ...time.Duration) { c.waits = waits }
 // ErrUnread when the rights could not be read (tried again first).
 func (c *Checker) Check(ctx context.Context, w Work) (context.Context, Rights, error) {
 	if c == nil || c.people == nil || c.members == nil || c.permissions == nil || c.bind == nil {
-		return ctx, Rights{}, fmt.Errorf("%w: the check is not configured", ErrUnread)
+		return ctx, Rights{}, &unread{cause: errors.New("the check is not configured")}
 	}
 	// The data access answers kept so far are the last step's.
 	ctx = datascope.WithNewRequestMemo(ctx)
@@ -137,7 +153,7 @@ func (c *Checker) Check(ctx context.Context, w Work) (context.Context, Rights, e
 		if err == nil {
 			out, err := c.bind(ctx, r)
 			if err != nil {
-				return ctx, Rights{}, fmt.Errorf("%w: take on the rights: %w", ErrUnread, err)
+				return ctx, Rights{}, &unread{cause: fmt.Errorf("take on the rights: %w", err)}
 			}
 			return out, r, nil
 		}
@@ -145,13 +161,13 @@ func (c *Checker) Check(ctx context.Context, w Work) (context.Context, Rights, e
 			return ctx, Rights{}, err
 		}
 		if try >= len(c.waits) {
-			return ctx, Rights{}, fmt.Errorf("%w: %w", ErrUnread, err)
+			return ctx, Rights{}, &unread{cause: err}
 		}
 		t := time.NewTimer(c.waits[try])
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			return ctx, Rights{}, fmt.Errorf("%w: %w", ErrUnread, ctx.Err())
+			return ctx, Rights{}, &unread{cause: ctx.Err()}
 		case <-t.C:
 		}
 	}

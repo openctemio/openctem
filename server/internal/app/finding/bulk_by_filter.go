@@ -322,7 +322,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 		chunk := ids[start:min(start+bulkByFilterChunk, len(ids))]
 		actCtx, rights, err := s.workRights.Check(ctx, work)
 		if errors.Is(err, workrights.ErrUnread) {
-			s.logger.Error("bulk by filter: read the author's rights", "operation_id", op.ID.String(), "error", logger.SanitizeError(err))
+			s.logger.Error("bulk by filter: read the author's rights", "operation_id", op.ID.String(), "error", logger.SanitizeError(workrights.Cause(err)))
 			return errBulkRightsUnread
 		}
 		if err != nil {

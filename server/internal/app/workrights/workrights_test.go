@@ -145,6 +145,9 @@ func TestCheck_AReadErrorIsNotALoss(t *testing.T) {
 	if _, refused := AsRefusal(err); refused || !errors.Is(err, ErrUnread) || ctx.Value(boundKey{}) != nil {
 		t.Errorf("still down = %v, want ErrUnread and no rights", err)
 	}
+	if err.Error() != ErrUnread.Error() || !errors.Is(Cause(err), down) {
+		t.Errorf("text %q, cause %v; want the fixed text, and the cause for the log only", err, Cause(err))
+	}
 	if f.reads != 3 {
 		t.Errorf("%d reads, want 3", f.reads)
 	}
