@@ -11,4 +11,5 @@
 SET LOCAL lock_timeout = '5s';
 
 -- expand-contract-ok: varchar(1000) to text only; old pods read and write the column unchanged, and Postgres changes only the catalog
+-- lock-ok(type): varchar(1000) to text is binary-compatible: no table rewrite and no index rebuild, the lock is held for a catalog change only
 ALTER TABLE findings ALTER COLUMN file_path TYPE text;

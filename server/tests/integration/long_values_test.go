@@ -68,7 +68,7 @@ func (s *longScans) want(what, want, q string, args ...any) {
 
 func webAt(url string) ctis.Finding {
 	return ctis.Finding{Type: ctis.FindingTypeVulnerability, Title: "Open redirect", RuleID: "open-redirect", Severity: ctis.SeverityMedium, AssetRef: "web",
-		Location: &ctis.FindingLocation{Path: url}, Web: &ctis.WebLocation{Method: "GET"}}
+		Location: &ctis.FindingLocation{Path: url}, Web: &ctis.WebLocation{URL: url, Method: "GET"}}
 }
 
 const countFindings = `SELECT count(*)::text FROM findings WHERE tenant_id = $1`
