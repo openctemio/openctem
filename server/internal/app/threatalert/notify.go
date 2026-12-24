@@ -108,9 +108,10 @@ func (p *Planner) flush(ctx context.Context, rs *runState, tenantID shared.ID) (
 	return sent + 1, p.store.MarkNotified(ctx, tenantID, ids(rest), threatalert.LevelImmediate, false, now)
 }
 
-// foldedThisHour reports whether the last summary is less than an hour old.
+// foldedThisHour reports whether the last summary is less than an hour old. One
+// stamped in the future (the clock ran ahead and was set back) does not count.
 func foldedThisHour(last *time.Time, now time.Time) bool {
-	return last != nil && now.Sub(*last) < time.Hour
+	return last != nil && !shared.StampedInFuture(*last, now) && now.Sub(*last) < time.Hour
 }
 
 func ids(as []*threatalert.Alert) []shared.ID {
