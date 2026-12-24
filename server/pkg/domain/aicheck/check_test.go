@@ -1,0 +1,146 @@
+package aicheck
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+func TestCheck_TheRestNeedsTheTrial(t *testing.T) {
+	c := Check{State: StateReady}
+	require.ErrorIs(t, c.Run(), ErrNotNow, "not without a trial")
+	require.NoError(t, c.Start())
+	require.Equal(t, StateTrial, c.State)
+	require.ErrorIs(t, c.Run(), ErrNotNow)
+	require.NoError(t, c.TrialAnswered(50))
+	require.Equal(t, StateReview, c.State)
+	c.TrialLeft = 1
+	require.ErrorIs(t, c.Run(), ErrTrialOpen, "49 of 50 judged")
+	require.Equal(t, StateReview, c.State)
+	c.TrialLeft = 0
+	require.NoError(t, c.Run())
+	require.Equal(t, StateRunning, c.State)
+	require.ErrorIs(t, c.Start(), ErrNotNow, "no second start")
+	require.True(t, errors.Is(ErrNotNow, shared.ErrConflict))
+}
+
+func TestCheck_PauseContinueStopCanBeSentTwice(t *testing.T) {
+	c := Check{State: StateRunning}
+	for range 2 {
+		require.NoError(t, c.Hold(HeldPerson))
+		require.Equal(t, HeldPerson, c.Held)
+		require.Equal(t, StateRunning, c.State, "it goes on where it was")
+	}
+	require.False(t, c.Asks())
+	for range 2 {
+		require.NoError(t, c.Continue())
+		require.Empty(t, c.Held)
+	}
+	require.True(t, c.Asks())
+	for range 2 {
+		require.NoError(t, c.Stop())
+		require.Equal(t, StateStopped, c.State)
+	}
+	require.ErrorIs(t, c.Continue(), ErrNotNow)
+	require.ErrorIs(t, c.Hold(HeldPerson), ErrNotNow)
+
+	done := Check{State: StateDone}
+	require.ErrorIs(t, done.Stop(), ErrNotNow)
+}
+
+// The first reason stays: a person's pause is not lifted when there is budget
+// again.
+func TestCheck_WhatContinuesByItself(t *testing.T) {
+	for held, itself := range map[Held]bool{
+		HeldBudget: true, HeldAway: true, HeldFirst: false, HeldPerson: false, HeldLimit: false, HeldAnswersFail: false,
+		HeldProvider: false, HeldNotAllowed: false, HeldNoAccess: false, HeldChanged: false, HeldNotOpened: false,
+	} {
+		c := Check{State: StateRunning, Held: held}
+		require.Equal(t, itself, c.ContinuesByItself(), held)
+	}
+	c := Check{State: StateRunning, Held: HeldPerson}
+	require.NoError(t, c.Hold(HeldBudget))
+	require.Equal(t, HeldPerson, c.Held)
+	// Paused while it would have gone on by itself: now it waits for the person.
+	for _, h := range []Held{HeldBudget, HeldAway} {
+		for _, why := range []Held{HeldPerson, HeldNotOpened} {
+			c = Check{State: StateRunning, Held: h}
+			require.NoError(t, c.Hold(why))
+			require.Equal(t, why, c.Held)
+		}
+	}
+	c = Check{State: StateRunning, Held: HeldLimit}
+	require.NoError(t, c.Hold(HeldNotOpened))
+	require.Equal(t, HeldLimit, c.Held, "it waits for a person already")
+	c = Check{State: StateRunning, Held: HeldChanged}
+	require.NoError(t, c.Hold(HeldPerson))
+	require.Equal(t, HeldChanged, c.Held, "it still needs a new trial")
+}
+
+// Another model or connection than in the trial needs a new trial: a person's
+// Continue leads there and not to the rest.
+func TestCheck_ChangedConnectionNeedsANewTrial(t *testing.T) {
+	c := Check{State: StateRunning, Held: HeldChanged}
+	require.NoError(t, c.Continue())
+	require.Equal(t, StateTrial, c.State)
+}
+
+func TestHoldAfter(t *testing.T) {
+	rep := func(n int, o ...Outcome) (out []Outcome) {
+		for range n {
+			out = append(out, o...)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		newest []Outcome
+		want   Held
+	}{
+		"nothing yet":                       {nil, ""},
+		"three refusals in a row":           {rep(3, Refused), HeldProvider},
+		"two refusals":                      {rep(2, Refused), ""},
+		"an answer in between":              {[]Outcome{Refused, Refused, Answered, Refused}, ""},
+		"what was not asked does not count": {[]Outcome{Refused, NotAsked, Refused, NotAsked, Refused}, HeldProvider},
+		"every second answer fails":         {rep(10, Failed, Answered), HeldAnswersFail},
+		"the same, too few to say":          {rep(9, Failed, Answered), ""},
+		"9 of 20 fail":                      {append(rep(9, Failed, Answered), Answered, Answered), ""},
+		"old failures are over":             {append(rep(20, Answered), rep(20, Failed)...), ""},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, HoldAfter(tc.newest)) })
+	}
+}
+
+func TestPace(t *testing.T) {
+	for _, tc := range []struct {
+		groups  int
+		slow    bool
+		portion int
+		nowSlow bool
+	}{
+		{0, false, 20, false}, {500, false, 20, false}, {501, false, 1, true},
+		{450, true, 1, true}, {400, true, 1, true}, {399, true, 20, false},
+	} {
+		portion, slow := Pace(tc.groups, tc.slow)
+		require.Equal(t, tc.portion, portion, "%+v", tc)
+		require.Equal(t, tc.nowSlow, slow, "%+v", tc)
+	}
+}
+
+// A check ends once, from its rest, and nothing makes it go on.
+func TestCheck_Finish(t *testing.T) {
+	for _, s := range []State{StatePreparing, StateReady, StateLine, StateTrial, StateReview, StateDone, StateStopped} {
+		if err := (&Check{State: s}).Finish(); err == nil {
+			t.Errorf("%s: finished", s)
+		}
+	}
+	c := Check{State: StateRunning, Held: HeldAway}
+	if err := c.Finish(); err != nil || c.State != StateDone || c.Held != "" {
+		t.Errorf("got %+v, %v", c, err)
+	}
+	if c.Continue() == nil || c.Hold(HeldPerson) == nil || c.Asks() {
+		t.Error("a finished check goes on")
+	}
+}

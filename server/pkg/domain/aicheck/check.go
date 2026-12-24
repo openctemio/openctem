@@ -1,0 +1,226 @@
+package aicheck
+
+import (
+	"errors"
+	"time"
+)
+
+const (
+	// FirstPart is how many findings of the rest are asked before a person
+	// looks at them.
+	FirstPart = 500
+	// Portion is how many questions of a check wait in the queue at once.
+	Portion = 20
+
+	slowAbove = 500 // groups that wait for a person
+	fastBelow = 400
+
+	refusalsInARow = 3
+	failWindow     = 20
+)
+
+func (c *Check) over() bool { return c.State == StateDone || c.State == StateStopped }
+
+// Start begins the trial of a prepared check, also one that waited in line.
+func (c *Check) Start() error {
+	if c.State != StateReady && c.State != StateLine {
+		return ErrNotNow
+	}
+	c.State = StateTrial
+	return nil
+}
+
+// TrialAnswered: every question of the trial has ended; left findings wait
+// for a person's judgement.
+func (c *Check) TrialAnswered(left int) error {
+	if c.State != StateTrial {
+		return ErrNotNow
+	}
+	c.State, c.TrialLeft = StateReview, left
+	return nil
+}
+
+// EnlargeTrial asks more findings before the person decides about the rest.
+func (c *Check) EnlargeTrial() error {
+	if c.State != StateReview {
+		return ErrNotNow
+	}
+	c.State = StateTrial
+	return nil
+}
+
+// Run begins the rest. Only a person calls it.
+func (c *Check) Run() error {
+	if c.State != StateReview {
+		return ErrNotNow
+	}
+	if c.TrialLeft > 0 {
+		return ErrTrialOpen
+	}
+	c.State = StateRunning
+	return nil
+}
+
+// Hold makes the check stand still. The first reason stays, but a person's pause
+// and a check nobody opens hold where it would have gone on by itself.
+func (c *Check) Hold(why Held) error {
+	if c.over() || why == "" {
+		return ErrNotNow
+	}
+	if c.Held == "" || (why == HeldPerson || why == HeldNotOpened) && c.ContinuesByItself() {
+		c.Held = why
+	}
+	return nil
+}
+
+// Continue goes on where the check stood still. After another model or
+// connection that is a new trial.
+func (c *Check) Continue() error {
+	if c.over() {
+		return ErrNotNow
+	}
+	switch c.Held {
+	case HeldChanged:
+		c.State, c.TrialLeft = StateTrial, 0
+	case HeldFirst:
+		c.FirstSeen = true
+	}
+	c.Held = ""
+	return nil
+}
+
+// Finish ends a check whose questions have all ended.
+func (c *Check) Finish() error {
+	if c.State != StateRunning {
+		return ErrNotNow
+	}
+	c.State, c.Held = StateDone, ""
+	return nil
+}
+
+// Stop ends the check for good.
+func (c *Check) Stop() error {
+	if c.State == StateDone {
+		return ErrNotNow
+	}
+	c.State = StateStopped
+	return nil
+}
+
+// Asks reports whether new questions may be put into the queue.
+func (c *Check) Asks() bool {
+	return c.Held == "" && (c.State == StateTrial || c.State == StateRunning)
+}
+
+// ContinuesByItself: a used-up month and a model that does not answer end
+// without a person.
+func (c *Check) ContinuesByItself() bool { return c.Held == HeldBudget || c.Held == HeldAway }
+
+// FirstPartDone reports whether the check has to stand still for a person's
+// look at the first part.
+func (c *Check) FirstPartDone() bool {
+	return c.State == StateRunning && !c.FirstSeen && c.AskedAfterTrial >= FirstPart
+}
+
+// Outcome is how one question ended.
+type Outcome string
+
+// Outcomes of a question.
+const (
+	Answered Outcome = "answered"
+	Failed   Outcome = "failed"
+	// Refused: the connection refused the sign-in, the address or the quota.
+	Refused Outcome = "refused"
+	// NotAsked: the run ended before the model was called. It says nothing.
+	NotAsked Outcome = "not_asked"
+)
+
+// HoldAfter tells from the newest outcomes, the newest first, whether the check
+// has to stand still.
+func HoldAfter(newest []Outcome) Held {
+	asked := make([]Outcome, 0, failWindow)
+	for _, o := range newest {
+		if o != NotAsked && len(asked) < failWindow {
+			asked = append(asked, o)
+		}
+	}
+	row, bad := 0, 0
+	for i, o := range asked {
+		if o == Refused && row == i {
+			row++
+		}
+		if o != Answered {
+			bad++
+		}
+	}
+	switch {
+	case row >= refusalsInARow:
+		return HeldProvider
+	case len(asked) == failWindow && bad*2 >= failWindow:
+		return HeldAnswersFail
+	}
+	return ""
+}
+
+// Pace gives how many questions may wait at once while so many groups wait for
+// a person, and whether the check is slow now.
+func Pace(groupsWaiting int, slow bool) (int, bool) {
+	if groupsWaiting > slowAbove || (slow && groupsWaiting >= fastBelow) {
+		return 1, true
+	}
+	return Portion, false
+}
+
+// Hours are the minutes of the day in which a check asks. The zero value is
+// day and night.
+type Hours struct {
+	From, To int
+	Zone     *time.Location
+}
+
+const minutesPerDay = 24 * 60
+
+func (h Hours) always() bool { return h.From == 0 && h.To == 0 }
+
+// Valid reports hours that cannot be used.
+func (h Hours) Valid() error {
+	switch {
+	case h.always():
+		return nil
+	case h.Zone == nil:
+		return errors.New("hours need a time zone")
+	case h.From < 0 || h.To < 0 || h.From > minutesPerDay || h.To > minutesPerDay:
+		return errors.New("hours are minutes of one day")
+	case h.From == h.To:
+		return errors.New("the hours are empty")
+	}
+	return nil
+}
+
+// Open reports whether the check may ask at that moment.
+func (h Hours) Open(at time.Time) bool {
+	if h.always() {
+		return true
+	}
+	l := at.In(h.Zone)
+	m := l.Hour()*60 + l.Minute()
+	if h.From < h.To {
+		return m >= h.From && m < h.To
+	}
+	return m >= h.From || m < h.To
+}
+
+// Next is the moment from which the check may ask: now, or the next opening.
+func (h Hours) Next(now time.Time) time.Time {
+	if h.Open(now) {
+		return now
+	}
+	l := now.In(h.Zone)
+	for day := range 3 {
+		at := time.Date(l.Year(), l.Month(), l.Day()+day, h.From/60, h.From%60, 0, 0, h.Zone)
+		if !at.Before(now) {
+			return at
+		}
+	}
+	return now
+}
