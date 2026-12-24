@@ -328,6 +328,38 @@ export function ConnectionErrorScreen({
  */
 export function OrganizationSuspendedScreen() {
   const { t } = useTranslation()
+  return (
+    <OrganizationClosedScreen
+      title={t('auth.organizationSuspended.title', 'Organization suspended')}
+      message={t(
+        'auth.organizationSuspended.message',
+        'This organization is suspended. Contact support.'
+      )}
+    />
+  )
+}
+
+/**
+ * The person is not an active member of the organization of this session any
+ * more: they left, were removed, or their membership is suspended. Retrying
+ * cannot help.
+ */
+export function OrganizationLeftScreen() {
+  const { t } = useTranslation()
+  return (
+    <OrganizationClosedScreen
+      title={t('auth.organizationLeft.title', 'You no longer have access to this organization')}
+      message={t(
+        'auth.organizationLeft.message',
+        'You left it, or an administrator removed or suspended your access.'
+      )}
+    />
+  )
+}
+
+/** An organization that cannot be opened: the ways on, and sign-out. */
+function OrganizationClosedScreen({ title, message }: { title: string; message: string }) {
+  const { t } = useTranslation()
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const [pending, setPending] = React.useState(false)
   const signOut = () => {
@@ -341,21 +373,14 @@ export function OrganizationSuspendedScreen() {
         <Ban className="h-7 w-7" aria-hidden />
       </ScreenMark>
       <div className="space-y-1">
-        <h1 className="text-lg font-semibold">
-          {t('auth.organizationSuspended.title', 'Organization suspended')}
-        </h1>
-        <p className="text-muted-foreground max-w-sm text-sm">
-          {t(
-            'auth.organizationSuspended.message',
-            'This organization is suspended. Contact support.'
-          )}
-        </p>
+        <h1 className="text-lg font-semibold">{title}</h1>
+        <p className="text-muted-foreground max-w-sm text-sm">{message}</p>
       </div>
       {/* The person's other organizations and their own account stay
           reachable. /auth/continue drops this organization from the session
           and lands where the memberships say (another organization, the
           picker, or the account space). Full page loads, so nothing of the
-          suspended organization's shell stays mounted. */}
+          closed organization's shell stays mounted. */}
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button asChild>
           <a href="/auth/continue">
@@ -393,6 +418,9 @@ export function BootstrapGate({ children }: { children: React.ReactNode }) {
   if (error && isBootstrapped && !isLoading) {
     if ((error as { code?: string }).code === 'ORGANIZATION_SUSPENDED') {
       return <OrganizationSuspendedScreen />
+    }
+    if ((error as { code?: string }).code === 'ORGANIZATION_ACCESS_DENIED') {
+      return <OrganizationLeftScreen />
     }
     return (
       <ConnectionErrorScreen
