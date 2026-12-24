@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -26,15 +27,23 @@ func TestOtherBranchScansAndVerdicts(t *testing.T) {
 	}
 	f.exec(ctx, t, `UPDATE repository_branches SET default_source = 'provider' WHERE id = $1`, f.main.String())
 	named, unknown := pipe(f.repo), pipe(f.noDefaultRepo) // default main known; none known
+	// The scan's tools are found in the catalogue: the platform's and the
+	// organization's own, never another organization's.
+	mine, theirs := "sast-"+shared.NewID().String(), "all-"+shared.NewID().String()
+	f.exec(ctx, t, `INSERT INTO tools (id, tenant_id, name, display_name, capabilities) VALUES ($1, $2, $3, $3, ARRAY['sast'])`,
+		shared.NewID().String(), f.tenant.String(), mine)
+	f.exec(ctx, t, `INSERT INTO tools (id, tenant_id, name, display_name, capabilities) VALUES ($1, $2, $3, $3, ARRAY['sca', 'secrets', 'iac'])`,
+		shared.NewID().String(), seedTestTenant(ctx, t, f.db).String(), theirs)
+	tools := `[{"name":"` + strings.ToUpper(mine) + `"},{"name":"` + theirs + `"}]`
 	minute := 0
 	run := func(asset, pipeline shared.ID, event, branch, verdict string, fork bool) {
 		t.Helper()
 		minute++
 		f.exec(ctx, t, `INSERT INTO ci_runs (id, tenant_id, provider, issuer, repository, repository_asset_id, pipeline_id, branch, event,
-				fork, verdict, status, reports_count, created_at)
-			VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/x', $3, $4, $5, $6, $7, $8, 'evaluated', 1,
-				NOW() - INTERVAL '1 day' + make_interval(mins => $9))`,
-			shared.NewID().String(), f.tenant.String(), asset.String(), pipeline.String(), branch, event, fork, verdict, minute)
+				fork, verdict, tools, status, reports_count, created_at)
+			VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/x', $3, $4, $5, $6, $7, $8, $9::jsonb, 'evaluated', 1,
+				NOW() - INTERVAL '1 day' + make_interval(mins => $10))`,
+			shared.NewID().String(), f.tenant.String(), asset.String(), pipeline.String(), branch, event, fork, verdict, tools, minute)
 	}
 	run(f.repo, named, "push", "develop", "pass", false)
 	run(f.repo, named, "push", "main", "pass", false) // the default branch itself is never "other"
@@ -48,6 +57,8 @@ func TestOtherBranchScansAndVerdicts(t *testing.T) {
 	}
 	if o := scans[f.repo]; o.Branch != "develop" || o.DefaultBranch != "main" {
 		t.Errorf("named default: %+v, want develop and main", o)
+	} else if len(o.Capabilities) != 1 || o.Capabilities[0] != cirun.CapabilitySAST {
+		t.Errorf("capabilities %v, want sast only", o.Capabilities)
 	}
 	if o := scans[f.noDefaultRepo]; o.Branch != "master" || o.DefaultBranch != "" {
 		t.Errorf("no default known: %+v, want master and none", o)

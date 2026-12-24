@@ -59,6 +59,9 @@ type CIRepositoryCoverage struct {
 type CIOtherBranchScan struct {
 	Branch string    `json:"branch"`
 	At     time.Time `json:"at"`
+	// Capabilities that scan had (sast, sca, secrets, iac); it says nothing
+	// about the others.
+	Capabilities []string `json:"capabilities"`
 	// DefaultBranch is empty when the default branch is not known.
 	DefaultBranch string `json:"default_branch,omitempty"`
 }
@@ -139,7 +142,11 @@ func toCICoverage(r *cirun.RepositoryCoverage) CIRepositoryCoverage {
 		out.Capabilities = append(out.Capabilities, cc)
 	}
 	if o := r.OtherBranch; o != nil {
-		out.OtherBranch = &CIOtherBranchScan{Branch: o.Branch, At: o.At, DefaultBranch: o.DefaultBranch}
+		ob := &CIOtherBranchScan{Branch: o.Branch, At: o.At, DefaultBranch: o.DefaultBranch, Capabilities: make([]string, 0, len(o.Capabilities))}
+		for _, c := range o.Capabilities {
+			ob.Capabilities = append(ob.Capabilities, string(c))
+		}
+		out.OtherBranch = ob
 	}
 	return out
 }

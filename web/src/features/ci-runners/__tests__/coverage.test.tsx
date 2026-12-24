@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { formatDateTime } from '@/lib/app-locale'
 import { CIPipelinesPanel } from '../components/ci-pipelines-panel'
 import { RetirePipelineDialog } from '../components/ci-pipeline-sheet'
 import { coverageExpectationURL, coverageURL, validRetireReason } from '../lib/coverage'
@@ -200,22 +201,37 @@ describe('Coverage view', () => {
   })
 
   it('says where a repository was scanned when its default branch was not', () => {
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
     setCoverage([
-      { ...uncoveredRepo, other_branch: { branch: 'master', at: '2026-10-04T10:00:00Z' } },
+      {
+        ...uncoveredRepo,
+        other_branch: { branch: 'master', at: threeDaysAgo, capabilities: ['sast'] },
+      },
       {
         ...uncoveredRepo,
         repository_asset_id: 'a3',
         repository: 'github.com/acme/shop',
-        other_branch: { branch: 'develop', at: '2026-10-04T10:00:00Z', default_branch: 'main' },
+        other_branch: {
+          branch: 'develop',
+          at: threeDaysAgo,
+          capabilities: ['sast'],
+          default_branch: 'main',
+        },
       },
     ])
     render(<CIPipelinesPanel />)
-    expect(screen.getByText(/Scanned on master, default branch not known/)).toBeInTheDocument()
+    // How long ago, with the exact time on hover.
+    const line = screen.getByText(/Scanned on master 3 days ago, default branch not known/)
+    expect(line).toHaveAttribute(
+      'title',
+      expect.stringContaining(formatDateTime(new Date(threeDaysAgo)))
+    )
     expect(
-      screen.getByText(/Scanned on develop, not on main, the default branch/)
+      screen.getByText(/Scanned on develop 3 days ago, not on main, the default branch/)
     ).toBeInTheDocument()
-    expect(screen.queryByText('Never')).not.toBeInTheDocument()
-    expect(screen.queryByText('Not looked at')).not.toBeInTheDocument()
+    // Only the capability that scan had; the others were never scanned.
+    expect(screen.getAllByText('Other branch')).toHaveLength(2)
+    expect(screen.getAllByText('Never')).toHaveLength(6)
   })
 
   it('explains an empty scope', () => {

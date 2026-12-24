@@ -902,6 +902,9 @@ choice afterwards).
   `other_gate` (pipelines, a merge request's marked as such). A connection's
   default branch is a guess: `other_branch.default_branch` is set only when the
   code host, an administrator or a run named it.
+  `other_branch.capabilities` is what that newest scan had, by its tools; the
+  other capabilities stay "Never". Its time (`at`) has no limit, so the lists
+  show how old it is.
 - Coverage lists only repositories in the caller's data scope; marking a
   repository or retiring a pipeline out of scope is a 404. The alert job lists
   tenants once and every later query is tenant-scoped.

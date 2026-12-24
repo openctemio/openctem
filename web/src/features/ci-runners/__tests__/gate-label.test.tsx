@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import { formatDateTime } from '@/lib/app-locale'
 import { GateLabel, PipelineStatusBadge } from '../components/ci-pipeline-cells'
 
 const at = '2026-10-04T10:00:00Z'
@@ -11,6 +12,10 @@ describe('gate of a pipeline without a default-branch result', () => {
       <GateLabel gate="none" other={{ gate: 'failing', branch: 'master', request: false, at }} />
     )
     expect(screen.getByText('Failing on master')).toHaveClass('text-destructive')
+    expect(screen.getByText('Failing on master')).toHaveAttribute(
+      'title',
+      `No result for the default branch yet. This one is from ${formatDateTime(new Date(at))}.`
+    )
     render(
       <GateLabel gate="none" other={{ gate: 'passing', branch: 'trunk', request: false, at }} />
     )

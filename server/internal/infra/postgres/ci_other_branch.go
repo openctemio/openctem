@@ -19,17 +19,22 @@ func idStrings(ids []shared.ID) []string {
 }
 
 // OtherBranchScans returns, per repository of the tenant, the newest run on a
-// real branch that is not the default one. One query for the whole page.
+// real branch that is not the default one, with what that run scanned (its
+// tools in the tool catalog, as CoverageObservations reads them). One query for the whole page.
 func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) (map[shared.ID]cirun.OtherBranchScan, error) {
 	out := map[shared.ID]cirun.OtherBranchScan{}
 	if len(repositoryIDs) == 0 {
 		return out, nil
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT a.id, l.branch, l.created_at, COALESCE(d.name, '')
+		SELECT a.id, l.branch, l.created_at, COALESCE(d.name, ''),
+			ARRAY(SELECT DISTINCT cap.c FROM jsonb_array_elements(l.tools) AS tl(t)
+				JOIN tools tt ON lower(tt.name) = lower(tl.t->>'name') AND (tt.tenant_id IS NULL OR tt.tenant_id = a.tenant_id)
+				CROSS JOIN LATERAL unnest(tt.capabilities) AS cap(c)
+				WHERE cap.c IN `+repositoryCapabilities+` ORDER BY cap.c)
 		FROM assets a
 		LEFT JOIN repository_branches d ON d.repository_id = a.id AND d.id = `+defaultBranchIDSQL("a.id")+`
-		CROSS JOIN LATERAL (SELECT cr.branch, cr.created_at FROM ci_runs cr
+		CROSS JOIN LATERAL (SELECT cr.branch, cr.created_at, cr.tools FROM ci_runs cr
 			WHERE cr.tenant_id = a.tenant_id AND cr.repository_asset_id = a.id AND `+branchReportSQL("cr")+`
 				AND NOT cr.is_default_branch AND cr.branch IS DISTINCT FROM d.name
 			ORDER BY cr.created_at DESC LIMIT 1) l
@@ -41,8 +46,12 @@ func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.
 	for rows.Next() {
 		var id string
 		var o cirun.OtherBranchScan
-		if err := rows.Scan(&id, &o.Branch, &o.At, &o.DefaultBranch); err != nil {
+		var caps []string
+		if err := rows.Scan(&id, &o.Branch, &o.At, &o.DefaultBranch, pq.Array(&caps)); err != nil {
 			return nil, fmt.Errorf("read the last scans of other branches: %w", err)
+		}
+		for _, c := range caps {
+			o.Capabilities = append(o.Capabilities, cirun.Capability(c))
 		}
 		if rid, err := shared.IDFromString(id); err == nil {
 			out[rid] = o

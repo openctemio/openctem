@@ -1,6 +1,7 @@
 'use client'
 
 import { TonePill } from '@/features/shared/components/tone-pill'
+import { formatDateTime } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 
@@ -100,7 +101,13 @@ export function GateLabel({
         className
       )}
       title={
-        elsewhere ? t('scans.ci.gate.noDefault', 'No result for the default branch yet') : undefined
+        elsewhere
+          ? t(
+              'scans.ci.gate.noDefault',
+              'No result for the default branch yet. This one is from {at}.',
+              { at: formatDateTime(elsewhere.at) }
+            )
+          : undefined
       }
     >
       {words}

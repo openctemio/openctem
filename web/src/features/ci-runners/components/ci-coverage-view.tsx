@@ -47,6 +47,7 @@ import type {
 } from '../types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDateTime } from '@/lib/app-locale'
+import { formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
@@ -77,22 +78,28 @@ function capabilityTitle(c: CICapabilityCoverage, t: TFn): string {
   return parts.filter(Boolean).join(' ')
 }
 
-/** Where a repository was scanned when its default branch was not. */
+/** Where, and how long ago, a repository was scanned when its default branch was not. */
 export function otherBranchText(r: CIRepositoryCoverage, t: TFn): string | undefined {
   const o = r.other_branch
   if (!o?.branch) return undefined
   const branch = toDisplayText(o.branch)
+  const when = formatTimeAgo(o.at)
   return o.default_branch
     ? t(
         'scans.ci.coverage.scannedOther',
-        'Scanned on {branch}, not on {default}, the default branch',
-        { branch, default: toDisplayText(o.default_branch) }
+        'Scanned on {branch} {when}, not on {default}, the default branch',
+        { branch, when, default: toDisplayText(o.default_branch) }
       )
     : t(
         'scans.ci.coverage.scannedDefaultUnknown',
-        'Scanned on {branch}, default branch not known',
-        { branch }
+        'Scanned on {branch} {when}, default branch not known',
+        { branch, when }
       )
+}
+
+/** The text with the exact time behind it, for a tooltip. */
+function withExactTime(text: string | undefined, at?: string): string | undefined {
+  return text && at ? `${text} (${formatDateTime(at)})` : text
 }
 
 /** One capability of one repository as a pill; an expected one that is not fresh is a gap. */
@@ -101,7 +108,7 @@ export function CapabilityCell({
   otherBranch,
 }: {
   c?: CICapabilityCoverage
-  /** Where the repository was scanned, when its default branch was not. */
+  /** Where this capability was scanned, when the default branch was not. */
   otherBranch?: string
 }) {
   const { t } = useTranslation()
@@ -149,7 +156,11 @@ export function coverageColumns(opts: {
     cell: ({ row }) => (
       <CapabilityCell
         c={row.original.capabilities?.find((x) => x.capability === cap)}
-        otherBranch={otherBranchText(row.original, t)}
+        otherBranch={
+          row.original.other_branch?.capabilities?.includes(cap)
+            ? withExactTime(otherBranchText(row.original, t), row.original.other_branch.at)
+            : undefined
+        }
       />
     ),
   }))
@@ -159,25 +170,32 @@ export function coverageColumns(opts: {
       header: t('scans.ci.col.repository', 'Repository'),
       cell: ({ row }) => {
         const r = row.original
+        const facts = [
+          otherBranchText(r, t),
+          r.criticality
+            ? t('scans.ci.coverage.criticality', '{level} criticality', {
+                level: r.criticality,
+              })
+            : null,
+          r.pipelines
+            ? r.pipelines === 1
+              ? t('scans.ci.coverage.onePipeline', '1 pipeline')
+              : t('scans.ci.coverage.pipelines', '{count} pipelines', { count: r.pipelines })
+            : t('scans.ci.coverage.noPipeline', 'no pipeline'),
+        ]
+          .filter(Boolean)
+          .join(', ')
         return (
           <StackedCell
             truncate
             primary={repositoryPath(r.repository)}
-            secondary={[
-              otherBranchText(r, t),
-              r.criticality
-                ? t('scans.ci.coverage.criticality', '{level} criticality', {
-                    level: r.criticality,
-                  })
-                : null,
-              r.pipelines
-                ? r.pipelines === 1
-                  ? t('scans.ci.coverage.onePipeline', '1 pipeline')
-                  : t('scans.ci.coverage.pipelines', '{count} pipelines', { count: r.pipelines })
-                : t('scans.ci.coverage.noPipeline', 'no pipeline'),
-            ]
-              .filter(Boolean)
-              .join(', ')}
+            secondary={
+              r.other_branch ? (
+                <span title={withExactTime(facts, r.other_branch.at)}>{facts}</span>
+              ) : (
+                facts
+              )
+            }
           />
         )
       },

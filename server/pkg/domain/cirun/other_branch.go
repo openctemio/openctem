@@ -12,6 +12,9 @@ import (
 type OtherBranchScan struct {
 	Branch string
 	At     time.Time
+	// Capabilities the scan had, by the tools it reported. Coverage claims
+	// no other capability of that branch.
+	Capabilities []Capability
 	// DefaultBranch is the default branch somebody or something named; empty
 	// when it is not known (a connection's value is only a guess).
 	DefaultBranch string
