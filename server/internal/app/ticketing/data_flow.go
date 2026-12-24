@@ -187,7 +187,7 @@ func (w flowWords) line(i int, s vulnerability.DataFlowStep) string {
 	if p := stepPlace(s); p != "" {
 		out += ", " + p
 	}
-	// Redacted before it is cut: half a secret is not recognised as one.
+	// Redacted before it is cut: half a secret is not recognized as one.
 	if m := safetext.SingleLine(safetext.RedactSecrets(s.Message), maxFlowMessageRunes); m != "" {
 		out += ": " + m
 	}

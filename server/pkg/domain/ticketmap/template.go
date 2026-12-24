@@ -34,7 +34,7 @@ type tmplFilter struct {
 }
 
 // Filters is the fixed filter list (documented in the RFC and the editor).
-var Filters = []string{"join", "truncate", "date", "default", "upper", "lower", "first", "count", "prefix"}
+var Filters = strings.Fields("join truncate date default upper lower first count prefix")
 
 func knownFilter(n string) bool {
 	for _, f := range Filters {
