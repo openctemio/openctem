@@ -34,6 +34,9 @@ to nobody is shown no names.
 A command about a finding (a retest, a validation, an AI analysis) follows the finding instead: who may
 open the finding sees the command, anyone else gets it without its content.
 
+Known limit: the name and the description of a scan are shown to everyone who may read the scan, also when
+the person who typed them wrote a target into them. Names the platform gives contain no target.
+
 Free text can name anything, so it is never filtered: it opens as a whole or not at all. A run
 without recorded targets, or with more than 10000, stays closed.
 
