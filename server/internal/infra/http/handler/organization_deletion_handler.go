@@ -123,7 +123,7 @@ func (h *LocalAuthHandler) CancelOrganizationDeletion(w http.ResponseWriter, r *
 		switch {
 		case errors.As(err, &refusal):
 			apierror.New(refusal.Status, refusal.Code, refusal.Message).WriteJSON(w)
-		case errors.Is(err, shared.ErrNotFound):
+		case errors.Is(err, shared.ErrNotFound): //errmap:ok no membership answers as a non-owner, so it does not tell that the organization exists
 			writeDeletionError(w, orgdeletion.ErrNotOwner, h.logger)
 		default:
 			writeDeletionError(w, err, h.logger)
