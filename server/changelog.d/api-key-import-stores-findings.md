@@ -1,0 +1,4 @@
+### Fixed: findings uploaded with an API key are stored
+
+- An upload to the findings import sent with an API key created its assets but none of its new findings, and its receipt still ended as "completed" (the findings were counted as failed). New findings are stored again. The fault was only in the code of v0.36.0, which was never published as images, so no installation had it.
+- Docs: none (the documented behaviour works again)
