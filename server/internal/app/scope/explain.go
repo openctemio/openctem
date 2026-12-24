@@ -113,7 +113,8 @@ func (e *Explainer) Exclusion(target string) *scopedom.RuleRef {
 	for _, f := range exclusionMatchForms(target) {
 		for _, x := range e.exclusions {
 			if x != nil && x.Matches(f) {
-				return &scopedom.RuleRef{Kind: scopedom.RuleExclusion, ID: x.ID().String(), Pattern: x.Pattern()}
+				ref := x.RefFor(f)
+				return &ref
 			}
 		}
 	}

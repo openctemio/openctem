@@ -172,7 +172,8 @@ For each target, in order:
    loopback, link-local, metadata, deny-listed and malformed targets are
    refused; a private address is allowed only inside one of the tenant's scan
    zones.
-2. **Scope exclusions** (`scope.Service.ExcludedTargets`), matched as on a scan
+2. **Scope exclusions** (`scope.Service.ExcludedTargets`; a URL exclusion compares
+   scheme, host, port and normalized path), matched as on a scan
    run (URL and `host:port` forms included). When the target is a URL on an
    inventory asset, the asset's inventory name is matched too, so excluding
    `legacy.example.com` also refuses `https://www.legacy.example.com/login`

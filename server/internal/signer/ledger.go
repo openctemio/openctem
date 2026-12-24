@@ -666,8 +666,9 @@ func (l *Ledger) Check(st *jobsign.Statement, now time.Time) *refusal {
 	for _, lim := range st.Limits {
 		limitedHosts[lim.Host] = true
 	}
+	exclusions := t.exclusionsInEffect(now)
 	for _, target := range st.Targets {
-		if x := t.excludes(target, now); x != "" {
+		if x := excludedBy(exclusions, target); x != "" {
 			return refuse(http.StatusForbidden, ReasonTargetExcluded, "target %q is excluded (%s)", clip(target, 128), clip(x, 128))
 		}
 		if tier <= jobsign.TierPassive || !scopedom.NeedsAuthority(target) {
@@ -711,16 +712,29 @@ func (t *tenantLedger) unapprovedTemplate(digests []string) string {
 	return ""
 }
 
-// excludes returns the pattern of an exclusion in effect matching target.
-func (t *tenantLedger) excludes(target string, now time.Time) string {
-	forms := scopedom.ExclusionForms(target)
+// ledgerExclusion is an exclusion in effect, its pattern parsed once.
+type ledgerExclusion struct {
+	pattern string
+	match   scopedom.ExclusionPattern
+}
+
+func (t *tenantLedger) exclusionsInEffect(now time.Time) []ledgerExclusion {
+	out := make([]ledgerExclusion, 0, len(t.exclusions))
 	for _, x := range t.exclusions {
-		if jobsign.Expired(x.ExpiresAt, now) {
-			continue
+		if !jobsign.Expired(x.ExpiresAt, now) {
+			out = append(out, ledgerExclusion{x.Pattern, scopedom.CompileExclusionPattern(scopedom.ExclusionType(x.Type), x.Pattern)})
 		}
-		for _, f := range forms {
-			if scopedom.MatchesExclusionPattern(scopedom.ExclusionType(x.Type), x.Pattern, f) {
-				return x.Pattern
+	}
+	return out
+}
+
+// excludedBy returns the pattern of an exclusion matching target ("": none).
+func excludedBy(exclusions []ledgerExclusion, target string) string {
+	for _, f := range scopedom.ExclusionForms(target) {
+		v := scopedom.ParseExclusionValue(f)
+		for _, x := range exclusions {
+			if x.match.Matches(v) {
+				return x.pattern
 			}
 		}
 	}

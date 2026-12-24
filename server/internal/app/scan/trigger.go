@@ -1655,9 +1655,11 @@ func recordResolvedTargets(sc *scan.Scan, r *resolvedTargets, runContext map[str
 			shared.ErrValidation).WithDetails(map[string]any{splitGroupRefused: zoneNoneRefusals(r.SkippedNames[SkipInternalNoZone])})
 	}
 	if len(r.Targets) == 0 && r.Excluded > 0 {
-		return shared.NewDomainError("ALL_TARGETS_EXCLUDED",
-			"Every target of this scan is excluded by scope; nothing to scan.",
-			shared.ErrValidation)
+		msg := "Every target of this scan is excluded by scope; nothing to scan."
+		if len(r.ExcludedHints) > 0 {
+			msg += " " + strings.Join(r.ExcludedHints, "; ") + "."
+		}
+		return shared.NewDomainError("ALL_TARGETS_EXCLUDED", msg, shared.ErrValidation)
 	}
 	if len(r.Targets) == 0 {
 		msg := "This scan has no targets: it has no direct targets and its asset group(s) have no assets. Add assets to the group or targets to the scan."

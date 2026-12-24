@@ -543,6 +543,19 @@ func (s *Service) queueStepForExecutionWithSettings(ctx context.Context, run *sc
 		return err
 	}
 
+	// Before the plan: a chained step whose own targets are all excluded
+	// sites still runs on what its predecessors find.
+	kept, err := s.dropExcludedSites(ctx, run, step.StepKey, resolved, stepTargets)
+	var none *noInputsError
+	switch {
+	case errors.As(err, &none) && chained:
+		stepTargets = &scanapp.StepTargets{Targets: []string{}}
+	case err != nil:
+		return err
+	default:
+		stepTargets = kept
+	}
+
 	// Whether the step's jobs go to platform sensors decides whether
 	// ownership confirmation applies to the targets the hop router gates.
 	wantsPlatform := scanrun.ScanZoneFromContext(run.Context) == nil && s.stepUsesPlatform(ctx, run, step, settings.SensorPreference)
@@ -570,8 +583,12 @@ func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scan
 	stepRun *scanrun.StepRun, stepTargets *scanapp.StepTargets, wantsPlatform, splitForStream bool,
 ) error {
 	ctx = scanapp.WithExclusionMemo(ctx, run.TenantID)
+	stepTargets, err := s.dropExcludedSites(ctx, run, step.StepKey, resolved, stepTargets)
+	if err != nil {
+		return err
+	}
 	// A path discovery step keeps the origins the shared gate lets through.
-	stepTargets, err := s.admitPathDiscovery(ctx, run, step, stepTargets, run.Context)
+	stepTargets, err = s.admitPathDiscovery(ctx, run, step, stepTargets, run.Context)
 	if err != nil {
 		return err
 	}

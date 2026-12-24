@@ -626,7 +626,7 @@ func (s *Service) gateCandidates(ctx context.Context, run *scanrun.Run, st stage
 		}
 		refused = append(refused, c)
 	}
-	return planned, refused, nil
+	return s.refuseExcludedSites(ctx, run.TenantID, st, planned, refused)
 }
 
 // sameZone reports whether a derived target routes to the run's zone (both

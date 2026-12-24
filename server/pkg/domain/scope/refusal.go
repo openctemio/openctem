@@ -134,7 +134,14 @@ type RuleRef struct {
 	Kind    string `json:"kind"`
 	ID      string `json:"id,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
+	// PathUnreadable: the target is a URL on the host of this URL exclusion,
+	// excluded because its path cannot be read, not because the entry names it.
+	PathUnreadable bool `json:"path_unreadable,omitempty"`
 }
+
+// messageUnreadablePath replaces the message of RefusalExcluded for a rule
+// with PathUnreadable.
+const messageUnreadablePath = "The path of this URL cannot be read (a broken % code), and its host has a URL exclusion, so it is not scanned. Correct the URL."
 
 // Rule kinds.
 const (
@@ -191,7 +198,11 @@ type Refusal struct {
 
 // NewRefusal builds the refusal for a code, with its message and fixes.
 func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
-	return Refusal{Target: target, Code: code, Message: RefusalMessages[code], Rule: rule, Fixes: FixesFor(code, target, rule, oneOffDays)}
+	r := Refusal{Target: target, Code: code, Message: RefusalMessages[code], Rule: rule, Fixes: FixesFor(code, target, rule, oneOffDays)}
+	if code == RefusalExcluded && rule != nil && rule.PathUnreadable {
+		r.Message, r.Fixes = messageUnreadablePath, nil // removing the entry is not the fix
+	}
+	return r
 }
 
 // NewTierRefusal refuses a target whose covering entries allow a lower tier

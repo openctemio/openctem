@@ -75,8 +75,26 @@ exclusion widens scope, so it asks you to re-authenticate.
 | Domain | `old.example.com`, `*.legacy.example.com` | the name exactly, or every name under the wildcard; URLs and `host:port` on those names too |
 | IP address | `203.0.113.5` | that address, inside any range target as well |
 | IP range / CIDR | `203.0.113.0/28`, `203.0.113.10-203.0.113.20` | every address inside |
-| Path | `app.example.com` + `/admin` | requests under that path on that host (web tools) |
-| URL | `https://app.example.com/api` | that URL and what is under it |
+| Path | `app.example.com` + `/admin` | requests under that path on that host (crawls, template scans and other jobs that request paths) |
+| URL | `https://app.example.com/api` | that URL with any query, and what is under it (`/api/v1`, not `/apis`) |
+
+A URL entry covers one scheme and port; `*://` covers http and https.
+
+- `https://app.example.com` or `https://app.example.com/` is the whole site.
+- An entry with a query (`https://app.example.com/search?id=7`) covers that query
+  on that path only. Crawls and template scans keep out of the whole path.
+- An entry for `*.example.com` also covers `example.com` itself, as a domain
+  entry does: `https://*.example.com/admin` also excludes
+  `https://example.com/admin`.
+- A URL whose path cannot be read (`https://app.example.com/%zz`) is left out when
+  its host has a URL exclusion. The run and the scope check say so.
+- An exclusion of one URL does not cover every way a tool or a server may reach
+  that site. When no tool may touch it, exclude the host by its name.
+
+In a URL, write the start of the path before a `*`: `https://app.example.com/files/*`.
+A job can only name a path with a fixed start, so
+`https://app.example.com/*.pdf` leaves the whole site out for that scheme and
+port. The run names the exclusion and says what to write instead.
 
 An exclusion of an asset also matches its other names (a URL on it, its
 addresses). An exclusion of an address also excludes the names that resolve
@@ -107,8 +125,9 @@ cannot reach an excluded target.
    `-exclude-hosts`. An exclusion the sensor cannot read refuses the job.
    Older sensors ignore the key; the platform's cut pieces still keep them
    off excluded addresses.
-3. **Web jobs carry the deny paths.** A job for a web tool carries
-   `web_scope` with the path exclusions of its hosts; the sensor's forwarder
+3. **Web jobs carry the deny paths.** A job that requests web paths
+   (crawl, path discovery, templates, web application scan) carries `web_scope`
+   with the path exclusions of its hosts; the sensor's forwarder
    refuses every request under a deny path, whatever its method, and checks
    redirects again. A rule that blocks only methods other than GET and HEAD
    (Read-only) limits the whole job to GET and HEAD. nuclei, validation and

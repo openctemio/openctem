@@ -1563,6 +1563,7 @@
   "scans.excluded.ruleUnknown": "Không ghi nhận quy tắc khớp",
   "scans.excluded.title.one": "1 mục tiêu bị loại bởi quy tắc loại trừ",
   "scans.excluded.title.other": "{count} mục tiêu bị loại bởi quy tắc loại trừ",
+  "scans.excluded.unreadable": "Không quét: không đọc được đường dẫn của URL này, hãy sửa lại URL",
   "scans.excluded.whole": "Không quét",
   "scans.failure.ACTIVE_SCANNING_NOT_ENTITLED.fix": "Dùng cường độ thụ động và công cụ thụ động, hoặc đổi gói dịch vụ.",
   "scans.failure.ACTIVE_SCANNING_NOT_ENTITLED.text": "Tổ chức này không được quét chủ động nên tác vụ không được gửi tới sensor nào.",

@@ -1389,8 +1389,9 @@ func (s *Service) effectiveExclusions(ctx context.Context, tenantID shared.ID) (
 func (s *Service) isAssetExcluded(assetValues []string, exclusions []*scopedom.Exclusion) bool {
 	for _, raw := range assetValues {
 		for _, av := range exclusionMatchForms(raw) {
+			v := scopedom.ParseExclusionValue(av)
 			for _, exclusion := range exclusions {
-				if exclusion.Matches(av) {
+				if exclusion.MatchesValue(v) {
 					return true
 				}
 			}
