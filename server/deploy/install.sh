@@ -395,7 +395,7 @@ if [[ -n "$reuse" && -z "$sensor" ]]; then
 	existing="$(env_get "$env_file" COMPOSE_FILE)"
 	if [[ -n "$existing" ]]; then
 		[[ ":$existing:" == *":docker-compose.sensor.yml:"* ]] && sensor=yes
-	elif running_stack_files "$(compose_project)" | grep -qx docker-compose.sensor.yml; then
+	elif running_stack_files "$(compose_project)" | grep -x docker-compose.sensor.yml >/dev/null; then
 		sensor=yes
 	fi
 fi
@@ -406,7 +406,7 @@ if [[ -n "$reuse" && -z "$tconn" ]]; then
 	existing="$(env_get "$env_file" COMPOSE_FILE)"
 	if [[ -n "$existing" ]]; then
 		[[ ":$existing:" == *":docker-compose.tenable-connector.yml:"* ]] && tconn=yes
-	elif running_stack_files "$(compose_project)" | grep -qx docker-compose.tenable-connector.yml; then
+	elif running_stack_files "$(compose_project)" | grep -x docker-compose.tenable-connector.yml >/dev/null; then
 		tconn=yes
 	fi
 fi
@@ -619,7 +619,7 @@ host_checks() {
 		fi
 	done
 
-	running="$(docker ps -q --filter "label=com.docker.compose.project=$project" 2>/dev/null | head -n 1)"
+	running="$(docker ps -q --filter "label=com.docker.compose.project=$project" 2>/dev/null | sed -n 1p)"
 	if [[ -z "$running" ]]; then
 		port_in_use "$https_port" && problem "port $https_port is in use on this host: free it, or install on another port with --set GATEWAY_HTTPS_PORT=<port> --set OPENCTEM_PUBLIC_URL=https://$host:<port>"
 		if [[ "$admin_site" == port ]]; then
@@ -632,7 +632,7 @@ host_checks() {
 				problem "the stack's network $prefix.0/24 is already used by the Docker network '$net': choose another with --set OPENCTEM_NET_PREFIX=172.30.<n>"
 		done < <(docker network ls -q 2>/dev/null | xargs -r docker network inspect --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null)
 	fi
-	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -qF " $bind/" ||
+	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -F " $bind/" >/dev/null ||
 		warn "GATEWAY_BIND=$bind is not an address of this host"
 
 	if ! is_ipv4 "$host"; then
@@ -685,7 +685,8 @@ if [[ -z "$reuse" ]]; then
 	for kv in ${sets[@]+"${sets[@]}"}; do args+=(--set "$kv"); done
 	# setup.sh prints no secret; only its first paragraph matters here.
 	out="$(bash "$here/setup.sh" "${args[@]}")" || exit 1
-	printf '%s\n' "$out" | sed '/^$/q' | sed '/^$/d'
+	# (sed reads to the end: a reader that stops early ends the script, pipefail.)
+	printf '%s\n' "$out" | sed '/^$/,$d'
 	version="$(env_get "$env_file" OPENCTEM_VERSION)"
 	rk_ensure_cipher_pass
 else
@@ -769,7 +770,7 @@ trap 'rm -f "$up_log"' EXIT
 # shellcheck disable=SC2016 # $1 is expanded by the inner shell
 if ! timeout "$timeout" bash -c 'cd "$1" && docker compose up -d --remove-orphans' _ "$here" >"$up_log" 2>&1; then
 	tail -n 20 "$up_log" >&2
-	failed="$(dc ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 == "exited" && $3 != 0 {print $1; exit}')"
+	failed="$(dc ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 == "exited" && $3 != 0 && !n++ {print $1}')"
 	die "the stack did not start${failed:+: $failed failed}. See why:
     cd $here && docker compose logs --tail=100 ${failed:-api}"
 fi
@@ -780,7 +781,7 @@ while :; do
 	health="$(dc ps --format '{{.Service}} {{.Health}}' gateway 2>/dev/null | awk '{print $2}')"
 	[[ "$health" == healthy ]] && break
 	if ((SECONDS >= deadline)); then
-		bad="$(dc ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 != "" && $2 != "healthy" {print $1; exit}')"
+		bad="$(dc ps --format '{{.Service}} {{.Health}}' 2>/dev/null | awk '$2 != "" && $2 != "healthy" && !n++ {print $1}')"
 		die "not healthy after ${timeout}s. See why:
     cd $here && docker compose ps && docker compose logs --tail=100 ${bad:-gateway}"
 	fi
@@ -849,7 +850,7 @@ if [[ "$sensor" == yes ]]; then
 	for _ in $(seq 1 24); do
 		if [[ "$(dc ps --format '{{.State}}' sensor 2>/dev/null)" != running ]]; then
 			sensor_state="not running"
-		elif dc logs --no-log-prefix sensor 2>/dev/null | grep -q "Enrolled"; then
+		elif dc logs --no-log-prefix sensor 2>/dev/null | grep "Enrolled" >/dev/null; then
 			sensor_state="enrolled"
 			break
 		else
@@ -883,7 +884,7 @@ if [[ "$tconn" == yes ]]; then
 		*)
 			tconn_state="starting"
 			for _ in $(seq 1 12); do
-				if dc logs --no-log-prefix tenable-connector 2>/dev/null | grep -q "Enrolled"; then
+				if dc logs --no-log-prefix tenable-connector 2>/dev/null | grep "Enrolled" >/dev/null; then
 					tconn_state="enrolled"
 					break
 				fi

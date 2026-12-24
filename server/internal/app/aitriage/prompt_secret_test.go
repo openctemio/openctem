@@ -82,3 +82,15 @@ func TestTriagePrompt_LeavesOutAnIdentifierWithASecret(t *testing.T) {
 		require.Contains(t, p, cve, name+": the other fields stay")
 	}
 }
+
+// The model provider gets code without its credentials.
+func TestTriagePrompt_CodeWithoutCredentials(t *testing.T) {
+	s := &AITriageService{promptSanitizer: NewPromptSanitizer()}
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceIaC, "tool", vulnerability.SeverityHigh, "msg")
+	require.NoError(t, err)
+	f.SetLocation("deploy/app.yaml", 3, 3, 0, 0)
+	f.SetSnippet("replicas: 3\ndb_password: example-value-1")
+	p, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
+	require.NotContains(t, p, "example-value-1")
+	require.Contains(t, p, "replicas: 3")
+}

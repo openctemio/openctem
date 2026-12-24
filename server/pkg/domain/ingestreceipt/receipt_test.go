@@ -15,6 +15,10 @@ func TestUnaccounted(t *testing.T) {
 	if n := Unaccounted(15, c, out); n != 2 {
 		t.Fatalf("two findings in no column: %d", n)
 	}
+	out[OutcomeAddressShortened], out[OutcomeValueShortened], out[OutcomeCompleteNotKept] = 5, 7, 9 // notes on stored findings
+	if n := Unaccounted(13, c, out); n != 0 {
+		t.Errorf("notes are part of the sum: %d", n)
+	}
 	if n := Unaccounted(12, c, out); n != -1 {
 		t.Fatalf("over-counted: %d", n)
 	}

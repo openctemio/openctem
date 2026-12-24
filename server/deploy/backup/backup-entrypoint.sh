@@ -36,7 +36,7 @@ until pg_isready -q -h /var/run/postgresql && pgb stanza-create && pgb check; do
 	log "not ready (database starting, or the repository cannot be reached): retrying in 15 s"
 	sleep 15
 done
-if ! pgb info 2> /dev/null | grep -q 'full backup:'; then
+if ! pgb info 2> /dev/null | grep 'full backup:' > /dev/null; then
 	log "no backup yet: taking the first full backup"
 	pgb backup --type=full || log "ERROR: first full backup failed"
 fi
