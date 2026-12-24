@@ -78,10 +78,20 @@ func (o ticketMappingObjects) TaskTextMembers(ctx context.Context, tenantID, id 
 	if err != nil {
 		return nil, err
 	}
+	return taskTextFindings(ctx, o.findings, tenantID, ids)
+}
+
+// findingsByIDs is the finding read taskTextFindings needs.
+type findingsByIDs interface {
+	GetByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error)
+}
+
+// taskTextFindings loads the findings a task's text is checked against.
+func taskTextFindings(ctx context.Context, r findingsByIDs, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error) {
 	const batch = 500
 	out := make([]*vulnerability.Finding, 0, len(ids))
 	for start := 0; start < len(ids); start += batch {
-		fs, err := o.findings.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
+		fs, err := r.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
 		if err != nil {
 			return nil, err
 		}
