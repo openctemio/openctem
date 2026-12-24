@@ -228,7 +228,12 @@ export function AssetFindings({
         </DetailCallout>
       )}
       {seenAgain && (
-        <SeenAgainCallout assetId={assetId} reason={seenAgain} onDone={() => void mutate()} />
+        <SeenAgainCallout
+          assetId={assetId}
+          assetName={assetName}
+          reason={seenAgain}
+          onDone={() => void mutate()}
+        />
       )}
       {/* Severity summary */}
       <div className="flex flex-wrap gap-2">

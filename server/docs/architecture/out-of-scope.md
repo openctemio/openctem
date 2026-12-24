@@ -42,8 +42,8 @@ and pages say "being applied" until then. `TestOutOfScopeRuleHasOnePlace` refuse
 for NULL instead, and `TestOutOfScopeRuleIsLive_DB` refuses the function in an index, a constraint or a generated
 column, which would keep the old answer.
 
-**Seen again.** An asset a person archived or retired may turn out to be alive. When its `last_seen` is more than a day
-later than `hidden_since`, the pass stores `archived_seen` or `retired_seen`: the asset and its findings are visible
+**Seen again.** An asset a person archived or retired may turn out to be in use. When there is proof of that from more
+than a day after `hidden_since` (table below), the pass stores `archived_seen` or `retired_seen`: the asset and its findings are visible
 again, findings the retired exclusion had closed are reopened, and the audit entry says so. The status, the exclusion and
 every scan rule stay as the person left them. The day leaves room for the last scans before a machine was taken away.
 The asset's Findings tab asks: Bring back (activate the asset, or end the exclusion) or Keep hidden
@@ -51,6 +51,23 @@ The asset's Findings tab asks: Bring back (activate the asset, or end the exclus
 audited as `asset.kept_hidden`), which sets `hidden_kept_at` so that later sightings do not ask again. Hiding the asset
 for another reason starts over. An address the platform archived as a provider's shared one is left to
 [its own way back](provider-address-move.md).
+
+Proof is evidence of use, never `assets.last_seen`, which every report that names the asset moves. The times are when the
+source saw it, so a file counts with its own scan date (a file without any date counts as seen at its import). Once
+asked, the question stays when the evidence is cleaned up. `scopeInUseSQL` is the one place that decides:
+
+| Source | Moves `last_seen` | Proof of use | Read from |
+|---|---|---|---|
+| Scan, sensor report or CI report with a finding | yes | yes | `finding_source_records.last_seen_at` |
+| Imported file with a finding | yes | yes, at the scan's date | same |
+| Vulnerability scanner connected through a sensor | yes | yes, at the date the scanner last saw the finding | same |
+| Web, certificate or port scan that got an answer | yes | yes | `asset_attribute_freshness` (`http`, `tls`, `ports`) |
+| Coverage check that got an answer | no | yes | `asset_liveness.last_alive_at` |
+| CI run on the repository, also without findings | with its report | yes | `ci_runs.created_at` |
+| Subdomain, DNS, registration, network and certificate log lookups | yes | no | |
+| Code host's repository list, inventory, program targets | yes | no | |
+| Sync of another platform (channel `connector`) | yes | no: it carries the time of the sync | |
+| A person's edit, the platform's own version matching | no | no | |
 
 **Do not scan is normal work.** The rows stay in every list and figure, labeled "Do not scan" (`asset.out_of_scope_kind`),
 deadlines run, and findings are assigned, announced, reported and ticketed. Nothing scans the asset, so a run never closes

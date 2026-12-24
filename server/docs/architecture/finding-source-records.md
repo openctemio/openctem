@@ -42,7 +42,7 @@ merges:
 | Unmapped | `source_extra`, `location_key` |
 
 and `tool_version`, `first_seen_at`, `last_seen_at` (the source's own
-observation time, a file's scan end for an upload; the number of reports is in [finding sightings](finding-sightings.md)),
+observation time: the finding's own last seen when the report carries one, else the report's date; the number of reports is in [finding sightings](finding-sightings.md)),
 `clipped` (a value was cut to its cap) and `backfilled`.
 
 **Per source, the newest wins; an empty value never erases.** A repeat of the

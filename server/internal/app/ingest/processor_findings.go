@@ -1087,7 +1087,8 @@ func (p *FindingProcessor) processBatch(
 			interop = append(interop, u)
 		}
 		if f, ok := built[fm.fingerprint]; ok {
-			records = append(records, vulnerability.SourceRecordValuesFrom(f, u.Data, observed[fm.fingerprint]))
+			records = append(records, vulnerability.SourceRecordValuesFrom(f, u.Data,
+				findingObservedAt(&fm.finding, reportObservedAt(report, now), now)))
 		}
 		if fm.finding.VEX != nil {
 			vexSightings = append(vexSightings, vexSighting{fingerprint: fm.fingerprint, assetID: fm.assetID, finding: &fm.finding})

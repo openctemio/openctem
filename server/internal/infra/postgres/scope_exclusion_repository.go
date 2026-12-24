@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -273,6 +274,15 @@ func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shar
 	return nil
 }
 
+// exclusionCoversSQL is "the exclusion covers the asset named name" (a
+// placeholder), so a search for an asset finds the entry that excludes it.
+func exclusionCoversSQL(name string) string {
+	return `(exclusion_type NOT IN ('finding_type', 'scanner', 'path') AND EXISTS (
+		SELECT 1 FROM (SELECT a.name, ` + assetlist.HostSQL("a") + ` AS host FROM (SELECT ` + name + `::text AS name) a) h
+		CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(h.host, 'inet') THEN h.host::inet END AS ip) i
+		WHERE ` + assetlist.ScopePatternMatchSQL("scope_exclusions.exclusion_type", "scope_exclusions.pattern", "h.host", "i.ip", "lower(h.name)") + `))`
+}
+
 // List retrieves scope exclusions with filtering and pagination.
 func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.ExclusionFilter, page pagination.Pagination) (pagination.Result[*scope.Exclusion], error) {
 	var conditions []string
@@ -314,9 +324,10 @@ func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.Exclus
 	}
 
 	if filter.Search != nil && *filter.Search != "" {
-		conditions = append(conditions, fmt.Sprintf("(pattern ILIKE $%d OR reason ILIKE $%d)", argNum, argNum))
-		args = append(args, wrapLikePattern(*filter.Search))
-		argNum++
+		conditions = append(conditions, fmt.Sprintf("(pattern ILIKE $%d OR reason ILIKE $%d OR %s)", argNum, argNum,
+			exclusionCoversSQL(fmt.Sprintf("$%d", argNum+1))))
+		args = append(args, wrapLikePattern(*filter.Search), *filter.Search)
+		argNum += 2
 	}
 
 	whereClause := ""

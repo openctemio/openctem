@@ -12,16 +12,19 @@ import { Permission, usePermissions } from '@/lib/permissions'
 import { keepAssetsHidden, setAssetsStatus } from '../api/triage-api'
 
 /**
- * An asset a person archived or retired, and that a source reports again: it
- * counts again, and this asks what to do. Nothing changes until somebody
+ * An asset a person archived or retired, and that is in use again: it counts
+ * again, and this asks what to do. Nothing changes until somebody
  * answers.
  */
 export function SeenAgainCallout({
   assetId,
+  assetName = '',
   reason,
   onDone,
 }: {
   assetId: string
+  /** Searched on the exclusions page, so the entry that retires it is on top. */
+  assetName?: string
   reason: 'archived' | 'retired'
   onDone: () => void
 }) {
@@ -77,7 +80,7 @@ export function SeenAgainCallout({
             </Button>
           ) : (
             <Button size="sm" asChild>
-              <Link href="/scope?view=out">
+              <Link href={`/scope?view=out${assetName && `&q=${encodeURIComponent(assetName)}`}`}>
                 {t('assets.seenAgain.openExclusions', 'Open exclusions')}
               </Link>
             </Button>
