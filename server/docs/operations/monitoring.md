@@ -314,6 +314,21 @@ request spikes; raise the pool size only once the cause is known.
 A background controller (named in the alert) fails repeatedly. The API log
 lines with `controller=<name>` say why.
 
+### The server clock ran ahead
+
+No alert covers this yet. In the API log look for:
+
+```text
+background job lease lay in the future and was taken over: the server clock ran ahead and was set back
+```
+
+`lease` names the job and `ahead` says how far the stored time lay in the
+future. The job runs again by itself, nothing has to be restarted. Find out why
+the clock moved: check the time service on the host of the database and, for a
+virtual machine, that only one source sets its clock. Work queued while the
+clock was ahead (a finding import, a notification, a page check) can still wait
+until the clock reaches its stored time.
+
 ### FeedStale
 
 An enabled intelligence feed (`vulnfeed`, `kev` or `epss`, named in the alert)

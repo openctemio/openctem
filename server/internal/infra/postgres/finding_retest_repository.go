@@ -452,7 +452,8 @@ func insertRetestActivity(ctx context.Context, tx *sql.Tx, tenantID, findingID s
 // --- auto-retest scheduler ---
 
 // ListDueAutoTenants lists tenants with settings.retest.auto_enabled whose tick
-// is due (no cursor yet, or next_run_at <= now), least recently served first.
+// is due (no cursor yet, next_run_at <= now, or a tick claimed in the future
+// while the clock ran ahead), least recently served first.
 func (r *FindingRetestRepository) ListDueAutoTenants(ctx context.Context, now time.Time, limit int) ([]retest.AutoTenant, error) {
 	if limit <= 0 {
 		limit = 50
@@ -465,7 +466,7 @@ func (r *FindingRetestRepository) ListDueAutoTenants(ctx context.Context, now ti
 		LEFT JOIN finding_retest_cursors c ON c.tenant_id = t.id
 		WHERE (t.settings->'retest'->>'auto_enabled') = 'true'
 			AND t.status = 'active'
-			AND (c.next_run_at IS NULL OR c.next_run_at <= $1)
+			AND (c.next_run_at IS NULL OR c.next_run_at <= $1 OR `+stampedInFutureSQL("c.updated_at")+`)
 		ORDER BY c.next_run_at NULLS FIRST
 		LIMIT $2`, now, limit)
 	if err != nil {

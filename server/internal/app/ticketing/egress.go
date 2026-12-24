@@ -23,7 +23,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
+	"strings"
 
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -266,7 +269,50 @@ func OutboundTarget(f *vulnerability.Finding, assetName string) string {
 	if FindingContent(f) == ContentFull {
 		loc = f.FilePath()
 	}
-	return vulnerability.FindingTarget(assetName, f.Network().Port, loc)
+	return vulnerability.FindingTarget(OutboundAssetName(f, assetName), f.Network().Port, loc)
+}
+
+// OutboundAssetName is the name of a finding's asset, as a tracker may
+// receive it: an asset can be named by a URL or an address, so the name of a
+// secret or a data exposure finding's asset follows the rule of the location.
+func OutboundAssetName(f *vulnerability.Finding, name string) string {
+	if FindingContent(f) == ContentFull {
+		return name
+	}
+	return maskPlace(f, placeOnly(strings.TrimSpace(name)))
+}
+
+// OutboundTags are the tags a tracker may receive. Scanners write them, so
+// they are free text: a data exposure finding sends none, and a secret one
+// has the addresses in them masked (the renderer removes the secrets).
+func OutboundTags(f *vulnerability.Finding) []string {
+	switch FindingContent(f) {
+	case ContentPersonalData:
+		return nil
+	case ContentSecret:
+		return maskAll(f.Tags(), safetext.MaskEmails)
+	case ContentFull:
+	}
+	return f.Tags()
+}
+
+// OutboundAssetTags are the asset's tags the derived attributes may read.
+func OutboundAssetTags(f *vulnerability.Finding, tags []string) []string {
+	if FindingContent(f) == ContentFull {
+		return tags
+	}
+	if FindingContent(f) == ContentPersonalData {
+		return maskAll(tags, safetext.MaskPersonal)
+	}
+	return maskAll(tags, safetext.MaskEmails)
+}
+
+func maskAll(in []string, mask func(string) string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		out = append(out, mask(s))
+	}
+	return out
 }
 
 // OutboundDisplayTitle is OutboundTitle with the target: "<title> on
@@ -281,4 +327,79 @@ func OutboundDisplayTitle(f *vulnerability.Finding, assetName string) string {
 // recognized any more).
 func DisplayTitleOf(title, target string) string {
 	return vulnerability.DisplayTitle(safetext.RedactSecrets(title), safetext.RedactSecrets(target))
+}
+
+var (
+	// pathParamRE matches the parameters of a path segment (";jsessionid=...").
+	pathParamRE = regexp.MustCompile(`;[^/]*`)
+	// authorityRE is a host name or an address, with at most a port.
+	authorityRE = regexp.MustCompile(`^(?:[^\[\]:]*|\[[0-9A-Fa-f:.%]+\])(?::[0-9]*)?$`)
+)
+
+// OutboundLocation is where a finding is, as a tracker may receive it: the
+// path the console shows when the whole finding may leave. For a secret or a
+// data exposure finding the location can carry the value itself, so only the
+// place is kept: no query, fragment, path parameters or user part, and the
+// personal data in it masked (maskPlace); a URL whose host cannot be told from its user part
+// has no location at all. A path in code stays as it is. The renderer still
+// redacts and encodes it.
+func OutboundLocation(f *vulnerability.Finding) string {
+	loc := strings.TrimSpace(f.FilePath())
+	if FindingContent(f) == ContentFull {
+		return vulnerability.DisplayPath(loc)
+	}
+	return maskPlace(f, vulnerability.DisplayPath(placeOnly(loc)))
+}
+
+// maskPlace masks the addresses in a place, and for a data exposure finding
+// also every path segment that holds a phone, identity or card number
+// ("/users/0901234567" becomes "/users/***"): the rest of the path stays, so
+// the place can still be found.
+func maskPlace(f *vulnerability.Finding, loc string) string {
+	loc = safetext.MaskEmails(loc)
+	if FindingContent(f) != ContentPersonalData {
+		return loc
+	}
+	start := 0
+	if i := strings.Index(loc, "://"); i >= 0 {
+		slash := strings.IndexByte(loc[i+3:], '/')
+		if slash < 0 {
+			return loc
+		}
+		start = i + 3 + slash // the host stays
+	}
+	segments := strings.Split(loc[start:], "/")
+	for i, seg := range segments {
+		plain := seg
+		if d, err := url.PathUnescape(seg); err == nil {
+			plain = safetext.MaskEmails(d)
+		}
+		if safetext.MaskPersonal(plain) != plain {
+			segments[i] = safetext.NumberMask
+		}
+	}
+	return loc[:start] + strings.Join(segments, "/")
+}
+
+// placeOnly keeps the place of a location (see OutboundLocation); addresses in
+// it are masked by the caller.
+func placeOnly(loc string) string {
+	// Cut by hand, not with url.Parse: a location that does not parse must
+	// lose the same parts.
+	loc, _, _ = strings.Cut(loc, "?")
+	if scheme, rest, ok := strings.Cut(loc, "://"); ok {
+		rest, _, _ = strings.Cut(rest, "#")
+		authority, path, hasPath := strings.Cut(rest, "/")
+		authority = authority[strings.LastIndex(authority, "@")+1:]
+		if !authorityRE.MatchString(authority) {
+			return "" // "user:p#ss@host": what is left is the user part, not a host
+		}
+		loc = scheme + "://" + authority
+		if hasPath {
+			loc += "/" + pathParamRE.ReplaceAllString(path, "")
+		}
+	} else if place, fragment, ok := strings.Cut(loc, "#"); ok && strings.Contains(fragment, "=") {
+		loc = place // "C#/app.json" is a directory, "#token=..." is a value
+	}
+	return loc
 }

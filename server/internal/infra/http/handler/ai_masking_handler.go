@@ -321,7 +321,7 @@ func (h *AIMaskingHandler) AllowRealData(w http.ResponseWriter, r *http.Request)
 
 // AllowRealSecrets handles POST /api/v1/organization/settings/ai/masking/real-data/secrets
 // @Summary      Send secret values to the organization's own AI model too
-// @Description  A second choice, possible only while real data is on: passwords, keys and tokens found in findings are sent as they are. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
+// @Description  A second choice, possible only while real data is on: passwords, keys and tokens in the title or description of a finding are sent as they are. Those in lines of code go to no model. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

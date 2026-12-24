@@ -115,7 +115,8 @@ type TriageResultResponse struct {
 	// LLMModel is the model that was asked.
 	LLMModel string `json:"llm_model,omitempty"`
 	// NotFiled says why no request was filed from the result:
-	// requester_rights, rights_not_checked or pentest. The web UI translates it.
+	// requester_rights, rights_not_checked, pentest, or what was turned off while
+	// the model answered: ai_off, paused, switches_not_checked. The web UI translates it.
 	NotFiled string `json:"not_filed,omitempty"`
 	// Waiting is where an analysis stands that has not ended (latest result only).
 	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
