@@ -180,6 +180,10 @@ func (b *Branch) SetDefault(isDefault bool) {
 	b.updatedAt = time.Now().UTC()
 }
 
+// Reported tells whether anything was ever reported on the branch: a branch
+// may exist only because somebody or the code host named it.
+func (b *Branch) Reported() bool { return b.lastCommitSHA != "" || b.lastScannedAt != nil }
+
 func (b *Branch) SetProtected(isProtected bool) {
 	b.isProtected = isProtected
 	b.updatedAt = time.Now().UTC()

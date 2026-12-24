@@ -10,6 +10,7 @@ package cirun
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -98,10 +99,14 @@ type DefaultBranchWriter interface {
 //     inferred, imported or read earlier (audited);
 //  3. else the repository's stored default branch (also when GitLab fails);
 //  4. else the trust configuration's.
+//
+// A default nobody named (a stored "main" the platform assumed) is taken off
+// first, so it never decides.
 func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig,
 	repoAssetID shared.ID, repository string) string {
 	var stored *branch.Branch
 	if s.branches != nil {
+		s.clearAssumedDefault(ctx, tenantID, cfg, repoAssetID, repository)
 		if b, err := s.branches.GetDefaultBranch(ctx, repoAssetID); err == nil && b != nil && b.Name() != "" {
 			stored = b
 		}
@@ -119,6 +124,66 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 		return stored.Name()
 	}
 	return cfg.DefaultBranch
+}
+
+// AssumedDefaultClearer takes the default mark off a branch that nobody and
+// nothing named as the default (implemented by the branch store).
+type AssumedDefaultClearer interface {
+	ClearAssumedDefault(ctx context.Context, repositoryID shared.ID) (bool, error)
+}
+
+// DefaultBranchNamer lists the branches a repository has marked default
+// (implemented by the branch store).
+type DefaultBranchNamer interface {
+	DefaultBranchNames(ctx context.Context, repositoryID shared.ID) ([]string, error)
+}
+
+// closingOff says why no scan closes a finding of the repository: its
+// default branch is not known, or marked more than once, so absence on one
+// branch does not prove a fix. "" when it has one default branch. A failed
+// lookup closes nothing either.
+func (s *Service) closingOff(ctx context.Context, repositoryID shared.ID) string {
+	n, ok := s.branches.(DefaultBranchNamer)
+	if !ok {
+		return ""
+	}
+	names, err := n.DefaultBranchNames(ctx, repositoryID)
+	switch {
+	case err != nil:
+		s.log.Warn("ci run: default branches not read", "repository_id", repositoryID.String(), "error", logger.SanitizeError(err))
+		return "the repository's default branch could not be read: this run closes no finding"
+	case len(names) == 0:
+		return "the repository's default branch is not known: this run closes no finding. Set the default branch on the repository"
+	case len(names) > 1:
+		return fmt.Sprintf("more than one branch is marked as the default (%s): this run closes no finding. Set one default branch on the repository",
+			strings.Join(names, ", "))
+	}
+	return ""
+}
+
+// clearAssumedDefault repairs the repository's default branch mark on a
+// verified run (audited). A failure is logged: reads of the default branch
+// leave an assumed one out anyway.
+func (s *Service) clearAssumedDefault(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repoAssetID shared.ID, repository string) {
+	c, ok := s.branches.(AssumedDefaultClearer)
+	if !ok {
+		return
+	}
+	cleared, err := c.ClearAssumedDefault(ctx, repoAssetID)
+	if err != nil {
+		s.log.Warn("ci exchange: assumed default branch not cleared", "repository", repository, "error", logger.SanitizeError(err))
+		return
+	}
+	if !cleared {
+		return
+	}
+	s.logAudit(ctx, tenantID, Actor{Email: "ci:" + string(cfg.Provider)},
+		auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, repoAssetID.String()).
+			WithResourceName(repository).
+			WithMessage(fmt.Sprintf("%s is no longer marked as the default branch of %s: nobody named it and nothing was ever reported on it",
+				branch.AssumedDefaultName, repository)).
+			WithMetadata("source", "assumed").
+			WithMetadata("previous", branch.AssumedDefaultName))
 }
 
 // recordConnectionDefault stores the code host's default branch on the

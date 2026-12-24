@@ -117,6 +117,10 @@ func ParseQualityGateStatus(s string) QualityGateStatus {
 	}
 }
 
+// AssumedDefaultName is what a repository row says when nobody named its
+// default branch. On its own it is not a default branch.
+const AssumedDefaultName = "main"
+
 // DefaultSource is who made a branch its repository's default branch.
 type DefaultSource string
 

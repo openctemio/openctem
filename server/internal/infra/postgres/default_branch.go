@@ -1,0 +1,169 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// One default branch per repository
+// (docs/architecture/branch-only-findings.md, "Which branch is the default").
+//
+// A repository row says "main" when nobody named a default branch, and a
+// request for a full code scan used to store that as a branch marked
+// default, also next to the real one. Every read of "the" default branch
+// goes through defaultBranchIDSQL, so all of them agree.
+
+// assumedDefaultSQL is true when branch row alias is marked default only
+// because of that column default: called main, no source, never reported on,
+// and the repository has no clone address (nobody described it). CASE keeps
+// the lookups for the few rows that pass the cheap tests.
+func assumedDefaultSQL(alias string) string {
+	return fmt.Sprintf(`(CASE WHEN %[1]s.default_source IS NULL AND %[1]s.name = 'main'
+			AND %[1]s.last_commit_sha IS NULL AND %[1]s.last_scanned_at IS NULL AND %[1]s.last_full_scan_at IS NULL
+		THEN NOT EXISTS (SELECT 1 FROM asset_repositories adr WHERE adr.asset_id = %[1]s.repository_id AND COALESCE(adr.clone_url, '') <> '')
+			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN finding_branch_occurrences ado ON ado.tenant_id = ada.tenant_id AND ado.branch_id = %[1]s.id
+				WHERE ada.id = %[1]s.repository_id)
+			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN findings adf ON adf.tenant_id = ada.tenant_id AND adf.branch_id = %[1]s.id
+				WHERE ada.id = %[1]s.repository_id)
+			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN ci_runs adc ON adc.tenant_id = ada.tenant_id AND adc.repository_asset_id = ada.id
+				WHERE ada.id = %[1]s.repository_id AND adc.branch = 'main' AND adc.is_default_branch AND adc.reports_count > 0)
+		ELSE false END)`, alias)
+}
+
+// defaultBranchIDSQL is the id of the default branch of the repository whose
+// id the expression repo gives, NULL when it is not known. Among several
+// rows marked default: one whose source is known, then one that was reported
+// on, then the oldest.
+func defaultBranchIDSQL(repo string) string {
+	return `(SELECT dbp.id FROM repository_branches dbp
+		WHERE dbp.repository_id = ` + repo + ` AND dbp.is_default AND NOT ` + assumedDefaultSQL("dbp") + `
+		ORDER BY dbp.default_source IS NULL,
+			dbp.last_commit_sha IS NULL AND dbp.last_scanned_at IS NULL AND dbp.last_full_scan_at IS NULL,
+			dbp.created_at, dbp.id
+		LIMIT 1)`
+}
+
+// oneDefaultBranchSQL is true when the repository whose id the expression repo
+// gives has exactly one default branch. While it has none that is known, or
+// several, no scan closes a finding of it: absence on one branch would be
+// read as fixed on the default branch.
+func oneDefaultBranchSQL(repo string) string {
+	return `((SELECT count(*) FROM repository_branches odb
+		WHERE odb.repository_id = ` + repo + ` AND odb.is_default AND NOT ` + assumedDefaultSQL("odb") + `) = 1)`
+}
+
+// DefaultBranchNames returns the names of the repository's branches marked
+// default, without one nobody named: none means not known, and a repository
+// should have one.
+func (r *BranchRepository) DefaultBranchNames(ctx context.Context, repositoryID shared.ID) ([]string, error) {
+	return defaultBranchNames(ctx, r.db, repositoryID)
+}
+
+func defaultBranchNames(ctx context.Context, db *DB, repositoryID shared.ID) ([]string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT b.name FROM repository_branches b
+		WHERE b.repository_id = $1 AND b.is_default AND NOT `+assumedDefaultSQL("b")+`
+		ORDER BY b.name LIMIT 10`, repositoryID.String())
+	if err != nil {
+		return nil, fmt.Errorf("read the default branches of a repository: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("scan a default branch: %w", err)
+		}
+		names = append(names, n)
+	}
+	return names, rows.Err()
+}
+
+// ReposWithoutOneDefaultBranch returns, of the given repositories of the
+// tenant, those whose default branch is not known or marked more than once.
+func (r *FindingRepository) ReposWithoutOneDefaultBranch(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) ([]shared.ID, error) {
+	ids := make([]string, len(repositoryIDs))
+	for i, id := range repositoryIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT a.id::text FROM assets a
+		WHERE a.tenant_id = $1 AND a.id = ANY($2) AND NOT `+oneDefaultBranchSQL("a.id"), tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("look for repositories without one default branch: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan a repository without one default branch: %w", err)
+		}
+		if id, err := shared.IDFromString(s); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// ClearAssumedDefault takes the default mark off a branch that carries it
+// only because nobody named a default branch (assumedDefaultSQL). The branch
+// row stays, no finding is touched, and a default somebody or something
+// named is never cleared. The change is written to the repository's history.
+// cleared is false when there was none, also for the second of two callers.
+func (r *BranchRepository) ClearAssumedDefault(ctx context.Context, repositoryID shared.ID) (bool, error) {
+	// The usual case, without a transaction: there is none.
+	var found bool
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM repository_branches b
+		WHERE b.repository_id = $1 AND b.is_default AND `+assumedDefaultSQL("b")+`)`, repositoryID.String()).Scan(&found); err != nil {
+		return false, fmt.Errorf("look for an assumed default branch: %w", err)
+	}
+	if !found {
+		return false, nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return false, err
+	}
+	cleared, err := clearAssumedDefault(ctx, tx, repositoryID)
+	if err != nil || !cleared {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// clearAssumedDefault is ClearAssumedDefault inside a transaction that holds
+// the repository's default branch lock.
+func clearAssumedDefault(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE repository_branches b SET is_default = false, updated_at = NOW()
+		WHERE b.repository_id = $1 AND b.is_default AND `+assumedDefaultSQL("b"), repositoryID.String())
+	if err != nil {
+		return false, fmt.Errorf("clear an assumed default branch: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	var tenant, now string
+	if err := tx.QueryRowContext(ctx, `SELECT a.tenant_id::text, COALESCE((SELECT b.name FROM repository_branches b WHERE b.id = `+
+		defaultBranchIDSQL("a.id")+`), '') FROM assets a WHERE a.id = $1`, repositoryID.String()).Scan(&tenant, &now); err != nil {
+		return false, fmt.Errorf("read the repository of a default branch: %w", err)
+	}
+	tenantID, err := shared.IDFromString(tenant)
+	if err != nil {
+		return false, err
+	}
+	at := time.Now().UTC()
+	return true, recordChangeEvent(ctx, tx, asset.ChangeEvent{ID: shared.NewID(), TenantID: tenantID, AssetID: repositoryID,
+		At: at, Attribute: "default_branch", Old: branch.AssumedDefaultName, New: now,
+		SourceKind: asset.SourceKindScan, SourceName: "ci", Reason: asset.ChangeReasonNewerObservation}, at)
+}

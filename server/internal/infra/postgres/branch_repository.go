@@ -273,9 +273,10 @@ func (r *BranchRepository) ListByRepository(ctx context.Context, repositoryID sh
 	return branches, nil
 }
 
-// GetDefaultBranch returns the default branch for a repository.
+// GetDefaultBranch returns the repository's default branch, not found when it
+// is not known (defaultBranchIDSQL).
 func (r *BranchRepository) GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*branch.Branch, error) {
-	query := r.selectQuery() + " WHERE repository_id = $1 AND is_default = true"
+	query := r.selectQuery() + " WHERE id = " + defaultBranchIDSQL("$1::uuid")
 	row := r.db.QueryRowContext(ctx, query, repositoryID.String())
 	return r.scanBranch(row)
 }
@@ -336,7 +337,8 @@ func lockDefaultBranch(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) 
 }
 
 // SetDefaultBranchIfNone makes branchID the repository's default branch in
-// one step, only when the repository has none. set is false when it has one.
+// one step, only when the repository has none. An assumed one is taken off
+// first (default_branch.go). set is false when it has one.
 func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
 	if !source.Valid() {
 		return false, fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
@@ -347,6 +349,9 @@ func (r *BranchRepository) SetDefaultBranchIfNone(ctx context.Context, repositor
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
+		return false, err
+	}
+	if _, err := clearAssumedDefault(ctx, tx, repositoryID); err != nil {
 		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = true, default_source = $3, updated_at = NOW()

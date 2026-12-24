@@ -3049,9 +3049,10 @@ type branchSighting struct {
 // offDefaultBranchFingerprints returns the fingerprints this report sighted on
 // a branch that is not its repository's default branch. The default is the
 // stored one (a report cannot re-point it, see maybeSetDefaultBranch); when
-// the repository has none yet (not found), the report's own claim decides; any
-// other lookup error treats the branch as off-default. A report
-// without branch information is not a branch sighting.
+// it is not known (not found), a branch that could be the default counts as it:
+// in doubt a finding that is seen again is open. A pull request, a fork and a
+// tag are never the default branch. Any other lookup error treats the branch
+// as off-default. A report without branch information is not a branch sighting.
 func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, report *ctis.Report, findings []branchSighting) map[string]bool {
 	if p.branchRepo == nil || report.Metadata.Branch == nil {
 		return nil
@@ -3069,8 +3070,7 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 			case err == nil && def != nil:
 				v = def.ID() != *fm.branchID
 			case err == nil || errors.Is(err, shared.ErrNotFound):
-				// No stored default yet: the report's claim decides.
-				v = !report.Metadata.Branch.IsDefaultBranch
+				v = neverDefaultBranch(report.Metadata.Branch)
 			default:
 				// The lookup failed: do not trust the report's claim (it is
 				// what a hostile upload would forge); treat the branch as
@@ -3085,6 +3085,21 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 		}
 	}
 	return off
+}
+
+// neverDefaultBranch reports whether results are recorded on something that
+// cannot be a repository's default branch: a pull or merge request, a fork
+// or a tag (cirun.Run.ReportBranch).
+func neverDefaultBranch(b *ctis.BranchInfo) bool {
+	if b.PullRequestNumber > 0 {
+		return true
+	}
+	for _, scope := range []string{"pull/", "merge-requests/", "fork/", "tag:"} {
+		if strings.HasPrefix(b.Name, scope) {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only
