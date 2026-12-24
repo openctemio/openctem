@@ -1612,6 +1612,8 @@ type defaultBranchStubRepo struct {
 	getErr        error
 }
 
+func (s *defaultBranchStubRepo) AttachLastScan(context.Context, ...*branch.Branch) error { return nil }
+
 func (s *defaultBranchStubRepo) GetDefaultBranch(_ context.Context, _ shared.ID) (*branch.Branch, error) {
 	if s.getErr != nil {
 		return nil, s.getErr

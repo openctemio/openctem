@@ -114,6 +114,10 @@ func (m *branchSvcMockRepository) ListByRepository(_ context.Context, repository
 	return result, nil
 }
 
+func (m *branchSvcMockRepository) AttachLastScan(context.Context, ...*branch.Branch) error {
+	return nil
+}
+
 func (m *branchSvcMockRepository) GetDefaultBranch(_ context.Context, _ shared.ID) (*branch.Branch, error) {
 	if m.defaultErr != nil {
 		return nil, m.defaultErr

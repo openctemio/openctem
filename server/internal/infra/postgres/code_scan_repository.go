@@ -229,12 +229,14 @@ func (r *CodeScanRepository) Branches(ctx context.Context, tenantID shared.ID, a
 }
 
 // EnsureDefaultBranch records the default branch when no branch of that name
-// is known. The repository must be the tenant's and have its repository row.
+// is known and the repository has no default branch yet: a second default
+// would make every rule about the default branch read either one. The repository must be the tenant's and have its repository row.
 func (r *CodeScanRepository) EnsureDefaultBranch(ctx context.Context, tenantID, assetID shared.ID, name string) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO repository_branches (repository_id, name, branch_type, is_default)
 		SELECT ar.asset_id, $3, 'main', true FROM asset_repositories ar
 		JOIN assets a ON a.id = ar.asset_id AND a.tenant_id = $1
 		WHERE ar.asset_id = $2
+		  AND NOT EXISTS (SELECT 1 FROM repository_branches d WHERE d.repository_id = $2 AND d.is_default)
 		ON CONFLICT (repository_id, name) DO NOTHING`, tenantID.String(), assetID.String(), name)
 	return err
 }

@@ -231,7 +231,7 @@ function transformBranchResponse(b: Record<string, unknown>): Branch {
     id: (b.id as string) || '',
     assetId: (b.repository_id as string) || '',
     name: (b.name as string) || '',
-    type: ((b.branch_type as string) || 'other') as Branch['type'],
+    type: ((b.type as string) || 'other') as Branch['type'],
     isDefault: (b.is_default as boolean) || false,
     isProtected: (b.is_protected as boolean) || false,
     scanOnPush: (b.scan_on_push as boolean) || false,

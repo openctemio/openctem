@@ -1,10 +1,31 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const state = vi.hoisted(() => ({
+  repository: {} as Record<string, unknown>,
+  status: 'active',
+  branches: [] as Record<string, unknown>[],
+}))
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+}))
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  ...api,
+}))
 vi.mock('@/context/tenant-provider', async (orig) => ({
   ...(await orig<typeof import('@/context/tenant-provider')>()),
   useTenant: () => ({ currentTenant: { id: 't1' } }),
+}))
+const setAssetsStatus = vi.hoisted(() => vi.fn())
+vi.mock('@/features/assets/api/triage-api', async (orig) => ({
+  ...(await orig<typeof import('@/features/assets/api/triage-api')>()),
+  setAssetsStatus,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -23,7 +44,7 @@ vi.mock('@/features/repositories', async (orig) => {
         name: 'gitlab.example.com/group/app',
         type: 'repository',
         criticality: 'medium',
-        status: 'active',
+        status: state.status,
         scope: 'internal',
         exposure: 'private',
         risk_score: 0,
@@ -36,13 +57,14 @@ vi.mock('@/features/repositories', async (orig) => {
           asset_id: 'r1',
           full_name: 'gitlab.example.com/group/app',
           web_url: 'https://gitlab.example.com/group/app',
+          ...state.repository,
         },
       },
       error: undefined,
       isLoading: false,
       mutate: vi.fn(),
     }),
-    useRepositoryBranches: () => ({ data: [], isLoading: false }),
+    useRepositoryBranches: () => ({ data: state.branches, isLoading: false, mutate: vi.fn() }),
   }
 })
 
@@ -55,7 +77,7 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
 }))
 
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
-  useModuleEnabled: () => false,
+  useModuleEnabled: (m: string) => m === 'branches',
 }))
 
 vi.mock('@/lib/permissions', async (orig) => {
@@ -70,12 +92,107 @@ vi.mock('@/lib/permissions', async (orig) => {
 
 import { RepositoryWorkspace } from './repository-workspace'
 
+const HOUR = 3_600_000
+const branch = (over: Record<string, unknown> = {}) => ({
+  id: 'b1',
+  name: 'uat',
+  type: 'other',
+  isDefault: false,
+  isProtected: false,
+  lastCommitSha: 'abcdef1234567890',
+  lastCommitAt: new Date(Date.now() - 9 * HOUR).toISOString(),
+  lastScannedAt: new Date(Date.now() - 9 * HOUR).toISOString(),
+  scanStatus: 'passed',
+  findingsSummary: { total: 102, bySeverity: { critical: 0, high: 2, medium: 0, low: 0, info: 0 } },
+  ...over,
+})
+const openTab = async (name: RegExp) => {
+  const user = userEvent.setup()
+  render(<RepositoryWorkspace repositoryId="r1" />)
+  await user.click(screen.getByRole('tab', { name }))
+  return user
+}
+
+beforeEach(() => {
+  state.repository = {}
+  state.status = 'active'
+  state.branches = []
+  Object.values(api).forEach((f) => f.mockReset())
+  setAssetsStatus.mockReset()
+})
+
+describe('RepositoryWorkspace, values nobody reported', () => {
+  it('names no default branch and no visibility', () => {
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getAllByText('Default branch not known').length).toBeGreaterThan(0)
+    expect(screen.queryByText('main')).toBeNull()
+    expect(screen.queryByText(/^private$/i)).toBeNull()
+  })
+
+  it('shows them once they are known', () => {
+    state.repository = { default_branch: 'develop', visibility: 'internal' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('develop')).toBeInTheDocument()
+    expect(screen.getByText('Internal')).toBeInTheDocument()
+    expect(screen.queryByText('Default branch not known')).toBeNull()
+  })
+
+  it('lists one branch without a comparison, an author or a guess', async () => {
+    state.branches = [branch()]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(row.textContent).toContain('102')
+    expect(within(row).queryByText('+102')).toBeNull()
+    expect(within(row).queryByText('unknown')).toBeNull()
+    expect(within(row).queryByText('Not scanned')).toBeNull()
+    expect(within(row).getByText('reported 9h ago')).toBeInTheDocument()
+    expect(screen.queryByText('Compare branches')).toBeNull()
+  })
+
+  it('compares with a default branch that was scanned, also when another row is marked', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [
+      branch(),
+      branch({ id: 'b2', name: 'develop', findingsSummary: { total: 100, bySeverity: {} } }),
+      branch({ id: 'b3', name: 'main', isDefault: true, scanStatus: 'not_scanned' }),
+    ]
+    await openTab(/Branches/)
+    expect(screen.getByText('Compare branches')).toBeInTheDocument()
+    expect(within(screen.getByText('uat').closest('tr')!).getByText('+2')).toBeInTheDocument()
+  })
+
+  it('sets a default branch that was never scanned by its name', async () => {
+    state.branches = [branch()]
+    api.post.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: 'Set default branch' }))
+    const input = screen.getByLabelText('Branch')
+    expect(input).toHaveValue('uat')
+    await user.clear(input)
+    await user.type(input, 'develop')
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(api.post).toHaveBeenCalledWith('/api/v1/repositories/r1/branches', {
+      name: 'develop',
+      type: 'other',
+      is_default: true,
+    })
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('sets a branch of the list as the default', async () => {
+    state.branches = [branch()]
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: 'Set default branch' }))
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
+  })
+})
+
 describe('RepositoryWorkspace', () => {
   it('says nothing about protections and scanners that nobody reported', async () => {
     // The answer carries no such fields: not read is not "off".
-    render(<RepositoryWorkspace repositoryId="r1" />)
-    await userEvent.setup().click(screen.getByRole('tab', { name: /Settings/ }))
-    expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true')
+    await openTab(/Settings/)
     for (const text of [
       'Security features',
       'Secret scanning',
@@ -88,6 +205,19 @@ describe('RepositoryWorkspace', () => {
     ]) {
       expect(screen.queryByText(text)).toBeNull()
     }
+  })
+
+  it('archives the repository from its settings', async () => {
+    setAssetsStatus.mockResolvedValue({ updated: 1 })
+    const user = await openTab(/Settings/)
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+    expect(setAssetsStatus).toHaveBeenCalledWith(['r1'], 'archived')
+  })
+
+  it('does not archive an archived repository again', async () => {
+    state.status = 'archived'
+    await openTab(/Settings/)
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
   })
 
   it('counts the Findings tab by the total, not the loaded page', () => {

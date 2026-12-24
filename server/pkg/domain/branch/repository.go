@@ -45,6 +45,10 @@ type Repository interface {
 	// ListByRepository returns all branches for a repository.
 	ListByRepository(ctx context.Context, repositoryID shared.ID) ([]*Branch, error)
 
+	// AttachLastScan reads the last scan of each branch and attaches it
+	// (Branch.SetLastScan). List does it itself.
+	AttachLastScan(ctx context.Context, branches ...*Branch) error
+
 	// GetDefaultBranch returns the default branch for a repository.
 	GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*Branch, error)
 

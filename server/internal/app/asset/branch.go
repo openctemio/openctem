@@ -88,7 +88,11 @@ func (s *BranchService) GetBranch(ctx context.Context, branchID string) (*branch
 		return nil, shared.ErrNotFound
 	}
 
-	return s.repo.GetByID(ctx, parsedID)
+	b, err := s.repo.GetByID(ctx, parsedID)
+	if err != nil {
+		return nil, err
+	}
+	return b, s.repo.AttachLastScan(ctx, b)
 }
 
 // GetBranchByName retrieves a branch by repository ID and name.
@@ -302,7 +306,11 @@ func (s *BranchService) GetDefaultBranch(ctx context.Context, repositoryID strin
 		return nil, fmt.Errorf("%w: invalid repository id format", shared.ErrValidation)
 	}
 
-	return s.repo.GetDefaultBranch(ctx, parsedRepositoryID)
+	b, err := s.repo.GetDefaultBranch(ctx, parsedRepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	return b, s.repo.AttachLastScan(ctx, b)
 }
 
 // SetDefaultBranch sets a branch as the default for a repository.
@@ -337,7 +345,7 @@ func (s *BranchService) SetDefaultBranch(ctx context.Context, branchID, reposito
 	}
 
 	s.logger.Info("default branch set", "branch_id", branchID, "repository_id", repositoryID)
-	return b, nil
+	return b, s.repo.AttachLastScan(ctx, b)
 }
 
 // UpdateBranchScanStatusInput represents the input for updating scan status.
@@ -375,6 +383,9 @@ func (s *BranchService) UpdateBranchScanStatus(ctx context.Context, branchID, re
 	}
 
 	scanStatus := branchdom.ParseScanStatus(input.ScanStatus)
+	if scanStatus == branchdom.ScanStatusScanned {
+		return nil, fmt.Errorf("%w: a scan needs a result", shared.ErrValidation)
+	}
 	qgStatus := branchdom.QualityGateNotComputed
 	if input.QualityGate != "" {
 		qgStatus = branchdom.ParseQualityGateStatus(input.QualityGate)

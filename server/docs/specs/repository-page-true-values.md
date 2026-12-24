@@ -1,0 +1,58 @@
+# The repository page shows only what is known
+
+- Status: Building
+- Design: [Branch-only findings](../architecture/branch-only-findings.md),
+  [CI runner identity](../architecture/ci-runner-identity.md)
+
+## Problem
+
+A repository that only reports through CI showed values nobody reported: a default branch `main` that does not exist, a
+branch with findings marked "Not scanned", a commit author "unknown", the visibility "private". A figure compared with a
+branch that was never scanned means nothing. Solved when every value on the page comes from a report, a code host, a
+signed token or a person, and a missing value says so.
+
+## Requirements
+
+- **R1.** The scan state and time of a branch come from its last CI run with a report, its last full code scan or the
+  last report that saw a finding on it, whichever is known, read when the page is read. Nothing is migrated.
+- **R2.** A CI run counts for the scope its results are recorded on: a merge request's run never marks a real branch as
+  scanned, and a fork's run marks no branch of the repository.
+- **R3.** A run that was judged gives its verdict (Passed, Failed, Warning when the merge check only warns). A scan
+  without a verdict is "Scanned".
+- **R4.** A report for the commit already stored never removes a stored author or title. A new commit without them has
+  none: the author of the previous commit is not shown for it.
+- **R5.** The time of a commit is the time it was reported, and the page says "reported".
+- **R6.** The repository's detail names a default branch only when a branch is marked default or a code host import named
+  it, and a visibility only when a signed CI token or an import said it. Otherwise the value is empty.
+- **R7.** Without a known default branch the page says so and offers one action, "Set default branch". The compared
+  column is empty then, and also while the default branch has not been scanned.
+- **R8.** The compare box is shown for two branches or more.
+- **R9.** Counts on the page are the server's totals, never the number of rows loaded.
+- **R10.** Settings shows no state for a feature the platform does not know.
+- **R11.** A repository can be archived from its Settings tab, with Undo, as in the inventory.
+
+## Acceptance scenarios
+
+1. **CI only** (R1, R3): given a repository with one branch `uat` and a judged run, then the branch is Passed or Failed
+   with the run's time, although nothing was ever stored on the branch.
+2. **Merge request** (R2): given a merge request's run from `feature`, then `feature` stays as it was and the merge
+   request's own scope is scanned.
+3. **Fork** (R2): given a run of a fork on a branch called `main`, then the repository's `main` is not scanned.
+4. **Another organization** (R1): a run of another organization never gives a branch its state.
+5. **Run without a report** (R1): a job that only asked for a token does not count as a scan.
+6. **Sensor only** (R1, R3): given findings reported on a branch without a CI run, then it is Scanned at the last report.
+7. **Never scanned** (R1): a branch known only from an import is "Not scanned".
+8. **Filter and sort** (R1): the `scan_status` filter and the `last_scanned_at` sort of the branch list use the same
+   state the rows show.
+9. **Same commit again** (R4): author and title stay. **New commit without them** (R4): both are empty.
+10. **Default unknown** (R6, R7): the detail has no default branch, the page says "Default branch not known", the
+    comparison column is empty. After an administrator sets it, it is shown.
+11. **Visibility** (R6): unknown for a repository made by ingest; the token's value after a CI run that says it.
+12. **Many branches** (R9): with 1,000 branches the tab counts 1,000 and the list is paged.
+
+## Personal data
+
+The author of a commit is personal data. OpenCTEM does not collect it today: no signed CI token carries a commit's
+author, title or time (GitHub's and GitLab's name the person who started the job), and the runner's report has no field
+for them. A code host's push event does carry them; they are not read. Collecting them needs a decision, a word in the
+documentation and a field in the report.

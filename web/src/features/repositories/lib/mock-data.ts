@@ -35,8 +35,9 @@ export interface RepositoryView extends AssetWithRepository {
   // Legacy project fields for UI compatibility
   scm_provider: SCMProvider | null
   scm_organization?: string
-  default_branch: string
-  visibility: RepoVisibility
+  /** Undefined while not known: nothing is assumed. */
+  default_branch?: string
+  visibility?: RepoVisibility
   primary_language?: string
   risk_score: number // snake_case alias for riskScore
   sync_status: SyncStatus

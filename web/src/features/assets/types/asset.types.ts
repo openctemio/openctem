@@ -689,7 +689,7 @@ export interface RepositoryExtension {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
-  visibility: RepoVisibility
+  visibility?: RepoVisibility
   language?: string // Primary language
   languages?: Record<string, number> // {"Go": 45000, "TypeScript": 30000}
   topics?: string[]
