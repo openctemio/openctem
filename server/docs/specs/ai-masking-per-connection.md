@@ -45,9 +45,9 @@ let one connection have the real data, and every other connection keeps masking.
   with real data on, no text of an answer is logged.
 - **R12.** Text shaped like one of our placeholders is escaped in every setting,
   so imported text cannot pass for one.
-- **R7.** The permission belongs to one provider and address. Changing the
-  source, the provider or the address ends both choices, and changing back does not bring
-  it back. Changing the model name or the key does not end it.
+- **R7.** The permission belongs to one provider, address and model. Changing the
+  source, the provider, the address or the model ends both choices, and changing back does not bring
+  it back ([ai-api-standards.md](ai-api-standards.md), R13 and R17). Changing the key does not end it.
 - **R8.** Turning either off takes one click and no step-up; turning real
   data off also turns secret values off. It holds for the next call to the
   model, also inside an answer that is being written: such an answer ends.
