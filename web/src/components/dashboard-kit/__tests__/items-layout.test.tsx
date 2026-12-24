@@ -49,7 +49,8 @@ describe('ItemsViz rows keep the title', () => {
     expect(title.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const bar = screen.getByRole('img', { name: 'EPSS 87%' })
     expect(bar.className).toMatch(/hidden/)
-    expect(bar.className).toMatch(/@3xl:inline-flex/)
+    // Room on the second line of a card of 448 px and more; one line needs 768 px.
+    expect(bar.className).toMatch(/@md:inline-flex @xl:hidden @3xl:inline-flex/)
   })
 })
 

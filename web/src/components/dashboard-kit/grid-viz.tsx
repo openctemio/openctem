@@ -211,7 +211,11 @@ export function ItemsViz({
                     {r.asset}
                   </span>
                 )}
-                <EpssBar score={r.epss} className="hidden shrink-0 @3xl:inline-flex" />
+                {/* It has room on a second line, and again in a very wide row. */}
+                <EpssBar
+                  score={r.epss}
+                  className="hidden shrink-0 @md:inline-flex @xl:hidden @3xl:inline-flex"
+                />
                 <span className="ms-auto shrink-0 @xl:ms-0">
                   <DueLabel dueAt={r.due_at} />
                 </span>
