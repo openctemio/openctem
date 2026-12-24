@@ -1607,6 +1607,23 @@ rule in SQL or in `ResolveCampaignRoleForFinding`. A client does not read
 the campaign's checklists either (tester notes are internal); reports carry
 only checklist coverage counts and failed item titles.
 
+### The asset risk score
+
+The risk score of an asset counts the published pentest findings of every
+campaign, also for people outside the campaign. This is on purpose:
+
+- One asset has one score. Two scores, depending on who looks, would make
+  every list, report and discussion disagree.
+- The owner of an asset must know that it is at risk. A score that is too low
+  for the owner is the worse mistake.
+- A person outside the campaign can learn from it only that something
+  published exists that they may not open: no title, number or campaign.
+  Drafts and findings in review never count.
+
+`GET /api/v1/assets/{id}/risk` and the page say so when it applies
+(`counts_hidden_findings`). Finding counts and named evidence say more than a
+score, so they follow the campaign rule everywhere.
+
 ### Pentest findings on the shared finding surface
 
 A pentest finding usually has no inventory asset (its targets are free text),
