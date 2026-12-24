@@ -1006,6 +1006,8 @@
   "findings.evidenceTab.videoPreview": "[Xem trước video]",
   "findings.evidenceTab.viewInRepo": "Xem trong kho mã",
   "findings.evidenceTab.viewSource": "Xem mã nguồn",
+  "findings.exceptionShort.body": "Có một ngoại lệ khớp với phát hiện này. Hiện có: {has}. Phát hiện này cần: {needs}.",
+  "findings.exceptionShort.title": "Ngoại lệ của phát hiện này cần thêm người duyệt",
   "findings.export.busy": "Một lần xuất của bạn vẫn đang chạy",
   "findings.export.busyHint": "Hãy đợi nó hoàn tất rồi thử lại.",
   "findings.export.column.asset_id": "Mã tài sản",

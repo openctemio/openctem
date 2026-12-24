@@ -473,6 +473,8 @@ export interface ApiFinding {
   branch_only?: boolean
   /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
+  /** Single finding: an exception matches it, but too few people approved it. */
+  approval_short?: { rule_id?: string; rule_name?: string; has: string; needs: string }
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
   // Secret-specific fields

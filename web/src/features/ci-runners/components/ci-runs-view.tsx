@@ -425,6 +425,11 @@ function reasonLabel(code: string, t: ReturnType<typeof useTranslation>['t']): s
   return REASON_LABEL[code] ? t(`scans.ci.reason.${code}`, REASON_LABEL[code]) : code
 }
 
+/** The reason's text, with the exception behind it for whoever may read its name. */
+function withException(r: CIGateReason): string {
+  return r.exception ? `${r.message} (${r.exception})` : (r.message ?? '')
+}
+
 /**
  * One type of reason: its name and count, then one compact row per finding
  * (severity, title with the explanation in its tooltip, file:line, Open). A
@@ -456,8 +461,8 @@ function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
                 {r.severity ? <SeverityBadge severity={r.severity} /> : null}
               </span>
               <TruncatedText
-                value={r.title || r.message}
-                detail={r.title ? r.message : undefined}
+                value={r.title || withException(r)}
+                detail={r.title ? withException(r) : undefined}
                 className="block"
               />
               {location ? (

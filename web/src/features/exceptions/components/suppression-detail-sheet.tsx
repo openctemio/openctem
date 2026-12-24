@@ -19,6 +19,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 import { Permission, useHasPermission } from '@/lib/permissions'
+import { tierLabel } from '@/features/findings/lib/approval-policy'
 
 import type { SuppressionApprovalRefusal, SuppressionRule } from '../types'
 import { approvalRefusalText } from '../lib/approval-refusal'
@@ -34,7 +35,7 @@ interface SuppressionDetailSheetProps {
   /** An approver confirms they reviewed a flagged rule (clears the flag). */
   onReviewed?: (rule: SuppressionRule) => void
   /**
-   * Why the viewer cannot approve this pending rule (from the rule's read):
+   * Why the viewer cannot approve this rule (from the rule's read):
    * Approve is shown disabled with this reason instead of failing after the
    * confirmation.
    */
@@ -56,7 +57,8 @@ function Criterion({ value }: { value?: string | null }) {
 
 /**
  * A suppression rule, on the shared detail-drawer frame (sensor drawer
- * layout). A pending rule leads with Approve / Reject for approvers.
+ * layout). A pending rule leads with Approve / Reject for approvers, a rule in
+ * force that needs another approval with Approve.
  */
 export function SuppressionDetailSheet({
   rule,
@@ -76,11 +78,13 @@ export function SuppressionDetailSheet({
   if (!rule) return null
 
   const isPending = rule.status === 'pending'
-  const reviewing = isPending && canApprove
+  // In force, but approved by fewer people than the organization asks now.
+  const isShort = rule.status === 'approved' && !!rule.needs_tier
+  const reviewing = (isPending || isShort) && canApprove
   const refusal = reviewing && approvalRefusal ? approvalRefusalText(t, approvalRefusal) : null
 
   const menu: DetailMenuItem[] = []
-  if (reviewing && canWrite && onEdit) {
+  if (reviewing && isPending && canWrite && onEdit) {
     menu.push({
       label: t('exceptions.detail.edit', 'Edit'),
       icon: Pencil,
@@ -140,10 +144,12 @@ export function SuppressionDetailSheet({
                   <Check className="h-4 w-4" />
                   {t('exceptions.detail.approve', 'Approve')}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => onReject?.(rule)}>
-                  <X className="h-4 w-4" />
-                  {t('exceptions.detail.reject', 'Reject')}
-                </Button>
+                {isPending && (
+                  <Button size="sm" variant="outline" onClick={() => onReject?.(rule)}>
+                    <X className="h-4 w-4" />
+                    {t('exceptions.detail.reject', 'Reject')}
+                  </Button>
+                )}
               </>
             ) : canWrite && onEdit ? (
               <Button size="sm" variant="outline" onClick={() => onEdit(rule)}>
@@ -179,7 +185,41 @@ export function SuppressionDetailSheet({
             )}
           </DetailCallout>
         )}
-        {refusal && (
+        {isShort && (
+          <DetailCallout
+            tone="warning"
+            icon={ShieldQuestion}
+            title={t('exceptions.detail.shortTitle', 'Needs another approval')}
+          >
+            <p>
+              {t(
+                'exceptions.detail.shortBody',
+                'It has: {has}. Your organization now asks for: {needs}. Until then it closes no new findings that need this.',
+                {
+                  has: tierLabel(t, rule.tier || 'single'),
+                  needs: tierLabel(t, rule.needs_tier ?? ''),
+                }
+              )}
+            </p>
+            {!!rule.waiting_findings && (
+              <p>
+                {rule.waiting_capped
+                  ? t(
+                      'exceptions.detail.shortWaitingCapped',
+                      'More than {count} open findings wait for it.',
+                      { count: rule.waiting_findings }
+                    )
+                  : t(
+                      'exceptions.detail.shortWaiting',
+                      '{count, plural, one {# open finding waits} other {# open findings wait}} for it.',
+                      { count: rule.waiting_findings }
+                    )}
+              </p>
+            )}
+            {refusal && <p id="suppression-approve-refusal">{refusal}</p>}
+          </DetailCallout>
+        )}
+        {refusal && !isShort && (
           <DetailCallout
             tone="info"
             icon={ShieldQuestion}
