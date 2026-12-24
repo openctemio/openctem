@@ -208,7 +208,9 @@ describe('the code of a leaked secret', () => {
   })
 
   it('says nothing about lines for other findings', () => {
-    render(<FindingCodeLocation location={codeLocationOf(finding({ contextSnippet: undefined }))} />)
+    render(
+      <FindingCodeLocation location={codeLocationOf(finding({ contextSnippet: undefined }))} />
+    )
     expect(screen.queryByTestId('secret-lines-note')).toBeNull()
   })
 })
