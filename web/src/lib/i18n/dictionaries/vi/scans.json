@@ -514,7 +514,7 @@
   "scans.ci.coverage.stopExpectLabel": "Ngừng kỳ vọng độ phủ cho {repository}",
   "scans.ci.coverage.truncated": "Chỉ 5.000 kho mã đầu tiên được tính.",
   "scans.ci.coverage.uncovered": "Chưa kiểm tra nhánh mặc định",
-  "scans.ci.coverage.uncoveredDetail": "không có lần quét gần đây",
+  "scans.ci.coverage.uncoveredDetail": "không có lượt quét gần đây",
   "scans.ci.decoration.failed": "Thất bại",
   "scans.ci.decoration.pending": "Chờ đăng",
   "scans.ci.decoration.posted": "Đã đăng",

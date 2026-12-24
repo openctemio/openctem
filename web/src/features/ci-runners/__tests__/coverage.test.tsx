@@ -172,7 +172,7 @@ describe('Coverage view', () => {
     render(<CIPipelinesPanel />)
     await userEvent.click(screen.getByRole('button', { name: /gaps/i }))
     expect(lastCoverageFilters?.filter).toBe('gap')
-    await userEvent.click(screen.getByRole('button', { name: /not looked at/i }))
+    await userEvent.click(screen.getByRole('button', { name: /default branch not checked/i }))
     expect(lastCoverageFilters?.filter).toBe('uncovered')
   })
 
