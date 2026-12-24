@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -61,7 +62,7 @@ func MaskChanges(c *auditdom.Changes) *auditdom.Changes {
 func sameJSON(a, b any) bool {
 	x, errX := json.Marshal(a)
 	y, errY := json.Marshal(b)
-	return errX == nil && errY == nil && string(x) == string(y)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 // modeWords are values of a setting whose name mentions a secret ("secrets:
@@ -114,11 +115,14 @@ func maskRecorded(name string, v any) any {
 	return maskRecorded(name, generic)
 }
 
+// pairNames are the members that hold the name of the "value" beside them.
+var pairNames = []string{"name", "key", "header"}
+
 // maskObject masks the members of an object. A pair such as {"name":
 // "X-Api-Key", "value": "..."} names its secret in a value.
 func maskObject(m map[string]any) map[string]any {
 	named := false
-	for _, k := range []string{"name", "key", "header"} {
+	for _, k := range pairNames {
 		if s, ok := m[k].(string); ok && IsSecretField(s) {
 			named = true
 		}
@@ -130,7 +134,7 @@ func maskObject(m map[string]any) map[string]any {
 			continue
 		}
 		// "key" and "header" beside a value hold a name, not a secret.
-		if _, pair := m["value"]; pair && (k == "key" || k == "header") {
+		if _, pair := m["value"]; pair && k != "name" && slices.Contains(pairNames, k) {
 			out[k] = v
 			continue
 		}
