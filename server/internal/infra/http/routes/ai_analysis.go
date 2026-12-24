@@ -23,8 +23,8 @@ import (
 //   - runs: findings:read and ai_triage:read, and the caller's data scope on
 //     the run's subject in the service;
 //   - asking for an analysis: findings:read and ai_triage:trigger, the
-//     finding in the caller's scope, rate-limited; the AI agent acts within
-//     its own principal.
+//     finding in the caller's scope, rate-limited; the AI agent does what
+//     both it and the caller may do.
 func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authMiddleware, userSyncMiddleware, moduleGate Middleware, rateLimiter *middleware.AITriageRateLimiter) {
 	if h == nil {
 		return
@@ -51,8 +51,10 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 	// Asking an AI agent to analyze a finding spends model tokens:
 	// ai_triage:trigger, the finding in the caller's scope, rate-limited like
 	// AI triage (the limiter runs before the permission check on that route
-	// only). What the AI agent then does is bounded by its own principal, not
-	// by the caller. One group: the router refuses to mount a prefix twice.
+	// only). What the AI agent then does is bounded by its own principal and by
+	// the caller's rights (the service checks both). Only a session gets here:
+	// the run is not bounded by the scopes of an API key or an MCP token. One
+	// group: the router refuses to mount a prefix twice.
 	analyzeChecks := []Middleware{}
 	if rateLimiter != nil {
 		analyzeChecks = append(analyzeChecks, rateLimiter.RequestMiddleware())

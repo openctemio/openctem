@@ -561,6 +561,27 @@ func (e *Enforcer) AssertFinding(ctx context.Context, tenantID, findingID shared
 	})
 }
 
+// AssertFindingCampaignForUser is AssertFindingCampaign for a user outside a
+// request, read again at every call. Without the means to check it refuses.
+func (e *Enforcer) AssertFindingCampaignForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error {
+	if e == nil || e.repo == nil {
+		return ErrNotConfigured
+	}
+	r, ok := e.repo.(PentestAccessReader)
+	if !ok {
+		return ErrNotConfigured
+	}
+	admin, err := e.IsAdmin(ctx, tenantID, userID)
+	if err != nil {
+		e.logger.Warn("pentest campaign check failed", "error", err)
+		return shared.ErrNotFound
+	}
+	if admin {
+		return nil
+	}
+	return e.findingCampaignCheck(ctx, r, Caller{UserID: userID.String()}, tenantID, findingID)
+}
+
 // AssertFindingForUser is AssertFinding for a user outside a request.
 func (e *Enforcer) AssertFindingForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error {
 	scope, err := e.ForUser(ctx, tenantID, userID)
