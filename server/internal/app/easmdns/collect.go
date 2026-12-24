@@ -6,6 +6,7 @@ import (
 
 	"github.com/openctemio/contract/dnsposture"
 
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/regdomain"
 )
@@ -17,14 +18,27 @@ type Collector interface {
 	Collect(ctx context.Context, tenantID shared.ID, in dnsposture.Input) (dnsposture.Output, error)
 }
 
-// Direct collects through the platform's own resolver.
+// Direct collects through the platform's own resolver. Only the lame
+// delegation check also asks name servers themselves (direct_questions.go).
 type Direct struct {
 	DNS dnsposture.Asker
+	// Exclusions of the organization: nothing excluded is asked directly, and
+	// without them no name server is.
+	Exclusions ExclusionSource
+}
+
+// ExclusionSource loads the scope exclusions of an organization that are in
+// effect. Satisfied by *scope.Service.
+type ExclusionSource interface {
+	LoadExclusionMatcher(ctx context.Context, tenantID shared.ID) (*scopeapp.ExclusionMatcher, error)
 }
 
 // Collect implements Collector.
-func (d Direct) Collect(ctx context.Context, _ shared.ID, in dnsposture.Input) (dnsposture.Output, error) {
-	return dnsposture.Collect(ctx, d.DNS, in, dnsposture.Options{})
+func (d Direct) Collect(ctx context.Context, tenantID shared.ID, in dnsposture.Input) (dnsposture.Output, error) {
+	guard := newDirectGuard(ctx, d.DNS, d.Exclusions, tenantID, in.Sets)
+	out, err := dnsposture.Collect(ctx, guard, in, dnsposture.Options{})
+	guard.mark(&out)
+	return out, err
 }
 
 // job is what one collection covers: the due targets of one domain.
