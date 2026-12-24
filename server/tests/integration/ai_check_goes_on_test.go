@@ -102,6 +102,26 @@ func TestAICheckEngine_ANewKeyIsTriedAtOnce(t *testing.T) {
 	require.Equal(t, aicheck.FewPortion, g.counts(check).InQueue)
 }
 
+// The clock was set back after the connection was saved: that it was saved says
+// nothing until the clock is there again, and does not ask at every step.
+func TestAICheckEngine_SavedInTheFuture(t *testing.T) {
+	g := newEngineRig(t)
+	small := &smallQuestion{known: true, key: true}
+	check := g.refused(small, "provider_auth_failed")
+	g.world.place.SavedAt = g.world.now.Add(time.Hour)
+	for range 10 {
+		g.step(check)
+		g.later(4 * time.Minute)
+	}
+	require.Equal(t, 1, small.n, "after 30 minutes")
+	g.later(21 * time.Minute)
+	for range 10 {
+		g.step(check)
+		g.later(time.Minute)
+	}
+	require.Equal(t, 2, small.n, "the clock has passed it")
+}
+
 // It takes the small question and none of the findings: nobody hears it again at
 // every try, and it tries seldom.
 func TestAICheckEngine_OnlyTheSmallQuestionIsTaken(t *testing.T) {

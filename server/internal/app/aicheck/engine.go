@@ -208,6 +208,9 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 	if err != nil {
 		return err
 	}
+	if place.SavedAt.After(e.now()) { // the clock was set back since: it says nothing yet
+		place.SavedAt = time.Time{}
+	}
 	if s, err = e.store.Get(ctx, s.Tenant, s.ID); err != nil {
 		return err
 	}
