@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { Badge } from '@/components/ui/badge'
+import { HintText } from '@/components/ui/hint-text'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -102,6 +103,10 @@ const testResultVariant: Record<string, { variant: 'secondary' | 'outline'; clas
 
 export default function CompensatingControlsPage() {
   const { t } = useTranslation()
+  const capDetail = t(
+    'validation.controls.capDetail',
+    'From 25 percent, findings on the linked assets rank one level lower; known exploited ones stay at P1 or above. The risk score of those assets drops by up to this percentage, 75 at most.'
+  )
   const {
     data: response,
     isLoading,
@@ -549,12 +554,16 @@ export default function CompensatingControlsPage() {
                   />
                 </div>
               </div>
-              <p className="text-muted-foreground text-xs">
+              <HintText
+                className="text-muted-foreground text-xs"
+                hint={capDetail}
+                srHint={capDetail}
+              >
                 {t(
                   'validation.controls.capHint',
-                  'It counts once the control is active and its test passed. From 25 percent, findings on the linked assets rank one level lower; known exploited ones stay at P1 or above. The risk score of those assets drops by up to this percentage, 75 at most.'
+                  'Counts once the control is active and its test passed.'
                 )}
-              </p>
+              </HintText>
             </div>
           </DialogBody>
           <DialogFooter>

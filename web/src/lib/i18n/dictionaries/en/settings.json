@@ -911,7 +911,7 @@
   "settings.keys.noExpiry": "No expiry",
   "settings.keys.scopes": "Scopes",
   "settings.keys.seesNothing": "Sees 0 assets",
-  "settings.keys.seesNothingHint": "A key sees only the assets of its owner’s teams and those the owner has. This owner has none.",
+  "settings.keys.seesNothingHint": "The owner of this key has no assets, alone or through a team.",
   "settings.keys.status": "Status",
   "settings.keys.status.active": "Active",
   "settings.keys.status.expired": "Expired",

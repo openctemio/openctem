@@ -71,7 +71,7 @@ function StatusBadge({ k }: { k: APIKey }) {
           variant="outline"
           title={t(
             'settings.keys.seesNothingHint',
-            'A key sees only the assets of its owner’s teams and those the owner has. This owner has none.'
+            'The owner of this key has no assets, alone or through a team.'
           )}
         >
           {t('settings.keys.seesNothing', 'Sees 0 assets')}

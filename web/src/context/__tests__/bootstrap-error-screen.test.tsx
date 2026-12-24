@@ -137,7 +137,7 @@ describe('an organization the person is no longer in', () => {
       </BootstrapContext.Provider>
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'You no longer have access to this organization'
+      'You lost access to this organization'
     )
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Open another organization' })).toHaveAttribute(

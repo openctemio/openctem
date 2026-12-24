@@ -348,7 +348,7 @@ export function OrganizationLeftScreen() {
   const { t } = useTranslation()
   return (
     <OrganizationClosedScreen
-      title={t('auth.organizationLeft.title', 'You no longer have access to this organization')}
+      title={t('auth.organizationLeft.title', 'You lost access to this organization')}
       message={t(
         'auth.organizationLeft.message',
         'You left it, or an administrator removed or suspended your access.'

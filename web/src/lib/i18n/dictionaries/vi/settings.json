@@ -911,7 +911,7 @@
   "settings.keys.noExpiry": "Không hết hạn",
   "settings.keys.scopes": "Phạm vi",
   "settings.keys.seesNothing": "Thấy 0 tài sản",
-  "settings.keys.seesNothingHint": "Khóa chỉ thấy tài sản của các nhóm và của chính chủ sở hữu khóa. Chủ sở hữu này chưa có tài sản nào.",
+  "settings.keys.seesNothingHint": "Chủ sở hữu khóa này chưa có tài sản nào, kể cả qua nhóm.",
   "settings.keys.status": "Trạng thái",
   "settings.keys.status.active": "Đang hoạt động",
   "settings.keys.status.expired": "Đã hết hạn",
