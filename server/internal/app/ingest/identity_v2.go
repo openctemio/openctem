@@ -117,7 +117,11 @@ func identityV2(assetID shared.ID, f *ctis.Finding, secretHMAC string, occurrenc
 		}
 		return vulnerability.NetworkIdentity(asset, cve, f.RuleID, port, proto)
 	case vulnerability.IdentityKindDAST:
-		return vulnerability.DASTIdentity(asset, dastRule(f), dastMethod(f), dastKeyURL(f), dastParams(f))
+		k, ok := vulnerability.DASTIdentity(asset, dastRule(f), dastMethod(f), dastKeyURL(f), dastParams(f))
+		if ok && f.Web != nil && f.Web.Parameter != nil {
+			k = k.WithWeakParameter(string(f.Web.Parameter.Location), f.Web.Parameter.Name)
+		}
+		return k, ok
 	case vulnerability.IdentityKindSAST:
 		return vulnerability.SASTIdentity(sastInput(asset, f, occurrence))
 	case vulnerability.IdentityKindCompliance:
@@ -178,6 +182,10 @@ func formerKeys(assetID shared.ID, f *ctis.Finding, identity vulnerability.Ident
 	case vulnerability.IdentityKindSAST:
 		return sastFormerLineKey(assetID, f, identity)
 	case vulnerability.IdentityKindDAST:
+		if identity.Field(vulnerability.IdentityFieldWeakParameter) != "" {
+			// The key before the weak parameter was part of it.
+			return append(identity.WithoutField(vulnerability.IdentityFieldWeakParameter).KeyForms(), dastFormerHeaderKey(assetID, f)...)
+		}
 		return dastFormerURLKey(assetID, f)
 	}
 	return nil
@@ -269,9 +277,31 @@ func dastMethod(f *ctis.Finding) string {
 func dastParams(f *ctis.Finding) []string {
 	var out []string
 	if f.Web != nil && f.Web.Parameter != nil && strings.TrimSpace(f.Web.Parameter.Name) != "" {
-		out = append(out, f.Web.Parameter.Name)
+		name := f.Web.Parameter.Name
+		if isHeader(f.Web.Parameter) {
+			name = strings.ToLower(name) // headers are not case sensitive
+		}
+		out = append(out, name)
 	}
 	return out
+}
+
+func isHeader(p *ctis.WebParameter) bool {
+	return strings.EqualFold(strings.TrimSpace(string(p.Location)), string(ctis.ParamLocationHeader))
+}
+
+// dastFormerHeaderKey is the key a result for a header had while the letters
+// of the header's name counted, nil when they make no difference.
+func dastFormerHeaderKey(assetID shared.ID, f *ctis.Finding) []string {
+	p := f.Web.Parameter
+	if !isHeader(p) || p.Name == strings.ToLower(p.Name) {
+		return nil
+	}
+	k, ok := vulnerability.DASTIdentity(assetID.String(), dastRule(f), dastMethod(f), dastKeyURL(f), []string{p.Name})
+	if !ok {
+		return nil
+	}
+	return k.KeyForms()
 }
 
 // sourceExtraTarget is the producer's scan input (CTIS source_extra.target).

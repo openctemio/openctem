@@ -80,11 +80,11 @@ func TestClientErrorReportRefusesAMalformedOrOversizedBody(t *testing.T) {
 // their fixed shapes: a concrete address, an id, a query, an e-mail or an
 // unknown class never does.
 func TestClientErrorReportLogsOnlyFixedShapes(t *testing.T) {
-	rec, logs := postClientError(t, `{"kind":"unhandled","error_class":"TypeError","route":"/findings/[id]","web_version":"v0.33.0-dev+0a1b2c3d"}`)
+	rec, logs := postClientError(t, `{"kind":"unhandled","error_class":"TypeError","route":"/findings/[id]","web_version":"v0.33.0-dev+0a1b2c3d","origin":"app"}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	for _, want := range []string{`"error_class":"TypeError"`, `"route":"/findings/[id]"`, `"web_version":"v0.33.0-dev+0a1b2c3d"`} {
+	for _, want := range []string{`"error_class":"TypeError"`, `"route":"/findings/[id]"`, `"web_version":"v0.33.0-dev+0a1b2c3d"`, `"origin":"app"`} {
 		if !strings.Contains(logs, want) {
 			t.Fatalf("log lacks %s: %s", want, logs)
 		}
@@ -100,6 +100,8 @@ func TestClientErrorReportLogsOnlyFixedShapes(t *testing.T) {
 		"no route":     {`{"kind":"unhandled"}`, "", `"route":"none"`},
 		"class":        {`{"kind":"unhandled","error_class":"alice@example.com"}`, "alice", `"error_class":"other"`},
 		"version":      {`{"kind":"unhandled","web_version":"alice@example.com"}`, "alice", `"web_version":"unknown"`},
+		"origin":       {`{"kind":"unhandled","origin":"alice@example.com"}`, "alice", `"origin":"other"`},
+		"no origin":    {`{"kind":"unhandled"}`, "", `"origin":"none"`},
 		"control char": {`{"kind":"unhandled","route":"/findings\n/[id]"}`, "", `"route":"unknown"`},
 	} {
 		t.Run(name, func(t *testing.T) {
