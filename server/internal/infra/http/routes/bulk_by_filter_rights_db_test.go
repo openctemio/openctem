@@ -64,6 +64,7 @@ type brHarness struct {
 	author        shared.ID
 	assetC        shared.ID
 	teamRole      shared.ID // the author's own role when they are a member
+	start         string    // the findings' status before the change
 	afterFirst    int       // findings changed when the first chunk was recorded
 	afterFirstOnC int
 }
@@ -73,7 +74,7 @@ type brHarness struct {
 // with brPerms and the scope rows of A1 and C1.
 func newBulkRightsHarness(t *testing.T, admin bool, n int) *brHarness {
 	t.Helper()
-	h := &brHarness{gsHarness: newBulkByFilterHarness(t), author: shared.NewID(), assetC: shared.NewID(), teamRole: shared.NewID()}
+	h := &brHarness{gsHarness: newBulkByFilterHarness(t), author: shared.NewID(), assetC: shared.NewID(), teamRole: shared.NewID(), start: "new"}
 	h.ops = &hookedOperations{Store: postgres.NewOperationRepository(&postgres.DB{DB: h.db})}
 	h.vuln.SetOperationStore(h.ops)
 
@@ -142,7 +143,7 @@ func (h *brHarness) changed(assets ...shared.ID) int {
 	for _, a := range assets {
 		var k int
 		if err := h.db.QueryRow(`SELECT COUNT(*) FROM findings WHERE tenant_id = $1 AND asset_id = $2 AND tool_name = 'br'
-			AND (status <> 'new' OR assigned_to IS NOT NULL)`, h.tenant.String(), a.String()).Scan(&k); err != nil {
+			AND (status <> $3 OR assigned_to IS NOT NULL)`, h.tenant.String(), a.String(), h.start).Scan(&k); err != nil {
 			h.t.Fatal(err)
 		}
 		n += k
@@ -303,6 +304,11 @@ func TestBulkByFilterRights_OnePermissionRemovedStops(t *testing.T) {
 	} {
 		t.Run(tc.perm.String(), func(t *testing.T) {
 			h := newBulkRightsHarness(t, false, 300)
+			if tc.perm == permission.FindingsVerify {
+				// Only a finding whose fix was applied can be resolved.
+				h.start = "fix_applied"
+				h.exec(`UPDATE findings SET status = $2 WHERE tenant_id = $1 AND tool_name = 'br'`, h.tenant.String(), h.start)
+			}
 			extra := tc.extra
 			if tc.verb == "assign" {
 				extra = map[string]any{"user_id": h.owner.String()}
