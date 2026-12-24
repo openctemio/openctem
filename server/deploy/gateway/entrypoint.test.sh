@@ -101,5 +101,31 @@ fi
 got="$(run "$P" OPENCTEM_TLS_MODE=internal KUBERNETES_SERVICE_HOST=1 OPENCTEM_ADMIN_SITE=off)"
 expect "console site off: no policy needed" "||" "$got"
 
+# Which names the console answers: its own and localhost, nothing else.
+names() { # names <env...>: prints "<names file>|<localhost address>|<names>"
+	# shellcheck disable=SC2016
+	env -i PATH="$P" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" OPENCTEM_CA_EXPORT_DIR="$root/none" \
+		OPENCTEM_HOSTNAME=gateway.test OPENCTEM_ADMIN_SITE=port "$@" \
+		sh "$src/entrypoint.sh" sh -c 'printf "%s|%s|%s" "$OPENCTEM_ADMIN_NAMES_FILE" "$OPENCTEM_ADMIN_LOCAL_ADDRESS" "$OPENCTEM_ADMIN_NAMES"' 2>"$root/err"
+}
+expect "port mode: localhost answers on the console port" "localhost|https://localhost:8443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal)"
+expect "port mode: localhost follows OPENCTEM_ADMIN_PORT" "localhost|https://localhost:9443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_PORT=9443)"
+expect "a platform installed as localhost has one site for it" "others|https://localhost:8443|localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=LocalHost)"
+expect "host mode: the console's own name only" "off||admin.test" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "plain http: the names are checked in the one site" "off||gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true)"
+expect "plain http: the name in the public address counts too" "off||gateway.test console.example.com localhost" \
+	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL=https://Console.example.com:8443)"
+expect "console site off: no names" "off||" "$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=off)"
+if names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL='https://a.test}' >/dev/null; then
+	bad "a public address that is not a host name was accepted"
+else
+	ok "a public address that is not a host name is refused"
+fi
+
 echo "passed $pass, failed $failed"
 [ "$failed" -eq 0 ]

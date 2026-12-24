@@ -377,6 +377,24 @@ d="$(fixture)"
 rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor --set VULNFEED_BUNDLE_DIR=/vulnfeed)"
 check "summary, explicit --no-sensor on a DNS name: no IP-address remark" bash -c "[ '$rc' = 0 ] && ! grep -q 'left out because' '$d/out'"
 check "summary, bundle dir: offline folder, 7-day rule" bash -c "grep -q 'Vulnerability feed: offline folder' '$d/out' && grep -q 'older than 7 days is refused' '$d/out' && ! grep -q 'Vulnerability feed: direct' '$d/out'"
+# 25b. The summary says how to open the console: the tunnel while it is on
+# loopback, the address once it is published, and what a backup holds.
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-sensor)"
+check "summary, console on loopback: the tunnel command and its address" bash -c "[ '$rc' = 0 ] && grep -qF 'ssh -L 8443:127.0.0.1:8443 you@ctem.example.com' '$d/out' && grep -qF 'https://localhost:8443/' '$d/out'"
+check "summary, console on loopback: no address that does not answer" bash -c "! grep -q 'Console:.*https://ctem.example.com:8443' '$d/out'"
+check "summary, backup: what it holds and how to encrypt it" bash -c "grep -q 'backup.sh backup .*database, files and keys' '$d/out' && grep -q 'BACKUP_AGE_RECIPIENT' '$d/out' && ! grep -q 'encrypted backup' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host 192.0.2.10 --version v9.9.9 --admin-port 9443)"
+check "summary, IP host and another port: the tunnel follows" bash -c "[ '$rc' = 0 ] && grep -qF 'ssh -L 9443:127.0.0.1:9443 you@192.0.2.10' '$d/out' && grep -qF 'https://localhost:9443/' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --set OPENCTEM_ADMIN_BIND=10.1.2.3)"
+check "summary, console published: its address, no tunnel" bash -c "[ '$rc' = 0 ] && grep -q 'Console: .*https://ctem.example.com:8443' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --admin-host admin.example.com)"
+check "summary, console with its own name: that name, no tunnel" bash -c "[ '$rc' = 0 ] && grep -q 'Console: .*https://admin.example.com' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
+(cd "$d/deploy" && rm -f .env && bash ./setup.sh ctem.example.com --version v9.9.9 --admin-bind 10.1.2.3 >"$d/out" 2>&1) || true
+check "setup, console published: no tunnel to a port that is not on loopback" bash -c "grep -q 'published on 10.1.2.3' '$d/out' && ! grep -q 'ssh -L' '$d/out'"
 check "summary has no middle-dot separator" bash -c "! grep -q ' · ' '$d/out'"
 
 # 26. The recovery kit, unattended: a passphrase file writes the kit (0600)
