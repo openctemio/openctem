@@ -161,7 +161,7 @@ export function AIRealData({
             t('settings.ai.masking.real.secrets', 'Secret values too'),
             t(
               'settings.ai.masking.real.secretsDesc',
-              'Passwords, keys and tokens go out too; the platform removes them from every answer.'
+              'Also sends passwords and keys in a title or description, never those in code.'
             )
           )}
       </div>
@@ -177,7 +177,7 @@ export function AIRealData({
           asking === 'secrets'
             ? t(
                 'settings.ai.masking.real.confirmSecretsDesc',
-                'Passwords, keys and tokens found in findings go to {address}.',
+                'Passwords, keys and tokens in a title or description go to {address}, those in code to no model.',
                 { address }
               )
             : t(

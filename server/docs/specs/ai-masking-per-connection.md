@@ -31,12 +31,14 @@ let one connection have the real data, and every other connection keeps masking.
   settings that was shown. It changes with every change of them, also of the
   sign-in, the extra headers or the authority. Another version, or none, is refused with
   "The connection has changed. Look at it again."
-- **R5.** With it on, names, addresses, e-mail addresses and code go out as they
-  are, within the data class and TLP limits, which do not change.
+- **R5.** With it on, names, addresses, e-mail addresses and code without its
+  credentials go out as they are, within the data class and TLP limits, which do not change.
 - **R6.** Secrets (keys, passwords, tokens, cookies, session ids) stay masked
   with "Send real data" on. "Send secret values too" is a second choice, off by
   default, offered only while the first is on, with its own confirmation, step-up
-  and audit row. The code of a leaked-secret finding is never sent: a
+  and audit row. It is about the title, the description and other names of a finding.
+  Passwords, keys and tokens in lines of code go to no model, whatever is chosen.
+  The code of a leaked-secret finding is never sent: a
   secret we do not recognise there could not be removed from an answer.
 - **R13.** The assistant never sends a secret, whatever is chosen here: its
   answers are stored, reopened and given to the model again. The setting says so
@@ -141,7 +143,8 @@ let one connection have the real data, and every other connection keeps masking.
   only where R3 allows it. Confirmation: "Real host names, addresses, people and
   code from findings go to {address}." with the box "This model runs under our
   control and passes nothing on". Then the switch "Secret values too": "Passwords,
-  keys and tokens found in findings go to {address}."
+  keys and tokens in a title or description go to {address}, those in code to no
+  model."
 
 ## Out of scope
 

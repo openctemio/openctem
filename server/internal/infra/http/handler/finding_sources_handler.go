@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -112,7 +113,7 @@ func toFindingSourcesResponse(recs []vulnerability.SourceRecord, showSensor bool
 			Channel: rec.Channel, Sender: rec.Sender, Tool: rec.Tool, ToolVersion: v.ToolVersion, Primary: rec.Primary,
 			FirstSeenAt: rec.FirstSeenAt, LastSeenAt: rec.LastSeenAt, Truncated: v.Truncated, Backfilled: rec.Backfilled,
 			Title: safetext.RedactSecrets(v.Title), Description: safetext.RedactSecrets(v.Description),
-			Snippet: safetext.RedactSecrets(v.Snippet), Recommendation: safetext.RedactSecrets(v.Recommendation),
+			Snippet: codesecret.Mask(safetext.RedactSecrets(v.Snippet), ""), Recommendation: safetext.RedactSecrets(v.Recommendation),
 			Message: safetext.RedactSecrets(v.Message), Severity: v.Severity, CVSSScore: v.CVSSScore,
 			CVSSVector: v.CVSSVector, Native: v.Interop.Native, Scores: v.Interop.Scores,
 			VulnIDs: v.Interop.VulnerabilityIDs, Lifecycle: v.Interop.Lifecycle, Solution: v.Interop.Solution,

@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -64,7 +65,7 @@ func (s *AITriageService) SetRequesterRights(r RequesterRights) { s.requesterRig
 // would file a request stays a suggestion, and says why ("" = it may file). The
 // person who asked needs their rights now, not only when they pressed. An
 // automatic run has no person.
-func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, person *shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting) string {
+func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, person *shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting, held string) string {
 	if len(analysis.ValidationWarnings) > 0 || !useCase.MayApply(analysis.FalsePositiveLikelihood) ||
 		analysis.FalsePositiveLikelihood < FalsePositiveProposalThreshold ||
 		(f.Severity() != vulnerability.SeverityMedium && f.Severity() != vulnerability.SeverityLow) {
@@ -72,6 +73,9 @@ func (s *AITriageService) whyNotFiled(ctx context.Context, tenantID shared.ID, f
 	}
 	if f.Source() == vulnerability.FindingSourcePentest {
 		return aitriagedom.NotFiledPentest
+	}
+	if held != "" {
+		return held
 	}
 	var people []shared.ID
 	if person != nil {
@@ -154,6 +158,7 @@ type TriageBroadcaster interface {
 
 // AITriageService handles AI-powered vulnerability triage operations.
 type AITriageService struct {
+	autonomy           AutonomySwitch      // nil: files nothing by itself
 	modules            AITriageModuleGuard // nil: auto-triage ignores modules
 	triageRepo         aitriagedom.Repository
 	findingRepo        vulnerability.FindingRepository
@@ -349,6 +354,9 @@ func (s *AITriageService) checkEgress(ctx context.Context, tenantID shared.ID, f
 // (*module.ModuleService).
 type AITriageModuleGuard interface {
 	TenantDisabledModules(ctx context.Context, tenantID string) map[string]bool
+	// TenantModuleStateSnapshot is the modules that are off with their reason;
+	// cacheable is false when a part of it could not be read.
+	TenantModuleStateSnapshot(ctx context.Context, tenantID string) (states map[string]string, validUntil time.Time, cacheable bool)
 }
 
 // SetModuleGuard stops auto-triage for a tenant with the ai_triage module
@@ -909,11 +917,18 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		}
 	}
 
-	followUps := !personRequestOnly(finding)
-	notFiled := ""
-	if followUps {
-		notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase)
+	followUps, notFiled, held := false, "", ""
+	// readAgain reads what may have changed while the model was answering: the
+	// switches, the use case and the rights of the person who asked.
+	readAgain := func() {
+		followUps, held = false, ""
+		if notFiled, useCase = s.stoppedNow(ctx, tenantID); notFiled != "" || personRequestOnly(finding) {
+			return
+		}
+		followUps, held = true, s.changesHeld(ctx, tenantID)
+		notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase, held)
 	}
+	readAgain()
 	// Before a false-positive request is filed on its own, the model is asked
 	// again without the finding's own text; without the same answer the result
 	// is unsure and asks for a person. Nothing is asked for a request that may
@@ -938,13 +953,12 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			s.logger.Warn("AI triage: second question", "result_id", resultID.String(), "reason", r.Reason, "error", r.Err)
 		}
 		if r.Reason != "" {
-			unsure, propose = r.Reason, false
+			unsure = r.Reason
 			analysis.ValidationWarnings = append(analysis.ValidationWarnings, "the false-positive opinion was not confirmed without the finding's own text ("+r.Reason+")")
-		} else {
-			// That took time: the person may have lost their rights meanwhile.
-			notFiled = s.whyNotFiled(ctx, tenantID, finding, result.RequestedBy(), analysis, useCase)
-			propose = notFiled == ""
 		}
+		// That took time too.
+		readAgain()
+		propose = followUps && notFiled == "" && s.wouldPropose(finding, analysis, useCase)
 	}
 	if notFiled != "" {
 		result.KeepAsSuggestion(notFiled)
@@ -1051,7 +1065,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"false_positive_likelihood": analysis.FalsePositiveLikelihood,
 			"false_positive_reason":     analysis.FalsePositiveReason,
 			"summary":                   analysis.Summary,
-			"needs_review":              len(analysis.ValidationWarnings) > 0,
+			"needs_review":              len(analysis.ValidationWarnings) > 0 || held != "",
 			"validation_warnings":       analysis.ValidationWarnings,
 		}
 		s.workflowDispatcher.DispatchAITriageCompleted(ctx, tenantID, findingID, resultID, triageData)
@@ -1693,9 +1707,12 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	// line only, whatever the ceiling: masking is the producer's work and
 	// must not be the only thing between a live credential and an outside
 	// service.
-	if f.Snippet() != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
+	// Masked where it is read, whatever wrote it, before the cleaning and
+	// after it.
+	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
+		code = codesecret.Mask(san.SanitizeCodeSnippet(code), f.FilePath())
 		// Restricted data: every class masked, whatever the policy.
-		snippet, hit := fence.Wrap("\n```\n" + m.MaskStrict(san.SanitizeCodeSnippet(f.Snippet())) + "\n```\n")
+		snippet, hit := fence.Wrap("\n```\n" + m.MaskStrict(code) + "\n```\n")
 		suspicious = suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}

@@ -136,6 +136,10 @@ type adoptKeys struct {
 	froms    []string
 	identity *vulnerability.IdentityKey
 	guard    vulnerability.AdoptGuard
+	// rule, when set, keeps decisions from moving to a result that may be
+	// another problem; item is the result's position in it.
+	rule *lineRule
+	item int
 }
 
 // adoptV1KeysOf re-keys, to its version-2 key, a finding that is still
@@ -187,7 +191,9 @@ func adoptKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID share
 		guard  vulnerability.AdoptGuard
 		key    vulnerability.IdentityKey
 		merge  bool
+		item   int
 	}
+	var rule *lineRule
 	pairs := make([]pair, 0, len(items))
 	v2s := make([]string, 0, len(items))
 	for _, it := range items {
@@ -205,11 +211,12 @@ func adoptKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID share
 			continue
 		}
 		added := false
+		rule = ak.rule
 		for _, v1 := range append([]string{ak.from}, ak.froms...) {
 			if v1 == "" || v1 == v2 {
 				continue
 			}
-			pairs = append(pairs, pair{v1: v1, v2: v2, raw: raw, guard: ak.guard, key: *k, merge: mergesStaleKeys(k.Kind)})
+			pairs = append(pairs, pair{v1: v1, v2: v2, raw: raw, guard: ak.guard, key: *k, merge: mergesStaleKeys(k.Kind), item: ak.item})
 			added = true
 		}
 		if added {
@@ -260,13 +267,29 @@ func adoptKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID share
 		p.logger.Warn("failed to check version-1 finding keys", "error", err)
 		return
 	}
+	current := func(pr pair) string {
+		if cur, ok := v1Current[pr.v1]; ok {
+			return cur
+		}
+		return pr.v1
+	}
+	var refused map[heldKey]bool
+	if rule != nil {
+		var taken []heldKey
+		for _, pr := range pairs {
+			if from := current(pr); live[from] && !held[pr.v2] {
+				taken = append(taken, heldKey{item: pr.item, current: from})
+			}
+		}
+		refused = rule.refuse(ctx, taken)
+		if rule.failed() != nil {
+			return // the caller stores nothing
+		}
+	}
 	merger, _ := adopter.(staleKeyMerger)
 	adopted, merged, claimed := 0, 0, map[string]bool{}
 	for _, pr := range pairs {
-		from := pr.v1
-		if cur, ok := v1Current[pr.v1]; ok {
-			from = cur
-		}
+		from := current(pr)
 		if held[pr.v2] {
 			// Another finding has the key: a finding of a merging kind still
 			// under an older key is the same issue, so it is folded into the
@@ -286,7 +309,7 @@ func adoptKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID share
 			}
 			continue
 		}
-		if claimed[from] || !live[from] {
+		if claimed[from] || !live[from] || refused[heldKey{item: pr.item, current: from}] {
 			continue
 		}
 		claimed[from] = true
@@ -326,6 +349,7 @@ type clientKeyAdopter interface {
 // that finding's triage onto a different issue. Aliases are not followed.
 func adoptLegacyClientKeysOf[T any](ctx context.Context, p *FindingProcessor, tenantID shared.ID, items []T,
 	keys func(T) (legacy, v1 string, identity *vulnerability.IdentityKey, guard vulnerability.AdoptGuard),
+	rule *lineRule, itemOf func(T) int,
 ) {
 	adopter, ok := p.repo.(clientKeyAdopter)
 	if !ok {
@@ -334,7 +358,7 @@ func adoptLegacyClientKeysOf[T any](ctx context.Context, p *FindingProcessor, te
 	strict := func(it T) adoptKeys {
 		legacy, _, identity, g := keys(it)
 		g.Strict = true
-		return adoptKeys{from: legacy, identity: identity, guard: g}
+		return adoptKeys{from: legacy, identity: identity, guard: g, rule: rule, item: itemOf(it)}
 	}
 	// Items with a version-2 identity: the same path as a version-1 key.
 	adoptKeysOf(ctx, p, tenantID, items, strict, adopter, adopter.AdoptFingerprint, false)

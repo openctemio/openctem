@@ -30,11 +30,13 @@ package ingest
 import (
 	"net"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/openctemio/ctis/v2"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // interpretedPropertyKeys are the asset property keys the receiver reads
@@ -81,6 +83,7 @@ func adoptCTIS2Members(report *ctis.Report, serverSide bool) {
 		return
 	}
 	fillFromRules(report)
+	keepReportedMessage(report)
 	resolved := resolvedAddressesByRef(report)
 	addressed := hasAddressesByRef(report)
 	roots := statedRoots(report)
@@ -273,10 +276,18 @@ func statedRoots(report *ctis.Report) map[string]string {
 	return out
 }
 
+// maxCopiedRuleText bounds the long rule text (bytes) one report's findings get
+// copied onto them: a rule is written once in the document and may be named by
+// every finding of it. Past it the findings keep the short text they came with.
+const maxCopiedRuleText = 64 << 20
+
 // fillFromRules completes a finding that names a rule of the document's rule
-// catalog (rule_ref) and omits its rule name or description: the rule's
-// name, short description. Display only; never part of an identity (the
-// finding keeps its own rule_id, equal to the rule's).
+// catalog (rule_ref) with the rule's text: its name, its description and its
+// advice on the fix. The finding's own words stay; a description that is only
+// the rule's short one gets the long one too, which the SARIF importer leaves in
+// the catalog. Display only; never part of an identity (the finding keeps its
+// own rule_id, equal to the rule's). Runs before the masking and the length
+// caps, which then cover the copied text.
 func fillFromRules(report *ctis.Report) {
 	if len(report.Rules) == 0 {
 		return
@@ -284,6 +295,14 @@ func fillFromRules(report *ctis.Report) {
 	byID := make(map[string]*ctis.Rule, len(report.Rules))
 	for i := range report.Rules {
 		byID[report.Rules[i].ID] = &report.Rules[i]
+	}
+	room := maxCopiedRuleText
+	fits := func(text string) bool {
+		if len(text) > room {
+			return false
+		}
+		room -= len(text)
+		return true
 	}
 	for i := range report.Findings {
 		f := &report.Findings[i]
@@ -294,8 +313,68 @@ func fillFromRules(report *ctis.Report) {
 		if f.RuleName == "" {
 			f.RuleName = r.Name
 		}
-		if f.Description == "" {
+		switch f.Description {
+		case "":
 			f.Description = firstNonEmptyStr(r.FullDescription, r.ShortDescription)
+		case r.ShortDescription:
+			if fits(r.FullDescription) {
+				f.Description = joinDescriptions(r.ShortDescription, r.FullDescription)
+			}
+		}
+		own := f.Remediation != nil && f.Remediation.Recommendation != ""
+		if own || strings.TrimSpace(r.Help) == "" || !fits(r.Help) {
+			continue
+		}
+		advised := ctis.Remediation{}
+		if f.Remediation != nil {
+			advised = *f.Remediation
+		}
+		advised.Recommendation = r.Help
+		f.Remediation = &advised
+	}
+}
+
+// joinDescriptions is a rule's short description followed by its long one, or
+// the one that already holds the other.
+func joinDescriptions(short, full string) string {
+	switch {
+	case strings.TrimSpace(full) == "" || strings.Contains(short, full):
+		return short
+	case strings.Contains(full, short):
+		return full
+	}
+	return short + "\n\n" + full
+}
+
+// adviceFromRule reports whether a finding's advice is the text its rule has
+// for every match (the same text, masked and cut as an ingest does), and not
+// about this one place.
+func adviceFromRule(report *ctis.Report, f *ctis.Finding) bool {
+	if f.Remediation == nil || f.Remediation.Recommendation == "" {
+		return false
+	}
+	r := ruleOf(report, f)
+	if r == nil || r.Help == "" {
+		return false
+	}
+	have := f.Remediation.Recommendation
+	return have == r.Help || have == (&textCapper{}).str(safetext.MaskEmails(r.Help), MaxRemediationTextLen)
+}
+
+// keepReportedMessage keeps what a tool says about one finding when it wrote it
+// in the title only, as the SARIF importer does with a result's message: the
+// stored title is the rule's name when there is one, and is cut to its column.
+// Without this the text was dropped. A compliance check's message is its error,
+// so it is left alone.
+func keepReportedMessage(report *ctis.Report) {
+	for i := range report.Findings {
+		f := &report.Findings[i]
+		if f.Message != "" || f.Type == ctis.FindingTypeCompliance {
+			continue
+		}
+		replaced := f.RuleName != "" && f.RuleName != f.Title
+		if replaced || utf8.RuneCountInString(f.Title) > MaxFindingTitleLen {
+			f.Message = f.Title
 		}
 	}
 }

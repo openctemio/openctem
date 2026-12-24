@@ -379,8 +379,18 @@ data scope, its pentest campaign open to them. If that no longer holds, or canno
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
 gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check. When the model is asked a second time (below), the person
-is checked once more after its answer.
+has no person to check.
+
+What an administrator can turn off is read again at the same moment, because the
+model takes its time: AI of the organization, the module, the use case and its
+mode, the platform's AI, the pause of the AI work. Turned off or paused, the answer
+is kept as a suggestion (`ai_off`, `paused`), files nothing and starts no
+automation; its tokens are counted. While only changes without a person are held
+([ai-autonomy.md](ai-autonomy.md)) nothing is filed either, and automations get the
+result with `needs_review: true`, which skips every rule with an action. What cannot
+be read counts as turned off (`switches_not_checked`). When the model is asked a
+second time (below), all of this and the person's rights are read once more after
+that answer, and only the last read counts.
 
 The
 verdict never changes the priority class. A result with validation warnings
