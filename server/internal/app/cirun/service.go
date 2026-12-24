@@ -745,6 +745,7 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 		return nil, err
 	}
 	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), protectedPush(c))
+	s.recordProtectedClaim(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), defaultBranch, c)
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)

@@ -482,7 +482,7 @@ func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client
 			if b.CommitSHA != "" && b.CommitSHA != existing.LastCommitSHA() {
 				existing.UpdateLastCommit(b.CommitSHA, "", "", "", now)
 			}
-			existing.SetProtected(b.Protected)
+			existing.SetProtectedBy(b.Protected, branchdom.ProtectedSourceProvider)
 			if err := s.branchRepo.Update(ctx, existing); err != nil {
 				s.logger.Warn("failed to update branch", "branch", b.Name, "error", err)
 			}
@@ -493,7 +493,7 @@ func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client
 		if err != nil {
 			continue
 		}
-		nb.SetProtected(b.Protected)
+		nb.SetProtectedBy(b.Protected, branchdom.ProtectedSourceProvider)
 		if b.CommitSHA != "" {
 			nb.UpdateLastCommit(b.CommitSHA, "", "", "", now)
 		}

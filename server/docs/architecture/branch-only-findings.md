@@ -17,8 +17,8 @@ Migration `001138_finding_branch_only`. RFC-051 §5 (CI uploads).
 branch is
 
 - the repository's default branch (`is_default`), or
-- protected (`is_protected`, read from the code host by repository import or
-  set by an administrator), or
+- protected (`is_protected`, read from the code host by repository import,
+  signed in the token of a GitLab run (above), or set by an administrator), or
 - in a repository with **no known default branch yet**: nothing is hidden
   until the platform knows which branch is the baseline.
 
@@ -57,6 +57,40 @@ branch row stays, no finding is changed, and the change is in the audit log
 (`branch.set_default`) and in the repository's history. If two marked branches
 were both reported on, the run changes nothing: the order above decides until
 a person sets one.
+
+**A default branch renamed at the code host** moves the mark in one write: the
+new branch gets it, the old one loses it, the rows and the findings of both
+stay, and the change is in the audit log and in the repository's history. The
+next run on the new default reopens what stayed closed and lists what was left
+out. The platform learns it from
+
+- the GitLab connection, at a run. The answer is kept for an hour; a push on
+  another branch that GitLab signed as protected asks again, at most once a
+  minute;
+- the repository sync, also when the branches cannot be listed;
+- the signed GitHub webhook of the integration (`push` and `repository`
+  events; each names the default branch).
+
+A default a person chose stays. When it was never scanned, the verdict says so
+and names the branch that was, with the date.
+
+Without any of these nobody tells the platform. A GitLab token still signs that
+the pushed branch is protected (`ref_protected`), and the new default usually
+is: the branch is then marked protected with the source `claim`
+(`repository_branches.protected_source`, migration
+`repository_branch_protected_source`). What comes back there reopens and what
+is new there is listed. Such a mark
+
+- never moves the default branch and is never put on it;
+- is no baseline of the CI gate, so no verdict changes;
+- closes no finding: a scan of the branch only marks its own copies fixed,
+  and the next scan of the default branch closes the finding;
+- never replaces what a person said, and a later token of the same branch
+  takes off only a mark a token gave. It also goes when the branch stops
+  being the default.
+
+GitHub tokens sign nothing of the kind: without the webhook or the sync, a
+person sets the default branch.
 
 **Closing needs exactly one default branch.** While it is not known, or more
 than one is marked, no scan closes a finding of the repository, on any branch;

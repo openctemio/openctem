@@ -2107,9 +2107,18 @@ func (r *FindingRepository) BranchCountsAsExposure(ctx context.Context, tenantID
 }
 
 // BranchMayBeBaseline reports whether the CI gate may compare a run with the
-// branch: the default branch or a protected one.
+// branch: the default branch or one that an administrator or the code host's
+// own list marked protected. A mark that only a CI token gave never changes
+// what a run is compared with.
 func (r *FindingRepository) BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
-	return r.BranchCountsAsExposure(ctx, tenantID, branchID)
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `SELECT b.is_default OR (b.is_protected AND b.protected_source IS DISTINCT FROM 'claim')
+		FROM repository_branches b JOIN assets a ON a.id = b.repository_id
+		WHERE b.id = $2 AND a.tenant_id = $1`, tenantID.String(), branchID.String()).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
 }
 
 // FingerprintsOpenOnBranch returns the subset of fingerprints that currently

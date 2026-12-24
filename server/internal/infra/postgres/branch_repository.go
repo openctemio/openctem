@@ -51,9 +51,9 @@ func (r *BranchRepository) Create(ctx context.Context, b *branch.Branch) error {
 			last_commit_sha, last_commit_message, last_commit_author, last_commit_author_avatar, last_commit_at,
 			scan_on_push, scan_on_pr, last_scan_id, last_scanned_at, scan_status, quality_gate_status,
 			findings_total, findings_critical, findings_high, findings_medium, findings_low,
-			keep_when_inactive, retention_days, created_at, updated_at, default_source
+			keep_when_inactive, retention_days, created_at, updated_at, default_source, protected_source
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
 	`
 
 	_, err := r.db.ExecContext(ctx, query,
@@ -84,6 +84,7 @@ func (r *BranchRepository) Create(ctx context.Context, b *branch.Branch) error {
 		b.CreatedAt(),
 		b.UpdatedAt(),
 		defaultSourceValue(b),
+		nullString(string(b.ProtectedSource())),
 	)
 
 	if err != nil {
@@ -121,7 +122,7 @@ func (r *BranchRepository) Update(ctx context.Context, b *branch.Branch) error {
 			scan_status = $15, quality_gate_status = $16,
 			findings_total = $17, findings_critical = $18, findings_high = $19,
 			findings_medium = $20, findings_low = $21,
-			keep_when_inactive = $22, retention_days = $23, updated_at = $24, default_source = $25
+			keep_when_inactive = $22, retention_days = $23, updated_at = $24, default_source = $25, protected_source = $26
 		WHERE id = $1
 	`
 
@@ -151,6 +152,7 @@ func (r *BranchRepository) Update(ctx context.Context, b *branch.Branch) error {
 		nullIntPtr(b.RetentionDays()),
 		b.UpdatedAt(),
 		defaultSourceValue(b),
+		nullString(string(b.ProtectedSource())),
 	)
 
 	if err != nil {
@@ -282,6 +284,33 @@ func (r *BranchRepository) GetDefaultBranch(ctx context.Context, repositoryID sh
 	return r.scanBranch(row)
 }
 
+// dropClaimSQL takes a protected mark that only a CI token gave off a branch
+// that stops being the default: after a rename nothing is reported on the old
+// branch any more, so no later token would take it off, and what was open
+// there would hold findings open for good. A living branch gets it back with
+// its next run.
+const dropClaimSQL = `is_protected = is_protected AND protected_source IS DISTINCT FROM 'claim',
+	protected_source = NULLIF(protected_source, 'claim')`
+
+// SetProtectedByClaim records what the signed token of a CI run says about a
+// branch's protection. It marks a branch that is not the default and that no
+// person said something about, and it takes off only a mark a token gave.
+func (r *BranchRepository) SetProtectedByClaim(ctx context.Context, repositoryID shared.ID, name string, protected bool) (bool, error) {
+	q := `UPDATE repository_branches SET is_protected = true, protected_source = 'claim', updated_at = NOW()
+		WHERE repository_id = $1 AND name = $2 AND NOT is_default AND NOT is_protected
+			AND protected_source IS DISTINCT FROM 'admin'`
+	if !protected {
+		q = `UPDATE repository_branches SET is_protected = false, protected_source = NULL, updated_at = NOW()
+			WHERE repository_id = $1 AND name = $2 AND is_protected AND protected_source = 'claim'`
+	}
+	res, err := r.db.ExecContext(ctx, q, repositoryID.String(), name)
+	if err != nil {
+		return false, fmt.Errorf("record a branch's protection: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // SetDefaultBranch sets a branch as the default for a repository.
 func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source branch.DefaultSource) error {
 	if !source.Valid() {
@@ -298,7 +327,7 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 
 	// Unset current default
 	_, err = tx.ExecContext(ctx,
-		`UPDATE repository_branches SET is_default = false, default_source = NULL WHERE repository_id = $1 AND is_default = true`,
+		`UPDATE repository_branches SET is_default = false, default_source = NULL, `+dropClaimSQL+` WHERE repository_id = $1 AND is_default = true`,
 		repositoryID.String(),
 	)
 	if err != nil {
@@ -408,7 +437,7 @@ func (r *BranchRepository) selectQuery() string {
 			last_commit_sha, last_commit_message, last_commit_author, last_commit_author_avatar, last_commit_at,
 			scan_on_push, scan_on_pr, last_scan_id, last_scanned_at, scan_status, quality_gate_status,
 			findings_total, findings_critical, findings_high, findings_medium, findings_low,
-			keep_when_inactive, retention_days, created_at, updated_at, default_source
+			keep_when_inactive, retention_days, created_at, updated_at, default_source, protected_source
 		FROM repository_branches
 	`
 }
@@ -457,6 +486,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 		createdAt              time.Time
 		updatedAt              time.Time
 		defaultSource          sql.NullString
+		protectedSource        sql.NullString
 	)
 
 	err := scan(
@@ -464,7 +494,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 		&lastCommitSHA, &lastCommitMessage, &lastCommitAuthor, &lastCommitAuthorAvatar, &lastCommitAt,
 		&scanOnPush, &scanOnPR, &lastScanID, &lastScannedAt, &scanStatus, &qualityGateStatus,
 		&findingsTotal, &findingsCritical, &findingsHigh, &findingsMedium, &findingsLow,
-		&keepWhenInactive, &retentionDays, &createdAt, &updatedAt, &defaultSource,
+		&keepWhenInactive, &retentionDays, &createdAt, &updatedAt, &defaultSource, &protectedSource,
 	)
 	if err != nil {
 		return nil, err
@@ -535,6 +565,7 @@ func (r *BranchRepository) doScan(scan func(dest ...any) error) (*branch.Branch,
 	if isDefault && defaultSource.Valid {
 		b.SetDefaultSource(branch.DefaultSource(defaultSource.String))
 	}
+	b.SetProtectedSource(branch.ProtectedSource(protectedSource.String))
 	return b, nil
 }
 
@@ -619,7 +650,7 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 	if marked == 1 && was == "" {
 		return false, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL
+	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL, `+dropClaimSQL+`
 		WHERE repository_id = $1 AND is_default`, repositoryID.String()); err != nil {
 		return false, fmt.Errorf("unset default branch: %w", err)
 	}

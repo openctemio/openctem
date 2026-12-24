@@ -147,6 +147,58 @@ func protectedPush(c cirun.Claims) string {
 	return c.Branch
 }
 
+// ClaimedProtection stores what a token says about a branch's protection
+// (implemented by the branch store).
+type ClaimedProtection interface {
+	Create(ctx context.Context, b *branch.Branch) error
+	SetProtectedByClaim(ctx context.Context, repositoryID shared.ID, name string, protected bool) (bool, error)
+}
+
+// recordProtectedClaim stores what the signed token of a push run says about
+// its branch: protected, so what is found there counts (a renamed default
+// branch nobody told the platform about, a release line), or not any more.
+// Only GitLab signs that. It never moves the default branch, closes nothing,
+// changes no baseline and no person's setting. Failures are logged: the run
+// goes on as on any branch.
+func (s *Service) recordProtectedClaim(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repoAssetID shared.ID,
+	repository, defaultBranch string, c cirun.Claims) {
+	w, ok := s.branches.(ClaimedProtection)
+	if !ok || cfg.Provider != cirun.ProviderGitLab || !cirun.IsDefaultBranchRun(c, c.Branch) || c.Branch == defaultBranch {
+		return
+	}
+	if c.RefProtected {
+		if b, err := s.branches.GetByName(ctx, repoAssetID, c.Branch); err != nil || b == nil {
+			nb, nerr := branch.NewBranch(repoAssetID, c.Branch, branch.DetectBranchType(c.Branch, nil, nil))
+			if nerr != nil {
+				return
+			}
+			// One created concurrently is updated below.
+			if cerr := w.Create(ctx, nb); cerr != nil {
+				s.log.Debug("ci exchange: branch not created", "repository", repository, "error", logger.SanitizeError(cerr))
+			}
+		}
+	}
+	changed, err := w.SetProtectedByClaim(ctx, repoAssetID, c.Branch, c.RefProtected)
+	if err != nil {
+		s.log.Warn("ci exchange: branch protection not recorded", "repository", repository, "error", logger.SanitizeError(err))
+		return
+	}
+	if !changed {
+		return
+	}
+	says := "protected"
+	if !c.RefProtected {
+		says = "no longer protected"
+	}
+	s.logAudit(ctx, tenantID, Actor{Email: "ci:" + string(cfg.Provider)},
+		auditapp.NewSuccessEvent(auditdom.ActionBranchUpdated, auditdom.ResourceTypeRepository, repoAssetID.String()).
+			WithResourceName(repository).
+			WithMessage(fmt.Sprintf("Branch %s of %s is %s, as the code host signed for a CI run", c.Branch, repository, says)).
+			WithMetadata("source", string(branch.ProtectedSourceClaim)).
+			WithMetadata("branch", c.Branch).
+			WithMetadata("protected", c.RefProtected))
+}
+
 // AssumedDefaultClearer takes the default mark off a branch that nobody and
 // nothing named as the default (implemented by the branch store).
 type AssumedDefaultClearer interface {

@@ -61,7 +61,7 @@ func (s *BranchService) CreateBranch(ctx context.Context, input CreateBranchInpu
 	}
 
 	if input.IsProtected {
-		b.SetProtected(true)
+		b.SetProtectedBy(true, branchdom.ProtectedSourceAdmin)
 	}
 
 	if input.LastCommitSHA != "" {
@@ -140,8 +140,9 @@ func (s *BranchService) UpdateBranch(ctx context.Context, branchID, repositoryID
 		return nil, shared.ErrNotFound
 	}
 
-	if input.IsProtected != nil {
-		b.SetProtected(*input.IsProtected)
+	// Sent unchanged with another change, it says nothing new.
+	if input.IsProtected != nil && *input.IsProtected != b.IsProtected() {
+		b.SetProtectedBy(*input.IsProtected, branchdom.ProtectedSourceAdmin)
 	}
 
 	if input.LastCommitSHA != nil {
