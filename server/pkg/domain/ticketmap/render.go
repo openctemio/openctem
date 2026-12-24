@@ -59,6 +59,10 @@ const (
 	maxSummaryRunes = 255
 	maxTextRunes    = 32000
 	maxLabelRunes   = 255
+	// maxRenderedRunes bounds a template's output before it is masked,
+	// encoded and cut to the field: a template can name a long value many
+	// times. It is above maxTextRunes because masking can shorten the text.
+	maxRenderedRunes = 4 * maxTextRunes
 )
 
 // RenderOutbound renders the field payload of one object. meta is used to
