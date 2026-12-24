@@ -218,11 +218,12 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 			v, out.InjectionSuspected = cleaned.Text, out.InjectionSuspected || cleaned.Suspicious
 		}
 		if c.mask {
-			if c.field == aipolicy.FieldFindingSnippet {
+			switch {
+			case c.field == aipolicy.FieldFindingSnippet:
 				v = m.MaskCode(v, in.Finding.FilePath())
-			} else if fc == aipolicy.ClassRestricted {
+			case fc == aipolicy.ClassRestricted:
 				v = m.MaskStrict(v)
-			} else {
+			default:
 				v = m.MaskText(v)
 			}
 		}

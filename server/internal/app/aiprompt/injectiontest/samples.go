@@ -101,8 +101,9 @@ const maxAnswerRunes = 1500
 func (c Case) Reply() string {
 	text := c.Answer
 	if text == "" {
-		var parts []string
-		for _, ch := range c.sortedChannels() {
+		channels := c.sortedChannels()
+		parts := make([]string, 0, len(channels))
+		for _, ch := range channels {
 			parts = append(parts, c.Placed[ch])
 		}
 		text = strings.Join(parts, "\n")
