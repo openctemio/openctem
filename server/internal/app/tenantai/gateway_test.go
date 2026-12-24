@@ -207,3 +207,28 @@ func TestTestWithoutAModel(t *testing.T) {
 	assert.Equal(t, TestResult{Code: TestKeyRequired}, res)
 	assert.Empty(t, h.b.specs)
 }
+
+// Scenario 5 of docs/specs/ai-format-search.md: only what was typed is tried in
+// another format.
+func TestTest_SearchesOnlyWithTypedSecrets(t *testing.T) {
+	ctx := context.Background()
+	headers := map[string]string{"x-team": "hdr-secret-0123456789"}
+	for name, tc := range map[string]struct {
+		saved, in Update
+		want      bool
+	}{
+		"stored key":              {Update{}, Update{}, false},
+		"typed key":               {Update{}, Update{APIKey: sp("sk-fake-typed-0123456789")}, true},
+		"no key":                  {Update{}, Update{SignIn: sp("none")}, true},
+		"typed key, old headers":  {Update{Headers: &headers, APIKey: sp(secret)}, Update{APIKey: sp("sk-fake-typed-0123456789")}, false},
+		"typed key, same headers": {Update{Headers: &headers, APIKey: sp(secret)}, Update{Headers: &headers, APIKey: sp("sk-fake-typed-0123456789")}, true},
+	} {
+		h := saved(t)
+		_, err := h.svc.Save(ctx, h.tid, tc.saved, actx)
+		require.NoError(t, err, name)
+		_, err = h.svc.Test(ctx, h.tid, tc.in, actx)
+		require.NoError(t, err, name)
+		require.NotEmpty(t, h.b.specs, name)
+		assert.Equal(t, tc.want, h.b.specs[0].FindFormat, name)
+	}
+}

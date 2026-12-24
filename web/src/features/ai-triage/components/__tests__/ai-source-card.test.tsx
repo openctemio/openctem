@@ -371,6 +371,27 @@ describe('AI source', () => {
     expect(await screen.findByText(/does not list its models/)).toBeInTheDocument()
   })
 
+  it('takes the format the server speaks and keeps the typed key', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'wrong_address',
+      format: 'anthropic_compatible',
+      models: [],
+    })
+    const settings = { ...gateway, provider: 'openai_compatible' as const }
+    render(<AISourceCard settings={settings} canEdit onSaved={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/It is now selected/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing answers at this address/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent(
+      'Anthropic-compatible server'
+    )
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-fake-0123456789')
+    expect(screen.getByLabelText('Base URL')).toHaveValue(settings.base_url)
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('disables Own provider when the platform forbids it, and warns when it was in use', () => {
     const { unmount } = render(
       <AISourceCard settings={{ ...base, own_provider_allowed: false }} canEdit onSaved={vi.fn()} />

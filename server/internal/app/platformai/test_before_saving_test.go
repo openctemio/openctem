@@ -161,3 +161,26 @@ func TestTest_WithoutAModel(t *testing.T) {
 		t.Errorf("a provider by name: %v, %d sent", err, len(*sent))
 	}
 }
+
+// Scenario 5 of docs/specs/ai-format-search.md: only what was typed is tried in
+// another format.
+func TestTest_SearchesOnlyWithTypedSecrets(t *testing.T) {
+	svc, _, _, sent, actor := tested(t)
+	typedKey, headers := cst.Strp("sk-typed-9876543210"), &map[string]string{"x-gateway-key": "hdr-typed-9876543210"}
+	stored, both, onlyKey := gateway(), gateway(), gateway()
+	stored.APIKey, stored.Headers = nil, nil
+	both.APIKey, both.Headers = typedKey, headers
+	onlyKey.APIKey, onlyKey.Headers = typedKey, nil
+	for i, tc := range []struct {
+		in   *Input
+		want bool
+	}{{nil, false}, {&stored, false}, {&onlyKey, false}, {&both, true}} {
+		// Another administrator each time: a test has a limit for each.
+		if _, err := svc.Test(t.Context(), actor(), tc.in, "", ""); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		if got := (*sent)[len(*sent)-1].FindFormat; got != tc.want {
+			t.Errorf("%d: search %v", i, got)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -223,5 +224,131 @@ func TestCheck_Window(t *testing.T) {
 	// Two tests never send the same start: a server that remembers it counts less.
 	if a, b := longRequest().UserPrompt, longRequest().UserPrompt; a[:40] == b[:40] {
 		t.Error("the same question twice")
+	}
+}
+
+// The search for the format: docs/specs/ai-format-search.md.
+
+// speaks is a server that knows one format and answers other paths with miss.
+type speaks struct {
+	path, ok string
+	miss     answer
+	got      []*http.Request
+}
+
+func (s *speaks) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.got = append(s.got, r)
+	a := s.miss
+	if r.URL.Path == s.path {
+		a = answer{status: 200, body: s.ok}
+	}
+	res := &http.Response{StatusCode: a.status, Header: http.Header{}, Request: r, Body: io.NopCloser(strings.NewReader(a.body))}
+	for k, v := range a.header {
+		res.Header.Set(k, v)
+	}
+	return res, a.err
+}
+
+func search(t *testing.T, spec Spec, s *speaks) (Checked, error) {
+	t.Helper()
+	return Check(t.Context(), func(spec Spec) (Provider, error) {
+		p, err := newFactory().BuildPlatformProvider(spec)
+		if err != nil {
+			return nil, err
+		}
+		behind(t, p, &gateway{t: t, next: []answer{{status: 500}}}) // short waits
+		switch p := p.(type) {
+		case *ClaudeProvider:
+			p.httpClient.Transport = s
+		case *OpenAIProvider:
+			p.httpClient.Transport = s
+		case *ResponsesProvider:
+			p.httpClient.Transport = s
+		case *GeminiProvider:
+			p.httpClient.Transport = s
+		}
+		return p, nil
+	}, spec)
+}
+
+func typed(kind string) Spec {
+	return Spec{Provider: kind, Model: "m-1", APIKey: "sk-fake-0123456789", BaseURL: gatewayURL, Headers: map[string]string{"x-team": "a"}, FindFormat: true}
+}
+
+var notHere = answer{status: 404, body: `<html>` + secretText}
+
+// Scenarios 1 and 3.
+func TestSearch_FindsTheFormat(t *testing.T) {
+	for chosen, c := range formats {
+		for real, f := range formats {
+			if chosen == real {
+				continue
+			}
+			s := &speaks{path: f.path, ok: f.ok, miss: notHere}
+			got, err := search(t, typed(c.kind), s)
+			if got.Format != f.kind || !errors.Is(err, ErrWrongAddress) || strings.Contains(fmt.Sprint(err), secretText) {
+				t.Errorf("%s chosen, %s spoken: %q %v", chosen, real, got.Format, err)
+			}
+			for _, r := range s.got {
+				if r.URL.Host != "gw.example.com" || r.Header.Get("X-Team") != "a" {
+					t.Errorf("%s chosen: asked %s without the typed headers or at another host", chosen, r.URL)
+				}
+			}
+		}
+	}
+}
+
+// Scenarios 2 and 3.
+func TestSearch_NothingFits(t *testing.T) {
+	for name, miss := range map[string]answer{
+		"not found":  notHere,
+		"a page":     {status: 200, body: `<html>sign in</html>`},
+		"other JSON": {status: 200, body: `{"ok":true}`},
+		"a redirect": {status: 307, header: map[string]string{"Location": "https://other.example.com/v1/messages"}},
+	} {
+		s := &speaks{miss: miss}
+		got, err := search(t, typed(ProviderOpenAICompatible), s)
+		if err == nil || got.Format != "" {
+			t.Errorf("%s: %q %v", name, got.Format, err)
+		}
+		for _, r := range s.got {
+			if r.URL.Host != "gw.example.com" {
+				t.Errorf("%s: went to %s", name, r.URL.Host)
+			}
+		}
+		if name == "not found" && len(s.got) != len(formats) {
+			t.Errorf("%d requests", len(s.got))
+		}
+	}
+}
+
+// Scenarios 4, 5 and 6: one format is asked, and no other.
+func TestSearch_OnlyForAnotherFormat(t *testing.T) {
+	f := formats["anthropic"]
+	stored := typed(ProviderOpenAICompatible)
+	stored.FindFormat = false
+	for name, tc := range map[string]struct {
+		spec Spec
+		miss answer
+	}{
+		"key refused":    {typed(ProviderOpenAICompatible), answer{status: 401, body: `{}`}},
+		"not allowed":    {typed(ProviderOpenAICompatible), answer{status: 403, body: `{}`}},
+		"too many":       {typed(ProviderOpenAICompatible), answer{status: 429, body: `{}`, header: map[string]string{"Retry-After": "60"}}},
+		"no model":       {typed(ProviderOpenAICompatible), answer{status: 404, body: `{"error":{"code":"model_not_found","message":"no"}}`}},
+		"loading":        {typed(ProviderOpenAICompatible), answer{status: 503, body: `{"error":{"code":503,"message":"Loading model"}}`}},
+		"no answer":      {typed(ProviderOpenAICompatible), answer{err: context.DeadlineExceeded}},
+		"stored secrets": {stored, notHere},
+		"hosted":         {Spec{Provider: "openai", Model: "m", APIKey: "sk-fake-0123456789", FindFormat: true}, notHere},
+	} {
+		s := &speaks{path: f.path, ok: f.ok, miss: tc.miss}
+		got, err := search(t, tc.spec, s)
+		if err == nil || got.Format != "" {
+			t.Errorf("%s: %q %v", name, got.Format, err)
+		}
+		for _, r := range s.got {
+			if r.URL.Path == f.path {
+				t.Errorf("%s: another format was asked", name)
+			}
+		}
 	}
 }

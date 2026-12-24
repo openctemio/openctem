@@ -345,6 +345,34 @@ describe('Platform AI provider', () => {
     expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a'])
   })
 
+  it('takes the format the server speaks', async () => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', {
+        problem: 'wrong_address',
+        models: [],
+        format: 'anthropic_compatible',
+      })
+    )
+    const saved = {
+      ...ai,
+      providers: ['openai_compatible', 'anthropic_compatible'],
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: false,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/It is now selected/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent(
+      'Anthropic-compatible server'
+    )
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-fake-0123456789')
+    expect(savePlatformAI).not.toHaveBeenCalled()
+  })
+
   it('a ready-made provider takes nothing along from a private server', async () => {
     const saved = {
       ...ai,

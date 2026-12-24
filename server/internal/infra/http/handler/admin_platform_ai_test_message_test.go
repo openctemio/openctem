@@ -157,3 +157,19 @@ func TestStreamTimeout_ConnectionTests(t *testing.T) {
 		}
 	}
 }
+
+// The format that answers comes with the problem.
+func TestPlatformAITest_NamesTheFormat(t *testing.T) {
+	h, _ := aiHandler(t, &fakeGate{})
+	h.AI.SetTester(func(context.Context, platformai.Platform) (platformai.TestAnswer, error) {
+		return platformai.TestAnswer{Format: llm.ProviderAnthropicCompatible}, llm.ErrWrongAddress
+	})
+	rec := httptest.NewRecorder()
+	h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test",
+		`{"provider":"openai_compatible","base_url":"https://93.184.216.34/v1","model":"m","api_key":"sk-fake-0123456789"}`))
+	for _, want := range []string{`"format":"anthropic_compatible"`, `"problem":"wrong_address"`} {
+		if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%d %s, want %s", rec.Code, rec.Body, want)
+		}
+	}
+}
