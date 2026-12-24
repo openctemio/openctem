@@ -258,7 +258,9 @@ func (s *Service) Reach(ctx context.Context, tenantID, sensorID shared.ID, range
 	if id, err := shared.IDFromString(actx.ActorID); err == nil {
 		by = &id
 	}
+	sensor := ""
 	out, err := s.reacher.ReachWithSensor(ctx, tenantID, sensorID, by, func(zones []*zonedom.Zone, name string) (*zonedom.Reach, error) {
+		sensor = name
 		return zonedom.PlanReach(zones, ranges, tenantID, sensorID, name, by)
 	})
 	if err != nil {
@@ -274,7 +276,7 @@ func (s *Service) Reach(ctx context.Context, tenantID, sensorID shared.ID, range
 	const why = "chosen for a private range in scope"
 	for _, z := range out.Assign {
 		record(auditapp.NewSuccessEvent(auditdom.ActionScanZoneSensorAssigned, auditdom.ResourceTypeScanZone, z.ID.String()).
-			WithMessage(fmt.Sprintf("Sensor %s assigned to scan zone '%s': %s", sensorID, z.Name, why)), z)
+			WithMessage(fmt.Sprintf("Sensor '%s' assigned to scan zone '%s': %s", sensor, z.Name, why)), z)
 	}
 	if z := out.Extend; z != nil {
 		changes := auditdom.NewChanges()
