@@ -80,3 +80,31 @@ func TestAutonomy_StaleReadNeverSkipsTheStepUp(t *testing.T) {
 	_, err = svc.SaveAutonomy(context.Background(), tid, AutonomyInput{Paused: true, PerHour: intp(5), PerDay: intp(500)}, actx)
 	require.ErrorIs(t, err, ErrAutonomyChanged)
 }
+
+// AI triage asks before it files anything: paused, a limit of 0 and a store that
+// cannot be read hold it, and asking counts nothing.
+func TestAutonomy_AutomaticChangesPaused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stored *aidom.Autonomy
+		want   bool
+	}{
+		"never saved":     {},
+		"on":              {stored: &aidom.Autonomy{PerHour: intp(10), PerDay: intp(500)}},
+		"no limits":       {stored: &aidom.Autonomy{}},
+		"paused":          {stored: &aidom.Autonomy{Paused: true, PerHour: intp(10)}, want: true},
+		"none in an hour": {stored: &aidom.Autonomy{PerHour: intp(0)}, want: true},
+		"none in a day":   {stored: &aidom.Autonomy{PerDay: intp(0)}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := NewService(&autonomyRepo{useCaseRepo: newUseCaseRepo(), stored: tc.stored}, nil, nil, nil, nil, nil)
+			paused, err := svc.AutomaticChangesPaused(context.Background(), shared.NewID())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, paused)
+		})
+	}
+
+	svc := NewService(newUseCaseRepo(), nil, nil, nil, nil, nil)
+	paused, err := svc.AutomaticChangesPaused(context.Background(), shared.NewID())
+	require.ErrorIs(t, err, ErrAutonomyUnavailable)
+	require.True(t, paused)
+}

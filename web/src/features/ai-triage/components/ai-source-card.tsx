@@ -9,17 +9,31 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { MAX_AI_PARALLEL, parallelText, validParallel } from '@/lib/ai-parallel'
+  changedOptions,
+  connectionDraft,
+  foundFormat,
+  headersPatch,
+  isOwnAddress,
+  requestAddress,
+  validDraft,
+} from '@/lib/ai-connection'
 import { useTranslation } from '@/context/i18n-provider'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
+import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
+import {
+  AIPresetFields,
+  AIProviderOptions,
+  useAIProviderChoice,
+} from '@/features/shared/components/ai-provider-choice'
+import {
+  AIFormatTaken,
+  AIModelNames,
+  AITestNotes,
+  useAIModels,
+} from '@/features/shared/components/ai-connection-test'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 
 import {
@@ -30,6 +44,7 @@ import {
   type AISettingsPatch,
   type AISource,
   type AITestCode,
+  type AITestResult,
 } from '../api/use-ai-settings'
 
 /** Provider names are product names; the catalog keeps them as they are. */
@@ -41,22 +56,51 @@ const PROVIDER_LABEL: Record<AIProviderKind, [key: string, fallback: string]> = 
     'settings.ai.source.providerName.openai_compatible',
     'OpenAI-compatible server',
   ],
+  anthropic_compatible: [
+    'settings.ai.source.providerName.anthropic_compatible',
+    'Anthropic-compatible server',
+  ],
+  openai_responses: ['settings.ai.source.providerName.openai_responses', 'OpenAI Responses server'],
+  gemini_compatible: [
+    'settings.ai.source.providerName.gemini_compatible',
+    'Gemini-compatible server',
+  ],
 }
 
 const TEST_MESSAGE: Record<AITestCode, string> = {
   ok: 'Connected: the provider answered.',
   invalid_url: 'The base URL is not valid. Use a full https address.',
   blocked_address:
-    'This address is not allowed: it must be a public https address (not a private, loopback or link-local one).',
+    'This address cannot be used. Check it, or ask the platform administrator to allow it.',
   key_required: 'Enter the API key to test with.',
   not_configured: 'Choose a provider and a model first.',
-  auth_failed: 'The provider refused the key.',
-  rate_limited: 'The provider is rate limiting this key. Try again in a moment.',
-  timeout: 'The provider did not answer in time.',
-  unreachable: 'The provider could not be reached.',
-  provider_error: 'The provider answered with an error. Check the model name.',
+  auth_failed:
+    'The provider refused the key. Check the key and, for a server at your own address, where the key goes (under Advanced).',
+  access_denied:
+    'The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.',
+  quota_exceeded: 'The provider’s quota is used up. Add credit or raise the limit there.',
+  rate_limited: 'The provider gets too many requests now. Try again in a moment.',
+  timeout:
+    'The provider did not answer in time. The model may still be loading: try again in a moment, or check that it is running.',
+  model_loading: 'The model is still loading. Try again in a moment.',
+  choose_model: 'The address works. Choose a model.',
+  not_working:
+    'The provider answered that it is not working now or has too much to do. Try again in a moment.',
+  wrong_address:
+    'Nothing answers at this address in the format chosen. Check the base URL and the provider.',
+  missing_v1:
+    'Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it and test again.',
+  not_an_ai_answer:
+    'Something answered that is not an AI model, for example a sign-in page. Check the base URL.',
+  invalid_answer:
+    'The answer is not in the format chosen. Check that the provider matches what the server speaks.',
+  certificate:
+    'The certificate of this address is not trusted, has expired or is for another name. If a private authority issued it, paste that authority’s certificate into Certificate authority, under Advanced.',
   model_not_available:
     'The provider does not have this model, or the key may not use it. Enter another model.',
+  request_not_supported: 'The server does not take the request. Check the provider and the model.',
+  provider_error:
+    'The connection test failed for a reason we do not know. Check the provider, the base URL and the model.',
 }
 
 export interface AISourceCardProps {
@@ -80,12 +124,22 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const [provider, setProvider] = useState<AIProviderKind | ''>(settings.provider)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [model, setModel] = useState(settings.model)
-  const [parallel, setParallel] = useState(parallelText(settings.max_parallel))
+  const [advanced, setAdvanced] = useState(connectionDraft(settings))
   const [key, setKey] = useState('')
   const [removeKey, setRemoveKey] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [testCode, setTestCode] = useState<AITestCode | undefined>()
+  const [tested, setTested] = useState<AITestResult | undefined>()
+  const choice = useAIProviderChoice(settings, provider, baseUrl, (target) => {
+    setProvider(target.provider as AIProviderKind)
+    setBaseUrl(target.baseUrl)
+    if (target.advanced) {
+      setAdvanced((was) => ({ ...was, ...target.advanced }))
+      setKey('')
+    }
+  })
+  const showSavedChoice = choice.reset
+  const serverModels = useAIModels(provider, baseUrl)
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -93,34 +147,56 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setProvider(settings.provider)
     setBaseUrl(settings.base_url)
     setModel(settings.model)
-    setParallel(parallelText(settings.max_parallel))
+    setAdvanced(connectionDraft(settings))
     setKey('')
     setRemoveKey(false)
-    setTestCode(undefined)
-  }, [settings])
+    setTested(undefined)
+    showSavedChoice()
+  }, [settings, showSavedChoice])
   useEffect(reset, [reset])
 
   const own = source === 'own'
-  const compat = provider === 'openai_compatible'
-  const targetChanged =
-    provider !== settings.provider || (compat && baseUrl.trim() !== settings.base_url)
-  // A stored key belongs to one endpoint: a new provider or base URL needs a new key.
+  const compat = isOwnAddress(provider)
+  const options = changedOptions(advanced, settings, provider)
+  const headers = headersPatch(advanced, provider)
+  const savedHeaders = settings.header_names ?? []
+  const elsewhere =
+    provider !== settings.provider ||
+    (compat &&
+      (baseUrl.trim() !== settings.base_url ||
+        options.sign_in !== undefined ||
+        options.ca_pem !== undefined))
+  const targetChanged = elsewhere || headers.headers !== undefined
+  // Extra headers belong to one endpoint too.
+  const headersAgain = compat && elsewhere && savedHeaders.length > 0 && !headers.headers
+  const noKey = compat && (options.sign_in ?? settings.sign_in) === 'none'
+  // Real data was allowed for one address and model; another one is masked again.
+  const otherModel =
+    isOwnAddress(settings.provider) &&
+    settings.source === 'own' &&
+    (targetChanged || model.trim() !== settings.model)
+  // A stored key belongs to one endpoint: another provider, base URL or sign-in needs it again.
   const keySet = settings.key.set && !removeKey && !targetChanged
   const hasKey = keySet || key.trim() !== ''
+  const keyAgain = settings.key.set && targetChanged && !hasKey && !noKey
   const dirty =
     source !== settings.source ||
     (own &&
       (provider !== settings.provider ||
         model.trim() !== settings.model ||
-        parallel.trim() !== parallelText(settings.max_parallel) ||
+        Object.keys(options).length > 0 ||
+        !validDraft(advanced) || // a typed 0 is refused, not ignored
+        headers.headers !== undefined ||
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
   const incomplete =
     own &&
     (provider === '' ||
-      (compat ? baseUrl.trim() === '' || model.trim() === '' : !hasKey) ||
-      !validParallel(parallel))
+      (compat
+        ? baseUrl.trim() === '' || model.trim() === '' || keyAgain || headersAgain
+        : !hasKey) ||
+      !validDraft(advanced))
 
   const values = (): AISettingsPatch => {
     const v: AISettingsPatch = { source }
@@ -128,9 +204,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     v.provider = provider
     v.base_url = compat ? baseUrl.trim() : ''
     v.model = model.trim()
-    if (parallel.trim() !== parallelText(settings.max_parallel)) {
-      v.max_parallel = Number(parallel.trim())
-    }
+    Object.assign(v, options, headers)
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
@@ -143,7 +217,11 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       onSaved(next)
       toast.success(t('settings.ai.source.saved', 'AI source saved'))
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      toast.error(
+        err instanceof ApiClientError && err.code === 'AI_ADDRESS_REFUSED'
+          ? t('settings.ai.source.test.blocked_address', TEST_MESSAGE.blocked_address)
+          : getErrorMessage(err)
+      )
     } finally {
       setSaving(false)
     }
@@ -151,16 +229,22 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
   const test = async () => {
     setTesting(true)
-    setTestCode(undefined)
+    setTested(undefined)
     try {
       const body: AISettingsPatch = {
         provider,
         base_url: compat ? baseUrl.trim() : '',
         model: model.trim(),
+        ...options,
+        ...headers,
       }
       if (key.trim() !== '') body.api_key = key.trim()
       const res = await testAIProvider(body)
-      setTestCode(res.code)
+      const format = foundFormat(res.format, settings.providers)
+      setTested({ ...res, format })
+      if (format) choice.takeFormat(format)
+      serverModels.keep(res.models)
+      if (res.model && model.trim() === '') setModel(res.model)
     } catch (err) {
       toast.error(getErrorMessage(err))
     } finally {
@@ -202,9 +286,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   ]
 
   const keyDate = formatDateSafe(settings.key.updated_at)
-  const testMessage = testCode
-    ? t(`settings.ai.source.test.${testCode}`, TEST_MESSAGE[testCode])
+  const testMessage = tested
+    ? t(
+        `settings.ai.source.test.${tested.code}`,
+        TEST_MESSAGE[tested.code] ?? TEST_MESSAGE.provider_error
+      )
     : ''
+  const requestsGoTo = requestAddress(provider, baseUrl, model)
 
   return (
     <Card id="ai-source">
@@ -254,13 +342,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
         {own && (
           <div className="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor={`${id}-provider`}>
                 {t('settings.ai.source.provider', 'Provider')}
               </Label>
               <Select
-                value={provider}
-                onValueChange={(v) => setProvider(v as AIProviderKind)}
+                value={choice.value}
+                onValueChange={choice.pick}
                 disabled={!canEdit || saving}
               >
                 <SelectTrigger id={`${id}-provider`}>
@@ -268,16 +356,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                     placeholder={t('settings.ai.source.providerPick', 'Choose a provider')}
                   />
                 </SelectTrigger>
-                <SelectContent>
-                  {settings.providers.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {t(...PROVIDER_LABEL[p])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                <AIProviderOptions
+                  providers={settings.providers}
+                  label={(p) => t(...PROVIDER_LABEL[p as AIProviderKind])}
+                />
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor={`${id}-model`}>{t('settings.ai.source.model', 'Model')}</Label>
               <Input
                 id={`${id}-model`}
@@ -286,38 +371,31 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 disabled={!canEdit || saving}
                 autoComplete="off"
                 spellCheck={false}
+                list={serverModels.listId}
                 placeholder={
                   compat
                     ? t('settings.ai.source.modelRequired', 'Required, for example llama3')
                     : t('settings.ai.source.modelDefault', 'Leave empty for the default')
                 }
               />
+              <AIModelNames from={serverModels} />
+              {otherModel && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  {t(
+                    'settings.ai.source.endsRealData',
+                    'Saving another model or address turns off sending it real data.'
+                  )}
+                </p>
+              )}
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-parallel`}>
-                {t('settings.ai.source.parallel', 'Requests at the same time')}
-              </Label>
-              <Input
-                id={`${id}-parallel`}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={MAX_AI_PARALLEL}
-                value={parallel}
-                onChange={(e) => setParallel(e.target.value)}
-                disabled={!canEdit || saving}
-                placeholder={String(compat ? 2 : 5)}
-                aria-invalid={!validParallel(parallel)}
-                aria-describedby={`${id}-parallel-help`}
-              />
-              <p id={`${id}-parallel-help`} className="text-sm text-muted-foreground">
-                {t(
-                  'settings.ai.source.parallelHelp',
-                  'Questions the model gets at the same time, 1 to 100.'
-                )}
-              </p>
-            </div>
-            {compat && (
+            <AIPresetFields
+              id={id}
+              choice={choice}
+              model={model}
+              disabled={!canEdit || saving}
+              className="grid gap-1.5 sm:col-span-2"
+            />
+            {compat && !choice.preset && (
               <div className="grid gap-1.5 sm:col-span-2">
                 <Label htmlFor={`${id}-base-url`}>
                   {t('settings.ai.source.baseUrl', 'Base URL')}
@@ -336,9 +414,16 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 <p id={`${id}-base-url-help`} className="text-sm text-muted-foreground">
                   {t(
                     'settings.ai.source.baseUrlHelp',
-                    'A public https address of a server that speaks the OpenAI chat API (Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter, a gateway). Private network addresses are not allowed.'
+                    'A public https address; private network addresses are not allowed.'
                   )}
                 </p>
+                {requestsGoTo && (
+                  <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                    {t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                      address: requestsGoTo,
+                    })}
+                  </p>
+                )}
               </div>
             )}
             <div className="grid gap-1.5 sm:col-span-2">
@@ -348,7 +433,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 type="password"
                 value={key}
                 onChange={(e) => setKey(e.target.value)}
-                disabled={!canEdit || saving || removeKey}
+                disabled={!canEdit || saving || removeKey || noKey}
                 autoComplete="new-password"
                 spellCheck={false}
                 placeholder={
@@ -370,7 +455,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                   : settings.key.set
                     ? t(
                         'settings.ai.source.keyNewTarget',
-                        'The saved key belongs to the previous provider or address, so it will be removed. Enter the key for this one.'
+                        'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
                       )
                     : t(
                         'settings.ai.source.keyHelp',
@@ -393,16 +478,32 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 </div>
               )}
             </div>
+            <AIConnectionAdvanced
+              provider={provider}
+              value={advanced}
+              onChange={setAdvanced}
+              disabled={!canEdit || saving}
+              savedHeaders={savedHeaders}
+              authorities={settings.authorities}
+              className="sm:col-span-2"
+            />
           </div>
         )}
 
-        {own && incomplete && (
+        {own && incomplete && validDraft(advanced) && (
           <p className="text-sm text-destructive">
             {compat
-              ? t(
-                  'settings.ai.source.incompleteCompat',
-                  'An OpenAI-compatible server needs a base URL and a model.'
-                )
+              ? keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : headersAgain
+                  ? t(
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
+                    )
+                  : t(
+                      'settings.ai.source.incompleteCompat',
+                      'A server at your own address needs a base URL and a model.'
+                    )
               : t(
                   'settings.ai.source.incomplete',
                   'Choose a provider and enter its API key to use your own.'
@@ -411,9 +512,17 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
-          {testCode && (
-            <p className={testCode === 'ok' ? 'text-success' : 'text-destructive'}>{testMessage}</p>
+          {tested?.format && (
+            <AIFormatTaken name={t(...PROVIDER_LABEL[tested.format as AIProviderKind])} />
           )}
+          {tested && !tested.format && tested.code !== 'choose_model' && (
+            <p className={tested.ok ? 'text-success' : 'text-destructive'}>{testMessage}</p>
+          )}
+          <AITestNotes
+            tested={tested}
+            chooseModel={tested?.code === 'choose_model'}
+            className="text-muted-foreground"
+          />
         </div>
 
         {/* Test shows once there is something to test; Save is the save bar. */}
