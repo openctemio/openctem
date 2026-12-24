@@ -157,37 +157,15 @@ func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *sh
 		return nil
 	}
 	ids := make([]string, len(workflows))
-	byID := make(map[string]*automation.Workflow, len(workflows))
 	for i, w := range workflows {
 		ids[i] = w.ID.String()
-		byID[ids[i]] = w
 	}
 	tid := tenantID.String()
 
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT n.id, n.automation_id, n.node_key, n.node_type, n.name, n.description,
-		       n.ui_position_x, n.ui_position_y, n.config, n.created_at
-		FROM automation_nodes n
-		JOIN automations a ON a.id = n.automation_id
-		WHERE a.tenant_id = $1 AND n.automation_id = ANY($2)
-		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`, tid, pq.Array(ids))
+	nodes, err := r.summaryNodes(ctx, tid, ids)
 	if err != nil {
-		return fmt.Errorf("failed to summarize workflows: %w", err)
-	}
-	nodes := make(map[string][]*automation.Node, len(workflows))
-	for rows.Next() {
-		n, err := scanNode(rows)
-		if err != nil {
-			rows.Close()
-			return err
-		}
-		nodes[n.WorkflowID.String()] = append(nodes[n.WorkflowID.String()], n)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
 		return err
 	}
-	rows.Close()
 
 	// Running automations with a published version: compare it with the draft.
 	var runningIDs, versionIDs []string
@@ -200,52 +178,12 @@ func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *sh
 	edges := map[string][]*automation.Edge{}
 	published := map[string]automation.Definition{}
 	if len(runningIDs) > 0 {
-		erows, err := r.db.QueryContext(ctx, `
-			SELECT e.id, e.automation_id, e.source_node_key, e.target_node_key, e.source_handle, e.label, e.created_at
-			FROM automation_edges e
-			JOIN automations a ON a.id = e.automation_id
-			WHERE a.tenant_id = $1 AND e.automation_id = ANY($2)`, tid, pq.Array(runningIDs))
-		if err != nil {
-			return fmt.Errorf("failed to summarize workflow edges: %w", err)
-		}
-		for erows.Next() {
-			e, err := scanEdge(erows)
-			if err != nil {
-				erows.Close()
-				return err
-			}
-			edges[e.WorkflowID.String()] = append(edges[e.WorkflowID.String()], e)
-		}
-		if err := erows.Err(); err != nil {
-			erows.Close()
+		if edges, err = r.summaryEdges(ctx, tid, runningIDs); err != nil {
 			return err
 		}
-		erows.Close()
-
-		vrows, err := r.db.QueryContext(ctx, `
-			SELECT v.id, v.definition
-			FROM automation_versions v
-			WHERE v.tenant_id = $1 AND v.id = ANY($2)`, tid, pq.Array(versionIDs))
-		if err != nil {
-			return fmt.Errorf("failed to summarize workflow versions: %w", err)
-		}
-		for vrows.Next() {
-			var vid string
-			var raw []byte
-			if err := vrows.Scan(&vid, &raw); err != nil {
-				vrows.Close()
-				return fmt.Errorf("failed to scan workflow version: %w", err)
-			}
-			var def automation.Definition
-			if json.Unmarshal(raw, &def) == nil {
-				published[vid] = def
-			}
-		}
-		if err := vrows.Err(); err != nil {
-			vrows.Close()
+		if published, err = r.summaryVersions(ctx, tid, versionIDs); err != nil {
 			return err
 		}
-		vrows.Close()
 	}
 
 	for _, w := range workflows {
@@ -272,6 +210,77 @@ func (r *AutomationRepository) attachSummaries(ctx context.Context, tenantID *sh
 		w.Summary.DraftChanged = true
 	}
 	return nil
+}
+
+// summaryNodes reads the draft nodes of the given automations in builder order.
+func (r *AutomationRepository) summaryNodes(ctx context.Context, tid string, ids []string) (map[string][]*automation.Node, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT n.id, n.automation_id, n.node_key, n.node_type, n.name, n.description,
+		       n.ui_position_x, n.ui_position_y, n.config, n.created_at
+		FROM automation_nodes n
+		JOIN automations a ON a.id = n.automation_id
+		WHERE a.tenant_id = $1 AND n.automation_id = ANY($2)
+		ORDER BY n.automation_id, n.created_at ASC, n.node_key ASC`, tid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflows: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	nodes := make(map[string][]*automation.Node, len(ids))
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		nodes[n.WorkflowID.String()] = append(nodes[n.WorkflowID.String()], n)
+	}
+	return nodes, rows.Err()
+}
+
+// summaryEdges reads the draft links of the given automations.
+func (r *AutomationRepository) summaryEdges(ctx context.Context, tid string, ids []string) (map[string][]*automation.Edge, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT e.id, e.automation_id, e.source_node_key, e.target_node_key, e.source_handle, e.label, e.created_at
+		FROM automation_edges e
+		JOIN automations a ON a.id = e.automation_id
+		WHERE a.tenant_id = $1 AND e.automation_id = ANY($2)`, tid, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflow edges: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	edges := map[string][]*automation.Edge{}
+	for rows.Next() {
+		e, err := scanEdge(rows)
+		if err != nil {
+			return nil, err
+		}
+		edges[e.WorkflowID.String()] = append(edges[e.WorkflowID.String()], e)
+	}
+	return edges, rows.Err()
+}
+
+// summaryVersions reads the published definitions with the given version ids.
+func (r *AutomationRepository) summaryVersions(ctx context.Context, tid string, versionIDs []string) (map[string]automation.Definition, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT v.id, v.definition
+		FROM automation_versions v
+		WHERE v.tenant_id = $1 AND v.id = ANY($2)`, tid, pq.Array(versionIDs))
+	if err != nil {
+		return nil, fmt.Errorf("failed to summarize workflow versions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	published := map[string]automation.Definition{}
+	for rows.Next() {
+		var vid string
+		var raw []byte
+		if err := rows.Scan(&vid, &raw); err != nil {
+			return nil, fmt.Errorf("failed to scan workflow version: %w", err)
+		}
+		var def automation.Definition
+		if json.Unmarshal(raw, &def) == nil {
+			published[vid] = def
+		}
+	}
+	return published, rows.Err()
 }
 
 // summarizeNodes reduces nodes, in the order given, to the kinds of the first

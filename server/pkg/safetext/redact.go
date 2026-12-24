@@ -66,7 +66,7 @@ var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:be
 // so a password with "@", "[" or "]" in it is masked whole. The scheme, the
 // user and the "@" stay; the password goes.
 //
-// Limits: a password with a "/" in it is not recognised (the URL ends at the
+// Limits: a password with a "/" in it is not recognized (the URL ends at the
 // slash, so "https://u:pa/ss@host" reads as host "u", port "pa") and stays
 // readable. A URL with a port and no credentials, and a user without a
 // password, do not match.

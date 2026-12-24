@@ -223,10 +223,10 @@ func TestRedactSecrets_URLWithoutPasswordUnchanged(t *testing.T) {
 	}
 }
 
-// A password with a "/" is not recognised: the URL ends at the slash, so
+// A password with a "/" is not recognized: the URL ends at the slash, so
 // "https://bob:pa/ss@host" reads as a host "bob" with port "pa". Nothing of it
 // is masked and the whole password stays readable. This is the known limit of
-// recognising a password by shape; the assignment and token rules still apply.
+// recognizing a password by shape; the assignment and token rules still apply.
 func TestRedactSecrets_URLPasswordWithSlashIsNotRecognised(t *testing.T) {
 	in := "https://bob:pa/ss@host.example"
 	if got := RedactSecrets(in); got != in {
