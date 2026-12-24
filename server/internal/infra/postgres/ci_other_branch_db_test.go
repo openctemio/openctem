@@ -24,6 +24,7 @@ func TestOtherBranchScansAndVerdicts(t *testing.T) {
 		}
 		return p.ID
 	}
+	f.exec(ctx, t, `UPDATE repository_branches SET default_source = 'provider' WHERE id = $1`, f.main.String())
 	named, unknown := pipe(f.repo), pipe(f.noDefaultRepo) // default main known; none known
 	minute := 0
 	run := func(asset, pipeline shared.ID, event, branch, verdict string, fork bool) {

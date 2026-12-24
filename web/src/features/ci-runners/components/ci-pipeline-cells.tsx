@@ -100,9 +100,7 @@ export function GateLabel({
         className
       )}
       title={
-        elsewhere
-          ? t('scans.ci.gate.noDefault', 'No result for the default branch yet')
-          : undefined
+        elsewhere ? t('scans.ci.gate.noDefault', 'No result for the default branch yet') : undefined
       }
     >
       {words}
