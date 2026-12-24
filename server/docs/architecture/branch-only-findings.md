@@ -71,8 +71,15 @@ out. The platform learns it from
 - the signed GitHub webhook of the integration (`push` and `repository`
   events; each names the default branch).
 
-A default a person chose stays. When it was never scanned, the verdict says so
-and names the branch that was, with the date.
+A default a person chose stays. When the code host names the branch that is
+already marked, but by nobody or only by a report, the mark becomes the code
+host's; no default changed, so there is no entry in the log or the history.
+
+A default branch that was never scanned is no comparison: the verdict says so
+and names the branch that was scanned last, with the date. Only what a scan
+leaves counts as one (a CI run of the branch with a report, a finding seen
+there, a recorded scan), not the last commit an import or a webhook stores
+(`branchScannedSQL`).
 
 Without any of these nobody tells the platform. A GitLab token still signs that
 the pushed branch is protected (`ref_protected`), and the new default usually
@@ -95,7 +102,8 @@ person sets the default branch.
 **Closing needs exactly one default branch.** While it is not known, or more
 than one is marked, no scan closes a finding of the repository, on any branch;
 a finding that comes back still opens. The CI verdict says so (`closing_off`,
-informational) with what to do, and the log names the run. A full scan also
+informational; not on a request, a fork or a tag, which never close anything)
+with what to do, and the log names the run. A full scan also
 closes only findings whose own branch is the one it scanned, and none that
 another counting branch has open. A finding whose own branch is gone follows
 the default branch when a scan of it reports the finding; one never reported
