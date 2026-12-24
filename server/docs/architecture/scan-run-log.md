@@ -88,7 +88,7 @@ A lookup answers one of three things (`answer`):
 |---|---|
 | `yes` | At least one task matches. |
 | `no` | No task matches, and every task that could contact a target and ran in the window is fully recorded and visible to the caller. |
-| `not_recorded` | No task matches, but one could have. |
+| `not_recorded` | No task matches, but one could have; or the host is outside the caller's data scope (`limited`). |
 
 A task "has no full run log" (`unrecorded_tasks`) when a sensor took it and it has none (a run from
 before this feature, an older sensor, a task still running, failed or timed out), when its log names
@@ -106,6 +106,8 @@ The count reads one organization's tasks by when they ended (`idx_commands_run_l
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
   a caller without `findings:read` or with a restricted data scope, and a run about a finding is
   read under the finding's rules.
+- A caller with a limited data scope sees host rows and lookups only for hosts in their scope
+  ([target names in scans and runs](scan-run-names.md)).
 - The lookup takes one host name or one IP address; no wildcard, prefix or pattern search.
 - Every sensor-reported value is shown as text.
 

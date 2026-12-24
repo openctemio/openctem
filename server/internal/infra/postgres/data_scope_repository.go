@@ -121,6 +121,85 @@ func (r *DataScopeRepository) AssetIDsInScope(ctx context.Context, tenantID, use
 	return out, rows.Err()
 }
 
+// AssetNamesInScope returns those of names that are live assets of the tenant
+// the user has a scope row for, in one query.
+func (r *DataScopeRepository) AssetNamesInScope(ctx context.Context, tenantID, userID shared.ID, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT a.name FROM assets a
+		   JOIN user_accessible_assets ON user_accessible_assets.asset_id = a.id AND user_accessible_assets.tenant_id = a.tenant_id
+		 WHERE user_accessible_assets.user_id = $1 AND a.tenant_id = $2 AND a.deleted_at IS NULL AND a.name = ANY($3::text[])
+		   AND `+notHiddenCond("a.id", 1, 2),
+		userID.String(), tenantID.String(), pq.Array(names))
+	if err != nil {
+		return nil, fmt.Errorf("list in-scope asset names: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan in-scope asset name: %w", err)
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// GroupsInScope reports whether the user has a scope row for every live asset
+// of the groups of the tenant, archived ones included.
+func (r *DataScopeRepository) GroupsInScope(ctx context.Context, tenantID, userID shared.ID, groups []string) (bool, error) {
+	var outside bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (
+		   SELECT 1 FROM asset_group_members m
+		     JOIN assets a ON a.id = m.asset_id AND a.tenant_id = $2 AND a.deleted_at IS NULL
+		   WHERE m.asset_group_id = ANY($3::uuid[]) AND NOT (EXISTS (
+		       SELECT 1 FROM user_accessible_assets
+		        WHERE user_accessible_assets.asset_id = a.id AND user_accessible_assets.tenant_id = a.tenant_id
+		          AND user_accessible_assets.user_id = $1)
+		     AND `+notHiddenCond("a.id", 1, 2)+`))`,
+		userID.String(), tenantID.String(), pq.Array(groups)).Scan(&outside)
+	if err != nil {
+		return false, fmt.Errorf("check group assets: %w", err)
+	}
+	return !outside, nil
+}
+
+// RunTargets returns the distinct targets of the tasks of a run of the tenant
+// (of one task, when task is set), at most limit. A task belongs to the run
+// through the scan_run_id in its payload, as in ListRunTasks.
+func (r *DataScopeRepository) RunTargets(ctx context.Context, tenantID, runID shared.ID, task *shared.ID, limit int) ([]string, error) {
+	args := []any{tenantID.String(), runID.String(), limit}
+	one := ""
+	if task != nil {
+		one = ` AND c.id = $4::uuid`
+		args = append(args, task.String())
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT t.target FROM commands c
+		   CROSS JOIN LATERAL jsonb_array_elements_text(CASE
+		     WHEN jsonb_typeof(c.payload->'targets') = 'array' THEN c.payload->'targets'
+		     WHEN COALESCE(c.payload->>'target', '') <> '' THEN jsonb_build_array(c.payload->>'target')
+		     ELSE '[]'::jsonb END) AS t(target)
+		 WHERE c.tenant_id = $1 AND (c.payload->>'scan_run_id') = $2::text`+one+` LIMIT $3`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list run targets: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, fmt.Errorf("scan run target: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // FindingIDsInScope returns the subset of findingIDs (in the tenant) whose
 // asset the user has a scope row for, or that are assigned to the user (the
 // assignee sees the finding, never on an asset hidden from them).

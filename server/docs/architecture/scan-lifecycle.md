@@ -37,6 +37,9 @@ affected by the key store. A refused trigger releases its key, so a retry
 after fixing the cause runs (`handler/idempotent_start.go`, the durable key
 store of the finding import).
 
+What the answer names is decided each time it is given out, for the data
+scope the caller has then (scan-run-names.md).
+
 A repeat is answered only while the caller may still start the run. The
 route's permission gate (`scans:write` and `scans:execute`) runs before the
 handler, so a caller who has lost either gets the 403, not the stored answer.

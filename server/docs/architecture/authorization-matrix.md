@@ -891,6 +891,9 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 |----------|---------------------|--------------------------|
 | `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
 | `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
+
+Target names in scans, runs, run logs and task logs follow the reader's data scope:
+[target names in scans and runs](scan-run-names.md).
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
 

@@ -151,6 +151,8 @@ export interface ScanConfig {
   /** Since when every run found no asset for the rule. */
   asset_selection_empty_since?: string
   targets?: string[] // Direct targets (individual assets or custom)
+  /** Direct targets left out because they are outside the reader's access. */
+  targets_hidden?: number
   /** How the run resolves `*.x` and CIDR targets (RFC-068). */
   target_options?: ScanTargetOptions
   /** The probe ceiling of every run (RFC-071). */

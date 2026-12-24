@@ -1384,7 +1384,7 @@ func (s *Service) DisableScan(ctx context.Context, tenantID, scanID string) (*sc
 // clone's owner (created_by): its scheduled runs act with their scope, never
 // as the system (research 21b H2, RFC-050 W2). Their act scope is checked on
 // the clone's direct targets like on a create.
-func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, actorID string) (*scan.Scan, error) {
+func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, actorID string, admit ...func(*scan.Scan) error) (*scan.Scan, error) {
 	s.logger.Info("cloning scan", "scan_id", logger.SanitizeValue(scanID), "new_name", logger.SanitizeValue(newName))
 
 	actor, err := shared.IDFromString(actorID)
@@ -1395,6 +1395,11 @@ func (s *Service) CloneScan(ctx context.Context, tenantID, scanID, newName, acto
 	sc, err := s.GetScan(ctx, tenantID, scanID)
 	if err != nil {
 		return nil, err
+	}
+	for _, check := range admit {
+		if err := check(sc); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.refuseOutOfActScope(ctx, sc.TenantID, &actor, sc.Targets); err != nil {
 		return nil, err

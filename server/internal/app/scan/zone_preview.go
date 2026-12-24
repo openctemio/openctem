@@ -149,6 +149,12 @@ type ZoneRoutingPreview struct {
 	WillScan     int         `json:"will_scan"`
 	Skipped      []SkipGroup `json:"skipped"`
 	SkippedTotal int         `json:"skipped_total"`
+	// NamesHidden counts the names left out because they are outside the
+	// reader's data scope; the counts of targets are complete. TextHidden:
+	// warnings are left out and the error is shown by its code, because a
+	// group has assets outside that scope.
+	NamesHidden int  `json:"names_hidden,omitempty"`
+	TextHidden  bool `json:"text_hidden,omitempty"`
 }
 
 // PreviewZoneRouting shows, for a scan about to be created, which targets go
