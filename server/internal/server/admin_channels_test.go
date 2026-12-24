@@ -3,12 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/email"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -21,17 +25,20 @@ type adminList struct {
 func (a adminList) ListActive(context.Context) ([]*admin.AdminUser, error) { return a.list, a.err }
 
 type mailStub struct {
-	configured bool
-	err        error
-	to         []string
-	subject    string
+	err     error
+	to      []string
+	subject string
 }
-
-func (m *mailStub) IsConfigured() bool { return m.configured }
 
 func (m *mailStub) SendReport(_ context.Context, _ string, to []string, subject, _ string) error {
 	m.to, m.subject = to, subject
 	return m.err
+}
+
+type mailSettings platformemail.Settings
+
+func (m mailSettings) Get(context.Context) (platformemail.Settings, error) {
+	return platformemail.Settings(m), nil
 }
 
 func oneAdmin(t *testing.T) []*admin.AdminUser {
@@ -43,41 +50,74 @@ func oneAdmin(t *testing.T) []*admin.AdminUser {
 	return []*admin.AdminUser{u}
 }
 
-// The e-mail channel says what happened to the message.
-func TestSystemMailerDeliverAdmins(t *testing.T) {
+// Off without a mail server or an administrator; another server or sender is
+// another address, another password is not shown as one.
+func TestSystemMailerStatus(t *testing.T) {
 	ctx := context.Background()
-	mk := func(a adminList, m *mailStub) systemMailer {
-		return systemMailer{admins: a, email: m, log: logger.NewNop()}
+	on := mailSettings{Enabled: true, Host: "mail.example.com", Port: 587, From: "a@example.com"}
+	status := func(a adminList, s mailSettings) (on bool, address string, n int) {
+		st, err := systemMailer{admins: a, settings: s}.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.On, st.Address, st.Recipients
 	}
+	is, addr, n := status(adminList{list: oneAdmin(t)}, on)
+	if !is || addr == "" || n != 1 || strings.Contains(addr, "example") {
+		t.Fatalf("%v %q %d", is, addr, n)
+	}
+	if is, a, _ := status(adminList{}, on); is || a != addr {
+		t.Fatal("nobody to write to")
+	}
+	if is, a, _ := status(adminList{list: oneAdmin(t)}, mailSettings{Host: "mail.example.com"}); is || a != "" {
+		t.Fatal("mail is off")
+	}
+	other := on
+	other.Host = "mail2.example.com"
+	if _, a, _ := status(adminList{list: oneAdmin(t)}, other); a == addr {
+		t.Fatal("another mail server is another address")
+	}
+	if _, err := (systemMailer{admins: adminList{err: errors.New("db")}, settings: on}).Status(ctx); err == nil {
+		t.Fatal("a failed read is not off")
+	}
+}
 
-	ok := &mailStub{configured: true}
-	if err := mk(adminList{list: oneAdmin(t)}, ok).DeliverAdmins(ctx, "Disk\r\nBcc: x", "b"); err != nil {
+// The e-mail channel says in a fixed word what happened to the message.
+func TestSystemMailerSend(t *testing.T) {
+	ctx := context.Background()
+	ok := &mailStub{}
+	if err := (systemMailer{admins: adminList{list: oneAdmin(t)}, email: ok}).Send(ctx, "Disk\r\nBcc: x", "b"); err != nil {
 		t.Fatal(err)
 	}
 	if len(ok.to) != 1 || strings.ContainsAny(ok.subject, "\r\n") {
 		t.Fatalf("sent %+v", ok)
 	}
-
-	refused := &mailStub{configured: true, err: errors.New("550 root@example.com unknown")}
-	err := mk(adminList{list: oneAdmin(t)}, refused).DeliverAdmins(ctx, "s", "b")
-	if err == nil || errors.Is(err, adminnotice.ErrNoChannel) || strings.Contains(err.Error(), "example.com") {
-		t.Fatalf("refused: %v", err)
-	}
-	if err := mk(adminList{list: oneAdmin(t)}, &mailStub{}).DeliverAdmins(ctx, "s", "b"); !errors.Is(err, adminnotice.ErrNoChannel) {
-		t.Fatalf("mail off: %v", err)
-	}
-	if err := mk(adminList{}, &mailStub{configured: true}).DeliverAdmins(ctx, "s", "b"); !errors.Is(err, adminnotice.ErrNoChannel) {
+	if err := (systemMailer{admins: adminList{}, email: ok}).Send(ctx, "s", "b"); !errors.Is(err, adminnotice.ErrNoChannel) {
 		t.Fatalf("no administrator: %v", err)
 	}
-	if err := mk(adminList{err: errors.New("db")}, &mailStub{configured: true}).DeliverAdmins(ctx, "s", "b"); err == nil || errors.Is(err, adminnotice.ErrNoChannel) {
-		t.Fatalf("list failed: %v", err)
+	for want, cause := range map[string]error{
+		adminnotice.CodeAddressRefused: errors.New("failed to set recipient: 550 root@example.com unknown"),
+		adminnotice.CodeSignIn:         errors.New("authentication failed: 535 root@example.com"),
+		adminnotice.CodeTooSlow:        fmt.Errorf("%w: %w", email.ErrSendFailed, context.DeadlineExceeded),
+		adminnotice.CodeNameNotFound:   fmt.Errorf("smtp host rejected: %w", httpsec.ErrUnresolvable),
+		adminnotice.CodeNotAllowed:     fmt.Errorf("smtp host rejected: %w", httpsec.ErrBlockedDestination),
+		adminnotice.CodeFailed:         errors.New("root@example.com said no"),
+	} {
+		err := systemMailer{admins: adminList{list: oneAdmin(t)}, email: &mailStub{err: cause}}.Send(ctx, "s", "b")
+		if code, _ := adminnotice.Outcome(err); code != want || strings.Contains(err.Error(), "example.com") {
+			t.Errorf("%v: got %v, want %s", cause, err, want)
+		}
 	}
 }
 
-// With neither mail nor webhook a message counts as not delivered.
-func TestAdminDelivererWithoutChannels(t *testing.T) {
-	d := newAdminDeliverer(&config.Config{}, &Repositories{}, &Services{}, logger.NewNop())
-	if err := d.DeliverAdmins(context.Background(), "s", "b"); !errors.Is(err, adminnotice.ErrNoChannel) {
+// Without destinations a message counts as not delivered.
+func TestAdminDelivererWithoutDestinations(t *testing.T) {
+	svc := &Services{}
+	svc.initAlertDestinations(&config.Config{}, &Repositories{}, logger.NewNop())
+	if err := adminDeliverer(svc).DeliverAdmins(context.Background(), "s", "b"); !errors.Is(err, adminnotice.ErrNoChannel) {
 		t.Fatalf("err = %v", err)
+	}
+	if adminNotifier(svc) != nil {
+		t.Fatal("a notifier that does nothing must be nil: callers test for it")
 	}
 }

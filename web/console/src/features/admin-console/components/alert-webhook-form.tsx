@@ -1,19 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   SettingsBlock,
   SettingsFieldGrid,
-  SettingsRow,
   SettingsSaveBar,
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
-import { saveAlertWebhook, sendTestAlert } from '../api/use-platform-settings'
+import { saveAlertWebhook } from '../api/use-platform-settings'
 import type { AlertWebhookSettings } from '../types'
 import {
   ReasonConfirmDialog,
@@ -44,7 +41,6 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
   const [secret, setSecret] = useState('')
   const [clearSecret, setClearSecret] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [testing, setTesting] = useState(false)
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -59,20 +55,6 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
   const dirty =
     enabled !== settings.enabled || url !== '' || clearUrl || secret !== '' || clearSecret
   const willHaveUrl = (settings.url_set && !clearUrl) || url.trim() !== ''
-
-  const test = async () => {
-    setTesting(true)
-    try {
-      await sendTestAlert()
-      toast.success(t('admin.alerts.testSent', 'The receiver accepted the test alert'))
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : t('admin.alerts.testFailed', 'The test alert failed')
-      )
-    } finally {
-      setTesting(false)
-    }
-  }
 
   const save = async (reason: string) => {
     try {
@@ -109,7 +91,7 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
         title={t('admin.alerts.title', 'Chat or paging webhook')}
         description={t(
           'admin.alerts.description',
-          'Sends the alerts administrators get by email to a chat or paging tool too: low disk space, stale backups, expiring certificates and changes to these settings. Checks that must run while the API is down stay with the server monitoring.'
+          'Also sends every alert to a chat or paging tool.'
         )}
         meta={<SettingChangedLine change={settings} />}
       >
@@ -161,24 +143,6 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
             </p>
           )}
         </SettingsBlock>
-        {canEdit && (
-          <SettingsRow
-            label={t('admin.alerts.test', 'Send a test alert')}
-            hint={t(
-              'admin.alerts.testHint',
-              'Sends one test alert to the saved address. Save or discard your changes first.'
-            )}
-          >
-            <Button
-              variant="outline"
-              onClick={() => void test()}
-              disabled={testing || dirty || !settings.url_set}
-            >
-              {testing && <Loader2 className="animate-spin" aria-hidden />}
-              {t('admin.alerts.testButton', 'Send test')}
-            </Button>
-          </SettingsRow>
-        )}
       </SettingsSection>
       {canEdit && (
         <SettingsSaveBar

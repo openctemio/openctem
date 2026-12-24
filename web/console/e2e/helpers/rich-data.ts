@@ -66,8 +66,61 @@ function adminSession(i: number) {
   }
 }
 
+/** Empty: nothing set up. One: a test waits for an answer. Rich: a broken webhook. */
+function alertDestinations(scen: Scenario) {
+  if (scen === 'empty')
+    return {
+      reached: false,
+      destinations: ['email', 'webhook'].map((d) => ({
+        id: d,
+        state: 'off',
+        set: false,
+        ask_seen: false,
+      })),
+    }
+  const host = 'hooks.thong-bao-noi-bo.subsidiary.example.com.vn'
+  return {
+    reached: true,
+    destinations: [
+      {
+        id: 'email',
+        state: 'working',
+        set: true,
+        recipients: 3,
+        last_message: { at: ago(200), code: 'accepted' },
+        ask_seen: false,
+      },
+      scen === 'one'
+        ? {
+            id: 'webhook',
+            state: 'not_confirmed',
+            set: true,
+            host,
+            last_test: { at: ago(2), code: 'accepted' },
+            ask_seen: true,
+          }
+        : {
+            id: 'webhook',
+            state: 'broken',
+            set: true,
+            host,
+            last_message: { at: ago(30), code: 'rejected', status: 404 },
+            broken_since: ago(300),
+            ask_seen: false,
+          },
+    ],
+  }
+}
+
 /** Answers per console route: the list request and its body for a scenario. */
-export const CONSOLE_LIST_DATA: Record<string, { url: string; body: (s: Scenario) => unknown }> = {
+export const CONSOLE_LIST_DATA: Record<
+  string,
+  {
+    url: string
+    body: (s: Scenario) => unknown
+    also?: { url: string; body: (s: Scenario) => unknown }
+  }
+> = {
   '/users': {
     url: '**/api/v1/admin/platform-users?*',
     body: (scen) => {
@@ -136,6 +189,7 @@ export const CONSOLE_LIST_DATA: Record<string, { url: string; body: (s: Scenario
       secret_set: scen === 'rich',
       version: 4,
     }),
+    also: { url: '**/api/v1/admin/alert-destinations', body: alertDestinations },
   },
   '/system/leaked-credentials': {
     url: '**/api/v1/admin/settings/leaked-secret-storage',
@@ -158,7 +212,9 @@ function settingChange(scen: Scenario) {
 export async function consoleListData(page: Page, route: string, scen: Scenario) {
   const d = CONSOLE_LIST_DATA[route]
   if (!d) return
-  await page.route(d.url, (r) =>
-    r.request().method() === 'GET' ? r.fulfill({ json: d.body(scen) }) : r.fallback()
-  )
+  for (const { url, body } of d.also ? [d, d.also] : [d]) {
+    await page.route(url, (r) =>
+      r.request().method() === 'GET' ? r.fulfill({ json: body(scen) }) : r.fallback()
+    )
+  }
 }

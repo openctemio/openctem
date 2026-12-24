@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -68,7 +69,9 @@ type AdminPlatformSettingsHandler struct {
 	Region       *deploymentregion.Service
 	StorageQuota *storagequota.Service
 	Alerts       *platformalert.Service
-	AI           *platformai.Service
+	// AlertDestinations is every way to reach the administrators.
+	AlertDestinations *platformalert.Destinations
+	AI                *platformai.Service
 	// Organizations counts the installation's organizations (optional).
 	Organizations OrganizationCounter
 	// ScanIdentity is the platform layer of the scan identification markers.
@@ -846,13 +849,18 @@ func (h *AdminPlatformSettingsHandler) TestAlertWebhook(w http.ResponseWriter, r
 	if actor == nil {
 		return
 	}
-	err := h.Alerts.SendTest(r.Context(), actor)
+	d, err := h.AlertDestinations.Test(r.Context(), actor, platformalert.DestinationWebhook)
 	switch {
 	case errors.Is(err, platformalert.ErrNotConfigured):
 		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "No webhook address is set").WriteJSON(w)
 	case err != nil:
-		h.logger.Warn("test alert failed", "error", logger.SanitizeError(err))
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, "The test alert was not accepted: "+err.Error()).WriteJSON(w)
+		h.writeSettingError(w, "alert webhook", err)
+	case d.LastTest == nil || d.LastTest.Code != adminnotice.CodeAccepted:
+		code := adminnotice.CodeFailed
+		if d.LastTest != nil {
+			code = d.LastTest.Code
+		}
+		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, "The test alert was not accepted: "+code).WriteJSON(w)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

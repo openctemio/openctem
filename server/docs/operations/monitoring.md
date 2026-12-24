@@ -795,6 +795,9 @@ every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
 the active platform administrators by e-mail and the alert webhook when a check
 gets worse (a standing warning is sent again after 24 hours, also across
 restarts). A message that neither accepted is sent again at the next check.
+**Settings > Alerts** shows whether e-mail and the webhook work: send a test
+there and answer whether you saw it. A failed message writes
+`alert=alert_not_delivered` with the destination and the reason to the log.
 Without e-mail and webhook the WARN log line (`alert=system_service`,
 `system_storage`, `system_backup`, `system_backup_run`, `system_cert`,
 `system_unreadable`) and the metrics are the alert. While the database is down

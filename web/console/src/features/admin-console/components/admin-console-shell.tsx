@@ -26,6 +26,7 @@ import { ChangePasswordGate } from './change-password-gate'
 import { FactorEnrollmentGate } from './factor-enrollment-gate'
 import { VersionCheckBanner } from './version-check-banner'
 import { FeedFreshnessBanner } from './feed-freshness-banner'
+import { AlertsUnreachedBanner } from './alerts-unreached-banner'
 import { ElevationRequestContext } from './elevation-request'
 import { adminLogout, useAdminSession } from '../api/use-admin-session'
 import { setAdminEnrollmentListener } from '@console/lib/admin-api/client'
@@ -220,6 +221,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                 )}
                 <VersionCheckBanner />
                 <FeedFreshnessBanner />
+                <AlertsUnreachedBanner />
                 {children}
               </div>
               <AdminStepUpPrompt />

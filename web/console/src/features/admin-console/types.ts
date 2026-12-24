@@ -1218,6 +1218,33 @@ export interface FeedFreshnessLimits extends SettingChange {
   version: number
 }
 
+/** The outcome of one alert message; `code` is a fixed word, never the receiver's text. */
+export interface AlertResult {
+  at: string
+  code: string
+  status?: number
+}
+
+/** One place that receives the alerts for administrators. */
+export interface AlertDestination {
+  id: 'email' | 'webhook'
+  state: 'off' | 'not_confirmed' | 'working' | 'broken'
+  set: boolean
+  host?: string
+  recipients?: number
+  last_message?: AlertResult
+  last_test?: AlertResult
+  broken_since?: string
+  /** The last test was accepted and nobody answered yet whether it was seen. */
+  ask_seen: boolean
+}
+
+export interface AlertDestinations {
+  /** False: no destination works, alerts reach nobody. */
+  reached: boolean
+  destinations: AlertDestination[]
+}
+
 /** Settings > Alerts: the alert webhook; address and secret never returned. */
 export interface AlertWebhookSettings extends SettingChange {
   enabled: boolean

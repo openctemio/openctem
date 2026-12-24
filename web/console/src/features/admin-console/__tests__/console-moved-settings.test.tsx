@@ -21,7 +21,6 @@ vi.mock('../api/use-platform-settings', async (orig) => ({
   saveCaptcha: vi.fn(),
   verifyCaptchaSecret: vi.fn(),
   saveAlertWebhook: vi.fn(),
-  sendTestAlert: vi.fn(),
   savePlatformAI: vi.fn(),
   saveOrgAIPolicy: vi.fn(),
   testPlatformAI: vi.fn(),

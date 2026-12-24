@@ -369,12 +369,13 @@ func run() int {
 		log.Error("failed to initialize email services", "error", err)
 		return 1
 	}
+	services.initAlertDestinations(cfg, repos, log)
 	// Console setting changes are told to every administrator (e-mail and
 	// the alert webhook).
-	services.SettingRecorder.SetNotifier(newAdminNotifier(cfg, repos, services, log))
+	services.SettingRecorder.SetNotifier(adminNotifier(services))
 	// A first-party tool reporting a type its descriptor does not declare is
 	// told to the platform administrators, once per tool, type and version a day.
-	if n := newAdminNotifier(cfg, repos, services, log); n != nil && services.Ingest != nil {
+	if n := adminNotifier(services); n != nil && services.Ingest != nil {
 		services.Ingest.SetMismatchNotifier(n)
 	}
 
@@ -501,7 +502,7 @@ func run() int {
 		services.AccessRequest.SetUserLookup(repos.User)
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
-	wireSignupEvents(services, repos, redisClient, cfg, log)
+	wireSignupEvents(services, repos, redisClient, log)
 
 	// ==========================================================================
 	// Handlers

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,12 +12,15 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	"github.com/openctemio/openctem/server/internal/app/platformalert"
+	"github.com/openctemio/openctem/server/internal/app/platformemail"
 	"github.com/openctemio/openctem/server/internal/app/systemstatus"
 	"github.com/openctemio/openctem/server/internal/app/versioncheck"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
-	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/email"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/version"
 )
 
@@ -90,59 +95,45 @@ func newSystemCollector(cfg *config.Config, db *sql.DB, pingRedis func(ctx conte
 	return systemstatus.New(systemCollectorConfig(cfg), d)
 }
 
-// systemMailer emails the active platform administrators about a degraded
-// check through the system SMTP sender. Without SMTP the watcher's WARN line
-// (alert=system_*) and the metrics are the alert.
+// systemMailer is the e-mail to the active platform administrators through the
+// system SMTP sender.
 type systemMailer struct {
 	admins admin.Repository
 	email  interface {
-		IsConfigured() bool
 		SendReport(ctx context.Context, tenantID string, to []string, subject, htmlBody string) error
 	}
+	settings interface {
+		Get(ctx context.Context) (platformemail.Settings, error)
+	}
 	appName string
-	log     *logger.Logger
 }
-
-var errMailRefused = errors.New("the mail server did not accept the message to the administrators")
 
 // mailTimeout bounds one message to the mail server.
 const mailTimeout = 30 * time.Second
 
-// NotifyAdmins sends in the background; a failure is only logged.
-func (m systemMailer) NotifyAdmins(ctx context.Context, subject, body string) error {
-	to, err := m.recipients(ctx)
-	if err != nil || len(to) == 0 {
-		return err
-	}
-	go func() {
-		if err := m.send(context.WithoutCancel(ctx), to, subject, body); err != nil {
-			m.log.Warn("system check email failed", "alert", "system_mail")
-		}
-	}()
-	return nil
-}
+// ID implements platformalert.Channel.
+func (m systemMailer) ID() string { return platformalert.DestinationEmail }
 
-// DeliverAdmins sends and returns the mail server's answer.
-func (m systemMailer) DeliverAdmins(ctx context.Context, subject, body string) error {
+// Status implements platformalert.Channel. The messages go somewhere else when
+// the mail server or the sender changes; who is an administrator does not
+// count.
+func (m systemMailer) Status(ctx context.Context) (platformalert.ChannelStatus, error) {
+	st, err := m.settings.Get(ctx)
+	if err != nil {
+		return platformalert.ChannelStatus{}, fmt.Errorf("read e-mail settings: %w", err)
+	}
+	if !st.Enabled || st.Host == "" {
+		return platformalert.ChannelStatus{}, nil
+	}
 	to, err := m.recipients(ctx)
 	if err != nil {
-		return err
+		return platformalert.ChannelStatus{}, err
 	}
-	if len(to) == 0 {
-		return adminnotice.ErrNoChannel
-	}
-	if err := m.send(ctx, to, subject, body); err != nil {
-		m.log.Warn("system check email failed", "alert", "system_mail")
-		return errMailRefused // the mail server's own text can hold an address
-	}
-	return nil
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%s|%s", st.Host, st.Port, st.Username, st.From))
+	return platformalert.ChannelStatus{On: len(to) > 0, Address: hex.EncodeToString(sum[:8]), Recipients: len(to)}, nil
 }
 
-// recipients is empty when mail is not configured or nobody is active.
 func (m systemMailer) recipients(ctx context.Context) ([]string, error) {
-	if m.email == nil || !m.email.IsConfigured() {
-		return nil, nil
-	}
 	list, err := m.admins.ListActive(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list administrators: %w", err)
@@ -154,7 +145,15 @@ func (m systemMailer) recipients(ctx context.Context) ([]string, error) {
 	return to, nil
 }
 
-func (m systemMailer) send(ctx context.Context, to []string, subject, body string) error {
+// Send implements platformalert.Channel.
+func (m systemMailer) Send(ctx context.Context, subject, body string) error {
+	to, err := m.recipients(ctx)
+	if err != nil {
+		return err
+	}
+	if len(to) == 0 {
+		return adminnotice.ErrNoChannel
+	}
 	name := m.appName
 	if name == "" {
 		name = defaultAppName
@@ -162,5 +161,30 @@ func (m systemMailer) send(ctx context.Context, to []string, subject, body strin
 	subject = strings.NewReplacer("\r", "", "\n", "").Replace(fmt.Sprintf("[%s] %s", name, subject))
 	ctx, cancel := context.WithTimeout(ctx, mailTimeout)
 	defer cancel()
-	return m.email.SendReport(ctx, "", to, subject, body)
+	if err := m.email.SendReport(ctx, "", to, subject, body); err != nil {
+		// The mail server's own text can hold an address: only a fixed word
+		// leaves.
+		return &adminnotice.DeliveryError{Code: mailCode(err)}
+	}
+	return nil
+}
+
+// mailCode names why the mail server did not take a message.
+func mailCode(err error) string {
+	switch email.ClassifySendError(err) {
+	case email.ReasonUnknownAuthority, email.ReasonHostnameMismatch, email.ReasonCertInvalid, email.ReasonTLSFailed:
+		return adminnotice.CodeCertificate
+	case email.ReasonAuthFailed, email.ReasonAuthRequired, email.ReasonAuthNeedsTLS, email.ReasonAuthNotOffered, email.ReasonAuthMethod:
+		return adminnotice.CodeSignIn
+	case email.ReasonSenderRejected, email.ReasonRelayDenied:
+		return adminnotice.CodeAddressRefused
+	case email.ReasonTimeout:
+		return adminnotice.CodeTooSlow
+	case email.ReasonHostRejected:
+		if errors.Is(err, httpsec.ErrUnresolvable) {
+			return adminnotice.CodeNameNotFound
+		}
+		return adminnotice.CodeNotAllowed
+	}
+	return adminnotice.ConnectionCode(err)
 }

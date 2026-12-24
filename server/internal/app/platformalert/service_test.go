@@ -10,11 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	cst "github.com/openctemio/openctem/server/internal/app/consolesetting/consolesettingtest"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type receiver struct {
@@ -119,12 +119,9 @@ func TestDeliveryAndSignature(t *testing.T) {
 	if _, err := svc.Update(ctx, cst.SuperAdmin(t), Input{Enabled: true, URL: &target, Secret: cst.Strp(signing), Reason: "x"}, 0, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.NotifyAdmins(ctx, "Disk low", "<p>Disk <strong>data</strong> at 8%</p>"); err != nil {
+	d := NewDestinations(cst.NewRepo(), nil, logger.NewNop(), svc)
+	if err := d.DeliverAdmins(ctx, "Disk low", "<p>Disk <strong>data</strong> at 8%</p>"); err != nil {
 		t.Fatal(err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for r.count() < 1 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
 	}
 	r.mu.Lock()
 	if len(r.got) != 1 || r.got[0].Subject != "Disk low" || r.got[0].Text != "Disk data at 8%" {
@@ -138,8 +135,8 @@ func TestDeliveryAndSignature(t *testing.T) {
 	}
 	r.code = http.StatusInternalServerError
 	r.mu.Unlock()
-	if err := svc.SendTest(ctx, cst.SuperAdmin(t)); !errors.Is(err, ErrDelivery) || strings.Contains(err.Error(), "/hook") {
-		t.Fatalf("a refused test must report a delivery error without the address: %v", err)
+	if err := svc.Send(ctx, "Test", "x"); !errors.Is(err, ErrDelivery) || strings.Contains(err.Error(), "/hook") {
+		t.Fatalf("a refused message must report a delivery error without the address: %v", err)
 	}
 
 	// Off: nothing is sent (the previous receiver is told once, first).
@@ -150,40 +147,7 @@ func TestDeliveryAndSignature(t *testing.T) {
 	if r.count() != before+1 {
 		t.Fatalf("the previous receiver must be told it stops getting alerts: %d -> %d", before, r.count())
 	}
-	_ = svc.NotifyAdmins(ctx, "Disk low", "x")
-	time.Sleep(100 * time.Millisecond)
-	if r.count() != before+1 {
+	if err := d.DeliverAdmins(ctx, "Disk low", "x"); !errors.Is(err, adminnotice.ErrNoChannel) || r.count() != before+1 {
 		t.Fatal("no alert may be sent while the webhook is off")
-	}
-}
-
-// The test needs a stored address.
-func TestSendTestNeedsAddress(t *testing.T) {
-	svc, _, _, _ := newSvc(t, nil)
-	if err := svc.SendTest(context.Background(), cst.SuperAdmin(t)); !errors.Is(err, ErrNotConfigured) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-// A watch gets the outcome: accepted, refused, or no webhook.
-func TestDeliverAdminsReturnsTheOutcome(t *testing.T) {
-	r := newReceiver(t)
-	svc, _, _, _ := newSvc(t, r)
-	ctx := context.Background()
-	if err := svc.DeliverAdmins(ctx, "Disk low", "x"); !errors.Is(err, adminnotice.ErrNoChannel) {
-		t.Fatalf("no webhook: %v", err)
-	}
-	target := r.srv.URL + "/hook"
-	if _, err := svc.Update(ctx, cst.SuperAdmin(t), Input{Enabled: true, URL: &target, Reason: "x"}, 0, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.DeliverAdmins(ctx, "Disk low", "<p>8%</p>"); err != nil || r.count() != 1 {
-		t.Fatalf("accepted: %v, %d received", err, r.count())
-	}
-	r.mu.Lock()
-	r.code = http.StatusNotFound
-	r.mu.Unlock()
-	if err := svc.DeliverAdmins(ctx, "Disk low", "x"); !errors.Is(err, ErrDelivery) || strings.Contains(err.Error(), "/hook") {
-		t.Fatalf("refused: %v", err)
 	}
 }

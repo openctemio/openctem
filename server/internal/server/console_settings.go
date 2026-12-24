@@ -58,62 +58,40 @@ func platformAITester(f *llm.Factory) platformai.Tester {
 	}
 }
 
-// adminNotifier tells every administrator: e-mail, and the alert webhook
-// when one is on. Nil parts are skipped.
-type adminNotifier []consolesetting.Notifier
-
-func (n adminNotifier) NotifyAdmins(ctx context.Context, subject, body string) error {
-	var first error
-	for _, x := range n {
-		if x == nil {
-			continue
-		}
-		if err := x.NotifyAdmins(ctx, subject, body); err != nil && first == nil {
-			first = err
-		}
+// initAlertDestinations builds the ways to reach the administrators: e-mail,
+// and the alert webhook. It runs after InitEmailServices.
+func (s *Services) initAlertDestinations(cfg *config.Config, repos *Repositories, log *logger.Logger) {
+	if repos.PlatformSetting == nil {
+		return
 	}
-	return first
+	var channels []platformalert.Channel
+	if repos.Admin != nil && s.Email != nil {
+		channels = append(channels, systemMailer{admins: repos.Admin, email: s.Email, settings: s.PlatformEmail,
+			appName: cfg.Brand.DisplayName()})
+	}
+	if s.PlatformAlert != nil {
+		channels = append(channels, s.PlatformAlert)
+	}
+	s.AlertDestinations = platformalert.NewDestinations(repos.PlatformSetting, s.SettingRecorder, log, channels...)
 }
 
-// adminChannel is one way to reach the administrators: in the background, or
-// waiting for the outcome.
-type adminChannel interface {
-	consolesetting.Notifier
-	adminnotice.Deliverer
-}
-
-func adminChannels(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) []adminChannel {
-	var out []adminChannel
-	if repos.Admin != nil && svc.Email != nil {
-		out = append(out, systemMailer{admins: repos.Admin, email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
-	}
-	if svc.PlatformAlert != nil {
-		out = append(out, svc.PlatformAlert)
-	}
-	return out
-}
-
-// newAdminNotifier builds the notifier of console setting changes and other
-// notices: it returns at once and delivers in the background.
-func newAdminNotifier(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) consolesetting.Notifier {
-	var out adminNotifier
-	for _, c := range adminChannels(cfg, repos, svc, log) {
-		out = append(out, c)
-	}
-	if len(out) == 0 {
+// adminNotifier is the notifier of console setting changes and other notices:
+// it returns at once and delivers in the background. Nil without a settings
+// store.
+func adminNotifier(svc *Services) consolesetting.Notifier {
+	if svc.AlertDestinations == nil {
 		return nil
 	}
-	return out
+	return svc.AlertDestinations
 }
 
-// newAdminDeliverer reaches the administrators the same way and waits for the
+// adminDeliverer reaches the administrators the same way and waits for the
 // outcome, for the watches that must know whether an alert got through.
-func newAdminDeliverer(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) adminnotice.Deliverer {
-	out := adminnotice.Channels{}
-	for _, c := range adminChannels(cfg, repos, svc, log) {
-		out = append(out, c)
+func adminDeliverer(svc *Services) adminnotice.Deliverer {
+	if svc.AlertDestinations == nil {
+		return adminnotice.Channels{}
 	}
-	return out
+	return svc.AlertDestinations
 }
 
 // settingsRepo is the platform settings store as an interface that is nil
@@ -149,6 +127,7 @@ func newAdminPlatformSettingsHandler(repos *Repositories, svc *Services, approva
 	h.ScanIdentity = svc.ScanIdentity
 	h.MFA = svc.PlatformMFA
 	h.SocialLogin = svc.PlatformSocialLogin
+	h.AlertDestinations = svc.AlertDestinations
 	if svc.Signup != nil {
 		h.Signup = svc.Signup
 	}

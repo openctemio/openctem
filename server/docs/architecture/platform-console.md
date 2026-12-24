@@ -206,7 +206,8 @@ the alert webhook).
 | Deployment region, once, before the first organization (the platform's system tenant does not count) | Settings > Configuration | `/admin/settings/region` | `DEPLOYMENT_REGION` locks it | guarded; immutable once set |
 | Default storage quota per organization (an organization's `storage_mb` limit wins; 0 = no quota) | Settings > Limits | `/admin/settings/storage-quota` | `STORAGE_TENANT_QUOTA_MB` is the default until the console stores one | super admin + step-up, audited |
 | The scan identification markers every organization's scan jobs carry: a User-Agent and up to 4 request headers, each optionally enforced (no organization, program or sensor-local layer replaces it); organizations add their own over them ([scan identification](scan-identification.md)) | System > Scan identification | `/admin/settings/scan-identification` | none | step-up and a reason, audited, every administrator notified |
-| Alert webhook (HTTPS only, SSRF-guarded, optional HMAC signature), with "send a test alert" | Settings > Alerts | `/admin/settings/alerts`, `/test` | none (the kit's host probes stay host-side) | guarded; the previous receiver is told first |
+| Alert webhook (HTTPS only, SSRF-guarded, optional HMAC signature) | Settings > Alerts | `/admin/settings/alerts`, `/test` | none (the kit's host probes stay host-side) | guarded; the previous receiver is told first |
+| State and last result of every alert destination (e-mail, webhook), "send test", and the answer to "Did you see the test message?" | Settings > Alerts | `/admin/alert-destinations`, `/{id}/test`, `/{id}/seen` | none | any administrator reads; test and answer: super admin, the answer is audited |
 | Platform AI provider (Claude, OpenAI, Gemini or an OpenAI-compatible server with a base URL), model and key, a toggle to allow a private-network server, a model allow-list, off by default, with "test the key" | Settings > AI provider | `/admin/settings/ai`, `/test` | any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` locks it | guarded |
 | Whether the platform's AI model is internal and who runs it (off by default; lets each organization choose to send it real data; another address ends it) | Settings > AI provider | `/admin/settings/ai/internal` | not available while the environment pins the provider | guarded (fresh step-up, reason, critical audit, notice) |
 | Whether organizations may use their own AI provider and key (on by default; off stops every own provider at its next call, no fall back to the platform key) | Settings > AI provider | `/admin/settings/ai/org-policy` | not locked by the environment | guarded (fresh step-up, reason, critical audit, notice) |
@@ -227,6 +228,15 @@ How each applies without a restart:
 - Alert webhook: the system watch and the setting notices fan out to e-mail
   and the webhook. The address is treated as a credential (only its host is
   shown); delivery never follows the address into a log or error.
+- Alert destinations (`internal/app/platformalert`, `destinations.go`): one
+  sender for both, which keeps the outcome of every message as a fixed word
+  (never the receiver's text) in the platform setting `alerts.destinations`.
+  A destination is *working* once an administrator said that they saw a test,
+  *not confirmed* before, and *broken* after 3 failures in a row, one hour
+  without success, a first message that failed, or the answer "not seen". A
+  new address (webhook address, or mail server, user and sender) starts
+  again. When none works the console says on every page that alerts reach
+  nobody ([specification](../specs/alerts-and-incidents.md)).
 - AI provider: the AI client reads the console provider per request when no
   environment key is set; platform mode is refused with a clear message
   (`AI_PLATFORM_NOT_CONFIGURED`) until a provider is on. A provider sends

@@ -80,6 +80,9 @@ type stored struct {
 	URLEncrypted    string `json:"url_encrypted,omitempty"`
 	URLHost         string `json:"url_host,omitempty"`
 	SecretEncrypted string `json:"secret_encrypted,omitempty"`
+	// AddressVersion is the version of this setting that brought the address:
+	// a confirmation holds for one address.
+	AddressVersion int `json:"address_version,omitempty"`
 }
 
 // Settings is what an administrator sees: never the address or the secret.
@@ -204,7 +207,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 			if err != nil {
 				return Settings{}, fmt.Errorf("encrypt alert webhook address: %w", err)
 			}
-			next.URLEncrypted, next.URLHost = enc, host
+			next.URLEncrypted, next.URLHost, next.AddressVersion = enc, host, expectedVersion+1
 		}
 	}
 	if in.Secret != nil {
@@ -226,9 +229,11 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	// Tell the previous receiver before it stops getting alerts.
 	if prev.Enabled && prev.URLEncrypted != "" && (urlChanged || !next.Enabled) {
-		_ = s.deliverStored(ctx, prev, Message{Type: "openctem.alert",
+		if err := s.deliverStoredErr(ctx, prev, Message{Type: "openctem.alert",
 			Subject: "Alert webhook changed by " + actor.Email(),
-			Text:    "This address no longer receives the platform's alerts. Reason: " + reason})
+			Text:    "This address no longer receives the platform's alerts. Reason: " + reason}); err != nil {
+			s.log.Warn("alert webhook delivery failed", "alert", "alert_webhook_failed", "host", prev.URLHost, "error", err)
+		}
 	}
 	if _, err := s.store.Put(ctx, next, expectedVersion, actor.ID()); err != nil {
 		return Settings{}, err
@@ -247,60 +252,31 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	return s.Get(ctx)
 }
 
-// NotifyAdmins delivers an alert to the webhook when one is on (the
-// systemstatus and consolesetting notifier). It returns at once; delivery
-// runs in the background with its own timeout.
-func (s *Service) NotifyAdmins(ctx context.Context, subject, htmlBody string) error {
-	st, _, err := s.store.Get(ctx)
-	if err != nil {
-		return fmt.Errorf("read alert webhook: %w", err)
-	}
-	if !st.Enabled || st.URLEncrypted == "" {
-		return nil
-	}
-	msg := Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)}
-	go func() { _ = s.deliverStored(context.WithoutCancel(ctx), st, msg) }()
-	return nil
-}
+// ID implements Channel.
+func (s *Service) ID() string { return DestinationWebhook }
 
-// DeliverAdmins delivers an alert and returns the outcome:
-// adminnotice.ErrNoChannel when the webhook is off.
-func (s *Service) DeliverAdmins(ctx context.Context, subject, htmlBody string) error {
-	st, _, err := s.store.Get(ctx)
-	if err != nil {
-		return fmt.Errorf("read alert webhook: %w", err)
-	}
-	if !st.Enabled || st.URLEncrypted == "" {
-		return adminnotice.ErrNoChannel
-	}
-	return s.deliverStored(ctx, st, Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)})
-}
-
-// SendTest delivers a test alert to the stored webhook and reports the
-// outcome. The receiver's answer is not returned (it could echo anything);
-// the status code is logged.
-func (s *Service) SendTest(ctx context.Context, actor *admin.AdminUser) error {
-	if actor == nil {
-		return ErrNoActor
-	}
+// Status implements Channel.
+func (s *Service) Status(ctx context.Context) (ChannelStatus, error) {
 	st, _, err := s.store.Fresh(ctx)
 	if err != nil {
-		return err
+		return ChannelStatus{}, fmt.Errorf("read alert webhook: %w", err)
 	}
 	if st.URLEncrypted == "" {
-		return ErrNotConfigured
+		return ChannelStatus{}, nil
 	}
-	return s.deliverStoredErr(ctx, st, Message{Type: "openctem.alert.test",
-		Subject: "Test alert", Text: "A test alert sent by " + actor.Email() + " from the platform console."})
+	return ChannelStatus{On: st.Enabled, Address: "v" + strconv.Itoa(st.AddressVersion), Host: st.URLHost}, nil
 }
 
-// deliverStored delivers and logs a failure.
-func (s *Service) deliverStored(ctx context.Context, st stored, msg Message) error {
-	err := s.deliverStoredErr(ctx, st, msg)
+// Send implements Channel.
+func (s *Service) Send(ctx context.Context, subject, htmlBody string) error {
+	st, _, err := s.store.Fresh(ctx)
 	if err != nil {
-		s.log.Warn("alert webhook delivery failed", "alert", "alert_webhook_failed", "host", st.URLHost, "error", err)
+		return fmt.Errorf("read alert webhook: %w", err)
 	}
-	return err
+	if st.URLEncrypted == "" {
+		return adminnotice.ErrNoChannel
+	}
+	return s.deliverStoredErr(ctx, st, Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)})
 }
 
 func (s *Service) deliverStoredErr(ctx context.Context, st stored, msg Message) error {
@@ -340,13 +316,17 @@ func (s *Service) deliver(ctx context.Context, target, secret string, msg Messag
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		// The transport error can contain the address; keep it out.
-		return fmt.Errorf("%w: receiver unreachable", ErrDelivery)
+		// The transport error can contain the address: only a fixed word leaves.
+		return &adminnotice.DeliveryError{Code: adminnotice.ConnectionCode(err), Err: ErrDelivery}
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("%w: receiver answered HTTP %d", ErrDelivery, resp.StatusCode)
+		code := adminnotice.CodeRejected
+		if resp.StatusCode == http.StatusTooManyRequests {
+			code = adminnotice.CodeLimited
+		}
+		return &adminnotice.DeliveryError{Code: code, Status: resp.StatusCode, Err: ErrDelivery}
 	}
 	return nil
 }

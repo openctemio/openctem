@@ -3,6 +3,8 @@
 import useSWR from 'swr'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
 import type {
+  AlertDestination,
+  AlertDestinations,
   AlertWebhookSettings,
   CaptchaSettings,
   EmailRelayMode,
@@ -38,6 +40,7 @@ const CAPTCHA = '/settings/captcha'
 const REGION = '/settings/region'
 const QUOTA = '/settings/storage-quota'
 const ALERTS = '/settings/alerts'
+const ALERT_DESTINATIONS = '/alert-destinations'
 const AI = '/settings/ai'
 const SOCIAL = '/settings/social-login-providers'
 const MFA_FLOOR = '/settings/auth-mfa'
@@ -54,6 +57,9 @@ export const useCaptchaSettings = () => useSWR<CaptchaSettings>(CAPTCHA, adminFe
 export const useRegionSettings = () => useSWR<RegionSettings>(REGION, adminFetcher)
 export const useStorageQuota = () => useSWR<StorageQuotaSettings>(QUOTA, adminFetcher)
 export const useAlertWebhook = () => useSWR<AlertWebhookSettings>(ALERTS, adminFetcher)
+/** Shared by the page and the console-wide banner; read again when the window gets the focus. */
+export const useAlertDestinations = () =>
+  useSWR<AlertDestinations>(ALERT_DESTINATIONS, adminFetcher, { shouldRetryOnError: false })
 export const useSocialLoginSettings = () => useSWR<SocialLoginSettings>(SOCIAL, adminFetcher)
 export const usePlatformAI = () => useSWR<PlatformAISettings>(AI, adminFetcher)
 export const useMFAFloor = () => useSWR<MFAFloorSettings>(MFA_FLOOR, adminFetcher)
@@ -224,8 +230,21 @@ export function saveAlertWebhook(input: {
   return adminFetch<AlertWebhookSettings>(ALERTS, { method: 'PUT', body: input })
 }
 
-export function sendTestAlert() {
-  return adminFetch<void>(`${ALERTS}/test`, { method: 'POST' })
+/** Sends a test message; a test that was refused is the returned `last_test`. */
+export function testAlertDestination(id: AlertDestination['id']) {
+  return adminFetch<AlertDestination>(`${ALERT_DESTINATIONS}/${id}/test`, { method: 'POST' })
+}
+
+/** Answers "Did you see the test message?" for the test sent at `testedAt`. */
+export function answerAlertDestination(
+  id: AlertDestination['id'],
+  seen: boolean,
+  testedAt: string
+) {
+  return adminFetch<AlertDestination>(`${ALERT_DESTINATIONS}/${id}/seen`, {
+    method: 'POST',
+    body: { seen, tested_at: testedAt },
+  })
 }
 
 /** Omit `api_key` to keep the stored key; "" removes it. */
