@@ -298,7 +298,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 	}
 	for ref, rec := range known {
 		if ref.Type == RefAsset {
-			masker.Seed(aimask.ClassHost, rec.Label)
+			masker.Seed(aimask.ClassHost, visible(rec.Label))
 		}
 	}
 	in := promptInput{product: r.s.d.Product, fence: "data-" + rand.Text(), page: r.page, now: r.s.now()}
@@ -325,9 +325,9 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		in.repair = badTurns > 0
 		// Masked again on every call: a result may have named an asset the
 		// question or an earlier answer mentions.
-		in.question, in.history = masker.MaskText(r.question), nil
+		in.question, in.history = masker.MaskText(visible(r.question)), nil
 		for _, e := range history {
-			in.history = append(in.history, exchange{question: masker.MaskText(e.question), answer: masker.MaskText(defuse(e.answer))})
+			in.history = append(in.history, exchange{question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.
@@ -374,7 +374,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 func (r *Run) complete(ctx context.Context, p llm.Provider, in promptInput, out *outcome) (string, error) {
 	system, user := in.system(), in.user()
 	if r.s.d.Budget != nil {
-		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens); err != nil {
+		if err := r.s.d.Budget.Check(ctx, r.conv.TenantID, estimateTokens(system)+estimateTokens(user)+answerTokens, true); err != nil {
 			return "", err
 		}
 	}
