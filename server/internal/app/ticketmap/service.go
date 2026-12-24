@@ -683,8 +683,8 @@ type StatusPlan struct {
 	Error  string                        `json:"error,omitempty"`
 }
 
-// redactAndEncode are the platform-owned render options (redaction after
-// rendering, wiki encoding).
+// renderOptions are the platform-owned render options (masking, wiki
+// encoding).
 func renderOptions(creating bool) ticketmapdom.RenderOptions {
 	return ticketmapdom.RenderOptions{
 		Redact:        safetext.RedactSecrets,

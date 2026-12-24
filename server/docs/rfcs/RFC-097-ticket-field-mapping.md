@@ -57,8 +57,10 @@ The stored spec cannot widen a capability: validation refuses it and the engine 
 `{{ path | filter:arg }}` only. Paths come from the catalog of the profile's object kind; filters are `join`,
 `truncate`, `date`, `default`, `upper`, `lower`, `first`, `count`, `prefix` (its text only before a value). No loops, conditionals, calls, includes or
 variables. Values above the profile's data level are removed before rendering, so a template cannot reach them.
-Rendering is followed by **redaction** (on every text, label and option value) (the shared secret redactor) and encoding for the tracker's markup; neither
-can be turned off by a profile.
+**Redaction** (the shared secret redactor) runs on every value before a filter reads it, and again on every rendered
+text, label and option value; encoding for the tracker's markup follows. Neither can be turned off by a profile. The
+template is read once: a value is text, never read as a template. The rendered text is bounded before it is cut to the
+field.
 
 ### 2.4 Status map
 

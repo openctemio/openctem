@@ -144,15 +144,21 @@ func (t *Template) Paths() []string {
 }
 
 // Render renders the template over values. Values the caller did not supply
-// render empty (or their default filter).
+// render empty (or their default filter). A value is written as it is, never
+// read as a template. The output is at most maxRenderedRunes long.
 func (t *Template) Render(values Values) string {
 	var b strings.Builder
+	room := maxRenderedRunes
 	for _, p := range t.parts {
-		if p.path == "" {
-			b.WriteString(p.text)
-			continue
+		s := p.text
+		if p.path != "" {
+			s = applyFilters(values[p.path], p.filters)
 		}
-		b.WriteString(applyFilters(values[p.path], p.filters))
+		s = cutRunes(s, room)
+		b.WriteString(s)
+		if room -= utf8.RuneCountInString(s); room <= 0 {
+			break
+		}
 	}
 	return b.String()
 }
@@ -166,7 +172,7 @@ func applyFilters(v Value, filters []tmplFilter) string {
 			if sep == "" {
 				sep = ", "
 			}
-			cur = Text(strings.Join(cur.Strings(), sep))
+			cur = Text(joinRunes(cur.Strings(), sep, maxRenderedRunes))
 		case "first":
 			if l := cur.Strings(); len(l) > 0 {
 				cur = Text(l[0])
@@ -206,14 +212,40 @@ func applyFilters(v Value, filters []tmplFilter) string {
 }
 
 func truncateRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
+	cut := cutRunes(s, n)
+	if len(cut) == len(s) || n <= 1 {
+		return cut
+	}
+	return cutRunes(cut, n-1) + "…"
+}
+
+// cutRunes is the first n characters of s.
+func cutRunes(s string, n int) string {
+	if len(s) <= n {
 		return s
 	}
-	r := []rune(s)
-	if n <= 1 {
-		return string(r[:n])
+	for i := range s {
+		if n <= 0 {
+			return s[:i]
+		}
+		n--
 	}
-	return string(r[:n-1]) + "…"
+	return s
+}
+
+// joinRunes is strings.Join, stopped once the text has n characters.
+func joinRunes(items []string, sep string, n int) string {
+	var b strings.Builder
+	for i, s := range items {
+		if i > 0 {
+			b.WriteString(sep)
+		}
+		b.WriteString(s)
+		if b.Len() > n*utf8.UTFMax {
+			break
+		}
+	}
+	return cutRunes(b.String(), n)
 }
 
 // truncateWords cuts s to at most n runes on a word boundary and ends it with
