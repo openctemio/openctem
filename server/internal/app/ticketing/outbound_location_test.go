@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // The location a tracker may receive: as shown in the console when the whole
@@ -73,5 +74,22 @@ func TestBuildIssueBody_LocationCarriesNoRequestData(t *testing.T) {
 				t.Fatalf("issue body:\n%s", body)
 			}
 		})
+	}
+}
+
+// The title names the asset, whose name can be the URL that exposes the data.
+func TestIssueTitle_AssetNameCarriesNoRequestData(t *testing.T) {
+	f := titledFinding(t, vulnerability.FindingSourceDAST, "records")
+	if err := f.SetDataExposureRisk(vulnerability.DataExposureRiskHigh); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"https://app.example.com/u?mail=a@example.com&phone=0901234567": "Data exposure finding on https://app.example.com/u",
+		"a@example.com":   "Data exposure finding on " + safetext.EmailMask + "@example.com",
+		"app.example.com": "Data exposure finding on app.example.com",
+	} {
+		if got := issueTitle(f, name); !strings.HasSuffix(got, "] "+want) {
+			t.Errorf("asset %q: title %q", name, got)
+		}
 	}
 }
