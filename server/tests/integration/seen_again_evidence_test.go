@@ -27,7 +27,7 @@ func TestSeenAgain_EvidenceOfUse(t *testing.T) {
 	ctx := context.Background()
 	tn := r.newTenant("subfinder", "dnsx", "httpx", "inventory", "tenable_sc")
 	tid := tn.tenant
-	scopes := postgres.NewScopeEffectsRepository(r.db)
+	scopes := postgres.NewScopeEffectsRepository(&postgres.DB{DB: r.db})
 	now := time.Now().UTC()
 	const day = 24 * time.Hour
 
