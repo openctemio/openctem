@@ -62,10 +62,12 @@ CREATE TABLE IF NOT EXISTS ai_connection_tries (
     connection text        PRIMARY KEY,
     tried_at   timestamptz NOT NULL,
     answered   boolean     NULL,
+    away       boolean     NOT NULL DEFAULT false,
     next_at    timestamptz NOT NULL
 );
 COMMENT ON TABLE ai_connection_tries IS 'The last small question to a connection that refused an AI check. No data of an organization; the connection of the platform is shared.';
 COMMENT ON COLUMN ai_connection_tries.answered IS 'NULL = being asked.';
+COMMENT ON COLUMN ai_connection_tries.away IS 'Nobody was there to refuse: it is down, or gave no answer in time.';
 
 -- A question: one call for findings that are equal for the model.
 CREATE TABLE IF NOT EXISTS ai_check_questions (

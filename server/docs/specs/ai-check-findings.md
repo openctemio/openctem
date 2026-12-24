@@ -56,7 +56,10 @@ and can decide a group of equal findings in one step.
   then every 30 minutes; after a refused sign-in (401, 403) every 2 hours, and at once when the connection was saved since, for example with a new key. It is asked once for a connection, whatever the number of
   checks and servers, and only while the check may run: rights, AI switch, budget, limit, hours, presence (R46), and the same
   connection, model and trial are read before it, and a pause of a person or an administrator holds. When it is answered, the check goes on with 5 questions at once,
-  as in R50. When the findings are refused all the same, the next try is after 2 hours. People are told once when it stops and once when
+  as in R50. The small question gets the time a question about a finding gets, at least 2 minutes; without an answer
+  in that time it is asked once more at once, for a model that is being loaded. Without an answer again, or when nobody is there, the check stands still because the model is away, no longer because it refuses:
+  people hear that once, and the small question goes out every 10 minutes. No finding goes to an address that refused before it has answered the small question.
+  Nothing waits for its answer: other checks go on, and no other server asks the same connection meanwhile. When the findings are refused all the same, the next try is after 2 hours. People are told once when it stops and once when
   a question about a finding was answered again, not at every try. The page says when the next try is (`tries_again_at`), and a person can continue
   at any time. An error of the platform itself and an answer that breaks off count like an error of the provider's server (R49, R50), never as an unusable answer.
 - **R8.** A restart of a server or of the whole installation loses no finding and asks no
@@ -358,6 +361,8 @@ replicas on one database.
 62. **The connection refuses for a night** (R7, R55): a sign-in page in place of answers, a renewed certificate, used-up credit. The small question goes out
     every 30 minutes and no finding does; when it is answered, 5 questions go out, the people are told once, and all are answered. A refused key: tried after 30 minutes, then every 2 hours. Saved with a new key: tried at once.
     The small question answered and the findings refused: told once, tried every 2 hours. Paused, AI off, no budget, another connection, no rights, not opened for 3 days: no small question.
+    A model that needs 20 seconds for each answer: the check goes on after the first small question. One that needs 150 seconds to load and is quick then: the same.
+    One that never answers: the check waits as for a model that is away, asks every 10 minutes, and no finding goes out.
 63. **Errors and unusable answers together** (R7, R50): 12 of the last 20, 4 of them unusable: the check waits and goes on by itself. An answer that breaks off for one text each time goes to a person after 3 tries.
 
 ## What is sent for each source

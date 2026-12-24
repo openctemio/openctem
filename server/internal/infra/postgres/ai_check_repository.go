@@ -496,7 +496,7 @@ func changeAICheck(ctx context.Context, tx *sql.Tx, tenant, check shared.ID, ste
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE ai_checks SET state = $3, held = NULLIF($4, ''), first_seen = $5,
-		       refusing_since = CASE WHEN $6 THEN COALESCE(refusing_since, now()) END, try_at = CASE WHEN $4 = 'provider' THEN try_at END,
+		       refusing_since = CASE WHEN $6 THEN COALESCE(refusing_since, now()) END, try_at = CASE WHEN $4 = 'provider' OR ($4 = 'model_away' AND $6) THEN try_at END,
 		       held_since = CASE WHEN $4 = '' THEN NULL WHEN held IS NULL OR ($4 = 'not_opened' AND held <> $4) THEN now() ELSE held_since END,
 		       away_since = CASE $4 WHEN '' THEN away_since WHEN 'model_away' THEN COALESCE(away_since, now()) END,
 		       continued_at = CASE WHEN held IS NOT NULL AND $4 = '' THEN now() ELSE continued_at END,
@@ -1004,36 +1004,37 @@ func (r *AIChecks) SetCareful(ctx context.Context, tenant, check shared.ID, care
 
 // SetTryAt implements aicheck.Store.
 func (r *AIChecks) SetTryAt(ctx context.Context, tenant, check shared.ID, at time.Time) error {
-	_, err := r.q.db.ExecContext(ctx, `UPDATE ai_checks SET try_at = $3 WHERE tenant_id = $1 AND id = $2 AND held = 'provider'`, tenant.String(), check.String(), at)
+	_, err := r.q.db.ExecContext(ctx, `UPDATE ai_checks SET try_at = $3 WHERE tenant_id = $1 AND id = $2
+		AND refusing_since IS NOT NULL AND held IN ('provider', 'model_away')`, tenant.String(), check.String(), at)
 	return err
 }
 
-// aiTryLasts is how long a small question can take. After that another check asks:
-// the server that asked it is gone.
-const aiTryLasts = time.Minute
-
 // TakeTry implements aicheck.Store. It names no organization: the connection of
 // the platform is shared, and all that is stored is whether it answers.
-func (r *AIChecks) TakeTry(ctx context.Context, connection string, now, since, saved time.Time) (take, answered bool, next time.Time, err error) {
+func (r *AIChecks) TakeTry(ctx context.Context, connection string, now, until, since, saved time.Time) (t aicheck.Try, err error) {
 	err = r.q.db.QueryRowContext(ctx, `
 		WITH took AS (
 			INSERT INTO ai_connection_tries AS t (connection, tried_at, next_at) VALUES ($1, $2, $3)
-			ON CONFLICT (connection) DO UPDATE SET tried_at = $2, answered = NULL, next_at = $3
+			ON CONFLICT (connection) DO UPDATE SET tried_at = $2, answered = NULL, away = false, next_at = $3
 			WHERE (t.next_at <= $2 OR t.tried_at < $5) AND NOT (COALESCE(t.answered, false) AND t.tried_at > $4)
 			RETURNING t.next_at)
-		SELECT true, false, next_at FROM took
+		SELECT true, false, false, false, next_at FROM took
 		UNION ALL
-		SELECT false, COALESCE(t.answered AND t.tried_at > $4, false), t.next_at FROM ai_connection_tries t WHERE t.connection = $1 AND NOT EXISTS (SELECT 1 FROM took)`,
-		connection, now, now.Add(aiTryLasts), since, saved).Scan(&take, &answered, &next)
+		SELECT false, t.tried_at > $4 AND COALESCE(t.answered, false), t.tried_at > $4 AND t.away,
+		       t.tried_at > $4 AND NOT COALESCE(t.answered, true) AND NOT t.away, t.next_at
+		FROM ai_connection_tries t WHERE t.connection = $1 AND NOT EXISTS (SELECT 1 FROM took)`,
+		connection, now, until, since, saved).Scan(&t.Take, &t.Answered, &t.Away, &t.Refused, &t.Next)
 	if errors.Is(err, sql.ErrNoRows) { // another check has begun this moment
-		return false, false, now.Add(aiTryLasts), nil
+		return aicheck.Try{Next: until}, nil
 	}
-	return take, answered, next, err
+	return t, err
 }
 
-// Tried implements aicheck.Store.
-func (r *AIChecks) Tried(ctx context.Context, connection string, answered bool, next time.Time) error {
-	_, err := r.q.db.ExecContext(ctx, `UPDATE ai_connection_tries SET answered = $2, next_at = $3 WHERE connection = $1`, connection, answered, next)
+// Tried implements aicheck.Store. What could not be asked says nothing.
+func (r *AIChecks) Tried(ctx context.Context, connection string, taken time.Time, said aicheck.Tried, next time.Time) error {
+	_, err := r.q.db.ExecContext(ctx, `
+		UPDATE ai_connection_tries SET answered = CASE WHEN $3::boolean THEN $4::boolean END, away = $5, next_at = $6 WHERE connection = $1 AND tried_at = $2`,
+		connection, taken, said.Known, said.Answered, said.Away, next)
 	return err
 }
 

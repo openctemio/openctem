@@ -106,8 +106,10 @@ func TestStored_NextTry(t *testing.T) {
 		s := Stored{Check: Check{Held: held}, HeldSince: &since}
 		require.Equal(t, want, *s.NextTry(), held)
 	}
-	s := Stored{Check: Check{Held: HeldProvider}, HeldSince: &since, TryAt: &later}
-	require.Equal(t, later, *s.NextTry())
+	for _, held := range []Held{HeldAway, HeldProvider} { // it asks first
+		s := Stored{Check: Check{Held: held, Refusing: true}, HeldSince: &since, TryAt: &later}
+		require.Equal(t, later, *s.NextTry())
+	}
 	for _, held := range []Held{"", HeldPerson, HeldBudget, HeldAnswersFail, HeldFirst, HeldNotOpened, HeldChanged} {
 		s := Stored{Check: Check{Held: held}, HeldSince: &since, TryAt: &later}
 		require.Nil(t, s.NextTry(), held)
@@ -211,4 +213,21 @@ func TestCheck_Finish(t *testing.T) {
 	if c.Continue() == nil || c.Hold(HeldPerson) == nil || c.Asks() {
 		t.Error("a finished check goes on")
 	}
+}
+
+// After a refusal the reason changes with what the small question says. A check
+// that only waits for a slow model is not asked first.
+func TestCheck_Turn(t *testing.T) {
+	c := Check{State: StateRunning}
+	require.NoError(t, c.Hold(HeldProvider))
+	require.True(t, c.AsksFirst())
+	require.False(t, c.Turn(HeldProvider))
+	require.False(t, c.Turn(HeldBudget))
+	require.True(t, c.Turn(HeldAway))
+	require.True(t, c.AsksFirst())
+	require.True(t, c.ContinuesByItself())
+	require.True(t, c.Turn(HeldProvider))
+	away := Check{State: StateRunning, Held: HeldAway}
+	require.False(t, away.AsksFirst())
+	require.False(t, away.Turn(HeldProvider))
 }

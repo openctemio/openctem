@@ -82,6 +82,7 @@ type engineRig struct {
 	*checkRig
 	world  *checkWorld
 	engine *aicheckapp.Engine
+	asked  bool // a small question was asked in this step
 }
 
 func newEngineRig(t *testing.T) *engineRig {
@@ -92,7 +93,9 @@ func newEngineRig(t *testing.T) *engineRig {
 	e.SetNews(w)
 	e.SetGroups(g.checks)
 	e.SetClock(func() time.Time { return w.now })
-	return &engineRig{checkRig: g, world: w, engine: e}
+	r := &engineRig{checkRig: g, world: w, engine: e}
+	e.SetSpawn(func(ask func()) { r.asked = true; ask() })
+	return r
 }
 
 func (g *engineRig) made(findings ...shared.ID) shared.ID {
@@ -119,7 +122,11 @@ func (g *engineRig) state(check shared.ID) *aicheck.Stored {
 
 func (g *engineRig) step(check shared.ID) {
 	g.t.Helper()
+	g.asked = false
 	require.NoError(g.t, g.engine.Step(g.ctx, aicheck.Working{Tenant: g.tenant, Check: check, State: g.state(check).State}))
+	if g.asked && g.state(check).AsksFirst() { // what the small question said wakes the engine
+		require.NoError(g.t, g.engine.Step(g.ctx, aicheck.Working{Tenant: g.tenant, Check: check, State: g.state(check).State}))
+	}
 }
 
 // goOn lets the model answer (code "") or fail, until the check is in the state

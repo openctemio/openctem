@@ -18,13 +18,13 @@ import (
 
 // smallQuestion is the answer to the small question of the engine.
 type smallQuestion struct {
-	yes, known, key bool
-	n               int
+	yes, known, key, away bool
+	n                     int
 }
 
 func (p *smallQuestion) Answers(context.Context, shared.ID) (aicheck.Tried, error) {
 	p.n++
-	return aicheck.Tried{Answered: p.yes, Known: p.known, KeyRefused: p.key}, nil
+	return aicheck.Tried{Answered: p.yes, Known: p.known, KeyRefused: p.key, Away: p.away}, nil
 }
 
 // fail ends the runs of these findings with the code.

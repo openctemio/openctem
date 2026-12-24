@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -196,7 +197,7 @@ func TestAnswersForCheck(t *testing.T) {
 	}{
 		"it answers":                {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, BlockThresholdPct: 100}, aicheck.Tried{Answered: true, Known: true}, 1},
 		"it answers nonsense":       {&scripted{err: llm.ErrInvalidResponse}, nil, aicheck.Tried{Answered: true, Known: true}, 1},
-		"it is away":                {&scripted{err: llm.ErrUnavailable}, nil, aicheck.Tried{Known: true}, 1},
+		"it is away":                {&scripted{err: llm.ErrUnavailable}, nil, aicheck.Tried{Known: true, Away: true}, 1},
 		"it refuses everything":     {&scripted{err: llm.ErrAccessDenied}, nil, aicheck.Tried{Known: true, KeyRefused: true}, 1},
 		"it refuses the key":        {&scripted{err: llm.ErrAuthFailed}, nil, aicheck.Tried{Known: true, KeyRefused: true}, 1},
 		"a sign-in page":            {&scripted{err: llm.ErrNotAnAIAnswer}, nil, aicheck.Tried{Known: true}, 1},
@@ -226,4 +227,70 @@ func TestAnswersForCheck(t *testing.T) {
 	got, _ := r.svc.AnswersForCheck(t.Context(), r.tenantID)
 	require.Zero(t, got)
 	require.Empty(t, r.model.got, "a budget that cannot be read asks nothing")
+}
+
+// The small question gets the time of a question about a finding, or a slow model
+// would never be seen to answer. A model that has to be loaded first is asked once
+// more at once, while it is loaded.
+func TestAnswersForCheck_TheModelIsSlow(t *testing.T) {
+	answered, away := aicheck.Tried{Answered: true, Known: true}, aicheck.Tried{Away: true, Known: true}
+	for name, c := range map[string]struct {
+		model slowModel
+		want  aicheck.Tried
+		asked int
+		took  time.Duration
+	}{
+		"20 seconds for each answer":   {slowModel{takes: []time.Duration{20 * time.Second}}, answered, 1, 20 * time.Second},
+		"150 seconds, then quick":      {slowModel{takes: []time.Duration{150 * time.Second, time.Second}}, answered, 2, 121 * time.Second},
+		"it never answers":             {slowModel{takes: []time.Duration{time.Hour}}, away, 2, 4 * time.Minute},
+		"the call ends itself, always": {slowModel{takes: []time.Duration{0}, err: llm.ErrTimeout}, away, 2, 0},
+		"it is down":                   {slowModel{takes: []time.Duration{0}, err: llm.ErrUnavailable}, away, 1, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{}, webEvidence(true))
+				r.svc.llmFactory = fakeFactory{p: &c.model}
+				began := time.Now()
+				got, err := r.svc.AnswersForCheck(t.Context(), r.tenantID)
+				require.NoError(t, err)
+				require.Equal(t, c.want, got)
+				require.Equal(t, c.asked, c.model.asked)
+				require.Equal(t, c.took, time.Since(began))
+				place, err := r.svc.PlaceForCheck(t.Context(), r.tenantID)
+				require.NoError(t, err)
+				require.Greater(t, place.AskTime, time.Since(began), "nobody else asks meanwhile")
+			})
+		})
+	}
+	// The server stops meanwhile: nothing is known.
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{}, webEvidence(true))
+	r.svc.llmFactory = fakeFactory{p: &slowModel{takes: []time.Duration{time.Hour}}}
+	got, err := r.svc.AnswersForCheck(ctx, r.tenantID)
+	require.Error(t, err)
+	require.Zero(t, got)
+}
+
+// slowModel takes its time for each answer in turn, the last one for all later ones.
+type slowModel struct {
+	takes []time.Duration
+	err   error
+	asked int
+}
+
+func (*slowModel) Name() string    { return "small" }
+func (*slowModel) Model() string   { return "small-1" }
+func (*slowModel) Validate() error { return nil }
+func (m *slowModel) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	m.asked++
+	select {
+	case <-ctx.Done():
+		return nil, llm.ErrContextCanceled
+	case <-time.After(m.takes[min(m.asked, len(m.takes))-1]):
+	}
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &llm.CompletionResponse{Content: "ok"}, nil
 }

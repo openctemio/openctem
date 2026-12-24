@@ -488,7 +488,9 @@ waits, and nothing counts against a question. An answer that cannot be read is a
 When the connection refuses three times in a row (sign-in, address, certificate, model, used-up credit, a page in place of
 an answer), the check stands still and tries again by itself: one small question without finding data for a connection,
 whatever the number of checks (`ai_connection_tries`), after 30 minutes and then every 30 minutes, after a refused sign-in
-every 2 hours, and at once when the connection was saved since. It is asked only while everything else lets the check run. When it is answered, the check goes on with
+every 2 hours, and at once when the connection was saved since. It is asked only while everything else lets the check run. It gets the time of a question about a finding, at least 2 minutes, and is asked
+twice when it is late, for a model that is being loaded; it runs beside the steps, so no other check waits for it. When nobody answers
+at all, the check waits as for a model that is away and asks every 10 minutes; no finding goes there before the small question is answered. When it is answered, the check goes on with
 few questions at once. Too many requests (429) is no refusal: the check asks again after 10 minutes. A person has to
 continue it after the first 500, at its own limit, when half of the answers cannot be used, after a change of the connection or the model,
 when AI is off, when the rights are lost, after 3 days without a visit, and after a pause.

@@ -395,7 +395,7 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 	if err != nil {
 		return aicheck.Place{Held: aicheck.HeldNotAllowed}, nil //nolint:nilerr // a connection that is not set up: the check says so
 	}
-	p.Connection = a.connection
+	p.Connection, p.AskTime = a.connection, 2*smallTime(provider)+time.Minute // smallTime counts the wait for a place; the minute is for what is read before
 	if p.Fingerprint, err = s.fingerprint(ctx, tenantID, a.settings, provider, useCase); err != nil {
 		return p, err
 	}
@@ -414,46 +414,68 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 	return p, err
 }
 
-// probeTime is how long the small question of AnswersForCheck may take, and
-// probeWait how long it waits for a place at the model.
 const (
-	probeTime = 20 * time.Second
+	// probeTime is the shortest time the small question of AnswersForCheck gets.
+	probeTime = 2 * time.Minute
+	// probeWait is how long it waits for a place at the model.
 	probeWait = 2 * time.Second
 	// probeTokens is about what it takes.
 	probeTokens = 50
 )
 
+// smallTime is how long one small question may take: as long as one about a finding,
+// which its connection ends itself. A slow model must not look like none.
+func smallTime(p llm.Provider) time.Duration { return max(llm.AnswerTime(p), probeTime) }
+
 // AnswersForCheck asks the organization's connection the small question of a
 // connection test. It holds no finding data, takes a place at the model like
-// work nobody watches, and counts for the budget.
+// work nobody watches, and counts for the budget. A model that was unloaded while
+// nobody used it can need longer to load than a question may take: without an
+// answer in time it is asked once more at once, while it is still loaded.
 func (s *AITriageService) AnswersForCheck(ctx context.Context, tenantID shared.ID) (aicheck.Tried, error) {
+	said, late, err := s.smallQuestion(ctx, tenantID)
+	if late && err == nil {
+		said, _, err = s.smallQuestion(ctx, tenantID)
+	}
+	return said, err
+}
+
+func (s *AITriageService) smallQuestion(ctx context.Context, tenantID shared.ID) (said aicheck.Tried, late bool, err error) {
 	a, err := s.readyToAsk(ctx, tenantID)
 	if err != nil {
-		return aicheck.Tried{}, err
+		return said, false, err
 	}
 	if s.budget != nil {
 		if err := s.budget.Check(ctx, tenantID, probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
-			return aicheck.Tried{}, nil
+			return said, false, nil
 		} else if err != nil {
-			return aicheck.Tried{}, err
+			return said, false, err
 		}
 	}
 	provider, err := s.llmFactory.CreateProviderForTenant(tenantID.String(), a.settings)
 	if err != nil {
-		return aicheck.Tried{Known: !errors.Is(err, llm.ErrConnectionChanged)}, nil //nolint:nilerr // the check itself says what is wrong with it
+		return aicheck.Tried{Known: !errors.Is(err, llm.ErrConnectionChanged)}, false, nil //nolint:nilerr // the check itself says what is wrong with it
 	}
-	ctx, done := context.WithTimeout(llm.Background(ctx, probeWait), probeTime)
+	call, done := context.WithTimeout(llm.Background(ctx, probeWait), smallTime(provider))
 	defer done()
-	res, err := provider.Complete(ctx, llm.TestRequest())
+	res, err := provider.Complete(call, llm.TestRequest())
 	s.recordTokens(ctx, tenantID, res)
+	if ctx.Err() != nil { // the server stops
+		return said, false, ctx.Err()
+	}
 	var wait *llm.WaitError
+	held := errors.As(err, &wait)
 	switch {
 	case err == nil, errors.Is(err, llm.ErrInvalidResponse): // whatever it wrote, it was there
-		return aicheck.Tried{Answered: true, Known: true}, nil
-	case errors.As(err, &wait), errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrConnectionChanged):
-		return aicheck.Tried{}, nil
+		return aicheck.Tried{Answered: true, Known: true}, false, nil
+	case errors.Is(err, llm.ErrUnavailable):
+		return aicheck.Tried{Away: true, Known: !held}, false, nil
+	case held, errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrConnectionChanged):
+		return said, false, nil
+	case errors.Is(call.Err(), context.DeadlineExceeded), errors.Is(err, llm.ErrTimeout):
+		return aicheck.Tried{Away: true, Known: true}, true, nil
 	}
-	return aicheck.Tried{Known: true, KeyRefused: errors.Is(err, llm.ErrAuthFailed) || errors.Is(err, llm.ErrAccessDenied)}, nil
+	return aicheck.Tried{Known: true, KeyRefused: errors.Is(err, llm.ErrAuthFailed) || errors.Is(err, llm.ErrAccessDenied)}, false, nil
 }
 
 // Month is what the organization can still use of its month; nil without a limit.

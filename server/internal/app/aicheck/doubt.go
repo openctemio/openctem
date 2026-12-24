@@ -2,6 +2,8 @@ package aicheck
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -24,8 +26,13 @@ type doubt struct {
 	end      End
 }
 
+var errNotAsked = errors.New("the small question was not asked to its end")
+
+// probe is the small question of one check: being asked, or what it said at.
 type probe struct {
-	at time.Time
+	running bool
+	at      time.Time
+	err     error
 	aicheckdom.Tried
 }
 
@@ -48,6 +55,15 @@ func (e *Engine) judge(ctx context.Context, s *aicheckdom.Stored, doubts []doubt
 	// With no answer at all among them a refusal stands for the connection too, and
 	// only a person can change that.
 	nobody := mostly && !answered && !slices.Contains(newest, aicheckdom.Answered)
+	var said aicheckdom.Tried
+	if !mostly && !answered && slices.ContainsFunc(doubts, func(d doubt) bool { return !d.question.Others }) {
+		// While the small question is under way nothing is settled: the ends are
+		// looked at again in the next step.
+		var running bool
+		if said, running, err = e.answers(ctx, s); err != nil || running {
+			return "", err
+		}
+	}
 	var all []shared.ID
 	for _, d := range doubts {
 		out := aicheckdom.Settled{Question: d.question, Outcome: aicheckdom.NotAsked, Unanswered: true}
@@ -61,9 +77,7 @@ func (e *Engine) judge(ctx context.Context, s *aicheckdom.Stored, doubts []doubt
 		if !mostly {
 			own, known := answered || d.question.Others, true
 			if !own {
-				if own, known, err = e.answers(ctx, s); err != nil {
-					return "", err
-				}
+				own, known = said.Answered, said.Known
 			}
 			switch {
 			case !known: // looked at again soon
@@ -92,22 +106,37 @@ func (e *Engine) judge(ctx context.Context, s *aicheckdom.Stored, doubts []doubt
 	return aicheckdom.HeldAway, nil
 }
 
-// answers asks the connection the small question, at most once a minute for a
+// answers has the connection asked the small question, at most once a minute for a
 // check. It takes a place at the model and counts for the budget like any other.
-func (e *Engine) answers(ctx context.Context, s *aicheckdom.Stored) (yes, known bool, err error) {
+// A slow model needs minutes for it, so it runs beside the steps.
+func (e *Engine) answers(ctx context.Context, s *aicheckdom.Stored) (said aicheckdom.Tried, running bool, err error) {
 	if e.prober == nil {
-		return false, true, nil
+		return aicheckdom.Tried{Known: true}, false, nil
 	}
-	last, asked := e.probed[s.ID]
-	if !asked || e.now().Sub(last.at) >= probeAgain {
-		last = probe{at: e.now()}
-		if last.Tried, err = e.prober.Answers(ctx, s.Tenant); err != nil {
-			return false, false, err
-		}
+	e.pmu.Lock()
+	last := e.probed[s.ID]
+	ask := last == nil || !last.running && e.now().Sub(last.at) >= probeAgain
+	if ask {
 		if len(e.probed) > 100 { // of checks that ended long ago
-			clear(e.probed)
+			maps.DeleteFunc(e.probed, func(_ shared.ID, p *probe) bool { return !p.running })
 		}
+		last = &probe{running: true}
 		e.probed[s.ID] = last
 	}
-	return last.Answered, last.Known, nil
+	e.pmu.Unlock()
+	if ask {
+		e.spawn(func() {
+			said, err := aicheckdom.Tried{}, errNotAsked // stays when it panics
+			defer func() {
+				e.pmu.Lock()
+				last.running, last.at, last.Tried, last.err = false, e.now(), said, err
+				e.pmu.Unlock()
+				e.Wake()
+			}()
+			said, err = e.prober.Answers(ctx, s.Tenant)
+		})
+	}
+	e.pmu.Lock()
+	defer e.pmu.Unlock()
+	return last.Tried, last.running, last.err
 }

@@ -183,6 +183,8 @@ type Place struct {
 	// SavedAt is when the connection was last saved, with its key: whoever saves it
 	// may have put right why it refused.
 	SavedAt time.Time
+	// AskTime is how long the small question may take there, asked twice.
+	AskTime time.Duration
 	// Held: nothing may be asked now, for this reason.
 	Held Held
 	// Paused: an administrator stopped the AI work. What waits stays.
@@ -235,15 +237,15 @@ type Store interface {
 	// Excuse takes back what was held against questions since a person or the
 	// check itself last continued, and against these: it was the connection.
 	Excuse(ctx context.Context, tenant, check shared.ID, questions []shared.ID) error
-	// SetTryAt stores when a check whose connection refuses tries it again.
+	// SetTryAt stores when a check that asks first (Check.AsksFirst) tries again.
 	SetTryAt(ctx context.Context, tenant, check shared.ID, at time.Time) error
-	// TakeTry lets one check of all that use the connection ask it the small
-	// question. take is false when another one has asked or is asking: then answered
-	// says whether it got an answer after since, and next when the connection may
-	// be asked again. One that was saved since it was asked may be asked at once.
-	TakeTry(ctx context.Context, connection string, now, since, saved time.Time) (take, answered bool, next time.Time, err error)
-	// Tried stores what the small question said, for all checks of the connection.
-	Tried(ctx context.Context, connection string, answered bool, next time.Time) error
+	// TakeTry lets one check ask the small question of a connection that refused
+	// after since, for as long as until; the others wait for what it says. saved:
+	// the connection was saved then, which ends the wait before the next question.
+	TakeTry(ctx context.Context, connection string, now, until, since, saved time.Time) (Try, error)
+	// Tried stores what the small question taken at `taken` said, unless another one
+	// was asked since.
+	Tried(ctx context.Context, connection string, taken time.Time, said Tried, next time.Time) error
 	// SetConnection stores what the trial is made with.
 	SetConnection(ctx context.Context, tenant, check shared.ID, fingerprint string) error
 	// Working lists the checks of every organization a worker has to look at.

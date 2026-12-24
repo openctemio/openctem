@@ -9,6 +9,7 @@
 package aicheck
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -93,7 +94,9 @@ type Engine struct {
 	teller   Teller
 	groups   aicheckdom.Groups
 	prober   Prober
-	probed   map[shared.ID]probe
+	pmu      sync.Mutex
+	probed   map[shared.ID]*probe
+	spawn    func(func())
 	now      func() time.Time
 	wake     chan struct{}
 	stop     context.CancelFunc
@@ -102,7 +105,15 @@ type Engine struct {
 
 // NewEngine returns the engine of one replica.
 func NewEngine(store aicheckdom.Store, rights Rights, describe Describer, places Places, log *logger.Logger) *Engine {
-	return &Engine{store: store, rights: rights, describe: describe, places: places, log: log.With("component", "ai-check"), probed: map[shared.ID]probe{}, now: time.Now, wake: make(chan struct{}, 1)}
+	e := &Engine{store: store, rights: rights, describe: describe, places: places, log: log.With("component", "ai-check"), probed: map[shared.ID]*probe{}, now: time.Now, wake: make(chan struct{}, 1)}
+	e.spawn = func(f func()) {
+		e.wg.Add(1)
+		safego.Go(e.log, "ai-check:small-question", func() {
+			defer e.wg.Done()
+			f()
+		})
+	}
+	return e
 }
 
 // SetNews wires who is told.
@@ -114,6 +125,9 @@ func (e *Engine) SetGroups(g aicheckdom.Groups) { e.groups = g }
 // SetProber wires the small question. Without it a question nobody can compare
 // with another one stands for the connection.
 func (e *Engine) SetProber(p Prober) { e.prober = p }
+
+// SetSpawn replaces how a small question runs beside the steps.
+func (e *Engine) SetSpawn(run func(func())) { e.spawn = run }
 
 // SetClock replaces the clock.
 func (e *Engine) SetClock(now func() time.Time) { e.now = now }
@@ -249,7 +263,7 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 
 // goOn continues a check that can go on without a person, when it is time.
 func (e *Engine) goOn(ctx context.Context, s *aicheckdom.Stored, place Place) (bool, error) {
-	refused := s.Held == aicheckdom.HeldProvider
+	refused := s.AsksFirst()
 	saved := refused && s.HeldSince != nil && place.SavedAt.After(*s.HeldSince) // it may have been put right
 	if next := s.NextTry(); !s.ContinuesByItself() || next != nil && e.now().Before(*next) && !saved {
 		return false, nil
@@ -273,29 +287,69 @@ func (e *Engine) goOn(ctx context.Context, s *aicheckdom.Stored, place Place) (b
 
 // answersAgain asks a connection that refused the small question, once for all
 // checks that use it. SECURITY: only after everything that may stop the check was
-// read: the rights, the AI switch, the budget, the connection of the trial.
+// read: the rights, the AI switch, the budget, the connection of the trial. All
+// of it is read again before the check goes on, for the answer can take minutes.
 func (e *Engine) answersAgain(ctx context.Context, s *aicheckdom.Stored, place Place) (bool, error) {
 	if e.prober == nil || s.HeldSince == nil {
 		return false, nil
 	}
-	take, answered, next, err := e.store.TakeTry(ctx, place.Connection, e.now(), *s.HeldSince, place.SavedAt)
-	if err != nil || answered {
-		return answered, err
+	now := e.now().Truncate(time.Microsecond) // as the database keeps it
+	t, err := e.store.TakeTry(ctx, place.Connection, now, now.Add(cmp.Or(place.AskTime, askTime)), *s.HeldSince, place.SavedAt)
+	if err != nil || t.Answered {
+		return t.Answered, err
 	}
-	if take {
-		tried, err := e.prober.Answers(ctx, s.Tenant)
-		if err != nil { // the next check that is due asks, after a minute
+	if s.TryAt == nil || !s.TryAt.Equal(t.Next) {
+		if err := e.store.SetTryAt(ctx, s.Tenant, s.ID, t.Next); err != nil {
 			return false, err
 		}
-		next = e.now().Add(tried.Again())
-		if err := e.store.Tried(ctx, place.Connection, tried.Answered, next); err != nil || tried.Answered {
-			return tried.Answered, err
-		}
 	}
-	if s.TryAt != nil && s.TryAt.Equal(next) {
-		return false, nil
+	switch {
+	case t.Take:
+		// The other checks go on meanwhile.
+		e.spawn(func() { e.try(ctx, s.Tenant, s.ID, place.Connection, now) })
+	case t.Away:
+		return false, e.turn(ctx, s, aicheckdom.HeldAway)
+	case t.Refused:
+		return false, e.turn(ctx, s, aicheckdom.HeldProvider)
 	}
-	return false, e.store.SetTryAt(ctx, s.Tenant, s.ID, next)
+	return false, nil
+}
+
+// askTime is how long a small question may take when the place does not say.
+const askTime = 5 * time.Minute
+
+// try asks the small question and has the check look at what it said. When it never
+// ends here (a panic, a server that dies), the next check asks after AskTime.
+func (e *Engine) try(ctx context.Context, tenant, check shared.ID, connection string, taken time.Time) {
+	said, err := e.prober.Answers(ctx, tenant)
+	again := said.Again()
+	if err != nil { // also when the server stops: the next one asks soon
+		e.log.Error("AI check: small question failed", "error", err, "check_id", check.String())
+		said, again = aicheckdom.Tried{}, probeAgain
+	}
+	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer done()
+	if err := e.store.Tried(ctx, connection, taken, said, e.now().Add(again)); err != nil {
+		e.log.Error("AI check: small question not stored", "error", err, "check_id", check.String())
+		return
+	}
+	if err := e.store.SetTryAt(ctx, tenant, check, e.now().Truncate(time.Microsecond)); err != nil {
+		e.log.Error("AI check: next try not stored", "error", err, "check_id", check.String())
+	}
+	e.Wake()
+}
+
+// turn changes the reason of a check that asks first. People hear once that nobody
+// answers there; that it refuses they have heard.
+func (e *Engine) turn(ctx context.Context, s *aicheckdom.Stored, why aicheckdom.Held) error {
+	turned := false
+	if err := e.change(ctx, s, News{What: StandsStill, Why: why}, func(c *aicheckdom.Check) (bool, error) {
+		turned = c.Turn(why)
+		return turned && why == aicheckdom.HeldAway, nil
+	}); err != nil || !turned || why != aicheckdom.HeldAway {
+		return err
+	}
+	return e.store.SetCareful(ctx, s.Tenant, s.ID, true)
 }
 
 // pace gives how many questions may wait at once: few while hundreds of groups
@@ -601,12 +655,17 @@ func (e *Engine) hold(ctx context.Context, s *aicheckdom.Stored, why aicheckdom.
 		err := c.Hold(why)
 		stood = c.Held != was
 		// People heard that the connection refuses, and it has answered nothing since.
-		return stood && !(why == aicheckdom.HeldProvider && refusing), err
+		return stood && (why != aicheckdom.HeldProvider || !refusing), err
 	}); err != nil || !stood {
 		return err
 	}
 	switch why {
 	case aicheckdom.HeldAway:
+		if refusing { // it asks first
+			if err := e.store.SetTryAt(ctx, s.Tenant, s.ID, e.now().Add(awayRetry)); err != nil {
+				return err
+			}
+		}
 		return e.store.SetCareful(ctx, s.Tenant, s.ID, true)
 	case aicheckdom.HeldProvider:
 		wait := aicheckdom.RefusedRetry
