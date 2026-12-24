@@ -40,6 +40,8 @@ type StatusEffects interface {
 	// AfterStatusMoves runs the side effects of applied moves and returns
 	// the proof-of-fix re-checks queued.
 	AfterStatusMoves(ctx context.Context, tenantID shared.ID, actorID string, moves []vulnerability.StatusMove) int
+	// Fixers returns who fixed each of ids, as userID sees it.
+	Fixers(ctx context.Context, tenantID, userID shared.ID, ids []shared.ID) (map[shared.ID]Fixer, error)
 }
 
 var _ StatusEffects = (*VulnerabilityService)(nil)

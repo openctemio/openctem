@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/aisecond"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
@@ -41,6 +42,10 @@ const (
 	RunErrProvider        = "provider_error"
 	RunErrInvalidOutput   = "invalid_output"
 	RunErrInternal        = "internal_error"
+	// RunErrAsker: the person who asked lost a right the run needs.
+	RunErrAsker = "requester_not_allowed"
+	// RunErrAskerUnread: whether they still have it could not be read.
+	RunErrAskerUnread = "rights_not_checked"
 	// RunErrRefused: the model or its provider declined the content.
 	RunErrRefused = "model_refused"
 	// RunErrAnswerCut: the answer stopped at the token limit; nothing is applied.
@@ -243,8 +248,111 @@ type RunDetail struct {
 	Actions []Action
 }
 
-// Analyze runs one single-shot kind on a finding as an AI agent. The caller
-// has checked that the person who triggered it may see the finding.
+// askerOf is the person a run was asked for by, nil for one nobody asked for.
+// A run on demand without a person (the account is gone) is refused: it must
+// not go on with the rights of the accountable people.
+func askerOf(trigger aidom.Trigger, by *shared.ID) (*shared.ID, error) {
+	if by != nil && !by.IsZero() {
+		return by, nil
+	}
+	if trigger == aidom.TriggerOnDemand || trigger == aidom.TriggerMention {
+		return nil, &askerError{cause: aidom.ErrNotAllowed}
+	}
+	return nil, nil
+}
+
+// principal resolves the AI agent (nil: the first one that may read the
+// finding) for a run and checks what every run needs: it may read the finding,
+// and a person who asked may comment, because the result is written there.
+func (e *BuiltinExecutor) principal(ctx context.Context, tenantID shared.ID, aiAgentID *shared.ID, findingID shared.ID,
+	trigger aidom.Trigger, by *shared.ID,
+) (*Principal, error) {
+	asker, err := askerOf(trigger, by)
+	if err != nil {
+		return nil, err
+	}
+	var p *Principal
+	if aiAgentID != nil {
+		p, err = e.svc.Principal(ctx, tenantID, *aiAgentID, asker)
+	} else {
+		p, err = e.svc.DefaultAIAgent(ctx, tenantID, findingID, asker)
+	}
+	if err != nil {
+		return nil, err
+	}
+	need := []string{"findings:read"}
+	if asker != nil {
+		need = append(need, "findings:comment")
+	}
+	for _, perm := range need {
+		if err := p.Require(perm); err != nil {
+			if asker != nil {
+				err = &askerError{cause: err}
+			}
+			return nil, err
+		}
+	}
+	if err := p.AssertFinding(ctx, findingID); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// principalNow resolves a run's AI agent again right before its answer is
+// applied: the model took its time, a worker minutes. The code says why nothing
+// applies: the person who asked, or the AI agent.
+func (e *BuiltinExecutor) principalNow(ctx context.Context, run *aidom.Run) (*Principal, string) {
+	if run.AIAgentID == nil {
+		return nil, aidom.ErrorAIAgentUnavailable
+	}
+	p, err := e.principal(ctx, run.TenantID, run.AIAgentID, run.SubjectID, run.Trigger, run.TriggeredBy)
+	var unread *askerUnreadError
+	switch {
+	case errors.Is(err, ErrAsker):
+		return nil, RunErrAsker
+	case errors.As(err, &unread):
+		e.logger.Error("rights of the person who asked not read", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return nil, RunErrAskerUnread
+	case err != nil:
+		return nil, aidom.ErrorAIAgentUnavailable
+	}
+	return p, ""
+}
+
+// readyToApply reads again, right before a run's answer is applied, everything
+// that may have changed while the model or a worker was busy: the organization's
+// AI switch, the use case, the AI agent and the person who asked. The error is
+// the run's: something was switched off or taken away, or could not be read.
+// The AI agent comes last, so a pause of it is seen as late as possible.
+func (e *BuiltinExecutor) readyToApply(ctx context.Context, run *aidom.Run) (*Principal, aidom.UseCaseSetting, *runError) {
+	var none aidom.UseCaseSetting
+	unread := func(what string, err error) *runError {
+		e.logger.Error(what+" not read before the answer is applied", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return &runError{code: RunErrInternal, status: aidom.RunFailed}
+	}
+	settings, err := e.settings.Get(ctx, run.TenantID, tenant.AISettings{})
+	if err != nil {
+		return nil, none, unread("AI settings", err)
+	}
+	if settings.EffectiveMode() == tenant.AIModeDisabled {
+		return nil, none, &runError{code: RunErrNotConfigured, status: aidom.RunRefused}
+	}
+	uc, err := e.useCase(ctx, run.TenantID, run.UseCase)
+	if err != nil {
+		return nil, none, unread("AI use case", err)
+	}
+	if uc.Mode == aidom.UseCaseOff {
+		return nil, none, &runError{code: RunErrUseCaseOff, status: aidom.RunRefused}
+	}
+	p, code := e.principalNow(ctx, run)
+	if code != "" {
+		return nil, none, &runError{code: code, status: aidom.RunRefused}
+	}
+	return p, uc, nil
+}
+
+// Analyze runs one single-shot kind on a finding as an AI agent. A run a person
+// asked for is bounded by that person's rights and the AI agent's own.
 func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*RunDetail, error) {
 	if e.svc == nil {
 		return nil, fmt.Errorf("%w: AI agents are not available", shared.ErrConflict)
@@ -267,23 +375,12 @@ func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*Run
 	if err != nil {
 		return nil, err
 	}
-	var p *Principal
-	if req.AIAgentID != nil {
-		p, err = e.svc.Principal(ctx, req.TenantID, *req.AIAgentID)
-	} else {
-		p, err = e.svc.DefaultAIAgent(ctx, req.TenantID, req.FindingID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := p.Require("findings:read"); err != nil {
-		return nil, err
-	}
-	if err := p.AssertFinding(ctx, req.FindingID); err != nil {
-		return nil, err
-	}
 	if req.Trigger == "" {
 		req.Trigger = aidom.TriggerOnDemand
+	}
+	p, err := e.principal(ctx, req.TenantID, req.AIAgentID, req.FindingID, req.Trigger, req.TriggeredBy)
+	if err != nil {
+		return nil, err
 	}
 	switch p.AIAgent.Executor {
 	case aidom.ExecutorBuiltin:
@@ -349,13 +446,14 @@ func (e *BuiltinExecutor) finish(ctx context.Context, run *aidom.Run, status aid
 }
 
 // prepared is what prepare built for one run: the organization's AI
-// settings, the use case setting, the masked bundle (its mapping already
-// saved on the platform) and the knowledge it retrieved.
+// settings, the masked bundle (its mapping already saved on the platform) and
+// the knowledge it retrieved.
 type prepared struct {
 	settings tenant.AISettings
-	uc       aidom.UseCaseSetting
 	bundle   *aibundle.Bundle
 	ret      *retrieval
+	// ceiling is the data class that may be sent.
+	ceiling aipolicy.Class
 }
 
 // execute runs a prepared single-shot kind: prepare, the model call in the
@@ -393,9 +491,27 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, failed(code)
 	}
 
+	p, uc, stop := e.readyToApply(ctx, run)
+	if stop != nil {
+		return nil, stop
+	}
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote}
-	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, prep.uc)
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote,
+		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
+			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
+			if err != nil {
+				e.logger.Error("AI second question: masking unavailable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+			}
+			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: e.cfg.Timeout},
+				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
+					FalsePositive: falsePositive, Severity: severity})
+			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
+			if r.Err != nil {
+				e.logger.Warn("AI second question", "run_id", run.ID.String(), "reason", r.Reason, "error", logger.SanitizeError(r.Err))
+			}
+			return r.Reason
+		}}
+	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, uc)
 	if err != nil {
 		return actions, err
 	}
@@ -410,6 +526,21 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 // connection has for an answer when that is longer, with room for the way there.
 func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
 	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
+}
+
+// maskerNow is a masker by the setting as it is now, for a second question to
+// the connection of the first: real data may have been turned off since. Its
+// answer holds no names, so its mapping is not kept.
+func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, error) {
+	key := make([]byte, aimask.KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	in, err := e.inputs.BundleInput(ctx, tenantID, f, prep.ceiling, prep.settings.Connection(), key)
+	if err != nil {
+		return nil, err
+	}
+	return aibundle.NewMasker(in)
 }
 
 // scheduledPlaceWait is how long an AI agent's own run waits for a place.
@@ -553,7 +684,7 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 			return nil, refused(RunErrBudgetExhausted)
 		}
 	}
-	return &prepared{settings: settings, uc: uc, bundle: bundle, ret: ret}, nil
+	return &prepared{settings: settings, bundle: bundle, ret: ret, ceiling: ceiling}, nil
 }
 
 // unmaskPayload puts real values back into every string of a validated
@@ -609,6 +740,9 @@ type applyInput struct {
 	// findQuote looks for a quote in the field it names, as the model saw it
 	// (nil: the bundle is not known here, as for a worker's result).
 	findQuote func(ref, quote string) (string, bool)
+	// second asks the model again without free text before an opinion that
+	// lowers the finding is filed (package aisecond; nil: not possible here).
+	second func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string
 	// provenance adds what only the caller knows (the worker, the result).
 	provenance func(aidom.Provenance) aidom.Provenance
 }
@@ -663,7 +797,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if in.provenance != nil {
 		base = in.provenance(base)
 	}
-	ac := &actor{e: e, p: p, run: run, uc: uc, finding: finding.ID(), version: finding.RowVersion(), versioned: finding.HasRowVersion()}
+	ac := &actor{e: e, p: p, run: run, uc: uc, second: in.second, finding: finding.ID(), version: finding.RowVersion(), versioned: finding.HasRowVersion()}
 	if in.seenVersion != nil {
 		ac.version, ac.versioned = *in.seenVersion, true
 	}
@@ -709,6 +843,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 			refs = append(refs, x.Ref)
 		}
 		ac.suffix = sourcesLine(clean, in.ret)
+		ac.evidence = ev
 		if unknown {
 			reasons = append(reasons, aidom.ReviewUnknownPlaceholder)
 		}
@@ -721,9 +856,15 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		prov := base
 		prov.Evidence = refs
 		actions = append(actions, ac.do(aidom.WithProvenance(ctx, prov), k, norm, sg.Confidence, reasons))
+		if ac.stop != nil {
+			break
+		}
 	}
 	run.Actions = ac.done
 	run.ActionLog, run.Outcome = actionLog(actions), runOutcome(actions)
+	if ac.stop != nil {
+		return actions, cited, ac.stop
+	}
 	return actions, cited, nil
 }
 
@@ -821,6 +962,13 @@ type actor struct {
 	done      int
 	// suffix names the knowledge the current suggestion cited.
 	suffix string
+	// evidence is what the current suggestion cited, with real values.
+	evidence []aidom.Evidence
+	// second is applyInput.second.
+	second func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string
+	// stop: what the run needs was switched off or taken away during the
+	// second question (readyToApply). Nothing more is written.
+	stop *runError
 }
 
 func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, confidence float64, reasons []string) Action {
@@ -855,7 +1003,19 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			// The person who started this run could otherwise approve the
 			// request it files as the "second person" (RFC-132 D7).
 			return a.comment(ctx, k, text, reasonTriggeredByUser)
+		case v.Verdict == aidom.VerdictLikelyFalsePositive && !a.supportsLowering(ctx, false):
+			return a.comment(ctx, k, "AI verdict: unsure. "+plainText(v.Reason)+unsureNote[reasonNoIndependentEvidence], reasonNoIndependentEvidence)
 		case v.Verdict == aidom.VerdictLikelyFalsePositive && a.p.Can("findings:write"):
+			why := a.secondLook(ctx, true, "", confidence, "findings:write")
+			if a.stop != nil {
+				return Action{Kind: string(k), Outcome: ActionSkipped, Reason: a.stop.code}
+			}
+			if note := unsureNote[why]; note != "" {
+				text = "AI verdict: unsure. " + plainText(v.Reason) + note
+			}
+			if why != "" {
+				return a.comment(ctx, k, text, why)
+			}
 			return a.change(ctx, k, text, func() (ActionOutcome, error) {
 				err := a.e.commands.RequestFalsePositive(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, aiJustification(v.Reason))
 				return ActionRequested, err
@@ -905,6 +1065,16 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			// run as the second person (RFC-132 D7): leave it as a comment.
 			return a.comment(ctx, k, text, reasonTriggeredByUser)
 		}
+		if !a.supportsLowering(ctx, true) {
+			return a.comment(ctx, k, text+unsureNote[reasonNoIndependentEvidence], reasonNoIndependentEvidence)
+		}
+		why := a.secondLook(ctx, false, to, confidence, "findings:severity")
+		if a.stop != nil {
+			return Action{Kind: string(k), Outcome: ActionSkipped, Reason: a.stop.code}
+		}
+		if why != "" {
+			return a.comment(ctx, k, text+unsureNote[why], why)
+		}
 		return a.change(ctx, k, text, func() (ActionOutcome, error) {
 			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(v.Reason))
 			if requested {
@@ -914,6 +1084,50 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 		})
 	}
 	return Action{Kind: string(k), Outcome: ActionSkipped, Reason: "unknown_kind"}
+}
+
+// reasonNoIndependentEvidence: an opinion that lowers the finding rests only
+// on text that came with it.
+const reasonNoIndependentEvidence = "no_independent_evidence"
+
+// unsureNote says in the comment why an opinion that lowers the finding waits
+// for a person.
+var unsureNote = map[string]string{
+	reasonNoIndependentEvidence: "\n\nPlease decide: only the finding's own text speaks for this.",
+	aisecond.ReasonDisagrees:    "\n\nPlease decide: asked again without the finding's own text, the AI did not come to this opinion.",
+	aisecond.ReasonNotAsked:     "\n\nPlease decide: the AI could not be asked a second time.",
+	aisecond.ReasonWorker:       "\n\nPlease decide: this is the opinion of an AI worker, and the platform cannot check it with a second question.",
+}
+
+// supportsLowering reports whether the current suggestion quotes evidence the
+// platform or a tool made (aibundle.SupportsLowering).
+func (a *actor) supportsLowering(ctx context.Context, severity bool) bool {
+	f, err := a.e.findings.GetByID(ctx, a.run.TenantID, a.finding)
+	return err == nil && aibundle.SupportsLowering(f, a.evidence, severity)
+}
+
+// secondLook asks again without the finding's own text and returns why the
+// opinion stays a suggestion, "" when it may be filed. A run without a second
+// question (an AI worker's result) files nothing that lowers a finding.
+//
+// The question takes time, so everything that may stop the run is read again
+// after it (readyToApply). What that read returns counts from here on: the
+// rights, the use case, and a.stop, after which nothing is written.
+func (a *actor) secondLook(ctx context.Context, falsePositive bool, severity vulnerability.Severity, confidence float64, perm string) string {
+	if a.second == nil {
+		return aisecond.ReasonWorker
+	}
+	why := a.second(ctx, falsePositive, severity)
+	p, uc, stop := a.e.readyToApply(ctx, a.run)
+	if stop != nil {
+		a.stop = stop
+		return stop.code
+	}
+	a.p, a.uc = p, uc
+	if why == "" && (!uc.MayApply(confidence) || !p.Can(perm)) {
+		return a.holdReason(nil, confidence)
+	}
+	return why
 }
 
 // reasonNotNew: a true-positive verdict on a finding that is no longer new

@@ -79,7 +79,7 @@ func TestAdminConsoleSessionStepUp_DB(t *testing.T) {
 // A step-up mark is spent by one fresh action: consuming clears it, a second
 // consume finds nothing, and a mark older than the cut-off is not honored.
 // Requires DATABASE_URL.
-func TestAdminConsoleConsumeSessionStepUp_DB(t *testing.T) {
+func TestAdminConsoleConsumeSessionFreshStepUp_DB(t *testing.T) {
 	dbURL := testdb.URL()
 	if dbURL == "" {
 		t.Skip("DATABASE_URL not set")
@@ -112,27 +112,49 @@ func TestAdminConsoleConsumeSessionStepUp_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ok, err := repo.ConsumeSessionStepUp(ctx, s.ID, now.Add(-time.Minute)); err != nil || ok {
-		t.Fatalf("never stepped up: ok=%v err=%v", ok, err)
+	const action = "webauthn.register"
+	cut := now.Add(-time.Minute)
+	spend := func(a string) bool {
+		t.Helper()
+		ok, err := repo.ConsumeSessionFreshStepUp(ctx, s.ID, a, cut)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
 	}
-	if err := repo.MarkSessionStepUp(ctx, s.ID, now.Add(-2*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _ := repo.ConsumeSessionStepUp(ctx, s.ID, now.Add(-time.Minute)); ok {
-		t.Fatal("a mark older than the cut-off was honored")
-	}
+	// The step-up window is not a fresh confirmation.
 	if err := repo.MarkSessionStepUp(ctx, s.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := repo.ConsumeSessionStepUp(ctx, s.ID, now.Add(-time.Minute)); err != nil || !ok {
-		t.Fatalf("fresh mark: ok=%v err=%v", ok, err)
+	if spend(action) {
+		t.Fatal("the step-up window and a fresh confirmation are two records")
 	}
-	if ok, _ := repo.ConsumeSessionStepUp(ctx, s.ID, now.Add(-time.Minute)); ok {
-		t.Fatal("a mark was spent twice")
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now.Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if spend(action) {
+		t.Fatal("a mark older than the cut-off was honored")
+	}
+	if err := repo.MarkSessionFreshStepUp(ctx, s.ID, action, now); err != nil {
+		t.Fatal(err)
+	}
+	if spend("recovery_codes.generate") {
+		t.Fatal("a confirmation belongs to the action it names")
+	}
+	if !spend(action) || spend(action) {
+		t.Fatal("a fresh confirmation must pay for its action exactly once")
 	}
 	got, _ := repo.GetSessionByTokenHash(ctx, s.TokenHash)
-	if got.StepUpAt != nil {
-		t.Fatal("consuming must clear the window too")
+	if got.StepUpAt == nil {
+		t.Fatal("spending a fresh confirmation must leave the window alone")
+	}
+	pending := &admin.Session{ID: shared.NewID(), AdminID: aid, TokenHash: uuid.NewString(),
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour), LastSeenAt: now, AuthMethod: admin.AuthMethodPassword}
+	if err := repo.CreateSession(ctx, pending); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.MarkSessionFreshStepUp(ctx, pending.ID, action, now); !errors.Is(err, admin.ErrSessionNotFound) {
+		t.Fatalf("a pending session was marked: %v", err)
 	}
 }
 

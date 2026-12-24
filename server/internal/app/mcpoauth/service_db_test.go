@@ -621,3 +621,18 @@ func TestClientBlockedAfterAuthorizeIsRefusedAtApproval(t *testing.T) {
 		t.Fatal("request approved for a blocked client")
 	}
 }
+
+// An application cannot ask for access under the product's name; the refusal
+// goes back to it as an OAuth error, and nothing is stored.
+func TestAuthorize_ReservedNameRefused_DB(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Fetcher = fakeFetcher{otherCIMD: {ClientID: otherCIMD, Kind: mcpoauthdom.ClientKindMetadataDocument,
+		Name: "OpenCTEM Support", RedirectURIs: []string{otherRedir}}}
+	q := authorizeQuery(map[string]string{"client_id": otherCIMD, "redirect_uri": otherRedir})
+	if _, aerr := h.withTrustedHosts(nil).StartAuthorization(context.Background(), q); aerr == nil || aerr.Code != "unauthorized_client" || !aerr.Redirect {
+		t.Fatalf("reserved name: %+v, want unauthorized_client", aerr)
+	}
+	if _, aerr := h.withTrustedHosts([]string{"other.example"}).StartAuthorization(context.Background(), q); aerr != nil {
+		t.Fatalf("a publisher the operator trusts: %v", aerr)
+	}
+}

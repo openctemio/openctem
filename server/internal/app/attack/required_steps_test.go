@@ -79,7 +79,7 @@ func TestRequiredSteps(t *testing.T) {
 					critical[id] = 1
 				}
 			}
-			res := buildExposureChains(nodes, tt.edges, nil, critical)
+			res := buildExposureChains(nodes, tt.edges, riskCounts(nil, critical))
 			for target, want := range tt.want {
 				if got := requiredOn(t, res, target); !slices.Equal(got, want) {
 					t.Errorf("%s needs %v, want %v", target, got, want)
@@ -162,7 +162,7 @@ func TestRequiredSteps_SameAsRemovingTheAsset(t *testing.T) {
 		if seed%3 == 0 {
 			nodes, edges, critical = randomGraph(150, 8, 20, seed)
 		}
-		res := buildExposureChains(nodes, edges, nil, critical)
+		res := buildExposureChains(nodes, edges, riskCounts(nil, critical))
 		without := map[string]map[string]bool{}
 		for _, n := range nodes {
 			without[n.ID] = reachedWithout(nodes, edges, critical, n.ID)
@@ -241,6 +241,6 @@ func BenchmarkBuildExposureChains_50kLayered(b *testing.B) {
 	nodes, edges, critical := layeredGraph(50_000, 7)
 	b.ResetTimer()
 	for range b.N {
-		buildExposureChains(nodes, edges, nil, critical)
+		buildExposureChains(nodes, edges, riskCounts(nil, critical))
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -142,6 +143,28 @@ func (s *VulnerabilityService) ListFindingsBySpec(ctx context.Context, c FilterC
 		return empty, err
 	}
 	return repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
+}
+
+type findingReasonsRepo interface {
+	CountOutOfScopeReasons(ctx context.Context, w *filterspec.Where) (map[scope.OutOfScopeKind]int64, error)
+}
+
+// CountOutOfScopeReasonsBySpec says how many of the findings a decoded filter
+// selects each out-of-scope reason hides, as the caller: the WHERE of the list.
+func (s *VulnerabilityService) CountOutOfScopeReasonsBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (map[scope.OutOfScopeKind]int64, error) {
+	repo, ok := s.findingRepo.(findingReasonsRepo)
+	if !ok {
+		return nil, errNoFindingWhereRepo
+	}
+	actor, err := s.FilterActor(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	where, err := compileFor(c, spec, actor)
+	if err != nil {
+		return nil, err
+	}
+	return repo.CountOutOfScopeReasons(ctx, where)
 }
 
 // findingDuplicatesRepo counts the duplicates of a page of findings.

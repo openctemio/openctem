@@ -56,7 +56,12 @@ type ScanWorkflowHandler struct {
 	runEvents command.EventReader
 	// readiness computes ?include=readiness (nil: never included).
 	readiness WorkflowReadinessFunc
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 }
+
+// SetReaderNames limits the target names in runs to the reader's data scope.
+func (h *ScanWorkflowHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
 // NewScanWorkflowHandler creates a new ScanWorkflowHandler.
 func NewScanWorkflowHandler(service *scanrun.Service, v *validator.Validator, log *logger.Logger) *ScanWorkflowHandler {
@@ -350,6 +355,12 @@ type RunResponse struct {
 	// WindowWaits: the targets that had to wait for their scan windows when
 	// the run started, and until when.
 	WindowWaits *RunWindowWaitsResponse `json:"window_waits,omitempty"`
+	// NamesHidden counts the target names left out because they are outside
+	// the reader's data scope; the counts of targets are complete.
+	NamesHidden int `json:"names_hidden,omitempty"`
+	// TextHidden: error messages and warnings are left out, because the run
+	// has targets outside the reader's data scope.
+	TextHidden bool `json:"text_hidden,omitempty"`
 	// Selection is the rule that chose assets for this run, as it was then.
 	Selection *RunSelectionResponse `json:"selection,omitempty"`
 }
@@ -418,6 +429,9 @@ type RunTaskPageResponse struct {
 	Data []RunTaskResponse `json:"data"`
 	// NextCursor continues after Data; absent on the last page.
 	NextCursor string `json:"next_cursor,omitempty"`
+	// NamesHidden counts the target names left out because they are outside
+	// the reader's data scope.
+	NamesHidden int `json:"names_hidden,omitempty"`
 }
 
 // RunTaskSummaryResponse counts a run's tasks by status (RFC-046 §4.1).
@@ -1378,6 +1392,11 @@ func (h *ScanWorkflowHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		resp.TasksTruncated = tasks.Truncated
 		resp.TasksNextCursor = tasks.NextCursor
 	}
+	if err := h.readerNames.forRun(r.Context(), tenantID, resp); err != nil {
+		h.logger.Error("failed to limit the run to the reader's data scope", "run_id", run.ID.String(), "error", err)
+		apierror.InternalServerError("failed to read the run").WriteJSON(w)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
@@ -1516,6 +1535,11 @@ func (h *ScanWorkflowHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 			items[i].ManagedBy = managers[*run.ScanID]
 		}
 	}
+	if err := h.readerNames.forRuns(r.Context(), tenantID, items...); err != nil {
+		h.logger.Error("failed to limit the runs to the reader's data scope", "error", err)
+		apierror.InternalServerError("failed to read the runs").WriteJSON(w)
+		return
+	}
 	if !attachRunVias(w, r, h.logger, h.labels, items) {
 		return
 	}
@@ -1573,6 +1597,11 @@ func (h *ScanWorkflowHandler) ListRunTasks(w http.ResponseWriter, r *http.Reques
 	}
 	resp := RunTaskPageResponse{Data: toRunTaskResponses(page.Items), NextCursor: page.NextCursor}
 	h.withHostWaits(r.Context(), tenantID, runID, resp.Data)
+	if resp.NamesHidden, err = h.readerNames.forTasks(r.Context(), tenantID, runID, resp.Data); err != nil {
+		h.logger.Error("failed to limit the run's tasks to the reader's data scope", "error", err)
+		apierror.InternalServerError("failed to read the run's tasks").WriteJSON(w)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 }

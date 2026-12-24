@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -398,6 +399,12 @@ func (s *ScanScheduler) settle(ctx context.Context, sc *scan.Scan, c scan.Schedu
 		s.deferToWindow(ctx, sc, c, we)
 		return
 	}
+	if errors.Is(err, scope.ErrDerivedUnavailable) {
+		// Nothing was sent and nothing is wrong with the scan: the
+		// occurrence runs a little later (the blocked run says why).
+		s.deferScopeCheck(ctx, sc, c, next, time.Now().Add(scanrun.ScopeCheckRetry))
+		return
+	}
 	if errors.Is(err, ErrScanRunInProgress) {
 		// Overlap policy (D4): skip this occurrence and say so. Not recorded in
 		// last_run_status, which belongs to the run that is still going.
@@ -628,6 +635,22 @@ func (s *ScanScheduler) parkUnreadable(ctx context.Context, sc *scan.Scan, c sca
 		s.logger.Warn("scheduled scan taken out of the schedule: its stored settings cannot be read; save it again",
 			logKeyScanID, sc.ID.String(), "tenant_id", sc.TenantID.String(), "field", sc.SettingsUnreadable)
 	}
+}
+
+// deferScopeCheck moves the scan's next run to until, unless its schedule
+// comes first.
+func (s *ScanScheduler) deferScopeCheck(ctx context.Context, sc *scan.Scan, c scan.ScheduleClaim, next *time.Time, until time.Time) {
+	metrics.ScanScheduleOutcomes.WithLabelValues("deferred_scope_check").Inc()
+	if next != nil && next.Before(until) {
+		until = *next
+	}
+	sctx, cancel := settleContext(ctx)
+	defer cancel()
+	if !s.settled(sc)(s.store.SkipOccurrence(sctx, c, &until)) {
+		return // the scan changed meanwhile, or the write failed (logged)
+	}
+	s.logger.Warn("scheduled run deferred: its scope check could not be made",
+		logKeyScanID, sc.ID.String(), "until", until.UTC().Format(time.RFC3339))
 }
 
 // deferToWindow moves the scan's next run to the next opening of its

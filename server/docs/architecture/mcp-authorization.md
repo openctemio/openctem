@@ -92,6 +92,8 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
 
+**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
+
 ## Authorization server (shipped)
 
 | Endpoint | What it does |
@@ -169,6 +171,8 @@ final redirect address back when the client offers that.
   unverified: only organizations with `any_client` can use them.
 - A client with `blocked_at` set is refused everywhere, including its
   existing grants.
+
+**Names.** An application chooses its own name, so one whose name starts with the product's name (case, spacing, full-width and look-alike letters ignored) is answered `unauthorized_client` when it asks for access, unless an organization registered it or its publisher is in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. Existing connections are not checked again. A proposal stores the application's name with the host of its metadata document.
 
 ### Consent
 

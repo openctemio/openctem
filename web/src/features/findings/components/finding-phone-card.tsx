@@ -136,7 +136,7 @@ export function FindingPhoneCard({ finding: f, selection, onOpen, menu }: Findin
           epssScore={f.epssScore}
         />
         {f.branchOnly && <BranchOnlyBadge />}
-        {f.assetOutOfScope && <OutOfScopeBadge />}
+        <OutOfScopeBadge hidden={f.assetOutOfScope} kind={f.assetOutOfScopeKind} />
         <DuplicatesChip count={f.duplicatesMarked} interactive={false} />
       </div>
     </div>

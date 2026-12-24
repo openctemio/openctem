@@ -351,6 +351,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,
     kevRansomware: api.kev_ransomware,
     exploitFeed: api.exploit_feed

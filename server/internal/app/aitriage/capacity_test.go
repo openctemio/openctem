@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,12 +31,14 @@ type smallModel struct {
 	fail func(n int64) error
 	// says is the answer; empty = an ordinary one.
 	says string
+	// second answers the question asked again without the finding's own text.
+	second string
 }
 
 func (*smallModel) Name() string    { return "small" }
 func (*smallModel) Model() string   { return "small-1" }
 func (*smallModel) Validate() error { return nil }
-func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
+func (m *smallModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	n := m.now.Add(1)
 	defer m.now.Add(-1)
 	for top := m.most.Load(); n > top && !m.most.CompareAndSwap(top, n); top = m.most.Load() {
@@ -49,6 +52,9 @@ func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.Comp
 		if err := m.fail(call); err != nil {
 			return nil, err
 		}
+	}
+	if m.second != "" && strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+		return &llm.CompletionResponse{Content: m.second, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
 	}
 	return &llm.CompletionResponse{Content: cmp.Or(m.says, validTriageJSON), PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
 }
@@ -288,4 +294,40 @@ func (r *recoveryRepo) FindExpiredWaiting(_ context.Context, d time.Duration, _ 
 func (r *recoveryRepo) MarkStuckAsFailed(_ context.Context, _, id shared.ID, code string) (bool, error) {
 	r.failed[id] = code
 	return true, nil
+}
+
+// A triage that asks twice finishes at a model with one place: the second
+// question is asked from the place the run holds, and does not wait for it.
+func TestCapacity_TheSecondQuestionUsesTheSamePlace(t *testing.T) {
+	h := newEgressHarness(t)
+	h.svc.SetUseCases(fakeUseCases{set: autoApply()})
+	proposer := &countingProposer{}
+	h.svc.SetFalsePositiveProposer(proposer)
+	h.llm.resp, h.llm.second = fpTriageAs(vulnerability.SeverityMedium), `{"false_positive":true,"severity":"info"}`
+	store := llm.NewMemoryPlaces()
+	h.svc.llmFactory = fakeFactory{p: llm.WithPlaces(h.llm, store, "own:1", 1)}
+	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
+	require.NoError(t, f.UpdateSeverity(vulnerability.SeverityMedium))
+	f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
+
+	row := h.pendingRow(t, f)
+	done := make(chan error, 1)
+	go func() {
+		ctx := aitriagedom.WithRetriesLeft(context.Background(), true)
+		done <- h.svc.ProcessTriage(ctx, row.ID(), h.tenantID, f.ID())
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("the second question waits for the place its own run holds")
+	}
+	require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+	require.Equal(t, 2, h.llm.calls)
+	require.Equal(t, 1, proposer.n, "the second question was answered")
+
+	// The place is free again.
+	after, _, err := store.Enter(context.Background(), "own:1", "next", 1, true, time.Second)
+	require.NoError(t, err)
+	require.Zero(t, after)
 }

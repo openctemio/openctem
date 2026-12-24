@@ -240,7 +240,7 @@ import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge
 import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
 import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
 import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
-import { useFindingsCount } from '@/features/findings/api/use-findings-count'
+import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -454,6 +454,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
     assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
   }
 }
@@ -1796,7 +1797,10 @@ function FindingsContent() {
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
-                    {row.original.assetOutOfScope && <OutOfScopeBadge />}
+                    <OutOfScopeBadge
+                      hidden={row.original.assetOutOfScope}
+                      kind={row.original.assetOutOfScopeKind}
+                    />
                     {hasDataFlow && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -2856,8 +2860,8 @@ function FindingsContent() {
   )
 
   // How many the list leaves out: the same request, out of scope only.
-  const outOfScopeHidden = useFindingsCount(
-    { ...apiFilters, out_of_scope: 'only' },
+  const outOfScopeHidden = useOutOfScopeFindings(
+    apiFilters,
     urlSettled && scopeView === 'exclude' && !listForbidden
   )
 
@@ -2890,7 +2894,8 @@ function FindingsContent() {
           <ScopeChangeChip onApplied={handleScopeApplied} />
           <OutOfScopeChip
             view={scopeView}
-            hiddenCount={outOfScopeHidden}
+            hiddenCount={outOfScopeHidden.count}
+            reasons={outOfScopeHidden.reasons}
             onChange={(view) =>
               replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
             }

@@ -678,8 +678,15 @@ func (s *FindingActionsService) BulkVerify(
 		resolution = note
 	}
 
+	fixers, err := s.fixers(ctx, tid, uid, parsedIDs(findingIDs))
+	if err != nil {
+		return nil, err
+	}
+
 	result := &BulkUpdateResult{}
-	var target actionTarget
+	// alone: fixes the caller made and nobody else can verify, closed without
+	// a review.
+	var target, alone actionTarget
 	for _, idStr := range findingIDs {
 		f, err := s.loadActionFinding(ctx, tid, idStr)
 		if err != nil {
@@ -688,6 +695,11 @@ func (s *FindingActionsService) BulkVerify(
 		}
 		if f.Status() != vulnerability.FindingStatusFixApplied {
 			result.refuse(idStr, RefusalNotFixApplied, "not in fix_applied status")
+			continue
+		}
+		fixer := fixers[f.ID()]
+		if r := verifiesOwnFix(fixer, uid); r != nil {
+			result.refuse(idStr, r.Code, r.Error())
 			continue
 		}
 		// F4: FixApplied → Resolved goes through the checklist gate. A
@@ -702,6 +714,7 @@ func (s *FindingActionsService) BulkVerify(
 		// The transition engine (the route requires findings:verify), with
 		// the evidence the finding's risk asks for.
 		facts := transitionFactsOf(f)
+		facts.Fixer, facts.OtherVerifier = fixer.UserID, fixer.OtherVerifier
 		if s.db != nil {
 			if err := loadResolveEvidence(ctx, s.db, tid, f.ID(), &facts); err != nil {
 				result.refuse(idStr, RefusalUnavailable, err.Error())
@@ -723,9 +736,17 @@ func (s *FindingActionsService) BulkVerify(
 			result.refuse(idStr, code, err.Error())
 			continue
 		}
+		if vulnerability.PersonVerification(personActor(uid, TransitionPermissions{}), facts) == vulnerability.VerificationClosedByFixer {
+			alone.add(f.ID(), vulnerability.FindingStatusFixApplied)
+			continue
+		}
 		target.add(f.ID(), vulnerability.FindingStatusFixApplied)
 	}
 
+	if err := s.applyFixDecision(ctx, tid, uid, alone, "closed_by_fixer", vulnerability.FindingStatusResolved, resolution,
+		vulnerability.Fixed(vulnerability.VerificationClosedByFixer), result); err != nil {
+		return nil, err
+	}
 	if err := s.applyFixDecision(ctx, tid, uid, target, "verified", vulnerability.FindingStatusResolved, resolution,
 		vulnerability.Fixed(vulnerability.VerificationSecurityReview), result); err != nil {
 		return nil, err
@@ -845,14 +866,29 @@ func (s *FindingActionsService) BulkVerifyByFilter(
 	}
 	result := &BulkUpdateResult{}
 	allowed := make([]shared.ID, 0, int(count))
+	var alone []shared.ID // fixed by the caller, nobody else can verify
 	const batchSize = 100
 	for offset := int64(0); offset < count; offset += batchSize {
 		page, err := s.findingRepo.List(ctx, input.Filter, vulnerability.NewFindingListOptions(), pagination.New(int(offset/batchSize)+1, batchSize))
 		if err != nil {
 			return nil, fmt.Errorf("failed to list findings: %w", err)
 		}
+		ids := make([]shared.ID, 0, len(page.Data))
 		for _, f := range page.Data {
+			ids = append(ids, f.ID())
+		}
+		fixers, err := s.fixers(ctx, tid, uid, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range page.Data {
+			fixer := fixers[f.ID()]
+			if r := verifiesOwnFix(fixer, uid); r != nil {
+				result.refuse(f.ID().String(), r.Code, r.Error())
+				continue
+			}
 			facts := transitionFactsOf(f)
+			facts.Fixer, facts.OtherVerifier = fixer.UserID, fixer.OtherVerifier
 			if s.db != nil {
 				if err := loadResolveEvidence(ctx, s.db, tid, f.ID(), &facts); err != nil {
 					return nil, err
@@ -862,10 +898,14 @@ func (s *FindingActionsService) BulkVerifyByFilter(
 				result.refuse(f.ID().String(), RefusalCodeOf(err), err.Error())
 				continue
 			}
+			if fixer.UserID == uid {
+				alone = append(alone, f.ID())
+				continue
+			}
 			allowed = append(allowed, f.ID())
 		}
 	}
-	if len(allowed) == 0 {
+	if len(allowed)+len(alone) == 0 {
 		return result, nil
 	}
 
@@ -873,11 +913,22 @@ func (s *FindingActionsService) BulkVerifyByFilter(
 	moveCtx := vulnerability.WithStatusTransition(ctx, vulnerability.StatusTransition{
 		Source: string(vulnerability.SourceAPI), Reason: "verified_by_filter", ActorType: "user", ActorID: uid.String(), Message: resolution,
 	})
-	moved, err := s.moveFixApplied(moveCtx, tid, allowed,
-		vulnerability.FindingStatusResolved, resolution, &uid, vulnerability.Fixed(verifyByFilterVerification))
-	if err != nil {
-		return nil, fmt.Errorf("failed to verify findings: %w", err)
+	var moved []shared.ID
+	for _, part := range []struct {
+		ids []shared.ID
+		how vulnerability.Verification
+	}{{allowed, verifyByFilterVerification}, {alone, vulnerability.VerificationClosedByFixer}} {
+		if len(part.ids) == 0 {
+			continue
+		}
+		m, err := s.moveFixApplied(moveCtx, tid, part.ids,
+			vulnerability.FindingStatusResolved, resolution, &uid, vulnerability.Fixed(part.how))
+		if err != nil {
+			return nil, fmt.Errorf("failed to verify findings: %w", err)
+		}
+		moved = append(moved, m...)
 	}
+	allowed = append(allowed, alone...)
 	result.refuseUnmoved(allowed, moved)
 	result.Updated = len(moved)
 	result.ValidationsQueued = s.afterMoves(ctx, tid, uid.String(), movesOf(moved, fixApplied, vulnerability.FindingStatusResolved))

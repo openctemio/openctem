@@ -140,7 +140,7 @@ var Findings = MustEntity(EntityDef{
 		{Leaf: &filterspec.Leaf{Field: "program_asset", Op: filterspec.OpEq, Values: []any{false}},
 			Why: "findings on bug-bounty program assets are left out"},
 		{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}},
-			Why: "findings on out-of-scope assets are left out", Default: true},
+			Why: "findings of assets that are not ours, retired or archived are left out", Default: true},
 	},
 })
 
@@ -187,6 +187,8 @@ var Assets = MustEntity(EntityDef{
 			Why: "deleted assets are left out"},
 		{Leaf: &filterspec.Leaf{Field: "program_only", Op: filterspec.OpEq, Values: []any{false}},
 			Why: "bug-bounty program assets are left out"},
+		{Leaf: &filterspec.Leaf{Field: scope.OutOfScopeFilter, Op: filterspec.OpEq, Values: []any{scope.OutOfScopeExclude}},
+			Why: "assets that are not ours, retired or archived are left out", Default: true},
 	},
 })
 

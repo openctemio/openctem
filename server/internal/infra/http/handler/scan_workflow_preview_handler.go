@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -69,8 +70,12 @@ func (h *ScanHandler) PreviewWorkflow(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Workflow or asset group").WriteJSON(w)
 		default:
-			h.handleServiceError(w, err)
+			h.handleServiceError(w, h.readerNames.previewRefusal(r.Context(), middleware.GetTenantID(r.Context()), req.AssetGroupIDs, err))
 		}
+		return
+	}
+	if err := h.readerNames.forPreview(r.Context(), middleware.GetTenantID(r.Context()), req.Targets, req.AssetGroupIDs, out.Targets); err != nil {
+		h.handleServiceError(w, fmt.Errorf("limit the preview to the reader's data scope: %w", err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

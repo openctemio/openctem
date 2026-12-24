@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -26,7 +27,12 @@ type ScanZoneHandler struct {
 	service *scanzoneapp.Service
 	preview ScanZoneRoutingPreviewer
 	logger  *logger.Logger
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 }
+
+// SetReaderNames limits the names in a preview to the reader's data scope.
+func (h *ScanZoneHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
 // ScanZoneRoutingPreviewer computes where a scan's targets would go.
 // *scanapp.Service implements it with the trigger's own routing code.
@@ -438,7 +444,11 @@ func (h *ScanZoneHandler) Preview(w http.ResponseWriter, r *http.Request) {
 			apierror.NotFound("Asset group").WriteJSON(w)
 			return
 		}
-		h.handleError(w, err)
+		h.handleError(w, h.readerNames.previewRefusal(r.Context(), in.TenantID, req.AssetGroupIDs, err))
+		return
+	}
+	if err := h.readerNames.forPreview(r.Context(), in.TenantID, req.Targets, req.AssetGroupIDs, out); err != nil {
+		h.handleError(w, fmt.Errorf("limit the preview to the reader's data scope: %w", err))
 		return
 	}
 	writeScanZoneJSON(w, http.StatusOK, out)
@@ -500,6 +510,9 @@ var scanZoneErrorCodes = map[string]bool{
 	"SELECTION_INVALID":         true,
 	"SELECTION_OWNER_NO_ACCESS": true,
 	"SELECTION_EDIT_REFUSED":    true,
+	// A clone that would show names outside the caller's data scope
+	// (docs/architecture/scan-run-names.md).
+	"SCAN_CLONE_NAMES_HIDDEN": true,
 	// Managed scans are read-only through the scan API.
 	"SCAN_MANAGED_BY_POLICY": true,
 	"SCAN_OWNER_CHANGED":     true,

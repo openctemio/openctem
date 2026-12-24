@@ -68,6 +68,13 @@ Judging:
   that gives the same text as a selector that cannot exist is not a key.
 - **S13.** Facts about a domain (DNSSEC state, soonest signature end, authorities allowed, DKIM keys) are
   kept with the time first seen and last checked. A value that changes starts a new "first seen".
+- **S14.** Nothing excluded from scope is asked directly. Lookups through the platform's resolver go on for
+  an excluded name. A question to a name server is left out when the name, the server's own name or the
+  address that would be dialled is excluded, and always when the exclusions cannot be read. The check
+  then says "not checked, excluded from scope": it raises nothing and closes nothing.
+  - Through a sensor, the job always carries the exclusions that apply, and the sensor compares the address
+    it is about to dial. A sensor that does not know that field is not given the job; the field is never
+    silently ignored. "Through a sensor" is not offered before this works.
 
 ## Acceptance scenarios
 
@@ -222,6 +229,7 @@ Filled in by each pull request.
 | S4 | `internal/app/lookupjob`: `TestAskTakesTurns`, `TestAskGivesUpItsTurn`; `internal/infra/postgres`: `TestLookupJobRepository_CreateBelow_DB` |
 | S5 | `internal/signer`: `TestSign_LookupRules`; `internal/infra/http/routes`: `TestDNSPosture_HeartbeatToJob_DB`; `internal/app/easmdns`: `TestThroughSensorIsTheSameAsDirect`, `TestThroughSensorChecksTheAnswer`, `TestInternalNamesNeverReachASharedSensor`; `tests/integration`: `TestMigrationLookupJobsDNSPosture` |
 | S7, S8 (first part) | `internal/app/easmdns`: `TestRoutedAsksOnlyTheChosenWay`, `TestNoSensorLeavesNamesDue`, `TestSensorGoesAwayHalfWay`, `TestNoAnswerInTime`, `TestInternalNameHasItsOwnOutcome`; `internal/app/easm`: `TestLookalikesWaitForTheSensor`, `TestCutLookalikeCollectionDecidesNothing`; `internal/app/ingest`: `TestProbeUnless`; `internal/infra/postgres`: `TestEASMDNSRepository_UncheckedIsNoFailure_DB` |
+| S14 | `internal/app/easmdns`: `TestExcludedIsNeverAskedDirectly`, `TestNameServerOnAnExcludedServersAddress`, `TestUnreadableExclusionsAskNobodyDirectly`, `TestExclusionKeepsTheExposure`, `TestNotExcludedIsStillJudged`, `TestHeldBackIsNotSilent`, `TestAliasOfAnExcludedNameIsNotAsked`; `internal/server`: `TestNameServersAreAskedDirectly_DB` |
 | S7 to S9 (rest) | |
 | S10, S13 | |
 | S11 | |

@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/platformauthz"
@@ -31,9 +32,17 @@ const (
 	StepUpWindow = 5 * time.Minute
 	// FreshStepUpWindow is how recent a security-key confirmation must be for
 	// an action that asks for a fresh check (RequireAdminFreshStepUp). The
-	// confirmation is spent by that one action, so it cannot carry a second.
+	// confirmation names that action and is spent by it.
 	FreshStepUpWindow = time.Minute
 )
+
+// stepUpAction is the shape of a protected action's name (the purpose of
+// RequireAdminStepUp).
+var stepUpAction = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,79}$`)
+
+// ValidStepUpAction reports whether action has the shape of a protected
+// action's name. An unknown name confirms nothing: it matches no action.
+func ValidStepUpAction(action string) bool { return stepUpAction.MatchString(action) }
 
 type freshStepUpKey struct{}
 
@@ -191,10 +200,14 @@ type ConsoleRepository interface {
 	TouchSession(ctx context.Context, id shared.ID, at time.Time) error
 	// MarkSessionStepUp records a step-up confirmation on a verified session.
 	MarkSessionStepUp(ctx context.Context, id shared.ID, at time.Time) error
-	// ConsumeSessionStepUp atomically clears the session's step-up mark and
-	// reports whether it was set no earlier than notBefore: a security-key
-	// confirmation can pay for one fresh action only.
-	ConsumeSessionStepUp(ctx context.Context, id shared.ID, notBefore time.Time) (bool, error)
+	// MarkSessionFreshStepUp records a security-key confirmation given for
+	// exactly one action on a verified session. It is separate from the
+	// step-up mark: neither stands for the other. A later one replaces it.
+	MarkSessionFreshStepUp(ctx context.Context, id shared.ID, action string, at time.Time) error
+	// ConsumeSessionFreshStepUp atomically clears the session's fresh
+	// confirmation and reports whether it was given for this action no
+	// earlier than notBefore: it can pay for that one action only.
+	ConsumeSessionFreshStepUp(ctx context.Context, id shared.ID, action string, notBefore time.Time) (bool, error)
 	// SetSessionElevation sets (role non-empty) or ends (role empty) the
 	// time-boxed elevation of a verified session.
 	SetSessionElevation(ctx context.Context, id shared.ID, role AdminRole, until *time.Time, reason string) error
@@ -225,6 +238,8 @@ var (
 	// ErrStepUpRequired: a protected action without a fresh code, outside the
 	// session's step-up window.
 	ErrStepUpRequired = fmt.Errorf("%w: confirm this action with a fresh code", shared.ErrUnauthorized)
+	// ErrInvalidStepUpAction refuses a confirmation for something that is not an action name.
+	ErrInvalidStepUpAction = fmt.Errorf("%w: not the name of a protected action", shared.ErrValidation)
 	// ErrNotSignedIn: no valid /login session behind the request.
 	ErrNotSignedIn = fmt.Errorf("%w: sign in first", shared.ErrUnauthorized)
 	// ErrNotPlatformAdmin: the signed-in account is not an active administrator.

@@ -245,6 +245,8 @@ type Exclusion struct {
 	origin Origin
 	// kind is why it is out of scope (exclusion_kind.go).
 	kind ExclusionKind
+	// url is the parsed pattern of a URL exclusion (exclusion_url.go).
+	url *urlRule
 }
 
 // NewExclusion creates a new scope exclusion awaiting approval (TakeEffect
@@ -280,6 +282,7 @@ func NewExclusion(
 		tenantID:      tenantID,
 		exclusionType: exclusionType,
 		pattern:       pattern,
+		url:           parsedURLRule(exclusionType, pattern),
 		reason:        reason,
 		status:        StatusPending,
 		expiresAt:     expiresAt,
@@ -309,6 +312,7 @@ func ReconstituteExclusion(
 		tenantID:      tenantID,
 		exclusionType: exclusionType,
 		pattern:       pattern,
+		url:           parsedURLRule(exclusionType, pattern),
 		reason:        reason,
 		status:        status,
 		expiresAt:     expiresAt,
@@ -368,6 +372,9 @@ func (e *Exclusion) IsPending() bool {
 func (e *Exclusion) Matches(value string) bool {
 	if e.exclusionType == ExclusionTypePath {
 		return e.matchesWebURL(value)
+	}
+	if e.exclusionType == ExclusionTypeURL {
+		return e.MatchesValue(ParseExclusionValue(value))
 	}
 	return MatchesExclusionPattern(e.exclusionType, e.pattern, value)
 }
