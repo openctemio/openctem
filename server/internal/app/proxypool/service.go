@@ -540,44 +540,55 @@ func describeAssignment(a *pooldom.Assignment) string {
 	}
 }
 
+// Path is how a sensor's jobs reach their targets.
+type Path struct {
+	// Pool carries the jobs; nil: the sensor scans directly.
+	Pool *pooldom.Pool
+	// AppliesTo is which target addresses the pool carries.
+	AppliesTo string
+	// Assigned: the pool was named for this sensor, not inherited.
+	Assigned bool
+}
+
 // Effective is the pool a sensor's scan jobs use now, and which target
-// addresses it carries; nil when the sensor scans directly. A sensor's own
-// assignment wins over the organization default; the default carries
+// addresses it carries; a Path without a pool when the sensor scans
+// directly. A sensor's own assignment wins over the organization default; the default carries
 // public targets only. A disabled default is off (its sensors scan
 // directly: that is the organization's "use proxies" switch). A disabled
 // pool a sensor is assigned to is still its path, with no endpoint: its
 // jobs fail closed and never go direct, until the pool is enabled or the
 // sensor gets another path (Direct is chosen explicitly).
-func (s *Service) Effective(ctx context.Context, tenantID, sensorID shared.ID) (*pooldom.Pool, string, error) {
+func (s *Service) Effective(ctx context.Context, tenantID, sensorID shared.ID) (Path, error) {
 	a, err := s.repo.GetAssignment(ctx, tenantID, sensorID)
 	if err != nil {
-		return nil, "", err
+		return Path{}, err
 	}
 	if a != nil {
 		if a.Mode != pooldom.ModePool || a.PoolID == nil {
-			return nil, "", nil
+			return Path{}, nil
 		}
 		p, err := s.repo.GetPool(ctx, tenantID, *a.PoolID)
 		if err != nil {
-			return nil, "", err
+			return Path{}, err
 		}
-		return p, pooldom.AppliesAll, nil
+		return Path{Pool: p, AppliesTo: pooldom.AppliesAll, Assigned: true}, nil
 	}
 	p, err := s.repo.DefaultPool(ctx, tenantID)
 	if err != nil || p == nil || !p.Enabled {
-		return nil, "", err
+		return Path{}, err
 	}
-	return p, pooldom.AppliesPublic, nil
+	return Path{Pool: p, AppliesTo: pooldom.AppliesPublic}, nil
 }
 
 // JobEgress is the egress member a scan job gets when sensorID takes it; nil
 // when the sensor scans directly.
 func (s *Service) JobEgress(ctx context.Context, tenantID, sensorID shared.ID) (*pooldom.JobEgress, error) {
-	p, applies, err := s.Effective(ctx, tenantID, sensorID)
-	if err != nil || p == nil {
+	path, err := s.Effective(ctx, tenantID, sensorID)
+	if err != nil || path.Pool == nil {
 		return nil, err
 	}
-	eg := pooldom.BuildJobEgress(p, applies, s.now())
+	eg := pooldom.BuildJobEgress(path.Pool, path.AppliesTo, s.now())
+	eg.Assigned = path.Assigned
 	return &eg, nil
 }
 
@@ -673,10 +684,11 @@ func (s *Service) ApplyReport(ctx context.Context, tenantID, sensorID shared.ID,
 	if len(r.Endpoints) == 0 {
 		return nil
 	}
-	p, _, err := s.Effective(ctx, tenantID, sensorID)
+	path, err := s.Effective(ctx, tenantID, sensorID)
 	if err != nil {
 		return err
 	}
+	p := path.Pool
 	if p == nil || p.ID != pid {
 		return pooldom.ErrPoolNotFound
 	}

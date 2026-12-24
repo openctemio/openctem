@@ -163,8 +163,7 @@ func (s *Service) egressFor(ctx context.Context, tenantID shared.ID, sensorID st
 	}
 	// A sensor whose owner set direct-only (it reports that, never what an
 	// administrator declared) takes no pool. If it only inherits the
-	// organization's default pool (public targets only), it runs direct and
-	// the console shows the path as set on the host; a pool named for this
+	// organization's default pool, it runs direct and the console shows the path as set on the host; a pool named for this
 	// sensor, or the organization requiring a proxy, is a conflict with the
 	// host's veto: its jobs wait, they are never sent direct.
 	if sn != nil && slices.Contains(sn.Reported.Capabilities, sensordom.CapabilityEgressHostDirect) &&
@@ -173,7 +172,7 @@ func (s *Service) egressFor(ctx context.Context, tenantID shared.ID, sensorID st
 		if err != nil {
 			return egressDecision{}, err
 		}
-		if required || eg.AppliesTo != proxypool.AppliesPublic {
+		if required || eg.Assigned {
 			return egressDecision{egress: eg, blocked: true, validateBlocked: true, hostDirect: true}, nil
 		}
 		return egressDecision{}, nil
