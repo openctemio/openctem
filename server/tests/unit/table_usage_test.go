@@ -41,8 +41,8 @@ import (
 var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 	"exposures": {
 		expires: "2027-02-28",
-		reason: "replaced by exposure_events; released servers still update it when they merge assets, so the code stops first " +
-			"(asset_merge_plan.go) and the release after that drops it",
+		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.2 still update it " +
+			"when they merge assets, so it is dropped one release after this one",
 	},
 	"finding_decision_suspensions": {
 		expires: "2027-02-28",

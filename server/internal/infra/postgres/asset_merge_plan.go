@@ -52,7 +52,6 @@ type mergeRef struct {
 var assetMergeRefs = []mergeRef{
 	// No UNIQUE key on the asset column: plain move.
 	{table: "findings", column: "asset_id", tenantCol: "tenant_id"},
-	{table: "exposures", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "suppression_rules", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "sla_policies", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "scan_runs", column: "asset_id", tenantCol: "tenant_id"},
@@ -293,6 +292,7 @@ var assetMergeLeftAlone = map[string]string{
 	"asset_technology_backfill_removed.asset_id": "audit record of a link the technology backfill deleted; it describes the asset as it was and is not part of the asset's live data",
 	"asset_resolution.asset_id":                  "a merged name's resolution state goes with it; the kept name keeps its own and the next resolution checks it again",
 	"asset_wildcard_dns.asset_id":                "a merged name's wildcard-only mark goes with it; the kept name keeps its own and the next filtered resolution marks it again",
+	"exposures.asset_id":                         "old table nothing writes: migration copy_old_exposures copied its rows to exposure_events, which move; the original goes with the merged asset (ON DELETE CASCADE)",
 	"easm_posture_assets.asset_id":               "derived posture facts: rebuilt on the next posture refresh, and reads skip assets that no longer exist",
 }
 
