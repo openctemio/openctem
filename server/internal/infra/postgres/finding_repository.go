@@ -704,7 +704,8 @@ func (r *FindingRepository) insertChunk(ctx context.Context, findings []*vulnera
 
 	query := findingInsertColumnsSQL() + "\nVALUES " + findingValuesPlaceholders(len(findings)) + "\n" + findingUpsertConflictSQL() + findingUpsertReturningSQL
 
-	dbRows, err := r.db.QueryContext(ctx, query, args...)
+	// WriteRows: an API key's upload carries a label.
+	dbRows, err := r.db.WriteRows(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to batch insert findings: %w", err)
 	}
@@ -752,7 +753,7 @@ func (r *FindingRepository) insertSingleFinding(ctx context.Context, finding *vu
 		idStr string
 		fp    string
 	)
-	if err := r.db.QueryRowContext(ctx, r.upsertQuery()+findingUpsertReturningSQL, args...).Scan(&idStr, &fp, &row.inserted); err != nil {
+	if err := r.db.WriteRow(ctx, r.upsertQuery()+findingUpsertReturningSQL, args...).Scan(&idStr, &fp, &row.inserted); err != nil {
 		return upsertedRow{}, fmt.Errorf("failed to insert finding: %w", err)
 	}
 	if row.id, err = shared.IDFromString(idStr); err != nil {
