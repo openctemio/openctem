@@ -306,6 +306,9 @@ export interface Branch {
   qualityGateStatus: QualityGateStatus
   // Stats
   findingsSummary: FindingsSummary
+  /** Whether the findings can be compared with the default branch; absent: not said. */
+  comparable?: boolean
+  notComparableReason?: string
   // Comparison with default
   comparedToDefault?: {
     newFindings: number

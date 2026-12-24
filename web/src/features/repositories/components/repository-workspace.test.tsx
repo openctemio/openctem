@@ -152,13 +152,29 @@ describe('RepositoryWorkspace, values nobody reported', () => {
   it('compares with a default branch that was scanned, also when another row is marked', async () => {
     state.repository = { default_branch: 'develop' }
     state.branches = [
-      branch(),
+      branch({ comparable: true }),
       branch({ id: 'b2', name: 'develop', findingsSummary: { total: 100, bySeverity: {} } }),
       branch({ id: 'b3', name: 'main', isDefault: true, scanStatus: 'not_scanned' }),
     ]
     await openTab(/Branches/)
     expect(screen.getByText('Compare branches')).toBeInTheDocument()
     expect(within(screen.getByText('uat').closest('tr')!).getByText('+2')).toBeInTheDocument()
+  })
+
+  it('shows no better figure for a branch whose scan was not stored', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [
+      branch({
+        comparable: false,
+        notComparableReason: 'upload_refused',
+        findingsSummary: { total: 63, bySeverity: {} },
+      }),
+      branch({ id: 'b2', name: 'develop', findingsSummary: { total: 100, bySeverity: {} } }),
+    ]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(row.textContent).not.toContain('-37')
+    expect(within(row).getByText('Not comparable')).toBeInTheDocument()
   })
 
   it('sets a default branch that was never scanned by its name', async () => {

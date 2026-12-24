@@ -242,6 +242,8 @@ function transformBranchResponse(b: Record<string, unknown>): Branch {
     lastCommitAt: b.last_commit_at as string | undefined,
     lastScanId: b.last_scan_id as string | undefined,
     lastScannedAt: b.last_scanned_at as string | undefined,
+    comparable: b.comparable as boolean | undefined,
+    notComparableReason: b.not_comparable_reason as string | undefined,
     scanStatus: ((b.scan_status as string) || 'not_scanned') as Branch['scanStatus'],
     qualityGateStatus: ((b.quality_gate_status as string) ||
       'not_computed') as Branch['qualityGateStatus'],

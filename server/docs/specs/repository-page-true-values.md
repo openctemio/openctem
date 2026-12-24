@@ -32,6 +32,7 @@ signed token or a person, and a missing value says so.
 - **R11.** A repository can be archived from its Settings tab, with Undo, as in the inventory.
 - **R12.** When the code host names another default branch than the one in use, or the default branch was never scanned
   while another one was, the page says so and offers that branch with one click. Nothing changes by itself.
+- **R14.** "Compared with default" shows a difference only when the server says that both branches can be compared. Otherwise it says "Not comparable" with the reason, in the muted colour, never a better figure. A reason the page does not know reads "Reason not known"; without the server's word there is no figure.
 
 ## Acceptance scenarios
 

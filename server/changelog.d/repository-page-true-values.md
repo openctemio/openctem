@@ -5,6 +5,7 @@
 - **The page asks when the default branch looks wrong**: when the code host names another one than the one a person chose, or when it was never scanned while another branch was. One click changes it; nothing changes by itself.
 - A report of the same commit no longer removes a stored author or message, and the time shown for a commit says "reported".
 - The boxes for comparing branches are shown for two branches or more. Counts on the tabs are totals, not the number of rows loaded.
+- **"Compared with default" shows a figure only when both branches were scanned alike.** A branch whose scan covered only a part, or whose results were not all stored, looked better than the default branch. It now reads "Not comparable", with the reason.
 - A repository can be archived from its Settings tab.
 - API (additive): `default_branch` and `visibility` are absent from `GET /assets/{id}/full`, `GET /assets/{id}/repository` and the repository list while they are not known; `host_default_branch` is present when the code host names another default branch.
 - Upgrade: migration `repository_host_default_branch` adds one empty column. The default branch a code host names is filled with the next repository sync, CI run with a GitLab connection, or GitHub webhook.

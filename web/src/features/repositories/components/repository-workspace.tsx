@@ -5,6 +5,7 @@ import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
 import { initials } from '@/lib/initials'
 import { MetricStrip } from '@/features/shared/components/metric-strip'
+import { BranchVsDefault } from './branch-vs-default'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { slaStateClass } from '@/lib/sla-colors'
 import { HealthStatus } from '@/components/ui/health-status'
@@ -79,9 +80,6 @@ import {
   Cloud,
   Clock,
   FileCode,
-  TrendingUp,
-  TrendingDown,
-  Minus,
   Settings,
   Play,
   GitMerge,
@@ -178,6 +176,8 @@ interface BranchDetail {
     resolved_findings: number
   }
   last_scanned_at?: string
+  comparable?: boolean
+  not_comparable_reason?: string
 }
 
 interface FindingDetail {
@@ -261,6 +261,8 @@ function mapBranchToDetail(b: import('@/features/repositories').Branch): BranchD
         }
       : undefined,
     last_scanned_at: b.lastScannedAt,
+    comparable: b.comparable,
+    not_comparable_reason: b.notComparableReason,
   }
 }
 
@@ -1363,31 +1365,13 @@ function BranchesTab({
                       <span className="text-muted-foreground text-xs">
                         {t('assets.repository.branches.base', 'base')}
                       </span>
-                    ) : defaultTotal === undefined || branch.scan_status === 'not_scanned' ? (
-                      <EmptyCell />
                     ) : (
-                      (() => {
-                        const diff = branch.findings_summary.total - defaultTotal
-                        if (diff > 0)
-                          return (
-                            <span className="flex items-center gap-1 text-sm text-destructive">
-                              <TrendingUp className="h-3 w-3" />+{diff}
-                            </span>
-                          )
-                        if (diff < 0)
-                          return (
-                            <span className="flex items-center gap-1 text-sm text-success">
-                              <TrendingDown className="h-3 w-3" />
-                              {diff}
-                            </span>
-                          )
-                        return (
-                          <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                            <Minus className="h-3 w-3" />
-                            {t('assets.repository.branches.same', 'same')}
-                          </span>
-                        )
-                      })()
+                      <BranchVsDefault
+                        total={branch.findings_summary.total}
+                        defaultTotal={defaultTotal}
+                        comparable={branch.comparable}
+                        reason={branch.not_comparable_reason}
+                      />
                     )}
                   </TableCell>
                   <TableCell>
