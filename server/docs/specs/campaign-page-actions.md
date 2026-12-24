@@ -57,8 +57,8 @@ same people as before.
 6. **Rename** (R3)
    - Given the lead of an open campaign
    - When they save a new name and client
-   - Then both are stored and the scope, dates and rules are unchanged. An empty
-     name cannot be saved. A tester and a client are not offered it.
+   - Then both are stored and the scope, dates and rules are unchanged. With an
+     empty name, Save says what is missing and sends nothing. A tester and a client are not offered it.
 7. **Role and state in the header** (R4)
    - Given each role, and a canceled campaign
    - Then the header reads "Your role: Tester" and "No new findings".
