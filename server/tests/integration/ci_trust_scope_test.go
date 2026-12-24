@@ -180,6 +180,15 @@ func TestCITrustScope_ConfirmedAtOnceWithEvidence(t *testing.T) {
 	if err := r.scope.DeleteTarget(ctx, e.ID().String(), r.tenant.String()); !errors.Is(err, scopedom.ErrCITrustManaged) {
 		t.Errorf("delete: %v, want CI_TRUST_MANAGED", err)
 	}
+	// The refusal names the connection to open.
+	var refusal *shared.DomainError
+	if err := r.scope.DeleteTarget(ctx, e.ID().String(), r.tenant.String()); !errors.As(err, &refusal) || refusal.Code != "CI_TRUST_MANAGED" {
+		t.Fatalf("delete: %v, want CI_TRUST_MANAGED", err)
+	}
+	where, _ := refusal.Details.(scopeapp.CITrustManagedDetails)
+	if len(where.Connections) != 1 || where.Connections[0].ID == "" || where.Connections[0].Name == "" {
+		t.Errorf("details = %+v, want the one connection with its id and name", refusal.Details)
+	}
 	if _, err := r.scope.UpdateTarget(ctx, e.ID().String(), r.tenant.String(), scopeapp.UpdateTargetInput{Description: strPtr("API repos")}); err != nil {
 		t.Errorf("description: %v", err)
 	}

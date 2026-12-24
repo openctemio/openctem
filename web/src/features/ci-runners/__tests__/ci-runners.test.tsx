@@ -806,6 +806,17 @@ describe('CIConnections (Connections tab)', () => {
     unverified = { data: { data: [] } }
   })
 
+  it('opens the tab a link names, and the rules when the connection has no such tab', () => {
+    trust = [ghTrust]
+    window.history.replaceState(
+      {},
+      '',
+      '/ci-cd?tab=connections&connection=old&connection_tab=newRepos'
+    )
+    render(<CIConnections />)
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('lists tokens refused before verification with the reason and its fix', () => {
     trust = []
     unverified = {

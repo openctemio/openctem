@@ -40,6 +40,11 @@ vi.mock('@/hooks/use-display-user', () => ({
 vi.mock('@/features/organization/api/use-members', () => ({
   useMembers: () => ({ members: [], isLoading: false }),
 }))
+const nav = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('next/navigation', async (orig) => ({
+  ...(await orig<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: nav.push, replace: vi.fn(), prefetch: vi.fn() }),
+}))
 const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
@@ -348,6 +353,66 @@ describe('In scope list', () => {
           'types=domain%2Csubdomain%2Cemail_domain%2Ccertificate&statuses=active'
         )
       )
+    )
+  })
+})
+
+describe('An entry a CI/CD connection manages', () => {
+  const managed = {
+    id: 'r1',
+    pattern: 'git.example.com/shop/demo',
+    target_type: 'repository',
+    status: 'active',
+    origin: 'ci_trust',
+    created_by: { kind: 'user', id: 'someone', name: 'Someone' },
+    created_at: '2026-10-07T10:00:00Z',
+    managed_by: [{ trust_config_id: 'c1', trust_name: 'example-ci' }],
+  }
+  const show = (entry: unknown) => {
+    routeGets([entry], [])
+    return wrap(
+      <ScopeEntriesTable
+        query={{ search: '', kind: 'all', status: 'all', page: 1, perPage: 20 }}
+        searchInput=""
+        onSearchInput={() => {}}
+        onKindChange={() => {}}
+        onStatusChange={() => {}}
+        onPagination={() => {}}
+      />
+    )
+  }
+  const count = (text: string, needle: string) => text.split(needle).length - 1
+
+  it('says its path and its connection once', async () => {
+    show(managed)
+    const evidence = await screen.findByTestId('scope-ci-evidence')
+    expect(evidence).toHaveTextContent('No verified pipeline yet')
+    const text = evidence.closest('tr')?.textContent ?? ''
+    expect(count(text, 'git.example.com/shop/demo')).toBe(1)
+    expect(count(text, 'example-ci')).toBe(1)
+    expect(text).not.toContain('Covers')
+  })
+
+  it('leads to its own connection', async () => {
+    const user = userEvent.setup()
+    show(managed)
+    await screen.findByTestId('scope-ci-evidence')
+    await rowAction(user, managed.pattern, /Open its CI\/CD connection/)
+    expect(nav.push).toHaveBeenLastCalledWith(
+      '/ci-cd?tab=connections&connection=c1&connection_tab=newRepos'
+    )
+  })
+
+  it('offers each connection when several manage it', async () => {
+    const user = userEvent.setup()
+    show({
+      ...managed,
+      managed_by: [...managed.managed_by, { trust_config_id: 'c2', trust_name: 'second' }],
+    })
+    await screen.findByTestId('scope-ci-evidence')
+    await rowAction(user, managed.pattern, /Open connection second/)
+    expect(nav.push).toHaveBeenLastCalledWith(
+      '/ci-cd?tab=connections&connection=c2&connection_tab=newRepos'
     )
   })
 })
