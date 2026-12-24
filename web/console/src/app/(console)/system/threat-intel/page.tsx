@@ -94,7 +94,9 @@ export default function ThreatIntelFeedsPage() {
     const settled: string[] = []
     for (const source of watchedSources) {
       const f = data.find((x) => x.source === source)
-      if (!f || f.state === 'running' || f.last_attempt_at === watching[source]) continue
+      if (!f || f.state === 'running') continue
+      // The API leaves the attempt out for a feed that never ran.
+      if ((f.last_attempt_at ?? null) === watching[source]) continue
       settled.push(source)
       const problem = feedProblem(f, t)
       if (problem) {
