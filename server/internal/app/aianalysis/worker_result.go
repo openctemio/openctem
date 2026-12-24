@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -121,7 +122,7 @@ func (w *WorkerExecutor) ApplyResult(ctx context.Context, tenantID, commandID sh
 		run.StartedAt = &now
 	}
 
-	detail, code := w.take(ctx, run, output, outErr)
+	detail, code := w.take(ctx, run, output, outErr, quotesSent(job.Payload))
 	if code != "" {
 		w.logResult(ctx, run, audit.ActionAIAnalysisResultRefused, code, nil)
 		return detail, nil
@@ -132,7 +133,11 @@ func (w *WorkerExecutor) ApplyResult(ctx context.Context, tenantID, commandID sh
 
 // take validates and applies a claimed result. It returns the run as it
 // ended and, when nothing was applied, the error code it ended with.
-func (w *WorkerExecutor) take(ctx context.Context, run *aidom.Run, output []byte, outErr string) (*RunDetail, string) {
+//
+// findQuote compares what the worker quotes with what it was sent.
+func (w *WorkerExecutor) take(ctx context.Context, run *aidom.Run, output []byte, outErr string,
+	findQuote func(ref, quote string) (string, bool),
+) (*RunDetail, string) {
 	end := func(status aidom.RunStatus, code string) (*RunDetail, string) {
 		run.Status, run.ErrorCode = status, code
 		if run.Outcome == "" {
@@ -181,7 +186,7 @@ func (w *WorkerExecutor) take(ctx context.Context, run *aidom.Run, output []byte
 		return end(aidom.RunFailed, RunErrInternal)
 	}
 	in := applyInput{content: doc, injection: run.InjectionSuspected, knowledgeRefs: w.knowledgeRefs(ctx, run),
-		seenVersion: run.SubjectRowVersion,
+		seenVersion: run.SubjectRowVersion, findQuote: findQuote,
 		provenance: func(pv aidom.Provenance) aidom.Provenance {
 			pv.ModelFamily, pv.SensorID, pv.ResultDigest = run.ModelFamily, run.SensorID, run.ResultDigest
 			return pv
@@ -314,6 +319,21 @@ func (w *WorkerExecutor) logResult(ctx context.Context, run *aidom.Run, action a
 	if err := w.audit.LogEvent(ctx, actx, ev); err != nil {
 		w.logger.Error("failed to log audit event", "action", string(action), "error", logger.SanitizeError(err))
 	}
+}
+
+// quotesSent looks for quotes in the bundle of the platform's own job. A job
+// that cannot be read confirms none, so nothing that quotes it applies.
+func quotesSent(payload json.RawMessage) func(ref, quote string) (string, bool) {
+	var p JobPayload
+	var j struct {
+		Bundle struct {
+			Text string `json:"text"`
+		} `json:"bundle"`
+	}
+	if json.Unmarshal(payload, &p) == nil {
+		_ = json.Unmarshal(p.Job, &j)
+	}
+	return aibundle.QuotesIn(j.Bundle.Text)
 }
 
 // jobRunID is the run id the platform put in its own job payload (the job's
