@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/edgesync"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
@@ -180,6 +181,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/versions"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/dnsprobe"
+	aicheckdom "github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	freshdom "github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
@@ -843,6 +845,10 @@ type Services struct {
 	// WorkMail e-mails people about their own work (nil without a database).
 	WorkMail      *workmail.Service
 	workMailStore *postgres.WorkMailRepository
+	// AICheckMails e-mails the person of an AI check (nil without e-mail or AI).
+	AICheckMails *aicheckapp.Mails
+	aiCheckMails aicheckdom.Mails
+	aiCheckAs    *aiCheckAs
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -1062,8 +1068,13 @@ type Services struct {
 	AIRequesterRights aitriage.RequesterRights
 	// AIQueueWorker runs what waits in the AI work queue on this replica.
 	AIQueueWorker *aitriage.QueueWorker
-	AIBudget      *aitriage.BudgetService
-	aiQueue       *postgres.AIWorkQueue
+	// AIChecks moves the AI checks of many findings along on this replica.
+	AIChecks *aicheckapp.Engine
+	AIBudget *aitriage.BudgetService
+	// AICheckPeople and AICheckResults are what people do with a check.
+	AICheckPeople  *aicheckapp.Checks
+	AICheckResults *aicheckapp.Results
+	aiQueue        *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -2266,7 +2277,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			repos.Finding,
 			repos.Tenant,
 			s.FindingActivity,
-			llmFactory,
+			triageProviders(llmFactory),
 			cfg.AITriage,
 			log,
 		)
@@ -3462,11 +3473,22 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		workflowPrincipalContext,
 	)
 
-	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	requesterRights := aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	s.AIRequesterRights = requesterRights
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
 		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
 		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
+		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
+		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
+		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
+		s.AIChecks = aicheckapp.NewEngine(checks, requesterRights, checkQuestions{s.AITriage}, checkQuestions{s.AITriage}, log)
+		s.AIChecks.SetGroups(checks)
+		s.AICheckPeople = aicheckapp.NewChecks(checks, checks, s.DataScope, s.AIChecks.Wake)
+		s.aiCheckMails, s.aiCheckAs = checks, &aiCheckAs{rights: requesterRights, scope: s.DataScope, checks: checks}
+		s.AICheckPeople.SetBudgets(s.AITriage)
+		s.AICheckPeople.SetPlaces(checkQuestions{s.AITriage})
+		s.AICheckResults = aicheckapp.NewResults(checks, checks, checkQuestions{s.AITriage}, aicheckapp.NewFindingsDecider(s.Vulnerability))
 	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
@@ -3924,6 +3946,12 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	if s.AIChecks != nil {
+		db := &postgres.DB{DB: deps.DB}
+		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)
+		bell.SetAudit(s.Audit)
+		s.AIChecks.SetNews(bell)
+	}
 	log.Info("user notification service initialized")
 
 	// Wire notification service to GroupService for member notifications
@@ -4447,6 +4475,10 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 		if s.RemediationTask != nil {
 			s.RemediationTask.SetWorkMail(s.WorkMail)
 		}
+	}
+	if s.workMailStore != nil && s.aiCheckAs != nil {
+		s.AICheckMails = aicheckapp.NewMails(s.aiCheckMails, s.workMailStore, *s.aiCheckAs, s.Email, log)
+		s.AICheckMails.SetModuleGuard(s.Module) // nothing for organizations with ai_triage off
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }

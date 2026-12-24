@@ -86,6 +86,9 @@ const (
 	// filter, recompiled in the caller's scope, no longer selects the count
 	// the caller confirmed. Details carry the new count.
 	CodeSelectionChanged Code = "SELECTION_CHANGED"
+	// CodeAICheckSettingsChanged is a 409 for the start of an AI check whose
+	// estimate went by other AI settings. The estimate is made again.
+	CodeAICheckSettingsChanged Code = "AI_CHECK_SETTINGS_CHANGED"
 	// CodeConfirmCriticalRequired is a 409 for retiring an import source
 	// whose archive would include critical or known-exploited findings
 	// without their separate confirmation (details.params.count).

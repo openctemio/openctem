@@ -65,6 +65,7 @@ func TestFindingCode_LeavesOnlyMasked(t *testing.T) {
 		"internal/app/ingest/processor_findings.go":         "checks it before it is stored",
 		"internal/app/finding/vulnerability_service.go":     "hands the flow to the handler, which masks it",
 		"pkg/domain/vulnerability/finding_source_record.go": "copies it for storage",
+		"internal/app/aitriage/check_question.go":           "asks only whether there is some",
 	}
 	seen := map[string]bool{}
 	for _, dir := range []string{"internal", "pkg", "cmd"} {

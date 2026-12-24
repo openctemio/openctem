@@ -978,6 +978,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
 		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),
 

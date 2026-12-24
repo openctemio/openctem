@@ -1,4 +1,5 @@
 {
+  "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",
   "errors.APPROVER_NOT_ELIGIBLE": "You cannot approve this request.",
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "You already approved this request. Another person must approve it too.",

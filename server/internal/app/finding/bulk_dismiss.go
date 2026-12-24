@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"sort"
 	"strings"
@@ -235,6 +236,11 @@ type BulkDismissInput struct {
 	// (requesterMayDecideAlone); ByAutomation: a delegated credential.
 	CanApprove   bool
 	ByAutomation bool
+	// BasedOn names what the decision rests on, for the activity of each
+	// finding (an AI check: its id and the model). It decides nothing. Origin is
+	// the same in words, for the label.
+	BasedOn map[string]any
+	Origin  string
 }
 
 // BulkDismissItem is one finding of a preview list.
@@ -654,6 +660,9 @@ func (s *VulnerabilityService) planBulkDismiss(ctx context.Context, in BulkDismi
 	}
 	plan.recentAlone = recent
 	plan.label = bulkDismissLabel(len(ids), in.FilterSummary)
+	if in.Origin != "" {
+		plan.label += ", " + in.Origin
+	}
 
 	// The group as it will be asked (tier, members still able to join), so
 	// the note it needs is known before anything changes.
@@ -814,7 +823,9 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 	out := plan.result(in, false)
 	out.BulkID = row.ID.String()
 	out.Decided = []string{}
-	extras := map[string]any{"bulk_id": row.ID.String()}
+	extras := map[string]any{}
+	maps.Copy(extras, in.BasedOn)
+	extras["bulk_id"] = row.ID.String()
 	now := time.Now()
 	groupMembers := append([]bulkMember{}, plan.group...)
 	var raced []bulkMember
