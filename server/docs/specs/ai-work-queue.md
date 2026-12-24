@@ -98,7 +98,8 @@ and when a person knows where their request stands.
   a platform administrator that of the platform's connection. People who wait
   for an answer on the screen are told; they are not queued.
 - **R16.** The number of places is the most a connection gets. After an answer that
-  came too late or a refusal for overload, half of it is used, at least one. After
+  came too late or a refusal for overload, half of it is used, at least one. A late
+  answer alone, while the others come in time, is about its question and changes nothing. After
   20 answers in a row without either, one more, up to the number.
 
 **What people see**

@@ -38,6 +38,9 @@ const (
 	// it had given then ('#' counts them), for the day a run may wait.
 	aiFailedPrefix = "ai:failed:"
 	aiFailedTTL    = 25 * time.Hour
+	// aiInTimePrefix is the list of the times of the last answers.
+	aiInTimePrefix = "ai:intime:"
+	aiInTimeTTL    = time.Hour
 	// aiHoldTTL forgets a hold nobody asked about.
 	aiHoldTTL = time.Hour
 )
@@ -107,11 +110,24 @@ return math.max(hold, told)
 var aiUp = goredis.NewScript(aiNow + `
 local opened = tonumber(redis.call('HGET', KEYS[1], 'opened') or '0')
 redis.call('HDEL', KEYS[2], ARGV[2])
+redis.call('LPUSH', KEYS[3], now)
+redis.call('LTRIM', KEYS[3], 0, tonumber(ARGV[3]) - 1)
+redis.call('PEXPIRE', KEYS[3], ARGV[4])
 if opened == 0 or now - tonumber(ARGV[1]) > opened then
   redis.call('DEL', KEYS[1])
   if redis.call('EXISTS', KEYS[2]) == 1 then redis.call('HINCRBY', KEYS[2], '#', 1) end
 end
 return 0
+`)
+
+// aiInTime: KEYS answers, the newest first; ARGV ms.
+var aiInTime = goredis.NewScript(aiNow + `
+local n = 0
+for _, at in ipairs(redis.call('LRANGE', KEYS[1], 0, -1)) do
+  if tonumber(at) <= now - tonumber(ARGV[1]) then break end
+  n = n + 1
+end
+return n
 `)
 
 // aiFailedOn: KEYS failures; ARGV finding, ttl ms. Answers 1 when others were
@@ -296,7 +312,13 @@ func (s *AIPlaces) Down(ctx context.Context, conn string, ago, told time.Duratio
 
 // Up implements llm.PlaceStore.
 func (s *AIPlaces) Up(ctx context.Context, conn, finding string, ago time.Duration) error {
-	return aiUp.Run(ctx, s.client.Client(), []string{aiHoldPrefix + conn, aiFailedPrefix + conn}, ago.Milliseconds(), finding).Err()
+	return aiUp.Run(ctx, s.client.Client(), []string{aiHoldPrefix + conn, aiFailedPrefix + conn, aiInTimePrefix + conn},
+		ago.Milliseconds(), finding, llm.InTimeKept, aiInTimeTTL.Milliseconds()).Err()
+}
+
+// InTime implements llm.PlaceStore.
+func (s *AIPlaces) InTime(ctx context.Context, conn string, d time.Duration) (int, error) {
+	return aiInTime.Run(ctx, s.client.Client(), []string{aiInTimePrefix + conn}, d.Milliseconds()).Int()
 }
 
 // FailedOn implements llm.PlaceStore.

@@ -108,6 +108,9 @@ type PlaceStore interface {
 	// Up ends the hold: a call that began `ago`, after the last failure, was
 	// answered. It forgets the failures of the call's finding ("" = none).
 	Up(ctx context.Context, conn, finding string, ago time.Duration) error
+	// InTime is how many calls the provider answered within the last d, at most
+	// InTimeKept.
+	InTime(ctx context.Context, conn string, d time.Duration) (int, error)
 	// Adapt changes how many of its places a connection gets: half of them after
 	// an answer that came too late or a refusal for overload (good = false), one
 	// more after AnswersForOneMore answers in a row, never more than places. A
@@ -228,9 +231,23 @@ func (p *placedProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		_ = p.store.Up(nctx, p.conn, finding, time.Since(began))
 		_ = p.store.Adapt(nctx, p.conn, p.places, true, time.Since(began))
 	case errors.Is(err, ErrTimeout):
-		_ = p.store.Adapt(nctx, p.conn, p.places, false, time.Since(began))
+		if took := time.Since(began); !p.othersInTime(nctx, took) {
+			_ = p.store.Adapt(nctx, p.conn, p.places, false, took)
+		}
 	}
 	return res, err
+}
+
+// othersInTime reports that, while one call took too long, the calls beside it were
+// answered in half of that time on average. Then it is this one question: a model
+// with too much to do is slow for all.
+func (p *placedProvider) othersInTime(ctx context.Context, took time.Duration) bool {
+	_, now, err := p.store.Used(ctx, p.conn, p.places)
+	if err != nil {
+		return false
+	}
+	n, err := p.store.InTime(ctx, p.conn, took)
+	return err == nil && n >= min(max(2, 2*(now-1)), InTimeKept)
 }
 
 // answered reports a call the provider dealt with, whatever it said.
@@ -395,6 +412,9 @@ func WithPlaces(p Provider, s PlaceStore, conn string, places int) Provider {
 	return &placedProvider{Provider: p, store: s, conn: conn, places: places}
 }
 
+// InTimeKept is how many answers of a connection a store remembers the time of.
+const InTimeKept = 64
+
 // maxFailed is how many findings the provider failed on the store of one process
 // remembers for a connection.
 const maxFailed = 10_000
@@ -416,6 +436,7 @@ type memoryConn struct {
 	limit   int // places it gets now; 0 = all of them
 	good    int
 	cut     time.Time
+	inTime  []time.Time // the last answers, at most InTimeKept
 	answers int
 	failed  map[string]int // finding: how many answers there were when it failed last; -1 = it is this one
 }
@@ -513,11 +534,26 @@ func (m *memoryPlaces) Up(_ context.Context, conn, finding string, ago time.Dura
 	defer m.mu.Unlock()
 	c := m.conn(conn)
 	delete(c.failed, finding)
+	if c.inTime = append(c.inTime, m.now()); len(c.inTime) > InTimeKept {
+		c.inTime = c.inTime[1:]
+	}
 	if m.now().Add(-ago).After(c.opened) {
 		c.backoff, c.until, c.opened = 0, time.Time{}, time.Time{}
 		c.answers++
 	}
 	return nil
+}
+
+func (m *memoryPlaces) InTime(_ context.Context, conn string, d time.Duration) (n int, _ error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	from := m.now().Add(-d)
+	for _, at := range m.conn(conn).inTime {
+		if at.After(from) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *memoryPlaces) FailedOn(_ context.Context, conn, finding string) (bool, error) {

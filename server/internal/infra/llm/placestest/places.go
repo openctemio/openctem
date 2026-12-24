@@ -231,6 +231,27 @@ func (r rig) howAPlaceEnds() {
 		answers("a", 0)
 		fails("a", false, "it was answered itself")
 	})
+	t.Run("how many were answered in time", func(t *testing.T) {
+		c := name()
+		counts := func(d time.Duration, want int) {
+			t.Helper()
+			if n, err := s.InTime(ctx, c, d); err != nil || n != want {
+				t.Errorf("%d within %s, want %d (%v)", n, d, want, err)
+			}
+		}
+		counts(time.Minute, 0)
+		for range 3 {
+			must(s.Up(ctx, c, "", 0))
+		}
+		pass(200 * time.Millisecond)
+		must(s.Up(ctx, c, "", 0))
+		counts(100*time.Millisecond, 1)
+		counts(time.Minute, 4)
+		for range llm.InTimeKept {
+			must(s.Up(ctx, c, "", 0))
+		}
+		counts(time.Minute, llm.InTimeKept)
+	})
 	t.Run("a provider that names a time is left alone that long", func(t *testing.T) {
 		c := name()
 		hold, err := s.Down(ctx, c, 0, 40*time.Second)
