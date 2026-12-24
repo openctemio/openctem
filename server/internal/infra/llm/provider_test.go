@@ -204,9 +204,8 @@ func TestOpenAIProvider_Complete(t *testing.T) {
 		Choices: []openAIChoice{
 			{
 				Index: 0,
-				Message: openAIMessage{
-					Role:    "assistant",
-					Content: `{"severity_assessment": "high", "risk_score": 75}`,
+				Message: openAIReply{
+					Content: json.RawMessage(`"{\"severity_assessment\": \"high\", \"risk_score\": 75}"`),
 				},
 				FinishReason: "stop",
 			},
