@@ -134,3 +134,22 @@ func TestGemini_OwnAddressOfGoogle(t *testing.T) {
 		t.Error("the key is not in its header")
 	}
 }
+
+// Google's cloud has the version in the middle of the address, and wants to be told
+// whose text it reads.
+func TestGeminiCompatible_VersionInsideTheAddress(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://gw.example.com/v1/publishers/google":                                "/v1/publishers/google/models/m-1:generateContent",
+		"https://gw.example.com/v1/projects/p/locations/global/publishers/google":    "/v1/projects/p/locations/global/publishers/google/models/m-1:generateContent",
+		"https://gw.example.com/v1/publishers/google/models/other-1:generateContent": "/v1/publishers/google/models/m-1:generateContent",
+		"https://gw.example.com/vendor":                                              "/vendor/v1beta/models/m-1:generateContent",
+	} {
+		p, g := connect(t, newFactory(), Spec{Provider: ProviderGeminiCompatible, Model: "m-1", BaseURL: base}, answer{status: 200, body: formats["gemini"].ok})
+		if _, err := p.Complete(t.Context(), question); err != nil || g.got[0].URL.Path != want {
+			t.Fatalf("%s: %s %v", base, g.got[0].URL.Path, err)
+		}
+		if c := g.body[0]["contents"].([]any)[0].(map[string]any); c["role"] != "user" {
+			t.Errorf("%s: %v", base, c)
+		}
+	}
+}

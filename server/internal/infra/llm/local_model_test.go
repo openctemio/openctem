@@ -275,3 +275,23 @@ func TestFactory_Limits(t *testing.T) {
 		}
 	}
 }
+
+// Some models answer in parts: the thinking, then the text.
+func TestLocalModel_AnswerInParts(t *testing.T) {
+	parts := func(p ...map[string]any) answer { return chat(t, map[string]any{"content": p}, "stop", 5) }
+	thinking := map[string]any{"type": "thinking", "thinking": []any{map[string]any{"type": "text", "text": `{"summary":"no"}`}}}
+	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	f := newFactory()
+	p, _ := connect(t, f, localSpec(), parts(thinking, text(`{"summary":`), text(`"ok"}`)))
+	if res, err := p.Complete(t.Context(), question); err != nil || res.Content != verdict {
+		t.Errorf("%+v %v", res, err)
+	}
+	next, g := connect(t, f, localSpec(), says(t, verdict))
+	if _, err := next.Complete(t.Context(), question); err != nil || g.body[0]["max_tokens"] != 6100.0 {
+		t.Errorf("the thinking was not noticed: %v %v", g.body, err)
+	}
+	p, _ = connect(t, newFactory(), localSpec(), chat(t, map[string]any{"content": 7}, "stop", 5))
+	if _, err := p.Complete(t.Context(), question); !errors.Is(err, ErrInvalidResponse) {
+		t.Errorf("a number as an answer: %v", err)
+	}
+}
