@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"math/big"
 	"sort"
 	"strings"
@@ -47,10 +48,12 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/app/workrights"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	lc "github.com/openctemio/openctem/server/pkg/domain/findinglifecycle"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -99,6 +102,9 @@ const (
 	BulkSkipNoteRequired = "note_required"
 	// BulkSkipFailed: the decision or the group could not be saved.
 	BulkSkipFailed = "failed"
+	// BulkSkipAccessLost: the author's access ended, or a permission this
+	// needs was taken away, before the finding's turn; it is left as it was.
+	BulkSkipAccessLost = "access_lost"
 	// BulkSkipChanged (undo): the finding is no longer in the status the
 	// bulk set; it is left as it is.
 	BulkSkipChanged = "changed"
@@ -373,6 +379,9 @@ func (s *VulnerabilityService) BulkDismiss(ctx context.Context, in BulkDismissIn
 	}
 	if strings.TrimSpace(in.IdempotencyKey) == "" {
 		return nil, fmt.Errorf("%w: idempotency_key is required", shared.ErrValidation)
+	}
+	if s.workRights == nil {
+		return nil, errWorkRightsUnwired
 	}
 	// A replay answers the first request's result before anything is
 	// re-read or changed.
@@ -808,8 +817,79 @@ func memberIDs(ms []bulkMember) []shared.ID {
 	return out
 }
 
+// bulkDismissChunk is how many findings are decided on one reading of the
+// author's rights.
+const bulkDismissChunk = 100
+
+// bulkDismissRights reads the author's rights for the next step of a bulk
+// dismiss: the context to run it with, or the reason its findings are
+// skipped.
+func (s *VulnerabilityService) bulkDismissRights(ctx context.Context, in BulkDismissInput, need ...permission.Permission) (context.Context, string) {
+	actCtx, _, err := s.workRights.Check(ctx, workrights.Work{TenantID: in.TenantID, PersonID: in.UserID,
+		Permissions: append([]permission.Permission{permission.FindingsBulkUpdate, permission.FindingsWrite}, need...)})
+	if err == nil {
+		return actCtx, ""
+	}
+	if _, lost := workrights.AsRefusal(err); lost {
+		return ctx, BulkSkipAccessLost
+	}
+	s.logger.Error("bulk dismiss: read the author's rights", "error", logger.SanitizeError(err))
+	return ctx, BulkSkipFailed
+}
+
+// bulkDismissReach returns which of the members' assets the author of ctx
+// can see now.
+func (s *VulnerabilityService) bulkDismissReach(ctx context.Context, tenantID shared.ID, members []bulkMember) (func(assetID shared.ID, assignedTo *shared.ID) bool, error) {
+	if s.dataScope == nil {
+		return func(shared.ID, *shared.ID) bool { return true }, nil
+	}
+	assets := make([]shared.ID, 0, len(members))
+	for _, m := range members {
+		assets = append(assets, m.f.AssetID())
+	}
+	s.dataScope.PrimeAssets(ctx, tenantID, assets)
+	return s.dataScope.FindingFilterForCaller(ctx, tenantID, assets)
+}
+
+// decideOnRights are the findings of plan.decide the author may still decide
+// alone, read again every bulkDismissChunk findings; the others are reported
+// to skip. Each yielded finding comes with the context to decide it with.
+func (s *VulnerabilityService) decideOnRights(ctx context.Context, in BulkDismissInput, plan *bulkPlan, skip func(m bulkMember, reason string)) iter.Seq2[context.Context, bulkMember] {
+	return func(yield func(context.Context, bulkMember) bool) {
+		var need []permission.Permission
+		if in.CanApprove {
+			need = append(need, permission.FindingsApprove)
+		}
+		for from := 0; from < len(plan.decide); from += bulkDismissChunk {
+			chunk := plan.decide[from:min(from+bulkDismissChunk, len(plan.decide))]
+			actCtx, reason := s.bulkDismissRights(ctx, in, need...)
+			if reason != "" {
+				for _, m := range plan.decide[from:] {
+					skip(m, reason)
+				}
+				return
+			}
+			reach, err := s.bulkDismissReach(actCtx, in.TenantID, chunk)
+			if err != nil {
+				s.logger.Error("bulk dismiss: read the author's data scope", "error", logger.SanitizeError(err))
+			}
+			for _, m := range chunk {
+				switch {
+				case err != nil:
+					skip(m, BulkSkipFailed)
+				case !reach(m.f.AssetID(), nil):
+					skip(m, BulkSkipNotFound)
+				case !yield(actCtx, m):
+					return
+				}
+			}
+		}
+	}
+}
+
 // applyBulkDismiss decides the decide-now members one by one, then asks for
-// the group once.
+// the group once. The author's rights are read again before every
+// bulkDismissChunk decisions and before the group (workrights).
 func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDismissInput, plan *bulkPlan, row *BulkDismissal, lateOverflow []bulkMember) *BulkDismissResult {
 	out := plan.result(in, false)
 	out.BulkID = row.ID.String()
@@ -821,7 +901,10 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 	applied := make([]*vulnerability.Finding, 0, len(plan.decide))
 	secondLookRaised := false
 	secondLookShare := 0
-	for _, m := range plan.decide {
+	skip := func(m bulkMember, reason string) {
+		out.Skipped = append(out.Skipped, BulkDismissSkip{ID: m.f.ID().String(), Reason: reason})
+	}
+	for actCtx, m := range s.decideOnRights(ctx, in, plan, skip) {
 		level := m.ev.org.fpLevel
 		if plan.status == vulnerability.FindingStatusAccepted {
 			level = m.ev.org.acceptLevel
@@ -830,7 +913,7 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 		a.ClosureReason = plan.reason
 		stampPolicy(a, m.ev, now)
 		a.DecisionFacts = factsJSON(m.ev.facts)
-		done, err := s.applySinglePerson(s.ticketSyncCtx(ctx, in.TenantID, []*vulnerability.Finding{m.f}), a, FPPolicyDecision{
+		done, err := s.applySinglePerson(s.ticketSyncCtx(actCtx, in.TenantID, []*vulnerability.Finding{m.f}), a, FPPolicyDecision{
 			Level: level, SinglePerson: true, SecondLookPercent: m.ev.org.secondLookPercent,
 			SecondLookRaised: &secondLookRaised,
 		}, extras)
@@ -849,7 +932,7 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 			raced = append(raced, m)
 		default:
 			s.logger.Warn("bulk dismiss: decide alone", "finding_id", m.f.ID().String(), "error", logger.SanitizeError(err))
-			out.Skipped = append(out.Skipped, BulkDismissSkip{ID: m.f.ID().String(), Reason: BulkSkipFailed})
+			skip(m, BulkSkipFailed)
 		}
 	}
 	if plan.status != vulnerability.FindingStatusAccepted && secondLookShare > 0 &&
@@ -864,6 +947,26 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 	// budget used meanwhile) join only when the bulk carries a note the group
 	// accepts; otherwise they are reported, never grouped without a note.
 	late := append(append([]bulkMember{}, raced...), lateOverflow...)
+	// The decisions above took time: the group is asked for with the
+	// author's rights of now. Without decisions, those of the request are
+	// as fresh.
+	if len(plan.decide) > 0 && len(groupMembers)+len(late) > 0 {
+		groupCtx, reason := s.bulkDismissRights(plan.ctx, in)
+		waiting := append(append([]bulkMember{}, groupMembers...), late...)
+		if reason != "" {
+			for _, m := range waiting {
+				skip(m, reason)
+			}
+			groupMembers, late = nil, nil
+		} else {
+			plan.ctx = groupCtx
+			assets := make([]shared.ID, 0, len(waiting))
+			for _, m := range waiting {
+				assets = append(assets, m.f.AssetID())
+			}
+			s.dataScope.PrimeAssets(groupCtx, in.TenantID, assets)
+		}
+	}
 	if len(late) > 0 {
 		store, err := s.batches()
 		ok := err == nil && noteLength(in.Note) > 0
@@ -875,7 +978,7 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 			groupMembers = append(groupMembers, late...)
 		} else {
 			for _, m := range late {
-				out.Skipped = append(out.Skipped, BulkDismissSkip{ID: m.f.ID().String(), Reason: BulkSkipNoteRequired})
+				skip(m, BulkSkipNoteRequired)
 			}
 		}
 	}
@@ -886,7 +989,7 @@ func (s *VulnerabilityService) applyBulkDismiss(ctx context.Context, in BulkDism
 		if err != nil {
 			s.logger.Warn("bulk dismiss: request the group", "bulk_id", row.ID.String(), "error", logger.SanitizeError(err))
 			for _, m := range groupMembers {
-				out.Skipped = append(out.Skipped, BulkDismissSkip{ID: m.f.ID().String(), Reason: BulkSkipFailed})
+				skip(m, BulkSkipFailed)
 			}
 		} else {
 			out.Grouped = &BulkDismissGroup{BatchID: res.Batch.ID.String(), Count: res.Batch.MemberCount, Tier: res.Batch.Tier}

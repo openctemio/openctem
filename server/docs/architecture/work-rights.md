@@ -35,7 +35,7 @@ counted and does not stop the work.
 - Cost: two statements for an owner or administrator, three for anyone else,
   plus the data access lookup of the step.
 
-Used by: bulk changes of findings by filter
+Used by: bulk changes of findings by filter, and bulk dismiss
 ([findings-bulk-by-filter.md](findings-bulk-by-filter.md)).
 
 ## Key files

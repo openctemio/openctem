@@ -459,6 +459,7 @@
   "findings.bulkDismiss.result.overflow": "{count} trong số đó vì bạn đã đạt giới hạn 1.000 phát hiện tự quyết trong 24 giờ.",
   "findings.bulkDismiss.result.sent": "Đã gửi phê duyệt {count} phát hiện",
   "findings.bulkDismiss.ruleHint": "{count} phát hiện trong số này đến từ một quy tắc ({rule}). Quy tắc loại trừ phù hợp hơn cho mẫu lặp lại: nó áp dụng cả cho phát hiện mới từ quy tắc đó và hết hạn sau 90 ngày nếu không gia hạn.",
+  "findings.bulkDismiss.skip.access_lost": "quyền của bạn đã thay đổi trước khi tới lượt",
   "findings.bulkDismiss.skip.cannot_move": "không thể chuyển sang trạng thái này",
   "findings.bulkDismiss.skip.changed": "đã thay đổi kể từ lúc đánh dấu",
   "findings.bulkDismiss.skip.failed": "không lưu được",

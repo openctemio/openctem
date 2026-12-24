@@ -130,9 +130,15 @@ func (c *Checker) Check(ctx context.Context, w Work) (context.Context, Rights, e
 	if c == nil || c.people == nil || c.members == nil || c.permissions == nil || c.bind == nil {
 		return ctx, Rights{}, fmt.Errorf("%w: the check is not configured", ErrUnread)
 	}
+	// The data access answers kept so far are the last step's.
+	ctx = datascope.WithNewRequestMemo(ctx)
 	for try := 0; ; try++ {
-		out, r, err := c.check(ctx, w)
+		r, err := c.read(ctx, w)
 		if err == nil {
+			out, err := c.bind(ctx, r)
+			if err != nil {
+				return ctx, Rights{}, fmt.Errorf("%w: take on the rights: %w", ErrUnread, err)
+			}
 			return out, r, nil
 		}
 		if _, refused := AsRefusal(err); refused {
@@ -151,39 +157,35 @@ func (c *Checker) Check(ctx context.Context, w Work) (context.Context, Rights, e
 	}
 }
 
-func (c *Checker) check(ctx context.Context, w Work) (context.Context, Rights, error) {
+// read is one try: the rights of now, a *Refusal, or a failed read.
+func (c *Checker) read(ctx context.Context, w Work) (Rights, error) {
 	if w.PersonID.IsZero() || w.TenantID.IsZero() {
-		return nil, Rights{}, &Refusal{Reason: ReasonPersonInactive}
+		return Rights{}, &Refusal{Reason: ReasonPersonInactive}
 	}
 	if err := c.people.AssertMayAct(ctx, w.TenantID, w.PersonID); err != nil {
 		if errors.Is(err, datascope.ErrInactivePrincipal) {
-			return nil, Rights{}, &Refusal{Reason: ReasonPersonInactive}
+			return Rights{}, &Refusal{Reason: ReasonPersonInactive}
 		}
-		return nil, Rights{}, fmt.Errorf("read the membership: %w", err)
+		return Rights{}, fmt.Errorf("read the membership: %w", err)
 	}
 	m, err := c.members.GetMembership(ctx, w.PersonID, w.TenantID)
 	if errors.Is(err, shared.ErrNotFound) {
 		// Removed since the read above.
-		return nil, Rights{}, &Refusal{Reason: ReasonPersonInactive}
+		return Rights{}, &Refusal{Reason: ReasonPersonInactive}
 	}
 	if err != nil {
-		return nil, Rights{}, fmt.Errorf("read the role: %w", err)
+		return Rights{}, fmt.Errorf("read the role: %w", err)
 	}
 	r := Rights{TenantID: w.TenantID, PersonID: w.PersonID, Role: m.Role(), Admin: m.IsOwner() || m.IsAdmin()}
 	if !r.Admin {
 		if r.Permissions, err = c.permissions.GetUserPermissions(ctx, w.TenantID.String(), w.PersonID.String()); err != nil {
-			return nil, Rights{}, fmt.Errorf("read the permissions: %w", err)
+			return Rights{}, fmt.Errorf("read the permissions: %w", err)
 		}
 	}
 	for _, p := range w.Permissions {
 		if !r.Has(p) {
-			return nil, Rights{}, &Refusal{Reason: ReasonPermissionLost, Permission: p}
+			return Rights{}, &Refusal{Reason: ReasonPermissionLost, Permission: p}
 		}
 	}
-	// The data access answers kept so far are the last step's.
-	out, err := c.bind(datascope.WithNewRequestMemo(ctx), r)
-	if err != nil {
-		return nil, Rights{}, fmt.Errorf("take on the rights: %w", err)
-	}
-	return out, r, nil
+	return r, nil
 }

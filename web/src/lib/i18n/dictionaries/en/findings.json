@@ -459,6 +459,7 @@
   "findings.bulkDismiss.result.overflow": "{count} of them because you reached the limit of 1,000 dismissed alone in 24 hours.",
   "findings.bulkDismiss.result.sent": "{count, plural, one {# finding sent for approval} other {# findings sent for approval}}",
   "findings.bulkDismiss.ruleHint": "{count} of these come from one rule ({rule}). A suppression rule fits a repeating pattern better: it also covers new findings from that rule, and it ends in 90 days unless renewed.",
+  "findings.bulkDismiss.skip.access_lost": "your access changed before their turn",
   "findings.bulkDismiss.skip.cannot_move": "their status cannot change to this",
   "findings.bulkDismiss.skip.changed": "changed since the dismissal",
   "findings.bulkDismiss.skip.failed": "could not be saved",

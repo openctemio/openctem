@@ -125,7 +125,7 @@ POST /api/v1/findings/bulk-dismissals
   "status": "false_positive",
   "decided": ["<id>", ...],                 // decided alone now (apply)
   "grouped": {"batch_id": "<id>", "count": 3, "tier": "peer"} | null,
-  "skipped": [{"id": "<id>", "reason": "not_found|cannot_move|pending_request|note_required|failed"}],
+  "skipped": [{"id": "<id>", "reason": "not_found|cannot_move|pending_request|note_required|access_lost|failed"}],
   "counts": {"decided": 38, "grouped": 3, "skipped": 2, "budget_overflow": 0},
   "step_up_required": true, "note_required": true, "note_min_length": 1, "replay": false,
   // preview only, at most 50 each, counts stay complete:
@@ -176,7 +176,12 @@ Apply: replay by key first (the stored result, `replay: true`); then the
 note and the re-authentication (more than 25 decided alone, counting the
 calls of the last hour) are checked
 before anything changes; the bulk row is inserted under a per-(tenant,
-person) advisory lock that reserves the budget; each decided-alone finding
+person) advisory lock that reserves the budget; before every 100 findings, and
+before the group, the author's rights are read again
+([work-rights.md](work-rights.md)): lost access skips the rest as
+`access_lost` (without `findings:approve` nothing more is decided alone, the
+group is still asked for), a finding the author can no longer see is
+`not_found`; each decided-alone finding
 goes through `applySinglePerson` (its own transaction, timeline entry with
 `bulk_id`, the level and facts re-read with the finding locked); a finding
 that raced with a raised level joins the group, or is reported
