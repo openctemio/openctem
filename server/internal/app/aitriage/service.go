@@ -354,6 +354,9 @@ func (s *AITriageService) checkEgress(ctx context.Context, tenantID shared.ID, f
 // (*module.ModuleService).
 type AITriageModuleGuard interface {
 	TenantDisabledModules(ctx context.Context, tenantID string) map[string]bool
+	// TenantModuleStateSnapshot is the modules that are off with their reason;
+	// cacheable is false when a part of it could not be read.
+	TenantModuleStateSnapshot(ctx context.Context, tenantID string) (states map[string]string, validUntil time.Time, cacheable bool)
 }
 
 // SetModuleGuard stops auto-triage for a tenant with the ai_triage module

@@ -108,9 +108,13 @@ var (
 	reference = regexp.MustCompile(`^(?:\$[{(]|\$\.|\$[0-9]$|\$[A-Z_][A-Z0-9_]*$|\{\{|\{%|%[({]|%[sdv]$|<[^<>]*>$|@\{|@[A-Za-z_]+@$|` +
 		`!(?:Ref|Sub|GetAtt|ImportValue|Join|secret|vault|env|reference|If|Select|FindInMap)\b|(?i:env|vault|ssm|secretref):|(?i:op)://|arn:aws|` +
 		`process\.env\b|os\.(?:environ|getenv)\b|System\.getenv\b|import\.meta\.env\b|\.\.\.$)`)
-	filePath = regexp.MustCompile(`^(?:\.{0,2}/|~/|[A-Za-z]:\\)[a-z0-9._\-]*[a-z][a-z0-9._\-]*(?:[/\\][a-z0-9._\-]+)+/?$`)
-	fileName = regexp.MustCompile(`^[A-Za-z0-9_.\-/~]*[A-Za-z0-9_\-]\.(?i:ya?ml|json|toml|pem|key|crt|cer|jks|p12|pfx|txt|env|conf)$`)
-	version  = regexp.MustCompile(`^[\^~]?[0-9]{1,4}\.[0-9]{1,5}\.[0-9]{1,5}$`)
+	// maskedValue is a value masked as a whole, or in a form written by this
+	// product: ctis keeps four characters, evidence writes a placeholder. A
+	// value that only holds asterisks or such a word is a value.
+	maskedValue = regexp.MustCompile(`^(?:[*•]+|\[?REDACTED\]?|.{4}\*{8}|«secret:[a-z_]{1,32}#[0-9]{1,4}»)$`)
+	filePath    = regexp.MustCompile(`^(?:\.{0,2}/|~/|[A-Za-z]:\\)[a-z0-9._\-]*[a-z][a-z0-9._\-]*(?:[/\\][a-z0-9._\-]+)+/?$`)
+	fileName    = regexp.MustCompile(`^[A-Za-z0-9_.\-/~]*[A-Za-z0-9_\-]\.(?i:ya?ml|json|toml|pem|key|crt|cer|jks|p12|pfx|txt|env|conf)$`)
+	version     = regexp.MustCompile(`^[\^~]?[0-9]{1,4}\.[0-9]{1,5}\.[0-9]{1,5}$`)
 	// lookup is a call that fetches the value; scripts inside YAML have them.
 	lookup    = regexp.MustCompile(`^(?i:[a-z0-9_.]*(?:get|read|load|fetch|lookup|find|env)[a-z0-9_.]*)\(.*\)$`)
 	fewDigits = regexp.MustCompile(`^[0-9]{1,3}$`)
@@ -379,7 +383,7 @@ func harmless(v string, kind fileKind) bool {
 	switch {
 	case c == "", c == "~", c[0] == '{', c[0] == '[':
 		return true
-	case strings.Contains(c, "***"), strings.Contains(c, "•••"), strings.Contains(c, "REDACTED"), strings.HasPrefix(c, "«"):
+	case maskedValue.MatchString(c):
 		return true
 	case strings.HasPrefix(c, "=="), strings.HasPrefix(c, "!="), strings.HasPrefix(c, "=>"):
 		return true

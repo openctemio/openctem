@@ -2,6 +2,7 @@ package aitriage
 
 import (
 	"context"
+	"errors"
 
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
@@ -9,6 +10,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
+
+var errModulesUnread = errors.New("the organization's modules were not read")
 
 // AutonomySwitch answers whether the organization holds changes by AI without a
 // person now (docs/architecture/ai-autonomy.md).
@@ -33,9 +36,16 @@ func (s *AITriageService) stoppedNow(ctx context.Context, tenantID shared.ID) (w
 	if err != nil {
 		return unread("settings", err)
 	}
+	moduleOff := false
+	if s.modules != nil {
+		states, _, read := s.modules.TenantModuleStateSnapshot(ctx, tenantID.String())
+		if !read {
+			return unread("module", errModulesUnread)
+		}
+		_, moduleOff = states[moduledom.ModuleAITriage]
+	}
 	mode := settings.EffectiveMode()
-	if mode == tenant.AIModeDisabled || s.ownProviderBlocked(ctx, mode) || (mode != tenant.AIModeBYOK && !s.platformOn(ctx)) ||
-		(s.modules != nil && s.modules.TenantDisabledModules(ctx, tenantID.String())[moduledom.ModuleAITriage]) {
+	if moduleOff || mode == tenant.AIModeDisabled || s.ownProviderBlocked(ctx, mode) || (mode != tenant.AIModeBYOK && !s.platformOn(ctx)) {
 		return aitriagedom.NotFiledAIOff, set
 	}
 	if set, err = s.triageSetting(ctx, tenantID); err != nil {
