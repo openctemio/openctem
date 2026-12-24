@@ -5,13 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   SettingsBlock,
@@ -23,6 +17,11 @@ import {
   SettingsSwitchRow,
 } from '@/features/shared'
 import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
+import {
+  AIPresetFields,
+  AIProviderOptions,
+  useAIProviderChoice,
+} from '@/features/shared/components/ai-provider-choice'
 import {
   changedOptions,
   connectionDraft,
@@ -114,6 +113,17 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [testing, setTesting] = useState(false)
   const [testFailed, setTestFailed] = useState('')
   const [tested, setTested] = useState<Awaited<ReturnType<typeof testPlatformAI>>>()
+  const choice = useAIProviderChoice(settings, provider, baseUrl, (target) => {
+    setProvider(target.provider)
+    setBaseUrl(target.baseUrl)
+    if (target.advanced) {
+      setAdvanced((was) => ({ ...was, ...target.advanced }))
+      setKey('')
+      // The switch was for the server before.
+      setAllowPrivate(false)
+    }
+  })
+  const resetChoice = choice.reset
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -133,7 +143,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setClearKey(false)
     setTestFailed('')
     setTested(undefined)
-  }, [settings])
+    resetChoice()
+  }, [settings, resetChoice])
   useEffect(reset, [reset])
 
   const compat = isOwnAddress(provider)
@@ -294,17 +305,14 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           <SettingsFieldGrid>
             <SettingsField id={`${id}-provider`} label={t('admin.ai.provider', 'Provider')}>
               {(control) => (
-                <Select value={provider} onValueChange={setProvider} disabled={!editable}>
+                <Select value={choice.value} onValueChange={choice.pick} disabled={!editable}>
                   <SelectTrigger {...control}>
                     <SelectValue placeholder={t('admin.ai.providerPick', 'Choose a provider')} />
                   </SelectTrigger>
-                  <SelectContent>
-                    {settings.providers.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  <AIProviderOptions
+                    providers={settings.providers}
+                    label={(p) => (PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p)}
+                  />
                 </Select>
               )}
             </SettingsField>
@@ -345,7 +353,14 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                       )
               }
             />
-            {compat && (
+            <AIPresetFields
+              id={id}
+              choice={choice}
+              model={model}
+              disabled={!editable}
+              className="flex flex-col gap-1.5"
+            />
+            {compat && !choice.preset && (
               <SettingsField
                 id={`${id}-base-url`}
                 label={t('admin.ai.baseUrl', 'Base URL')}

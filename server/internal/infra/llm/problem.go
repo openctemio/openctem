@@ -100,6 +100,9 @@ func Problem(err error, provider, baseURL string) string {
 	return ProblemOther
 }
 
+// noVersionHost is DeepSeek, whose address has no version.
+const noVersionHost = "api.deepseek.com"
+
 var versionInPath = regexp.MustCompile(`/v\d+[a-z0-9]*(/|$)`)
 
 // missingV1 reports an address without a version in a format that needs one there;
@@ -109,7 +112,7 @@ func missingV1(provider, baseURL string) bool {
 		return false
 	}
 	u, err := url.Parse(strings.TrimSpace(baseURL))
-	return err == nil && u.Host != "" && !versionInPath.MatchString(u.Path)
+	return err == nil && u.Host != "" && !strings.EqualFold(u.Hostname(), noVersionHost) && !versionInPath.MatchString(u.Path)
 }
 
 // TestRequest is all that a test of a connection sends: no finding data.

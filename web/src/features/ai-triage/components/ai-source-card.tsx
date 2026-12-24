@@ -9,13 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   changedOptions,
   connectionDraft,
@@ -28,6 +22,11 @@ import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { formatDateSafe } from '@/lib/format-date'
 import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
+import {
+  AIPresetFields,
+  AIProviderOptions,
+  useAIProviderChoice,
+} from '@/features/shared/components/ai-provider-choice'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 
 import {
@@ -121,6 +120,15 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [tested, setTested] = useState<AITestResult | undefined>()
+  const choice = useAIProviderChoice(settings, provider, baseUrl, (target) => {
+    setProvider(target.provider as AIProviderKind)
+    setBaseUrl(target.baseUrl)
+    if (target.advanced) {
+      setAdvanced((was) => ({ ...was, ...target.advanced }))
+      setKey('')
+    }
+  })
+  const resetChoice = choice.reset
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -132,7 +140,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setKey('')
     setRemoveKey(false)
     setTested(undefined)
-  }, [settings])
+    resetChoice()
+  }, [settings, resetChoice])
   useEffect(reset, [reset])
 
   const own = source === 'own'
@@ -323,8 +332,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 {t('settings.ai.source.provider', 'Provider')}
               </Label>
               <Select
-                value={provider}
-                onValueChange={(v) => setProvider(v as AIProviderKind)}
+                value={choice.value}
+                onValueChange={choice.pick}
                 disabled={!canEdit || saving}
               >
                 <SelectTrigger id={`${id}-provider`}>
@@ -332,13 +341,10 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                     placeholder={t('settings.ai.source.providerPick', 'Choose a provider')}
                   />
                 </SelectTrigger>
-                <SelectContent>
-                  {settings.providers.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {t(...PROVIDER_LABEL[p])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                <AIProviderOptions
+                  providers={settings.providers}
+                  label={(p) => t(...PROVIDER_LABEL[p as AIProviderKind])}
+                />
               </Select>
             </div>
             <div className="grid gap-1.5">
@@ -365,7 +371,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 </p>
               )}
             </div>
-            {compat && (
+            <AIPresetFields
+              id={id}
+              choice={choice}
+              model={model}
+              disabled={!canEdit || saving}
+              className="grid gap-1.5 sm:col-span-2"
+            />
+            {compat && !choice.preset && (
               <div className="grid gap-1.5 sm:col-span-2">
                 <Label htmlFor={`${id}-base-url`}>
                   {t('settings.ai.source.baseUrl', 'Base URL')}

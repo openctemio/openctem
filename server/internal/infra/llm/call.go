@@ -124,21 +124,26 @@ func (c caller) once(ctx context.Context, url string, header http.Header, body [
 	}
 	// Some gateways report the failure of the model behind them with status 200.
 	if said := readServerError(answer); said.present {
-		class := ErrUnavailable
-		switch {
-		case said.is(quotaCodes):
-			class = ErrQuota
-		case said.is(contentCodes):
-			class = ErrRefused
-		case said.is([]string{"rate_limit_exceeded"}):
-			class = ErrRateLimited
-		}
-		if code, err := strconv.Atoi(said.code); err == nil && code >= http.StatusBadRequest && code < 600 {
-			class = c.classOf(code, said)
-		}
-		return nil, &refusedCall{class: class, text: fmt.Sprintf("%v: %s: an error in place of an answer", class, c.name), sent: true}
+		return nil, c.insteadOfAnswer(said)
 	}
 	return answer, nil
+}
+
+// insteadOfAnswer is an error that came with status 200.
+func (c caller) insteadOfAnswer(said serverSays) *refusedCall {
+	class := ErrUnavailable
+	switch {
+	case said.is(quotaCodes):
+		class = ErrQuota
+	case said.is(contentCodes):
+		class = ErrRefused
+	case said.is([]string{"rate_limit_exceeded"}):
+		class = ErrRateLimited
+	}
+	if code, err := strconv.Atoi(said.code); err == nil && code >= http.StatusBadRequest && code < 600 {
+		class = c.classOf(code, said)
+	}
+	return &refusedCall{class: class, text: fmt.Sprintf("%v: %s: an error in place of an answer", class, c.name), sent: true}
 }
 
 // refusal is what an answer with another status than 200 means.

@@ -401,6 +401,27 @@ For `gemini_compatible` an address that holds another version, such as `/v1` or
 that speak its newer format. Every request says `store: false`, because the provider
 keeps it otherwise; a server that refuses that gets no question.
 
+**By name.** Both forms also list providers that work through one of these kinds
+([requirements](../specs/ai-provider-choices.md)). A choice fills in the fields; it is not
+stored, so an administrator can type the same:
+
+| Name | Kind | Base URL |
+|---|---|---|
+| Azure OpenAI | `openai_compatible`, sign-in `api-key` | `https://<resource>.openai.azure.com/openai/v1` |
+| Amazon Bedrock | `openai_compatible` | `https://bedrock-runtime.<region>.amazonaws.com/openai/v1` |
+| Claude on Amazon Bedrock | `anthropic_compatible` | `https://bedrock-mantle.<region>.api.aws/anthropic` |
+| Vertex AI | `gemini_compatible` | `https://aiplatform.googleapis.com/v1/publishers/google` |
+| Mistral | `openai_compatible` | `https://api.mistral.ai/v1` |
+| Cohere | `openai_compatible` | `https://api.cohere.ai/compatibility/v1` |
+| DeepSeek | `openai_compatible` | `https://api.deepseek.com` |
+| Groq | `openai_compatible` | `https://api.groq.com/openai/v1` |
+| OpenRouter | `openai_compatible` | `https://openrouter.ai/api/v1` |
+
+For Azure the model is the name of the deployment. Amazon Bedrock and Vertex AI take an
+API key only; signing requests with an AWS key, a Google service account and Microsoft
+Entra ID are not supported yet. Such a key can expire: runs then stop with
+`auth_failed` until a new one is saved.
+
 - **Sign-in** (`sign_in`): empty for the way of the format, `bearer`, `none` (no
   key is kept or sent), or the name of the header that holds the key. Names that
   steer a request (`Host`, `Cookie`, `X-Forwarded-*`, `Content-*` and others) are

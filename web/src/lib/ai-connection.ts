@@ -146,7 +146,7 @@ export function requestAddress(provider: string, baseUrl: string, model = ''): s
   }
   if (provider === 'gemini_compatible') {
     const at = path.replace(/\/models(\/[^/]*)?$/, '')
-    const version = /\/v\d+[a-z0-9]*$/.test(at) ? '' : '/v1beta'
+    const version = /\/v\d+[a-z0-9]*(\/|$)/.test(at) ? '' : '/v1beta'
     const name = encodeURIComponent(model.trim()).replace(/%(40|3A)/g, decodeURIComponent)
     return `${root}${at}${version}/models/${name || '…'}:generateContent`
   }

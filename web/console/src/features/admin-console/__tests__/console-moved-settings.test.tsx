@@ -43,6 +43,14 @@ const captcha: CaptchaSettings = {
   changed_by: 'root@example.test',
 }
 
+// Radix Select measures itself and scrolls; jsdom does neither.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+Element.prototype.scrollIntoView ??= () => {}
+
 beforeEach(() => {
   vi.mocked(saveCaptcha).mockReset().mockResolvedValue(captcha)
   vi.mocked(saveAlertWebhook).mockReset()

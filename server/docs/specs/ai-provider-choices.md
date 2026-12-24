@@ -21,8 +21,8 @@ know.
 - **R3.** A choice asks only for the part of the address that is different for each account: the Azure resource, the
   AWS region. It takes letters, digits and `-`, so that it can never change the host.
 - **R4.** A choice changes the destination. The rules for that hold: the key and the extra headers are entered again,
-  the choice to send real data ends. A certificate authority and the private network switch of the connection before
-  are not taken along.
+  the choice to send real data ends. A typed key, typed headers, a certificate authority and the private network
+  switch of the connection before are not taken along.
 - **R5.** For Amazon Bedrock and Vertex AI the form says that only an API key works for now and that it can expire.
 - **R6.** A choice is offered only when the server offers its format.
 - **R7.** The hint "the base URL has no /v1" is not given for a provider whose address has none.

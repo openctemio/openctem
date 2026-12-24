@@ -203,6 +203,10 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 	}
 	res.thinkingIn(append(thinking, said.ReasoningContent, said.Reasoning)...)
 	res.countTokens(req)
+	if failed := readServerError([]byte(`{"error":` + string(openAIResp.Choices[0].Error) + `}`)); failed.present {
+		res.Content = ""
+		return res, c.insteadOfAnswer(failed)
+	}
 	if said.Refusal != "" {
 		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
 	}
@@ -281,6 +285,8 @@ type openAIChoice struct {
 	Index        int         `json:"index"`
 	Message      openAIReply `json:"message"`
 	FinishReason string      `json:"finish_reason"`
+	// Error is what some gateways put beside the answer when the model failed.
+	Error json.RawMessage `json:"error,omitempty"`
 }
 
 type openAIUsage struct {
