@@ -23,6 +23,7 @@ import { formatNumber } from '@/lib/app-locale'
 import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAICheck, useCheckGroups } from '../api/use-ai-checks'
+import { useVisit } from '../api/use-visit'
 import { verdictLabel, whyLabel } from '../lib/kinds'
 import { parameterLabel } from '../lib/parameter'
 import type { CheckGroup, Verdict } from '../types'
@@ -104,6 +105,7 @@ export function ResultsPage({ id }: { id: string }) {
   const list = useListParams({ filters: { verdict: '' } })
   const verdict = VERDICTS.find((v) => v === list.filters.verdict) ?? VERDICTS[0]
   const { data: check, error: checkError, mutate: reload } = useAICheck(id)
+  useVisit(check)
   const { data, error, isLoading, isValidating, mutate } = useCheckGroups(
     id,
     verdict,

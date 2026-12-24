@@ -25,6 +25,7 @@ import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { useAICheck, useCheckGroup } from '../api/use-ai-checks'
+import { useVisit } from '../api/use-visit'
 import { decisionBlock, type DecisionBlock } from '../lib/decide'
 import { verdictLabel, whyLabel } from '../lib/kinds'
 import { decisionSentence } from '../lib/outcome'
@@ -40,6 +41,7 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
   const list = useListParams({ filters: { reason: '' } })
   const reason = list.filters.reason
   const { data: check } = useAICheck(id)
+  useVisit(check)
   const whole = useCheckGroup(id, groupKey)
   const part = useCheckGroup(id, reason ? groupKey : null, { reason })
   const mayOneByOne = whole.data?.verdict === 'likely_false_positive'

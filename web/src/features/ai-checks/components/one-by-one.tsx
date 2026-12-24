@@ -20,6 +20,7 @@ import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { QueueEmpty } from '@/features/shared/components/queue'
 import { readSerious, useAICheck } from '../api/use-ai-checks'
+import { useVisit } from '../api/use-visit'
 import { nextSerious } from '../lib/serious-queue'
 import { decisionSentence } from '../lib/outcome'
 import type { Choice, SeriousItem } from '../types'
@@ -31,6 +32,7 @@ import { useChoiceKeys } from './use-choice-keys'
 export function OneByOnePage({ id }: { id: string }) {
   const { t } = useTranslation()
   const { data: check, error: checkError, mutate: reload } = useAICheck(id)
+  useVisit(check)
   // What was read so far: a decided one stays, so Back still finds it.
   const [queue, setQueue] = useState<SeriousItem[]>([])
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set())

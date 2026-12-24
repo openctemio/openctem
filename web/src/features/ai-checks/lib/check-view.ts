@@ -51,7 +51,8 @@ const HELD: Record<HeldReason, { waits?: true; action?: NoticeAction; needs?: Ch
   no_access: { action: 'takeover', needs: 'claim' },
   connection_changed: { action: 'new_trial', needs: 'reactivate' },
   first_500: { action: 'continue', needs: 'reactivate' },
-  not_opened: {},
+  // Opening the page does not continue it. An administrator takes it over.
+  not_opened: { action: 'continue', needs: 'reactivate' },
 }
 
 /** Why the check stands still or is slow; null while it just works or has ended. */
@@ -60,7 +61,12 @@ export function checkNotice(check: AICheck): CheckNotice | null {
   const { held, slow, actions = [] } = check
   if (held) {
     const known = Object.hasOwn(HELD, held)
-    const rule = known ? HELD[held] : HELD.person
+    const rule =
+      held === 'not_opened' && !actions.includes('reactivate')
+        ? HELD.no_access
+        : known
+          ? HELD[held]
+          : HELD.person
     const allowed = !rule.needs || actions.includes(rule.needs)
     return {
       reason: known ? held : 'unknown',

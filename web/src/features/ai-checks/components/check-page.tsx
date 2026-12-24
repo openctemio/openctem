@@ -23,6 +23,7 @@ import {
   sendCheckCommand,
   useAICheck,
 } from '../api/use-ai-checks'
+import { useVisit } from '../api/use-visit'
 import { checkNotice, checkScreen, type NoticeAction } from '../lib/check-view'
 import type { AICheck } from '../types'
 import { CheckNoticeBand } from './check-notice-band'
@@ -45,6 +46,7 @@ export function checkTitle(
 export function AICheckPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const { data: check, error, mutate } = useAICheck(id)
+  useVisit(check)
   const [busy, setBusy] = useState(false)
   const [comparing, setComparing] = useState(false)
   const [ending, setEnding] = useState(false)
