@@ -63,7 +63,7 @@ export function TrialResult({
         {summary.kinds.map((k: TrialKind) => (
           <li
             key={k.kind}
-            className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_10rem_12rem_17rem]"
+            className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_12rem_12rem_17rem]"
           >
             <div className="min-w-0 flex-1 basis-48">
               <p className="text-sm font-semibold">{kindLabel(t, k.kind)}</p>
@@ -80,7 +80,7 @@ export function TrialResult({
               )}
             </div>
             <p className="text-sm tabular-nums">
-              {t('aiWork.result.agree', 'Same answer {agree} of {judged}', {
+              {t('aiWork.result.agree', 'Same as you: {agree} of {judged}', {
                 agree: formatNumber(k.agree),
                 judged: formatNumber(k.compared),
               })}
@@ -135,7 +135,7 @@ export function TrialResult({
       <p className="text-muted-foreground text-sm">
         {t(
           'aiWork.result.rule',
-          'A kind passes when at least 90% are the same and the AI calls no real Critical or High finding false.'
+          'A kind passes when at least 90% are the same as you said and the AI calls no real Critical or High finding false.'
         )}
       </p>
       {summary.mostly_cannot_tell && (

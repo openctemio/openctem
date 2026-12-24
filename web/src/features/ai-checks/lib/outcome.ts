@@ -23,7 +23,7 @@ export function previewSentences(t: T, p: DecisionPreview, choice: Choice): stri
       p.to_approval,
       t(
         'aiWork.preview.approval',
-        '{count, plural, one {# goes} other {# go}} to a second person for approval.',
+        "{count, plural, one {Needs} other {Need}} a second person's approval: {count, plural, one {# finding} other {# findings}}.",
         {
           count: p.to_approval,
         }

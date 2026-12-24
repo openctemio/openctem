@@ -755,6 +755,7 @@ describe('the trial', () => {
     show(<AICheckPage id="c1" />)
     expect(await screen.findByTestId('finding')).toHaveTextContent('f1')
     expect(document.body.textContent).not.toMatch(/likely false positive/i)
+    expect(screen.getByText('0 of 2 judged')).toBeInTheDocument()
     fireEvent.keyDown(document.body, { key: '1' })
     expect(await screen.findByTestId('ai-check-compare')).toHaveTextContent(
       'You: Real. The AI: Likely false positive.'
@@ -812,11 +813,11 @@ describe('the trial', () => {
     })
     show(<AICheckPage id="c1" />)
     const [code, web] = (await screen.findAllByRole('listitem')).filter((l) =>
-      l.textContent?.includes('Same answer')
+      l.textContent?.includes('Same as you')
     )
     expect(code).toHaveTextContent('The AI called none of these a false positive')
     expect(code).not.toHaveTextContent('Too few to say')
-    expect(code).toHaveTextContent('Same answer 17 of 17')
+    expect(code).toHaveTextContent('Same as you: 17 of 17')
     expect(code).toHaveTextContent('Cannot tell: 3')
     // It may go on, but ten more would not change what the AI says.
     expect(within(code).getByRole('checkbox')).toBeInTheDocument()
@@ -824,7 +825,7 @@ describe('the trial', () => {
     expect(web).toHaveTextContent('Too few to say')
     expect(
       screen.getByText(
-        /at least 90% are the same and the AI calls no real Critical or High finding false/
+        /at least 90% are the same as you said and the AI calls no real Critical or High finding false/
       )
     ).toBeInTheDocument()
   })
@@ -917,7 +918,7 @@ describe('a group of answers', () => {
     await waitFor(() => expect(button('Mark as false positive')).toBeEnabled())
     await userEvent.click(button('Mark as false positive'))
     expect(await screen.findByText('36 are marked as false positive now.')).toBeInTheDocument()
-    expect(screen.getByText('3 go to a second person for approval.')).toBeInTheDocument()
+    expect(screen.getByText("Need a second person's approval: 3 findings.")).toBeInTheDocument()
     const save = button('Mark 39 as false positive')
     expect(save).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Your reason'), 'fixed list in code')
@@ -1171,6 +1172,12 @@ describe('the findings without an answer', () => {
     expect((await screen.findAllByText('Not asked: without stored code')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('High').length).toBeGreaterThan(0)
     expect(screen.getAllByText(/answer that could not be read/).length).toBeGreaterThan(0)
+    // It says what to do, so the table gives it a second line.
+    expect(
+      screen
+        .getAllByText(/answer that could not be read/)
+        .some((e) => e.matches('[data-slot=cell-text]'))
+    ).toBe(true)
     expect(screen.getAllByText('The AI gave no answer.').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Not asked: another reason').length).toBeGreaterThan(0)
     expect(screen.getAllByRole('link', { name: 'SQL query' })[0]).toHaveAttribute(

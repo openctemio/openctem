@@ -9,6 +9,7 @@ import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { triageFailureMessage } from '@/features/ai-triage/lib/messages'
+import { CellText } from '@/features/shared/components/cell-text'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
@@ -63,7 +64,8 @@ export function UnansweredPage({ id }: { id: string }) {
         id: 'why',
         meta: { kind: 'text', label: why },
         header: why,
-        cell: ({ row }) => <Why item={row.original} />,
+        // The reason says what to do, so it takes a second line.
+        cell: ({ row }) => <CellText>{whyText(t, row.original)}</CellText>,
       },
     ]
   }, [t])
@@ -105,7 +107,7 @@ export function UnansweredPage({ id }: { id: string }) {
               meta={[
                 <SeverityBadge key="s" severity={f.severity} />,
                 <span key="k">{kindLabel(t, f.kind)}</span>,
-                <Why key="w" item={f} />,
+                <span key="w">{whyText(t, f)}</span>,
               ]}
             />
           )}
@@ -132,17 +134,13 @@ function FindingName({ item }: { item: UnansweredItem }) {
   )
 }
 
-function Why({ item }: { item: UnansweredItem }) {
-  const { t } = useTranslation()
+type Translate = ReturnType<typeof useTranslation>['t']
+
+function whyText(t: Translate, item: UnansweredItem): string {
   if (item.outcome === 'left_out')
-    return (
-      <>
-        {t('aiWork.without.leftOut', 'Not asked: {reason}', {
-          reason: leftOutLabel(t, item.reason),
-        })}
-      </>
-    )
-  if (item.reason === 'no_answer')
-    return <>{t('aiWork.without.noAnswer', 'The AI gave no answer.')}</>
-  return <>{triageFailureMessage(t, item.reason)}</>
+    return t('aiWork.without.leftOut', 'Not asked: {reason}', {
+      reason: leftOutLabel(t, item.reason),
+    })
+  if (item.reason === 'no_answer') return t('aiWork.without.noAnswer', 'The AI gave no answer.')
+  return triageFailureMessage(t, item.reason)
 }

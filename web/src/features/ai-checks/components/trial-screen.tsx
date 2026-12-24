@@ -90,16 +90,17 @@ export function TrialScreen({
   }
   if (!items) return <Skeleton className="h-64 w-full rounded-lg" />
 
+  const progress = t('aiWork.trial.progress', '{done} of {total} judged', {
+    done: formatNumber(judged),
+    total: formatNumber(items.length),
+  })
   return (
     <PageStack>
       <ProgressCell
         parts={[{ value: judged, tone: 'info' }]}
         max={items.length}
-        caption={`${formatNumber(judged)} / ${formatNumber(items.length)}`}
-        label={t('aiWork.trial.progress', '{done} of {total} looked at', {
-          done: formatNumber(judged),
-          total: formatNumber(items.length),
-        })}
+        caption={progress}
+        label={progress}
       />
       {!may && (
         <p className="text-muted-foreground text-sm">
