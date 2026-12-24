@@ -1278,7 +1278,8 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
 		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report)}}); err != nil {
+			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version,
+				Sources: ingest.ReportFindingSources(report), Content: toolContent(report.Tool)}}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
 		// A report of a capability that failed in an earlier attempt clears
@@ -1294,6 +1295,15 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	s.raiseSecretExposure(ctx, run, report, out)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
+}
+
+// toolContent is the content releases (rule packs) a report's tool declared.
+func toolContent(t *ctis.Tool) []cirun.ToolContent {
+	out := make([]cirun.ToolContent, 0, len(t.Content))
+	for _, c := range t.Content {
+		out = append(out, cirun.ToolContent{Name: c.Name, Version: c.Version, SHA256: c.SHA256})
+	}
+	return out
 }
 
 // auditUpload records a report the run uploaded: who (the CI identity from

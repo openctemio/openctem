@@ -45,6 +45,18 @@ describe('unaccountedFindings', () => {
     expect(unaccountedFindings(15, c, { merged: 4, exposure: 1, split: 2 })).toBe(2)
   })
 
+  it('leaves notes on stored findings out of the sum, and shows them', () => {
+    expect(unaccountedFindings(10, c, { address_shortened: 3, value_shortened: 2 })).toBe(0)
+    const rows = receivedBreakdown(t, {
+      received: 3,
+      new: 3,
+      suppressed: 0,
+      not_stored: 0,
+      outcomes: { address_shortened: 1 },
+    })
+    expect(rows).toContainEqual(['Stored with a shortened address', 1])
+  })
+
   it('names the reports a stopped source sent', () => {
     const rows = receivedBreakdown(t, {
       received: 5,

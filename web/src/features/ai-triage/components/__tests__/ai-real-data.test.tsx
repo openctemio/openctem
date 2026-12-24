@@ -3,12 +3,14 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { AIMaskingConnection } from '../../api/use-ai-masking'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { AIRealData } from '../ai-real-data'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const allow = vi.fn()
 const stop = vi.fn()
-vi.mock('../../api/use-ai-masking', () => ({
+vi.mock('../../api/use-ai-masking', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/use-ai-masking')>()),
   allowRealData: (...a: unknown[]) => allow(...a),
   stopRealData: (...a: unknown[]) => stop(...a),
 }))
@@ -17,13 +19,22 @@ const own: AIMaskingConnection = {
   id: 'own',
   provider: 'openai_compatible',
   base_url: 'https://llm.example.com/v1',
+  version: 'v1',
   may_have_real_data: true,
   real_data: false,
   real_secrets: false,
 }
 const saved = vi.fn()
+const changed = vi.fn()
 const show = (over: Partial<AIMaskingConnection> = {}, canEdit = true) =>
-  render(<AIRealData connection={{ ...own, ...over }} canEdit={canEdit} onSaved={saved} />)
+  render(
+    <AIRealData
+      connection={{ ...own, ...over }}
+      canEdit={canEdit}
+      onSaved={saved}
+      onChanged={changed}
+    />
+  )
 
 // API docs: specs/ai-masking-per-connection.md
 describe('AIRealData', () => {
@@ -31,6 +42,7 @@ describe('AIRealData', () => {
     allow.mockReset().mockResolvedValue({ next: true })
     stop.mockReset().mockResolvedValue({ next: true })
     saved.mockReset()
+    changed.mockReset()
   })
 
   it('is offered only for a connection that may have real data', () => {
@@ -50,6 +62,31 @@ describe('AIRealData', () => {
     await userEvent.click(send)
     await waitFor(() => expect(saved).toHaveBeenCalledWith({ next: true }))
     expect(allow).toHaveBeenCalledExactlyOnceWith('data', expect.objectContaining(own))
+  })
+
+  it('sends the version that was shown when the person was asked, and reloads when it is old', async () => {
+    allow.mockRejectedValue(new ApiClientError('raw', 'AI_CONNECTION_CHANGED', 409))
+    const { rerender } = show()
+    await userEvent.click(screen.getByRole('switch', { name: 'Send real data to this model' }))
+    const dialog = await screen.findByRole('alertdialog')
+    // The page reads the settings again while the question is open.
+    rerender(
+      <AIRealData
+        connection={{ ...own, version: 'v2', base_url: 'https://other.example.com/v1' }}
+        canEdit
+        onSaved={saved}
+        onChanged={changed}
+      />
+    )
+    expect(dialog).toHaveTextContent('go to https://llm.example.com/v1')
+    await userEvent.click(within(dialog).getByRole('checkbox'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(changed).toHaveBeenCalledOnce())
+    expect(allow).toHaveBeenCalledExactlyOnceWith(
+      'data',
+      expect.objectContaining({ version: 'v1' })
+    )
+    expect(saved).not.toHaveBeenCalled()
   })
 
   it('offers secret values as a second choice while real data is on', async () => {
