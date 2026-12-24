@@ -170,6 +170,7 @@ func TestCheckQuestion_AnswerThatCannotBeRead(t *testing.T) {
 	good := says("real", notThere)
 	for name, answers := range map[string][]string{
 		"no JSON": {"It is real."}, "another verdict": {says("maybe", notThere)}, "two answers": {good + good}, "the second": {good, "no JSON"},
+		"no word of why": {strings.Replace(good, "the page is not there", "", 1)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newQuestionRig(t, vulnerability.SeverityHigh, &scripted{says: answers}, webEvidence(true))

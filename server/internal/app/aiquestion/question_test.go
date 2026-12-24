@@ -91,6 +91,7 @@ func TestRead_WhatIsNotAnAnswer(t *testing.T) {
 		"empty": "", "text": "It is real.", "cut": good[:len(good)-4], "a list": "[" + good + "]", "null": "null",
 		"two answers": good + said("likely_false_positive", "filepath.Base(p)"),
 		"a web page":  "<html><body>Sign in</body></html>", "another type": `{"verdict":1}`,
+		"a quote without a word of why": strings.Replace(good, `"because"`, `" "`, 1),
 	} {
 		a := q.Read(content)
 		require.Equal(t, aicheck.CannotTell, a.Verdict, name)

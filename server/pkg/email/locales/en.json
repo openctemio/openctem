@@ -144,7 +144,7 @@
   "aiCheck.budget": "The AI budget of this month is used up. The check goes on next month, or when an administrator raises the budget.",
   "aiCheck.model_away": "The model has not answered for 2 hours. The check goes on by itself when the model is back.",
   "aiCheck.stands_still.limit": "It has used its own limit of tokens. Raise the limit to go on.",
-  "aiCheck.stands_still.answers_fail": "Many answers of the model could not be used. Look at them, then continue.",
+  "aiCheck.stands_still.answers_fail": "The model often leaves out parts of its answers or writes what cannot be read. Choose another model, then continue.",
   "aiCheck.stands_still.provider": "The AI provider refused several requests. Check the connection in the AI settings.",
   "aiCheck.stands_still.not_allowed": "AI is turned off, or may not be used for this any more.",
   "aiCheck.stands_still.connection_changed": "The model or its connection has changed. It needs a new trial.",

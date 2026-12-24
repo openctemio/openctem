@@ -92,7 +92,7 @@ func wordsFor(n News) (words, bool) {
 	case aicheckdom.HeldAway:
 		return words{notification.Msg("ai_check.held.model_away"), still, "The model does not answer. It goes on by itself when the model is back.", medium}, true
 	case aicheckdom.HeldAnswersFail:
-		return words{notification.Msg("ai_check.held.answers_fail"), still, "Many answers of the model could not be used.", medium}, true
+		return words{notification.Msg("ai_check.held.answers_fail"), still, "The model often leaves out parts of its answers or writes what cannot be read. Choose another model, then continue.", medium}, true
 	case aicheckdom.HeldProvider:
 		return words{notification.Msg("ai_check.held.provider"), still, "The AI provider refused several requests. Check the connection in the AI settings.", medium}, true
 	case aicheckdom.HeldNotAllowed:

@@ -1,7 +1,7 @@
 {
   "serverText.ai_check.finished.body": "Xem các nhóm kết quả và quyết định.",
   "serverText.ai_check.finished.title": "AI đã kiểm tra xong",
-  "serverText.ai_check.held.answers_fail.body": "Nhiều câu trả lời của mô hình không dùng được.",
+  "serverText.ai_check.held.answers_fail.body": "Mô hình thường trả lời thiếu phần hoặc viết nội dung không đọc được. Hãy chọn mô hình khác rồi chạy tiếp.",
   "serverText.ai_check.held.answers_fail.title": "Lượt AI kiểm tra đang dừng",
   "serverText.ai_check.held.budget.body": "Ngân sách AI của tháng này đã hết. AI chạy tiếp khi có ngân sách.",
   "serverText.ai_check.held.budget.title": "Lượt AI kiểm tra đang dừng",

@@ -258,6 +258,27 @@ func (f *fakeTriageRepo) ListByFindingID(_ context.Context, tenantID, findingID 
 	return out, len(out), nil
 }
 
+// FailedAnswers is AnswerCounter.
+func (f *fakeTriageRepo) FailedAnswers(_ context.Context, tenantID shared.ID, model string, codes []string, last int, since time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var ended []*aitriagedom.TriageResult
+	for _, r := range f.rows {
+		bad := r.Status() == aitriagedom.TriageStatusFailed && slices.Contains(codes, r.ErrorMessage())
+		if r.TenantID() == tenantID && r.LLMModel() == model && (bad || r.Status() == aitriagedom.TriageStatusCompleted) && r.CompletedAt().After(since) {
+			ended = append(ended, r)
+		}
+	}
+	slices.SortFunc(ended, func(a, b *aitriagedom.TriageResult) int { return b.CompletedAt().Compare(*a.CompletedAt()) })
+	n := 0
+	for _, r := range ended[:min(last, len(ended))] {
+		if r.Status() == aitriagedom.TriageStatusFailed {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeTriageRepo) LastAnswer(ctx context.Context, tenantID, findingID shared.ID) (*aitriagedom.TriageResult, error) {
 	rows, _, _ := f.ListByFindingID(ctx, tenantID, findingID, 0, 0)
 	for _, r := range rows {

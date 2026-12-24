@@ -69,10 +69,15 @@ func (q *Question) Read(content string) Answer {
 	if a.Verdict == aicheck.CannotTell {
 		return a
 	}
+	why := false
 	for _, r := range raw.Reasons {
 		if reason, ok := q.reason(r.Text, r.Quote); ok {
 			a.Reasons = append(a.Reasons, reason)
+			why = why || reason.Text != ""
 		}
+	}
+	if !why { // quotes alone do not say why
+		return Answer{Decided: aicheck.Decided{Verdict: aicheck.CannotTell, Why: aicheck.WhyNoAnswer}}
 	}
 	return a
 }

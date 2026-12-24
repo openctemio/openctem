@@ -149,7 +149,7 @@ func (s *AITriageService) rightsNow(ctx context.Context, tenantID shared.ID, f *
 func (s *AITriageService) SetFalsePositiveProposer(p FalsePositiveProposer) { s.fpProposer = p }
 
 // proposeFalsePositive hands a completed analysis to the proposer unless it
-// needed review (coerced output, or prompt-injection markers in the finding,
+// needed review (doubtful output, or prompt-injection markers in the finding,
 // which also cap the likelihood below the threshold) or the triage use case
 // does not auto-apply.
 func (s *AITriageService) proposeFalsePositive(ctx context.Context, tenantID, findingID shared.ID, analysis *aitriagedom.TriageAnalysis, useCase aidom.UseCaseSetting) {
@@ -914,38 +914,46 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			"result_id", resultID.String(), "finding_id", findingID.String())
 	}
 
-	llmResp, err := send(triageSystemPrompt, prompt)
-	if err != nil {
-		return err
-	}
-
-	// Real values go back in before validation, so the length limits and
-	// the sanitizer apply to what is stored. The masked content is what the
-	// log preview below shows.
-	content, unknownPlaceholders := unmaskTriageOutput(masker.Unmasker(), llmResp.Content)
-
-	// Validate and sanitize LLM output
-	analysis, err := s.outputValidator.ValidateAndSanitize(content)
-	if err != nil {
-		// SECURITY: Log detailed error internally, store a fixed code.
-		fields := []any{
-			"error", err,
-			"result_id", resultID.String(),
-			"finish_reason", llmResp.FinishReason,
-			"content_length", len(llmResp.Content),
+	// An answer nobody can use is asked for once more, then the triage has failed.
+	var (
+		llmResp             *llm.CompletionResponse
+		analysis            *aitriagedom.TriageAnalysis
+		unknownPlaceholders bool
+		spentIn, spentOut   int
+	)
+	for try := 1; analysis == nil; try++ {
+		if llmResp, err = send(triageSystemPrompt, prompt); err != nil {
+			return err
 		}
-		// The first 500 chars of the answer help to debug it. They are the
-		// model's own text, placeholders included, so a masked run shows no
-		// real values. With real data on the answer holds them: no preview.
-		if !masker.Policy().Real {
-			contentPreview := llmResp.Content
-			if len(contentPreview) > 500 {
-				contentPreview = contentPreview[:500] + "...[truncated]"
-			}
-			fields = append(fields, "content_preview", contentPreview)
+		spentIn, spentOut = spentIn+llmResp.PromptTokens, spentOut+llmResp.CompletionTokens
+		// Real values go back in before validation, so the length limits and
+		// the sanitizer apply to what is stored. The masked content is what the
+		// log preview shows.
+		var content string
+		content, unknownPlaceholders = unmaskTriageOutput(masker.Unmasker(), llmResp.Content)
+		if analysis, err = s.outputValidator.ValidateAndSanitize(content); err == nil {
+			break
 		}
-		s.logger.Error("failed to validate LLM response", fields...)
-		return s.failTriage(ctx, result, FailInvalidResponse)
+		s.logUnusable(resultID, llmResp, masker.Policy().Real, err)
+		code := FailInvalidResponse
+		if errors.Is(err, errAnswerIncomplete) {
+			code = FailAnswerIncomplete
+		}
+		// SECURITY: the first answer took its time. Nothing more is sent when AI was
+		// turned off since, the data policy changed or nobody who asked may triage the
+		// finding any more, and the text is masked by the setting as it is now.
+		stop, now := s.stoppedNow(ctx, tenantID)
+		if try > 1 || stop != "" || now.Ceiling != useCase.Ceiling || s.checkEgress(ctx, tenantID, finding) != nil ||
+			s.rightsNow(ctx, tenantID, finding, result.RequestedBy()) != "" {
+			return s.failTriage(ctx, result, code)
+		}
+		if masker, err = s.newTriageMasker(ctx, tenantID, finding, ceiling, aiSettings.Connection()); err != nil {
+			s.logger.Error("AI triage: masking unavailable for another try", "error", err, "result_id", resultID.String())
+			return fail(FailInternal)
+		}
+		if prompt, injectionSuspected, sent = s.buildTriagePromptSafe(finding, ceiling, masker); !sent {
+			return s.failTriage(ctx, result, FailNothingToSend)
+		}
 	}
 
 	if injectionSuspected {
@@ -966,8 +974,8 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// Set provider info
 	analysis.Provider = provider.Name()
 	analysis.Model = provider.Model()
-	analysis.PromptTokens = llmResp.PromptTokens
-	analysis.CompletionTokens = llmResp.CompletionTokens
+	analysis.PromptTokens = spentIn
+	analysis.CompletionTokens = spentOut
 
 	// SECURITY: any severity escalation coming from the LLM is an
 	// attractive prompt-injection outcome — an attacker who can taint
@@ -1077,13 +1085,11 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	}
 	metrics.AITriageRunsTotal.WithLabelValues("completed").Inc()
 
-	// SECURITY: when the validator couldn't fit the LLM output into
-	// the domain enums (invalid severity, missing required fields,
-	// prompt-injection suspected), the TriageAnalysis carries a non-
-	// empty ValidationWarnings slice. A sanitised default (usually
-	// "medium") has been applied so the scan workflow doesn't stall, but
-	// downstream automation (workflow dispatcher, auto-apply rules,
-	// severity-change triggers) MUST NOT treat this result as
+	// SECURITY: when something in the answer or the finding casts doubt on
+	// it (an unknown exploitability, prompt-injection suspected, another
+	// severity than the scanner's), the TriageAnalysis carries a non-
+	// empty ValidationWarnings slice, and downstream automation (workflow
+	// dispatcher, auto-apply rules, severity-change triggers) MUST NOT treat this result as
 	// authoritative. We surface the condition three ways:
 	//   1. log it at warn level so operators see it during triage;
 	//   2. emit an audit event so tenants can query history;
@@ -1127,7 +1133,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 
 	// A confident verdict on a medium or low finding becomes a PENDING
 	// false-positive request for a person (the proposer enforces severity and
-	// idempotency). A result that needed review (coerced output or prompt
+	// idempotency). A result that needed review (doubtful output or prompt
 	// injection markers in the finding) proposes nothing. The verdict never
 	// changes the finding's priority on its own.
 	// A bug-bounty report's verdict starts nothing on its own: no proposal,
@@ -1149,8 +1155,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// Dispatch workflow event for AI triage completion.
 	// `needs_review` is exposed so workflow authors can gate severity-
 	// mutation / auto-close actions on it: when true, the validator
-	// coerced the LLM output (invalid enum, missing field) and the
-	// result is advisory only. See logTriageNeedsReview above and
+	// doubted the output and the result is advisory only. See logTriageNeedsReview above and
 	// pkg/domain/aitriage/entity.go for the contract.
 	if s.workflowDispatcher != nil && followUps {
 		triageData := map[string]any{
@@ -1273,10 +1278,30 @@ func (s *AITriageService) releaseForRetry(ctx context.Context, result *aitriaged
 	return fmt.Errorf("%w: %s", aitriagedom.ErrTriageRetry, code)
 }
 
+// logUnusable notes an answer nobody can use. SECURITY: its first 500 bytes help
+// to debug it. They are the model's own text, placeholders included, so a masked
+// run shows no real values. With real data on they would: no preview.
+func (s *AITriageService) logUnusable(resultID shared.ID, res *llm.CompletionResponse, realData bool, err error) {
+	fields := []any{
+		"error", err,
+		"result_id", resultID.String(),
+		"finish_reason", res.FinishReason,
+		"content_length", len(res.Content),
+	}
+	if !realData {
+		preview := res.Content
+		if len(preview) > 500 {
+			preview = safetext.TruncateBytes(preview, 500) + "...[truncated]"
+		}
+		fields = append(fields, "content_preview", preview)
+	}
+	s.logger.Error("failed to validate LLM response", fields...)
+}
+
 // failTriage marks a triage job as failed with a failure code (never raw
 // error text) and returns an error the queue does not retry.
 func (s *AITriageService) failTriage(ctx context.Context, result *aitriagedom.TriageResult, code string) error {
-	code = PublicFailureCode(code)
+	code = s.unfit(ctx, result, PublicFailureCode(code))
 	s.logger.Error("triage failed", "result_id", result.ID().String(), "code", code)
 	_ = result.MarkFailed(code)
 	metrics.AITriageRunsTotal.WithLabelValues(code).Inc()

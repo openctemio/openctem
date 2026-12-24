@@ -34,8 +34,8 @@ const (
 	ClaimLease = 2 * time.Minute
 	MaxClaims  = 3
 	// MaxClaimTime ends a claimed run whose worker lives and whose model does not
-	// answer. It holds three questions of ten minutes and what is around them.
-	MaxClaimTime = 35 * time.Minute
+	// answer. It holds four questions of ten minutes and what is around them.
+	MaxClaimTime = 45 * time.Minute
 	// lowerLaneEvery: every fifth run comes from a lower lane.
 	lowerLaneEvery = 5
 )

@@ -46,7 +46,7 @@ and can decide a group of equal findings in one step.
 - **R6.** Pause, continue and stop work at any time. A run that has started ends; nothing
   new is asked. Each of them can be sent twice.
 - **R7.** A check stands still by itself, and says why: the budget is used up, or its own limit
-  (R30); the model does not answer; many answers fail; AI is off, or not allowed any more; the connection refuses the
+  (R30); the model does not answer; half of the last 20 answers could not be used, and then the text says that another model is needed; AI is off, or not allowed any more; the connection refuses the
   sign-in, the address, the certificate, the request or the quota 3 times in a row (R49 says when it is one question
   instead); the connection, its model or
   what may be sent to it is another one than in the trial. A new trial is offered for the last.
@@ -162,7 +162,7 @@ and can decide a group of equal findings in one step.
   is no quote, when a quote is not in what was sent, when the text of the finding
   gives orders, or when it does not say why. Words around the one answer and another letter case do no harm.
 - **R51.** An answer that cannot be read is no answer: no answer object, more than one, a verdict that is none of the three
-  or stands there twice. The question failed; it is asked once more (R38), and then goes to a person. It counts among the answers that make a
+  or stands there twice, or quotes without a word of why. The question failed; it is asked once more (R38), and then goes to a person. It counts among the answers that make a
   check stand still, is never shown as Cannot tell, and a later check does not use it again. The same holds for the second question (R23).
 - **R22.** Likely false positive needs evidence of the kind the finding is about (web: request
   and response; network and cloud: the output of the tool; code: at least 5 lines that are not empty).

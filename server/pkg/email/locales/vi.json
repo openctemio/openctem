@@ -144,7 +144,7 @@
   "aiCheck.budget": "Ngân sách AI của tháng này đã hết. Lượt kiểm tra chạy tiếp vào tháng sau, hoặc khi quản trị viên tăng ngân sách.",
   "aiCheck.model_away": "Mô hình không trả lời đã 2 giờ. Lượt kiểm tra tự chạy tiếp khi mô hình hoạt động lại.",
   "aiCheck.stands_still.limit": "Đã dùng hết giới hạn token của lượt này. Hãy tăng giới hạn để chạy tiếp.",
-  "aiCheck.stands_still.answers_fail": "Nhiều câu trả lời của mô hình không dùng được. Hãy xem lại rồi chạy tiếp.",
+  "aiCheck.stands_still.answers_fail": "Mô hình thường trả lời thiếu phần hoặc viết nội dung không đọc được. Hãy chọn mô hình khác rồi chạy tiếp.",
   "aiCheck.stands_still.provider": "Nhà cung cấp AI đã từ chối nhiều yêu cầu. Hãy kiểm tra kết nối trong cài đặt AI.",
   "aiCheck.stands_still.not_allowed": "AI đã bị tắt hoặc không còn được dùng cho việc này.",
   "aiCheck.stands_still.connection_changed": "Mô hình hoặc kết nối đã thay đổi. Cần chạy thử lại.",

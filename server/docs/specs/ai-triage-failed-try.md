@@ -21,6 +21,16 @@ good one, reads why the newer try failed, and can try again there.
 - **R6.** A run that was taken back, or that another run answers, did not fail:
   no line.
 - **R7.** Both places use the same rule and the same line.
+- **R8.** An analysis without one of the five severities, without the reason for it or without
+  a summary is no answer. Nothing is filled in, and the reason of the failure says so.
+- **R9.** An answer that is incomplete or cannot be read is asked for once more, unless AI was turned off, the data
+  policy changed or nobody who asked has the rights any more. Both questions cost tokens. The second bad one is the end.
+- **R10.** An incomplete answer that was stored earlier stays as it is and is shown. It is never taken for
+  the answer to a new request.
+- **R11.** When at least 10 of the last 20 answers of a model in the organization, this one included, were incomplete,
+  empty or could not be read, the reason names the model and says that another one is needed. Runs without an answer
+  (no place, away, no budget) do not count, nor do answers older than 30 days or of another model. A check of
+  many findings stands still by the same rule and says the same.
 
 ## Scenarios
 
@@ -31,7 +41,13 @@ good one, reads why the newer try failed, and can try again there.
 5. **Try again** (R5). The request says `again`, from the line and from the header.
 6. **Reader** (R5). Who may read but not ask sees the line without the button.
 7. **Taken back, joined** (R6). No line; an earlier answer stays.
-8. **Another organization** gets neither the answer nor the failure.
+8. **Incomplete twice** (R8, R9). No summary, twice: failed with "incomplete", no severity stored, two questions paid.
+9. **Good at the second try** (R9). The good answer is stored, with the tokens of both.
+10. **Turned off in between** (R9). No second question.
+11. **An old one without a summary** (R10). A new press asks the model.
+12. **Unfit model** (R11). The tenth bad one of 20 says that another model is needed, the ninth does not; with another
+    model the count begins anew.
+13. **Another organization** gets neither the answer nor the failure, and its answers do not count (R11).
 
 ## Interface
 

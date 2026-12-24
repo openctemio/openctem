@@ -1,7 +1,7 @@
 {
   "serverText.ai_check.finished.body": "Look at the groups and decide.",
   "serverText.ai_check.finished.title": "The AI check is done",
-  "serverText.ai_check.held.answers_fail.body": "Many answers of the model could not be used.",
+  "serverText.ai_check.held.answers_fail.body": "The model often leaves out parts of its answers or writes what cannot be read. Choose another model, then continue.",
   "serverText.ai_check.held.answers_fail.title": "The AI check stands still",
   "serverText.ai_check.held.budget.body": "The AI budget of this month is used up. It goes on when there is budget again.",
   "serverText.ai_check.held.budget.title": "The AI check stands still",

@@ -75,10 +75,10 @@ func TestPlaceForCheck_AnotherDestinationIsAnotherTrial(t *testing.T) {
 	require.NotEqual(t, place(s), first)
 }
 
-// A press asks up to three questions, one after another. None of them is ended
+// A press asks up to four questions, one after another. None of them is ended
 // while the connection still has time for its answer.
 func TestMaxClaimTime_HoldsEveryQuestion(t *testing.T) {
-	require.GreaterOrEqual(t, aitriagedom.MaxClaimTime, 3*llm.MaxAnswerTime+2*time.Minute)
+	require.GreaterOrEqual(t, aitriagedom.MaxClaimTime, 4*llm.MaxAnswerTime+2*time.Minute)
 }
 
 // What a check can still use this month ends where the budget refuses the next

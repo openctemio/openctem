@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	aitriageapp "github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -214,6 +215,21 @@ func (r *AITriageRepository) GetByID(ctx context.Context, tenantID, id shared.ID
 	`
 
 	return r.scanOne(r.db.QueryRowContext(ctx, query, id, tenantID))
+}
+
+var _ aitriageapp.AnswerCounter = (*AITriageRepository)(nil)
+
+// FailedAnswers counts the failures with one of the codes among the newest answers
+// a model gave the organization. A run that got no answer is none.
+func (r *AITriageRepository) FailedAnswers(ctx context.Context, tenantID shared.ID, model string, codes []string, last int, since time.Time) (n int, err error) {
+	err = r.db.QueryRowContext(ctx, `
+		SELECT count(*) FILTER (WHERE status = 'failed') FROM (
+			SELECT status FROM ai_triage_results
+			WHERE tenant_id = $1 AND llm_model = $2 AND completed_at > $5
+			  AND (status = 'completed' OR status = 'failed' AND error_message = ANY($3))
+			ORDER BY completed_at DESC LIMIT $4) newest`,
+		tenantID.String(), model, pq.Array(codes), last, since).Scan(&n)
+	return n, err
 }
 
 // GetByFindingID retrieves the latest triage result for a finding. A question of

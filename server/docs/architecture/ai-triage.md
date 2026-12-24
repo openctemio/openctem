@@ -228,7 +228,7 @@ before the codes read as `internal_error`.
 Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_configured`,
 `provider_rate_limited`, `provider_auth_failed`, `provider_quota_exceeded`,
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
-`input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
+`input_too_large`, `invalid_response`, `answer_incomplete`, `model_unfit`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
 `stuck_timeout`, `waited_too_long`, `requester_gone`, `canceled`,
 `joined_other_run`, `finding_not_available`, `answer_cut`,
@@ -240,6 +240,13 @@ until somebody changes it.
 An answer that stopped at the token limit (`answer_cut`) or that the provider
 declined (`content_blocked`) is no verdict: nothing of its text is stored or
 applied, also when it reads as whole. Its tokens count toward the monthly limit.
+
+An answer that cannot be read (`invalid_response`), or without a severity, the
+reason for it or a summary (`answer_incomplete`), is asked for once more in the
+same run, then the triage has failed. Nothing is filled in. Before the second
+question the switches, the data policy and the rights of the person are read again.
+When 10 of the last 20 answers of a model in the organization could not be used, the
+failure is `model_unfit`: the page names the model and says that another one is needed.
 
 When the provider does not have the configured model, the failure names it
 (`llm_model`) and says who changes it: the organization's owner or administrator
