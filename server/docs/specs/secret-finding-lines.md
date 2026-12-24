@@ -1,6 +1,6 @@
 # A leaked secret shows its lines, never its value
 
-- Status: Draft
+- Status: Agreed
 - Design: [secret scanning](../architecture/secret-scanning.md)
 
 ## Problem
@@ -152,9 +152,9 @@ that moves the stored key of a finding through the existing adoption step.
 
 | Question | Answer |
 |---|---|
-| Are lines around secrets on by default? | Proposed: yes, as for other code findings, with R7 and the note in the changelog |
-| Show the first 4 characters of any long value, as the masked value does today? | Proposed: no, only public prefixes |
-| Is R11 part of the first release? | Proposed: no, the release after it |
+| Are lines around secrets on by default? | Yes, as for other code findings, with both switches of R7. The changelog says it first |
+| Show the first 4 characters of any long value, as the masked value does today? | No, only public prefixes |
+| Is R11 part of the first release? | No, the release after it |
 
 ## Tests
 
