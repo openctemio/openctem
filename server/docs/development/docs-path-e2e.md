@@ -25,7 +25,8 @@ command, a first scan. A release whose documented first day fails is not publish
    is `first_admin()` in `firstday.py`).
 3. **The API, as the console and the app call it** (`server/deploy/e2e/firstday.py`, Python
    standard library only): the console sign-in with the temporary password, the authenticator
-   enrolment and the forced password change; **Elevate**; the first organization with its owner;
+   enrolment and the forced password change; **Elevate**; the first organization with its owner
+   (the same request is refused without its CSRF token and from another origin);
    the owner's set-password link, sign-in and authenticator; a scope entry for host B; the Add sensor
    dialog (a pairing code, then `POST /api/v1/sensors/install-templates` for "Internal networks").
 4. **Host B, the sensor**: the command the API rendered, pasted as is (`bash`, as root). The test

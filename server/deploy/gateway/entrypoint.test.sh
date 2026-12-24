@@ -120,6 +120,22 @@ expect "plain http: the names are checked in the one site" "off||gateway.test lo
 	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true)"
 expect "plain http: the name in the public address counts too" "off||gateway.test console.example.com localhost" \
 	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL=https://Console.example.com:8443)"
+# An install without either name worked before the names were checked: it goes
+# on answering every name, and is told which setting to add. One name set is
+# enough to be strict.
+any_name() { # any_name <env...>: prints the peers that may use any name
+	# shellcheck disable=SC2016
+	env -i PATH="$P" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" OPENCTEM_CA_EXPORT_DIR="$root/none" \
+		OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_SITE=port "$@" \
+		sh "$src/entrypoint.sh" sh -c 'printf "%s" "$OPENCTEM_ADMIN_ANY_NAME_PEERS"' 2>"$root/err"
+}
+expect "plain http with no name set: every name answers" "0.0.0.0/0 ::/0" "$(any_name)"
+warned "and a warning names the setting" "WARNING: .*OPENCTEM_ADMIN_PUBLIC_URL"
+expect "plain http with the platform's name: strict" "$none" "$(any_name OPENCTEM_HOSTNAME=gateway.test)"
+if grep -q "every host name" "$root/err"; then bad "a strict console warned about names"; else ok "and no warning"; fi
+expect "plain http with the public address only: strict" "$none" "$(any_name OPENCTEM_ADMIN_PUBLIC_URL=https://console.example.com)"
+expect "plain http with its own host name: strict" "$none" "$(any_name OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "a TLS mode is always strict" "$none" "$(any_name OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=gateway.test)"
 expect "console site off: no names" "off||" "$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=off)"
 if names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL='https://a.test}' >/dev/null; then
 	bad "a public address that is not a host name was accepted"

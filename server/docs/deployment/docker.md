@@ -281,10 +281,13 @@ session or 421. `localhost` has a certificate of the built-in CA in every TLS
 mode, so a browser that does not trust that CA warns once. Security keys and
 an identity provider's sign-in belong to the console's own address
 (`OPENCTEM_ADMIN_PUBLIC_URL`): on `localhost` sign in with an authenticator
-code. In TLS mode `http`, the console answers `OPENCTEM_HOSTNAME`, the name in
+code. Use the tunnel for the first set-up, in a private browser window, and the
+console's own name (a VPN address or DNS name) for daily work: a browser sends
+the cookies of `localhost` to every other service you open there. In TLS mode `http`, the console answers `OPENCTEM_HOSTNAME`, the name in
 `OPENCTEM_ADMIN_PUBLIC_URL` and `localhost`; your proxy passes the name on in
 `Host`, or in `X-Forwarded-Host` when it is listed in
-`OPENCTEM_TRUSTED_PROXIES`. There, use the proxy, not a tunnel. A platform identity
+`OPENCTEM_TRUSTED_PROXIES`. With neither name set it answers every name and the
+gateway logs a warning. There, use the proxy, not a tunnel. A platform identity
 provider's redirect URI is `<console origin>/login/callback`.
 
 The all-in-one image runs the console too: publish it on loopback with
