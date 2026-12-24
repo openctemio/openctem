@@ -167,7 +167,7 @@ func (r *FindingRepository) markRulesKept(ctx context.Context, tenantID, branchI
 	// The status does not change, so the status trigger writes no timeline
 	// entry: write it here, for the findings that just went stale only.
 	_, err := r.db.queryIDsWithTransition(ctx, findingTransition{
-		Source: reason, Reason: reason, ActorType: "scanner", ActorName: actor, Message: why,
+		Source: reason, Reason: reason, ActorType: fileCloseActorType, ActorName: actor, Message: why,
 	}, `
 		WITH upd AS (
 			UPDATE findings f

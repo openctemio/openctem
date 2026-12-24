@@ -250,7 +250,7 @@ func TestRuleChange_DependencyClosesAsBefore(t *testing.T) {
 	r.scan(t, "main", first, dep)
 	r.scan(t, "main", second)
 	var source, status string
-	if err := r.db.QueryRow(`SELECT source, status FROM findings WHERE tenant_id = $1 AND rule_id = 'CVE-2026-0001'`, r.tenant.String()).Scan(&source, &status); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT source, status FROM findings WHERE tenant_id = $1 AND rule_id = 'CVE-2026-0001'`, r.tenant.String()).Scan(&source, &status); err != nil {
 		t.Fatal(err)
 	}
 	if source != "sca" || status != "resolved" {
@@ -303,7 +303,7 @@ func TestRuleChange_LastSighting_CI(t *testing.T) {
 			r.scan(t, "release/1.x", tool, kept, gone)
 			protect(t, r.db, r.tenant, "release/1.x")
 			r.scan(t, "main", tool, kept)
-			if _, err := r.db.Exec(tc.ci, r.tenant.String()); err != nil {
+			if _, err := r.db.ExecContext(t.Context(), tc.ci, r.tenant.String()); err != nil {
 				t.Fatal(err)
 			}
 			r.scan(t, "release/1.x", tool, kept)
@@ -336,7 +336,7 @@ func TestRuleChange_LastSighting_Sensor(t *testing.T) {
 			sensorScan(rr, "release/1.x", tool, "a", "gone")
 			protect(t, rr.r.db, rr.tn.tenant, "release/1.x")
 			sensorScan(rr, "main", tool, "a")
-			if _, err := rr.r.db.Exec(tc.sensor, rr.tn.tenant.String()); err != nil {
+			if _, err := rr.r.db.ExecContext(t.Context(), tc.sensor, rr.tn.tenant.String()); err != nil {
 				t.Fatal(err)
 			}
 			sensorScan(rr, "release/1.x", tool, "a")
@@ -353,7 +353,7 @@ func TestRuleChange_OneTimelineEntry(t *testing.T) {
 	sensorScan(rr, "main", toolWith("1.0.0", rulesA), "a", "gone")
 	sensorScan(rr, "main", toolWith("1.0.0", rulesB), "a")
 	assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", "new", "stale", "rules_changed")
-	if _, err := rr.r.db.Exec(lastSightings[0].sensor, rr.tn.tenant.String()); err != nil {
+	if _, err := rr.r.db.ExecContext(t.Context(), lastSightings[0].sensor, rr.tn.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 	sensorScan(rr, "main", toolWith("1.0.0", rulesB), "a")
