@@ -1,0 +1,381 @@
+package automation
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// Which steps of an automation run for one subject. The graphs are written
+// as lines: "a>b" goes from step a to step b, "c:yes>b" is the Yes line of
+// the condition c. The first letter of a step is its kind: t trigger,
+// c condition, n notification, anything else an action.
+
+func reachGraph(t *testing.T, lines ...string) *automationdom.Workflow {
+	t.Helper()
+	wf, err := automationdom.NewWorkflow(shared.NewID(), "graph", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := shared.NewID()
+	wf.CreatedBy = &owner
+	add := func(key string) {
+		if wf.GetNodeByKey(key) != nil {
+			return
+		}
+		kind := map[byte]automationdom.NodeType{'t': automationdom.NodeTypeTrigger, 'c': automationdom.NodeTypeCondition,
+			'n': automationdom.NodeTypeNotification}[key[0]]
+		if kind == "" {
+			kind = automationdom.NodeTypeAction
+		}
+		n, err := automationdom.NewNode(wf.ID, key, kind, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch kind {
+		case automationdom.NodeTypeTrigger:
+			err = n.SetTriggerConfig(automationdom.TriggerTypeManual, nil)
+		case automationdom.NodeTypeCondition:
+			err = n.SetConditionConfig("trigger." + key + " == yes")
+		case automationdom.NodeTypeNotification:
+			err = n.SetNotificationConfig(automationdom.NotificationTypeEmail, nil)
+		default:
+			err = n.SetActionConfig(automationdom.ActionTypeAddTags, nil)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		wf.AddNode(n)
+	}
+	for _, l := range lines {
+		from, to, _ := strings.Cut(l, ">")
+		from, handle, _ := strings.Cut(from, ":")
+		add(from)
+		add(to)
+		e, err := automationdom.NewEdge(wf.ID, from, to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if handle != "" {
+			e.SetSourceHandle(handle)
+		}
+		wf.AddEdge(e)
+	}
+	if err := wf.ValidateGraph(); err != nil {
+		t.Fatalf("graph %v: %v", lines, err)
+	}
+	return wf
+}
+
+// reachStore keeps a run and its steps the way the database does: what the
+// executor reads back is what it wrote, never the objects it holds.
+type reachStore struct {
+	wf    *automationdom.Workflow
+	run   automationdom.Run
+	steps []automationdom.NodeRun
+}
+
+type (
+	reachRuns struct {
+		automationdom.RunRepository
+		s *reachStore
+	}
+	reachSteps struct {
+		automationdom.NodeRunRepository
+		s *reachStore
+	}
+	reachWorkflows struct {
+		automationdom.WorkflowRepository
+		s *reachStore
+	}
+)
+
+func (r reachRuns) GetWithNodeRuns(context.Context, shared.ID) (*automationdom.Run, error) {
+	run := r.s.run
+	run.NodeRuns = nil
+	for _, st := range r.s.steps {
+		run.NodeRuns = append(run.NodeRuns, &st)
+	}
+	return &run, nil
+}
+
+func (r reachRuns) GetByTenantAndID(context.Context, shared.ID, shared.ID) (*automationdom.Run, error) {
+	run := r.s.run
+	return &run, nil
+}
+
+func (r reachRuns) Update(_ context.Context, run *automationdom.Run) error {
+	r.s.run = *run
+	return nil
+}
+
+func (r reachRuns) LatestOutcomes(context.Context, shared.ID, shared.ID, int) ([]automationdom.RunStatus, error) {
+	return nil, nil
+}
+
+func (r reachSteps) Update(_ context.Context, nr *automationdom.NodeRun) error {
+	for i := range r.s.steps {
+		if r.s.steps[i].ID == nr.ID {
+			r.s.steps[i] = *nr
+		}
+	}
+	return nil
+}
+
+func (r reachWorkflows) GetWithGraph(context.Context, shared.ID) (*automationdom.Workflow, error) {
+	return r.s.wf, nil
+}
+
+func (r reachWorkflows) GetByTenantAndID(context.Context, shared.ID, shared.ID) (*automationdom.Workflow, error) {
+	return r.s.wf, nil
+}
+
+func (r reachWorkflows) Update(context.Context, *automationdom.Workflow) error { return nil }
+
+// reachActs records the steps that acted (live) or were evaluated.
+type reachActs struct {
+	mu   sync.Mutex
+	keys []string
+	fail map[string]bool
+}
+
+func (a *reachActs) did(key string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.keys = append(a.keys, key)
+	if a.fail[key] {
+		return shared.ErrInternal
+	}
+	return nil
+}
+
+func (a *reachActs) Execute(_ context.Context, in *ActionInput) (map[string]any, error) {
+	return map[string]any{}, a.did(in.NodeKey)
+}
+
+func (a *reachActs) Send(_ context.Context, in *NotificationInput) (map[string]any, error) {
+	return map[string]any{}, a.did(in.NodeKey)
+}
+
+func (a *reachActs) Evaluate(_ context.Context, in *EvalInput) (*Effect, error) {
+	return &Effect{Trace: automationdom.StepTrace{In: 1, Out: 1}, Output: map[string]any{}, Changes: 1}, a.did(in.NodeKey)
+}
+
+func (a *reachActs) sorted() string {
+	keys := slices.Clone(a.keys)
+	slices.Sort(keys)
+	return strings.Join(keys, " ")
+}
+
+type reachAllow struct{}
+
+func (reachAllow) AuthorizeStep(ctx context.Context, _ StepAuthorization) (context.Context, error) {
+	return ctx, nil
+}
+
+// reachTrigger answers Yes to the named conditions and No to the others.
+func reachTrigger(yes ...string) map[string]any {
+	out := map[string]any{}
+	for _, c := range yes {
+		out[c] = "yes"
+	}
+	return out
+}
+
+type reachRun struct {
+	store *reachStore
+	acts  *reachActs
+	exec  *WorkflowExecutor
+}
+
+func newReachRun(t *testing.T, wf *automationdom.Workflow, mode automationdom.Mode, trigger map[string]any) *reachRun {
+	t.Helper()
+	run, err := automationdom.NewRun(wf.ID, wf.TenantID, automationdom.TriggerTypeManual, trigger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Mode = mode
+	run.TotalNodes = len(wf.Nodes)
+	s := &reachStore{wf: wf, run: *run}
+	for _, n := range wf.Nodes {
+		nr, err := automationdom.NewNodeRun(run.ID, n.ID, n.NodeKey, n.NodeType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.steps = append(s.steps, *nr)
+	}
+	acts := &reachActs{}
+	e := NewWorkflowExecutor(reachWorkflows{s: s}, reachRuns{s: s}, reachSteps{s: s}, logger.NewNop(),
+		WithExecutorStepAuthorizer(reachAllow{}), WithExecutorNotificationHandler(acts), WithExecutorEvaluator(acts))
+	e.RegisterActionHandler(automationdom.ActionTypeAddTags, acts)
+	return &reachRun{store: s, acts: acts, exec: e}
+}
+
+func (r *reachRun) execute(t *testing.T) *reachRun {
+	t.Helper()
+	if err := r.exec.ExecuteWithTenant(context.Background(), r.store.run.ID, r.store.run.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// status is the stored status of a step.
+func (r *reachRun) status(key string) automationdom.NodeRunStatus {
+	for _, st := range r.store.steps {
+		if st.NodeKey == key {
+			return st.Status
+		}
+	}
+	return ""
+}
+
+// resume does what the approval of a paused run stores.
+func (r *reachRun) resume(t *testing.T) *reachRun {
+	t.Helper()
+	if r.store.run.Status != automationdom.RunStatusPaused {
+		t.Fatalf("run is %s, want paused", r.store.run.Status)
+	}
+	r.store.run.Status = automationdom.RunStatusPending
+	r.store.run.Context = map[string]any{"change_cap_confirmed": true}
+	return r.execute(t)
+}
+
+// previewActs are the steps the preview shows as acting for the subject.
+func previewActs(t *testing.T, wf *automationdom.Workflow, trigger map[string]any) string {
+	t.Helper()
+	acts := &reachActs{}
+	s := &WorkflowService{evaluator: acts}
+	err := s.previewOne(context.Background(), wf, wf.GetTriggerNodes()[0], previewSubject{id: "x", trigger: trigger},
+		newTraceSum(wf), &PreviewResult{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return acts.sorted()
+}
+
+// A step runs only when the way to it was taken, however far behind the
+// condition it stands; preview, simulate and a live run say the same.
+func TestStepsReached(t *testing.T) {
+	twoSteps := []string{"t>c1", "c1:yes>ticket", "ticket>n1"}
+	twoConditions := []string{"t>c1", "c1:yes>c2", "c2:yes>request"}
+	noLine := []string{"t>c1", "c1:no>ticket", "ticket>n1"}
+	bothLines := []string{"t>c1", "c1:yes>a", "a>a2", "c1:no>b", "b>b2"}
+	twoWays := []string{"t>c1", "c1:yes>a", "c1:no>b", "a>end", "b>end"}
+	besides := []string{"t>c1", "c1:yes>a", "a>end", "t>b", "b>end"}
+	three := []string{"t>c1", "c1:yes>c2", "c2:yes>c3", "c3:yes>a", "c3:no>b"}
+	behindNo := []string{"t>c1", "c1:yes>c2", "c2:no>a", "a>n1"}
+	conditions := []string{"t>c1", "t>c2", "c1:yes>a", "c2:yes>a", "a>n1"}
+	cases := []struct {
+		name  string
+		graph []string
+		yes   []string
+		want  string
+	}{
+		{"yes line taken", twoSteps, []string{"c1"}, "n1 ticket"},
+		{"step behind a skipped step", twoSteps, nil, ""},
+		{"no line taken", noLine, nil, "n1 ticket"},
+		{"step behind a skipped step of the no line", noLine, []string{"c1"}, ""},
+		{"both lines, yes", bothLines, []string{"c1"}, "a a2"},
+		{"both lines, no", bothLines, nil, "b b2"},
+		{"two conditions in a row, both hold", twoConditions, []string{"c1", "c2"}, "request"},
+		{"two conditions in a row, the first does not hold", twoConditions, []string{"c2"}, ""},
+		{"two conditions in a row, the second does not hold", twoConditions, []string{"c1"}, ""},
+		{"two conditions in a row, none holds", twoConditions, nil, ""},
+		{"no line of a skipped condition", behindNo, nil, ""},
+		{"no line of a skipped condition that would hold", behindNo, []string{"c2"}, ""},
+		{"no line of the second condition", behindNo, []string{"c1"}, "a n1"},
+		{"three conditions, the first does not hold", three, []string{"c2", "c3"}, ""},
+		{"three conditions, the second does not hold", three, []string{"c1", "c3"}, ""},
+		{"three conditions, all hold", three, []string{"c1", "c2", "c3"}, "a"},
+		{"two ways, one taken", twoWays, []string{"c1"}, "a end"},
+		{"two ways, the other taken", twoWays, nil, "b end"},
+		{"a way besides the condition", besides, nil, "b end"},
+		{"two conditions on one step, both hold", conditions, []string{"c1", "c2"}, "a n1"},
+		{"two conditions on one step, one holds", conditions, []string{"c1"}, ""},
+		{"two conditions on one step, none holds", conditions, nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range []automationdom.Mode{automationdom.ModeLive, automationdom.ModeSimulate} {
+				r := newReachRun(t, reachGraph(t, tc.graph...), mode, reachTrigger(tc.yes...)).execute(t)
+				if got := r.acts.sorted(); got != tc.want {
+					t.Errorf("%s run: steps [%s], want [%s]", mode, got, tc.want)
+				}
+				for _, st := range r.store.steps {
+					if !st.Status.IsTerminal() {
+						t.Errorf("%s run: step %s ended %s", mode, st.NodeKey, st.Status)
+					}
+				}
+			}
+			if got := previewActs(t, reachGraph(t, tc.graph...), reachTrigger(tc.yes...)); got != tc.want {
+				t.Errorf("preview: steps [%s], want [%s]", got, tc.want)
+			}
+		})
+	}
+}
+
+// A run that waited at its change cap goes on with what is stored: a step
+// that was skipped before the pause does not lead anywhere after it.
+func TestStepsReached_AfterAPause(t *testing.T) {
+	cases := []struct {
+		name    string
+		graph   []string
+		skipped string // stored as skipped before the pause
+		want    string
+	}{
+		{"step behind a skipped step", []string{"t>a", "a>c1", "c1:yes>ticket", "a>c3", "c3:no>b", "ticket>x", "ticket>end", "b>end"}, "ticket", "a b end"},
+		{"condition behind a skipped condition", []string{"t>a", "a>c1", "c1:yes>c2", "a>c3", "c3:no>b", "c2:yes>x", "c2:no>y"}, "c2", "a b"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wf := reachGraph(t, tc.graph...)
+			wf.MaxChangesPerRun = 1
+			r := newReachRun(t, wf, automationdom.ModeLive, reachTrigger("c2")).execute(t)
+			if got := r.acts.sorted(); got != "a" {
+				t.Fatalf("before the pause: steps [%s], want [a]", got)
+			}
+			if got := r.status(tc.skipped); got != automationdom.NodeRunStatusSkipped {
+				t.Fatalf("before the pause: %s is %s, want skipped", tc.skipped, got)
+			}
+			if got := r.resume(t).acts.sorted(); got != tc.want {
+				t.Errorf("after the pause: steps [%s], want [%s]", got, tc.want)
+			}
+			if r.store.run.Status != automationdom.RunStatusCompleted {
+				t.Errorf("run ended %s", r.store.run.Status)
+			}
+		})
+	}
+}
+
+// The step that says why: skipped with the branch as its reason, never
+// recorded as done.
+func TestStepsReached_SkippedStepSaysWhy(t *testing.T) {
+	r := newReachRun(t, reachGraph(t, "t>c1", "c1:yes>c2", "c2:yes>ticket", "ticket>n1"), automationdom.ModeLive, reachTrigger("c2")).execute(t)
+	for _, st := range r.store.steps {
+		if !slices.Contains([]string{"c2", "ticket", "n1"}, st.NodeKey) {
+			continue
+		}
+		if st.Status != automationdom.NodeRunStatusSkipped || st.InCount != 0 || !maps.Equal(st.Skipped, map[string]int{automationdom.SkipBranchNotTaken: 1}) {
+			t.Errorf("step %s: %s in=%d skipped=%v", st.NodeKey, st.Status, st.InCount, st.Skipped)
+		}
+	}
+}
+
+// A failed step still ends its way, and only its way.
+func TestStepsReached_FailedStepEndsItsWay(t *testing.T) {
+	r := newReachRun(t, reachGraph(t, "t>a", "a>a2", "t>b", "b>b2"), automationdom.ModeLive, reachTrigger())
+	r.acts.fail = map[string]bool{"a": true}
+	if got := r.execute(t).acts.sorted(); got != "a b b2" {
+		t.Errorf("steps [%s], want [a b b2]", got)
+	}
+	if got := r.status("a2"); got != automationdom.NodeRunStatusSkipped {
+		t.Errorf("a2 is %s", got)
+	}
+}
