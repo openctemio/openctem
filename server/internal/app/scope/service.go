@@ -52,6 +52,9 @@ type Service struct {
 	// caller's data scope.
 	coverage  CoverageCounter
 	dataScope DataScopeResolver
+	// recorded reads the addresses of excluded names (derived_addresses.go).
+	recorded RecordedAddressReader
+	derived  derivedCache // the last read of recorded, per tenant
 	// exclusionMatches backs the bulk exclusion preview (bulk_exclusions.go).
 	exclusionMatches ExclusionMatchCounter
 	// entryImpact backs the bulk entry change preview (entry_impact.go).

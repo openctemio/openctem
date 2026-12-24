@@ -549,7 +549,14 @@ export interface RunDispatch {
   /** Targets the organization's exclusions left out, with the matching rules (first 50). */
   excluded?: {
     target?: string
-    rules?: { kind?: string; id?: string; pattern?: string; path_unreadable?: boolean }[]
+    rules?: {
+      kind?: string
+      id?: string
+      pattern?: string
+      path_unreadable?: boolean
+      resolved_name?: string
+      resolved_at?: string
+    }[]
     cut?: boolean
     removed_addresses?: number
   }[]

@@ -9,6 +9,7 @@ package scope
 
 import (
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 )
@@ -137,6 +138,29 @@ type RuleRef struct {
 	// PathUnreadable: the target is a URL on the host of this URL exclusion,
 	// excluded because its path cannot be read, not because the entry names it.
 	PathUnreadable bool `json:"path_unreadable,omitempty"`
+	// ResolvedName: the target is an address, left out because an excluded
+	// name resolves to it: the exclusion's own name, or its wildcard (never a
+	// name under it, which the reader may not be allowed to see). ResolvedAt
+	// is when the link was last seen.
+	ResolvedName string     `json:"resolved_name,omitempty"`
+	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+}
+
+// ResolvedText says why an address is left out by an exclusion of a name
+// ("" for any other rule).
+func (r RuleRef) ResolvedText() string {
+	if r.ResolvedName == "" {
+		return ""
+	}
+	seen := ""
+	if r.ResolvedAt != nil {
+		seen = " (last seen on " + r.ResolvedAt.UTC().Format(time.DateOnly) + ")"
+	}
+	name := r.ResolvedName
+	if strings.HasPrefix(name, "*") {
+		name = "a name under " + name
+	}
+	return name + " is excluded and resolves to this address" + seen
 }
 
 // messageUnreadablePath replaces the message of RefusalExcluded for a rule
@@ -201,6 +225,9 @@ func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
 	r := Refusal{Target: target, Code: code, Message: RefusalMessages[code], Rule: rule, Fixes: FixesFor(code, target, rule, oneOffDays)}
 	if code == RefusalExcluded && rule != nil && rule.PathUnreadable {
 		r.Message, r.Fixes = messageUnreadablePath, nil // removing the entry is not the fix
+	}
+	if code == RefusalExcluded && rule != nil && rule.ResolvedName != "" {
+		r.Message = "Not scanned: " + rule.ResolvedText() + "."
 	}
 	return r
 }

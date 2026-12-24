@@ -68,7 +68,7 @@ var (
 	ScanScheduleOutcomes = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "scan_schedule_outcomes_total",
-			Help: "Scheduled scan occurrences by outcome (triggered, skipped_overlap, skipped_misfire, deferred_window, duplicate_occurrence, failed, retry)",
+			Help: "Scheduled scan occurrences by outcome (triggered, skipped_overlap, skipped_misfire, deferred_window, deferred_scope_check, duplicate_occurrence, failed, retry)",
 		},
 		[]string{"outcome"},
 	)

@@ -96,14 +96,36 @@ A job can only name a path with a fixed start, so
 `https://app.example.com/*.pdf` leaves the whole site out for that scheme and
 port. The run names the exclusion and says what to write instead.
 
-An exclusion of an asset also matches its other names (a URL on it, its
-addresses). An exclusion of an address also excludes the names that resolve
-to it, except when the address is a shared front end inside a range a CDN,
-edge or hosting provider publishes: then only the address (bare, `host:port`,
-URL, inside a range) is left out, and names served through it are still
-scanned, port scans on the web ports only. An address known as an edge only
-by its network holder's name counts as dedicated. The exclusion preview
-lists the names an address exclusion would also stop.
+A Domain exclusion covers the name, and `host:port` and URLs on it. It also
+leaves out the addresses the inventory records for the name: as a bare address,
+a URL or `host:port` on it, and inside a range. Runs and the scope check name
+the exclusion and when the link was last seen.
+
+- Other names on the same address stay in scope. To stop them too, exclude the
+  address.
+- A shared front end (see below) is not left out. Neither is an address the
+  inventory does not know yet.
+- A new exclusion counts at once. An address the inventory links to an excluded
+  name later counts within 30 seconds, or within about eight minutes where the
+  inventory is so large that reading the addresses takes over 10 seconds.
+- The address stays out until someone removes the link between the two in the
+  inventory, or the exclusion. It does not end by itself when DNS changes.
+- URL and path exclusions leave out what they name, not the address.
+- The signer (section 3) checks approved exclusions only. To have it refuse the
+  address as well, exclude the address.
+- When the addresses cannot be read within 10 seconds, nothing is sent and the
+  reason is shown. Queued jobs, workflow steps and scheduled scans are tried
+  again.
+- When the addresses of excluded names cut a range into more than 4,096 pieces,
+  the run is refused and names the exclusion that adds the most.
+
+An exclusion of an address also excludes the names that resolve to it, except
+when the address is a shared front end inside a range a CDN, edge or hosting
+provider publishes: then only the address (bare, `host:port`, URL, inside a
+range) is left out, and names served through it are still scanned, port scans
+on the web ports only. An address known as an edge only by its network holder's
+name counts as dedicated. The exclusion preview lists the names an address
+exclusion would also stop.
 
 ## 3. How an exclusion reaches the sensor
 
@@ -140,7 +162,7 @@ cannot reach an excluded target.
    out (or fails the job when nothing is left).
 5. **Signed jobs.** With job signing, the signer's own ledger holds the
    approved exclusions and refuses to sign a job that names an excluded
-   target.
+   target. It does not know the addresses of excluded names (section 2).
 6. **Ingest drops what was not assigned.** A result for an address outside
    the addresses a range job was given (an excluded address included) is
    dropped, never stored.

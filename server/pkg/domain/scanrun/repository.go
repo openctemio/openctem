@@ -102,6 +102,8 @@ type RunRepository interface {
 	//   - Its retry_attempt < scan.max_retries
 	//   - It is the latest run for the scan
 	//   - The exponential backoff window has elapsed since completed_at
+	//   - No run of the scan was blocked with RefusalScopeCheckUnavailable
+	//     within ScopeCheckRetry
 	// Returns RetryCandidate records (run + retry config) for the controller to process.
 	ListPendingRetries(ctx context.Context, limit int) ([]RetryCandidate, error)
 
@@ -110,6 +112,11 @@ type RunRepository interface {
 	// so a dispatch that keeps failing runs out of budget instead of retrying
 	// every backoff interval forever.
 	ReleaseFailedRetryDispatch(ctx context.Context, tenantID, runID shared.ID) error
+
+	// ReleaseRetryClaim releases the claim of a retry that could not be
+	// checked now, and keeps the attempt: the run is offered again after
+	// ScopeCheckRetry.
+	ReleaseRetryClaim(ctx context.Context, tenantID, runID shared.ID) error
 }
 
 // RetryCandidate represents a failed scan run eligible for retry.

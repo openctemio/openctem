@@ -13,7 +13,14 @@ import { useTranslation } from '@/context/i18n-provider'
 
 export interface ExcludedTargetItem {
   target?: string
-  rules?: { kind?: string; id?: string; pattern?: string; path_unreadable?: boolean }[]
+  rules?: {
+    kind?: string
+    id?: string
+    pattern?: string
+    path_unreadable?: boolean
+    resolved_name?: string
+    resolved_at?: string
+  }[]
   cut?: boolean
   removed_addresses?: number
 }
@@ -55,7 +62,9 @@ export function ExcludedTargetsList({
                     })
                   : i.rules?.some((r) => r.path_unreadable)
                     ? t('scans.excluded.unreadable')
-                    : t('scans.excluded.whole', 'Not scanned')}
+                    : i.rules?.some((r) => r.resolved_name)
+                      ? t('scans.excluded.resolved')
+                      : t('scans.excluded.whole', 'Not scanned')}
               </span>
               <span className="text-xs">
                 {(i.rules ?? []).length === 0 ? (
