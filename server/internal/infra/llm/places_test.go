@@ -84,6 +84,7 @@ func TestPlacesFor(t *testing.T) {
 type busyModel struct {
 	now, most, calls atomic.Int64
 	takes            time.Duration
+	held             chan struct{} // when set, an answer comes once it is closed
 	err              error
 }
 
@@ -100,6 +101,9 @@ func (m *busyModel) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm
 		}
 	}
 	m.calls.Add(1)
+	if m.held != nil {
+		<-m.held
+	}
 	time.Sleep(m.takes)
 	return &llm.CompletionResponse{Content: "{}"}, m.err
 }
@@ -123,17 +127,22 @@ func TestPlaced_NeverMoreCallsThanPlaces(t *testing.T) {
 		t.Errorf("%d at once, %d answered", model.most.Load(), answered.Load())
 	}
 
-	model.takes = 200 * time.Millisecond
+	model.held = make(chan struct{})
 	for _, r := range replicas {
 		wg.Go(func() { _, _ = r.Complete(llm.Background(context.Background(), 0), llm.CompletionRequest{}) })
 	}
-	time.Sleep(50 * time.Millisecond)
-	before, began := model.calls.Load(), time.Now()
-	_, err := replicas[1].Complete(llm.Background(context.Background(), 0), llm.CompletionRequest{})
-	var wait *llm.WaitError
-	if !errors.As(err, &wait) || wait.After <= 0 || time.Since(began) > 100*time.Millisecond || model.calls.Load() != before {
-		t.Errorf("a third background call on two places: %v after %s", err, time.Since(began))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for model.now.Load() < 2 && ctx.Err() == nil {
+		time.Sleep(time.Millisecond)
 	}
+	before := model.calls.Load()
+	_, err := replicas[1].Complete(llm.Background(ctx, 0), llm.CompletionRequest{})
+	var wait *llm.WaitError
+	if !errors.As(err, &wait) || wait.After <= 0 || model.calls.Load() != before {
+		t.Errorf("a third background call on two places: %v", err)
+	}
+	close(model.held)
 	wg.Wait()
 }
 

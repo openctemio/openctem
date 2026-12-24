@@ -216,6 +216,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"AIWorkQueue.Marked":                                       "system: the queue worker takes findings that automatic triage could not queue yet; ids only, each goes into the queue of its own organization, and a person never sees the result",
 	"notificationAssigneeExpr":                                 "the assignee of the finding a notice is about, with the pentest member rule; being the assignee stands in for the data scope, and both callers add the rule of hidden assets",
 	"WorkMailRepository.LeaveOut":                              "system: which queued e-mails to drop; returns queue ids only, and who may open the item is asked at sending (workmail.Opener)",
 	"WorkMailRepository.EnqueueDueSoon":                        "system: queues ids of findings near their deadline for their assignees; nothing is returned, and who may open the finding is asked at sending",

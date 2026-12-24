@@ -24,20 +24,18 @@ import (
 // =============================================================================
 
 type mockAITriageRepo struct {
-	results          map[string]*aitriage.TriageResult
-	createErr        error
-	updateErr        error
-	getByIDErr       error
-	getByFindingErr  error
-	listErr          error
-	hasPendingErr    error
-	hasPendingResult bool
-	findStuckErr     error
-	findStuckResult  []*aitriage.TriageResult
-	markStuckErr     error
-	markStuckResult  bool
-	acquireErr       error
-	acquireResult    *aitriage.TriageContext
+	results         map[string]*aitriage.TriageResult
+	createErr       error
+	updateErr       error
+	getByIDErr      error
+	getByFindingErr error
+	listErr         error
+	findStuckErr    error
+	findStuckResult []*aitriage.TriageResult
+	markStuckErr    error
+	markStuckResult bool
+	acquireErr      error
+	acquireResult   *aitriage.TriageContext
 
 	createCalls int
 	updateCalls int
@@ -131,13 +129,6 @@ func (m *mockAITriageRepo) AcquireTriageSlot(_ context.Context, _, _ shared.ID) 
 		return nil, m.acquireErr
 	}
 	return m.acquireResult, nil
-}
-
-func (m *mockAITriageRepo) HasPendingOrProcessing(_ context.Context, _, _ shared.ID) (bool, error) {
-	if m.hasPendingErr != nil {
-		return false, m.hasPendingErr
-	}
-	return m.hasPendingResult, nil
 }
 
 func (m *mockAITriageRepo) FindStuckJobs(_ context.Context, _ time.Duration, _ int) ([]*aitriage.TriageResult, error) {
@@ -875,7 +866,7 @@ func TestAITriage_GetLatestTriageByFinding_InvalidTenantID(t *testing.T) {
 		log,
 	)
 
-	_, err := svc.GetLatestTriageByFinding(context.Background(), "bad", "550e8400-e29b-41d4-a716-446655440000")
+	_, err := svc.GetLatestTriageByFinding(context.Background(), "bad", "550e8400-e29b-41d4-a716-446655440000", shared.ID{})
 	if err == nil {
 		t.Fatal("expected error for invalid tenant ID")
 	}
@@ -892,7 +883,7 @@ func TestAITriage_GetLatestTriageByFinding_InvalidFindingID(t *testing.T) {
 		log,
 	)
 
-	_, err := svc.GetLatestTriageByFinding(context.Background(), "550e8400-e29b-41d4-a716-446655440000", "bad")
+	_, err := svc.GetLatestTriageByFinding(context.Background(), "550e8400-e29b-41d4-a716-446655440000", "bad", shared.ID{})
 	if err == nil {
 		t.Fatal("expected error for invalid finding ID")
 	}

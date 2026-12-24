@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/openctemio/openctem/server/internal/app/automation"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -53,4 +54,17 @@ func (r aiRequesterRights) MayTriage(ctx context.Context, tenantID, person, find
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// aiPaused answers whether an administrator stopped the AI work: that of the
+// connection, or that of the organization.
+func aiPaused(q aitriagedom.Queue) func(ctx context.Context, conn, tenantID string) (bool, error) {
+	return func(ctx context.Context, conn, tenantID string) (bool, error) {
+		scopes := []string{conn}
+		if id, err := shared.IDFromString(tenantID); err == nil {
+			scopes = append(scopes, aitriagedom.PauseOrg(id))
+		}
+		at, err := q.PausedSince(ctx, scopes...)
+		return at != nil, err
+	}
 }

@@ -103,7 +103,8 @@ func TestAITriage_PromptMaskedAndAnswerUnmasked(t *testing.T) {
 
 	require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
 	require.Equal(t, 1, e.calls)
-	require.Equal(t, []shared.ID{h.tenantID}, mi.tenants, "the policy is read for the finding's own organization")
+	// Once for the prompt, once for the mark that tells whether anything changed.
+	require.Equal(t, []shared.ID{h.tenantID, h.tenantID}, mi.tenants, "the policy is read for the finding's own organization")
 
 	for _, raw := range []string{maskHost, "example.com", maskIP, maskEmail, maskOrg, "12345", "session=abc"} {
 		require.NotContains(t, e.prompt, raw, "the provider must not see %q", raw)
@@ -176,7 +177,7 @@ func TestAITriage_MasksForTheConnectionInUse(t *testing.T) {
 	h, _, f, row := maskHarness(t, mi)
 	h.ai.s.Mode, h.ai.s.Provider, h.ai.s.BaseURL = tenant.AIModeBYOK, tenant.LLMProviderOpenAICompatible, "https://llm.example.com/v1"
 	require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
-	require.Equal(t, []tenant.AIConnection{h.ai.s.Connection()}, mi.conns)
+	require.Equal(t, []tenant.AIConnection{h.ai.s.Connection(), h.ai.s.Connection()}, mi.conns)
 	require.Equal(t, tenant.AIConnectionOwn, mi.conns[0].ID)
 }
 
