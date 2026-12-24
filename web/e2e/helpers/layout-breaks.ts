@@ -32,6 +32,7 @@ import {
   type MatrixBreaks,
 } from './layout-matrix'
 import { formatMixedRow, probeRowMix } from './page-anatomy'
+import { isFindingsList } from './findings-list'
 
 /**
  * No text overlaps, no word broken inside, nothing cut without an ellipsis,
@@ -1539,7 +1540,7 @@ export function findingRail(options: Options) {
     const RAIL_WIDTHS = [390, 1024, 1280, 1440, 2000]
     test('/findings/[id] rail rows stay inside the rail', async ({ page, baseURL }, testInfo) => {
       test.setTimeout(240_000)
-      const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+      const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
         timeout: 60_000,
       })
       await page.goto('/findings')

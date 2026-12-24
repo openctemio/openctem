@@ -374,7 +374,7 @@ export function SensorInstallFlow({
               <RadioTower className="h-5 w-5" />
             </span>
             <div className="space-y-2">
-              <h2 className="text-xl font-semibold">{heading}</h2>
+              <h2 className="text-section">{heading}</h2>
               {intro}
             </div>
           </>

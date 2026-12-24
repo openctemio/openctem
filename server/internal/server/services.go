@@ -430,6 +430,14 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 	}
 }
 
+// scanOwnerActivity answers for a scan's owner with the rule for every stored
+// person (datascope.Enforcer.AssertMayAct).
+type scanOwnerActivity struct{ repo *postgres.DataScopeRepository }
+
+func (a scanOwnerActivity) IsActiveTenantMember(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return a.repo.MayActNow(ctx, tenantID, userID)
+}
+
 // membershipAdminLookup decides admin status outside a request (WebSocket
 // subscriptions, background jobs); see datascope.MembershipAdminLookup.
 func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
@@ -1051,6 +1059,9 @@ type Services struct {
 	AITriage *aitriage.AITriageService
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
+	// AIQueueWorker runs what waits in the AI work queue on this replica.
+	AIQueueWorker *aitriage.QueueWorker
+	aiQueue       *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1456,7 +1467,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
-	s.Scope.SetZones(repos.ScanZone) // the scan zones a pattern replacement reports on
+	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
@@ -2241,6 +2253,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
 		llmFactory.SetPlaces(places)
+		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -3283,7 +3297,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
-	s.Scan.SetOwnerActivity(repos.AccessControl)
+	s.Scan.SetOwnerActivity(scanOwnerActivity{repos.DataScope})
 	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
 	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
 	s.Scan.SetOrganizationAccess(s.DataScope)
@@ -3445,6 +3459,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
+		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
 	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
@@ -4617,7 +4633,7 @@ func NewJobClient(cfg *config.Config, log *logger.Logger) (*jobs.Client, error) 
 // their tasks are enqueued whether or not SMTP is on, and SMTP_ENABLED
 // defaults to false. Returning early here (as this used to)
 // left those queues with no consumer in a default deployment.
-func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageService *aitriage.AITriageService, log *logger.Logger) (*jobs.Worker, error) {
+func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiQueue *aitriage.QueueWorker, log *logger.Logger) (*jobs.Worker, error) {
 	redisAddr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
 	redisTLS, err := redis.TLSConfig(&cfg.Redis)
 	if err != nil {
@@ -4634,8 +4650,9 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 
 	// Build worker options
 	var opts []jobs.WorkerOption
-	if aiTriageService != nil {
-		opts = append(opts, jobs.WithAITriageProcessor(aiTriageService))
+	if aiQueue != nil {
+		// Tasks from before the queue: each puts its row into the queue.
+		opts = append(opts, jobs.WithAITriageProcessor(aiQueue))
 	}
 
 	worker, err := jobs.NewWorker(workerCfg, emailService, log, opts...)

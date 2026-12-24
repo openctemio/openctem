@@ -555,10 +555,7 @@ export function DetailHeader({
             <SheetTitle
               ref={titleRef}
               {...titleClamp.textProps}
-              className={cn(
-                'min-w-0 text-lg leading-tight font-semibold break-words',
-                titleClamp.textProps.className
-              )}
+              className={cn('min-w-0 text-section break-words', titleClamp.textProps.className)}
             >
               {blankTitle ? (
                 <NameOrUntitled name={null} fallback={untitled} />

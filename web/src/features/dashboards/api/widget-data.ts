@@ -311,6 +311,8 @@ export interface DashboardData {
   stale: boolean
   last_refresh_error?: string
   widgets: WidgetValue[]
+  /** What the figures leave out because the asset is out of scope. */
+  out_of_scope?: { open: number; critical: number; drill: string }
 }
 
 export function dashboardDataKey(kind: DashboardKind, id: string): string {

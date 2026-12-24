@@ -30,11 +30,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
 
 function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div
-      data-slot="card-title"
-      className={cn('min-w-0 leading-none font-semibold', className)}
-      {...props}
-    />
+    <div data-slot="card-title" className={cn('min-w-0 text-card-title', className)} {...props} />
   )
 }
 

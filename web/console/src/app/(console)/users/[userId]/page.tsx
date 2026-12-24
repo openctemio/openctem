@@ -133,7 +133,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
             <div className="grid gap-5 lg:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
+                  <CardTitle>
                     {t('admin.users.orgs', 'Organizations')}
                     <span className="ms-2 text-sm font-normal text-muted-foreground tabular-nums">
                       {user.membership_list.length}
@@ -174,9 +174,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
 
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">
-                    {t('admin.users.identities', 'Linked identities')}
-                  </CardTitle>
+                  <CardTitle>{t('admin.users.identities', 'Linked identities')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {user.identities.length === 0 ? (
@@ -202,7 +200,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle>
                   {t('admin.users.sessions', 'Active sessions')}
                   <span className="ms-2 text-sm font-normal text-muted-foreground tabular-nums">
                     {user.sessions.length}
@@ -259,7 +257,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
             </Card>
 
             <section className="space-y-3">
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section">
                 {t('admin.users.activity', 'Administrator actions on this account')}
               </h2>
               <AdminActivityTable

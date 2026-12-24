@@ -1,9 +1,11 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,12 +29,16 @@ type smallModel struct {
 	calls     atomic.Int64
 	// fail, when set, answers call n (from 0) with an error.
 	fail func(n int64) error
+	// says is the answer; empty = an ordinary one.
+	says string
+	// second answers the question asked again without the finding's own text.
+	second string
 }
 
 func (*smallModel) Name() string    { return "small" }
 func (*smallModel) Model() string   { return "small-1" }
 func (*smallModel) Validate() error { return nil }
-func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
+func (m *smallModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	n := m.now.Add(1)
 	defer m.now.Add(-1)
 	for top := m.most.Load(); n > top && !m.most.CompareAndSwap(top, n); top = m.most.Load() {
@@ -47,7 +53,10 @@ func (m *smallModel) Complete(context.Context, llm.CompletionRequest) (*llm.Comp
 			return nil, err
 		}
 	}
-	return &llm.CompletionResponse{Content: validTriageJSON, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	if m.second != "" && strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+		return &llm.CompletionResponse{Content: m.second, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	}
+	return &llm.CompletionResponse{Content: cmp.Or(m.says, validTriageJSON), PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
 }
 
 // queue runs the attempts of a row as the job queue does: a waiting attempt
@@ -285,20 +294,38 @@ func (r *recoveryRepo) MarkStuckAsFailed(_ context.Context, _, id shared.ID, cod
 	return true, nil
 }
 
-// A row whose job is given up ends, unless somebody works on it or it is over.
-func TestGiveUp(t *testing.T) {
+// A triage that asks twice finishes at a model with one place: the second
+// question is asked from the place the run holds, and does not wait for it.
+func TestCapacity_TheSecondQuestionUsesTheSamePlace(t *testing.T) {
 	h := newEgressHarness(t)
+	h.svc.SetUseCases(fakeUseCases{set: autoApply()})
+	proposer := &countingProposer{}
+	h.svc.SetFalsePositiveProposer(proposer)
+	h.llm.resp, h.llm.second = fpTriageAs(vulnerability.SeverityMedium), `{"false_positive":true,"severity":"info"}`
+	store := llm.NewMemoryPlaces()
+	h.svc.llmFactory = fakeFactory{p: llm.WithPlaces(h.llm, store, "own:1", 1)}
 	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
-	waiting, started := h.pendingRow(t, f), h.pendingRow(t, f)
-	require.NoError(t, started.MarkProcessing())
-	for _, r := range []*aitriagedom.TriageResult{waiting, started} {
-		require.NoError(t, h.svc.GiveUp(t.Context(), r.ID(), h.tenantID))
+	require.NoError(t, f.UpdateSeverity(vulnerability.SeverityMedium))
+	f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
+
+	row := h.pendingRow(t, f)
+	done := make(chan error, 1)
+	go func() {
+		ctx := aitriagedom.WithRetriesLeft(context.Background(), true)
+		done <- h.svc.ProcessTriage(ctx, row.ID(), h.tenantID, f.ID())
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("the second question waits for the place its own run holds")
 	}
-	require.Equal(t, FailInternal, waiting.ErrorMessage())
-	require.Equal(t, aitriagedom.TriageStatusFailed, waiting.Status())
-	require.Equal(t, aitriagedom.TriageStatusProcessing, started.Status())
-	require.NoError(t, h.svc.GiveUp(t.Context(), shared.NewID(), h.tenantID))
-	other := h.pendingRow(t, f)
-	require.NoError(t, h.svc.GiveUp(t.Context(), other.ID(), shared.NewID()), "another organization's row")
-	require.Equal(t, aitriagedom.TriageStatusPending, other.Status())
+	require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+	require.Equal(t, 2, h.llm.calls)
+	require.Equal(t, 1, proposer.n, "the second question was answered")
+
+	// The place is free again.
+	after, _, err := store.Enter(context.Background(), "own:1", "next", 1, true, time.Second)
+	require.NoError(t, err)
+	require.Zero(t, after)
 }

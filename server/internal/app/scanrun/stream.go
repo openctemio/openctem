@@ -377,6 +377,9 @@ func (s *Service) startStream(ctx context.Context, run *scanrun.Run, template *s
 		metrics.ScanStageStreamWaves.WithLabelValues("start", "empty").Inc()
 	case errors.Is(err, errStageDeferred):
 		metrics.ScanStageStreamWaves.WithLabelValues("start", "deferred").Inc()
+	case errors.Is(err, errStageScopeWait):
+		metrics.ScanStageStreamWaves.WithLabelValues("start", "deferred").Inc()
+		s.logScopeWait(run, step, err)
 	case errors.Is(err, errStageAlreadyPlanned):
 	case errors.As(err, &tooClose):
 		s.settleStepDeadlineTooClose(ctx, run, sr, step.StepKey, tooClose)

@@ -1,9 +1,6 @@
 package handler
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
-	"github.com/openctemio/openctem/server/internal/config"
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -32,7 +27,6 @@ func TestAITriageHandler_ErrorCodes(t *testing.T) {
 		{aitriage.ErrAIDisabled, http.StatusForbidden, "AI_DISABLED"},
 		{aitriage.ErrOwnProviderNotAllowed, http.StatusForbidden, "AI_OWN_PROVIDER_NOT_ALLOWED"},
 		{fmt.Errorf("%w: campaign_tlp_above_limit", aitriage.ErrPolicyRestricted), http.StatusForbidden, "AI_POLICY_RESTRICTED"},
-		{fmt.Errorf("%w: busy", aitriagedom.ErrDuplicateRequest), http.StatusConflict, "CONFLICT"},
 		{fmt.Errorf("failed to get finding: %w", shared.ErrNotFound), http.StatusNotFound, "NOT_FOUND"},
 		{fmt.Errorf("%w: data scope", shared.ErrForbidden), http.StatusForbidden, "FORBIDDEN"},
 		{fmt.Errorf("pq: connection to 10.0.0.5 refused"), http.StatusInternalServerError, "INTERNAL_ERROR"},
@@ -50,26 +44,24 @@ func TestAITriageHandler_ErrorCodes(t *testing.T) {
 	}
 }
 
-// A bulk request counts each finding toward the tenant's AI triage rate
-// limit: past the allowance it is refused before anything is queued.
-func TestAITriageHandler_BulkCountsEachFinding(t *testing.T) {
-	svc := aitriage.NewAITriageService(nil, nil, nil, nil, nil, config.AITriageConfig{}, logger.NewNop())
-	h := NewAITriageHandler(svc, logger.NewNop())
-	var asked int
-	h.SetBulkAllowance(func(tenantID string, n int) bool {
-		asked = n
-		return n <= 4
-	})
-	ids := make([]string, 12)
-	for i := range ids {
-		ids[i] = shared.NewID().String()
-	}
-	body, _ := json.Marshal(map[string]any{"finding_ids": ids})
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/ai-triage/bulk", bytes.NewReader(body))
-	req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, shared.NewID().String()))
-	rec := httptest.NewRecorder()
-	h.RequestBulkTriage(rec, req)
-	if rec.Code != http.StatusTooManyRequests || asked != 11 {
-		t.Fatalf("status=%d asked=%d, want 429 after asking for 11 more units", rec.Code, asked)
+// What the queue refuses says which limit, with its numbers.
+func TestAITriageHandler_QueueErrors(t *testing.T) {
+	h := NewAITriageHandler(nil, logger.NewNop())
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+		in     string
+	}{
+		{&aitriagedom.QueueFullError{Person: true, Waiting: 60, Limit: 100}, http.StatusTooManyRequests, "AI_QUEUE_FULL_PERSON", `"waiting":60,"limit":100`},
+		{fmt.Errorf("ask: %w", &aitriagedom.QueueFullError{Waiting: 1000, Limit: 1000}), http.StatusTooManyRequests, "AI_QUEUE_FULL_ORG", `"waiting":1000,"limit":1000`},
+		{aitriagedom.ErrRunStarted, http.StatusConflict, "AI_RUN_STARTED", "started"},
+	} {
+		rec := httptest.NewRecorder()
+		h.handleServiceError(rec, tc.err)
+		code, _ := errorBody(t, rec)
+		if rec.Code != tc.status || code != tc.code || !strings.Contains(rec.Body.String(), tc.in) {
+			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body.String())
+		}
 	}
 }

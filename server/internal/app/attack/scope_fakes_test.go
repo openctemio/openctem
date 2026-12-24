@@ -16,7 +16,14 @@ type fakeScopeRepo struct {
 	inScope map[string]bool
 }
 
+func (fakeScopeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (f fakeScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
+	return false, nil
+}
+
+// No asset is hidden from anybody (private program assets).
+func (f fakeScopeRepo) HasHiddenAssets(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, nil
 }
 

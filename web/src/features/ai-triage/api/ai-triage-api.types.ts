@@ -31,6 +31,8 @@ export interface ApiTriageResult {
   error_code?: string
   /** Why no request was filed from the result. */
   not_filed?: string
+  /** Where a run stands that has not ended; the time is in seconds. */
+  waiting?: { about_seconds?: number }
 }
 
 /**
@@ -48,6 +50,8 @@ export interface ApiRemediationStep {
 export interface ApiRequestTriageResponse {
   job_id: string
   status: string
+  /** The last result, when nothing changed since it; no new analysis started. */
+  result?: ApiTriageResult
 }
 
 /**
@@ -65,6 +69,7 @@ export interface ApiTriageHistoryResponse {
  */
 export interface ApiRequestTriageInput {
   mode?: 'quick' | 'detailed'
+  again?: boolean
 }
 
 /**

@@ -117,12 +117,12 @@ function FrameworkCard({ stats }: { stats: FrameworkStats }) {
         <CardDescription>{stats.framework}</CardDescription>
         {noneTested ? (
           // Nothing tested yet: say so in words, never a big dash as the headline.
-          <CardTitle className="text-base font-medium text-muted-foreground">
+          <CardTitle className="text-muted-foreground">
             {t('validation.controlTesting.notTestedYet', 'Not tested yet')}
           </CardTitle>
         ) : (
           <CardTitle
-            className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing figure; only its text is translated
+            className="text-figure tabular-nums" // anatomy-ok: existing figure; only its text is translated
           >
             {t('validation.controlTesting.passing', '{pct}% passing', { pct: passRate })}
           </CardTitle>
@@ -1014,7 +1014,7 @@ export default function ControlTestingPage() {
         {simulationEnabled && mitreCoverage.length > 0 && (
           <section className="space-y-3">
             <div>
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section">
                 {t('validation.controlTesting.mitreTitle', 'MITRE ATT&CK coverage')}
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -1036,7 +1036,7 @@ export default function ControlTestingPage() {
         )}
 
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('validation.controlTesting.controlsTitle', 'Security controls')}
           </h2>
           {controlTests.length === 0 && !testsError ? (

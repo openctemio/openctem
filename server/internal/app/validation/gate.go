@@ -79,6 +79,9 @@ func refusalReason(d *scanapp.DispatchTargets) string {
 		return "the target was not allowed"
 	}
 	if len(d.Excluded) > 0 {
+		if why := d.DerivedReason(d.Excluded[0]); why != "" {
+			return "the target is out of scope: " + why
+		}
 		return "the target matches an active scope exclusion"
 	}
 	if len(d.Refused) > 0 && d.Refused[0].Reason != "" {

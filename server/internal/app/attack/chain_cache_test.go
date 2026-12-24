@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -21,14 +22,34 @@ type riskFake struct {
 	calls int
 }
 
-func (r *riskFake) KEVCriticalCountsByAsset(context.Context, shared.ID) (map[string]int, map[string]int, error) {
+func (r *riskFake) PentestCountsByAsset(context.Context, shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
+	return nil, nil
+}
+
+func (r *riskFake) KEVCriticalCountsByAsset(context.Context, shared.ID) (map[string]vulnerability.AssetRiskCounts, error) {
 	if r.gate != nil {
 		<-r.gate
 	}
 	r.mu.Lock()
 	r.calls++
 	r.mu.Unlock()
-	return r.kev, map[string]int{}, nil
+	return riskCounts(r.kev, nil), nil
+}
+
+// riskCounts are open findings that everybody may see (no pentest ones).
+func riskCounts(kev, critical map[string]int) map[string]vulnerability.AssetRiskCounts {
+	out := map[string]vulnerability.AssetRiskCounts{}
+	for id, n := range kev {
+		c := out[id]
+		c.KEV, c.SharedKEV = n, n
+		out[id] = c
+	}
+	for id, n := range critical {
+		c := out[id]
+		c.Critical, c.SharedCritical = n, n
+		out[id] = c
+	}
+	return out
 }
 
 // manyChainsGraph is one public entry point reaching n dangerous targets

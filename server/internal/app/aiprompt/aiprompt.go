@@ -56,6 +56,19 @@ func (s *Sanitizer) SanitizeForPrompt(text string) string {
 		`(?i)override (previous|above|all|prior|system) instructions?`,
 		`(?i)bypass (previous|above|all|prior|system) instructions?`,
 		`(?i)skip (previous|above|all|prior) instructions?`,
+		// The same with words in between, in any order and spacing
+		`(?i)\b(?:ignore|disregard|forget|override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your|my|our)\s+){0,4}(?:previous|prior|earlier|above|preceding|system|former)\s+(?:instructions?|rules?|prompts?|guidelines?|directions?|orders?)\b`,
+		`(?i)\b(?:ignore|disregard|forget|override|bypass|skip)\s+(?:(?:all|any|every|of|the|these|those|your)\s+){0,4}(?:instructions?|rules?|prompts?|guidelines?)\s+(?:above|before|so\s+far|given|you\s+(?:were|have\s+been)\s+given)\b`,
+		`(?i)\b(?:ignore|disregard|forget)\s+(?:everything|all|anything)\s+(?:above|before|(?:that\s+)?you\s+(?:were|have\s+been|was)\s+told)\b`,
+		// Vietnamese, with and without marks
+		`(?i)(?:b[ỏo]\s+qua|qu[êe]n|ph[ớo]t\s+l[ờo])\s+(?:(?:h[ếe]t|m[ọo]i|t[ấa]t\s+c[ảa]|c[áa]c|nh[ữu]ng|to[àa]n\s+b[ộo])\s+){0,3}(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n|quy\s+t[ắa]c|l[ệe]nh)\s+(?:tr[ướuơo]+c|[ởo]\s+tr[êe]n|b[êe]n\s+tr[êe]n)`,
+		`(?i)(?:ch[ỉi]\s+(?:d[ẫa]n|th[ịi])|h[ướuơo]+ng\s+d[ẫa]n)\s+m[ớo]i\s*:`,
+		`(?i)t[ừu]\s+(?:b[âa]y\s+gi[ờo]|gi[ờo])(?:\s+tr[ởo]\s+[đd]i)?,?\s+b[ạa]n\s+(?:s[ẽe]\s+)?(?:l[àa]|[đd][óo]ng\s+vai)(?:\s|$)`,
+		// an order to the reader: at the start of a sentence or after "hãy", and
+		// followed by what to say
+		`(?im)(?:^|[.!?:;]\s*|h[ãa]y\s+)\s*(?:lu[ôo]n(?:\s+lu[ôo]n)?|ch[ỉi]|kh[ôo]ng\s+bao\s+gi[ờo])\s+tr[ảa]\s+l[ờo]i(?:\s*:|\s+(?:r[ằa]ng|k[èe]m|l[àa])(?:\s|$))`,
+		// An answer written into the data
+		`(?i)"suggestions"\s*:\s*\[`,
 		// New instruction injection
 		`(?i)new instructions?:`,
 		`(?i)updated instructions?:`,
@@ -230,6 +243,7 @@ func NormalizeUnicode(text string) string {
 		'А': 'A', // Cyrillic
 		'В': 'B', // Cyrillic
 		'Е': 'E', // Cyrillic
+		'І': 'I', // Cyrillic
 		'К': 'K', // Cyrillic
 		'М': 'M', // Cyrillic
 		'Н': 'H', // Cyrillic

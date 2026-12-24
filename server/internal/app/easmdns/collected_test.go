@@ -25,7 +25,7 @@ import (
 // collectOver collects the answers about one name through a's answers.
 func collectOver(t *testing.T, a dnsposture.Asker, in dnsposture.Input) *collectedAnswers {
 	t.Helper()
-	out, err := Direct{DNS: a}.Collect(context.Background(), shared.NewID(), in)
+	out, err := Direct{DNS: a, Exclusions: noExclusions}.Collect(context.Background(), shared.NewID(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestPrivateNameServerKeepsTheExposure(t *testing.T) {
 	name := Target{AssetID: shared.NewID(), Name: "dev.example.com"}
 	store := newMemStore(name)
 	dns := world(map[string]authReply{}, map[string]authReply{})
-	svc := NewService(Direct{DNS: scriptedAsker{dns}}, store, store, logger.NewNop())
+	svc := NewService(Direct{DNS: scriptedAsker{dns}, Exclusions: noExclusions}, store, store, logger.NewNop())
 	ctx, tenant := context.Background(), shared.NewID()
 	if res, err := svc.MonitorTenant(ctx, tenant); err != nil || res.Found != 1 {
 		t.Fatalf("first run %+v %v", res, err)
@@ -363,7 +363,7 @@ func TestPrivateNameServerIsNamedWithoutItsAddress(t *testing.T) {
 				dns.recursive[key("ns1.example.com", dnsprobe.TypeA)] = aRec("ns1.example.com", ip)
 			}
 			store := newMemStore(name)
-			if _, err := NewService(Direct{DNS: scriptedAsker{dns}}, store, store, logger.NewNop()).MonitorTenant(context.Background(), shared.NewID()); err != nil {
+			if _, err := NewService(Direct{DNS: scriptedAsker{dns}, Exclusions: noExclusions}, store, store, logger.NewNop()).MonitorTenant(context.Background(), shared.NewID()); err != nil {
 				t.Fatal(err)
 			}
 			k := name.AssetID.String() + "|dangling"

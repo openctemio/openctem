@@ -192,6 +192,7 @@ type fakeScans struct {
 	scans map[shared.ID]*scan.Scan
 	facts scangov.Facts
 	runs  []string
+	reads int // how often a scan's facts were read
 }
 
 func (f *fakeScans) GovernanceSubject(_ context.Context, t, id shared.ID) (*scan.Scan, scangov.Definition, scangov.Facts, error) {
@@ -204,6 +205,7 @@ func (f *fakeScans) GovernanceSubject(_ context.Context, t, id shared.ID) (*scan
 }
 
 func (f *fakeScans) GovernanceSubjectOf(_ context.Context, sc *scan.Scan) (scangov.Definition, scangov.Facts, error) {
+	f.reads++
 	return scangov.Definition{Targets: sc.Targets, ScanType: "single", ScannerName: sc.ScannerName,
 		Intensity: scangov.IntensityName(f.facts.IntensityTier)}, f.facts, nil
 }
@@ -468,5 +470,17 @@ func TestRemindIsRateLimited(t *testing.T) {
 	}
 	if _, _, err := r.svc.Remind(ctx, r.tid, req.ID, act(member)); !errors.Is(err, scangov.ErrReminderTooSoon) {
 		t.Fatalf("second reminder: %v", err)
+	}
+}
+
+// The preview of a scan form reads the scan's targets only when approvals are
+// not off.
+func TestPreview_OffReadsNothing(t *testing.T) {
+	for mode, reads := range map[scangov.Mode]int{scangov.ModeOff: 0, scangov.ModeOn: 1, scangov.ModeStrict: 1} {
+		r := newRig(t, mode, nil)
+		ev, err := r.svc.Preview(context.Background(), r.sc, member)
+		if err != nil || ev.Mode != mode || ev.Required != (mode != scangov.ModeOff) || r.scans.reads != reads {
+			t.Errorf("%s: %+v, %d reads, want %d (%v)", mode, ev, r.scans.reads, reads, err)
+		}
 	}
 }

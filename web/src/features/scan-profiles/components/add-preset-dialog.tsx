@@ -144,7 +144,7 @@ export function AddPresetDialog({ open, onOpenChange }: AddPresetDialogProps) {
                         </div>
                       ) : null}
                     </div>
-                    <CardTitle className="text-base">{presetName(type)}</CardTitle>
+                    <CardTitle>{presetName(type)}</CardTitle>
                     <CardDescription className="text-xs">
                       {t(`scans.profiles.preset.${type}.description`)}
                     </CardDescription>

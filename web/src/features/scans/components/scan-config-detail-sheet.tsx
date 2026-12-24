@@ -6,6 +6,7 @@
  * schedule and targets in their own tabs.
  */
 
+import { NamesHidden } from './names-hidden'
 import { IntensityBadge } from './intensity-badge'
 import { useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
@@ -263,9 +264,10 @@ function Details({ config }: { config: ScanConfig }) {
         ? [config.asset_group_id]
         : []
   const targets = config.targets ?? []
+  const hidden = config.targets_hidden ?? 0
   return (
     <DetailSections>
-      {(groupIds.length > 0 || targets.length > 0 || config.asset_selection) && (
+      {(groupIds.length > 0 || targets.length + hidden > 0 || config.asset_selection) && (
         <DetailSection title={t('scans.sheet.targets')}>
           <DetailFieldGrid>
             {groupIds.length > 0 && (
@@ -289,9 +291,11 @@ function Details({ config }: { config: ScanConfig }) {
                 <ScanSelectionFacts config={config} />
               </DetailField>
             )}
-            {targets.length > 0 && (
+            {targets.length + hidden > 0 && (
               <DetailField
-                label={t('scans.sheet.directTargets', undefined, { count: targets.length })}
+                label={t('scans.sheet.directTargets', undefined, {
+                  count: targets.length + hidden,
+                })}
                 full
               >
                 <span className="flex flex-wrap gap-1">
@@ -306,6 +310,7 @@ function Details({ config }: { config: ScanConfig }) {
                     </Badge>
                   )}
                 </span>
+                <NamesHidden count={hidden} />
               </DetailField>
             )}
             {(hasDynamicTargets(targets, config.target_options) || hasCidrTarget(targets)) && (
@@ -325,6 +330,7 @@ function Details({ config }: { config: ScanConfig }) {
               </DetailField>
             )}
           </DetailFieldGrid>
+          <NamesHidden rule={config.asset_selection} />
         </DetailSection>
       )}
       <DetailSection title={t('scans.sheet.identity')}>

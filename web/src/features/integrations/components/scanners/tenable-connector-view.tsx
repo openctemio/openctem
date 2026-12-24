@@ -116,7 +116,7 @@ export function TenableConnectorView() {
 
         {coverage && (
           <section className="mt-5" aria-labelledby="tsc-coverage-heading">
-            <h2 id="tsc-coverage-heading" className="mb-3 text-lg font-semibold">
+            <h2 id="tsc-coverage-heading" className="mb-3 text-section">
               {t('tenableSc.view.coverage', 'Coverage')}
             </h2>
             <TenableCoveragePanel integration={coverage} onChanged={refresh} />
@@ -125,7 +125,7 @@ export function TenableConnectorView() {
 
         <section className="mt-5" aria-labelledby="tsc-connectors-heading">
           <div className="mb-3 flex items-center gap-2">
-            <h2 id="tsc-connectors-heading" className="text-lg font-semibold">
+            <h2 id="tsc-connectors-heading" className="text-section">
               {t('tenableSc.view.connectors', 'Connectors')}
             </h2>
             <Badge variant="outline">{t('tenableSc.beta', 'Beta')}</Badge>
@@ -157,7 +157,7 @@ export function TenableConnectorView() {
 
         {paused.length > 0 && (
           <section className="mt-5" aria-labelledby="tsc-paused-heading">
-            <h2 id="tsc-paused-heading" className="mb-3 text-lg font-semibold">
+            <h2 id="tsc-paused-heading" className="mb-3 text-section">
               {t('tenableSc.view.pausedTitle', 'Paused Tenable integrations')}
             </h2>
             <p className="text-muted-foreground mb-3 text-sm">

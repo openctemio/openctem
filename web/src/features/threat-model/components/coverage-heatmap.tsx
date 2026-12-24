@@ -47,9 +47,7 @@ export function CoverageHeatmap({ modelId, modelName }: CoverageHeatmapProps) {
       {hasTechniques ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">
-              {t('threatModel.heatmap.title', 'ATT&CK coverage matrix')}
-            </CardTitle>
+            <CardTitle>{t('threatModel.heatmap.title', 'ATT&CK coverage matrix')}</CardTitle>
             <CardDescription>
               {t(
                 'threatModel.heatmap.description',

@@ -41,7 +41,7 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
         <Picker.SkinToneSelector
           aria-label={t('activity.emoji.skinToneChange', 'Change skin tone')}
           title={t('activity.emoji.skinTone', 'Skin tone')}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md border text-base hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border text-section hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         />
       </div>
       {frequent.length > 0 && (
@@ -60,7 +60,7 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
                 type="button"
                 aria-label={e}
                 onClick={() => onSelect(e)}
-                className="flex size-8 items-center justify-center rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex size-8 items-center justify-center rounded-md text-section hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 {e}
               </button>
@@ -94,7 +94,7 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
             Emoji: ({ emoji, ...props }) => (
               <button
                 className={cn(
-                  'flex size-8 items-center justify-center rounded-md text-lg',
+                  'flex size-8 items-center justify-center rounded-md text-section',
                   emoji.isActive && 'bg-accent'
                 )}
                 {...props}
@@ -110,7 +110,7 @@ export default function EmojiPicker({ onSelect, frequent = [], className }: Emoj
           {({ emoji }) =>
             emoji ? (
               <>
-                <span className="text-lg">{emoji.emoji}</span>
+                <span className="text-section">{emoji.emoji}</span>
                 <span className="truncate">{emoji.label}</span>
               </>
             ) : (

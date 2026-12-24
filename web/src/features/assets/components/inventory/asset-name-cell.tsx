@@ -27,6 +27,7 @@ import { AssetTypeIcon } from '../../lib/asset-type-icon'
 import { certDaysLeft, certIssuer, certSans, certSubject } from '../../lib/certificate-facts'
 import type { Asset } from '../../types'
 import { BreakText } from '@/features/shared/components/break-text'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 
 /** Characters of a name before it is cut in the middle. */
 export const NAME_MAX = 48
@@ -157,6 +158,7 @@ export function AssetNameCell({
           )}
         </TooltipContent>
       </Tooltip>
+      <OutOfScopeBadge hidden={asset.outOfScope} kind={asset.outOfScopeKind} compact />
       <button
         type="button"
         onClick={copy}

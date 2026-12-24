@@ -25,11 +25,19 @@ type rightsNow struct {
 	may  bool
 	err  error
 	seen []shared.ID
+	// then changes the answer after the first question about them: the second
+	// question to the model takes time.
+	then func(*rightsNow)
 }
 
 func (r *rightsNow) MayTriage(_ context.Context, tenant, person, finding shared.ID) (bool, error) {
 	r.seen = []shared.ID{tenant, person, finding}
-	return r.may, r.err
+	may, err := r.may, r.err
+	if r.then != nil {
+		r.then(r)
+		r.then = nil
+	}
+	return may, err
 }
 
 // A confident verdict files a request only while the person who asked still has
@@ -43,15 +51,20 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 		mode     aidom.UseCaseMode
 		filed    int
 		notFiled string
+		calls    int // to the model: the second question is asked only when a request may be filed
 	}{
-		"still theirs":            {rights: &rightsNow{may: true}, mode: aidom.UseCaseAutoApply, filed: 1},
-		"lost meanwhile":          {rights: &rightsNow{}, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledRights},
-		"not readable":            {rights: &rightsNow{may: true, err: errors.New("away")}, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledUnchecked},
-		"no check wired":          {mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledUnchecked},
-		"automatic, nobody asked": {rights: &rightsNow{}, auto: true, mode: aidom.UseCaseAutoApply, filed: 1},
-		"a pentest finding":       {rights: &rightsNow{may: true}, pentest: true, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledPentest},
-		"files nothing anyway":    {rights: &rightsNow{}, mode: aidom.UseCaseSuggest},
-		"a high finding, never":   {rights: &rightsNow{}, high: true, mode: aidom.UseCaseAutoApply, filed: 1}, // the proposer refuses it
+		"still theirs":            {rights: &rightsNow{may: true}, mode: aidom.UseCaseAutoApply, filed: 1, calls: 2},
+		"lost meanwhile":          {rights: &rightsNow{}, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledRights, calls: 1},
+		"not readable":            {rights: &rightsNow{may: true, err: errors.New("away")}, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledUnchecked, calls: 1},
+		"no check wired":          {mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledUnchecked, calls: 1},
+		"automatic, nobody asked": {rights: &rightsNow{}, auto: true, mode: aidom.UseCaseAutoApply, filed: 1, calls: 2},
+		"a pentest finding":       {rights: &rightsNow{may: true}, pentest: true, mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledPentest, calls: 1},
+		"files nothing anyway":    {rights: &rightsNow{}, mode: aidom.UseCaseSuggest, calls: 1},
+		"a high finding, never":   {rights: &rightsNow{}, high: true, mode: aidom.UseCaseAutoApply, calls: 1},
+		"lost during the second question": {rights: &rightsNow{may: true, then: func(r *rightsNow) { r.may = false }},
+			mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledRights, calls: 2},
+		"not readable after the second question": {rights: &rightsNow{may: true, then: func(r *rightsNow) { r.err = errors.New("away") }},
+			mode: aidom.UseCaseAutoApply, notFiled: aitriagedom.NotFiledUnchecked, calls: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newEgressHarness(t)
@@ -69,13 +82,14 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 			if tc.high {
 				severity = vulnerability.SeverityHigh
 			}
-			h.llm.resp = fpTriageAs(severity)
+			h.llm.resp, h.llm.second = fpTriageAs(severity), `{"false_positive":true,"severity":"info"}`
 			f, err := vulnerability.NewFinding(h.tenantID, shared.NewID(), source, "tool", severity, "msg")
 			require.NoError(t, err)
 			if tc.pentest {
 				id := h.campaign(t, pentestdom.TLPClear, false).ID()
 				f.SetPentestCampaignID(&id)
 			}
+			f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
 			h.findings[f.ID()] = f
 			person := shared.NewID()
 			asked := &person
@@ -90,6 +104,7 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 			require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
 			require.Equal(t, "s", row.AnalysisSummary(), "the result is not lost")
 			require.Equal(t, tc.filed, proposer.n)
+			require.Equal(t, tc.calls, h.llm.calls)
 			require.Equal(t, tc.notFiled, row.NotFiled())
 			if r, ok := tc.rights.(*rightsNow); ok && tc.notFiled == aitriagedom.NotFiledRights {
 				require.Equal(t, []shared.ID{h.tenantID, person, f.ID()}, r.seen)

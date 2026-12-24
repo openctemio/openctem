@@ -18,6 +18,7 @@ func TestNoIdentifierLabels(t *testing.T) {
 		"metrics.go",
 		"security_defenses.go",
 		"operations.go",
+		"ai_queue.go",
 		filepath.Join("..", "infra", "opsmetrics", "collector.go"),
 		filepath.Join("..", "infra", "telemetry", "ctem_metrics.go"),
 	}

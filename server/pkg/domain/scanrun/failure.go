@@ -3,6 +3,7 @@ package scanrun
 import (
 	"sort"
 	"strings"
+	"time"
 )
 
 // Step failure codes. The four permanent ones name failures that a retry
@@ -23,6 +24,14 @@ const (
 	// and never finished (a poison command). Transient by nature.
 	FailureCommandExhausted = "COMMAND_EXHAUSTED"
 )
+
+// RefusalScopeCheckUnavailable is the refusal code of a run whose scope check
+// could not be made: nothing was sent, and nothing is wrong with the scan.
+const RefusalScopeCheckUnavailable = "SCOPE_CHECK_UNAVAILABLE"
+
+// ScopeCheckRetry is how long work the platform starts waits after such a
+// refusal: a scheduled run is moved, and an automatic retry is not offered.
+const ScopeCheckRetry = 5 * time.Minute
 
 // PermanentFailureCodes are the step error codes that are never retried,
 // neither as a step retry nor as a scan-level retry of the run: every code

@@ -225,3 +225,32 @@ func TestInternalModel_ACallNotSentSaysNothingAboutTheModel(t *testing.T) {
 		}
 	}
 }
+
+// An organization's pause holds its calls whichever model they go to, the
+// platform's internal one too, and no other organization's.
+func TestFactory_APauseHoldsEveryModel(t *testing.T) {
+	now := time.Now()
+	for name, mark := range map[string]string{"platform": "", "internal": "m1"} {
+		t.Run(name, func(t *testing.T) {
+			f := NewFactory(config.AITriageConfig{TimeoutSeconds: 1, RateLimitRPM: 60})
+			f.SetPlatformSource(&internalSource{mark: "m1", parallel: 2,
+				spec: Spec{Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true}})
+			f.SetPlaces(NewMemoryPlaces())
+			f.SetPause(func(_ context.Context, _, tenantID string) (bool, error) { return tenantID == "paused", nil })
+			set := tenant.AISettings{Mode: tenant.AIModePlatform, EnabledAt: &now, Internal: tenant.AIInternalModel{Mark: mark}}
+			for _, tenantID := range []string{"paused", "other"} {
+				p, err := f.CreateProviderForTenant(tenantID, set)
+				if err != nil {
+					t.Fatal(err)
+				}
+				inner := &countingProvider{}
+				p.(*placedProvider).Provider = inner // no network
+				_, err = p.Complete(context.Background(), CompletionRequest{UserPrompt: "x"})
+				var wait *WaitError
+				if held := errors.As(err, &wait) && wait.Paused; held != (tenantID == "paused") || (inner.count() == 0) != held {
+					t.Errorf("%s: %v, %d calls", tenantID, err, inner.count())
+				}
+			}
+		})
+	}
+}

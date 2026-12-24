@@ -87,7 +87,7 @@ export function QueryPreviewPanel({
       data-testid="query-preview"
     >
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <p className="text-2xl font-semibold tabular-nums">
+        <p className="tabular-nums text-figure">
           {t(
             `remediationQuery.preview.matches.${preview.total === 1 ? 'one' : 'other'}`,
             undefined,

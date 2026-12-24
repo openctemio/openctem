@@ -167,7 +167,7 @@ export function ScanApprovalPanel({ scanId, onRan, onSubmitted }: ScanApprovalPa
   return (
     <Card data-testid="scan-approval-panel">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           {icon}
           {title}
         </CardTitle>

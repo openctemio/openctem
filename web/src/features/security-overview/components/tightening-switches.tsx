@@ -25,6 +25,9 @@ export interface TighteningSwitch {
   link: string
 }
 
+/** Switches we advise on while they are at their default; the organization decides. */
+const ADVISED = new Set(['findings.proof_to_close'])
+
 export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] }) {
   const { t, locale } = useTranslation()
   if (switches.length === 0) return null
@@ -75,7 +78,11 @@ export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] 
                 )}
               </span>
             }
-            hint={changed}
+            hint={
+              ADVISED.has(s.id) && !s.tightened
+                ? `${changed} ${t(`securityOverview.switchAdvice.${s.id}`)}`
+                : changed
+            }
           />
         )
       })}

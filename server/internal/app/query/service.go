@@ -239,7 +239,7 @@ func scopeOf(p *querylang.Plan) Scope {
 	if p.MemberRule() {
 		sc.Rules = append(sc.Rules, "pentest findings only from campaigns you are a member of")
 	}
-	for _, m := range p.Entity().MandatoryFilters() {
+	for _, m := range p.Entity().MandatoryFilters(p.UserFilter()) {
 		sc.Rules = append(sc.Rules, m.Why)
 	}
 	return sc

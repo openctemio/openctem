@@ -358,6 +358,13 @@ func TestEASMDNSRepository_PrivateNameServerReason_DB(t *testing.T) {
 	if state, reason, _, lastErr := read(); state != "covered" || reason != "" || lastErr != "" {
 		t.Fatalf("after a good check: %s %q %q", state, reason, lastErr)
 	}
+	// A delegation left out because of a scope exclusion is not covered either.
+	if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, easmdns.OutcomeExcluded, "", now.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if state, reason, outcome, _ := read(); state != "failed" || reason != "excluded" || !coverage.IsPlatformSide(outcome) {
+		t.Fatalf("excluded: %s %q %q", state, reason, outcome)
+	}
 }
 
 // A check that was not made says nothing about the asset: however often that
@@ -368,7 +375,7 @@ func TestEASMDNSRepository_UncheckedIsNoFailure_DB(t *testing.T) {
 	r := NewEASMDNSRepository(&DB{DB: db})
 	tenant := seedTestTenant(ctx, t, db)
 	now := time.Now().UTC().Add(-30 * 24 * time.Hour)
-	for _, outcome := range []string{easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeUnknown} {
+	for _, outcome := range []string{easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeExcluded, easmdns.OutcomeUnknown} {
 		asset := seedNamedAsset(ctx, t, r, tenant, outcome[:3]+".example.com", "subdomain", "active")
 		for i := range 12 {
 			if err := r.SaveState(ctx, tenant, asset, easmdns.KindDangling, outcome, "", now.Add(time.Duration(i)*24*time.Hour)); err != nil {

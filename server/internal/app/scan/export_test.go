@@ -78,3 +78,9 @@ func (s *ScanScheduler) PollForTest() {
 func (s *ScanScheduler) RefuseForTest(ctx context.Context, in TriggerScanExecInput, sc *scan.Scan, cause error) {
 	s.scanService.recordBlockedRun(ctx, sc, in, scanworkflow.TriggerTypeSchedule, cause)
 }
+
+// NewScanEditorForTest builds a Service that edits stored scans and resolves
+// their targets with the given act scope; every other target check allows.
+func NewScanEditorForTest(scans scan.Repository, groups assetgroup.Repository, act ActScopeChecker) *Service {
+	return allowAllChecks(&Service{scanRepo: scans, assetGroupRepo: groups, actScope: act, logger: logger.NewNop()})
+}

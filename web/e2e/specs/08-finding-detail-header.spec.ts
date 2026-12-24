@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Finding detail page header and the findings list's title buttons.
@@ -25,7 +26,7 @@ type ListedFinding = {
 const TARGET_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
 
 async function listFindings(page: import('@playwright/test').Page): Promise<ListedFinding[]> {
-  const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+  const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
     timeout: 60_000,
   })
   await page.goto('/findings')

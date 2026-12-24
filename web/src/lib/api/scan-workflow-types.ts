@@ -358,6 +358,10 @@ export interface ScanRun {
   no_longer_resolve_count?: number
   /** The run's step runs (GET /scan-runs/{id} only). */
   scan_run_steps?: StepRun[]
+  /** Target names left out because they are outside the reader's access. */
+  names_hidden?: number
+  /** Error texts and warnings are left out: the run has targets outside the reader's access. */
+  text_hidden?: boolean
   error_message?: string
   /** Why a blocked run was refused (e.g. ALL_TARGETS_EXCLUDED, WILDCARD_TARGET). */
   refusal_code?: string

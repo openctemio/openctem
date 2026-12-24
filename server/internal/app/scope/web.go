@@ -142,6 +142,9 @@ type WebScope struct {
 	// sensor's forwarder counts and refuses past it (0: no cap). Set only
 	// on a path discovery job.
 	MaxRequestsPerHost int `json:"max_requests_per_host,omitempty"`
+	// Rules are the exclusions the scope comes from, as written, for the
+	// text of a refusal. They never leave with the job.
+	Rules []string `json:"-"`
 }
 
 // Bounds of a path discovery job's per-host request cap (the contract's
@@ -192,6 +195,9 @@ func (s *Service) discoveryScope(ctx context.Context, tenantID shared.ID, target
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
+	if err := refuseExcludedSites(exclusions, targets); err != nil {
+		return nil, err
+	}
 	hosts := make([]string, 0, len(targets))
 	for _, t := range targets {
 		if h := hostOfTarget(t); h != "" {
@@ -202,6 +208,7 @@ func (s *Service) discoveryScope(ctx context.Context, tenantID shared.ID, target
 	ws := &WebScope{DenyPaths: []string{}}
 	for _, e := range exclusions {
 		web := e.Web()
+		ws.denyURL(e, hosts)
 		if e.ExclusionType() != scopedom.ExclusionTypePath || web == nil || web.EffectiveTesting(now) == scopedom.TestingAllowed {
 			continue
 		}
@@ -209,6 +216,7 @@ func (s *Service) discoveryScope(ctx context.Context, tenantID shared.ID, target
 			continue
 		}
 		ws.addDeny(web.PathPrefix)
+		ws.addRule(e)
 	}
 	ws.finishDeny()
 	return ws, nil
@@ -231,7 +239,8 @@ var allMethods = []string{"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DEL
 //   - a rule that blocks only other methods (read_only, or a method-scoped
 //     rule such as POST/PUT/DELETE on /admin) limits the whole job to GET
 //     and HEAD, so read-only checks still run there;
-//   - an allowed rule (in its window) adds nothing.
+//   - an allowed rule (in its window) adds nothing;
+//   - a URL exclusion of a path on a target host denies that path.
 //
 // nil when nothing applies (the job then carries no web scope, so a sensor
 // without web-scope support still runs it). A failed lookup is an error: the
@@ -241,6 +250,9 @@ func (s *Service) BuildWebScope(ctx context.Context, tenantID shared.ID, targets
 	exclusions, err := s.effectiveExclusions(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
+	}
+	if err := refuseExcludedSites(exclusions, targets); err != nil {
+		return nil, err
 	}
 	hosts := make([]string, 0, len(targets))
 	for _, t := range targets {
@@ -252,6 +264,7 @@ func (s *Service) BuildWebScope(ctx context.Context, tenantID shared.ID, targets
 	ws := &WebScope{}
 	for _, e := range exclusions {
 		web := e.Web()
+		ws.denyURL(e, hosts)
 		if e.ExclusionType() != scopedom.ExclusionTypePath || web == nil {
 			continue
 		}
@@ -261,8 +274,10 @@ func (s *Service) BuildWebScope(ctx context.Context, tenantID shared.ID, targets
 		}
 		if slices.ContainsFunc(readMethods, func(m string) bool { return slices.Contains(blocked, m) }) {
 			ws.addDeny(web.PathPrefix)
+			ws.addRule(e)
 			continue
 		}
+		ws.addRule(e)
 		ws.Methods = slices.Clone(readMethods)
 	}
 	if len(ws.DenyPaths) == 0 && len(ws.Methods) == 0 {
@@ -307,14 +322,15 @@ func hostOfTarget(t string) string {
 	return strings.ToLower(forms[len(forms)-1])
 }
 
-// WebRules are one tenant's path exclusions in effect, loaded once per
+// WebRules are one tenant's path and URL exclusions in effect, loaded once per
 // ingest.
 type WebRules struct {
 	rules []*scopedom.Exclusion
+	urls  []*scopedom.Exclusion
 	now   time.Time
 }
 
-// LoadWebRules loads the tenant's path exclusions in effect.
+// LoadWebRules loads the tenant's path and URL exclusions in effect.
 func (s *Service) LoadWebRules(ctx context.Context, tenantID shared.ID) (*WebRules, error) {
 	exclusions, err := s.effectiveExclusions(ctx, tenantID)
 	if err != nil {
@@ -325,14 +341,17 @@ func (s *Service) LoadWebRules(ctx context.Context, tenantID shared.ID) (*WebRul
 		if e.ExclusionType() == scopedom.ExclusionTypePath && e.Web() != nil {
 			out.rules = append(out.rules, e)
 		}
+		if e.ExclusionType() == scopedom.ExclusionTypeURL {
+			out.urls = append(out.urls, e)
+		}
 	}
 	return out, nil
 }
 
-// Blocking returns the first path exclusion that blocks method on origin +
-// path, or nil. path is a normalised concrete path (an endpoint's example).
+// Blocking returns the first path or URL exclusion that blocks method on
+// origin + path, or nil. path is a normalised concrete path (an endpoint's example).
 func (w *WebRules) Blocking(origin, method, path string) *scopedom.Exclusion {
-	if w == nil || len(w.rules) == 0 {
+	if w == nil || len(w.rules)+len(w.urls) == 0 {
 		return nil
 	}
 	u, err := weburl.Parse(origin)
@@ -341,6 +360,12 @@ func (w *WebRules) Blocking(origin, method, path string) *scopedom.Exclusion {
 	}
 	for _, e := range w.rules {
 		if e.BlocksWeb(u.Host, path, method, w.now) {
+			return e
+		}
+	}
+	v := scopedom.ParseExclusionValue(strings.TrimSuffix(origin, "/") + path)
+	for _, e := range w.urls {
+		if e.MatchesValue(v) {
 			return e
 		}
 	}

@@ -216,7 +216,10 @@ export function RunTaskLogsDialog({
   }, [lines.length, live])
 
   const attemptStarts = attemptBoundaries(lines)
-  const empty = logsEmptyState(task, t)
+  // A log is free text: it opens only when the reader may see every target of the task.
+  const empty = data?.closed_reason
+    ? { title: t('scans.logs.closed'), description: t('scans.logs.closedHint') }
+    : logsEmptyState(task, t)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

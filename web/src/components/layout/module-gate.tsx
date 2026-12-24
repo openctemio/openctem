@@ -111,9 +111,7 @@ function ModuleDisabledPage({
         <div className="rounded-full bg-muted p-4">
           <ShieldOff className="h-8 w-8 text-muted-foreground" />
         </div>
-        <h2 className="mt-4 text-section font-semibold">
-          {t('nav.moduleGate.title', 'Module not available')}
-        </h2>
+        <h2 className="mt-4 text-section">{t('nav.moduleGate.title', 'Module not available')}</h2>
         <p className="mt-2 max-w-md text-center text-sm text-muted-foreground">{message}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           {t('nav.moduleGate.hint', 'Ask your administrator to turn this module on.')}

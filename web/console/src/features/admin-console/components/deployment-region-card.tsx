@@ -47,9 +47,7 @@ export function DeploymentRegionCard({ canEdit }: { canEdit: boolean }) {
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">
-              {t('admin.region.title', 'Deployment region')}
-            </CardTitle>
+            <CardTitle>{t('admin.region.title', 'Deployment region')}</CardTitle>
             <TonePill
               tone={data.region ? 'success' : 'muted'}
               label={data.region ? data.region : t('admin.region.notSet', 'Not set')}

@@ -15,7 +15,6 @@ import (
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
-	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
@@ -161,26 +160,13 @@ func (w *WorkerExecutor) take(ctx context.Context, run *aidom.Run, output []byte
 		return end(aidom.RunFailed, aidom.WorkerErrorCode(res.ErrorCode))
 	}
 
-	// The AI agent acts now, so it is resolved now: paused, disabled or
-	// deleted since, out of permissions, or the finding out of its scope,
-	// and nothing applies.
-	if run.AIAgentID == nil {
-		return end(aidom.RunRefused, aidom.ErrorAIAgentUnavailable)
-	}
-	p, err := w.b.svc.Principal(ctx, run.TenantID, *run.AIAgentID)
-	if err != nil || p.Require("findings:read") != nil || p.AssertFinding(ctx, run.SubjectID) != nil {
-		return end(aidom.RunRefused, aidom.ErrorAIAgentUnavailable)
-	}
-	settings, err := w.b.settings.Get(ctx, run.TenantID, tenant.AISettings{})
-	if err != nil || settings.EffectiveMode() == tenant.AIModeDisabled {
-		return end(aidom.RunRefused, RunErrNotConfigured)
-	}
-	uc, err := w.b.useCase(ctx, run.TenantID, run.UseCase)
-	if err != nil {
-		return end(aidom.RunFailed, RunErrInternal)
-	}
-	if uc.Mode == aidom.UseCaseOff {
-		return end(aidom.RunRefused, RunErrUseCaseOff)
+	// The AI agent acts now, so what it may do is read now: AI or the use
+	// case off since, the AI agent paused, disabled, deleted or out of
+	// permissions, the finding out of its scope, or the person who asked
+	// without the right, and nothing applies.
+	p, uc, stop := w.b.readyToApply(ctx, run)
+	if stop != nil {
+		return end(stop.status, stop.code)
 	}
 	kind, ok := analyze.LookupKind(run.Kind)
 	if !ok {

@@ -22,9 +22,7 @@ export function ExistingModels({ models, selectedId, onOpen }: ExistingModelsPro
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('threatModel.existing.title', 'Threat models')}
-        </CardTitle>
+        <CardTitle>{t('threatModel.existing.title', 'Threat models')}</CardTitle>
       </CardHeader>
       <CardContent>
         {models.length === 0 ? (

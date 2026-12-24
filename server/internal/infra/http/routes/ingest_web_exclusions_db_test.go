@@ -86,3 +86,40 @@ func TestIngest_WebEndpointsUnderAPathExclusion_DB(t *testing.T) {
 		t.Fatalf("rows %d, err %v", n, err)
 	}
 }
+
+// Endpoints a crawl found under a URL exclusion are recorded the same way.
+func TestIngest_WebEndpointsUnderAURLExclusion_DB(t *testing.T) {
+	h, agt := newWebEndpointHarness(t)
+	db := &postgres.DB{DB: h.db}
+	excl := shared.NewID()
+	if _, err := h.db.ExecContext(context.Background(), `INSERT INTO scope_exclusions (id, tenant_id, exclusion_type, pattern, reason, status, approved_by, approved_at, created_by)
+		VALUES ($1, $2, 'url', 'https://shop.url-ex.test/admin/*', 'fragile', 'active', 'a', NOW(), 'c')`, excl.String(), h.tenantID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM scope_exclusions WHERE tenant_id = $1`, h.tenantID)
+	})
+	h.ingest.SetExclusionSource(scopeapp.NewService(postgres.NewScopeTargetRepository(db), postgres.NewScopeExclusionRepository(db),
+		postgres.NewAssetRepository(db), logger.NewNop()))
+	out, err := h.ingest.Ingest(context.Background(), agt, ingest.Input{Report: &ctis.Report{
+		Version: ctis.SchemaVersion, Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC(), Channel: ctis.ChannelScanner},
+		Tool: &ctis.Tool{Name: "katana", Techniques: []ctis.Technique{ctis.TechniqueDAST}},
+		Endpoints: []ctis.Endpoint{
+			{Origin: "https://shop.url-ex.test", Method: "GET", Path: "/admin/users"},
+			{Origin: "https://shop.url-ex.test", Method: "POST", Path: "/admin"},
+			{Origin: "https://shop.url-ex.test", Method: "GET", Path: "/catalog"},
+			{Origin: "https://shop.url-ex.test:8443", Method: "GET", Path: "/admin/users"},
+		},
+	}})
+	if err != nil || out.EndpointsCreated != 4 {
+		t.Fatalf("created %d, want 4 (recorded, not dropped); %v", out.EndpointsCreated, err)
+	}
+	var marked, open int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FILTER (WHERE NOT in_scope AND exclusion_id = $2::uuid AND path_template LIKE '/admin%'),
+		count(*) FILTER (WHERE in_scope AND exclusion_id IS NULL) FROM web_endpoints WHERE tenant_id = $1`, h.tenantID, excl.String()).Scan(&marked, &open); err != nil {
+		t.Fatal(err)
+	}
+	if marked != 2 || open != 2 {
+		t.Fatalf("%d endpoints marked excluded and %d in scope, want 2 and 2", marked, open)
+	}
+}
