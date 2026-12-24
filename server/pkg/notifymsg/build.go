@@ -245,7 +245,13 @@ func capDescription(s string) string {
 	if s == "" {
 		return ""
 	}
-	return safetext.Truncate(safetext.Clean(s), maxDescriptionRunes)
+	return maskCut(s, maxDescriptionRunes)
+}
+
+// maskCut is s cleaned and cut to maxRunes, with secrets masked before the
+// cut: half of one is not recognized any more.
+func maskCut(s string, maxRunes int) string {
+	return safetext.Truncate(safetext.RedactSecrets(safetext.Clean(s)), maxRunes)
 }
 
 // assetHeadline counts what a discovery found, and says so when the
