@@ -111,6 +111,10 @@ const (
 	// CodeScanWorkflowInUse is a 409 for deleting a scan workflow that scans
 	// still use: those scans could not run any more.
 	CodeScanWorkflowInUse Code = "SCAN_WORKFLOW_IN_USE"
+	// CodeMemberEraseNotAllowed: a member's personal data cannot be erased by
+	// this organization (409): the member is not offboarded, or the account is
+	// not this organization's alone.
+	CodeMemberEraseNotAllowed Code = "MEMBER_ERASE_NOT_ALLOWED"
 	// CodeBulkTooLarge is a 400 for a bulk change by filter over its cap.
 	CodeBulkTooLarge Code = "BULK_TOO_LARGE"
 	// CodeTooManyIDs is a 400 for a list of ids in one request over its

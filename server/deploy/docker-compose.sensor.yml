@@ -73,8 +73,9 @@
 #   SENSOR_PIDS_LIMIT (default 512) bound a runaway scanner. The sensor image
 #   has no health probe command yet, so there is no container healthcheck;
 #   restart: unless-stopped and the console's sensor status cover liveness.
-# - A shared sensor takes no organization's jobs until a super administrator
-#   turns shared sensors on (Console > System > Platform scanning).
+# - It does not scan yet: this release has no shared scanning, so the console
+#   refuses to turn shared sensors on. To scan, add a sensor to the
+#   organization (in the app: Discovery > Sensors > Add sensor).
 # - Token expired before the sensor enrolled: put a new value in .env
 #   (octe_ and 49 letters or digits) and run the `up` again.
 #

@@ -140,13 +140,15 @@ func UserSync(userService *tenant.UserService, log *logger.Logger) func(http.Han
 
 				if needsSync {
 					// Only sync periodically to update last_login_at
-					localUser, err = userService.SyncFromKeycloak(ctx, claims)
-					if err != nil {
+					synced, syncErr := userService.SyncFromKeycloak(ctx, claims)
+					if syncErr != nil {
+						// Go on with the user already read.
 						log.Warn("failed to update last login",
-							"error", err,
+							"error", syncErr,
 							"user_id", localUser.ID().String(),
 						)
-						// Continue with existing user data
+					} else {
+						localUser = synced
 					}
 				}
 
