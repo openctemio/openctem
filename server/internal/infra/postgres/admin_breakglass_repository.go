@@ -79,11 +79,18 @@ func (r *AdminRepository) GuardedUpdate(ctx context.Context, a *admin.AdminUser)
 		if n, _ := res.RowsAffected(); n == 0 {
 			return admin.ErrAdminNotFound
 		}
+		if !a.IsActive() {
+			// In the same transaction, so a deactivated administrator has no
+			// open session left to list or to use after a later activation.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM admin_sessions WHERE admin_id = $1`, a.ID().String()); err != nil {
+				return fmt.Errorf("end sessions of a deactivated admin: %w", err)
+			}
+		}
 		return nil
 	})
 }
 
-// GuardedDelete deletes an administrator under the roster guard.
+// GuardedDeletedeletes an administrator under the roster guard.
 func (r *AdminRepository) GuardedDelete(ctx context.Context, id shared.ID) error {
 	return withRosterGuard(ctx, r.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM admin_users WHERE id = $1`, id.String())
