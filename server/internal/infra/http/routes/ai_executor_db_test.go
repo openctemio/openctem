@@ -579,7 +579,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
 		t.Fatal(err)
 	}
-	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	if len(seen) != 1 || seen[0] != want {
 		t.Fatalf("masked for %+v, want %+v", seen, want)
 	}
@@ -730,7 +730,7 @@ func TestAIExecutor_SecondQuestionReadsTheMaskingAgain_DB(t *testing.T) {
 	h.model.reply = `{"suggestions":[` + sgFP + `]}`
 	asked := 0
 	h.model.duringSecond = func() { asked++ }
-	own := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	own := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	for name, c := range map[string]struct {
 		later           func(aibundle.Input) (aibundle.Input, error)
 		asked, requests int

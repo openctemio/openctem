@@ -35,8 +35,13 @@ const (
 	// answerTokens is the most one reply may hold.
 	answerTokens = 2000
 	callTimeout  = 60 * time.Second
-	// RunTimeout is the longest a question may run.
+	// RunTimeout is the longest a question may run, unless the AI connection has
+	// a longer time for one answer: then a question may take two of those.
 	RunTimeout = 120 * time.Second
+	// MaxRunTimeout is the longest with the longest time a connection may have.
+	MaxRunTimeout = 2 * (llm.MaxAnswerTime + answerRoom)
+	// answerRoom is the time around an answer: the way there and back.
+	answerRoom = 5 * time.Second
 	// historyMessages is how many earlier messages the model is given.
 	historyMessages = 12
 	historyRunes    = 2000
@@ -48,8 +53,9 @@ const (
 	// instance: an open answer holds a connection and a request slot.
 	maxRunsPerPerson = 3
 	maxRuns          = 100
-	// runTTL frees a conversation whose instance died mid-answer.
-	runTTL = RunTimeout + 30*time.Second
+	// runGrace frees a conversation whose instance died mid-answer, this long
+	// after the longest it could have run.
+	runGrace = 30 * time.Second
 )
 
 // Reasons a question is refused before anything is read or sent.
@@ -296,7 +302,7 @@ func (s *Service) Cancel(ctx context.Context, c Caller, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.d.Runs.Cancel(ctx, conv.ID.String(), runTTL)
+	return s.d.Runs.Cancel(ctx, conv.ID.String(), MaxRunTimeout+runGrace)
 }
 
 // conversation loads the caller's own conversation; anyone else's is not found.

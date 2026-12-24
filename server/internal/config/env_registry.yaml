@@ -1832,19 +1832,19 @@ vars:
     group: "AI triage"
     type: string
     default: "claude"
-    description: "Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (`openai_compatible`, with a base URL) is set in the console, not here."
+    description: "Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (any provider at your own address) is set in the console, not here."
   - name: AI_RATE_LIMIT_RPM
     component: api
     group: "AI triage"
     type: int
     default: "60"
-    description: "Completions per minute per API key. `0` or less turns the cap off."
+    description: "Completions per minute per API key. `0` or less turns the cap off. The default does not hold back the triage queue at a server of one's own; a value set here does."
   - name: AI_RATE_LIMIT_TENANT_RPM
     component: api
     group: "AI triage"
     type: int
     default: "20"
-    description: "Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. `0` turns it off. Organizations with their own key have their own allowance."
+    description: "Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. The default does not hold back the triage queue at a server of one's own, where organizations take turns; a value set here does. `0` turns it off. Organizations with their own key have their own allowance."
   - name: AI_TEMPERATURE
     component: api
     group: "AI triage"

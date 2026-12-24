@@ -58,7 +58,7 @@ if [[ ! -s "$patterns" ]]; then
   exit "$status"
 fi
 
-denied_path() { printf '%s\n' "$1" | grep -q -F -i -f "$patterns"; }
+denied_path() { grep -q -F -i -f "$patterns" <<<"$1"; }
 
 found=0
 # Paths first: a file named after a customer is a leak even when empty.

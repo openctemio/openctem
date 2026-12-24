@@ -45,7 +45,7 @@ func TestPlaces_TheHoldGrowsAndEnds(t *testing.T) {
 	want := llm.HoldMin
 	for range 10 {
 		c.pass(time.Second)
-		hold, _ := s.Down(ctx, "x", 0)
+		hold, _ := s.Down(ctx, "x", 0, 0)
 		if hold != want {
 			t.Fatalf("held for %s, want %s", hold, want)
 		}
@@ -249,5 +249,66 @@ func TestPlaced_APersonIsToldInTime(t *testing.T) {
 				time.Sleep(2 * time.Hour)
 			})
 		})
+	}
+}
+
+// More is tried again after a while, later after a late answer; what a day-long run
+// finds never passes the ceiling.
+func TestFound_TriesAgainLater(t *testing.T) {
+	c := newClock()
+	b := placestest.Busy{T: t, S: llm.MemoryPlacesAt(c.now), Pass: c.pass, Conn: "c"}
+	if b.Round(100*time.Millisecond) != 4 || b.Round(100*time.Millisecond) != 2 {
+		t.Fatalf("%d places, want a try that does not help", b.Now())
+	}
+	c.pass(llm.RestAfterNoGain - 5*time.Minute)
+	if got := b.Round(100 * time.Millisecond); got != 2 {
+		t.Errorf("%d: too early", got)
+	}
+	c.pass(10 * time.Minute)
+	if got := b.Round(100 * time.Millisecond); got != 4 {
+		t.Errorf("%d: never tried again", got)
+	}
+}
+
+func TestFound_RestsLongerAfterEachFailedTry(t *testing.T) {
+	c := newClock()
+	placestest.RestsLonger(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
+}
+
+// The start counts for what is planned; a chosen number is no start.
+func TestPlaceRange(t *testing.T) {
+	for places, want := range map[int][2]int{llm.Found(2): {2, 16}, llm.Found(5): {5, 16}, 3: {3, 3}, 100: {100, 100}} {
+		if start, most := llm.PlaceRange(places); start != want[0] || most != want[1] {
+			t.Errorf("%d: %d to %d", places, start, most)
+		}
+	}
+	if got := llm.PlacesOf(llm.WithPlaces(&busyModel{}, llm.NewMemoryPlaces(), "c", llm.Found(5))); got != 4 {
+		t.Errorf("%d", got)
+	}
+}
+
+// A minute of refusals: the first one halves the places, the calls that try after
+// each hold do not.
+func TestPlaced_OneMinuteOfRefusals(t *testing.T) {
+	for kind, places := range map[string]int{"chosen": 16, "found": llm.Found(16)} {
+		c, model := newClock(), &busyModel{err: llm.ErrRateLimited}
+		s := llm.MemoryPlacesAt(c.now)
+		p := llm.WithPlaces(model, s, "c", places)
+		for range 5 {
+			c.pass(time.Second)
+			var wait *llm.WaitError
+			if _, err := p.Complete(t.Context(), llm.CompletionRequest{}); !errors.As(err, &wait) {
+				t.Fatalf("%s: %v", kind, err)
+			}
+			c.pass(wait.After)
+		}
+		c.pass(time.Second)
+		model.err = nil
+		if _, err := p.Complete(t.Context(), llm.CompletionRequest{}); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if _, n, _ := s.Used(t.Context(), "c", places); n != 8 || model.calls.Load() != 6 {
+			t.Errorf("%s: %d places after %d calls, want 8 after 6", kind, n, model.calls.Load())
+		}
 	}
 }

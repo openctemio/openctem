@@ -109,6 +109,8 @@ export interface AssetSearchFilters {
   health?: InventoryHealthGap
   /** Owner confirmation: owners were asked and have not answered (due), said it is not theirs (disputed), or either (open). */
   ownerConfirmation?: OwnerConfirmationState
+  /** "me": the signed-in person is a primary or secondary owner by name (the Mine view). */
+  ownedBy?: 'me'
   /** Assets using any of these technologies (normalised names, RFC-112). */
   technologies?: string[]
   /** Assets with a technology in any of these categories (RFC-112). */
@@ -620,6 +622,7 @@ export function buildAssetQueryParams(filters?: AssetSearchFilters): Record<stri
   if (filters.health && isInventoryHealthGap(filters.health)) params.health = filters.health
   if (filters.ownerConfirmation && isOwnerConfirmationState(filters.ownerConfirmation))
     params.owner_confirmation = filters.ownerConfirmation
+  if (filters.ownedBy === 'me') params.owned_by = 'me'
   list('technology', filters.technologies)
   list('technology_category', filters.technologyCategories)
   if (filters.technologyVersion !== undefined && filters.technologies?.length)

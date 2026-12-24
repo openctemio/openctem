@@ -27,6 +27,9 @@ const (
 	budgetRetry = 30 * time.Minute
 	// failedRetry is how long a failed run waits, times the tries so far.
 	failedRetry = 30 * time.Second
+	// behindOthersMax bounds how long a run lets others go first: that much later
+	// than the others it is answered when a provider that was away is back.
+	behindOthersMax = 2 * time.Minute
 	// connectionChangedRetry is when a run is prepared again after the platform's
 	// model changed right before the call.
 	connectionChangedRetry = time.Second

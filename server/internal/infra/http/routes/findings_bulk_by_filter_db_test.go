@@ -9,13 +9,18 @@ package routes
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
+	"github.com/openctemio/openctem/server/internal/app/workrights"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -42,7 +47,28 @@ func newBulkByFilterHarness(t *testing.T) *gsHarness {
 	db := &postgres.DB{DB: h.db}
 	h.vuln.SetOperationStore(postgres.NewOperationRepository(db))
 	h.vuln.SetAssigneeChecker(postgres.NewAccessControlRepository(db))
+	h.vuln.SetWorkRights(testWorkRights(h.db, h.enforcer))
 	return h
+}
+
+// testWorkRights is the check of the composition root over the test database.
+func testWorkRights(sqldb *sql.DB, enforcer *datascope.Enforcer) *workrights.Checker {
+	db := &postgres.DB{DB: sqldb}
+	return workrights.New(enforcer, postgres.NewTenantRepository(db), testRolePermissions{postgres.NewRoleRepository(db)}, middleware.BindWorkRights)
+}
+
+type testRolePermissions struct{ roles *postgres.RoleRepository }
+
+func (r testRolePermissions) GetUserPermissions(ctx context.Context, tenantID, userID string) ([]string, error) {
+	tid, err := role.ParseID(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	uid, err := role.ParseID(userID)
+	if err != nil {
+		return nil, err
+	}
+	return r.roles.GetUserPermissions(ctx, tid, uid)
 }
 
 func (h *gsHarness) bulkByFilter(t *testing.T, user shared.ID, admin bool, verb string, body map[string]any) (int, bfOperation, bfError, string) {
