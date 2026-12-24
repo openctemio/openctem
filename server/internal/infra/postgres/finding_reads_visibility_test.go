@@ -216,6 +216,16 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"AIChecks.Create":                                          "takes the ids its caller has already read under the person's data scope, and stores ids only",
+	"aiCheckCandidates":                                        "system: orders the findings of a check; ids, severity and age, never shown",
+	"nextAIQuestion":                                           "system: leaves out findings that were closed or hidden before their turn; writes only",
+	"prepareAICheckAnew":                                       "system: prepares the check's own findings anew, and stores only whether they are closed or hidden; nothing is shown",
+	"AIChecks.Decision":                                        "of a decision the caller confirmed with its token: which of the findings it claimed have moved; only their number is returned",
+	"AIChecks.Claim":                                           "writes only: keeps for a decision the findings the person was shown under the rule (Group); nothing is returned",
+	"AIChecks.GroupsWaiting":                                   "system: how many groups wait, for the worker's pace; never shown",
+	"AIChecks.Judged":                                          "numbers of a trial for the person who judged each of its findings",
+	"AIChecks.WeakParameter":                                   "system: names the parameter of the one finding whose question is being built; nothing is shown",
+	"AIWorkQueue.AskAutomatic":                                 "system: reads one flag of the finding automatic triage is about to ask for: whether its asset is out of scope; nothing is shown",
 	"AIWorkQueue.Marked":                                       "system: the queue worker takes findings that automatic triage could not queue yet; ids only, each goes into the queue of its own organization, and a person never sees the result",
 	"notificationAssigneeExpr":                                 "the assignee of the finding a notice is about, with the pentest member rule; being the assignee stands in for the data scope, and both callers add the rule of hidden assets",
 	"WorkMailRepository.LeaveOut":                              "system: which queued e-mails to drop; returns queue ids only, and who may open the item is asked at sending (workmail.Opener)",
@@ -329,6 +339,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingEvidenceRepository.FindingSource":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingEvidenceRepository.InsertForFinding":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingEvidenceRepository.InsertManual":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingEvidenceRepository.forAIFacts":                     "by-id read of what is recorded for findings the caller loaded; the AI services check the person's access to each one first",
 	"FindingEvidenceRepository.State":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.LinkAliasCollisions":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.ListLinkableIDs":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -338,7 +349,6 @@ var findingReadsReviewed = map[string]string{
 	"FindingIssueLinkRepository.aliasCandidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.rekeyAlias":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingMaterialChangeRepository.FlagDecision":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingEvidenceRepository.forAIFacts":                     "by-id read of what is recorded for findings the caller loaded; the AI services check the person's access to each one first",
 	"FindingMaterialChangeRepository.ListStandingDecisions":    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingMaterialChangeRepository.revokeFalsePositive":      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRekeyRepository.Holders":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

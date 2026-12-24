@@ -85,6 +85,7 @@ type Handlers struct {
 	APIKeyAuth      *middleware.APIKeyAuthMiddleware
 	FindingActivity *handler.FindingActivityHandler // nil if not initialized (no database)
 	// Note: Real-time updates moved to WebSocket (see WebSocket field below)
+	AICheck       *handler.AICheckHandler       // AI checks of many findings
 	AITriage      *handler.AITriageHandler      // Always initialized - handles nil service gracefully
 	AIAnalysis    *handler.AIAnalysisHandler    // AI agents and runs; nil = not wired
 	AIKnowledge   *handler.AIKnowledgeHandler   // knowledge for AI agents; nil = not wired
@@ -355,6 +356,8 @@ type Handlers struct {
 	// self-service defaults, an organization's limits and denies, the
 	// organization's own usage).
 	Limits *handler.LimitsHandler
+	// AdminAIBudget: the monthly AI tokens of an organization (console).
+	AdminAIBudget *handler.AdminAIBudgetHandler
 	// SecurityOverview: the organization's posture checks and score.
 	SecurityOverview *handler.SecurityOverviewHandler
 	// IdleWorkspace: an organization's idle lifecycle in the console.
@@ -892,6 +895,8 @@ func Register(
 	// AI Triage routes (tenant from JWT token)
 	// Always registered - handler handles nil service gracefully (returns 503)
 	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync,
+		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
+	registerAICheckRoutes(router, h.AICheck, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	registerAIAnalysisRoutes(router, h.AIAnalysis, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage), aiTriageRateLimiter)

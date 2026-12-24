@@ -17,6 +17,10 @@ internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery	pending: ser
 internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery	pending: service deadlines
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
+internal/infra/postgres/ai_check_groups.go:AIChecks.Decision	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/ai_check_reads.go:AIChecks.AtIt	one named finding; its asset's scope does not change whether the AI is at it
+internal/infra/postgres/ai_check_reads.go:AIChecks.CountsFor	counts them apart, with the reason they are left out
+internal/infra/postgres/ai_check_repository.go:AIChecks.WeakParameter	reads a finding somebody already named by id
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.BatchMembers	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupAssets	pending: work queues, scores and asset counts
@@ -157,10 +161,10 @@ internal/infra/postgres/finding_decision_keep.go:FindingDecisionKeepRepository.K
 internal/infra/postgres/finding_decision_review.go:raiseDecisionReview	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_duplicate.go:lockDuplicateCandidates	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_duplicate_candidates.go:FindingRepository.DuplicateSuggestions	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_evidence_for_ai.go:forAIFactsSQL	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_manual.go:FindingEvidenceRepository.InsertManual	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_manual.go:lockLegacyRequestResponses	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingExists	reads findings somebody already named by id
-internal/infra/postgres/finding_evidence_for_ai.go:forAIFactsSQL	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingSource	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.InsertForFinding	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.State	reads findings somebody already named by id
