@@ -61,7 +61,10 @@ export function TrialResult({
     <PageStack>
       <ul className="bg-card divide-y rounded-lg border">
         {summary.kinds.map((k: TrialKind) => (
-          <li key={k.kind} className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
+          <li
+            key={k.kind}
+            className="flex flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[minmax(0,1fr)_10rem_12rem_17rem]"
+          >
             <div className="min-w-0 flex-1 basis-48">
               <p className="text-sm font-semibold">{kindLabel(t, k.kind)}</p>
               {k.left !== undefined && (
@@ -83,7 +86,7 @@ export function TrialResult({
               })}
               {k.cannot_tell > 0 && (
                 <span className="text-muted-foreground block text-xs">
-                  {t('aiWork.result.cannotTell', '{count} the AI cannot tell', {
+                  {t('aiWork.result.cannotTell', 'Cannot tell: {count}', {
                     count: formatNumber(k.cannot_tell),
                   })}
                 </span>
@@ -105,7 +108,7 @@ export function TrialResult({
               <TonePill tone={SAYS[k.says].tone} label={t(SAYS[k.says].key, SAYS[k.says].text)} />
             )}
             {mayInclude(k) && k.left !== 0 && actions.includes('run') && (
-              <div className="flex basis-full flex-wrap items-center gap-3">
+              <div className="col-span-full flex basis-full flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={chosen.includes(k.kind)}

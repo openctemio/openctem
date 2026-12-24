@@ -193,7 +193,7 @@
   "aiWork.result.bad": "Chưa đạt, AI không làm",
   "aiWork.result.butReal": "Lỗi thật bị gọi là báo sai: {count}",
   "aiWork.result.calledNothingFalse": "AI không cho phát hiện nào ở đây là báo sai",
-  "aiWork.result.cannotTell": "{count} AI chưa kết luận",
+  "aiWork.result.cannotTell": "Chưa kết luận: {count}",
   "aiWork.result.differ": "Chỗ bạn và AI khác nhau",
   "aiWork.result.enlarge": "Thử thêm 10",
   "aiWork.result.good": "Đạt",

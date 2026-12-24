@@ -51,6 +51,18 @@ describe('useBreadcrumbTitle', () => {
     expect(screen.getByText('SQL query built from a string')).toBeInTheDocument()
   })
 
+  it('a sub-page of a record shows the name it gave itself, not its address', () => {
+    pathname.current = `/ai-work/${ID}/unanswered`
+    render(
+      <>
+        <BreadcrumbNav />
+        <DetailPage title="Findings without an answer" />
+      </>
+    )
+    expect(screen.getByText('Findings without an answer')).toBeInTheDocument()
+    expect(screen.queryByText('Unanswered')).not.toBeInTheDocument()
+  })
+
   it('drops the name when the page unmounts', () => {
     pathname.current = `/findings/${ID}`
     const { rerender } = render(

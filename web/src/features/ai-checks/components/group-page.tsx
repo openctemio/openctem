@@ -59,6 +59,7 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
     ? toDisplayText(whole.data.check_name, 200) || t('aiWork.group.noName', 'No check name') // empty-mark-ok: it is the page's title
     : t('aiWork.results.group', 'Group')
   useBreadcrumbTitle(name)
+  useBreadcrumbTitle(t('aiWork.results.title', 'Answers of the AI'), results)
   useBreadcrumbTitle(check ? checkTitle(t, check) : undefined, results.replace(/\/results$/, ''))
 
   const reload = () => {

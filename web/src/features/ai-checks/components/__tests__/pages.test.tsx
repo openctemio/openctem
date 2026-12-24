@@ -817,7 +817,7 @@ describe('the trial', () => {
     expect(code).toHaveTextContent('The AI called none of these a false positive')
     expect(code).not.toHaveTextContent('Too few to say')
     expect(code).toHaveTextContent('Same answer 17 of 17')
-    expect(code).toHaveTextContent('3 the AI cannot tell')
+    expect(code).toHaveTextContent('Cannot tell: 3')
     // It may go on, but ten more would not change what the AI says.
     expect(within(code).getByRole('checkbox')).toBeInTheDocument()
     expect(within(code).queryByRole('button', { name: 'Try 10 more' })).toBeNull()
@@ -1169,6 +1169,7 @@ describe('the findings without an answer', () => {
     })
     show(<UnansweredPage id="c1" />)
     expect((await screen.findAllByText('Not asked: without stored code')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('High').length).toBeGreaterThan(0)
     expect(screen.getAllByText(/answer that could not be read/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('The AI gave no answer.').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Not asked: another reason').length).toBeGreaterThan(0)

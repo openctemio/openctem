@@ -13,6 +13,7 @@ import { DataTable } from '@/features/shared/components/data-table/data-table'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { QueueCard, QueueEmpty } from '@/features/shared/components/queue'
+import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import { useListParams } from '@/hooks/use-list-params'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAICheck, useUnanswered } from '../api/use-ai-checks'
@@ -37,6 +38,7 @@ export function UnansweredPage({ id }: { id: string }) {
   const columns = useMemo<ColumnDef<UnansweredItem>[]>(() => {
     const finding = t('aiWork.without.finding', 'Finding')
     const kind = t('aiWork.without.kind', 'Kind')
+    const severity = t('aiWork.results.severity', 'Severity')
     const why = t('aiWork.without.why', 'Why')
     return [
       {
@@ -50,6 +52,12 @@ export function UnansweredPage({ id }: { id: string }) {
         meta: { kind: 'text', label: kind },
         header: kind,
         cell: ({ row }) => kindLabel(t, row.original.kind),
+      },
+      {
+        id: 'severity',
+        meta: { kind: 'severity', label: severity },
+        header: severity,
+        cell: ({ row }) => <SeverityBadge severity={row.original.severity} />,
       },
       {
         id: 'why',
@@ -94,7 +102,11 @@ export function UnansweredPage({ id }: { id: string }) {
             <QueueCard
               href={findingHref(f)}
               title={<FindingName item={f} />}
-              meta={[<span key="k">{kindLabel(t, f.kind)}</span>, <Why key="w" item={f} />]}
+              meta={[
+                <SeverityBadge key="s" severity={f.severity} />,
+                <span key="k">{kindLabel(t, f.kind)}</span>,
+                <Why key="w" item={f} />,
+              ]}
             />
           )}
         />

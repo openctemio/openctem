@@ -193,7 +193,7 @@
   "aiWork.result.bad": "Not passed, the AI leaves it out",
   "aiWork.result.butReal": "Real ones called false: {count}",
   "aiWork.result.calledNothingFalse": "The AI called none of these a false positive",
-  "aiWork.result.cannotTell": "{count} the AI cannot tell",
+  "aiWork.result.cannotTell": "Cannot tell: {count}",
   "aiWork.result.differ": "Where you and the AI differ",
   "aiWork.result.enlarge": "Try 10 more",
   "aiWork.result.good": "Passed",
