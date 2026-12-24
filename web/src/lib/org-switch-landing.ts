@@ -35,6 +35,7 @@ export const DYNAMIC_PAGE_ROUTES: readonly string[] = [
   '/scans/[id]',
   '/scans/workflows/[id]',
   '/settings/integrations/import-mappings/[id]',
+  '/settings/integrations/ticketing/[id]',
   '/settings/integrations/ticketing/mappings/[id]',
   '/settings/pentest/templates/[id]/edit',
   '/vulnerabilities/[id]',
@@ -51,6 +52,7 @@ export const STATIC_BESIDE_DYNAMIC: Readonly<Record<string, readonly string[]>> 
   '/programs': ['new'],
   '/scans': ['approvals', 'lookup', 'runs', 'workflows'],
   '/settings/integrations/import-mappings': ['new'],
+  '/settings/integrations/ticketing': ['mappings'],
   '/settings/pentest/templates': ['new'],
 }
 
