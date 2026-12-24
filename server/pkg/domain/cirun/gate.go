@@ -364,6 +364,9 @@ type GateInput struct {
 	NewFingerprints map[string]bool
 	BaselineBranch  string
 	BaselineKnown   bool
+	// OtherScanned names a branch that was scanned, and when, while
+	// BaselineBranch never was ("" when there is none).
+	OtherScanned string
 	// BaselineSetAt is when the repository's gate baseline was recorded (nil
 	// when it has none).
 	BaselineSetAt *time.Time
@@ -683,7 +686,10 @@ func Evaluate(in GateInput) GateVerdict {
 	v.Summary.Blocking = blocking
 	if p.NewFindingsOnly && !in.BaselineKnown && len(in.Findings) > 0 {
 		// Informational: listed after the blocking reasons, not counted.
-		msg := fmt.Sprintf("no scan of the baseline branch %q is known: every finding counts as new. If it is not the default branch, set the default branch on the repository", in.BaselineBranch)
+		msg := fmt.Sprintf("the baseline branch %q was never scanned: every finding counts as new. If it is not the default branch, set the default branch on the repository", in.BaselineBranch)
+		if in.OtherScanned != "" {
+			msg = fmt.Sprintf("the baseline branch %q was never scanned; %s: every finding counts as new. If that is the default branch, set it on the repository", in.BaselineBranch, in.OtherScanned)
+		}
 		if in.BaselineBranch == "" {
 			msg = "the repository's default branch is not known, so there is nothing to compare with: every finding counts as new until it is set on the repository"
 		}

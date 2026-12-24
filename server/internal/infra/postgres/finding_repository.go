@@ -2089,9 +2089,9 @@ func (r *FindingRepository) AutoResolveStaleBranchOccurrences(ctx context.Contex
 	return int64(len(ids)), err
 }
 
-// BranchCountsAsExposure reports whether a branch of the tenant may serve as
-// a gate baseline: the default branch or a protected one (protection comes
-// from the code host or an administrator). A branch type guessed from the
+// BranchCountsAsExposure reports whether a branch of the tenant counts: the
+// default branch or a protected one (protection comes from the code host or
+// an administrator). A branch type guessed from the
 // name (main, release/...) never counts: anyone who can push can create
 // "release/x". Unlike branch_counts_as_exposure it does not count every
 // branch of a repository whose default branch is unknown.
@@ -2104,6 +2104,12 @@ func (r *FindingRepository) BranchCountsAsExposure(ctx context.Context, tenantID
 		return false, nil
 	}
 	return ok, err
+}
+
+// BranchMayBeBaseline reports whether the CI gate may compare a run with the
+// branch: the default branch or a protected one.
+func (r *FindingRepository) BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
+	return r.BranchCountsAsExposure(ctx, tenantID, branchID)
 }
 
 // FingerprintsOpenOnBranch returns the subset of fingerprints that currently

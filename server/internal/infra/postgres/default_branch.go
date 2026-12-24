@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -86,6 +87,23 @@ func defaultBranchNames(ctx context.Context, db *DB, repositoryID shared.ID) ([]
 	return names, rows.Err()
 }
 
+// LastScannedBranch returns the branch, other than except, whose pipeline
+// run reported last, and when; "" without one. Requests, forks and tags are
+// left out.
+func (r *BranchRepository) LastScannedBranch(ctx context.Context, tenantID, repositoryID shared.ID, except string) (string, time.Time, error) {
+	var name string
+	var at time.Time
+	err := r.db.QueryRowContext(ctx, `SELECT cr.branch, cr.created_at FROM ci_runs cr
+		WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2 AND cr.reports_count > 0
+			AND NOT cr.fork AND COALESCE(cr.pull_request, '') = '' AND COALESCE(cr.branch, '') NOT IN ('', $3)
+			AND NOT cr.event = 'merge_request_event'
+		ORDER BY cr.created_at DESC LIMIT 1`, tenantID.String(), repositoryID.String(), except).Scan(&name, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	return name, at, err
+}
+
 // ReposWithoutOneDefaultBranch returns, of the given repositories of the
 // tenant, those whose default branch is not known or marked more than once.
 func (r *FindingRepository) ReposWithoutOneDefaultBranch(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) ([]shared.ID, error) {
@@ -153,17 +171,27 @@ func clearAssumedDefault(ctx context.Context, tx *sql.Tx, repositoryID shared.ID
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	var tenant, now string
-	if err := tx.QueryRowContext(ctx, `SELECT a.tenant_id::text, COALESCE((SELECT b.name FROM repository_branches b WHERE b.id = `+
-		defaultBranchIDSQL("a.id")+`), '') FROM assets a WHERE a.id = $1`, repositoryID.String()).Scan(&tenant, &now); err != nil {
-		return false, fmt.Errorf("read the repository of a default branch: %w", err)
+	var now string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT b.name FROM repository_branches b WHERE b.id = `+
+		defaultBranchIDSQL("$1::uuid")+`), '')`, repositoryID.String()).Scan(&now); err != nil {
+		return false, fmt.Errorf("read the default branch: %w", err)
+	}
+	return true, recordDefaultBranchChange(ctx, tx, repositoryID, branch.AssumedDefaultName, now, asset.SourceKindScan, "ci")
+}
+
+// recordDefaultBranchChange writes a changed default branch to the
+// repository's history. was and now may be empty (not known).
+func recordDefaultBranchChange(ctx context.Context, tx *sql.Tx, repositoryID shared.ID, was, now string, kind asset.SourceKind, source string) error {
+	var tenant string
+	if err := tx.QueryRowContext(ctx, `SELECT a.tenant_id::text FROM assets a WHERE a.id = $1`, repositoryID.String()).Scan(&tenant); err != nil {
+		return fmt.Errorf("read the repository of a default branch: %w", err)
 	}
 	tenantID, err := shared.IDFromString(tenant)
 	if err != nil {
-		return false, err
+		return err
 	}
 	at := time.Now().UTC()
-	return true, recordChangeEvent(ctx, tx, asset.ChangeEvent{ID: shared.NewID(), TenantID: tenantID, AssetID: repositoryID,
-		At: at, Attribute: "default_branch", Old: branch.AssumedDefaultName, New: now,
-		SourceKind: asset.SourceKindScan, SourceName: "ci", Reason: asset.ChangeReasonNewerObservation}, at)
+	return recordChangeEvent(ctx, tx, asset.ChangeEvent{ID: shared.NewID(), TenantID: tenantID, AssetID: repositoryID,
+		At: at, Attribute: "default_branch", Old: was, New: now,
+		SourceKind: kind, SourceName: source, Reason: asset.ChangeReasonNewerObservation}, at)
 }

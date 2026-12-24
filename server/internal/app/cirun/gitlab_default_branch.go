@@ -32,6 +32,9 @@ const (
 	// repeated for the project, so an unreachable GitLab does not slow every
 	// exchange.
 	gitlabDefaultBranchRetry = 5 * time.Minute
+	// gitlabDefaultBranchRecheck is how old an answer must be before a push on
+	// another protected branch asks again: that may be a renamed default.
+	gitlabDefaultBranchRecheck = time.Minute
 	// gitlabDefaultBranchMax bounds the cache; a full cache drops expired
 	// entries, then starts over.
 	gitlabDefaultBranchMax = 10000
@@ -39,6 +42,7 @@ const (
 
 type gitlabBranchEntry struct {
 	branch  string
+	asked   time.Time
 	expires time.Time
 }
 
@@ -56,11 +60,17 @@ func gitlabBranchKey(tenantID shared.ID, host, project string) string {
 	return tenantID.String() + "\x00" + host + "\x00" + project
 }
 
-func (c *gitlabBranchCache) get(key string, now time.Time) (string, bool) {
+// get returns the answer kept for the project. An answer other than pushed
+// (a protected branch the code host signed for, "" without one) is used for
+// gitlabDefaultBranchRecheck only: the default may have been renamed to it.
+func (c *gitlabBranchCache) get(key, pushed string, now time.Time) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.m[key]
 	if !ok || !now.Before(e.expires) {
+		return "", false
+	}
+	if e.branch != "" && pushed != "" && e.branch != pushed && !now.Before(e.asked.Add(gitlabDefaultBranchRecheck)) {
 		return "", false
 	}
 	return e.branch, true
@@ -79,7 +89,7 @@ func (c *gitlabBranchCache) put(key, branch string, expires, now time.Time) {
 			c.m = map[string]gitlabBranchEntry{}
 		}
 	}
-	c.m[key] = gitlabBranchEntry{branch: branch, expires: expires}
+	c.m[key] = gitlabBranchEntry{branch: branch, asked: now, expires: expires}
 }
 
 // DefaultBranchWriter records the code host's default branch on the
@@ -101,9 +111,10 @@ type DefaultBranchWriter interface {
 //  4. else the trust configuration's.
 //
 // A default nobody named (a stored "main" the platform assumed) is taken off
-// first, so it never decides.
+// first, so it never decides. pushed is the protected branch the run's token
+// names, "" for any other run (protectedPush).
 func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig,
-	repoAssetID shared.ID, repository string) string {
+	repoAssetID shared.ID, repository, pushed string) string {
 	var stored *branch.Branch
 	if s.branches != nil {
 		s.clearAssumedDefault(ctx, tenantID, cfg, repoAssetID, repository)
@@ -114,7 +125,7 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 	if stored != nil && !stored.DefaultSource().Replaceable() {
 		return stored.Name()
 	}
-	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository); b != "" {
+	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository, pushed); b != "" {
 		if stored == nil || stored.Name() != b {
 			s.recordConnectionDefault(ctx, tenantID, repoAssetID, repository, stored, b)
 		}
@@ -124,6 +135,16 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 		return stored.Name()
 	}
 	return cfg.DefaultBranch
+}
+
+// protectedPush is the branch of a run whose signed token says that it is a
+// protected branch, "" for a merge request, a tag, a fork and any other
+// branch.
+func protectedPush(c cirun.Claims) string {
+	if !c.RefProtected || !cirun.IsDefaultBranchRun(c, c.Branch) {
+		return ""
+	}
+	return c.Branch
 }
 
 // AssumedDefaultClearer takes the default mark off a branch that nobody and
@@ -136,6 +157,30 @@ type AssumedDefaultClearer interface {
 // (implemented by the branch store).
 type DefaultBranchNamer interface {
 	DefaultBranchNames(ctx context.Context, repositoryID shared.ID) ([]string, error)
+}
+
+// LastScannedBranchReader names the branch with the newest scan (implemented
+// by the branch store).
+type LastScannedBranchReader interface {
+	LastScannedBranch(ctx context.Context, tenantID, repositoryID shared.ID, except string) (name string, at time.Time, err error)
+}
+
+// otherScanned names the branch that was scanned last when the branch the
+// run is compared with never was, "" when there is none.
+func (s *Service) otherScanned(ctx context.Context, run *cirun.Run, except string) string {
+	r, ok := s.branches.(LastScannedBranchReader)
+	if !ok {
+		return ""
+	}
+	name, at, err := r.LastScannedBranch(ctx, run.TenantID, run.RepositoryAssetID, except)
+	if err != nil {
+		s.log.Warn("ci run: last scanned branch not read", "repository_id", run.RepositoryAssetID.String(), "error", logger.SanitizeError(err))
+		return ""
+	}
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s was scanned on %s", name, at.UTC().Format("2006-01-02"))
 }
 
 // closingOff says why no scan closes a finding of the repository: its
@@ -240,7 +285,7 @@ func (s *Service) recordConnectionDefault(ctx context.Context, tenantID, repoAss
 // trust configuration is GitLab's and one of the tenant's GitLab connections
 // serves the project, or "". It never blocks the exchange for more than
 // gitlabDefaultBranchTimeout; any failure gives "" (logged).
-func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repository string) string {
+func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repository, pushed string) string {
 	if s.gitlab == nil || cfg == nil || cfg.Provider != cirun.ProviderGitLab {
 		return ""
 	}
@@ -249,7 +294,7 @@ func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, c
 		return ""
 	}
 	key := gitlabBranchKey(tenantID, host, project)
-	if b, hit := gitlabDefaultBranches.get(key, s.now()); hit {
+	if b, hit := gitlabDefaultBranches.get(key, pushed, s.now()); hit {
 		return b
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitlabDefaultBranchTimeout)

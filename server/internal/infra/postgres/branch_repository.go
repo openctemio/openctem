@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -547,14 +548,14 @@ func defaultSourceValue(b *branch.Branch) any {
 }
 
 type lockedBranch struct {
-	id, source string
-	isDefault  bool
+	id, name, source string
+	isDefault        bool
 }
 
 // lockDefaultCandidates locks and returns the repository's default branch
 // row and branchID's row (when it belongs to the repository).
 func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branchID shared.ID) ([]lockedBranch, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, is_default, COALESCE(default_source, '') FROM repository_branches
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, is_default, COALESCE(default_source, '') FROM repository_branches
 		WHERE repository_id = $1 AND (is_default OR id = $2) ORDER BY id FOR UPDATE`, repositoryID.String(), branchID.String())
 	if err != nil {
 		return nil, fmt.Errorf("lock default branch: %w", err)
@@ -563,7 +564,7 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 	var out []lockedBranch
 	for rows.Next() {
 		var l lockedBranch
-		if err := rows.Scan(&l.id, &l.isDefault, &l.source); err != nil {
+		if err := rows.Scan(&l.id, &l.name, &l.isDefault, &l.source); err != nil {
 			return nil, err
 		}
 		out = append(out, l)
@@ -574,8 +575,10 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 // ReplaceDefaultBranch makes branchID the repository's default branch with
 // the given source unless an administrator chose the current default. The
 // current default row is locked first, so an administrator's choice made
-// concurrently is never overwritten. replaced is false when the default is
-// an administrator's, or already is branchID.
+// concurrently is never overwritten. The mark moves in one write, no other
+// branch keeps it, no finding is changed, and the move is written to the
+// repository's history. replaced is false when the default is an
+// administrator's, or when branchID already is the one default.
 func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
 	if !source.Valid() || source == branch.DefaultSourceAdmin {
 		return false, fmt.Errorf("%w: default branch source %q cannot replace", shared.ErrValidation, source)
@@ -594,20 +597,27 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 	if err != nil {
 		return false, err
 	}
-	found := false
+	found, marked, was, now := false, 0, "", ""
 	for _, l := range locked {
 		if l.id == branchID.String() {
-			found = true
-			if l.isDefault {
-				return false, nil
-			}
+			found, now = true, l.name
 		}
-		if l.isDefault && !branch.DefaultSource(l.source).Replaceable() {
+		if !l.isDefault {
+			continue
+		}
+		if !branch.DefaultSource(l.source).Replaceable() {
 			return false, nil
+		}
+		marked++
+		if l.id != branchID.String() {
+			was = l.name
 		}
 	}
 	if !found {
 		return false, branch.ErrNotFound
+	}
+	if marked == 1 && was == "" {
+		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL
 		WHERE repository_id = $1 AND is_default`, repositoryID.String()); err != nil {
@@ -616,6 +626,13 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = true, default_source = $3, updated_at = NOW()
 		WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
 		return false, fmt.Errorf("set default branch: %w", err)
+	}
+	kind, name := asset.SourceKindIntegration, "code host"
+	if source == branch.DefaultSourceInferred {
+		kind, name = asset.SourceKindScan, "ci"
+	}
+	if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
+		return false, err
 	}
 	return true, tx.Commit()
 }

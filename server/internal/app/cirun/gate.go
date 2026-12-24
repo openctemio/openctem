@@ -292,6 +292,9 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	if !run.Fork && run.PullRequest == "" {
 		// Only a branch's own run ever closes findings.
 		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
+		if !cmp.known && cmp.branch != "" {
+			gin.OtherScanned = s.otherScanned(ctx, run, cmp.branch)
+		}
 	}
 	gv := cirun.Evaluate(gin)
 	// What the verdict was computed with, so a decision made later can
@@ -570,7 +573,7 @@ func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (*branch.B
 	}
 	if base := s.verifiedBaseRef(ctx, run); base != "" && base != run.DefaultBranch {
 		if br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, base); err == nil && br != nil {
-			if counts, err := s.baseline.BranchCountsAsExposure(ctx, run.TenantID, br.ID()); err == nil && counts {
+			if counts, err := s.baseline.BranchMayBeBaseline(ctx, run.TenantID, br.ID()); err == nil && counts {
 				return br, base
 			}
 		}

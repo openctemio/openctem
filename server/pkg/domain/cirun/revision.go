@@ -98,6 +98,7 @@ type JudgeSnapshot struct {
 	BaselineDueAt       *time.Time `json:"baseline_due_at,omitempty"`
 	DefaultBranch       bool       `json:"default_branch"`
 	ClosingOff          string     `json:"closing_off,omitempty"`
+	OtherScanned        string     `json:"other_scanned,omitempty"`
 	// The run's own failures: a re-judge never clears them.
 	ScanFailures        int               `json:"scan_failures"`
 	UploadsNotApplied   int               `json:"uploads_not_applied"`
@@ -160,7 +161,7 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 		PolicySource: in.PolicySource, RepoFile: repoFile,
 		AllNew:         in.NewFingerprints == nil,
 		BaselineBranch: in.BaselineBranch, BaselineKnown: in.BaselineKnown, BaselineSetAt: in.BaselineSetAt,
-		BaselineEstablished: in.BaselineEstablished, BaselineDueAt: in.BaselineDueAt, DefaultBranch: in.DefaultBranch, ClosingOff: in.ClosingOff,
+		BaselineEstablished: in.BaselineEstablished, BaselineDueAt: in.BaselineDueAt, DefaultBranch: in.DefaultBranch, ClosingOff: in.ClosingOff, OtherScanned: in.OtherScanned,
 		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, NoResults: in.NoResults,
 		FailedCapabilities: in.FailedCapabilities, FindingsOverCap: in.FindingsOverCap,
 		MissingCapabilities: in.MissingCapabilities,
@@ -224,7 +225,7 @@ func (s JudgeSnapshot) Input(findings []RunFinding, override *GateOverride, now 
 			BaselineSecretsBlock: p.BaselineSecretsBlock, Modes: p.Modes},
 		PolicySource: s.PolicySource, Findings: findings, NewFingerprints: newSet,
 		BaselineBranch: s.BaselineBranch, BaselineKnown: s.BaselineKnown, BaselineSetAt: s.BaselineSetAt,
-		BaselineEstablished: s.BaselineEstablished, BaselineDueAt: s.BaselineDueAt, DefaultBranch: s.DefaultBranch, ClosingOff: s.ClosingOff,
+		BaselineEstablished: s.BaselineEstablished, BaselineDueAt: s.BaselineDueAt, DefaultBranch: s.DefaultBranch, ClosingOff: s.ClosingOff, OtherScanned: s.OtherScanned,
 		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, NoResults: s.NoResults,
 		FailedCapabilities: s.FailedCapabilities, FindingsOverCap: s.FindingsOverCap,
 		MissingCapabilities: s.MissingCapabilities, Override: override, Now: now, FindingURL: findingURL,

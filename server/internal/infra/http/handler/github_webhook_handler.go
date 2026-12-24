@@ -56,7 +56,7 @@ type githubWebhookService interface {
 }
 
 // GitHubWebhookHandler receives inbound GitHub webhooks of one GitHub
-// integration (push and issues events). Public endpoint (no JWT): verified by
+// integration (push, repository and issues events). Public endpoint (no JWT): verified by
 // GitHub's X-Hub-Signature-256 HMAC against that integration's own secret.
 type GitHubWebhookHandler struct {
 	service   githubWebhookService
@@ -157,7 +157,7 @@ func (h *GitHubWebhookHandler) IncomingGitHubWebhook(w http.ResponseWriter, r *h
 	}
 	event := r.Header.Get("X-GitHub-Event")
 	var payload githubEventPayload
-	if event == "push" || event == "issues" {
+	if event == "push" || event == "issues" || event == "repository" {
 		if jerr := json.Unmarshal(body, &payload); jerr != nil {
 			apierror.BadRequest("invalid webhook payload").WriteJSON(w)
 			return
@@ -222,13 +222,16 @@ func (h *GitHubWebhookHandler) IncomingGitHubWebhook(w http.ResponseWriter, r *h
 				Sender:      payload.Sender.Login,
 			})
 		}
-	case "push":
+	case "push", "repository":
+		// Both name the repository's default branch; a repository event
+		// (renamed default branch) carries no commit.
 		ev, err := integration.ParseGitHubPush(body)
 		if err != nil {
 			release()
 			apierror.BadRequest("invalid push payload").WriteJSON(w)
 			return
 		}
+		ev.Host = src.Host
 		_, perr = h.service.HandleGitHubPush(r.Context(), tenantID, ev)
 	}
 	// Everything else (ping included) is acknowledged.
