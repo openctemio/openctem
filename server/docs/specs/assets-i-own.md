@@ -28,16 +28,15 @@ columns, filters and phone layout.
   person, never from the request. Any other value is a 400 with the field
   named. A request with no person (an API key with no user) is refused as the
   findings list refuses `related_to=me` without one (400).
-- **R4.** The asset list's Views menu has a starter view "Mine" (vi "Của tôi").
+- **R4.** The asset list's Views menu has a starter view "Mine" (Vietnamese text in the assets dictionary).
   It turns `owned_by=me` on and off, and its check mark follows the filter
   wherever the filter was set. It adds no menu entry, page or tab.
 - **R5.** With "Mine" on and nothing owned, the list's empty state says how a
   person becomes an owner: "You own no assets yet. An administrator names
-  owners on an asset's page, or by rules on a group." (vi "Bạn chưa sở hữu tài
-  sản nào. Quản trị viên chỉ định chủ sở hữu trên trang của tài sản, hoặc bằng
-  quy tắc của nhóm."). It offers "Show all assets", which turns "Mine" off.
+  owners on an asset's page, or by rules on a group." (Vietnamese in the same
+  dictionary). It offers "Show all assets", which turns "Mine" off.
 - **R6.** The person's work page links to the view as "Assets I own" with the
-  count (vi "Tài sản tôi sở hữu"). The link shows only to a person with
+  count (Vietnamese in the My work dictionary). The link shows only to a person with
   `assets:read`, and only when the count is above zero. The count is the
   total of `GET /api/v1/assets?owned_by=me&per_page=1`. The link is one small
   outline button in the page header, not a tab and not a queue.
