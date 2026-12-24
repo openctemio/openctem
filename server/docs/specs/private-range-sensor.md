@@ -20,9 +20,10 @@ adds the range also chooses the sensor, in the same dialog.
   still missing. Each part has its own audit entry.
 - **R4.** The zone part: a zone that holds the whole range but has no sensor gets the sensor. Otherwise the range joins the
   oldest zone that contains only this sensor, or a new zone with the sensor's name. No range goes to a sensor nobody chose,
-  and no other zone changes.
+  and no other zone changes. A smaller zone inside the new range keeps its addresses, because the narrowest zone wins.
 - **R5.** When the entry waits for approval, the choice waits with it. The approver sees it, and it is applied when the last
-  approval puts the entry into effect, by the same rule as R4 on the zones of that moment. Rejecting the entry drops it.
+  approval puts the entry into effect, by the same rule as R4 on the zones of that moment. If a zone with a sensor holds the
+  range by then, nothing is left to do. Rejecting the entry drops the choice.
 - **R6.** Choosing needs the right to manage scan zones. Without it the line is information: "An administrator still has to
   choose the sensor". At approval the right of the person who chose is checked again, and so is the sensor. If either is gone,
   the entry takes effect without the zone part.
@@ -50,6 +51,10 @@ adds the range also chooses the sensor, in the same dialog.
    names a sensor is refused before anything is saved.
 9. **Another organization** (R6): given a sensor of another organization or a shared sensor, then it is refused as not found.
 10. **API and import** (R7, R8): given a request without a sensor, then the answer and the zones are as today, plus the hint.
+11. **A smaller site inside** (R4): given sensor B in the zone 10.1.0.0/16, when 10.0.0.0/8 is added for sensor A, then a scan
+    of 10.1.0.5 still goes to B, and a scan of 10.2.0.5 goes to A.
+12. **Solved while waiting** (R5): given an entry that waits with a choice, when somebody creates a zone with a sensor for the
+    range first, then the approval changes no zone.
 
 ## Permissions and isolation
 
