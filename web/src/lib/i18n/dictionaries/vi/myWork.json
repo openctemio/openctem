@@ -52,6 +52,7 @@
   "myWork.next.clearDueSoon": "Hiện tất cả phát hiện của bạn",
   "myWork.next.dueSoon": "Tiếp theo: xem {count} phát hiện quá hạn hoặc đến hạn trong 72 giờ",
   "myWork.next.triage": "Tiếp theo: phân loại {count} phát hiện mới",
+  "myWork.ownedAssets": "Tài sản tôi sở hữu",
   "myWork.refresh": "Làm mới",
   "myWork.requested.remind": "Nhắc người duyệt",
   "myWork.requested.rule": "Người khác quyết định từng yêu cầu. Bạn có thể nhắc người duyệt mỗi giờ một lần hoặc rút lại yêu cầu.",

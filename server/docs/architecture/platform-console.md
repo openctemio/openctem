@@ -365,6 +365,31 @@ break-glass account. Design and threat model:
   `alert=admin_roster_change`.
 - Four-eyes approvals (see the section below): the actions that hand over or
   loosen control of the platform need a second super admin.
+- Names: the console's site answers its own name and, on a port of its own,
+  `localhost` (an SSH tunnel). Both come from the installation's settings
+  (`gateway/entrypoint.sh`), never from a request; every other `Host` gets 421
+  and never reaches the console (`gateway/admin/*.names`, `modes/http.admin`).
+  TLS mode `http` in port mode with neither `OPENCTEM_HOSTNAME` nor
+  `OPENCTEM_ADMIN_PUBLIC_URL` set has no name to check: it answers every name
+  and the entrypoint warns. The console's cookies carry no `Domain` and the
+  main site is not on `localhost`: port 443 answers that name with 421, unless
+  the platform itself is installed as `localhost`. No HSTS on `localhost`: a
+  browser would apply it to every port. WebAuthn stays bound to `ADMIN_PUBLIC_URL`.
+- Known limit of `localhost`: a browser keeps cookies per host name, not per
+  port. After a sign-in through the tunnel, every other service the
+  administrator opens on `localhost` receives the console's session cookie when
+  its request path is under `/api/v1/admin`, and a page of such a service can
+  cause that request. The cookie is a bearer secret: the session is not bound
+  to a browser, a device or an address, and whoever holds it can read the
+  session's CSRF token from the API. What limits it: `HttpOnly` (a page script
+  cannot read it, the service can) and that path; the session ends after 15
+  minutes without use and after 8 hours at most, and on sign-out; it reads only
+  until the administrator elevates (unless `ADMIN_ELEVATION=off`); a protected
+  action asks for a code or a security key, but a confirmation covers the
+  session's other protected actions for 5 minutes, except those that need a
+  fresh one; and the holder must reach the console from an allowed network. So
+  the tunnel is for the first set-up, in a private window; daily work uses the
+  console's own name.
 - Network: private client networks by default at the gateway and the API.
   The Compose console port binds to loopback by default (`OPENCTEM_ADMIN_BIND`
   to publish it on one private or VPN address). A peer on the deployment's own

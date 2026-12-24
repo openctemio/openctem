@@ -417,6 +417,7 @@ func (s *WorkflowService) Validate(ctx context.Context, in DraftInput) (*Validat
 			}
 		}
 		res.Problems = append(res.Problems, s.integrationProblems(ctx, w.TenantID, n)...)
+		res.Warnings = append(res.Warnings, placeholderWarnings(n)...)
 	}
 	if err := automationdom.ValidateTriggerConfig(automationdom.DefinitionOf(w).Configs()...); err != nil {
 		res.Problems = append(res.Problems, Problem{Code: "TRIGGER_CONFIG_INVALID", Message: err.Error()})
