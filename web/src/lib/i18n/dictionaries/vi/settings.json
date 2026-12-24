@@ -88,7 +88,7 @@
   "settings.ai.autoTriage.confirmTitle": "Tự động gửi thêm phát hiện?",
   "settings.ai.autoTriage.delay": "Chờ trước khi phân loại (giây)",
   "settings.ai.autoTriage.delayHint": "Từ 0 đến {max}. Cho các phát hiện trùng lặp thời gian gộp lại trước.",
-  "settings.ai.autoTriage.description": "Gửi các phát hiện được thêm từng cái một, bằng tay hoặc qua API; phát hiện từ lần quét và tệp nhập không được gửi.",
+  "settings.ai.autoTriage.description": "Gửi các phát hiện được thêm từng cái một, bằng tay hoặc qua API; phát hiện từ lượt quét và tệp nhập không được gửi.",
   "settings.ai.autoTriage.needsAI": "Phân loại AI đang tắt, nên chưa có gì được gửi cho đến khi bật.",
   "settings.ai.autoTriage.saved": "Đã lưu phân loại tự động",
   "settings.ai.autoTriage.severities": "Mức độ",
