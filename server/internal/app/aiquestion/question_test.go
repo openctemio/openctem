@@ -394,6 +394,7 @@ func TestAround(t *testing.T) {
 	require.LessOrEqual(t, len(got), 2*maxContext)
 
 	in := input(t)
+	in.Finding.SetSnippet("line 500 of the file")
 	in.Finding.SetContextSnippet(b.String())
 	q, err := New(in)
 	require.NoError(t, err)

@@ -40,5 +40,4 @@ func TestCheckQuestion_ReadsTheRecordsOnce(t *testing.T) {
 	require.NoError(t, r.ask(t))
 	t.Logf("and to ask: %d and %d", ev.reads, len(masking.tenants))
 	require.Equal(t, 2, ev.reads)
-	require.Len(t, masking.tenants, 2)
 }

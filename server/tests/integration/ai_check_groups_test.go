@@ -6,6 +6,7 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,8 +54,25 @@ func (d *fakeDecider) Carry(_ context.Context, _ aicheckapp.Caller, o aicheckapp
 	return c, nil
 }
 
+type groupStore = aicheck.Groups
+
+// noRecord is the real store that cannot write the record of a decision while
+// fails is set.
+type noRecord struct {
+	groupStore
+	fails bool
+}
+
+func (n *noRecord) FinishDecision(ctx context.Context, tenant shared.ID, d aicheck.Decision, notDone []shared.ID) error {
+	if n.fails {
+		return errors.New("the database went away")
+	}
+	return n.groupStore.FinishDecision(ctx, tenant, d, notDone)
+}
+
 type groupRig struct {
 	*engineRig
+	store   *noRecord
 	decider *fakeDecider
 	results *aicheckapp.Results
 }
@@ -62,7 +80,8 @@ type groupRig struct {
 func newGroupRig(t *testing.T) *groupRig {
 	g := newEngineRig(t)
 	d := &fakeDecider{skip: map[shared.ID]bool{}}
-	return &groupRig{engineRig: g, decider: d, results: aicheckapp.NewResults(g.checks, g.checks, g.world, d)}
+	store := &noRecord{groupStore: g.checks}
+	return &groupRig{engineRig: g, store: store, decider: d, results: aicheckapp.NewResults(g.checks, store, g.world, d)}
 }
 
 // answered makes a finished check with one answer for these findings, each with
@@ -371,9 +390,9 @@ func TestAICheckGroups_RecordFails(t *testing.T) {
 			}
 			p, err := g.results.Preview(g.ctx, me, check, key, order)
 			require.NoError(t, err)
-			g.exec(`ALTER TABLE ai_check_decisions ADD CONSTRAINT zz_no_record CHECK (finished_at IS NULL OR check_id <> '` + check.String() + `') NOT VALID`)
+			g.store.fails = true
 			d, err := g.results.Decide(g.ctx, me, check, key, order, p.Token)
-			g.exec(`ALTER TABLE ai_check_decisions DROP CONSTRAINT zz_no_record`)
+			g.store.fails = false
 			require.Error(t, err)
 			require.NotNil(t, d, "the caller has to hear what was done")
 			require.True(t, d.Now)

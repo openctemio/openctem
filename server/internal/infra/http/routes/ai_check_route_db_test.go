@@ -7,6 +7,7 @@ package routes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -57,15 +58,33 @@ func newAICheckHarness(t *testing.T) *aiCheckHarness {
 	return &aiCheckHarness{authzPolicyHarness: newChangeAuditHarness(t), decider: d}
 }
 
-func aiCheckHandlers(hs *Handlers, db *postgres.DB, d aicheckapp.Decider) {
+type groupStore = aicheck.Groups
+
+// noRecord is the real store that cannot write the record of a decision while
+// fails is set.
+type noRecord struct {
+	groupStore
+	fails bool
+}
+
+func (n *noRecord) FinishDecision(ctx context.Context, tenant shared.ID, d aicheck.Decision, notDone []shared.ID) error {
+	if n.fails {
+		return errors.New("the database went away")
+	}
+	return n.groupStore.FinishDecision(ctx, tenant, d, notDone)
+}
+
+func aiCheckHandlers(hs *Handlers, db *postgres.DB, d aicheckapp.Decider) *noRecord {
 	log := logger.NewNop()
 	scope := datascope.New(postgres.NewDataScopeRepository(db), func(ctx context.Context) datascope.Caller {
 		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx), APIKey: middleware.IsDelegatedCredential(ctx)}
 	}, log)
 	store := postgres.NewAIChecks(db)
+	groups := &noRecord{groupStore: store}
 	hs.AICheck = handler.NewAICheckHandler(aicheckapp.NewChecks(store, store, scope, func() {}),
-		aicheckapp.NewResults(store, store, sameAsBefore{}, d), scope, log)
+		aicheckapp.NewResults(store, groups, sameAsBefore{}, d), scope, log)
 	hs.AICheck.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+	return groups
 }
 
 var checkPerms = []string{"findings:read", "findings:write", "findings:bulk_update", "findings:status", "ai_triage:read", "ai_triage:trigger"}
@@ -349,8 +368,9 @@ func TestAICheckRoutes_Decide_DB(t *testing.T) {
 // dismissal is recorded and can be undone, and the organization's approval and
 // sign-in rules hold as they do for any dismissal of several findings.
 func TestAICheckRoutes_DecideForReal_DB(t *testing.T) {
+	var store *noRecord
 	b := newBulkDismissHarnessWith(t, func(hs *Handlers, svc *finding.VulnerabilityService, vh *handler.VulnerabilityHandler, db *postgres.DB) {
-		aiCheckHandlers(hs, db, aicheckapp.NewFindingsDecider(svc))
+		store = aiCheckHandlers(hs, db, aicheckapp.NewFindingsDecider(svc))
 		hs.AICheck.SetFindings(vh)
 	})
 	h := &aiCheckHarness{authzPolicyHarness: b.authzPolicyHarness}
@@ -457,9 +477,9 @@ func TestAICheckRoutes_DecideForReal_DB(t *testing.T) {
 	}
 	recordFails := func(group, body string) {
 		t.Helper()
-		h.exec(`ALTER TABLE ai_check_decisions ADD CONSTRAINT zz_no_record CHECK (finished_at IS NULL OR tenant_id <> '` + org + `') NOT VALID`)
+		store.fails = true
 		h.expect(admin, http.MethodPost, group+"/apply", body, http.StatusInternalServerError)
-		h.exec(`ALTER TABLE ai_check_decisions DROP CONSTRAINT zz_no_record`)
+		store.fails = false
 	}
 	ids = b.findings(org, "low", 2)
 	group, p = show(ids, "likely_false_positive", "false_positive")
