@@ -2,7 +2,9 @@ package automation
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"math/rand"
 	"slices"
 	"strings"
 	"sync"
@@ -250,14 +252,27 @@ func (r *reachRun) resume(t *testing.T) *reachRun {
 // previewActs are the steps the preview shows as acting for the subject.
 func previewActs(t *testing.T, wf *automationdom.Workflow, trigger map[string]any) string {
 	t.Helper()
+	acts, _ := previewTrace(t, wf, trigger)
+	return acts.sorted()
+}
+
+// previewTrace is what the preview would do and how often it counts each
+// step as reached.
+func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]any) (*reachActs, map[string]int) {
+	t.Helper()
 	acts := &reachActs{}
+	sum := newTraceSum(wf)
 	s := &WorkflowService{evaluator: acts}
 	err := s.previewOne(context.Background(), wf, wf.GetTriggerNodes()[0], previewSubject{id: "x", trigger: trigger},
-		newTraceSum(wf), &PreviewResult{})
+		sum, &PreviewResult{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return acts.sorted()
+	in := map[string]int{}
+	for _, st := range sum.list() {
+		in[st.NodeKey] = st.In
+	}
+	return acts, in
 }
 
 // A step runs only when the way to it was taken, however far behind the
@@ -377,5 +392,118 @@ func TestStepsReached_FailedStepEndsItsWay(t *testing.T) {
 	}
 	if got := r.status("a2"); got != automationdom.NodeRunStatusSkipped {
 		t.Errorf("a2 is %s", got)
+	}
+}
+
+// The changes a run made before it waited count towards its cap when it
+// goes on without a publisher's word.
+func TestStepsReached_ChangesCountOnAfterAPause(t *testing.T) {
+	wf := reachGraph(t, "t>a", "a>b", "b>d", "d>e")
+	wf.MaxChangesPerRun = 2
+	r := newReachRun(t, wf, automationdom.ModeLive, nil).execute(t)
+	if got := r.acts.sorted(); got != "a b" || r.store.run.Status != automationdom.RunStatusPaused {
+		t.Fatalf("steps [%s], run %s; want [a b], paused", got, r.store.run.Status)
+	}
+	r.store.run.Status = automationdom.RunStatusPending
+	if got := r.execute(t).acts.sorted(); got != "a b" || r.store.run.Status != automationdom.RunStatusPaused {
+		t.Errorf("steps [%s], run %s; want still [a b], paused", got, r.store.run.Status)
+	}
+	if got := r.resume(t).acts.sorted(); got != "a b d e" || r.store.run.Status != automationdom.RunStatusCompleted {
+		t.Errorf("steps [%s], run %s; want [a b d e], completed", got, r.store.run.Status)
+	}
+}
+
+// randomGraph is a graph of up to nine steps behind one or two triggers,
+// each led to by one to three lines, and the answers of its conditions.
+func randomGraph(rnd *rand.Rand) (lines, yes []string) {
+	keys := []string{"t1"}
+	if rnd.Intn(4) == 0 {
+		keys = append(keys, "t2")
+	}
+	triggers := len(keys)
+	for i := range 2 + rnd.Intn(8) {
+		key := fmt.Sprintf("%c%d", "ccan"[rnd.Intn(4)], i)
+		if key[0] == 'c' && rnd.Intn(2) == 0 {
+			yes = append(yes, key)
+		}
+		for _, from := range rnd.Perm(len(keys))[:min(1+rnd.Intn(3), len(keys))] {
+			l := keys[from]
+			if l[0] == 'c' {
+				l += [...]string{":yes", ":no"}[rnd.Intn(2)]
+			}
+			lines = append(lines, l+">"+key)
+		}
+		keys = append(keys, key)
+	}
+	// A trigger nothing follows is still part of the graph.
+	for _, tr := range keys[:triggers] {
+		if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, tr+">") }) {
+			lines = append(lines, tr+">"+keys[triggers])
+		}
+	}
+	return lines, yes
+}
+
+// Preview, simulate and a live run agree on every step of any graph, a run
+// that waited in between included, and no step runs without a way to it.
+func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
+	const graphs = 3000
+	skippedBehind := 0
+	for seed := range int64(graphs) {
+		lines, yes := randomGraph(rand.New(rand.NewSource(seed)))
+		name := fmt.Sprintf("graph %d %v, yes %v", seed, lines, yes)
+		trigger := reachTrigger(yes...)
+		acts, in := previewTrace(t, reachGraph(t, lines...), trigger)
+
+		live := newReachRun(t, reachGraph(t, lines...), automationdom.ModeLive, trigger).execute(t)
+		simulate := newReachRun(t, reachGraph(t, lines...), automationdom.ModeSimulate, trigger).execute(t)
+		capped := reachGraph(t, lines...)
+		capped.MaxChangesPerRun = 1
+		waited := newReachRun(t, capped, automationdom.ModeLive, trigger).execute(t)
+		if waited.store.run.Status == automationdom.RunStatusPaused {
+			waited.resume(t)
+		}
+		for mode, r := range map[string]*reachRun{"live": live, "simulate": simulate, "live, waited": waited} {
+			if got, want := r.acts.sorted(), acts.sorted(); got != want {
+				t.Fatalf("%s\n%s: [%s], preview: [%s]", name, mode, got, want)
+			}
+			for _, st := range r.store.steps {
+				if st.InCount != in[st.NodeKey] {
+					t.Fatalf("%s\n%s: step %s counted %d, preview %d", name, mode, st.NodeKey, st.InCount, in[st.NodeKey])
+				}
+			}
+		}
+
+		// Worked out without the rule under test: a step that ran has a line
+		// from a step that ran, and no condition that ran said otherwise.
+		answer := func(from string) (key string, taken bool) {
+			key, handle, isCondition := strings.Cut(from, ":")
+			return key, !isCondition || (handle == "yes") == slices.Contains(yes, key)
+		}
+		for _, st := range live.store.steps {
+			ways, refused := 0, false
+			for _, l := range lines {
+				from, to, _ := strings.Cut(l, ">")
+				key, taken := answer(from)
+				if to != st.NodeKey || live.status(key) != automationdom.NodeRunStatusCompleted {
+					continue
+				}
+				if taken {
+					ways++
+				} else {
+					refused = true
+				}
+			}
+			ran := st.Status == automationdom.NodeRunStatusCompleted
+			if want := st.NodeType == automationdom.NodeTypeTrigger || (ways > 0 && !refused); ran != want {
+				t.Fatalf("%s\nstep %s ran: %v, want %v", name, st.NodeKey, ran, want)
+			}
+			if !ran && ways == 0 && !refused {
+				skippedBehind++
+			}
+		}
+	}
+	if skippedBehind < graphs/10 {
+		t.Fatalf("only %d steps stood behind a skipped step; the graphs do not test it", skippedBehind)
 	}
 }
