@@ -28,8 +28,8 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 			ORDER BY branch, pull_request, fork, event, ref, created_at DESC
 		)
 		SELECT l.provider, l.event, l.ref, l.branch, l.pull_request, l.fork, r.tools,
-			r.scan_failures > 0 OR r.carried_scan_failures > 0 OR cardinality(r.failed_capabilities) > 0
-				OR cardinality(r.carried_failed_capabilities) > 0
+			COALESCE(r.scan_failures, 0) > 0 OR r.carried_scan_failures > 0 OR COALESCE(cardinality(r.failed_capabilities), 0) > 0
+				OR COALESCE(cardinality(r.carried_failed_capabilities), 0) > 0
 				OR COALESCE((r.policy_snapshot->>'uploads_not_applied')::int, 0) > 0
 				OR EXISTS (SELECT 1 FROM ingest_jobs j WHERE j.tenant_id = $1 AND j.kind = 'ci_results'
 					AND j.source_ref = l.id::text AND j.status = 'dead')

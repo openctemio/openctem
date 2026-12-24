@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -16,7 +17,7 @@ import (
 func graphReport() *ctis.Report {
 	return &ctis.Report{
 		Version:  ctis.SchemaVersion,
-		Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), CoverageType: ctis.CoverageFull},
+		Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC(), CoverageType: ctis.CoverageFull},
 		Assets: []ctis.Asset{{ID: "repo", Type: ctis.AssetTypeRepository, Value: "github.com/acme/api",
 			Technologies: []ctis.Technology{{Name: "nginx", Version: "1.18.0"}}}},
 		Findings: []ctis.Finding{
@@ -98,7 +99,7 @@ func TestScopedReportStaysValid(t *testing.T) {
 // with them, and what stays keeps its references.
 func TestScopeReport_DroppedAssetsTakeTheirReferences(t *testing.T) {
 	rep := graphReport()
-	rep.Assets = append(rep.Assets, ctis.Asset{ID: "img", Type: ctis.AssetTypeContainerImage, Value: "ghcr.io/acme/api:1"})
+	rep.Assets = append(rep.Assets, ctis.Asset{ID: "img", Type: ctis.AssetTypeContainerImage, Value: "ghcr.io/acme/api"})
 	rep.Dependencies[1].AssetRef = "img"
 	rep.Endpoints = []ctis.Endpoint{{ID: "e1", Origin: "https://app.example.com", OriginRef: "img", Method: "GET", Path: "/a"}}
 	rep.Findings[0].Web = &ctis.WebLocation{URL: "https://app.example.com/a", EndpointRef: "e1"}
