@@ -9,6 +9,7 @@ import {
   savePlatformAI,
   setRegion,
   useRegionSettings,
+  verifyCaptchaSecret,
 } from '../api/use-platform-settings'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { CaptchaSettingsForm } from '../components/captcha-settings-form'
@@ -44,6 +45,7 @@ const captcha: CaptchaSettings = {
 
 beforeEach(() => {
   vi.mocked(saveCaptcha).mockReset().mockResolvedValue(captcha)
+  vi.mocked(verifyCaptchaSecret).mockReset().mockResolvedValue({ result: 'valid' })
   vi.mocked(saveAlertWebhook).mockReset()
   vi.mocked(savePlatformAI).mockReset()
   vi.mocked(setRegion).mockReset()
@@ -74,6 +76,60 @@ describe('CAPTCHA settings', () => {
     const body = vi.mocked(saveCaptcha).mock.calls[0][0]
     expect(body.secret).toBeUndefined()
     expect(body).toMatchObject({ site_key: '0x4AAAAAAAnew', reason: 'rotate the key', version: 2 })
+  })
+
+  const typeKeys = async () => {
+    render(
+      <CaptchaSettingsForm
+        settings={{ ...captcha, site_key: '', secret_set: false }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    await userEvent.type(screen.getByLabelText('Site key (public)'), '0x4AAAAAAAnew')
+    await userEvent.type(screen.getByLabelText('Secret key'), '0x4AAAAAAAsecret')
+  }
+
+  it('checks a new secret before it asks for the reason and keeps a wrong one at its field', async () => {
+    vi.mocked(verifyCaptchaSecret).mockResolvedValue({ result: 'invalid' })
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The CAPTCHA service does not know this secret key'
+    )
+    expect(verifyCaptchaSecret).toHaveBeenCalledWith('0x4AAAAAAAsecret')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    // Typing again takes the message away.
+    await userEvent.type(screen.getByLabelText('Secret key'), 'x')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('saves an unchecked secret only on purpose', async () => {
+    vi.mocked(verifyCaptchaSecret).mockResolvedValue({ result: 'unreachable' })
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('The secret key could not be checked')
+    await userEvent.type(screen.getByLabelText('Reason'), 'no way out yet')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save without the check' }))
+    await waitFor(() => expect(saveCaptcha).toHaveBeenCalled())
+    expect(vi.mocked(saveCaptcha).mock.calls[0][0]).toMatchObject({ save_unchecked: true })
+  })
+
+  it('a checked secret is saved without the flag; a later refusal turns into the deliberate save', async () => {
+    vi.mocked(saveCaptcha)
+      .mockRejectedValueOnce(new AdminApiError('not checked', 409, 'CAPTCHA_SECRET_UNCHECKED'))
+      .mockResolvedValueOnce(captcha)
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.type(screen.getByLabelText('Reason'), 'protect sign-in')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change CAPTCHA keys' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save without the check' }))
+    await waitFor(() => expect(saveCaptcha).toHaveBeenCalledTimes(2))
+    const [first, second] = vi.mocked(saveCaptcha).mock.calls.map((c) => c[0])
+    expect(first.save_unchecked).toBeUndefined()
+    expect(second.save_unchecked).toBe(true)
   })
 
   it('is read-only and says why when the server configuration locks it', () => {
