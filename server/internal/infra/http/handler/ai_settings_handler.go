@@ -12,6 +12,7 @@ import (
 	authapp "github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -39,6 +40,13 @@ func NewAISettingsHandler(store AISettingsStore, v *validator.Validator, log *lo
 }
 
 const aiErrOwnProviderNotAllowedCode apierror.Code = "AI_OWN_PROVIDER_NOT_ALLOWED"
+
+// aiErrAddressRefusedCode: the platform does not connect to the address. The reason
+// is in the log only.
+const aiErrAddressRefusedCode apierror.Code = "AI_ADDRESS_REFUSED"
+
+// maxAISettingsBody leaves room for a full bundle of certificate authorities.
+const maxAISettingsBody = 100 << 10
 
 // AIKeyInfo describes the own provider's key without revealing it.
 type AIKeyInfo struct {
@@ -72,6 +80,19 @@ type AISettingsResponse struct {
 	// (0: not chosen); Parallel is the number that applies.
 	MaxParallel int `json:"max_parallel"`
 	Parallel    int `json:"parallel"`
+	// SignIn is where the key goes at an own address: empty for the way of the
+	// format, "bearer", "none", or the name of a header.
+	SignIn string `json:"sign_in"`
+	// CallsPerMinute is how many requests a minute the own provider gets from
+	// each API process, AnswerSeconds how long an answer may take (0: not chosen).
+	CallsPerMinute int `json:"calls_per_minute"`
+	AnswerSeconds  int `json:"answer_seconds"`
+	// HeaderNames are the extra headers sent to an own address, by name only.
+	HeaderNames []string `json:"header_names"`
+	// CAPEM are certificate authorities (PEM) trusted for this connection only,
+	// beside the system's; Authorities are their names and the days they expire.
+	CAPEM       string          `json:"ca_pem"`
+	Authorities []llm.Authority `json:"authorities"`
 	// OwnProviderAllowed is the platform policy on own providers.
 	OwnProviderAllowed bool       `json:"own_provider_allowed"`
 	Providers          []string   `json:"providers"`
@@ -85,9 +106,10 @@ type UpdateAISettingsRequest struct {
 	Enabled *bool `json:"enabled"`
 	// Source: platform, own or off.
 	Source *string `json:"source" validate:"omitempty,oneof=platform own off"`
-	// Provider of the own source: claude, openai, gemini or openai_compatible.
+	// Provider of the own source: claude, openai, gemini, openai_compatible,
+	// anthropic_compatible, openai_responses or gemini_compatible.
 	Provider *string `json:"provider" validate:"omitempty,max=32"`
-	// BaseURL of an OpenAI-compatible server: public https only.
+	// BaseURL of a server at an own address: public https only.
 	BaseURL *string `json:"base_url" validate:"omitempty,max=512"`
 	Model   *string `json:"model" validate:"omitempty,max=128"`
 	// APIKey is write-only: omit to keep the stored key, "" to remove it.
@@ -96,28 +118,70 @@ type UpdateAISettingsRequest struct {
 	// 1 to 100; 0 takes the default of its kind (5, or 2 for an
 	// OpenAI-compatible server).
 	MaxParallel *int `json:"max_parallel" validate:"omitempty,min=0,max=100"`
+	// SignIn is where the key goes at an own address: "" for the way of the
+	// format (a bearer key; x-api-key for the Anthropic and x-goog-api-key for the
+	// Gemini format), "bearer",
+	// "none", or the name of a header.
+	SignIn *string `json:"sign_in" validate:"omitempty,max=64"`
+	// CallsPerMinute is 1 to 6000, for each API process; 0 takes the limit of
+	// the platform.
+	CallsPerMinute *int `json:"calls_per_minute" validate:"omitempty,min=0,max=6000"`
+	// AnswerSeconds is how long an answer may take, 10 to 600; 0 takes the default.
+	AnswerSeconds *int `json:"answer_seconds" validate:"omitempty,min=0,max=600"`
+	// Headers are up to 10 extra headers for an own address, name and value, for
+	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
+	// any other value replaces them all, {} removes them.
+	Headers *map[string]string `json:"headers"`
+	// CAPEM are certificate authorities (PEM) for an own address with a certificate
+	// of a private authority: at most 20 and 64 KB, never a private key. "" removes
+	// them. The name and the dates of the server's certificate are checked as always.
+	CAPEM *string `json:"ca_pem"`
 }
 
 // TestAIConnectionResponse is the result of a connection test.
 type TestAIConnectionResponse struct {
 	OK bool `json:"ok"`
 	// Code: ok, invalid_url, blocked_address, key_required, not_configured,
-	// auth_failed, rate_limited, timeout, unreachable or provider_error.
+	// auth_failed, access_denied, quota_exceeded, rate_limited, timeout,
+	// not_working, model_loading, choose_model, wrong_address, missing_v1,
+	// not_an_ai_answer, invalid_answer, certificate, model_not_available,
+	// request_not_supported or provider_error.
 	Code string `json:"code"`
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool `json:"json_refused"`
+	// UsageMissing: the server does not report tokens; they are estimated.
+	UsageMissing bool `json:"usage_missing"`
+	// Models are the names the server has for "model".
+	Models []string `json:"models"`
+	// Model is the one that was tested: the server's only one when none was sent.
+	Model string `json:"model"`
+	// Window: fits, too_small or not_checked, for a question as long as a typical
+	// finding; empty for a provider by name.
+	Window string `json:"window"`
+	// Format is the provider that answers at the address, when the one sent does not
+	// (the test failed); empty when none does or a stored key or header was used.
+	Format string `json:"format"`
 }
 
 func toAISettingsResponse(v tenantai.View) AISettingsResponse {
+	if v.HeaderNames == nil {
+		v.HeaderNames = []string{}
+	}
+	if v.Authorities == nil {
+		v.Authorities = []llm.Authority{}
+	}
 	return AISettingsResponse{
 		Enabled: v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
-		MaxParallel: v.MaxParallel, Parallel: v.Parallel,
+		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
 		OwnProviderAllowed: v.OwnProviderAllowed, Providers: tenantai.Providers, UpdatedAt: v.UpdatedAt, UpdatedBy: v.UpdatedBy,
 	}
 }
 
 func (r UpdateAISettingsRequest) update() tenantai.Update {
-	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel}
+	return tenantai.Update{Enabled: r.Enabled, Source: r.Source, Provider: r.Provider, BaseURL: r.BaseURL, Model: r.Model, APIKey: r.APIKey, MaxParallel: r.MaxParallel,
+		SignIn: r.SignIn, PerMinute: r.CallsPerMinute, AnswerSeconds: r.AnswerSeconds, Headers: r.Headers, CAPEM: r.CAPEM}
 }
 
 func (h *AISettingsHandler) actx(r *http.Request) auditapp.AuditContext {
@@ -136,7 +200,10 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, tenantai.ErrOwnProviderNotAllowed):
 		apierror.New(http.StatusForbidden, aiErrOwnProviderNotAllowedCode,
 			"The platform does not allow organizations to use their own AI provider.").WriteJSON(w)
-	case errors.Is(err, tenantai.ErrTooManyTests):
+	case errors.Is(err, tenantai.ErrAddressRefused):
+		apierror.New(http.StatusBadRequest, aiErrAddressRefusedCode,
+			"This address cannot be used. Check it, or ask the platform administrator to allow it.").WriteJSON(w)
+	case errors.Is(err, tenantai.ErrTooManyTests), errors.Is(err, tenantai.ErrTooManySaves):
 		apierror.TooManyRequests(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("The AI settings changed while you were editing; reload and try again.").WriteJSON(w)
@@ -150,7 +217,7 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 
 func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request) (UpdateAISettingsRequest, bool) {
 	var req UpdateAISettingsRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAISettingsBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return req, false
 	}
@@ -185,7 +252,7 @@ func (h *AISettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PUT /api/v1/organization/settings/ai
 // @Summary      Change the organization's AI settings
-// @Description  A partial change: turn AI triage on or off (the organization's consent to send finding content, within its AI data policy), choose the source (platform, own provider, off) and set the own provider (kind, base URL for an OpenAI-compatible server, model, write-only API key). An own provider's base URL must be public https; the stored key is dropped when the provider or base URL changes. Owners and administrators; needs a recent sign-in; audited as critical (never the key). Refused with AI_OWN_PROVIDER_NOT_ALLOWED when the platform forbids own providers.
+// @Description  A partial change: turn AI triage on or off (the organization's consent to send finding content, within its AI data policy), choose the source (platform, own provider, off) and set the own provider (kind, base URL and sign-in for a server at an own address, model, write-only API key, requests at the same time and a minute, time for an answer). An own provider's base URL must be public https; the stored key is dropped when the provider, base URL or sign-in changes, and saving then needs the key again. Owners and administrators; needs a recent sign-in; audited as critical (never the key). Refused with AI_OWN_PROVIDER_NOT_ALLOWED when the platform forbids own providers.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -215,7 +282,7 @@ func (h *AISettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Test handles POST /api/v1/organization/settings/ai/test
 // @Summary      Test the organization's own AI provider
-// @Description  Calls the provider from the server with one tiny prompt (no finding data) using the values in the body over the stored ones; the stored key is used only when the provider and base URL are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
+// @Description  Calls the provider from the server with a short question (at an own address also a long one, no finding data) and reads which models it has, using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -235,12 +302,14 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	extendWriteTime(w)
 	res, err := h.store.Test(r.Context(), tenantID, req.update(), h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code})
+	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage,
+		Models: nonNil(res.Models), Model: res.Model, Window: res.Window, Format: res.Format})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy

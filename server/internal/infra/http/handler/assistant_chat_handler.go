@@ -15,12 +15,14 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	assistantdom "github.com/openctemio/openctem/server/pkg/domain/assistant"
@@ -67,11 +69,22 @@ const (
 
 var assistantAskPath = regexp.MustCompile(`^/api/v1/assistant/conversations/[0-9a-fA-F-]{36}/messages/?$`)
 
-// StreamTimeout is the request time limit of the streamed answers; 0 for
-// every other request, which keeps the server's own limit.
+// aiTestPaths are the connection tests: a server's first answer can take long.
+var aiTestPaths = []string{"/api/v1/organization/settings/ai/test", "/api/v1/admin/settings/ai/test"}
+
+// extendWriteTime keeps the connection of a connection test open for its answer.
+func extendWriteTime(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(llm.MaxCheckTime + 10*time.Second))
+}
+
+// StreamTimeout is the request time limit of the streamed answers and of the
+// connection tests; 0 for every other request, which keeps the server's own limit.
 func StreamTimeout(r *http.Request) time.Duration {
+	if r.Method == http.MethodPost && slices.Contains(aiTestPaths, r.URL.Path) {
+		return llm.MaxCheckTime + 5*time.Second
+	}
 	if r.Method == http.MethodPost && assistantAskPath.MatchString(r.URL.Path) {
-		return assistantapp.RunTimeout + assistantStreamMargin
+		return assistantapp.MaxRunTimeout + assistantStreamMargin
 	}
 	return 0
 }
@@ -353,7 +366,7 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s := openStream(w, h.logger)
+	s := openStream(w, run.Limit(), h.logger)
 	defer s.close()
 	s.send("step", struct{}{})
 	msg, reason, err := run.Execute(r.Context(), func(p assistantapp.Progress) {
@@ -393,14 +406,14 @@ type eventStream struct {
 	gone sync.WaitGroup
 }
 
-func openStream(w http.ResponseWriter, log *logger.Logger) *eventStream {
+func openStream(w http.ResponseWriter, limit time.Duration, log *logger.Logger) *eventStream {
 	hd := w.Header()
 	hd.Set("Content-Type", "text/event-stream")
 	hd.Set("Cache-Control", "no-store, no-transform")
 	hd.Set("X-Accel-Buffering", "no")
 	s := &eventStream{w: w, rc: http.NewResponseController(w), stop: make(chan struct{})}
 	// The server's write limit is for ordinary answers.
-	_ = s.rc.SetWriteDeadline(time.Now().Add(assistantapp.RunTimeout + 2*assistantStreamMargin))
+	_ = s.rc.SetWriteDeadline(time.Now().Add(limit + 2*assistantStreamMargin))
 	w.WriteHeader(http.StatusOK)
 	s.gone.Add(1)
 	safego.Go(log, "assistant:stream-heartbeat", func() {
