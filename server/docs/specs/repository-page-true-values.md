@@ -30,6 +30,8 @@ signed token or a person, and a missing value says so.
 - **R9.** Counts on the page are the server's totals, never the number of rows loaded.
 - **R10.** Settings shows no state for a feature the platform does not know.
 - **R11.** A repository can be archived from its Settings tab, with Undo, as in the inventory.
+- **R12.** When the code host names another default branch than the one in use, or the default branch was never scanned
+  while another one was, the page says so and offers that branch with one click. Nothing changes by itself.
 
 ## Acceptance scenarios
 
@@ -49,6 +51,10 @@ signed token or a person, and a missing value says so.
     comparison column is empty. After an administrator sets it, it is shown.
 11. **Visibility** (R6): unknown for a repository made by ingest; the token's value after a CI run that says it.
 12. **Many branches** (R9): with 1,000 branches the tab counts 1,000 and the list is paged.
+13. **The code host disagrees** (R12): a person chose `master`, the code host says `main`: the page asks, the default stays
+    `master` until somebody clicks.
+14. **Default never scanned** (R12): `aaa` is the default and was never scanned, `main` was: the page says both and offers
+    `main`. With a scanned default it says nothing.
 
 ## Personal data
 

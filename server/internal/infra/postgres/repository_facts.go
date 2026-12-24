@@ -22,6 +22,7 @@ import (
 //     the row's.
 //   - visibility: what the signed token of the last CI run said (the newest
 //     20 runs are looked at), else the row's.
+//   - host default branch: what the code host named last.
 //   - last scan: the newest over the repository and its branches.
 func (r *RepositoryExtensionRepository) KnownFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]asset.RepositoryFacts, error) {
 	out := make(map[shared.ID]asset.RepositoryFacts, len(assetIDs))
@@ -38,7 +39,8 @@ func (r *RepositoryExtensionRepository) KnownFacts(ctx context.Context, tenantID
 				CASE WHEN COALESCE(ar.clone_url, '') <> '' OR ar.default_branch <> 'main' THEN ar.default_branch END, ''),
 			COALESCE(run.visibility,
 				CASE WHEN COALESCE(ar.clone_url, '') <> '' OR ar.visibility <> 'private' THEN ar.visibility END, ''),
-			GREATEST(ar.last_scanned_at, br.scanned_at)
+			GREATEST(ar.last_scanned_at, br.scanned_at),
+			COALESCE(ar.host_default_branch, '')
 		FROM asset_repositories ar
 		JOIN assets a ON a.id = ar.asset_id AND a.tenant_id = $1
 		CROSS JOIN LATERAL (SELECT `+defaultBranchIDSQL("ar.asset_id")+` AS id) def
@@ -66,7 +68,7 @@ func (r *RepositoryExtensionRepository) KnownFacts(ctx context.Context, tenantID
 			f         asset.RepositoryFacts
 			scannedAt sql.NullTime
 		)
-		if err := rows.Scan(&id, &f.DefaultBranch, &f.Visibility, &scannedAt); err != nil {
+		if err := rows.Scan(&id, &f.DefaultBranch, &f.Visibility, &scannedAt, &f.HostDefaultBranch); err != nil {
 			return nil, fmt.Errorf("read repository facts: %w", err)
 		}
 		if scannedAt.Valid {

@@ -108,7 +108,7 @@ import {
   SCANNER_TYPE_LABELS,
 } from '@/features/repositories'
 import { useArchiveAssets } from '@/features/assets/components/inventory/mark-out-of-scope-action'
-import { SetDefaultBranchDialog } from './set-default-branch-dialog'
+import { DefaultBranchNotice, SetDefaultBranchDialog } from './set-default-branch-dialog'
 import { resolveScmProvider } from '@/features/repositories/lib/scm-provider'
 import { type FindingStatus } from '@/features/findings/types/finding.types'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
@@ -360,6 +360,7 @@ interface ApiAssetResponse {
     scm_organization?: string
     visibility?: string
     default_branch?: string
+    host_default_branch?: string
     primary_language?: string
     languages?: string[]
     topics?: string[]
@@ -509,6 +510,7 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
     scm_organization: repo?.scm_organization,
     // Not known stays not known: no "main", no "private".
     default_branch: repo?.default_branch || undefined,
+    host_default_branch: repo?.host_default_branch,
     visibility: (repo?.visibility || undefined) as RepositoryView['visibility'],
     primary_language: repo?.primary_language,
     risk_score: asset.risk_score,
@@ -2325,6 +2327,18 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
             </div>
           </div>
         </div>
+
+        <DefaultBranchNotice
+          repositoryId={repositoryId}
+          defaultBranch={repository.default_branch}
+          hostDefaultBranch={repository.host_default_branch}
+          branches={branches}
+          canChange={can(Permission.AssetsWrite)}
+          onDone={() => {
+            void mutateBranches()
+            void mutateRepo()
+          }}
+        />
 
         {/* Tabs */}
         <Tabs

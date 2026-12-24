@@ -37,6 +37,8 @@ export interface RepositoryView extends AssetWithRepository {
   scm_organization?: string
   /** Undefined while not known: nothing is assumed. */
   default_branch?: string
+  /** The default branch the code host names, when it is another one. */
+  host_default_branch?: string
   visibility?: RepoVisibility
   primary_language?: string
   risk_score: number // snake_case alias for riskScore

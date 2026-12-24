@@ -1561,7 +1561,10 @@ type RepositoryExtensionResponse struct {
 	SSHURL          string `json:"ssh_url,omitempty"`
 	// DefaultBranch and Visibility are absent and empty while they are not
 	// known: nothing is assumed.
-	DefaultBranch        string           `json:"default_branch,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty"`
+	// HostDefaultBranch is the default branch the code host names, present
+	// when it is another one than default_branch (a person chose that).
+	HostDefaultBranch    string           `json:"host_default_branch,omitempty"`
 	Visibility           string           `json:"visibility"`
 	Language             string           `json:"language,omitempty"`
 	Languages            map[string]int64 `json:"languages,omitempty"`
@@ -1663,6 +1666,9 @@ func toKnownRepositoryResponse(ext *asset.RepositoryExtension, known asset.Repos
 		return nil
 	}
 	resp.DefaultBranch, resp.Visibility, resp.LastScannedAt = known.DefaultBranch, known.Visibility, known.LastScannedAt
+	if known.HostDefaultBranch != known.DefaultBranch {
+		resp.HostDefaultBranch = known.HostDefaultBranch
+	}
 	return resp
 }
 

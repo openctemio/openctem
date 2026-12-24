@@ -9,7 +9,6 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // The last scan of a branch is read, not stored
@@ -108,29 +107,4 @@ func (r *BranchRepository) AttachLastScan(ctx context.Context, branches ...*bran
 		return fmt.Errorf("read the last scan of branches: %w", err)
 	}
 	return nil
-}
-
-// OlderCommit reports whether sha is known to be older than the branch's
-// stored commit: the newest pipeline of sha started before the newest one of
-// the stored commit. A job that finishes late, or is run again, then leaves
-// the last commit alone. Without runs of both in the last 30 days the order
-// is not known (false).
-func (r *BranchRepository) OlderCommit(ctx context.Context, branchID shared.ID, sha string) (bool, error) {
-	var older sql.NullBool
-	err := r.db.QueryRowContext(ctx, `
-		WITH pipelines AS (
-			SELECT r.commit_sha, MIN(r.created_at) AS started
-			FROM repository_branches b
-			JOIN assets a ON a.id = b.repository_id
-			JOIN ci_runs r ON r.tenant_id = a.tenant_id AND r.repository_asset_id = b.repository_id
-			WHERE b.id = $1 AND r.branch = `+branchRunBranchSQL+` AND r.created_at > NOW() - INTERVAL '30 days'
-			  AND r.commit_sha IN ($2, b.last_commit_sha) AND `+branchRunScopeSQL+`
-			GROUP BY r.commit_sha, r.pipeline_id, CASE WHEN r.external_run_id = '' THEN r.id::text ELSE r.external_run_id END
-		)
-		SELECT MAX(started) FILTER (WHERE commit_sha = $2) < MAX(started) FILTER (WHERE commit_sha <> $2) FROM pipelines`,
-		branchID.String(), sha).Scan(&older)
-	if err != nil {
-		return false, fmt.Errorf("compare the order of two commits: %w", err)
-	}
-	return older.Bool, nil
 }

@@ -97,40 +97,6 @@ func TestBranchLastScan_Scope(t *testing.T) {
 	}
 }
 
-func TestOlderCommit(t *testing.T) {
-	r := newLastScanRig(t)
-	ctx := context.Background()
-	b := r.branch("uat")
-	sha := func(c string) string { return fmt.Sprintf("%040s", c) }
-	b.UpdateLastCommit(sha("b"), "", "", "", b.CreatedAt())
-	if err := r.repo.Update(ctx, b); err != nil {
-		t.Fatal(err)
-	}
-	run := func(commit, pipeline, age string) {
-		r.exec(`INSERT INTO ci_runs (id, tenant_id, repository_asset_id, provider, issuer, repository, branch, commit_sha, external_run_id, created_at)
-			VALUES ($1, $2, $3, 'gitlab', 'i', 'r', 'uat', $4, $5, NOW() - $6::interval)`,
-			shared.NewID().String(), r.tenant.String(), r.repY.String(), commit, pipeline, age)
-	}
-	older := func(commit string, want bool, why string) {
-		t.Helper()
-		got, err := r.repo.OlderCommit(ctx, b.ID(), commit)
-		if err != nil || got != want {
-			t.Errorf("%s: older = %v (%v), want %v", why, got, err, want)
-		}
-	}
-	run(sha("a"), "1", "3 hours")
-	older(sha("a"), false, "no run of the stored commit: the order is not known")
-	run(sha("b"), "2", "2 hours")
-	older(sha("a"), true, "a slow job of the earlier pipeline")
-	run(sha("a"), "1", "1 hour")
-	older(sha("a"), true, "the earlier pipeline run again")
-	older(sha("c"), false, "a commit without a run")
-	run(sha("c"), "3", "10 minutes")
-	older(sha("c"), false, "a newer commit")
-	run(sha("a"), "4", "5 minutes")
-	older(sha("a"), false, "the branch was set back: a new pipeline of the old commit")
-}
-
 // Asking for a full scan never gives a repository a second default branch.
 func TestEnsureDefaultBranch_NeverASecondDefault(t *testing.T) {
 	r := newLastScanRig(t)

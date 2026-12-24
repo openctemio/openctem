@@ -981,6 +981,7 @@ func (p *FindingProcessor) processBatch(
 		reportCommit = report.Metadata.Branch.CommitSHA
 	}
 	occurrences := make([]vulnerability.BranchOccurrenceUpsert, 0, len(validFindings))
+	ciRun, _ := ciRunOf(ctx)
 	for _, fm := range validFindings {
 		if fm.branchID == nil {
 			continue
@@ -994,6 +995,7 @@ func (p *FindingProcessor) processBatch(
 			BranchID:    *fm.branchID,
 			ScanID:      reportIDOf(ctx),
 			CommitSHA:   commit,
+			CIRunID:     ciRun.id,
 		})
 	}
 	if len(occurrences) > 0 {
@@ -2338,7 +2340,9 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 	// Try to find existing branch by name
 	existingBranch, err := p.branchRepo.GetByName(ctx, repositoryID, branchInfo.Name)
 	if err == nil && existingBranch != nil {
-		if p.movesLastCommit(ctx, existingBranch, branchInfo.CommitSHA) {
+		// An older pipeline that reports late does not bring its commit back.
+		run, _ := ciRunOf(ctx)
+		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() && !run.older {
 			existingBranch.UpdateLastCommit(branchInfo.CommitSHA, "", "", "", time.Now().UTC())
 			if err := p.branchRepo.Update(ctx, existingBranch); err != nil {
 				p.logger.Warn("failed to update branch",
@@ -2402,31 +2406,6 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 
 	id := newBranch.ID()
 	return &id, nil
-}
-
-// commitOrder tells whether a commit is known to be older than a branch's
-// stored one (the branch repository implements it).
-type commitOrder interface {
-	OlderCommit(ctx context.Context, branchID shared.ID, sha string) (bool, error)
-}
-
-// movesLastCommit reports whether a report's commit becomes the branch's last
-// one: another commit, and not one known to be older (a job that finished
-// late or was run again). When the order cannot be read the report decides.
-func (p *FindingProcessor) movesLastCommit(ctx context.Context, b *branch.Branch, sha string) bool {
-	if sha == "" || sha == b.LastCommitSHA() {
-		return false
-	}
-	order, ok := p.branchRepo.(commitOrder)
-	if !ok || b.LastCommitSHA() == "" {
-		return true
-	}
-	older, err := order.OlderCommit(ctx, b.ID(), sha)
-	if err != nil {
-		p.logger.Warn("could not read the order of two commits", "branch_id", b.ID().String(), "error", err)
-		return true
-	}
-	return !older
 }
 
 // maybeSetDefaultBranch designates branchID as the repository's default branch,

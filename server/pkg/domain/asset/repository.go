@@ -299,8 +299,11 @@ type RepositoryExtensionRepository interface {
 // the code host, a signed token, a scan or a person. Empty means not known.
 type RepositoryFacts struct {
 	DefaultBranch string
-	Visibility    string
-	LastScannedAt *time.Time
+	// HostDefaultBranch is the default branch the code host names; a person
+	// may have chosen another one.
+	HostDefaultBranch string
+	Visibility        string
+	LastScannedAt     *time.Time
 }
 
 // DomainName is one domain condition of a Filter.

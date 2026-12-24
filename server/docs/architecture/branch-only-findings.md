@@ -71,8 +71,12 @@ out. The platform learns it from
 - the signed GitHub webhook of the integration (`push` and `repository`
   events; each names the default branch).
 
-A default a person chose stays. When it was never scanned, the verdict says so
-and names the branch that was, with the date.
+A default a person chose stays. What the code host names is kept beside it
+(`asset_repositories.host_default_branch`), and the repository page asks: "The
+code host says trunk is the default branch. Here it is main." When the default
+branch was never scanned, the verdict and the page say so and name the branch
+that was, with the date. One click makes it the default (needs write access to
+assets); nothing changes by itself.
 
 Without any of these nobody tells the platform. A GitLab token still signs that
 the pushed branch is protected (`ref_protected`), and the new default usually
@@ -220,6 +224,41 @@ Marking a branch fixed needs the same proof as the default-branch close: a
 command-bound run that completed by itself, or a judged CI run that
 qualifies. An unbound report (warn mode) marks nothing fixed, whatever
 coverage it claims, and a CI upload marks nothing until its run is judged.
+
+### Which run is newer
+
+Two runs of a branch can cross, a pipeline can be run again days later, and a
+runner's clock can be wrong. The order of runs is the pipeline number the code
+host signed in the token (`ci_runs.external_run_id`), compared only within one
+code host, repository and branch. The number is given when the pipeline
+starts; a job or a pipeline run again keeps it. The runner's clock never
+decides, and neither does who uploads last
+(`internal/infra/postgres/ci_run_order.go`).
+
+A run is **older** when a pipeline with a higher number, for another commit,
+reported on the same branch before it. The same commit scanned again is never
+older.
+
+| The run is | adds findings | reopens | closes | last commit, package list |
+|---|---|---|---|---|
+| the newest, or of the same commit | yes | yes | yes, with the proof below | sets them |
+| older | yes | no, once a newer run scanned completely with the same tool and no longer reported it | nothing a newer run scanned with the same tool | adds packages, removes none; the last commit stays |
+| not comparable (a provider without growing numbers, a request, a fork, a tag) | yes | by time | as before | as before |
+
+- A finding closed by a CI run reopens when the run that reports it follows
+  the one that closed it, whatever time the report carries; also when the
+  closing run scanned another branch, which says nothing about this one.
+- A finding closed by a person or by another source reopens by time: the
+  report's, never earlier than the start of its CI run by the platform's clock.
+- An older run that sees a closed finding leaves it closed and writes "Seen
+  again in an older commit. Not reopened." in its timeline, once per run.
+- A finding only an older run reports is stored open; the next run of the
+  branch closes it when it is gone.
+- A quick job of another tool on a newer commit makes no scan older: the tools
+  and what they scanned are compared.
+
+GitHub and GitLab numbers grow. The numbers of the other providers are not
+compared.
 
 ### CI runs that close findings
 

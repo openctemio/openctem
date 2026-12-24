@@ -31,6 +31,8 @@ type branchBook struct {
 	def      *branch.Branch
 	created  []string
 	replaced []string
+	// host is what the code host named last.
+	host string
 }
 
 func newBranchBook(repo shared.ID) *branchBook {
@@ -65,6 +67,11 @@ func (b *branchBook) Create(_ context.Context, br *branch.Branch) error {
 	b.created = append(b.created, br.Name())
 	return nil
 }
+func (b *branchBook) RecordHostDefault(_ context.Context, _ shared.ID, name string) error {
+	b.host = name
+	return nil
+}
+
 func (b *branchBook) ReplaceDefaultBranch(_ context.Context, repo, id shared.ID, src branch.DefaultSource) (bool, error) {
 	if repo != b.repo {
 		return false, branch.ErrNotFound
@@ -103,14 +110,13 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 		t.Fatalf("gitlab project = %q created %v replaced %v", got, book.created, book.replaced)
 	}
 
-	// An administrator's default is kept and GitLab is not asked.
+	// An administrator's default is kept; what GitLab says is kept beside it.
 	book = newBranchBook(repoID)
 	book.setDefault(t, "develop", branch.DefaultSourceAdmin)
 	s.branches = book
-	calls := api.projectCalls
 	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order2", ""); got != "develop" ||
-		api.projectCalls != calls || len(book.replaced) != 0 {
-		t.Fatalf("admin = %q, GitLab asked %d times, replaced %v", got, api.projectCalls-calls, book.replaced)
+		len(book.replaced) != 0 || book.host == "" || book.host == "develop" {
+		t.Fatalf("admin = %q, replaced %v, the code host said %q", got, book.replaced, book.host)
 	}
 
 	// An inferred, imported or older (unknown source) default is replaced
@@ -146,7 +152,7 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 	}
 	// Another provider's configuration never asks GitLab.
 	gh := &cirun.TrustConfig{Provider: cirun.ProviderGitHub, Issuer: "https://token.actions.githubusercontent.com", DefaultBranch: "main"}
-	calls = api.projectCalls
+	calls := api.projectCalls
 	if got := s.runDefaultBranch(ctx, tenant, gh, repoID, "gitlab.example.com/acme/x", ""); got != "main" || api.projectCalls != calls {
 		t.Fatalf("github = %q", got)
 	}

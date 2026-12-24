@@ -622,6 +622,16 @@ func lockDefaultCandidates(ctx context.Context, tx *sql.Tx, repositoryID, branch
 	return out, rows.Err()
 }
 
+// RecordHostDefault keeps the default branch the code host names, whatever
+// the default in use is.
+func (r *BranchRepository) RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE asset_repositories SET host_default_branch = $2
+		WHERE asset_id = $1 AND host_default_branch IS DISTINCT FROM $2`, repositoryID.String(), name); err != nil {
+		return fmt.Errorf("record the code host's default branch: %w", err)
+	}
+	return nil
+}
+
 // ReplaceDefaultBranch makes branchID the repository's default branch with
 // the given source unless an administrator chose the current default. The
 // current default row is locked first, so an administrator's choice made

@@ -96,4 +96,9 @@ func TestRepositorySyncFollowsTheCodeHostsDefaultBranch(t *testing.T) {
 	if d := sync(branchList{names: []string{"next", "x"}}, "next"); d != "x" || len(aud.events) != 3 {
 		t.Fatalf("a sync replaced the default a person chose: %q, %d audit entries", d, len(aud.events))
 	}
+	// What the code host says is kept beside it: the page asks the person.
+	facts, err := postgres.NewRepositoryExtensionRepository(pdb).KnownFacts(ctx, tenant, []shared.ID{repo})
+	if f := facts[repo]; err != nil || f.DefaultBranch != "x" || f.HostDefaultBranch != "next" {
+		t.Fatalf("known: %+v (%v), want default x and the code host's next", f, err)
+	}
 }

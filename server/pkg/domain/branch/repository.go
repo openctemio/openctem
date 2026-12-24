@@ -65,6 +65,10 @@ type Repository interface {
 	// false then, and when the branch already is the one default.
 	ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source DefaultSource) (replaced bool, err error)
 
+	// RecordHostDefault keeps the default branch the code host names beside
+	// the one in use, which a person may have chosen.
+	RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error
+
 	// Count returns the number of branches matching the filter.
 	Count(ctx context.Context, filter Filter) (int64, error)
 

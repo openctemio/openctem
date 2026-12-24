@@ -229,6 +229,7 @@ asset_relationships.tags
 asset_repositories.clone_url
 asset_repositories.default_branch
 asset_repositories.full_name
+asset_repositories.host_default_branch
 asset_repositories.language
 asset_repositories.languages
 asset_repositories.last_scanned_at
@@ -1653,6 +1654,7 @@ repository_branches.last_full_scan_at
 repository_branches.last_full_scan_trigger
 repository_branches.last_scan_id
 repository_branches.last_scanned_at
+repository_branches.protected_source
 repository_branches.retention_days
 risk_snapshots.asset_ownership_pct
 risk_snapshots.exposures_active

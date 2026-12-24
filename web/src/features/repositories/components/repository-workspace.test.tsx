@@ -179,6 +179,51 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     expect(api.put).not.toHaveBeenCalled()
   })
 
+  it('asks when the code host names another default branch', async () => {
+    state.repository = { default_branch: 'uat', host_default_branch: 'trunk' }
+    state.branches = [branch({ isDefault: true })]
+    api.post.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    expect(
+      screen.getByText('The code host says trunk is the default branch. Here it is uat.')
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Make trunk the default' }))
+    expect(api.post).toHaveBeenCalledWith('/api/v1/repositories/r1/branches', {
+      name: 'trunk',
+      type: 'other',
+      is_default: true,
+    })
+  })
+
+  it('says when the default branch was never scanned and offers the scanned one', async () => {
+    state.repository = { default_branch: 'aaa' }
+    state.branches = [
+      branch({
+        id: 'b2',
+        name: 'aaa',
+        isDefault: true,
+        scanStatus: 'not_scanned',
+        lastScannedAt: undefined,
+      }),
+      branch({ id: 'b3', name: 'merge-requests/7' }),
+      branch({ lastScannedAt: '2026-12-01T10:00:00Z' }),
+    ]
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    expect(
+      screen.getByText(/The default branch aaa was never scanned. uat was scanned on/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Make uat the default' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
+  })
+
+  it('asks nothing when the default branch was scanned', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [branch(), branch({ id: 'b2', name: 'develop', isDefault: true })]
+    await openTab(/Branches/)
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+  })
+
   it('sets a branch of the list as the default', async () => {
     state.branches = [branch()]
     api.put.mockResolvedValue({})
