@@ -41,7 +41,9 @@ func TestCodeScanSettingsAndRebaseline(t *testing.T) {
 		repoID.String(), tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqldb.ExecContext(ctx, `INSERT INTO asset_repositories (asset_id, default_branch) VALUES ($1, 'main')`, repoID.String()); err != nil {
+	// Imported, so its default branch is known although no scan recorded it.
+	if _, err := sqldb.ExecContext(ctx, `INSERT INTO asset_repositories (asset_id, default_branch, clone_url)
+		VALUES ($1, 'main', 'https://example.com/acme/api.git')`, repoID.String()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqldb.ExecContext(ctx, `INSERT INTO repository_branches (repository_id, name) VALUES ($1, 'develop'), ($1, 'feature/x')`, repoID.String()); err != nil {
