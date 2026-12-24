@@ -340,7 +340,7 @@ func auditMessage(cur, next tenant.AISettings, keyChanged bool) string {
 // does not resolve and one that leads to an address that is not public get one
 // answer: the difference would tell which names exist in the platform's network.
 func urlReason(err error) string {
-	if errors.Is(err, llm.ErrHostNotAllowed) {
+	if errors.Is(err, llm.ErrAddressNotAllowed) {
 		return "the server name was not found, or its address is not public"
 	}
 	return strings.TrimPrefix(err.Error(), llm.ErrInvalidProvider.Error()+": ")

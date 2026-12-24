@@ -34,9 +34,8 @@ type OpenAICompatibleConfig struct {
 	MaxRetries   int
 }
 
-// ErrHostNotAllowed marks a base URL refused for its host: the name does not
-// resolve, or it leads to an address that is not allowed.
-var ErrHostNotAllowed = errors.New("host is not allowed")
+// ErrAddressNotAllowed: the platform does not connect to the host of a base URL.
+var ErrAddressNotAllowed = errors.New("base URL host is not allowed")
 
 // ValidateBaseURL checks an OpenAI-compatible base URL and returns it
 // normalized (no trailing slash). It rejects a missing or non-http(s) scheme,
@@ -66,7 +65,7 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 		check = httpsec.ValidateHostAllowPrivate
 	}
 	if err := check(ctx, u.Host); err != nil {
-		return "", fmt.Errorf("%w: base URL %w: %v", ErrInvalidProvider, ErrHostNotAllowed, err)
+		return "", fmt.Errorf("%w: %w: %w", ErrInvalidProvider, ErrAddressNotAllowed, err)
 	}
 	return strings.TrimRight(u.String(), "/"), nil
 }
