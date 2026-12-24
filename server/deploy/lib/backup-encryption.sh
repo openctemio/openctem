@@ -11,6 +11,7 @@
 # The passphrase is kept in be_pass and goes to the container on stdin only.
 # shellcheck disable=SC2154 # be_dir is set by the caller
 
+# shellcheck disable=SC2034 # read by ./openctem
 BE_MIN_PASS=12
 be_pass=""
 be_image=""
