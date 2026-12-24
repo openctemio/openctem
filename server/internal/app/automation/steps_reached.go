@@ -41,9 +41,11 @@ func stepReached(w *automationdom.Workflow, key string, done stepsDone) (ok bool
 		if slices.Contains(lines, automationdom.HandleYes) && slices.Contains(lines, automationdom.HandleNo) {
 			return false, automationdom.SkipBothAnswers
 		}
-		// A line without an exit (only in old data) is taken by any answer.
+		// A line without an exit (only in old data) is taken by any answer,
+		// unless another line from the same step names one.
+		named := slices.DeleteFunc(lines, func(exit string) bool { return exit == "" })
 		exit, answered := done.exitTaken(from)
-		if !answered || (!slices.Contains(lines, exit) && !slices.Contains(lines, "")) {
+		if !answered || (len(named) > 0 && !slices.Contains(named, exit)) {
 			stopped = true
 		}
 	}

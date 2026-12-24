@@ -419,6 +419,34 @@ func TestStepsReached_BothAnswersToOneStep(t *testing.T) {
 	}
 }
 
+// Old graphs may hold a line of a condition without Yes or No, which a save
+// refuses today: any answer takes it, but not past a line that names one.
+func TestStepsReached_LineWithoutAnAnswer(t *testing.T) {
+	cases := []struct {
+		handles []string
+		exits   map[string]string
+		want    bool
+	}{
+		{[]string{""}, map[string]string{"c1": "yes"}, true},
+		{[]string{""}, map[string]string{"c1": "no"}, true},
+		{[]string{""}, nil, false},
+		{[]string{"", "yes"}, map[string]string{"c1": "yes"}, true},
+		{[]string{"", "yes"}, map[string]string{"c1": "no"}, false},
+		{[]string{"no", ""}, map[string]string{"c1": "yes"}, false},
+	}
+	for _, tc := range cases {
+		wf := reachGraph(t, "t>c1", "c1:yes>a")
+		wf.Edges = wf.Edges[:1]
+		for _, h := range tc.handles {
+			wf.Edges = append(wf.Edges, &automationdom.Edge{SourceNodeKey: "c1", TargetNodeKey: "a", SourceHandle: h})
+		}
+		got, _ := stepReached(wf, "a", previewSteps{ran: map[string]bool{"t": true, "c1": true}, exits: tc.exits})
+		if got != tc.want {
+			t.Errorf("lines %q, answer %v: runs %v, want %v", tc.handles, tc.exits, got, tc.want)
+		}
+	}
+}
+
 // Two sides that meet again: the step after them runs once, after the side
 // that was taken has finished, however long that side is.
 func TestStepsReached_SidesMeetAgain(t *testing.T) {
