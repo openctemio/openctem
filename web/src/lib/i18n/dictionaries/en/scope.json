@@ -404,7 +404,7 @@
   "scope.exclusion.dialog.reason": "Reason",
   "scope.exclusion.dialog.reasonHint": "Required. Kept in the audit log.",
   "scope.exclusion.dialog.reasonPlaceholder": "Why must scans never touch it? For example: payment gateway, PCI change freeze.",
-  "scope.exclusion.dialog.siteTargets": "Web tools leave out the whole host, not only this site: {count, plural, one {# more target} other {# more targets}}.",
+  "scope.exclusion.dialog.siteTargets": "Web tools leave out the whole host, so {count, plural, one {# more target} other {# more targets}}.",
   "scope.exclusion.dialog.testingNote": "Testing starts Blocked. An exclusion approver can later allow read-only or full testing for a limited time.",
   "scope.exclusion.dialog.title": "Put out of scope",
   "scope.exclusion.dialog.what": "What",

@@ -29,7 +29,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DetailSection, ErrorState } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions, Permission, type PermissionString } from '@/lib/permissions'
-import { OUT_OF_SCOPE_HREF } from '@/lib/exclusion-rule'
 import { cn } from '@/lib/utils'
 import {
   ScopeEntryDialog,
@@ -189,7 +188,7 @@ export function AssetScanningSection({ asset, onShowDetails }: AssetScanningSect
               : scanStanding(t, attribution)}
           </span>
           {!allowed && attribution.excluded_by?.pattern && (
-            <Link href={OUT_OF_SCOPE_HREF} className="text-xs text-primary hover:underline">
+            <Link href="/scope?view=out" className="text-xs text-primary hover:underline">
               {t('scans.excluded.rule', 'Exclusion {pattern}', {
                 pattern: attribution.excluded_by.pattern,
               })}

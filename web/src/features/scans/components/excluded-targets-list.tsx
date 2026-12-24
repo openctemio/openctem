@@ -10,7 +10,7 @@
 
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
-import { exclusionReason, OUT_OF_SCOPE_HREF, type ExclusionRuleRef } from '@/lib/exclusion-rule'
+import { exclusionReason, type ExclusionRuleRef } from '@/lib/exclusion-rule'
 
 export interface ExcludedTargetItem {
   target?: string
@@ -76,7 +76,7 @@ export function ExcludedTargetsList({
                     .map((r) => (
                       <Link
                         key={r.id ?? r.pattern}
-                        href={OUT_OF_SCOPE_HREF}
+                        href="/scope?view=out"
                         className="me-2 text-primary hover:underline"
                       >
                         {t('scans.excluded.rule', 'Exclusion {pattern}', {

@@ -161,9 +161,7 @@ export function ScopeExclusionDialog({
       .then((res) => {
         const item = res?.items?.[0]
         if (!stale)
-          setSiteTargets(
-            item?.whole_site ? { pattern: site, count: item.site_targets ?? 0 } : null
-          )
+          setSiteTargets(item?.whole_site ? { pattern: site, count: item.site_targets ?? 0 } : null)
       })
       // Only a hint: saving works without it.
       .catch(() => {

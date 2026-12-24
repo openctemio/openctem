@@ -3,9 +3,6 @@
  * preview and the asset page say why in the same words.
  */
 
-/** Scoping > Out of scope. */
-export const OUT_OF_SCOPE_HREF = '/scope?view=out'
-
 export interface ExclusionRuleRef {
   kind?: string
   /** `id`, `pattern` and `known_as` are absent when the reader may not see the exclusion or the asset. */

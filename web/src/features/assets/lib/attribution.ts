@@ -393,7 +393,9 @@ export function scanStanding(
   >
 ): string {
   if (excludedFromScans(null, a))
-    return (a.excluded_by && exclusionReason(t, a.excluded_by)) || scopeRefusalMessage(t, 'excluded')
+    return (
+      (a.excluded_by && exclusionReason(t, a.excluded_by)) || scopeRefusalMessage(t, 'excluded')
+    )
   if (a.active_checks_allowed)
     return t('assets.attribution.scan.reachable', 'Scans can reach this asset.')
   if (a.active_checks_blocked_by === 'unattributed')
