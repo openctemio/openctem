@@ -87,7 +87,8 @@ merge (`asset_merge_findings.go`) records the loser's key and moves all its
 aliases to the survivor (`finding_fingerprints` is in `findingMergeRefs`).
 Ingest resolves incoming keys through `FindingRepository.ResolveFingerprintAliases`
 before the existence check, so a former key lands on the finding that carries it
-now; the sensor fingerprint check reports a former key as known. The alias
+now; the sensor fingerprint check reports a former key as known (except of a
+decided finding, "What a decision was made on"). The alias
 references `findings (id, tenant_id)`, so it cannot name another tenant's
 finding, and every lookup is tenant-scoped. `findings.fingerprint_version` and
 `findings.identity_key` exist.
@@ -105,7 +106,7 @@ boundary can be moved to forge a collision. Recipes:
 | SAST | asset, rule, repo-relative path, then `hash(normalized snippet)` (the snippet, else the producer's `snippetHash/v1` hash of the flagged lines) + logical location + occurrence index of that snippet in the file; without the code, the start line (re-keyed to the code key when a report carries the code) | tool name, engine fingerprints (`primaryLocationLineHash`, `matchBasedId/v1`: hints only), message; line numbers once the code is known |
 | SCA | asset, canonical PURL without version (`distro` qualifier only for deb/rpm/apk, D13), canonical vuln id | installed version, manifest path |
 | Secret | asset, per-tenant keyed HMAC of the reported (masked) value, repo-relative path | line, the value or its mask |
-| DAST | asset, rule (the CVE for a CVE template), method (from a `method` property, the CTIS web location or the recorded request; **GET when the producer does not say**), URL template (lower-case IDNA host, default port dropped, numeric/UUID segments `{id}`, D4), sorted parameter names (query names, a `parameter` property, the web location's parameter). A fixed-path detection result (the matched URL is not the scan target in `source_extra.target`, and no parameter was fuzzed) is keyed on the **target**, so a template matching several of its own paths is one finding; a finding keyed on its matched URL before is re-keyed on its next sighting | query values; the matched path of a fixed-path template |
+| DAST | asset, rule (the CVE for a CVE template), method (from a `method` property, the CTIS web location or the recorded request; **GET when the producer does not say**), URL template (lower-case IDNA host, default port dropped, numeric/UUID segments `{id}`, D4), sorted parameter names (query names, the web location's parameter; a header name in lower case), and the weak parameter (place and name) when the producer names it ("What a decision was made on"). A fixed-path detection result (the matched URL is not the scan target in `source_extra.target`, and no parameter was fuzzed) is keyed on the **target**, so a template matching several of its own paths is one finding; a finding keyed on its matched URL before is re-keyed on its next sighting | query values; the matched path of a fixed-path template |
 | Network VA | asset, canonical CVE (one finding per CVE, D3; else `rule:<id>`), `port/proto` or `host` | plugin title |
 | Misconfig | asset, policy id, resource type/name, path | message |
 
@@ -132,7 +133,7 @@ computed in two steps (`pkg/domain/vulnerability/identity_ctis.go`):
 | Secret | `secret`: path, rule (empty for a keyed raw secret), per-tenant keyed HMAC | `anchor=mask`, type, line for a mask key |
 | SCA, container image package | `sca`: canonical versionless PURL, vuln id | none |
 | Misconfig | `misconfig`: resource type, resource name, policy, path | none |
-| DAST | `dast`: rule, origin, path of the URL template, parameter names | method when not GET |
+| DAST | `dast`: rule, origin, path of the URL template, parameter names | method when not GET; the weak parameter when named |
 | Network VA | `va`: empty host (the asset scopes it), port (`0` = host), transport, vuln id | none |
 | Compliance (new) | `compliance`: framework, control id, path or resource | none |
 | Web3 (new) | `web3`: chain id, lower-case address, SWC id or rule, function signature | none |
@@ -149,6 +150,40 @@ the CTIS `generic` recipe when it has a rule id; only a result with no rule id
 keeps its version-1 key. The sensor's own fingerprint is kept as the sighting
 key `partial_fingerprints["sensor/fingerprint"]` and is never the identity
 (D1).
+
+### Long values
+
+A value longer than the platform stores never loses the finding
+(`internal/app/ingest/long_values.go`, `pkg/domain/vulnerability/long_text.go`):
+
+- **An address** (URL or file path) is stored whole up to 16 KB. Over that, the
+  column holds the first 16 KB, a visible mark and the SHA-256 of the complete
+  address; the hash is in the source data, too
+  (`complete.location.path.sha256`). The key is made from the complete address
+  at ingest. Former keys are matched against the stored form, which holds the
+  hash. An asset merge moves the stored key and never reads the address. The
+  re-key job leaves a finding with a shortened address alone, because its key
+  cannot be made without the complete one: the next sighting re-keys it.
+- A CTIS document holds at most 2,048 bytes in `web.url`. The importers leave
+  that member out for a longer address and write it to `location.path`. A report
+  that puts it in `web.url` is not valid and is refused with an error.
+- **A rule id** (255 characters), a correlation id (100), a tool name (100), a
+  branch (255) and a resource name (500) are shortened with a mark and a hash
+  of the complete value at the end, so two long names stay two. A rule id is
+  shortened before anything is keyed; a resource name is keyed whole, and the
+  re-key job leaves one that fills its column alone.
+- **A link** to the source's viewer (2,000) is left empty: a shortened link is a
+  broken one. A CVSS vector over 255 characters is left out of its column and
+  stays in the list of scores.
+- The complete rule id, correlation id, resource name and link are in the
+  finding's source data (`complete.*`), up to 4,096 characters each. A longer one
+  is cut there, with a mark.
+- **A title and a rule name** are cut at 500 characters with a mark
+  (`text_caps.go`); no complete copy is kept.
+
+The receipt counts these findings (`address_shortened`, `value_shortened`), and
+those whose complete value was not kept (`complete_value_not_kept`: every
+address over 16 KB, and any other value over 4,096 characters).
 
 ### Recipe versions and the re-key
 
@@ -309,6 +344,71 @@ snippets split across report chunks can swap; the secret HMAC is over the
 masked value the sensor sends (CTIS carries no raw value), so two secrets that
 mask alike in one file are one finding.
 
+### What a decision was made on
+
+A code result sent without its code is keyed on its line. Once a report
+carries the code, the finding is re-keyed on it and the line key stays an
+alias. A line does not say which problem stands on it, so a decision (false
+positive, accepted, duplicate) never moves to code it was not made on
+(`internal/app/ingest/sast_line_decision.go`):
+
+- **The first result with code** on the line of a decided finding stored
+  without code does not take that finding over. It is a new, open finding with
+  its own key, and the decision stays where it is. This happens once: from then
+  on the code is known and a decision on the new finding holds for that code.
+- **A result without code** whose line key is an alias of a decided finding
+  keyed on its code does not follow the alias. It becomes a finding of its
+  own, open. That finding then holds the line key, so the next such result
+  lands on it: a scanner that leaves the code out now and then costs one
+  extra finding, once.
+- **A result with other code** that an old key of a decided finding leads to
+  (the oldest keys name the line, not the code) is a new, open finding, too.
+- **The fingerprint check** a sensor asks before sending does not report a
+  former key of a decided, code-keyed finding as known, so the result is sent.
+
+**Secrets** follow the same rule. A mask is not the secret, and two secrets of
+one file can have the same mask. A decision made on a finding known by its mask
+never moves to a result with the keyed hash of the value, and a result with the
+mask only does not reach a decided finding keyed on a hash. Each opens a linked
+finding, once. The timeline and the log never show the mask or the hash.
+
+**Web findings** name their weak parameter in the key when the producer does
+(`parameter`, place and name: `query:id`; a header name in lower case). Two weak
+parameters of one address are two findings. A finding stored before that is
+keyed on the names of all parameters of the address:
+
+- Decided, and the address has one parameter: the only result of the report for
+  that address takes the finding over when the same place and name are stored
+  with it. The decision stays.
+- Decided otherwise: each result that names a parameter is a new, open finding,
+  linked to the decided one. With two names nothing says which was judged; the
+  stored name may come from a later report.
+- Not decided: the result with the stored place and name takes the finding,
+  with its ticket and owner. When no name is stored, the first result does. A
+  result for another parameter opens on its own and the finding waits.
+- A result that names no parameter does not reach a finding decided on one: it
+  opens a finding of its own, once. So two tools of which only one names the
+  parameter can give one open finding more, linked to the decided one. It lands
+  on an open finding as before.
+
+An undecided finding is re-keyed and found through its aliases as before. The
+new and the decided finding each get a `linked` timeline entry naming the
+other. No stored key changes. The stored findings are read only when a stored
+finding holds one of the former keys of a result, so an ordinary upload runs no
+extra statement. When that read fails, nothing of the findings is stored and
+the report runs again.
+
+A result with code on another line than the decided one has no key in common
+with it: it is a new finding and gets no link. The same goes for two web
+findings that both name their parameter.
+
+Known limit: a decision on a finding that never had code is a decision on its
+line. A different problem reported there without code still lands on it.
+
+Known limit: a finding still stored under a key older than the identity tuple
+(`identity_key` empty; the re-key on start leaves few) takes its new key on the
+next sighting without this check.
+
 ### Twin snippets in diff and partial scans
 
 The occurrence index is only meaningful when a report holds every copy of a
@@ -441,7 +541,7 @@ and approvals.
 | `secret_value` | the same per-tenant keyed hash of the raw secret, in another file or repository | a secret known only by its mask; another tenant. CI-hashed secrets link within one repository (the CI key is per repository) |
 | `vuln_alias` | a finding still stored under its advisory key while another finding of the asset holds the CVE key the feed gives it | across assets; decided when keys change, not released on a sighting |
 | `vuln_asset` | the same canonical CVE on the same asset from different techniques (a version match, a template check, a network scanner import, a package inventory), with agreeing ports (`443/tcp` equals `443/tcp`; a host-level finding agrees with any port) | another asset, another port or CVE, two findings of one kind at one place, a pentest finding |
-| `dast_scheme` | the same DAST check (rule and method) at the same host, path template and parameter names on the same asset, over http and over https on the default ports ([RFC-043 §19](../rfcs/RFC-043-deduplication-and-identity.md#19-scheme-links-amendment-2026-10-30)); each scheme stays its own finding | an explicit port, another asset, another rule, method, path or parameter names, a pentest finding |
+| `dast_scheme` | the same DAST check (rule and method) at the same host, path template and parameter names (and weak parameter, when named) on the same asset, over http and over https on the default ports ([RFC-043 §19](../rfcs/RFC-043-deduplication-and-identity.md#19-scheme-links-amendment-2026-10-30)); each scheme stays its own finding | an explicit port, another asset, another rule, method, path or parameter names, a pentest finding |
 | `dast_same_check` | two nuclei templates of one same-check family (see below) at the same URL template, method and parameter names on the same asset, such as `robots-txt` and `robots-txt-endpoint`, which both request `/robots.txt` | a template in no family, two families, another URL, method or parameter names, another asset or tenant, another tool's rule with the same name, a pentest finding |
 
 How it runs:
@@ -840,7 +940,7 @@ coverage.
 | E27 | Reopen respects deliberate dispositions (FP, accepted) | Covered: `internal/infra/postgres/finding_reopen_human_resolved_db_test.go` |
 | E28 | Fingerprint algorithm change keeps triage state | Not covered — no version is stored |
 | E29 | Sensor fingerprint scheme change (e.g. semgrep login on/off) | Not covered |
-| E29a | SAST engine change, semgrep to opengrep (same rules) | Covered: the ctis `opengrep` format keeps the semgrep fingerprint (path, rule, line) as the finding's fingerprint and puts opengrep's match-based id in `matchBasedId/v1`, so the first opengrep sighting adopts the stored version-1 finding and re-keys it to version 2 with its triage (`tests/integration/sast_engine_change_test.go`). SARIF imports carry over too: the SAST key holds no tool name or engine fingerprint (rule, path and the flagged code), so the same rules on either engine give the same key |
+| E29a | SAST engine change, semgrep to opengrep (same rules) | Covered: the ctis `opengrep` format keeps the semgrep fingerprint (path, rule, line) as the finding's fingerprint and puts opengrep's match-based id in `matchBasedId/v1`, so the first opengrep sighting adopts the stored version-1 finding and re-keys it to version 2 with its ticket and owner. A decided finding stored without code stays where it is, and its result opens once as a linked finding ("What a decision was made on") (`tests/integration/sast_engine_change_test.go`). SARIF imports carry over too: the SAST key holds no tool name or engine fingerprint (rule, path and the flagged code), so the same rules on either engine give the same key |
 | E30 | Tool version renames a rule id | Not covered |
 | E31 | Pentest: two findings with one title in a campaign | Not covered — **fails** (**code**) |
 | E32 | Manual fingerprint field-boundary collision | Not covered — **fails** (P13) |
