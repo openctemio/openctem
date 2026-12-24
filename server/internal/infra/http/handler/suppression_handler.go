@@ -693,7 +693,7 @@ func (h *SuppressionHandler) auditRuleUpdated(r *http.Request, rule *suppression
 	if changes.IsEmpty() {
 		return
 	}
-	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleUpdated, "Suppression rule edited", changes, nil)
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleUpdated, "Suppression rule updated", changes, nil)
 }
 
 // auditRuleEvent writes one entry about a rule to the organization's audit

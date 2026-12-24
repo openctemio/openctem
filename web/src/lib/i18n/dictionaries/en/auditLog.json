@@ -752,7 +752,7 @@
   "auditLog.action.suppression_rule.self_approval_refused": "Suppression rule self approval refused",
   "auditLog.action.suppression_rule.self_approved": "Suppression rule self-approved by owner",
   "auditLog.action.suppression_rule.signed": "Suppression rule signed",
-  "auditLog.action.suppression_rule.updated": "Suppression rule edited",
+  "auditLog.action.suppression_rule.updated": "Suppression rule updated",
   "auditLog.action.template_source.credential_attached": "Template source credential attached",
   "auditLog.action.template_source.credential_detached": "Template source credential detached",
   "auditLog.action.tenant.api_key_policy_updated": "Organization API key policy updated",
