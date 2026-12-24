@@ -8,7 +8,9 @@ package handler
 // Who may read them: the command's own gate (commands:read). A command about
 // a finding (a retest, a validate job) also needs findings:read and the
 // finding inside the caller's data scope and pentest campaigns; otherwise it
-// is not found, never forbidden, so its existence is not disclosed.
+// is not found, never forbidden, so its existence is not disclosed. The log of
+// any other command follows the rule of a run's task log: a reader with a
+// limited data scope gets it when every target of the command is in it.
 
 import (
 	"context"
@@ -41,7 +43,7 @@ func (h *CommandHandler) SetFindingScope(s findingScope) { h.findingScope = s }
 
 // GetLogs handles GET /api/v1/commands/{id}/logs
 // @Summary      A command's logs
-// @Description  The log lines the sensor sent for the command, oldest first, at most 5000, for every command kind. Kept 14 days. A command of another organization, or about a finding outside the caller's data scope or pentest campaigns, is not found.
+// @Description  The log lines the sensor sent for the command, oldest first, at most 5000, for every command kind. Kept 14 days. A command of another organization, or about a finding outside the caller's data scope or pentest campaigns, is not found. For another command with targets outside the caller's data scope the log is closed (closed_reason).
 // @Tags         Commands
 // @Produce      json
 // @Param        id   path      string  true  "Command ID"
@@ -76,7 +78,16 @@ func (h *CommandHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("Command").WriteJSON(w)
 		return
 	}
-	page, err := h.logs.ListForCommand(ctx, tenantID, commandID)
+	open := true
+	if subject == nil {
+		open, err = h.readerNames.commandOpen(ctx, tenantID.String(), func() (*commanddom.Command, error) {
+			return h.service.Get(ctx, tenantID.String(), commandID.String())
+		})
+	}
+	var page commandlog.Page
+	if err == nil {
+		page, err = h.logs.ListForCommand(ctx, tenantID, commandID)
+	}
 	switch {
 	case errors.Is(err, commandlog.ErrNotFound), errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Command").WriteJSON(w)
@@ -86,7 +97,11 @@ func (h *CommandHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 		apierror.InternalServerError("failed to read the command's logs").WriteJSON(w)
 		return
 	}
-	resp := RunTaskLogsResponse{Lines: make([]RunTaskLogLine, 0, len(page.Lines)), Truncated: page.Truncated}
+	resp := RunTaskLogsResponse{}
+	if !open {
+		page, resp.ClosedReason = commandlog.Page{}, logClosedOutsideScope
+	}
+	resp.Lines, resp.Truncated = make([]RunTaskLogLine, 0, len(page.Lines)), page.Truncated
 	for _, l := range page.Lines {
 		resp.Lines = append(resp.Lines, RunTaskLogLine{TS: l.TS, Level: l.Level, Msg: l.Msg, Source: l.Source, Fields: l.Fields, Attempt: l.Attempt})
 	}
@@ -99,12 +114,13 @@ func (h *CommandHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 // command about no finding; for one about a finding (an AI analysis job, a
 // retest's command, a validate job), findings:read and the finding in the
 // caller's data scope and pentest campaigns. Without the subject resolver, the kinds that always
-// carry a finding (analyze, validate) are not readable (fail closed).
-func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*commanddom.Command) ([]bool, error) {
-	out := make([]bool, len(cmds))
+// carry a finding (analyze, validate) are not readable (fail closed). byFinding
+// says which commands this rule decided; the others are about no finding.
+func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*commanddom.Command) (out, byFinding []bool, err error) {
+	out, byFinding = make([]bool, len(cmds)), make([]bool, len(cmds))
 	tenantID, err := shared.IDFromString(middleware.GetTenantID(ctx))
 	if err != nil {
-		return out, nil //nolint:nilerr // no tenant: nothing is readable
+		return out, byFinding, nil //nolint:nilerr // no tenant: nothing is readable
 	}
 	var subjects map[shared.ID]shared.ID
 	if h.logs != nil && len(cmds) > 0 {
@@ -113,7 +129,7 @@ func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*com
 			ids[i] = c.ID
 		}
 		if subjects, err = h.logs.CommandSubjects(ctx, tenantID, ids); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	checked := make(map[shared.ID]bool)
@@ -126,14 +142,14 @@ func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*com
 				ok = h.mayReadFinding(ctx, tenantID, subject)
 				checked[subject] = ok
 			}
-			out[i] = ok
+			out[i], byFinding[i] = ok, true
 		case c.Type == commanddom.CommandTypeAnalyze, c.Type == commanddom.CommandTypeValidate && subjects == nil:
-			out[i] = false
+			out[i], byFinding[i] = false, true
 		default:
 			out[i] = true
 		}
 	}
-	return out, nil
+	return out, byFinding, nil
 }
 
 // mayReadFinding: findings:read, and the finding in the caller's data
