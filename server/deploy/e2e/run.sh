@@ -172,10 +172,10 @@ rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 admin_email="admin-$rnd@example.com"
 # The console stays on host A's loopback, as the docs install it. The gateway
 # configuration comes with the bundle: a tree's own has the console on
-# localhost, a release's since v0.36.2; an earlier release publishes the port
+# localhost, a release's since v0.36.3; an earlier release publishes the port
 # on host A's address instead (--set works with every release's installer).
 console="https://localhost:8443" console_via="$ipA:18443" console_set=""
-if [[ "$mode" == release && "$(printf '%s\n' v0.36.1 "$version" | sort -V | tail -n 1)" == v0.36.1 ]]; then
+if [[ "$mode" == release && "$(printf '%s\n' v0.36.2 "$version" | sort -V | tail -n 1)" == v0.36.2 ]]; then
 	log "$version has no console on localhost: the console port is published"
 	console="https://$ipA:8443" console_via="" console_set=" --set OPENCTEM_ADMIN_BIND=$ipA"
 fi
