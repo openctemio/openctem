@@ -83,11 +83,11 @@ function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
         <p>
           {t(
             'remediationHub.markFixed.nextReview',
-            '{count, plural, one {Nothing re-checks this finding automatically: a reviewer verifies it under Ready to close.} other {Nothing re-checks # of these findings automatically: a reviewer verifies them under Ready to close.}}',
+            '{count, plural, one {Nothing re-checks this finding automatically: it waits under Awaiting verification in Findings until a person who may verify it does.} other {Nothing re-checks # of these findings automatically: they wait under Awaiting verification in Findings until a person who may verify them does.}}',
             { count: manual }
           )}{' '}
-          <Link href="/findings/ready-to-close" className="font-medium underline">
-            {t('remediationHub.markFixed.openReadyToClose', 'Open Ready to close')}
+          <Link href="/findings?view=verify" className="font-medium underline">
+            {t('remediationHub.markFixed.openAwaitingVerification', 'Open Awaiting verification')}
           </Link>
         </p>
       )}
