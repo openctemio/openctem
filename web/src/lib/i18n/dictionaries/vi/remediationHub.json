@@ -177,7 +177,7 @@
   "remediationHub.markFixed.alreadyClaimed": "{count, plural, other {# phát hiện đã được báo khắc phục từ trước.}}",
   "remediationHub.markFixed.claimed": "{count, plural, other {Đã báo # phát hiện là đã khắc phục.}}",
   "remediationHub.markFixed.confirm": "Đánh dấu đã sửa",
-  "remediationHub.markFixed.description": "{n, plural, =1 {Phát hiện còn mở được báo là đã sửa.} other {Mỗi phát hiện trong # phát hiện còn mở được báo là đã sửa.}} Phát hiện chờ trong mục Chờ xác minh của Phát hiện cho đến khi lần kiểm tra lại đạt hoặc có người xác minh.",
+  "remediationHub.markFixed.description": "{n, plural, =1 {Phát hiện còn mở} other {# phát hiện còn mở}} chờ trong mục Chờ xác minh đến khi lần kiểm tra lại đạt hoặc có người xác minh.",
   "remediationHub.markFixed.doneDescription": "Những gì đã làm và bước tiếp theo.",
   "remediationHub.markFixed.hint": "Chỉ báo sửa được phát hiện trên tài sản bạn sở hữu; các phát hiện khác được liệt kê kèm lý do.",
   "remediationHub.markFixed.nextRecheck": "{count, plural, =1 {Đã xếp hàng một lần kiểm tra lại: phát hiện đóng khi lần kiểm tra đó đạt.} other {Đã xếp hàng # lần kiểm tra lại: mỗi phát hiện chỉ đóng khi lần kiểm tra của chính nó đạt.}}",

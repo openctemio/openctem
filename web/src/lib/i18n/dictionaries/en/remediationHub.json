@@ -177,7 +177,7 @@
   "remediationHub.markFixed.alreadyClaimed": "{count, plural, one {# was already claimed.} other {# were already claimed.}}",
   "remediationHub.markFixed.claimed": "{count, plural, one {# finding claimed fixed.} other {# findings claimed fixed.}}",
   "remediationHub.markFixed.confirm": "Mark fixed",
-  "remediationHub.markFixed.description": "{n, plural, one {The # open finding is} other {Each of the # open findings is}} claimed fixed. It waits under Awaiting verification in Findings until a re-check passes or a person verifies it.",
+  "remediationHub.markFixed.description": "{n, plural, one {# open finding waits} other {# open findings wait}} under Awaiting verification until a re-check passes or a person verifies.",
   "remediationHub.markFixed.doneDescription": "What was done, and what happens next.",
   "remediationHub.markFixed.hint": "Only findings on assets you own can be claimed; the others are listed with the reason.",
   "remediationHub.markFixed.nextRecheck": "{count, plural, one {A re-check is queued: the finding closes when it passes.} other {# re-checks are queued: each finding closes when its own check passes.}}",
