@@ -13,7 +13,8 @@ const (
 	NotComparableDefaultNotJudged  = "default_not_judged"
 )
 
-// BranchScan is the last CI run that reported on a branch.
+// BranchScan is the last CI run that reported on a branch, or the fact that
+// something else scanned it (ToolsUnknown).
 type BranchScan struct {
 	// ChangeOnly: a pull or merge request, which scans its change.
 	ChangeOnly bool
@@ -25,11 +26,14 @@ type BranchScan struct {
 	NotJudged bool
 	// Tools are the names of the tools whose results were stored.
 	Tools []string
+	// ToolsUnknown: the branch was scanned, but by no CI run (a sensor, an
+	// import), so nobody can say that the same tools looked at it.
+	ToolsUnknown bool
 }
 
 // NotComparableReason says why the findings of a branch cannot be compared
 // with the default branch's, or "" when they can: both were scanned whole by
-// the same tools, everything was stored and the runs have their result. nil: no run reported on it.
+// the same tools, everything was stored and the runs have their result. nil: it was never scanned.
 func NotComparableReason(def, b *BranchScan) string {
 	switch {
 	case def == nil:
@@ -46,6 +50,9 @@ func NotComparableReason(def, b *BranchScan) string {
 		return NotComparableUploadRefused
 	case b.NotJudged:
 		return NotComparableNotJudged
+	}
+	if def.ToolsUnknown || b.ToolsUnknown {
+		return NotComparableDifferentTools
 	}
 	has := make(map[string]bool, len(b.Tools))
 	for _, t := range b.Tools {

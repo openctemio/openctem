@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -16,7 +18,7 @@ const maxBranchScanRuns = 5000
 
 // BranchScans returns the last run that reported on each branch of the
 // tenant's repository, by the branch its findings are recorded on
-// (cirun.Run.ReportBranch). One query, whatever the number of branches.
+// (cirun.Run.ReportBranch). Two queries, whatever the number of branches.
 func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryID shared.ID) (map[string]*cirun.BranchScan, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH recent AS (
@@ -69,5 +71,29 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read the last runs of the branches: %w", err)
 	}
-	return out, nil
+	return out, r.addScannedOutsideCI(ctx, tenantID, repositoryID, out)
+}
+
+// addScannedOutsideCI adds the branches that were scanned, but by no CI run
+// read above, so that nobody reads "never scanned" about them.
+func (r *CIRunRepository) addScannedOutsideCI(ctx context.Context, tenantID, repositoryID shared.ID, out map[string]*cirun.BranchScan) error {
+	known := make([]string, 0, len(out))
+	for name := range out {
+		known = append(known, name)
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT b.name FROM repository_branches b JOIN assets a ON a.id = b.repository_id
+		WHERE a.tenant_id = $1 AND b.repository_id = $2 AND b.name <> ALL($3) AND `+branchScannedSQL("b", "a.tenant_id"),
+		tenantID.String(), repositoryID.String(), pq.Array(known))
+	if err != nil {
+		return fmt.Errorf("read the branches scanned outside CI: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("read the branches scanned outside CI: %w", err)
+		}
+		out[name] = &cirun.BranchScan{ToolsUnknown: true}
+	}
+	return rows.Err()
 }

@@ -42,6 +42,10 @@ func TestBranchScans(t *testing.T) {
 	run(f.tenant, f.repo, "pull_request", "refs/pull/5/merge", "pull/5", "5", false, both, "", 1)
 	run(f.tenant, f.repo, "push", "refs/tags/v1", "", "", false, both, "", 1)
 
+	// A sensor or an import scanned it; the code host only listed the other.
+	f.exec(ctx, t, `UPDATE repository_branches SET last_scanned_at = NOW() WHERE id = $1`, f.feature.String())
+	f.exec(ctx, t, `UPDATE repository_branches SET last_commit_sha = repeat('b', 40) WHERE id = $1`, f.release.String())
+
 	got, err := repo.BranchScans(ctx, f.tenant, f.repo)
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +55,7 @@ func TestBranchScans(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"rel": "", "tag:v1": "", "nothing": cirun.NotComparableNeverScanned,
+		"feature/x": cirun.NotComparableDifferentTools, "release/1": cirun.NotComparableNeverScanned,
 		"dev": cirun.NotComparableUploadRefused, "dead": cirun.NotComparableUploadRefused,
 		"running":                   cirun.NotComparableNotJudged,
 		"merge-requests/source/rel": cirun.NotComparablePartial, "pull/5": cirun.NotComparablePartial,
