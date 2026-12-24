@@ -268,16 +268,11 @@ func TestFound_TriesAgainLater(t *testing.T) {
 	if got := b.Round(100 * time.Millisecond); got != 4 {
 		t.Errorf("%d: never tried again", got)
 	}
-	c.pass(time.Second)
-	_ = b.S.Adapt(t.Context(), "c", llm.Found(2), false, 0)
-	c.pass(time.Hour)
-	if got := b.Round(100 * time.Millisecond); got != 2 {
-		t.Errorf("%d an hour after a late answer", got)
-	}
-	c.pass(time.Hour)
-	if got := b.Round(100 * time.Millisecond); got != 4 {
-		t.Errorf("%d two hours after it", got)
-	}
+}
+
+func TestFound_RestsLongerAfterEachFailedTry(t *testing.T) {
+	c := newClock()
+	placestest.RestsLonger(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
 }
 
 // The start counts for what is planned; a chosen number is no start.
