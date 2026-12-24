@@ -29,7 +29,7 @@ func TestRequireStepUpWhenFullCoverage(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			withStepUpChecker(t, steppedUpAt(c.authAt))
 			withSensitiveOn()
-			h := requireStepUpWhenFullCoverage()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			h := requireStepUpWhenImportCloses()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
@@ -69,7 +69,7 @@ func TestImportStepUp_WhenTheFileCanClose(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			withStepUpChecker(t, steppedUpAt(c.authAt))
 			withSensitiveOn()
-			h := requireStepUpWhenFullCoverage()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			h := requireStepUpWhenImportCloses()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
