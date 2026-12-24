@@ -79,6 +79,15 @@ func TestMask(t *testing.T) {
 		{"prose", "README.md", "Password: at least 12 characters", ""},
 		{"masked before", ".env", "DB_PASSWORD=" + hid, ""},
 		{"masked with a prefix", ".env", "API_KEY=AKIA********", ""},
+		{"masked with a word", ".env", "DB_PASSWORD=REDACTED\nAPI_KEY=[REDACTED]", ""},
+		{"masked by another tool", ".env", "DB_PASSWORD=***\nAPI_KEY=\u2022\u2022\u2022\u2022", ""},
+		{"placeholder of the evidence", ".env", "DB_PASSWORD=\u00absecret:password#1\u00bb", ""},
+		{"private key, masked", "a.yaml", "private_key: -----BEGIN PRIVATE KEY-----REDACTED-----END PRIVATE KEY-----", ""},
+		{"asterisks inside a value", ".env", "DB_PASSWORD=abc***xyz-12", "DB_PASSWORD=" + hid},
+		{"asterisks inside a long value", ".env", "DB_PASSWORD=abcd********xyz", "DB_PASSWORD=" + hid},
+		{"bullets inside a value", ".env", "DB_PASSWORD=abc\u2022\u2022\u2022xyz", "DB_PASSWORD=" + hid},
+		{"the word inside a value", ".env", "DB_PASSWORD=abcREDACTED12", "DB_PASSWORD=" + hid},
+		{"starts like a placeholder", ".env", "DB_PASSWORD=\u00ababcxyz12", "DB_PASSWORD=" + hid},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			want := c.want
@@ -144,6 +153,23 @@ func FuzzMask(f *testing.F) {
 }
 
 func BenchmarkMask(b *testing.B) {
+	config := strings.Repeat("  replicas: 3\n  password: example-value-1\n  image: example/app\n", 4)
+	plain := strings.Repeat("\tif err := run(ctx, name); err != nil {\n\t\treturn fmt.Errorf(\"run %s: %w\", name, err)\n\t}\n", 4)
+	quoted := strings.Repeat("\tif err := login(name, tokens[name]); err != nil {\n\t\tpassword := \"Example-Value-1234\"\n\t}\n", 4)
+	for name, page := range map[string][]string{
+		"plain code":                  {plain},
+		"one in ten holds a password": {quoted, plain, plain, plain, plain, plain, plain, plain, plain, plain},
+		"every one, configuration":    {config},
+		"every one, quoted":           {quoted},
+	} {
+		b.Run("page of 100 findings, "+name, func(b *testing.B) {
+			for b.Loop() {
+				for i := range 100 {
+					Mask(page[i%len(page)], "a.go")
+				}
+			}
+		})
+	}
 	for name, s := range map[string]string{
 		"credentials": strings.Repeat("  replicas: 3\n  password: example-value-1\n  image: example/app\n", 14),
 		"plain code":  strings.Repeat("\tif err := run(ctx, name); err != nil {\n\t\treturn fmt.Errorf(\"run %s: %w\", name, err)\n\t}\n", 10),

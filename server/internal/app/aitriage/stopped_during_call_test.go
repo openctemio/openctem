@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/openctemio/openctem/server/internal/app/module"
 	"github.com/openctemio/openctem/server/internal/config"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
@@ -15,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // switches are what an administrator can turn off while the model answers.
@@ -23,7 +25,7 @@ type switches struct {
 	set                                   aidom.UseCaseSetting
 	useCaseErr, changesErr, pauseErr      error
 	changesPaused, moduleOff, platformOff bool
-	settingsErr                           error
+	settingsErr, moduleErr                error
 	settings                              *fakeAISettings
 }
 
@@ -35,8 +37,17 @@ func (s *switches) AutomaticChangesPaused(context.Context, shared.ID) (bool, err
 	return s.changesPaused, s.changesErr
 }
 
-func (s *switches) TenantDisabledModules(context.Context, string) map[string]bool {
-	return map[string]bool{moduledom.ModuleAITriage: s.moduleOff}
+// organizationModules is the organization's own choice of modules, as stored.
+type organizationModules struct {
+	module.TenantModuleRepository
+	s *switches
+}
+
+func (o organizationModules) ListByTenant(context.Context, shared.ID) ([]*moduledom.TenantModuleOverride, error) {
+	if o.s.moduleErr != nil {
+		return nil, o.s.moduleErr
+	}
+	return []*moduledom.TenantModuleOverride{{ModuleID: moduledom.ModuleAITriage, IsEnabled: !o.s.moduleOff}}, nil
 }
 
 func (s *switches) PausedSince(ctx context.Context, scopes ...string) (*time.Time, error) {
@@ -102,6 +113,7 @@ func TestAITriage_TurnedOffWhileTheModelAnswers(t *testing.T) {
 		"changes without a person": {during: func(_ *egressHarness, s *switches) { s.changesPaused = true },
 			notFiled: aitriagedom.NotFiledPaused, events: 1, review: true},
 		"settings not readable": {during: func(_ *egressHarness, s *switches) { s.settingsErr = away }, notFiled: aitriagedom.NotFiledUnread},
+		"module not readable":   {during: func(_ *egressHarness, s *switches) { s.moduleErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"use case not readable": {during: func(_ *egressHarness, s *switches) { s.useCaseErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"pause not readable":    {during: func(_ *egressHarness, s *switches) { s.pauseErr = away }, notFiled: aitriagedom.NotFiledUnread},
 		"changes not readable": {during: func(_ *egressHarness, s *switches) { s.changesErr = away },
@@ -113,7 +125,9 @@ func TestAITriage_TurnedOffWhileTheModelAnswers(t *testing.T) {
 				s := &switches{memQueue: h.queue, set: autoApply(), settings: h.ai}
 				h.svc.SetUseCases(s)
 				h.svc.SetAISettingsRepository(s)
-				h.svc.SetModuleGuard(s)
+				modules := module.NewModuleService(nil, logger.NewNop())
+				modules.SetTenantModuleRepo(organizationModules{s: s})
+				h.svc.SetModuleGuard(modules)
 				h.svc.SetOrgProviderPolicy(s)
 				if tc.own {
 					h.ai.s.Mode = tenant.AIModeBYOK
