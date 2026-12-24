@@ -54,7 +54,7 @@ var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 	},
 	"runtime_telemetry_events": {
 		expires: "2027-06-30",
-		reason:  "detection checks read it, but nothing has stored events since the inbound route was removed; goes, together with ioc_matches, once those checks read the store that replaces it",
+		reason:  "detection checks read it, but nothing has stored events since the inbound route was removed; decide it together with ioc_matches when inbound events return",
 	},
 	"suppression_rule_audit": {
 		expires: "2027-03-31",
