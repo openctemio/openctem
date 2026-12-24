@@ -64,6 +64,10 @@ const RISK: Record<string, [string, string]> = {
 const SKIP_REASON: Record<string, [string, string]> = {
   condition_false: ['automations.skip.conditionFalse', 'condition false'],
   branch_not_taken: ['automations.skip.branchNotTaken', 'branch not taken'],
+  both_answers: [
+    'automations.skip.bothAnswers',
+    'never run: Yes and No of one condition both lead here',
+  ],
   no_change: ['automations.skip.noChange', 'nothing to change'],
   no_subject: ['automations.skip.noSubject', 'no subject'],
   'refused:not_authorized': ['automations.skip.notAuthorized', 'refused: owner not authorized'],

@@ -159,7 +159,7 @@ owner may not run.
 
 Each step records a trace on `automation_run_steps`: `in_count` (subjects
 that reached it), `out_count` (acted on, or would act on) and `skipped`, per
-reason (`condition_false`, `branch_not_taken`, `no_change`, `no_subject`,
+reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
 `refused:not_authorized`, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
 `held:finding_held` (the finding waits for verification)). The run view shows
@@ -186,23 +186,35 @@ length): never a body, headers or a secret.
 
 ### Which steps run
 
-One rule (`internal/app/automation/steps_reached.go`) decides for a live run,
-a simulate run and the preview, once every step before a step is finished:
+One rule (`stepReached`, `internal/app/automation/steps_reached.go`) decides
+for a live run, a simulate run and the preview:
 
-- **Nothing comes from a skipped step.** A step behind a line that was not
-  taken is skipped, and so is every step only it leads to, however far behind
-  the condition it stands. Two conditions one after the other must both hold.
-- **A condition's other answer stops the step.** When a condition that was
-  reached points to the step with the line it did not take, the step is
-  skipped, also when another line leads to it. Two conditions that point to
-  one step must both hold, too.
-- **Of the lines that are left, one is enough.** A step that both sides of a
-  condition lead to, over steps of their own, runs on either side.
+1. Nothing comes from a skipped step.
+2. A step with exits gives exactly one answer. A condition has two exits, Yes
+   and No; a step may have more. Its lines at the exit it took are taken, its
+   other lines are not.
+3. Look at every step before X that ran. If one has exits and none of its
+   lines to X was taken, X is skipped, also when another step leads to X.
+4. Of the steps that are left, one is enough. X runs once, after every step
+   before it has finished.
+5. A failed step gives no answer, and what follows it does not run.
 
-Such a step is recorded as skipped with the reason `branch_not_taken`. A run
-that goes on after a pause reads what ran and what was skipped from the stored
-steps, so it follows the same rule, and the changes it made before the pause
-still count towards its cap.
+What this means, for a condition C with the steps A and B:
+
+| Graph | Expected |
+|---|---|
+| C Yes to A, A to X | C says No: A and X are skipped |
+| C Yes to D (a second condition), D Yes to X | X runs only when both say Yes; when C says No, D is not asked |
+| C Yes to A, C No to B, A to X, B to X | X runs once, after A when C says Yes and after B when it says No |
+| C Yes to X, D Yes to X | X runs only when both say Yes |
+| C Yes to X, C No to X | X never runs, because one of the two lines always says no. The step is skipped with the reason `both_answers`, and the preview says "never run: Yes and No of one condition both lead here". Draw a step that should always run before the condition |
+| A to X, B to X, A fails, B completes | X is skipped and the run ends failed |
+
+A skipped step records the reason `branch_not_taken`, or `both_answers` for
+the case above. A run that goes on after a pause reads what ran, what was
+skipped and what a condition said from the stored steps, so the same rule
+holds, and the changes it made before the pause still count towards its cap.
+A preview does nothing, so no step fails in it.
 
 ### Preview and validate
 

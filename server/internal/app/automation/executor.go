@@ -473,8 +473,8 @@ func (e *WorkflowExecutor) executeDownstream(ctx context.Context, execCtx *Execu
 		for _, node := range readyNodes {
 			// A step whose way was not taken is skipped, and so is what
 			// only it leads to.
-			if !stepReached(wf, node.NodeKey, execCtx) {
-				if err := e.skipNode(ctx, execCtx, node, "condition not met"); err != nil {
+			if ok, reason := stepReached(wf, node.NodeKey, execCtx); !ok {
+				if err := e.skipNode(ctx, execCtx, node, reason, "condition not met"); err != nil {
 					e.logger.Error("failed to skip node", "node_key", logger.SanitizeValue(node.NodeKey), "error", logger.SanitizeError(err))
 				}
 				continue
@@ -507,7 +507,7 @@ func (e *WorkflowExecutor) executeDownstream(ctx context.Context, execCtx *Execu
 	for _, node := range wf.Nodes {
 		nr := execCtx.NodeRunsByKey[node.NodeKey]
 		if nr != nil && nr.Status == automationdom.NodeRunStatusPending {
-			_ = e.skipNode(ctx, execCtx, node, "unreachable due to workflow path")
+			_ = e.skipNode(ctx, execCtx, node, automationdom.SkipBranchNotTaken, "unreachable due to workflow path")
 		}
 	}
 
@@ -658,16 +658,16 @@ func (e *WorkflowExecutor) executeNode(ctx context.Context, execCtx *ExecutionCo
 
 // skipNode marks a node as skipped: it is finished, so the steps after it are
 // looked at, but nothing comes from it (stepReached).
-func (e *WorkflowExecutor) skipNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node, reason string) error {
+func (e *WorkflowExecutor) skipNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node, reason, message string) error {
 	nodeRun := execCtx.NodeRunsByKey[node.NodeKey]
 	if nodeRun == nil {
 		return nil
 	}
 
 	var t automationdom.StepTrace
-	t.Skip(automationdom.SkipBranchNotTaken, 1)
+	t.Skip(reason, 1)
 	nodeRun.SetTrace(t)
-	nodeRun.Skip(reason)
+	nodeRun.Skip(message)
 	execCtx.MarkNodeCompleted(node.NodeKey)
 
 	return e.nodeRunRepo.Update(ctx, nodeRun)

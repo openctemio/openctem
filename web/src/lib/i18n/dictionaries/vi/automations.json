@@ -221,6 +221,7 @@
   "automations.save.triggers": "Điều kiện kích hoạt: {n}",
   "automations.simulate.banner": "Mô phỏng. Không có gì bị thay đổi hay gửi đi.",
   "automations.simulate.bannerTrace": "Mô phỏng. Số liệu từ {runs} lần chạy đã ghi trong {days} ngày qua. Không có gì bị thay đổi hay gửi đi.",
+  "automations.skip.bothAnswers": "không bao giờ chạy: cả Có và Không của một điều kiện đều dẫn tới đây",
   "automations.skip.branchNotTaken": "nhánh không được chọn",
   "automations.skip.conditionFalse": "điều kiện sai",
   "automations.skip.heldBelowPolicy": "dưới ngưỡng tạo phiếu",

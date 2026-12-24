@@ -221,6 +221,7 @@
   "automations.save.triggers": "Triggers: {n}",
   "automations.simulate.banner": "Simulate. Nothing is changed or sent.",
   "automations.simulate.bannerTrace": "Simulate. Counts from {runs} recorded runs in the last {days, plural, one {# day} other {# days}}. Nothing is changed or sent.",
+  "automations.skip.bothAnswers": "never run: Yes and No of one condition both lead here",
   "automations.skip.branchNotTaken": "branch not taken",
   "automations.skip.conditionFalse": "condition false",
   "automations.skip.heldBelowPolicy": "below the create policy",

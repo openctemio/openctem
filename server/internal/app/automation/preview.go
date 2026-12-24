@@ -241,7 +241,7 @@ func (s *WorkflowService) previewSubjects(ctx context.Context, tenantID shared.I
 
 // previewOne walks the graph for one subject, in memory.
 func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workflow, sub previewSubject, agg *traceSum, res *PreviewResult) error {
-	done := previewSteps{ran: map[string]bool{}, conditions: map[string]bool{}}
+	done := previewSteps{ran: map[string]bool{}, exits: map[string]string{}}
 	for _, t := range w.GetTriggerNodes() {
 		done.ran[t.NodeKey] = true
 		agg.add(t.NodeKey, automationdom.StepTrace{In: 1, Out: 1})
@@ -251,9 +251,9 @@ func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workf
 		if node.NodeType == automationdom.NodeTypeTrigger {
 			continue
 		}
-		if !stepReached(w, node.NodeKey, done) {
+		if ok, reason := stepReached(w, node.NodeKey, done); !ok {
 			var t automationdom.StepTrace
-			t.Skip(automationdom.SkipBranchNotTaken, 1)
+			t.Skip(reason, 1)
 			agg.add(node.NodeKey, t)
 			continue
 		}
@@ -264,7 +264,7 @@ func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workf
 			if err != nil {
 				return shared.NewDomainError("CONDITION_INVALID", fmt.Sprintf("condition %s: %v", node.NodeKey, err), shared.ErrValidation)
 			}
-			done.conditions[node.NodeKey] = ok
+			done.exits[node.NodeKey] = conditionExit(ok)
 			t := automationdom.StepTrace{In: 1}
 			if ok {
 				t.Out = 1

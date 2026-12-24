@@ -256,9 +256,8 @@ func previewActs(t *testing.T, wf *automationdom.Workflow, trigger map[string]an
 	return acts.sorted()
 }
 
-// previewTrace is what the preview would do and how often it counts each
-// step as reached.
-func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]any) (*reachActs, map[string]int) {
+// previewTrace is what the preview would do and what it says of each step.
+func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]any) (*reachActs, map[string]automationdom.StepAggregate) {
 	t.Helper()
 	acts := &reachActs{}
 	sum := newTraceSum(wf)
@@ -268,11 +267,11 @@ func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := map[string]int{}
+	steps := map[string]automationdom.StepAggregate{}
 	for _, st := range sum.list() {
-		in[st.NodeKey] = st.In
+		steps[st.NodeKey] = st
 	}
-	return acts, in
+	return acts, steps
 }
 
 // A step runs only when the way to it was taken, however far behind the
@@ -287,6 +286,7 @@ func TestStepsReached(t *testing.T) {
 	three := []string{"t>c1", "c1:yes>c2", "c2:yes>c3", "c3:yes>a", "c3:no>b"}
 	behindNo := []string{"t>c1", "c1:yes>c2", "c2:no>a", "a>n1"}
 	conditions := []string{"t>c1", "t>c2", "c1:yes>a", "c2:yes>a", "a>n1"}
+	bothToOne := []string{"t>c1", "c1:yes>a", "c1:no>a", "a>b", "t>z"}
 	cases := []struct {
 		name  string
 		graph []string
@@ -312,6 +312,8 @@ func TestStepsReached(t *testing.T) {
 		{"two ways, one taken", twoWays, []string{"c1"}, "a end"},
 		{"two ways, the other taken", twoWays, nil, "b end"},
 		{"a way besides the condition", besides, nil, "b end"},
+		{"both lines of one condition on one step, yes", bothToOne, []string{"c1"}, "z"},
+		{"both lines of one condition on one step, no", bothToOne, nil, "z"},
 		{"two conditions on one step, both hold", conditions, []string{"c1", "c2"}, "a n1"},
 		{"two conditions on one step, one holds", conditions, []string{"c1"}, ""},
 		{"two conditions on one step, none holds", conditions, nil, ""},
@@ -395,6 +397,71 @@ func TestStepsReached_FailedStepEndsItsWay(t *testing.T) {
 	}
 }
 
+// Yes and No of one condition that both lead straight to one step: one of
+// them always says no, so the step never runs, and every run and the preview
+// say that instead of naming a branch.
+func TestStepsReached_BothAnswersToOneStep(t *testing.T) {
+	lines := []string{"t>c1", "c1:yes>a", "c1:no>a", "a>b"}
+	for _, trigger := range []map[string]any{reachTrigger(), reachTrigger("c1")} {
+		want := map[string]map[string]int{"a": {automationdom.SkipBothAnswers: 1}, "b": {automationdom.SkipBranchNotTaken: 1}}
+		_, steps := previewTrace(t, reachGraph(t, lines...), trigger)
+		r := newReachRun(t, reachGraph(t, lines...), automationdom.ModeLive, trigger).execute(t)
+		for key, reason := range want {
+			if got := steps[key]; got.In != 0 || !maps.Equal(got.Skipped, reason) {
+				t.Errorf("preview: %s in %d skipped %v, want %v", key, got.In, got.Skipped, reason)
+			}
+			for _, st := range r.store.steps {
+				if st.NodeKey == key && !maps.Equal(st.Skipped, reason) {
+					t.Errorf("live: %s skipped %v, want %v", key, st.Skipped, reason)
+				}
+			}
+		}
+	}
+}
+
+// Two sides that meet again: the step after them runs once, after the side
+// that was taken has finished, however long that side is.
+func TestStepsReached_SidesMeetAgain(t *testing.T) {
+	cases := []struct {
+		name  string
+		graph []string
+		yes   []string
+		want  string
+	}{
+		{"yes", []string{"t>c1", "c1:yes>a", "c1:no>b", "a>x", "b>x"}, []string{"c1"}, "a x"},
+		{"no", []string{"t>c1", "c1:yes>a", "c1:no>b", "a>x", "b>x"}, nil, "b x"},
+		{"the taken side is the longer one", []string{"t>c1", "c1:yes>a", "c1:no>b", "b>x", "a>a2", "a2>a3", "a3>x"}, []string{"c1"}, "a a2 a3 x"},
+		{"the skipped side is the longer one", []string{"t>c1", "c1:yes>a", "c1:no>b", "b>x", "a>a2", "a2>a3", "a3>x"}, nil, "b x"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReachRun(t, reachGraph(t, tc.graph...), automationdom.ModeLive, reachTrigger(tc.yes...)).execute(t)
+			if got := strings.Join(r.acts.keys, " "); got != tc.want {
+				t.Errorf("steps in order [%s], want [%s]", got, tc.want)
+			}
+		})
+	}
+}
+
+// A step after a failed step and a completed one does not run.
+func TestStepsReached_FailedAndCompletedBefore(t *testing.T) {
+	for _, first := range []string{"a", "b"} {
+		r := newReachRun(t, reachGraph(t, "t>a", "t>b", "a>x", "b>x", "x>y"), automationdom.ModeLive, nil)
+		r.acts.fail = map[string]bool{first: true}
+		if got := r.execute(t).acts.sorted(); got != "a b" {
+			t.Errorf("%s failed: steps [%s], want [a b]", first, got)
+		}
+		for _, key := range []string{"x", "y"} {
+			if got := r.status(key); got != automationdom.NodeRunStatusSkipped {
+				t.Errorf("%s failed: %s is %s, want skipped", first, key, got)
+			}
+		}
+		if r.store.run.Status != automationdom.RunStatusFailed {
+			t.Errorf("%s failed: run ended %s", first, r.store.run.Status)
+		}
+	}
+}
+
 // The changes a run made before it waited count towards its cap when it
 // goes on without a publisher's word.
 func TestStepsReached_ChangesCountOnAfterAPause(t *testing.T) {
@@ -432,6 +499,11 @@ func randomGraph(rnd *rand.Rand) (lines, yes []string) {
 				l += [...]string{":yes", ":no"}[rnd.Intn(2)]
 			}
 			lines = append(lines, l+">"+key)
+			if l[0] == 'c' && rnd.Intn(8) == 0 {
+				other := map[string]string{"yes": "no", "no": "yes"}
+				from, handle, _ := strings.Cut(l, ":")
+				lines = append(lines, from+":"+other[handle]+">"+key)
+			}
 		}
 		keys = append(keys, key)
 	}
@@ -444,6 +516,28 @@ func randomGraph(rnd *rand.Rand) (lines, yes []string) {
 	return lines, yes
 }
 
+// ranBefore is what a live run did before stepReached: a step was kept from
+// running only by a line of a condition that ran and gave the other answer,
+// whatever became of the other steps before it. The lines come in the order
+// of the steps.
+func ranBefore(lines, yes []string) map[string]bool {
+	ran := map[string]bool{}
+	for _, l := range lines {
+		from, to, _ := strings.Cut(l, ">")
+		key, handle, isCondition := strings.Cut(from, ":")
+		if key[0] == 't' {
+			ran[key] = true
+		}
+		if _, seen := ran[to]; !seen {
+			ran[to] = true
+		}
+		if isCondition && ran[key] && (handle == "yes") != slices.Contains(yes, key) {
+			ran[to] = false
+		}
+	}
+	return ran
+}
+
 // Preview, simulate and a live run agree on every step of any graph, a run
 // that waited in between included, and no step runs without a way to it.
 func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
@@ -453,7 +547,7 @@ func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
 		lines, yes := randomGraph(rand.New(rand.NewSource(seed)))
 		name := fmt.Sprintf("graph %d %v, yes %v", seed, lines, yes)
 		trigger := reachTrigger(yes...)
-		acts, in := previewTrace(t, reachGraph(t, lines...), trigger)
+		acts, steps := previewTrace(t, reachGraph(t, lines...), trigger)
 
 		live := newReachRun(t, reachGraph(t, lines...), automationdom.ModeLive, trigger).execute(t)
 		simulate := newReachRun(t, reachGraph(t, lines...), automationdom.ModeSimulate, trigger).execute(t)
@@ -468,9 +562,17 @@ func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
 				t.Fatalf("%s\n%s: [%s], preview: [%s]", name, mode, got, want)
 			}
 			for _, st := range r.store.steps {
-				if st.InCount != in[st.NodeKey] {
-					t.Fatalf("%s\n%s: step %s counted %d, preview %d", name, mode, st.NodeKey, st.InCount, in[st.NodeKey])
+				if p := steps[st.NodeKey]; st.InCount != p.In || !maps.Equal(st.Skipped, p.Skipped) {
+					t.Fatalf("%s\n%s: step %s in %d skipped %v, preview in %d skipped %v", name, mode, st.NodeKey, st.InCount, st.Skipped, p.In, p.Skipped)
 				}
+			}
+		}
+
+		// A live run does nothing it did not do before this rule.
+		before := ranBefore(lines, yes)
+		for _, st := range live.store.steps {
+			if st.Status == automationdom.NodeRunStatusCompleted && !before[st.NodeKey] {
+				t.Fatalf("%s\nstep %s runs now and did not before", name, st.NodeKey)
 			}
 		}
 
