@@ -177,7 +177,7 @@ export function AIRealData({
           asking === 'secrets'
             ? t(
                 'settings.ai.masking.real.confirmSecretsDesc',
-                'Passwords, keys and tokens in a title or description go to {address}, those in code or scanner data to no model.',
+                'Passwords, keys and tokens in titles and descriptions go to {address}, those in code or scanner data to no model.',
                 { address }
               )
             : t(
