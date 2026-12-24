@@ -107,7 +107,9 @@ assets they own, never an administrator's full view. An administrator who is in
 no team therefore gets a key that reads no asset and no finding of one. The
 console says so before the key is made (`GET /api/v1/api-keys/reach`, the
 caller's own number) and in the list (`visible_assets`, on active keys that
-read). A key that only imports has no such number.
+read). For a key of a service account the number is the account's
+(`GET /api/v1/service-accounts/{id}/api-keys/reach`). A key that only imports
+has no such number.
 
 Every key expires: `expires_in_days` is required, 1 to the organization's
 maximum (see "Maximum lifetime"). Keys minted before this rule without an

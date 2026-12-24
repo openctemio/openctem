@@ -61,6 +61,7 @@ export function GenerateKeyDialog({
   namePlaceholder,
   allowImport = false,
   ownKey = false,
+  accountId,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -78,6 +79,8 @@ export function GenerateKeyDialog({
   allowImport?: boolean
   /** The key belongs to the signed-in person: say how many assets it will see. */
   ownKey?: boolean
+  /** The key belongs to this service account: say how many assets it will see. */
+  accountId?: string
 }) {
   const { t } = useTranslation()
   const permissionLabel = usePermissionLabel()
@@ -275,7 +278,7 @@ export function GenerateKeyDialog({
                 </div>
               </div>
             )}
-            {ownKey && <KeyReachNote />}
+            {(ownKey || accountId) && !importOnly && <KeyReachNote accountId={accountId} />}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

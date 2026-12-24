@@ -3140,6 +3140,8 @@ Routes: `GET /api/v1/service-accounts` (`team:members:read`), `POST` and
 custom role may carry it, and team:members:write alone no longer creates or
 deletes an integration identity). Its keys:
 `GET /{id}/api-keys` (owner or administrator only, plus `team:members:read` and `integrations:api_keys:read`),
+`GET /{id}/api-keys/reach` (`service_accounts:manage` and `integrations:api_keys:write`: how
+many assets a new key of the account would read),
 `POST /{id}/api-keys` (`service_accounts:manage` and `integrations:api_keys:write`, recent
 sign-in) and `DELETE /{id}/api-keys/{key_id}` (`service_accounts:manage` and
 `integrations:api_keys:delete`, recent sign-in). Another organization's account, a person,

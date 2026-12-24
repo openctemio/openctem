@@ -14,6 +14,7 @@ func TestServiceAccountRoutesNeedServiceAccountsManage(t *testing.T) {
 		"POST /api/v1/service-accounts":                          "",
 		"DELETE /api/v1/service-accounts/{id}":                   "",
 		"POST /api/v1/service-accounts/{id}/api-keys":            "integrations:api_keys:write",
+		"GET /api/v1/service-accounts/{id}/api-keys/reach":       "integrations:api_keys:write",
 		"DELETE /api/v1/service-accounts/{id}/api-keys/{key_id}": "integrations:api_keys:delete",
 	} {
 		g, ok := m[route]

@@ -502,6 +502,8 @@
   "settings.apiKeys.policy.hint": "Default {default} days. The platform allows at most {max}.",
   "settings.apiKeys.policy.saved": "Maximum key lifetime saved",
   "settings.apiKeys.policy.title": "Maximum key lifetime",
+  "settings.apiKeys.reach.accountNone": "This key will see 0 assets. A key sees only the assets of the service account's teams and those it owns. Add the account to a team that has assets first.",
+  "settings.apiKeys.reach.accountSome": "This key will see {count, plural, one {# asset} other {# assets}}: those of the service account's teams and those it owns.",
   "settings.apiKeys.reach.none": "This key will see 0 assets. A key sees only the assets of your teams and those you own, even if you are an administrator. Join a team that has assets first.",
   "settings.apiKeys.reach.some": "This key will see {count, plural, one {# asset} other {# assets}}: those of your teams and those you own.",
   "settings.apiKeys.reveal.copyLabel": "Copy key",

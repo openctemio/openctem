@@ -502,6 +502,8 @@
   "settings.apiKeys.policy.hint": "Mặc định {default} ngày. Nền tảng cho phép tối đa {max} ngày.",
   "settings.apiKeys.policy.saved": "Đã lưu thời hạn tối đa của khóa",
   "settings.apiKeys.policy.title": "Thời hạn tối đa của khóa",
+  "settings.apiKeys.reach.accountNone": "Khóa này sẽ thấy 0 tài sản. Khóa chỉ thấy tài sản của các nhóm mà tài khoản dịch vụ tham gia và tài sản nó sở hữu. Trước tiên hãy thêm tài khoản vào một nhóm có tài sản.",
+  "settings.apiKeys.reach.accountSome": "Khóa này sẽ thấy {count} tài sản: của các nhóm mà tài khoản dịch vụ tham gia và tài sản nó sở hữu.",
   "settings.apiKeys.reach.none": "Khóa này sẽ thấy 0 tài sản. Khóa chỉ thấy tài sản của các nhóm bạn tham gia và tài sản bạn sở hữu, kể cả khi bạn là quản trị viên. Trước tiên hãy tham gia một nhóm có tài sản.",
   "settings.apiKeys.reach.some": "Khóa này sẽ thấy {count} tài sản: của các nhóm bạn tham gia và tài sản bạn sở hữu.",
   "settings.apiKeys.reveal.copyLabel": "Sao chép khóa",
