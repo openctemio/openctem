@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
@@ -187,7 +188,8 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 		return res, fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
 	}
 
-	content := openAIResp.Choices[0].Message.Content
+	said := openAIResp.Choices[0].Message
+	content, thinking, readable := said.text()
 	finishReason := openAIResp.Choices[0].FinishReason
 
 	res := &CompletionResponse{
@@ -199,10 +201,13 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
 	}
-	res.thinkingIn(openAIResp.Choices[0].Message.ReasoningContent, openAIResp.Choices[0].Message.Reasoning)
+	res.thinkingIn(append(thinking, said.ReasoningContent, said.Reasoning)...)
 	res.countTokens(req)
-	if openAIResp.Choices[0].Message.Refusal != "" {
+	if said.Refusal != "" {
 		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
+	}
+	if !readable {
+		return res, fmt.Errorf("%w: %s: the answer is not text", ErrInvalidResponse, p.Name())
 	}
 	return res, res.finish(p.Name(), req)
 }
@@ -222,10 +227,41 @@ type openAIRequest struct {
 type openAIMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
-	Refusal string `json:"refusal,omitempty"`
+}
+
+// openAIReply is the message of an answer. Its content is a text, or parts of
+// which some are the model's thinking.
+type openAIReply struct {
+	Content json.RawMessage `json:"content"`
+	Refusal string          `json:"refusal"`
 	// What some servers call the model's thinking.
-	ReasoningContent json.RawMessage `json:"reasoning_content,omitempty"`
-	Reasoning        json.RawMessage `json:"reasoning,omitempty"`
+	ReasoningContent json.RawMessage `json:"reasoning_content"`
+	Reasoning        json.RawMessage `json:"reasoning"`
+}
+
+// text is the answer without its thinking parts; false when it is neither form.
+func (m openAIReply) text() (text string, thinking []json.RawMessage, ok bool) {
+	if len(m.Content) == 0 || json.Unmarshal(m.Content, &text) == nil {
+		return text, nil, true
+	}
+	var parts []struct {
+		Type     string          `json:"type"`
+		Text     string          `json:"text"`
+		Thinking json.RawMessage `json:"thinking"`
+	}
+	if json.Unmarshal(m.Content, &parts) != nil {
+		return "", nil, false
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		switch p.Type {
+		case "text":
+			b.WriteString(p.Text)
+		case "thinking":
+			thinking = append(thinking, p.Thinking)
+		}
+	}
+	return b.String(), thinking, true
 }
 
 type openAIResponseFormat struct {
@@ -242,9 +278,9 @@ type openAIResponse struct {
 }
 
 type openAIChoice struct {
-	Index        int           `json:"index"`
-	Message      openAIMessage `json:"message"`
-	FinishReason string        `json:"finish_reason"`
+	Index        int         `json:"index"`
+	Message      openAIReply `json:"message"`
+	FinishReason string      `json:"finish_reason"`
 }
 
 type openAIUsage struct {

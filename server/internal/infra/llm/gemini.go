@@ -38,7 +38,7 @@ type GeminiProvider struct {
 
 var (
 	geminiModelPath = regexp.MustCompile(`/models(/[^/]*)?$`)
-	geminiVersion   = regexp.MustCompile(`/v[0-9]+[a-z0-9]*$`)
+	geminiVersion   = regexp.MustCompile(`/v[0-9]+[a-z0-9]*(/|$)`)
 )
 
 // NewGeminiCompatibleProvider creates a provider for a server that speaks the
@@ -128,13 +128,16 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		temperature = 0.3 // Lower temperature for more deterministic responses
 	}
 
+	role := "" // Google's own address does without
+	if p.base != "" {
+		role = "user"
+	}
 	// Build the request body
 	body := geminiRequest{
 		Contents: []geminiContent{
 			{
-				Parts: []geminiPart{
-					{Text: req.UserPrompt},
-				},
+				Role:  role,
+				Parts: []geminiPart{{Text: req.UserPrompt}},
 			},
 		},
 		GenerationConfig: geminiGenerationConfig{

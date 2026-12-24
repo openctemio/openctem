@@ -17,7 +17,8 @@ Solved when such a server works with the platform's settings alone, and what it 
 
 - **R1.** A connection at an address of one's own needs no key.
 - **R2.** The model's thinking is never part of the answer: not in a field of its own, and not as text between
-  `<think>` and `</think>` (or `<thinking>`) before the answer. The opening mark may be missing. When it cannot be told
+  `<think>` and `</think>` (or `<thinking>`) before the answer. The opening mark may be missing. An answer in
+  parts is read from its text parts. When it cannot be told
   where the thinking ends (no end, or more than one), there is no answer: finding text may hold the mark.
 - **R3.** Thinking counts toward the limit of an answer. After an answer with thinking, the next questions to this
   address and model get 6,000 tokens more. An answer that was cut because of it is asked once more, when the time left allows
@@ -37,7 +38,8 @@ Solved when such a server works with the platform's settings alone, and what it 
 ## Acceptance scenarios
 
 1. **No key** (R1). No `Authorization` header, an answer.
-2. **Thinking** (R2). In each of the two fields and in the text, with and without the opening mark: only the answer.
+2. **Thinking** (R2). In each of the two fields, in the text with and without the opening mark, and as a part of its
+   own: only the answer.
 3. **Thinking not told apart** (R2). No end, or two ends with a forged answer after the first: `invalid_response`.
 4. **Cut by thinking** (R3). Two calls, the second with more room; the tokens of both are counted. The next question
    starts with the room.

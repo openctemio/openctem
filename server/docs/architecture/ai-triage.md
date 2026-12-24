@@ -394,8 +394,8 @@ OpenRouter and cloud gateways. For the second the address is the same with and
 without `/v1`. All need a model name; it may hold `@`, `/` and
 `:`, as gateways and model servers use them.
 
-For `gemini_compatible` an address that ends in another version, such as `/v1`, keeps
-it. The model is one escaped part of the path, so its name never reaches another route.
+For `gemini_compatible` an address that holds another version, such as `/v1` or
+`/v1/publishers/google`, keeps it. The model is one escaped part of the path, so its name never reaches another route.
 
 `openai_responses` is for OpenAI itself (`https://api.openai.com/v1`) and the servers
 that speak its newer format. Every request says `store: false`, because the provider
