@@ -88,7 +88,7 @@ type engineRig struct {
 func newEngineRig(t *testing.T) *engineRig {
 	g := newCheckRig(t)
 	w := &checkWorld{gone: map[shared.ID]bool{}, closed: map[shared.ID]bool{}, changed: map[shared.ID]bool{}, kinds: map[shared.ID]string{},
-		leftOut: map[shared.ID]string{}, same: map[shared.ID]string{}, ground: map[shared.ID]aicheck.NoGround{}, place: aicheckapp.Place{Connection: g.conn, Fingerprint: "one"}, now: time.Now()}
+		leftOut: map[shared.ID]string{}, same: map[shared.ID]string{}, ground: map[shared.ID]aicheck.NoGround{}, place: aicheckapp.Place{Connection: g.conn, Fingerprint: "one"}, now: time.Now().Truncate(time.Microsecond)} // as the database keeps it
 	e := aicheckapp.NewEngine(g.checks, w, w, w, logger.NewNop())
 	e.SetNews(w)
 	e.SetGroups(g.checks)
