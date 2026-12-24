@@ -76,7 +76,7 @@ test.describe('Asset inventory search', { tag: ['@assets'] }, () => {
     await expect(title).toHaveText('Unowned', { timeout: 20_000 })
     await expect(modified).toHaveCount(0)
     // Anything on top is a change of the plain list again.
-    await page.goto('/assets?owned_by=me&search=example')
+    await page.goto('/assets?owned_by=me&q=example')
     await expect(title).toHaveText('All assets', { timeout: 20_000 })
     await expect(modified).toHaveCount(1)
     // A lens keeps naming the list; the starter view on top is a change of it.

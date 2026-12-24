@@ -24,12 +24,12 @@ describe('the starter view a list shows', () => {
   })
 
   it('is none with a search on top (R2, scenario 3)', () => {
-    expect(id('owned_by=me&search=api')).toBeUndefined()
+    expect(id('owned_by=me&q=api')).toBeUndefined()
   })
 
   it('is none with another filter or a second starter view (R2, scenario 4)', () => {
     expect(id('owned_by=me&has_owner=false')).toBeUndefined()
-    expect(id('owned_by=me&criticality=high')).toBeUndefined()
+    expect(id('owned_by=me&criticalities=high')).toBeUndefined()
   })
 
   it('ignores the sort, page and page size (R3, scenario 5)', () => {
