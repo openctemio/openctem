@@ -107,6 +107,10 @@
       "from": "/settings/integrations/import-mappings",
       "max": 3
     },
+    "/settings/integrations/ticketing/[id]": {
+      "from": "/settings/integrations/ticketing",
+      "max": 5
+    },
     "/settings/integrations/ticketing/mappings/[id]": {
       "from": "/settings/integrations/ticketing",
       "max": 6
