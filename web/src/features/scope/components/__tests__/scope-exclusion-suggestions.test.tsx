@@ -91,3 +91,29 @@ describe('ScopeExclusionDialog suggestions', () => {
     expect(api.get).not.toHaveBeenCalledWith('/api/v1/rule-suggestions/scope-exclusion')
   })
 })
+
+describe('ScopeExclusionDialog, URL of a whole site', () => {
+  const type = async (value: string) => {
+    const user = userEvent.setup()
+    wrap(<ScopeExclusionDialog open onOpenChange={() => {}} />)
+    await user.type(screen.getByLabelText('What'), value)
+  }
+
+  it('says before saving how many more targets web tools leave out', async () => {
+    api.post.mockResolvedValue({ items: [{ whole_site: true, site_targets: 3 }] })
+    await type('https://app.example.com')
+    expect(await screen.findByTestId('exclusion-site-targets')).toHaveTextContent(
+      'Web tools leave out the whole host, not only this site: 3 more targets.'
+    )
+    expect(api.post).toHaveBeenLastCalledWith('/api/v1/scope/exclusions/bulk/preview', {
+      items: [{ exclusion_type: 'url', pattern: 'https://app.example.com' }],
+    })
+  })
+
+  it('says nothing for a path', async () => {
+    api.post.mockResolvedValue({ items: [{ site_targets: 0 }] })
+    await type('https://app.example.com/admin')
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(screen.queryByTestId('exclusion-site-targets')).toBeNull()
+  })
+})

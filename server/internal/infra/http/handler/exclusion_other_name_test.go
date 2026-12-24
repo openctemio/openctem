@@ -77,3 +77,25 @@ func TestExcludedOtherName_Preview(t *testing.T) {
 		}
 	}
 }
+
+// The same for the exclusion of another site of the host.
+func TestExcludedOtherSite_RunPage(t *testing.T) {
+	const pattern = "https://app.example.com:9443"
+	answer := func(ctx context.Context) string {
+		run := &RunResponse{ID: shared.NewID().String(), Dispatch: toRunDispatchResponse(map[string]any{
+			"excluded_targets": []scanapp.ExcludedTarget{{Target: "app.example.com", WebOnly: true,
+				Rules: []scopedom.RuleRef{{Kind: scopedom.RuleExclusion, ID: "rule-1", Pattern: pattern, OtherSite: true}}}},
+		})}
+		var names *ReaderNames
+		if err := names.forRun(ctx, shared.NewID().String(), run); err != nil {
+			t.Fatal(err)
+		}
+		return jsonText(t, run.Dispatch.Excluded)
+	}
+	if got := answer(callerCtx(false, permission.ScopeRead.String())); !strings.Contains(got, pattern) || !strings.Contains(got, `"web_only":true`) {
+		t.Errorf("a reader of exclusions gets %s", got)
+	}
+	if got := answer(callerCtx(false)); strings.Contains(got, pattern) || strings.Contains(got, "rule-1") || !strings.Contains(got, `"other_site":true`) {
+		t.Errorf("a reader without exclusions gets %s", got)
+	}
+}
