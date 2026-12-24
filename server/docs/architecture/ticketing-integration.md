@@ -308,11 +308,20 @@ SyncService.SyncFindingStatus(tenantID, findingID)
    │      (no Jira integration → no-op)
    └─ SyncFindingStatusToTicket(…, mapping)
         ├─ mapping.SyncEnabled == false           → no-op (opt-in gate)
+        ├─ finding closed or claimed fixed, another finding still needs the issue
+        │                                         → no move, one comment (sharedTicket)
         ├─ status_outbound[findingStatus] unset   → no-op (don't move the card)
         ├─ GetIssueStatus == target               → skip (echo-guard / idempotent)
         ├─ TransitionToStatus(issueKey, target)   → move the Jira card
         └─ no workflow transition to target       → AddComment (never hard-fail)
 ```
+
+**A shared issue closes with its last finding** ([spec](../specs/shared-ticket.md)).
+`sharedTicket` (`internal/app/jira/shared_ticket.go`) reads every finding on the issue: by its
+address, by link record, and the open members of the task it belongs to. While one still asks for
+work, the end of another moves nothing. The comment left instead does not name or count the
+others. When the last one ends, the issue shows a claimed fix first, then a fix, then the last
+verdict. A read that fails moves nothing and the job tries again.
 
 **Echo-safe by construction:** the inbound webhook applies its change through
 the finding service (`VulnerabilityService.ApplyTicketStatus`) with the context
@@ -513,7 +522,7 @@ read and changed with `GET`/`PUT /api/v1/integrations/{id}/ticket-sync`. No row 
 |---|---|---|
 | `ticket_follows_finding` | no move of a finding's ticket and no comment about one | the published field mapping of the project and issue type decides |
 | `ticket_follows_unmapped` | tickets of projects without a published finding mapping stay | they move by `status_outbound`; counts only with the switch above |
-| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope needs both |
+| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope, and the note that a shared issue stays open, need both |
 
 A request that names only `ticket_follows_finding` and changes it takes
 `ticket_follows_unmapped` with it. Switches that cannot be read stop the write and the job

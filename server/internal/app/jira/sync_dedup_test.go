@@ -45,6 +45,9 @@ type stubFindingRepo struct {
 func (r *stubFindingRepo) GetByID(_ context.Context, _, _ shared.ID) (*vulnerability.Finding, error) {
 	return r.finding, nil
 }
+func (r *stubFindingRepo) ListIDsByWorkItemURI(context.Context, shared.ID, string, int) ([]shared.ID, error) {
+	return []shared.ID{r.finding.ID()}, nil
+}
 func (r *stubFindingRepo) UpdateWorkItemURIs(_ context.Context, _, _ shared.ID, uris []string) error {
 	atomic.AddInt32(&r.updateCalled, 1)
 	if r.updateErr != nil {
