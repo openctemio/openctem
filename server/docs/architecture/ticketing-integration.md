@@ -460,6 +460,16 @@ alike:
 - **Outbound opt-in**: every switch defaults to off, so connecting an integration never
   silently writes to existing Jira issues.
 
+### Whether a connection works
+
+`GET /api/v1/integrations/ticketing-status` (all connections, one query) and
+`GET /api/v1/integrations/{id}/ticketing-status` word what is already stored; they ask no
+tracker ([spec](../specs/ticketing-connection-page.md)). The login is proven by the newest of
+a good connection test, a ticket the platform created and an answer to reading changes, for
+24 hours. A login refused while reading counts against it, whatever the last test said. Lines
+behind a login that does not work say so instead of showing an old result. The answer holds
+codes and times, never an account, a credential or the tracker's own error text.
+
 ### What is written to existing tickets
 
 Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
@@ -524,7 +534,7 @@ own names via `config.ticketing`.
 | `routing` | create | Ordered rules selecting the destination project (+ optional `issue_type`) by finding/asset attributes — **first match wins**, falls through to `project_key`. See below. |
 | `status_outbound` | outbound | finding status → Jira status NAME. Unset finding status = no push; unreachable target = comment. Defaults cover stock Jira (To Do/In Progress/Done). |
 | `status_inbound` | inbound | Jira status name → finding status (overlays defaults; case-insensitive). |
-| `severity_to_priority` | create | finding severity → Jira priority. |
+| `severity_to_priority` | create | finding severity → Jira priority. A new ticket without a field mapping sends the finding's priority class instead (P0 Highest, P1 High, P2 Medium, P3 Low) while this table and `default_priority` are the defaults; an organization that edited either keeps its values, and a finding without a class uses this table. Written when the ticket is created. |
 | `issue_types` | create | The issue type of each kind of issue (`finding`, `task`, `epic`), by id and name. See "Issue types" below. |
 | `default_priority` | create | priority when a severity has no mapping. |
 

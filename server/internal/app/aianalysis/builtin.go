@@ -45,6 +45,10 @@ const (
 	RunErrRefused = "model_refused"
 	// RunErrAnswerCut: the answer stopped at the token limit; nothing is applied.
 	RunErrAnswerCut = "answer_cut"
+	// RunErrBusy: no place at the model came free, or it was away.
+	RunErrBusy = "provider_busy"
+	// RunErrPaused: an administrator paused the AI work.
+	RunErrPaused = "ai_paused"
 	// The provider does not have the model: the organization's or the platform's.
 	RunErrModel         = "model_not_available"
 	RunErrPlatformModel = "platform_model_not_available"
@@ -165,7 +169,7 @@ func NewBuiltinExecutor(findings FindingReader, commands FindingCommands, settin
 		cfg.Temperature = 0.1
 	}
 	if cfg.Timeout <= 0 {
-		cfg.Timeout = 90 * time.Second
+		cfg.Timeout = 150 * time.Second // an own server gets 120 seconds
 	}
 	return &BuiltinExecutor{findings: findings, commands: commands, settings: settings, llm: llmFactory, inputs: inputs,
 		bundles: bundles, maps: maps, sanitizer: aiprompt.NewSanitizer(), cfg: cfg,
@@ -363,11 +367,21 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 	bundle := prep.bundle
 	provider, err := e.llm.CreateProviderForTenant(run.TenantID.String(), prep.settings)
+	if errors.Is(err, llm.ErrConnectionChanged) {
+		return nil, failed(RunErrProvider) // nothing was sent; another run reads the new settings
+	}
 	if err != nil {
 		return nil, refused(RunErrNotConfigured)
 	}
 	run.Provider, run.Model = provider.Name(), provider.Model()
-	callCtx, cancel := context.WithTimeout(ctx, e.cfg.Timeout)
+	// A run nobody asked for leaves the last free place at the model to people,
+	// and can wait for one longer.
+	callCtx, wait := ctx, time.Duration(0)
+	if run.Trigger != aidom.TriggerOnDemand {
+		wait = scheduledPlaceWait
+		callCtx = llm.Background(ctx, wait)
+	}
+	callCtx, cancel := context.WithTimeout(callCtx, e.cfg.Timeout+wait)
 	defer cancel()
 	resp, err := provider.Complete(callCtx, llm.CompletionRequest{
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
@@ -392,6 +406,9 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	return actions, nil
 }
 
+// scheduledPlaceWait is how long an AI agent's own run waits for a place.
+const scheduledPlaceWait = 2 * time.Minute
+
 // spend records what a call cost, whether or not its answer can be used.
 func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.CompletionResponse) {
 	if resp == nil {
@@ -409,7 +426,12 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 // noAnswer is why a call gave nothing to act on, "" when it did. SECURITY: an
 // answer cut at the token limit is none, also when what is there reads as whole.
 func noAnswer(resp *llm.CompletionResponse, err error, mode tenant.AIMode) string {
+	var wait *llm.WaitError
 	switch {
+	case errors.As(err, &wait) && wait.Paused:
+		return RunErrPaused
+	case errors.As(err, &wait):
+		return RunErrBusy
 	case errors.Is(err, llm.ErrModelNotAvailable) && mode == tenant.AIModeBYOK:
 		return RunErrModel
 	case errors.Is(err, llm.ErrModelNotAvailable):

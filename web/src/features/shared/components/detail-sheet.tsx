@@ -326,12 +326,7 @@ export function DetailStat({
     <div className={cn('min-w-0 bg-card px-3 py-2.5', className)} data-slot="detail-stat">
       <dt className="text-xs break-words text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 flex min-w-0 items-baseline gap-1" title={title}>
-        <span
-          className={cn(
-            'truncate text-lg leading-tight font-semibold tracking-tight tabular-nums',
-            STAT_TONE[tone]
-          )}
-        >
+        <span className={cn('truncate text-section tracking-tight tabular-nums', STAT_TONE[tone])}>
           {value}
         </span>
         {unit && (

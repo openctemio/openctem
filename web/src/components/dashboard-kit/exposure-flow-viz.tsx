@@ -563,7 +563,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
               />
               {c.key}
             </span>{' '}
-            <span className="text-base font-semibold tabular-nums leading-tight">{n(c.value)}</span>
+            <span className="tabular-nums text-section">{n(c.value)}</span>
           </FlowLink>
         )
       })}
@@ -650,10 +650,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
             <span className="text-xs font-medium text-muted-foreground">
               {t('dashboardKit.flow.funnel.actionable', 'Actionable now')}
             </span>{' '}
-            <span
-              className="text-4xl font-semibold leading-none tracking-tight tabular-nums"
-              data-testid="flow-centre"
-            >
+            <span className="text-figure-lead tabular-nums" data-testid="flow-centre">
               {n(actionableTotal)}
             </span>
           </FlowLink>
@@ -965,7 +962,7 @@ function FunnelFigure({
         <RingKey index={ring} />
         {label}
       </span>{' '}
-      <span className="text-2xl font-semibold leading-tight tabular-nums">{value}</span>
+      <span className="tabular-nums text-figure">{value}</span>
     </FlowLink>
   )
 }
@@ -1036,7 +1033,7 @@ function StageRow({
                 <span className="text-right">
                   <span
                     className={cn(
-                      'block text-base font-semibold tabular-nums leading-tight',
+                      'block text-section tabular-nums',
                       x.s.value == null && 'text-muted-foreground'
                     )}
                   >

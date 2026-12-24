@@ -82,7 +82,7 @@ export function ExposureStateBreakdown({ byState, className }: ExposureStateBrea
             return (
               <div key={key} className="px-3 py-2 text-center">
                 <p
-                  className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing figure; only its number format changes
+                  className="text-figure tabular-nums" // anatomy-ok: existing figure; only its number format changes
                 >
                   {formatNumber(count)}
                 </p>

@@ -25,7 +25,8 @@ const (
 )
 
 // DurableJobHandler runs one job. An error that reports Permanent() true is
-// not retried.
+// not retried. One that reports Waiting() true (its connection is tested again
+// by itself) is retried at most hourly and never given up.
 type DurableJobHandler func(ctx context.Context, j durablejob.Claimed) error
 
 // DurableJobsController runs due durable jobs.
@@ -92,7 +93,9 @@ func (c *DurableJobsController) run(ctx context.Context, j durablejob.Claimed) b
 		return true
 	}
 	var perm interface{ Permanent() bool }
-	if (errors.As(err, &perm) && perm.Permanent()) || j.Attempts >= durableJobMaxAttempts {
+	var wait interface{ Waiting() bool }
+	waiting := errors.As(err, &wait) && wait.Waiting()
+	if (errors.As(err, &perm) && perm.Permanent()) || (j.Attempts >= durableJobMaxAttempts && !waiting) {
 		log.Error("durable job given up", "error", err)
 		if berr := c.store.Bury(ctx, j, err.Error()); berr != nil {
 			log.Error("durable job could not be marked dead", "error", berr)

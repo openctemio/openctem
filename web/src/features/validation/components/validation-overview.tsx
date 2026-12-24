@@ -55,7 +55,7 @@ export function WaitingForYou({ items, starts }: { items: WaitingItem[]; starts:
             data-slot="waiting-row"
             className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[3.5rem_minmax(0,1fr)_auto]"
           >
-            <span className="text-xl font-semibold tabular-nums">{item.count}</span>
+            <span className="tabular-nums text-figure">{item.count}</span>
             <span className="min-w-0">
               <span className="block text-sm font-medium">{item.title}</span>
               <span className="block text-xs text-muted-foreground">{item.reason}</span>

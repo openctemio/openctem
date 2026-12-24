@@ -108,3 +108,36 @@ func TestNormalizeDirectoryObjectID(t *testing.T) {
 		}
 	}
 }
+
+// Addresses every machine has, or that belong to nobody in particular, do
+// not identify one; every other address does, private ranges included.
+func TestAddressIdentifiesMachine(t *testing.T) {
+	for in, want := range map[string]bool{
+		"127.0.0.1": false, "127.8.9.10": false, "::1": false, "::ffff:127.0.0.1": false,
+		"0.0.0.0": false, "::": false,
+		"169.254.10.20": false, "fe80::1": false, "febf::1": false, "::ffff:169.254.1.1": false,
+		"224.0.0.251": false, "239.1.2.3": false, "ff02::1": false, "255.255.255.255": false,
+		"100.64.0.0": false, "100.64.0.5": false, "100.127.255.255": false, "::ffff:100.64.0.5": false,
+		"": false, "web01": false, "fe80::1%eth0": false, "10.0.0.0/8": false,
+
+		"100.63.255.255": true, "100.128.0.0": true, "128.0.0.1": true, "126.255.255.255": true,
+		"10.0.0.5": true, "172.16.0.1": true, "172.17.0.1": true, "192.168.122.1": true, "10.0.2.15": true,
+		"203.0.113.9": true, "::ffff:203.0.113.9": true, "2001:db8::1": true, "fd00::1": true, "fec0::1": true,
+	} {
+		if got := AddressIdentifiesMachine(in); got != want {
+			t.Errorf("AddressIdentifiesMachine(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// The identifiers of an asset follow the same rule.
+func TestNormalizeIdentifier_Address(t *testing.T) {
+	for in, want := range map[string]string{
+		"169.254.10.20": "", "fe80::1": "", "100.64.0.5": "", "127.0.0.1": "", "0.0.0.0": "", "224.0.0.1": "",
+		"[2001:DB8::1]": "2001:db8::1", "::ffff:10.0.0.5": "10.0.0.5", "172.17.0.1": "172.17.0.1",
+	} {
+		if got, ok := NormalizeIdentifier(IdentifierIP, in); got != want || ok != (want != "") {
+			t.Errorf("NormalizeIdentifier(ip, %q) = %q, %v, want %q", in, got, ok, want)
+		}
+	}
+}

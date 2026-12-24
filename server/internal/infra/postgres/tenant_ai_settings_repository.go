@@ -61,7 +61,7 @@ func modeToSource(m tenant.AIMode) string {
 func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID, defaults tenant.AISettings) (tenant.AISettings, error) {
 	const q = `
 		SELECT source, provider, base_url, model, key_enc, key_last4, key_updated_at, key_updated_by::text,
-		       enabled_at, enabled_by, policy, updated_at, updated_by::text
+		       enabled_at, enabled_by, policy, max_parallel, updated_at, updated_by::text
 		  FROM tenant_ai_settings WHERE tenant_id = $1`
 	var (
 		source, provider, baseURL, model, last4, enabledBy string
@@ -69,9 +69,10 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		keyAt, enabledAt                                   sql.NullTime
 		updAt                                              time.Time
 		policyRaw                                          []byte
+		parallel                                           sql.NullInt64
 	)
 	err := r.db.QueryRowContext(ctx, q, tenantID.String()).Scan(&source, &provider, &baseURL, &model, &keyEnc, &last4,
-		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &updAt, &updBy)
+		&keyAt, &keyBy, &enabledAt, &enabledBy, &policyRaw, &parallel, &updAt, &updBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaults, nil
 	}
@@ -92,6 +93,7 @@ func (r *TenantAISettingsRepository) Get(ctx context.Context, tenantID shared.ID
 		out.EnabledAt = &t
 	}
 	out.EnabledBy = enabledBy
+	out.MaxParallel = int(parallel.Int64)
 	u := updAt.UTC()
 	out.UpdatedAt, out.UpdatedBy = &u, updBy.String
 	var pol aiPolicyJSON
@@ -126,23 +128,23 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 	if expected == nil {
 		const ins = `
 		INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, key_enc, key_last4,
-		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid)
+		                                key_updated_at, key_updated_by, enabled_at, enabled_by, updated_by, max_parallel)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid, NULLIF($13, 0))
 		ON CONFLICT (tenant_id) DO NOTHING`
 		res, err = r.db.ExecContext(ctx, ins, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy)
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, s.MaxParallel)
 	} else {
 		const upd = `
 		UPDATE tenant_ai_settings SET
 		       source = $2, provider = $3, base_url = $4, model = $5, key_enc = $6, key_last4 = $7,
 		       key_updated_at = $8, key_updated_by = NULLIF($9, '')::uuid, enabled_at = $10, enabled_by = $11,
-		       updated_by = NULLIF($12, '')::uuid, updated_at = now(),
+		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0),
 		       -- Real data was allowed for one source, provider and address.
 		       masking = CASE WHEN (source, provider, base_url) IS DISTINCT FROM ($2, $3, $4)
 		                      THEN masking - 'connections' ELSE masking END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
-			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC())
+			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel)
 	}
 	if err != nil {
 		return fmt.Errorf("save AI settings: %w", err)
@@ -222,24 +224,29 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 
 var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
 
-// AllowRealData writes the permission of the organization's own connection. The
-// update holds only while that connection is in use with exactly the provider
-// and address the permission names, so a change made after the person
+// AllowRealData writes the permission of the connection in use. The update
+// holds only while the organization uses exactly the provider and address the
+// permission names (its own), or the platform's model (for the mark it names,
+// which counts only while it is in force), so a change made after the person
 // confirmed is never covered by it. The choice about secret values is taken
 // from the row at the moment of the write, so one that was just turned off is
 // not brought back.
 func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID shared.ID, g tenant.AIRealDataGrant) error {
+	id := tenant.AIConnectionOwn
+	if g.Mark != "" {
+		id = tenant.AIConnectionPlatform
+	}
 	g.Secrets = false
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return fmt.Errorf("encode AI real data permission: %w", err)
 	}
 	const q = `
-		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object('own',
-			$2::jsonb || CASE WHEN masking#>>'{connections,own,provider}' = $3 AND masking#>>'{connections,own,base_url}' = $4
-				AND masking#>'{connections,own,secrets}' = 'true'::jsonb THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
-		 WHERE tenant_id = $1 AND source = 'own' AND provider = $3 AND base_url = $4`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), raw, string(g.Provider), g.BaseURL)
+		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object($2::text,
+			$3::jsonb || CASE WHEN masking#>ARRAY['connections', $2::text] @> ($3::jsonb - 'updated_at' - 'updated_by' || '{"secrets":true}'::jsonb)
+				THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
+		 WHERE tenant_id = $1 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL)
 	if err != nil {
 		return fmt.Errorf("save AI real data permission: %w", err)
 	}
@@ -250,14 +257,17 @@ func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID
 }
 
 // SetRealSecrets changes the choice about secret values inside a permission
-// that is stored for exactly this provider and address, and nothing else.
-// Turning it on also needs that connection to be in use.
+// that is stored for exactly this connection, and nothing else. Turning it on
+// also needs that connection to be in use.
 func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantID shared.ID, c tenant.AIConnection, on bool) (bool, error) {
 	const q = `
-		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, '{connections,own,secrets}', to_jsonb($4::boolean))
-		 WHERE tenant_id = $1 AND masking#>>'{connections,own,provider}' = $2 AND masking#>>'{connections,own,base_url}' = $3
-		   AND (NOT $4::boolean OR (source = 'own' AND provider = $2 AND base_url = $3))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.Provider), c.BaseURL, on)
+		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, ARRAY['connections', $2::text, 'secrets'], to_jsonb($6::boolean))
+		 WHERE tenant_id = $1 AND masking#>ARRAY['connections', $2::text] IS NOT NULL
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'provider'], '') = $3
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'base_url'], '') = $4
+		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'mark'], '') = $5
+		   AND (NOT $6::boolean OR (source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4))))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on)
 	if err != nil {
 		return false, fmt.Errorf("save AI real data permission: %w", err)
 	}

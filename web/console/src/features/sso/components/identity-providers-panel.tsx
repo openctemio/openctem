@@ -24,6 +24,7 @@ import {
   updateOrgIdentityProvider,
   useOrgIdentityProviders,
 } from '../api/use-org-identity-providers'
+import { EntraDirectoryField } from './entra-directory-field'
 import { OidcSignInTest } from './oidc-sign-in-test'
 import { ProviderSetupGuide } from './provider-setup-guide'
 import { SetupValues } from '@console/features/sso-setup/components/setup-values'
@@ -83,6 +84,7 @@ export function IdentityProvidersPanel({
         client_id: string
         client_secret: string
         tenant_identifier: string
+        directory_domain: string
         allowed_domains: string
         auto_provision: boolean
         default_role: string
@@ -107,6 +109,7 @@ export function IdentityProvidersPanel({
         client_id: existing.client_id,
         client_secret: '',
         tenant_identifier: existing.tenant_identifier || '',
+        directory_domain: existing.directory_domain || '',
         allowed_domains: existing.allowed_domains?.join(', ') || '',
         auto_provision: existing.auto_provision,
         default_role: existing.default_role,
@@ -119,6 +122,7 @@ export function IdentityProvidersPanel({
       client_id: '',
       client_secret: '',
       tenant_identifier: '',
+      directory_domain: '',
       allowed_domains: '',
       auto_provision: true,
       default_role: 'viewer',
@@ -129,6 +133,11 @@ export function IdentityProvidersPanel({
   const updateSsoForm = (type: SSOProviderType, field: string, value: string | boolean) => {
     const current = getSsoForm(type)
     setSsoForms((prev) => ({ ...prev, [type]: { ...current, [field]: value } }))
+  }
+
+  const updateDirectory = (type: SSOProviderType, directory: string, domain: string) => {
+    const next = { ...getSsoForm(type), tenant_identifier: directory, directory_domain: domain }
+    setSsoForms((prev) => ({ ...prev, [type]: next }))
   }
 
   const handleSaveSSO = async (type: SSOProviderType) => {
@@ -150,6 +159,12 @@ export function IdentityProvidersPanel({
           client_id: form.client_id,
           client_secret: form.client_secret || undefined,
           tenant_identifier: form.tenant_identifier || undefined,
+          // Only a new pair is sent: a stored domain that has moved since must
+          // not stop an unrelated change.
+          directory_domain:
+            form.directory_domain !== (existing.directory_domain ?? '')
+              ? form.directory_domain
+              : undefined,
           allowed_domains: allowedDomains,
           auto_provision: form.auto_provision,
           default_role: form.default_role,
@@ -182,6 +197,7 @@ export function IdentityProvidersPanel({
           client_id: form.client_id,
           client_secret: form.client_secret,
           tenant_identifier: form.tenant_identifier || undefined,
+          directory_domain: form.directory_domain || undefined,
           allowed_domains: allowedDomains.length > 0 ? allowedDomains : undefined,
           auto_provision: form.auto_provision,
           default_role: form.default_role,
@@ -323,37 +339,50 @@ export function IdentityProvidersPanel({
                             />
                           </div>
                           <div className="space-y-2">
-                            <Label>
-                              {providerDef.value === 'entra_id'
-                                ? t(
-                                    'admin.identityProvidersPanel.directoryTenantId',
-                                    'Directory (Tenant) ID'
-                                  )
-                                : providerDef.value === 'okta'
-                                  ? t('admin.identityProvidersPanel.oktaOrgUrl', 'Okta Org URL')
-                                  : t(
-                                      'admin.identityProvidersPanel.workspaceDomain',
-                                      'Workspace domain'
-                                    )}
-                            </Label>
-                            <Input
-                              value={form.tenant_identifier}
-                              onChange={(e) =>
-                                updateSsoForm(
-                                  providerDef.value,
-                                  'tenant_identifier',
-                                  e.target.value
-                                )
-                              }
-                              placeholder={
-                                providerDef.value === 'entra_id'
-                                  ? 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
-                                  : providerDef.value === 'okta'
-                                    ? 'https://dev-123456.okta.com'
-                                    : 'example.com'
-                              }
-                              disabled={!canManage}
-                            />
+                            {providerDef.value === 'entra_id' ? (
+                              <EntraDirectoryField
+                                tenantId={tenantId}
+                                value={{
+                                  directory: form.tenant_identifier,
+                                  domain: form.directory_domain,
+                                }}
+                                saved={
+                                  existing && {
+                                    directory: existing.tenant_identifier,
+                                    domain: existing.directory_domain ?? '',
+                                  }
+                                }
+                                onChange={(v) =>
+                                  updateDirectory(providerDef.value, v.directory, v.domain)
+                                }
+                              />
+                            ) : (
+                              <>
+                                <Label>
+                                  {providerDef.value === 'okta'
+                                    ? t('admin.identityProvidersPanel.oktaOrgUrl', 'Okta Org URL')
+                                    : t(
+                                        'admin.identityProvidersPanel.workspaceDomain',
+                                        'Workspace domain'
+                                      )}
+                                </Label>
+                                <Input
+                                  value={form.tenant_identifier}
+                                  onChange={(e) =>
+                                    updateSsoForm(
+                                      providerDef.value,
+                                      'tenant_identifier',
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder={
+                                    providerDef.value === 'okta'
+                                      ? 'https://dev-123456.okta.com'
+                                      : 'example.com'
+                                  }
+                                />
+                              </>
+                            )}
                             {isConfigured &&
                               entraNeedsDirectoryId(
                                 providerDef.value,
@@ -362,7 +391,7 @@ export function IdentityProvidersPanel({
                                 <p className="text-destructive text-sm" role="alert">
                                   {t(
                                     'admin.identityProvidersPanel.directoryIdRequiredNotice',
-                                    'Sign-in through this provider is refused: members see "SSO not configured". Enter the directory GUID (not common, organizations, consumers or a domain name) and save.'
+                                    'Sign-in through this provider is refused: members see "SSO not configured". Enter the directory ID or its domain and save.'
                                   )}
                                 </p>
                               )}

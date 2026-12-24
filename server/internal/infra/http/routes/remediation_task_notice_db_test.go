@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/integration"
 	appremediation "github.com/openctemio/openctem/server/internal/app/remediation"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -19,23 +20,15 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
-// repoNotifier stores what the task service sends, as the notification
-// service does (without the WebSocket push).
-type repoNotifier struct {
-	repo *postgres.NotificationRepository
-}
-
-func (n repoNotifier) Notify(ctx context.Context, p notificationdom.NotificationParams) error {
-	return n.repo.Create(ctx, notificationdom.NewNotification(p))
-}
-
 func TestTaskOwnerNotices_DB(t *testing.T) {
 	h := newCampaignTasksHarness(t)
 	db := &postgres.DB{DB: h.db}
 	notifs := postgres.NewNotificationRepository(db)
 	tasks := appremediation.NewTaskService(postgres.NewRemediationTaskRepository(db), logger.NewNop())
 	tasks.SetAssigneeChecker(postgres.NewAccessControlRepository(db))
-	tasks.SetNotifier(repoNotifier{repo: notifs})
+	// The real service: it refuses what the product would refuse.
+	svc := integration.NewNotificationService(notifs, nil, logger.NewNop())
+	tasks.SetNotifier(svc)
 	ctx := context.Background()
 	tenant := h.tenant
 
@@ -55,6 +48,27 @@ func TestTaskOwnerNotices_DB(t *testing.T) {
 	}
 	if n := taskNotices(h.taskA, "user", h.memberA); n != 1 {
 		t.Fatalf("new owner notices = %d, want 1", n)
+	}
+	// Nobody else: not the person who assigned it, not another organization.
+	if n := count(`SELECT COUNT(*) FROM notifications WHERE notification_type = 'remediation_task' AND resource_id = $1`, h.taskA.String()); n != 1 {
+		t.Errorf("rows about the task in all organizations = %d, want the new owner's only", n)
+	}
+	inbox := func(org, user shared.ID) int {
+		t.Helper()
+		page, err := notifs.List(ctx, org, user, notificationdom.ListFilter{Type: notificationdom.TypeRemediationTask}, pagination.New(1, 50))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(page.Data)
+	}
+	if n := inbox(tenant, h.memberA); n != 1 {
+		t.Errorf("the new owner's inbox holds %d task notices, want 1", n)
+	}
+	if n := inbox(tenant, h.owner); n != 0 {
+		t.Errorf("the inbox of the person who assigned it holds %d task notices, want 0", n)
+	}
+	if n := inbox(shared.NewID(), h.memberA); n != 0 {
+		t.Errorf("the new owner's inbox in another organization holds %d task notices, want 0", n)
 	}
 	self := &h.owner
 	if _, err := tasks.UpdateTask(ctx, appremediation.UpdateTaskInput{TenantID: tenant, TaskID: h.taskB, Version: 1,
@@ -168,5 +182,41 @@ func TestTaskOwnerNotices_DB(t *testing.T) {
 	// Another tenant's task id reaches nobody here.
 	if got := recipients(shared.NewID()); slices.Contains(got, h.memberA) || slices.Contains(got, h.memberFree) {
 		t.Errorf("a task of no member finding reaches scoped members: %v", got)
+	}
+}
+
+// A person can switch task notices off, like every other type.
+func TestTaskOwnerNotices_CanBeSwitchedOff_DB(t *testing.T) {
+	h := newCampaignTasksHarness(t)
+	notifs := postgres.NewNotificationRepository(&postgres.DB{DB: h.db})
+	svc := integration.NewNotificationService(notifs, nil, logger.NewNop())
+	ctx := context.Background()
+	send := func() {
+		t.Helper()
+		task := h.taskA
+		if err := svc.Notify(ctx, notificationdom.NotificationParams{TenantID: h.tenant, Audience: notificationdom.AudienceUser, AudienceID: &h.memberA,
+			NotificationType: notificationdom.TypeRemediationTask, Title: "t", ResourceType: "remediation_task", ResourceID: &task}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unread := func() int {
+		t.Helper()
+		n, err := notifs.UnreadCount(ctx, h.tenant, h.memberA, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := unread()
+	send()
+	if n := unread(); n != before+1 {
+		t.Fatalf("unread = %d after a notice, want %d", n, before+1)
+	}
+	if _, err := svc.UpdatePreferences(ctx, h.tenant, h.memberA, integration.UpdatePreferencesInput{MutedTypes: []string{notificationdom.TypeRemediationTask}}); err != nil {
+		t.Fatalf("switch task notices off: %v", err)
+	}
+	send()
+	if n := unread(); n != before {
+		t.Errorf("unread = %d with task notices off, want %d", n, before)
 	}
 }

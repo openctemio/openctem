@@ -111,7 +111,7 @@ type auditRow struct {
 
 func (h *authzPolicyHarness) auditRows(tenantID, prefix string) []auditRow {
 	h.t.Helper()
-	rows, err := h.db.QueryContext(context.Background(), `SELECT action, resource_id, COALESCE(actor_id::text, ''), severity,
+	rows, err := h.db.QueryContext(context.Background(), `SELECT action, COALESCE(resource_id, ''), COALESCE(actor_id::text, ''), severity,
 		COALESCE(changes, '{}'::jsonb) FROM audit_logs WHERE tenant_id = $1 AND action LIKE $2 || '%' ORDER BY logged_at, id`,
 		tenantID, prefix)
 	if err != nil {

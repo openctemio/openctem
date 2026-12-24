@@ -17,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -208,10 +209,21 @@ func pentestVisibilityCond(ctx context.Context, alias, tenantExpr string) string
 	return vulnerability.FindingMemberVisibilitySQL(alias, tenantExpr, "'"+v.UserID.String()+"'::uuid")
 }
 
+// taskClientCond is the condition that the viewer recorded in ctx reads task t
+// as a pentest campaign's client.
+func taskClientCond(ctx context.Context) string {
+	v, ok := shared.FindingViewerOf(ctx)
+	if !ok || v.Admin {
+		return sqlFalse
+	}
+	return clientTaskSQL("t.id", "t.tenant_id", "'"+v.UserID.String()+"'::uuid")
+}
+
 // taskListWhere builds the WHERE clause of a task list. visible is the
 // pentest visibility condition over the member finding alias "sf" ("" or
-// "TRUE" for none).
-func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible string) (string, []any) {
+// "TRUE" for none). client is the condition that the reader sees the task as a
+// pentest campaign's client (taskClientCond): the via filter leaves those out.
+func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible, client string) (string, []any) {
 	args := []any{tenantID.String()}
 	conds := []string{"t.tenant_id = $1"}
 	next := func(v any) string {
@@ -269,6 +281,12 @@ func taskListWhere(tenantID shared.ID, f remediation.TaskFilter, visible string)
 		p := next("%" + escapeLikePattern(s) + "%")
 		conds = append(conds, "(t.title ILIKE "+p+" OR a.title ILIKE "+p+")")
 	}
+	if f.Via != "" {
+		p := next(f.Via)
+		conds = append(conds, "("+vialabel.MatchSQL("t.via_id", "$1", p)+
+			" OR t.id IN (SELECT ve.task_id FROM remediation_task_events ve WHERE ve.tenant_id = $1 AND "+vialabel.MatchSQL("ve.via_id", "$1", p)+"))",
+			"NOT "+client)
+	}
 	if f.Scope != nil || (visible != "" && visible != sqlTrue) {
 		// A task is visible through a member the caller may see: in their
 		// asset scope and passing the pentest member rule.
@@ -304,7 +322,7 @@ func taskOrderBy(s remediation.TaskSort) string {
 
 // CountTasks counts what ListTasks lists for the same filter (its total).
 func (r *RemediationTaskRepository) CountTasks(ctx context.Context, tenantID shared.ID, f remediation.TaskFilter) (int64, error) {
-	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"))
+	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
 	var total int64
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*)`+taskFrom+` WHERE `+where, args...).Scan(&total); err != nil {
 		return 0, fmt.Errorf("count remediation tasks: %w", err)
@@ -318,7 +336,7 @@ func (r *RemediationTaskRepository) ListTasks(ctx context.Context, tenantID shar
 	if err != nil {
 		return pagination.Result[*remediation.Task]{}, err
 	}
-	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"))
+	where, args := taskListWhere(tenantID, f, pentestVisibilityCond(ctx, "sf", "t.tenant_id"), taskClientCond(ctx))
 	q := `SELECT ` + taskSelectCols + taskFrom + ` WHERE ` + where + ` ORDER BY ` + taskOrderBy(f.Sort) +
 		fmt.Sprintf(` LIMIT %d OFFSET %d`, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, q, args...)

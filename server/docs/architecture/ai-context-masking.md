@@ -141,6 +141,17 @@ that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
   the connection is the one that was confirmed. `SetRealSecrets` changes only the
   choice about secret values, and only inside a permission that is still stored,
   so a choice turned off at the same moment stays off.
+- The platform's model can be one of these connections while a platform
+  administrator has marked it as internal (`platformai.MarkInternal`, console,
+  System > AI provider; [spec](../specs/ai-internal-platform-model.md)). The mark sends
+  nothing: it has a random id and belongs to one address, and an organization's
+  choice, stored under `connections.platform`, names that id. Another address or
+  removing the mark ends every choice without a write in any organization.
+  `tenantai.WithInternalModel` adds the mark to the settings of whoever sends
+  data, and the AI client asks for it again before every call
+  (`llm.ErrConnectionChanged`: nothing is sent). While a model is marked this also
+  holds for organizations that did not choose: a request that is under way when the
+  address changes ends, and triage tries it again.
 - A caller that makes several model calls asks `MaskingService.RealData` again
   before each one.
 - Input shaped like a placeholder is escaped in every setting.

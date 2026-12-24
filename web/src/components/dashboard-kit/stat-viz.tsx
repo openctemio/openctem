@@ -162,7 +162,7 @@ export function ProgressViz({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <DrillLink to={href} className="text-3xl font-semibold tabular-nums hover:underline">
+        <DrillLink to={href} className="tabular-nums hover:underline text-figure-lead">
           {valueText}
         </DrillLink>
         <TargetChip value={pct} target={result.target} unit="percent" />

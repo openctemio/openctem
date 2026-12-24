@@ -570,7 +570,8 @@ func (r *SensorRepository) UpdateHeartbeat(ctx context.Context, id shared.ID, hb
 		    config_heartbeat_digest = NULLIF($38, ''),
 		    metrics_updated_at = NOW(),
 		    last_seen_at = NOW(),
-		    health = 'online',
+		    -- online, or error while the sensor says its work is refused.
+		    health = $42,
 		    updated_at = NOW()
 		WHERE id = $1
 		  AND tenant_id IS NOT DISTINCT FROM $2::uuid
@@ -595,6 +596,7 @@ func (r *SensorRepository) UpdateHeartbeat(ctx context.Context, id shared.ID, hb
 		hb.ConfigReportDigest,
 		hb.Binding, hb.FallbackReason,
 		localStore,
+		string(hb.HeartbeatHealth()),
 	)
 	if err != nil {
 		return false, fmt.Errorf("failed to update sensor heartbeat: %w", err)
@@ -1416,7 +1418,7 @@ func (r *SensorRepository) UpdateOfflineTimestamp(ctx context.Context, id shared
 // heartbeated", which the app cannot produce, but a fixture, a restore or a
 // manual UPDATE can.
 func (r *SensorRepository) MarkStaleSensorsOffline(ctx context.Context, minAge time.Duration) ([]shared.ID, error) {
-	ids, err := r.convictOffline(ctx, liveHealths, minAge)
+	ids, err := r.convictOffline(ctx, watchedHealths, minAge)
 	if err != nil {
 		return nil, fmt.Errorf("failed to mark stale sensors offline: %w", err)
 	}

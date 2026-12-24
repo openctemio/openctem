@@ -48,6 +48,7 @@ import {
 import {
   EtsBreakdownBars,
   ExploitBadges,
+  KnownSince,
   LevelBadge,
   StateBadge,
   hostTierParts,
@@ -225,6 +226,9 @@ function ThreatHeader({
               />
             </span>
             {product && <span className="text-meta text-muted-foreground">{product}</span>}
+            <span className="text-meta text-muted-foreground">
+              <KnownSince alert={alert} />
+            </span>
           </span>
         }
         actions={primary ? <AlertActionButton action={primary} /> : undefined}

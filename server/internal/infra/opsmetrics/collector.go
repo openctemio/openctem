@@ -16,6 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
@@ -78,6 +79,10 @@ var (
 		"Open scan runs more than 10 minutes past their deadline (the timeout controller should have ended them)", nil, nil)
 	descOutbox = prometheus.NewDesc("openctem_outbox_entries",
 		"Notification outbox entries by status (pending, failed, dead)", []string{"status"}, nil)
+	descAIQueue = prometheus.NewDesc("openctem_ai_queue_runs",
+		"AI triage runs by lane (one, chosen, automatic) and state (waiting, running)", []string{"lane", "state"}, nil)
+	descAIQueueOldest = prometheus.NewDesc("openctem_ai_queue_oldest_waiting_seconds",
+		"How long the longest waiting AI triage run of the lane has waited (0 = none waits)", []string{"lane"}, nil)
 	descFeedLastSuccess = prometheus.NewDesc("openctem_feed_last_success_timestamp_seconds",
 		"Unix time of the last successful import of an enabled intelligence feed (epss, kev, vulnfeed); absent until the first success", []string{"source"}, nil)
 	descFeedFreshness = prometheus.NewDesc("openctem_feed_freshness_alerts",
@@ -117,7 +122,7 @@ func New(source Source, cfg Config, log *logger.Logger) *Collector {
 func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{
 		descUp, descBuild, descSchema, descSchemaDirty, descSensors, descSensorConfig, descSensorUnhardened, descSensorSDK,
-		descCommands, descCommandOldest, descQueueDepth, descQueueTenants, descQueueTopTenant, descScanRunsOpen, descScanRunsStuck, descOutbox, descOutboxOldest, descFeedLastSuccess, descFeedFailing, descFeedFreshness,
+		descCommands, descCommandOldest, descQueueDepth, descQueueTenants, descQueueTopTenant, descScanRunsOpen, descScanRunsStuck, descOutbox, descOutboxOldest, descAIQueue, descAIQueueOldest, descFeedLastSuccess, descFeedFailing, descFeedFreshness,
 	} {
 		ch <- d
 	}
@@ -162,8 +167,24 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(descOutbox, prometheus.GaugeValue, float64(snap.OutboxFailed), "failed")
 	ch <- prometheus.MustNewConstMetric(descOutbox, prometheus.GaugeValue, float64(snap.OutboxDead), "dead")
 	ch <- prometheus.MustNewConstMetric(descOutboxOldest, prometheus.GaugeValue, snap.OutboxOldestPendingSec)
+	collectAIQueue(ch, snap.AIQueue)
 	collectFeeds(ch, snap.Feeds)
 	collectFreshness(ch, snap.FreshnessAlerts)
+}
+
+// collectAIQueue reports every lane, also an empty one.
+func collectAIQueue(ch chan<- prometheus.Metric, rows []postgres.OpsAILane) {
+	for _, lane := range []aitriage.Lane{aitriage.LanePress, aitriage.LaneChosen, aitriage.LaneAutomatic} {
+		var l postgres.OpsAILane
+		for _, r := range rows {
+			if r.Lane == lane {
+				l = r
+			}
+		}
+		ch <- prometheus.MustNewConstMetric(descAIQueue, prometheus.GaugeValue, float64(l.Waiting), lane.String(), "waiting")
+		ch <- prometheus.MustNewConstMetric(descAIQueue, prometheus.GaugeValue, float64(l.Running), lane.String(), "running")
+		ch <- prometheus.MustNewConstMetric(descAIQueueOldest, prometheus.GaugeValue, l.OldestSeconds, lane.String())
+	}
 }
 
 // freshnessCodes is the closed set of condition codes the gauge reports

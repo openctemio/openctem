@@ -1,5 +1,6 @@
 {
   "assetCoverage.capability.capture.screenshot": "Chụp ảnh màn hình",
+  "assetCoverage.capability.check.dns_posture": "Tra cứu cấu hình DNS",
   "assetCoverage.capability.check.takeover": "Kiểm tra chiếm quyền tên miền",
   "assetCoverage.capability.container.image": "Quét image container",
   "assetCoverage.capability.crawl.web": "Thu thập trang web",
@@ -48,6 +49,7 @@
   "assetCoverage.reason.excluded": "bị loại khỏi phạm vi",
   "assetCoverage.reason.feature_off": "tổ chức đang tắt chụp ảnh màn hình; bật trong phần giám sát bề mặt tấn công",
   "assetCoverage.reason.host_budget": "ngân sách yêu cầu của máy chủ này trong lần chạy đã được các trang web khác trên cùng máy chủ dùng hết",
+  "assetCoverage.reason.internal_domain": "không phải tên miền công khai nên không được tra cứu qua sensor của nền tảng",
   "assetCoverage.reason.inventory_changed": "không có endpoint mới kể từ lần chạy trước",
   "assetCoverage.reason.no_eligible_sensor": "không sensor nào nhận được công việc này",
   "assetCoverage.reason.no_named_twin": "cùng địa chỉ và cổng đã có dịch vụ web theo tên miền, dịch vụ đó được quét thay thế",
@@ -58,6 +60,7 @@
   "assetCoverage.reason.origin_scope_entry": "không có mục phạm vi nào nêu tên máy chủ này",
   "assetCoverage.reason.path_ran_recently": "dò tìm đường dẫn đã chạy trên trang web này trong 30 ngày qua",
   "assetCoverage.reason.policy_disabled": "một chính sách của tổ chức đang giữ lại (công cụ bị tắt, cần phê duyệt hoặc ngoài khung giờ quét)",
+  "assetCoverage.reason.private_name_server": "một máy chủ tên của tên miền này có địa chỉ nội bộ và không bao giờ được hỏi, nên ủy quyền chưa được đánh giá",
   "assetCoverage.reason.program_forbids_enumeration": "một chương trình săn lỗi cấm brute force hoặc quét tự động ở đây",
   "assetCoverage.reason.quota_exhausted": "đã dùng hết hạn mức quét dùng chung hôm nay",
   "assetCoverage.reason.refused": "bị kiểm tra phạm vi từ chối",

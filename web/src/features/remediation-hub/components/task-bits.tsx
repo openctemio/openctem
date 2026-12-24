@@ -142,7 +142,7 @@ export function TaskCampaignLink({
   const { t } = useTranslation()
   const { data } = useRemediationCampaign(campaignId)
   const link = (
-    <Link href={`/remediation/campaigns/${campaignId}`} className="underline">
+    <Link href={`/campaigns/${campaignId}`} className="underline">
       {data?.name
         ? t('remediationCampaigns.taskLink.named', undefined, { name: data.name })
         : t('remediationCampaigns.taskLink.unnamed')}

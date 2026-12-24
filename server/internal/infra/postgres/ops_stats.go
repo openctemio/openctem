@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/migrate"
+	"github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 )
 
@@ -66,6 +67,9 @@ type OpsSnapshot struct {
 	OutboxDead             int64
 	OutboxOldestPendingSec float64
 
+	// AIQueue is the AI triage runs that wait or run, by lane.
+	AIQueue []OpsAILane
+
 	// The highest applied migration and whether a migration failed midway
 	// (migrate.AppliedVersion). SchemaKnown is false when none is applied.
 	SchemaVersion int64
@@ -81,6 +85,14 @@ type OpsSnapshot struct {
 	// feed freshness watch's stored state, platform setting
 	// feed_freshness.state). No tenant data.
 	FreshnessAlerts map[string]int
+}
+
+// OpsAILane counts one lane of the AI triage queue. OldestSeconds is how long
+// the longest waiting run has waited (0 when none waits).
+type OpsAILane struct {
+	Lane             aitriage.Lane
+	Waiting, Running int64
+	OldestSeconds    float64
 }
 
 // OpsFeed is the progress of one platform-wide intelligence feed.
@@ -191,6 +203,10 @@ func ReadOpsSnapshot(ctx context.Context, db opsQuerier) (OpsSnapshot, error) {
 		return s, fmt.Errorf("outbox: %w", err)
 	}
 
+	if s.AIQueue, err = readOpsAIQueue(ctx, db); err != nil {
+		return s, fmt.Errorf("AI queue: %w", err)
+	}
+
 	feeds, err := readOpsFeeds(ctx, db)
 	if err != nil {
 		return s, fmt.Errorf("feeds: %w", err)
@@ -207,6 +223,30 @@ func ReadOpsSnapshot(ctx context.Context, db opsQuerier) (OpsSnapshot, error) {
 	}
 
 	return s, nil
+}
+
+// readOpsAIQueue counts the AI triage runs that wait or run. A row from before
+// the queue has no lane until it is taken up, and counts as automatic.
+func readOpsAIQueue(ctx context.Context, db opsQuerier) ([]OpsAILane, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT COALESCE(lane, 3), count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'processing'),
+		       COALESCE(EXTRACT(EPOCH FROM now() - min(requested_at) FILTER (WHERE status = 'pending')), 0)
+		FROM ai_triage_results
+		WHERE status IN ('pending', 'processing')
+		GROUP BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpsAILane
+	for rows.Next() {
+		var l OpsAILane
+		if err := rows.Scan(&l.Lane, &l.Waiting, &l.Running, &l.OldestSeconds); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }
 
 // readOpsQueue counts pending, unexpired commands by stage, tool, priority

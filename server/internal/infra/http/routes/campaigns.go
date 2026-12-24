@@ -15,5 +15,10 @@ func registerCampaignRoutes(router Router, h *handler.CampaignsHandler, authMidd
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/campaigns", func(r Router) {
 		r.GET("/", h.List, middleware.RequireAny(permission.PentestCampaignsRead, permission.RemediationRead))
+		// One address for every campaign: the kind of an id the caller may
+		// read. Either kind's read permission opens the route (403 for every
+		// id otherwise, so it says nothing about one); the handler then
+		// answers one 404 for everything the caller may not read.
+		r.GET("/{id}", h.Resolve, middleware.RequireAny(permission.PentestCampaignsRead, permission.RemediationRead))
 	}, tenantMiddlewares...)
 }

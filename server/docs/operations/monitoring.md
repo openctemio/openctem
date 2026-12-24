@@ -163,6 +163,9 @@ Besides the Go runtime and process metrics:
 | `command_host_splits_total` | none | Pending commands split at claim time because some of their hosts were busy: the targets on free hosts started, the others waited in a new command of the same step (at most 3 splits per command). |
 | `openctem_scan_runs_open`, `openctem_scan_runs_past_deadline` | | Open scan runs and those the reaper should have ended. |
 | `openctem_outbox_entries`, `openctem_outbox_oldest_pending_seconds` | status | Notification outbox. |
+| `openctem_ai_queue_runs`, `openctem_ai_queue_oldest_waiting_seconds` | lane (`one`, `chosen`, `automatic`), state (`waiting`, `running`) | AI triage runs that wait or run, and how long the longest has waited. |
+| `openctem_ai_triage_runs_total` | outcome (`completed` or the failure code) | AI triage runs that ended. |
+| `openctem_ai_calls_in_flight` | | Places at AI models each replica holds now. Sum it over the replicas. |
 | `openctem_schema_version`, `openctem_schema_dirty` | source (applied, shipped) | Database migration state. |
 | `openctem_build_info` | version, commit | Running build. |
 | `openctem_ops_collector_up` | | 1 when the platform-wide counts above were read. They are read with a few aggregate queries at most every 30 s, whatever the scrape rate. |

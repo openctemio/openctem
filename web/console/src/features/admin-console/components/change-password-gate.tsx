@@ -76,7 +76,7 @@ export function ChangePasswordGate({ admin }: { admin: AdminIdentity }) {
     <div className="flex min-h-svh items-center justify-center px-4 py-8">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-xl">
+          <CardTitle className="flex items-center gap-2">
             <KeyRound className="size-5 text-muted-foreground" />
             {t('admin.changePassword.title', 'Change your temporary password')}
           </CardTitle>

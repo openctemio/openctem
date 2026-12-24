@@ -12,10 +12,12 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/compliancecheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -126,19 +128,42 @@ var compliancePassScope = `
 	AND f.status IN ` + autoResolveFromSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources
 
+// benchmarkNameSQL is the benchmark name a finding was reported with
+// (compliancecheck.BenchmarkNameKeys, code constants), empty when none.
+var benchmarkNameSQL = func() string {
+	parts := make([]string, 0, len(compliancecheck.BenchmarkNameKeys))
+	for _, k := range compliancecheck.BenchmarkNameKeys {
+		parts = append(parts, `NULLIF(btrim(f.source_extra->>'`+k+`'), '')`)
+	}
+	return `COALESCE(` + strings.Join(parts, ", ") + `, '')`
+}()
+
 // CompliancePassCandidates returns the open compliance findings of tool on
-// assets whose fingerprint is one of fingerprints.
+// assets whose fingerprint is one of fingerprints and that the upload
+// (receiptID) did not report as failed itself, in any of its files.
 func (r *FindingRepository) CompliancePassCandidates(ctx context.Context, tenantID shared.ID, assets []shared.ID, tool string,
-	fingerprints []string) ([]vulnerability.FileCoverageCandidate, error) {
+	receiptID shared.ID, fingerprints []string) ([]vulnerability.FileCoverageCandidate, error) {
 	if len(assets) == 0 || len(fingerprints) == 0 || tool == "" {
 		return nil, nil
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT f.id::text, f.asset_id::text, f.fingerprint, COALESCE(f.last_seen_at, f.created_at),
-			NOT `+secretFindingSQL("f")+` AND `+importCloseableSQL+`
+			NOT `+secretFindingSQL("f")+` AND `+importCloseableSQL+`,
+			`+benchmarkNameSQL+`,
+			ARRAY(SELECT s.benchmark_key FROM compliance_check_states s
+				WHERE s.tenant_id = f.tenant_id AND s.finding_id = f.id),
+			ARRAY(SELECT s.benchmark_key FROM compliance_check_states s
+				WHERE s.tenant_id = f.tenant_id AND s.finding_id = f.id
+				  AND CASE WHEN s.result IN ('error', 'not_applicable') THEN
+					(SELECT h.result FROM compliance_check_results h
+						WHERE h.tenant_id = s.tenant_id AND h.asset_id = s.asset_id AND h.benchmark_key = s.benchmark_key
+						  AND h.control_id = s.control_id AND h.result IN ('pass', 'fail', 'manual')
+						ORDER BY h.observed_at DESC LIMIT 1)
+					ELSE s.result END IN ('fail', 'manual'))
 		FROM findings f
-		WHERE `+compliancePassScope+` AND f.fingerprint = ANY($4::text[])`,
-		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, pq.Array(fingerprints))
+		WHERE `+compliancePassScope+` AND f.fingerprint = ANY($5::text[])
+			AND `+importNotReportedSQL,
+		tenantID.String(), pq.Array(importScopeIDs(assets)), tool, receiptID.String(), pq.Array(fingerprints))
 	if err != nil {
 		return nil, fmt.Errorf("compliance pass candidates: %w", err)
 	}
@@ -147,7 +172,8 @@ func (r *FindingRepository) CompliancePassCandidates(ctx context.Context, tenant
 	for rows.Next() {
 		var id, asset string
 		c := vulnerability.FileCoverageCandidate{Compliance: true}
-		if err := rows.Scan(&id, &asset, &c.Fingerprint, &c.LastSeenAt, &c.Closeable); err != nil {
+		if err := rows.Scan(&id, &asset, &c.Fingerprint, &c.LastSeenAt, &c.Closeable,
+			&c.BenchmarkName, pq.Array(&c.Benchmarks), pq.Array(&c.FailingBenchmarks)); err != nil {
 			return nil, fmt.Errorf("scan compliance pass candidate: %w", err)
 		}
 		fid, err1 := shared.IDFromString(id)

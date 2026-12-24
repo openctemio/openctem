@@ -105,7 +105,7 @@ func postureFactsQuery() string {
 	WITH surface AS (
 		SELECT a.id, a.name, a.criticality, a.is_crown_jewel FROM assets a
 		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT a.program_only
-		  AND a.status IN ('active', 'stale')
+		  AND a.status IN ('active', 'stale') AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		  AND (a.asset_type = ANY($2) OR a.is_internet_accessible)
 		  AND NOT EXISTS (SELECT 1 FROM asset_attributions iv WHERE iv.tenant_id = $1 AND iv.asset_id = a.id
 		                  AND (iv.state IN ('discovered', 'needs_review', 'candidate', 'rejected') OR ` + attribution.ProviderAddressSQL("iv") + `))

@@ -1,8 +1,20 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { render, screen, within } from '@testing-library/react'
 import { AffectedAssets } from '../components/affected-assets'
 import type { EmergingThreatAssetGroup } from '../types'
 import { host, service } from './fixtures'
+
+const may = vi.hoisted(() => ({ task: false }))
+vi.mock('@/lib/permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions')>()),
+  useHasPermission: () => may.task,
+}))
+vi.mock('@/features/remediation-hub/components/add-findings-to-task-dialog', () => ({
+  AddFindingsToTaskDialog: ({ findings }: { findings: { id: string; title: string }[] }) => (
+    <div data-testid="task-dialog">{findings.map((f) => `${f.id}: ${f.title}`).join('; ')}</div>
+  ),
+}))
 
 function setWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
@@ -68,12 +80,36 @@ const hrefs = (el: HTMLElement) =>
     .map((a) => `${a.textContent} ${a.getAttribute('href')}`)
 
 describe('AffectedAssets', () => {
+  it('offers "Add to task" for the findings of a host no task holds, to who may', async () => {
+    may.task = true
+    try {
+      render(<AffectedAssets vulnId="CVE-2026-1000" groups={groups} />)
+      const row = screen.getByText('192.0.2.20').closest('tr') as HTMLElement
+      // The https finding is in a task already; the http one is not.
+      expect(within(row).getByRole('link', { name: 'Open task' })).toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Add to task' }))
+      expect(screen.getByTestId('task-dialog')).toHaveTextContent(
+        'f-http: CVE-2026-1000 on http://192.0.2.20'
+      )
+      // No finding, nothing to add.
+      const bare = screen.getByText('web-01').closest('tr') as HTMLElement
+      expect(within(bare).queryByRole('button', { name: 'Add to task' })).toBeNull()
+    } finally {
+      may.task = false
+    }
+  })
+
+  it('offers no task to a person who may not write one', () => {
+    render(<AffectedAssets vulnId="CVE-2026-1000" groups={groups} />)
+    expect(screen.queryByRole('button', { name: 'Add to task' })).toBeNull()
+  })
+
   const originalWidth = window.innerWidth
   afterEach(() => setWidth(originalWidth))
 
   it('shows three groups in order, each counting its hosts', () => {
     setWidth(1440)
-    render(<AffectedAssets groups={groups} />)
+    render(<AffectedAssets vulnId="CVE-2026-1000" groups={groups} />)
     const headers = screen.getAllByRole('rowgroup').flatMap((g) => {
       const id = g.getAttribute('aria-labelledby')
       const text = id ? document.getElementById(id)?.textContent : null
@@ -91,7 +127,7 @@ describe('AffectedAssets', () => {
 
   it('folds the services of a host into one row and links each to its own asset, finding and task', () => {
     setWidth(1440)
-    render(<AffectedAssets groups={groups} />)
+    render(<AffectedAssets vulnId="CVE-2026-1000" groups={groups} />)
     const row = screen.getByText('192.0.2.20').closest('tr') as HTMLElement
     // The host is not an asset of its own here: the services are the links.
     expect(hrefs(within(row).getByRole('list', { name: 'Services of 192.0.2.20' }))).toEqual([
@@ -121,7 +157,9 @@ describe('AffectedAssets', () => {
 
   it('says so when no asset is confirmed or likely, and still lists the possible ones', () => {
     setWidth(1440)
-    render(<AffectedAssets groups={groups.filter((g) => g.tier === 'possible')} />)
+    render(
+      <AffectedAssets vulnId="CVE-2026-1000" groups={groups.filter((g) => g.tier === 'possible')} />
+    )
     expect(screen.getByText('No host is confirmed affected.')).toBeInTheDocument()
     expect(screen.getByText('example.org')).toBeInTheDocument()
     expect(screen.queryByText('Confirmed affected')).toBeNull()
@@ -129,21 +167,23 @@ describe('AffectedAssets', () => {
 
   it('a likely match alone is not announced as confirmed', () => {
     setWidth(1440)
-    render(<AffectedAssets groups={groups.filter((g) => g.tier === 'likely')} />)
+    render(
+      <AffectedAssets vulnId="CVE-2026-1000" groups={groups.filter((g) => g.tier === 'likely')} />
+    )
     expect(screen.queryByText('Confirmed affected')).toBeNull()
     expect(screen.queryByText('No host is confirmed affected.')).toBeNull()
     expect(screen.getByText('Likely affected')).toBeInTheDocument()
   })
 
   it('has only the empty text when the alert has no asset in view', () => {
-    const { container } = render(<AffectedAssets groups={[]} />)
+    const { container } = render(<AffectedAssets vulnId="CVE-2026-1000" groups={[]} />)
     expect(screen.getByText('No host is confirmed affected.')).toBeInTheDocument()
     expect(container.querySelector('table')).toBeNull()
   })
 
   it('phone: cards in tier order, each saying its match, every link kept, the table hidden', () => {
     setWidth(390)
-    const { container } = render(<AffectedAssets groups={groups} />)
+    const { container } = render(<AffectedAssets vulnId="CVE-2026-1000" groups={groups} />)
     expect(container.querySelector('table')?.closest('.hidden')).not.toBeNull()
     // No group rows of their own above the cards: each card names its tier.
     expect(container.querySelectorAll('[data-slot="row-group-header"]')).toHaveLength(0)

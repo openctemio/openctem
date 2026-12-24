@@ -43,6 +43,7 @@ type ScopeHandler struct {
 	sweeper     DiscoverySweeper
 	waitStarter ScopeWaitStarter
 	programs    HiddenPrograms
+	effects     ScopeEffectReader
 }
 
 // HiddenPrograms lists the private programs whose entries the caller may
