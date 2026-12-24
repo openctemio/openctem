@@ -8,7 +8,9 @@ seen again.
 Liveness is a separate axis from:
 
 - `assets.status` `stale` (the [lifecycle worker](../../internal/app/asset/lifecycle_worker.go): no source re-observed
-  the asset within the stale threshold). Not seen is never gone.
+  the asset within the stale threshold). Not seen is never gone. When a person sets such an asset active, one or in
+  bulk, `assets.lifecycle_paused_until` is set to `manual_reactivation_grace_days` from now (default 30, a longer
+  pause is kept), and neither the worker nor a collector's "no longer listed" sweep marks it stale before that day.
 - The disposition a person sets (out of scope, not ours, retired): a scope exclusion, handled by the scope effects
   reconciler (closure reason `out_of_scope`).
 

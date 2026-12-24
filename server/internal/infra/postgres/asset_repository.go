@@ -668,6 +668,21 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 	return nil
 }
 
+// PauseReactivated implements asset.LifecycleRepository.
+func (r *AssetRepository) PauseReactivated(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, until time.Time) error {
+	if len(assetIDs) == 0 {
+		return nil
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE assets SET lifecycle_paused_until = $3
+		 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND status <> 'active'
+		   AND (lifecycle_paused_until IS NULL OR lifecycle_paused_until < $3)`,
+		tenantID.String(), pq.Array(coverageIDStrings(assetIDs)), until.UTC()); err != nil {
+		return fmt.Errorf("pause lifecycle of reactivated assets: %w", err)
+	}
+	return nil
+}
+
 // SnoozeLifecycle implements asset.LifecycleRepository.
 // RFC-004 Phase 0.
 //

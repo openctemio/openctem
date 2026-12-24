@@ -1903,6 +1903,11 @@ func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID stri
 	}
 
 	oldStatus := a.Status().String()
+	if until, ok := s.reactivationPause(ctx, parsedTenantID); ok && a.Status() != assetdom.StatusActive {
+		if p := a.LifecyclePausedUntil(); p == nil || p.Before(until) {
+			a.SnoozeLifecycle(time.Until(until))
+		}
+	}
 	a.Activate()
 
 	if err := s.repo.Update(ctx, a); err != nil {
@@ -2040,6 +2045,14 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 
 	if len(validIDs) == 0 {
 		return result, nil
+	}
+
+	if parsedStatus == assetdom.StatusActive && s.lifecycleRepo != nil {
+		if until, ok := s.reactivationPause(ctx, parsedTenantID); ok {
+			if err := s.lifecycleRepo.PauseReactivated(ctx, parsedTenantID, validIDs, until); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// Atomic bulk update - single SQL statement

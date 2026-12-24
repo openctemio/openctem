@@ -158,6 +158,7 @@ func (r *CollectorAssetRepository) MarkUnseen(ctx context.Context, src ingest.Co
 		  AND ca.missing_since = $5 AND ca.created_asset
 		  AND a.tenant_id = ca.tenant_id AND a.id = ca.asset_id
 		  AND a.status = 'active' AND NOT a.manual_status_override AND a.deleted_at IS NULL
+		  AND (a.lifecycle_paused_until IS NULL OR a.lifecycle_paused_until <= now())
 		RETURNING a.id`, src.TenantID.String(), src.SensorID.String(), src.Tool, src.SourceRef, observedAt.UTC())
 	if err != nil {
 		return res, fmt.Errorf("collector sweep: demote: %w", err)
