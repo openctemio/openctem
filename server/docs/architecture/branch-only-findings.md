@@ -78,6 +78,10 @@ branch was never scanned, the verdict and the page say so and name the branch
 that was, with the date. One click makes it the default (needs write access to
 assets); nothing changes by itself.
 
+The author of a commit is personal data. No signed CI token and no runner
+report carries it, and the push events of the code host are not read for it, so
+the page shows the commit and when it was reported, and no name.
+
 Without any of these nobody tells the platform. A GitLab token still signs that
 the pushed branch is protected (`ref_protected`), and the new default usually
 is: the branch is then marked protected with the source `claim`
