@@ -70,6 +70,9 @@ const (
 	MatchTarget = "target"
 	// MatchSource: the address is the one the task's traffic left from.
 	MatchSource = "source"
+	// MatchJob: the host was among the job's targets; no connection to it was
+	// recorded.
+	MatchJob = "job"
 )
 
 // Bounds of a lookup.
@@ -102,6 +105,8 @@ type Match struct {
 	Hosts    int
 	FirstAt  time.Time
 	LastAt   time.Time
+	// JobStatus is the job's status (MatchJob only).
+	JobStatus string
 }
 
 // CoverageQuery asks how completely tasks are recorded: those of one run
@@ -136,6 +141,12 @@ type Repository interface {
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
 	// Lookup finds the tasks that match q, newest first.
 	Lookup(ctx context.Context, tenantID shared.ID, q Query) ([]Match, error)
+	// Jobs finds the jobs a sensor took in q's window whose own target list
+	// holds the looked up host or address, or may hold it (Held is never
+	// HeldNo), newest first. It reads a bounded amount: unread is how many
+	// older jobs of the window it did not look at. A read of Lookup, Coverage
+	// or Jobs that the database or ctx stopped for time is ErrTooSlow.
+	Jobs(ctx context.Context, tenantID shared.ID, q Query) (jobs []JobMatch, unread int, err error)
 	// Coverage counts tasks by tool, and those without a full run log.
 	Coverage(ctx context.Context, tenantID shared.ID, q CoverageQuery) ([]ToolCoverage, error)
 }

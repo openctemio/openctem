@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ var (
 // subjects tells whether a command is about a finding (*commandlog.Service).
 type subjects interface {
 	CommandSubject(ctx context.Context, tenantID, commandID shared.ID) (*shared.ID, error)
+	CommandSubjects(ctx context.Context, tenantID shared.ID, commandIDs []shared.ID) (map[shared.ID]shared.ID, error)
 }
 
 // Service records and reads run logs.
@@ -190,8 +192,12 @@ const DefaultLookupWindow = 7 * 24 * time.Hour
 const (
 	// AnswerYes: at least one task matches.
 	AnswerYes = "yes"
-	// AnswerNo: no task matches, and every task that ran in the window is
-	// fully recorded and visible to the caller.
+	// AnswerLikely: nothing was recorded for the host, but a job for it ran in
+	// the window (it may still run, or have failed).
+	AnswerLikely = "likely"
+	// AnswerNo: no task matches, every task that ran in the window is fully
+	// recorded and visible to the caller, and none had the host among its
+	// targets.
 	AnswerNo = "no"
 	// AnswerNotRecorded: no task matches, but one could have: it has no full
 	// run log, or the caller may not see every task.
@@ -206,6 +212,13 @@ type LookupResult struct {
 	// Tasks that contact targets and ran in the window; Unrecorded and
 	// UnknownSource as in runlog.ToolCoverage.
 	Tasks, Unrecorded, UnknownSource int
+	// Unplaced jobs may have had the host among their targets: their list
+	// cannot be read, names a parent domain, or nothing links its names and
+	// addresses to the host. Tasks about findings are not counted for a caller
+	// who may not see them: the count depends on the host asked about.
+	Unplaced int
+	// Incomplete: the window holds more than one lookup reads.
+	Incomplete bool
 	// Limited: tasks about findings are left out for this caller.
 	Limited bool
 }
@@ -233,26 +246,96 @@ func (s *Service) Lookup(ctx context.Context, tenantID shared.ID, in LookupInput
 	if !q.To.After(q.From) || q.To.Sub(q.From) > runlog.MaxLookupWindow {
 		return LookupResult{}, ErrLookupWindow
 	}
-	out, err := s.repo.Lookup(ctx, tenantID, q)
+	res := LookupResult{From: q.From, To: q.To, Limited: !in.IncludeFindingTasks}
+	readCtx, cancel := context.WithTimeout(ctx, lookupTime)
+	defer cancel()
+	err := s.read(readCtx, tenantID, q, &res)
+	if errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil {
+		res.Incomplete, err = true, nil
+	}
 	if err != nil {
 		return LookupResult{}, fmt.Errorf("run log lookup: %w", err)
 	}
-	cov, err := s.repo.Coverage(ctx, tenantID, runlog.CoverageQuery{From: q.From, To: q.To, Addr: q.Addr.IsValid()})
-	if err != nil {
-		return LookupResult{}, fmt.Errorf("run log lookup: %w", err)
-	}
-	sum := contacting(cov)
-	res := LookupResult{Matches: out, From: q.From, To: q.To, Tasks: sum.Tasks, Unrecorded: sum.Unrecorded,
-		UnknownSource: sum.UnknownSource, Limited: !in.IncludeFindingTasks}
 	switch {
-	case len(out) > 0:
+	case len(res.Matches) > 0 && res.Matches[0].Kind == runlog.MatchJob:
+		res.Answer = AnswerLikely
+	case len(res.Matches) > 0:
 		res.Answer = AnswerYes
-	case res.Unrecorded > 0 || res.UnknownSource > 0 || res.Limited:
+	case res.Incomplete || res.Unplaced > 0 || res.Unrecorded > 0 || res.UnknownSource > 0 || res.Limited:
 		res.Answer = AnswerNotRecorded
 	default:
 		res.Answer = AnswerNo
 	}
 	return res, nil
+}
+
+// lookupTime bounds the reads of one lookup.
+const lookupTime = 10 * time.Second
+
+// read fills res: the recorded matches, how complete the window's records
+// are, and, without a match, the jobs that had the host among their targets.
+func (s *Service) read(ctx context.Context, tenantID shared.ID, q runlog.Query, res *LookupResult) error {
+	var err error
+	if res.Matches, err = s.repo.Lookup(ctx, tenantID, q); err != nil {
+		return err
+	}
+	cov, err := s.repo.Coverage(ctx, tenantID, runlog.CoverageQuery{From: q.From, To: q.To, Addr: q.Addr.IsValid()})
+	if err != nil {
+		return err
+	}
+	sum := contacting(cov)
+	res.Tasks, res.Unrecorded, res.UnknownSource = sum.Tasks, sum.Unrecorded, sum.UnknownSource
+	if len(res.Matches) > 0 {
+		return nil
+	}
+	return s.planned(ctx, tenantID, q, res)
+}
+
+// planned adds to res the jobs whose own target list holds the looked up
+// host. A sensor records the connections that opened, so a host that did not
+// respond, or one of a job that has not reported, is known from the job only.
+func (s *Service) planned(ctx context.Context, tenantID shared.ID, q runlog.Query, res *LookupResult) error {
+	jobs, unread, err := s.repo.Jobs(ctx, tenantID, q)
+	if err != nil {
+		return err
+	}
+	res.Incomplete = unread > 0
+	jobs = slices.DeleteFunc(jobs, func(j runlog.JobMatch) bool { return !stage.ToolNetwork(j.Task.Tool).TouchesTargets() })
+	if !q.IncludeFindingTasks {
+		jobs = s.withoutFindingTasks(ctx, tenantID, jobs)
+	}
+	host := q.Host
+	if q.Addr.IsValid() {
+		host = q.Addr.String()
+	}
+	for _, j := range jobs {
+		switch {
+		case j.Held != runlog.HeldYes:
+			res.Unplaced++
+		case len(res.Matches) < runlog.MaxLookupRows:
+			res.Matches = append(res.Matches, runlog.Match{Kind: runlog.MatchJob, Task: j.Task, Host: host, Hosts: 1,
+				FirstAt: j.From, LastAt: j.To, JobStatus: j.Status})
+		}
+	}
+	return nil
+}
+
+// withoutFindingTasks leaves out the jobs about a finding, in one read. When
+// that cannot be read, every job is left out (fail closed); Limited already
+// says that tasks are left out, so the answer is never no.
+func (s *Service) withoutFindingTasks(ctx context.Context, tenantID shared.ID, jobs []runlog.JobMatch) []runlog.JobMatch {
+	if s.subjects == nil || len(jobs) == 0 {
+		return jobs
+	}
+	ids := make([]shared.ID, len(jobs))
+	for i, j := range jobs {
+		ids[i] = j.Task.CommandID
+	}
+	about, err := s.subjects.CommandSubjects(ctx, tenantID, ids)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(jobs, func(j runlog.JobMatch) bool { _, ok := about[j.Task.CommandID]; return ok })
 }
 
 // IsInputError reports whether err is a lookup input error.
