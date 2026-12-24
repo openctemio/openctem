@@ -886,8 +886,8 @@ func summaryMarkdown(v *Verdict, runURL string) string {
 		v.Summary.Accepted, v.Summary.Blocking)
 	fmt.Fprintf(&b, "Policy: %s (%s).\n\n", md(v.Policy.Mode, 20), md(v.Policy.Source, 20))
 	writeReasons(&b, v, 20)
-	if n := v.withheldCount(); n > 0 {
-		fmt.Fprintf(&b, "- %d more problem(s) are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
+	if n := v.withheldText(); n != "" {
+		fmt.Fprintf(&b, "- %s are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
 	}
 	fmt.Fprintf(&b, "\n[Open the run in %s](%s)\n", brand.Name(), runURL)
 	return b.String()
@@ -901,20 +901,18 @@ func writeReasons(b *strings.Builder, v *Verdict, limit int) {
 	// What is left of the blocking count once every line is written: a
 	// verdict stored before not_shown existed says nothing else.
 	blocking := v.Summary.Blocking
-	for i, r := range v.Reasons {
-		if r.Code == cirun.ReasonNotShown {
+	cut := 0 // blocking findings of the lines past the limit
+	for _, r := range v.Reasons {
+		if r.Code == cirun.ReasonNotShown || r.Message == withheldPrefix+v.withheldWhy {
 			continue
 		}
 		about := findingReason(r)
-		if i < len(v.withheld) && v.withheld[i] > 0 {
-			if r.Blocks() {
-				blocking -= v.withheld[i]
-			}
-			continue
-		}
 		if about {
 			if n == limit {
 				notShown += r.Findings()
+				if r.Blocks() {
+					cut += r.Findings()
+				}
 				continue
 			}
 			n++
@@ -945,6 +943,10 @@ func writeReasons(b *strings.Builder, v *Verdict, limit int) {
 			line += " in `" + code(loc, 200) + "`"
 		}
 		b.WriteString(line + "\n")
+	}
+	if v.public {
+		// The rest of the blocking count includes older problems.
+		blocking = v.Summary.NotShownBlocking + cut
 	}
 	blocking = max(blocking, 0)
 	if notShown = max(notShown, blocking); notShown > 0 {

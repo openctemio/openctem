@@ -92,10 +92,25 @@ func (r GateReason) Blocks() bool { return r.Mode == "" && !informs(r.Code) }
 // Findings is how many findings the reason stands for.
 func (r GateReason) Findings() int { return max(r.Count, 1) }
 
+// leftOut counts the findings no line shows: all of them, the blocking ones,
+// and the same for those that were there before the change.
+type leftOut struct{ all, blocking, old, oldBlocking int }
+
+func (c *leftOut) add(r GateReason) {
+	n, b := r.Findings(), 0
+	if r.Blocks() {
+		b = n
+	}
+	c.all, c.blocking = c.all+n, c.blocking+b
+	if r.PreExisting {
+		c.old, c.oldBlocking = c.old+n, c.oldBlocking+b
+	}
+}
+
 // listFindings groups and orders the lines and keeps at most limit of them.
-// Blocking lines take the places first. It returns the lines, and how many
-// findings (and how many blocking ones) no line shows.
-func listFindings(lines []findingLine, limit int) (out []GateReason, notShown, notShownBlocking int) {
+// Blocking lines take the places first. It returns the lines, and the findings
+// no line shows.
+func listFindings(lines []findingLine, limit int) (out []GateReason, left leftOut) {
 	libraries := map[string][]findingLine{}
 	ordered := make([]orderedLine, 0, len(lines))
 	keys := []string{}
@@ -129,12 +144,9 @@ func listFindings(lines []findingLine, limit int) (out []GateReason, notShown, n
 			out = append(out, l.r)
 			continue
 		}
-		notShown += l.r.Findings()
-		if b {
-			notShownBlocking += l.r.Findings()
-		}
+		left.add(l.r)
 	}
-	return out, notShown, notShownBlocking
+	return out, left
 }
 
 // libraryLine is the one line of a library's findings. It opens the worst of
@@ -218,9 +230,9 @@ func libraryFix(installed string, siblings []vulnerability.PackageFixSibling) (v
 	return strings.Join(seen[:min(len(seen), 3)], " or "), fixes
 }
 
-// notShownReason says how many findings no line shows. It is a reason of its
+// NotShownReason says how many findings no line shows. It is a reason of its
 // own, so the CI runners in use print it like any other.
-func notShownReason(n, blocking int) GateReason {
+func NotShownReason(n, blocking int) GateReason {
 	return GateReason{Code: ReasonNotShown, Message: NotShownText(n, blocking)}
 }
 

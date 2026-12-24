@@ -59,9 +59,10 @@ type Verdict struct {
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
 
-	// withheld marks, by index, the reasons whose details publicVerdict took
-	// out: how many findings each stands for (0: not withheld).
-	withheld []int
+	// public marks publicVerdict's copy. withheld is how many findings it
+	// gives no details of (manyWithheld: the reader is not told).
+	public   bool
+	withheld int
 	// withheldWhy is the reason the reader is given.
 	withheldWhy string
 }

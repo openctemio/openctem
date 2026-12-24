@@ -162,7 +162,7 @@ func TestReasonLinesCapSaysWhatIsMissing(t *testing.T) {
 			}
 		}
 	}
-	if v.Reasons[0].Code != ReasonScanFailure || shown != maxReasons || notShown != 1 {
+	if v.Reasons[0].Code != ReasonScanFailure || shown != MaxReasons || notShown != 1 {
 		t.Fatalf("first %q, shown %d, not shown lines %d", v.Reasons[0].Code, shown, notShown)
 	}
 	if v.Summary.Blocking != 61 || v.Summary.NotShown != 40 || v.Summary.NotShownBlocking != 10 {

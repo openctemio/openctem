@@ -121,9 +121,9 @@ const (
 	maxOverrideReason  = 2000
 )
 
-// maxReasons caps the finding lines listed in one verdict (one per finding,
+// MaxReasons caps the finding lines listed in one verdict (one per finding,
 // one per library: listFindings); the summary counts every finding.
-const maxReasons = 50
+const MaxReasons = 50
 
 var severityRank = map[string]int{"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 
@@ -439,6 +439,10 @@ type GateSummary struct {
 	// that block.
 	NotShown         int `json:"not_shown,omitempty"`
 	NotShownBlocking int `json:"not_shown_blocking,omitempty"`
+	// NotShownOld and NotShownOldBlocking are those of them that were there
+	// before the change. A public repository's text leaves them out.
+	NotShownOld         int `json:"not_shown_pre_existing,omitempty"`
+	NotShownOldBlocking int `json:"not_shown_pre_existing_blocking,omitempty"`
 }
 
 // GatePolicyView is the policy a verdict used.
@@ -694,11 +698,12 @@ func Evaluate(in GateInput) GateVerdict {
 		}
 	}
 	v.Summary.Blocking = blocking
-	shown, notShown, notShownBlocking := listFindings(lines, maxReasons)
+	shown, left := listFindings(lines, MaxReasons)
 	v.Reasons = append(v.Reasons, shown...)
-	if notShown > 0 {
-		v.Summary.NotShown, v.Summary.NotShownBlocking = notShown, notShownBlocking
-		v.Reasons = append(v.Reasons, notShownReason(notShown, notShownBlocking))
+	if left.all > 0 {
+		v.Summary.NotShown, v.Summary.NotShownBlocking = left.all, left.blocking
+		v.Summary.NotShownOld, v.Summary.NotShownOldBlocking = left.old, left.oldBlocking
+		v.Reasons = append(v.Reasons, NotShownReason(left.all, left.blocking))
 	}
 	if p.NewFindingsOnly && !in.BaselineKnown && len(in.Findings) > 0 {
 		// Informational: listed after the blocking reasons, not counted.

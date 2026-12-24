@@ -859,10 +859,11 @@ choice afterwards).
   annotations, and the verdict its job gets give details only of problems the
   pull request adds (`cirun.publicVerdict`). Problems that were there before,
   every problem of a run that is no pull request, and every problem while the
-  target branch was never scanned are a count and a link. A secret the pull
+  target branch was never scanned are one line per kind and a link; their
+  number is given only while the verdict lists every finding. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
   out. The upload result tells the job which results are decided, not how or
-  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
+  by which rule (`cirun.JobUpload`). The decision, the kinds of reasons and the summary's counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,

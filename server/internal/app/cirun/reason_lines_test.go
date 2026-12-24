@@ -86,7 +86,7 @@ func TestPublicVerdictLibraryLine(t *testing.T) {
 		t.Errorf("an older problem's details reached a public repository: %+v", r)
 	}
 	got := summaryMarkdown(out, "https://console.example.com/run")
-	if !strings.Contains(got, "72 more problem(s) are not listed here") || strings.Contains(got, "pillow") {
+	if !strings.Contains(got, "More problems are not listed here") || strings.Contains(got, "pillow") {
 		t.Errorf("got:\n%s", got)
 	}
 	if strings.Contains(got, "not shown here") {

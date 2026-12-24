@@ -30,7 +30,9 @@ It is solved when one library takes one line and nothing is left out silently.
 - **R8.** A verdict stored before this change is shown as before, and a run
   judged before it can still be judged again.
 - **R9.** A line about a secret carries what it carried before. A public
-  repository gets no library, version or count of an older problem.
+  repository gets no library, version or title of an older problem, and cannot
+  tell how many older libraries there are or how many older problems no line
+  shows: one line per kind, and a number only while every finding is listed.
 - **R10.** The CI runners in use print the new lines without an update.
 - **R11.** One rule says whether a fix is known (`vulnerability.KnownFixes`), for
   the gate, the line, the finding page and the update advice. The versions come
@@ -60,6 +62,10 @@ It is solved when one library takes one line and nothing is left out silently.
 5. **An old verdict** (R8): 54 blocking and 50 stored: the comment and the
    console say that 4 are not shown
 6. **A public repository** (R9)
+   - Given two pull requests that add the same library, one to a repository
+     with 60 older problems and one to a repository with 90
+   - When a stranger reads the comment and the job log
+   - Then, but for the counts of the summary, both read the same
 7. **Block only when a fix exists** (R11, R12, R13)
    - Given that setting and an upload with a library whose scanner names a newer
      version, or only an older one, or none
