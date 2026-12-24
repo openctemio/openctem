@@ -217,7 +217,15 @@ How each applies without a restart:
 - CAPTCHA: one verifier (`platformcaptcha.Service`) serves registration,
   request access and the tenant and console sign-ins; it is asked only while
   keys are configured. A stored secret that no longer decrypts keeps the
-  CAPTCHA on and refuses every token (fail closed). In production with
+  CAPTCHA on and refuses every token (fail closed). A new secret is checked
+  with the CAPTCHA service (over the guarded outbound client) before it is
+  saved: a secret the service does not know is refused; when the service
+  cannot be reached the administrator has to save it on purpose
+  (`save_unchecked`), and the audit entry keeps `secret_check:
+  unreachable`. The site key cannot be checked by the server. When the check
+  does not load in the browser, the sign-in keeps refusing and says so; the
+  failures that ask for it are forgotten after 15 minutes. An administrator
+  who is still signed in can remove both keys at any time. In production with
   `SIGNUP_MODE=open` and no `SIGNUP_CAPTCHA` waiver, open sign-up is closed
   at runtime until a CAPTCHA is configured (it used to refuse to start).
 - Region: new organizations read it at creation; the insert also reads the

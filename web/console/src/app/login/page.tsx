@@ -210,6 +210,10 @@ export default function AdminSignInPage() {
                   siteKey={authProviders.captcha_site_key}
                   onToken={setCaptchaToken}
                   resetSignal={captchaReset}
+                  failureHint={t(
+                    'auth.captcha.waitHint',
+                    'You can also sign in 15 minutes after the last failed attempt from this network.'
+                  )}
                 />
               )}
               {error && (

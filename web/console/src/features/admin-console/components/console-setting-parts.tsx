@@ -101,6 +101,8 @@ export interface SecretFieldProps {
   disabled?: boolean
   help?: ReactNode
   placeholder?: string
+  /** What is wrong with the typed value. */
+  error?: ReactNode
   /** Hide the "remove" choice (when removing is done another way). */
   noClear?: boolean
 }
@@ -117,7 +119,7 @@ export function SecretField(p: SecretFieldProps) {
   const typing = replacing || p.value !== ''
   const stored = t('admin.settings.secretStored', 'Stored, never shown')
   return (
-    <SettingsField label={p.label} hint={p.help}>
+    <SettingsField label={p.label} hint={p.help} error={p.error}>
       {(control) =>
         p.disabled ? (
           <p
