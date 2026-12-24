@@ -81,7 +81,8 @@ func scannedNewerSQL(alias string) string {
 var closedByOlderRunSQL = `EXISTS (
 	SELECT 1 FROM ci_runs r JOIN ci_runs c ON ` + comparableRunsSQL("c", "r") + `
 	WHERE r.tenant_id = $1 AND r.id = $5 AND ` + plainBranchRunSQL("r") + `
-		AND c.id::text = (SELECT fa.changes->>'ci_run_id' FROM finding_activities fa
+		AND c.id = (SELECT CASE WHEN fa.changes->>'ci_run_id' ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+				THEN (fa.changes->>'ci_run_id')::uuid END FROM finding_activities fa
 			WHERE fa.tenant_id = findings.tenant_id AND fa.finding_id = findings.id AND fa.changes->>'new_status' = 'resolved'
 			ORDER BY fa.created_at DESC LIMIT 1)
 		AND (c.branch <> r.branch OR ` + pipelineNumberSQL("c") + ` < ` + pipelineNumberSQL("r") + `))`
