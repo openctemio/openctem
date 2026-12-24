@@ -195,9 +195,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const incomplete =
     own &&
     (provider === '' ||
-      (compat
-        ? noAddress || noModel || keyAgain || headersAgain
-        : !hasKey) ||
+      (compat ? noAddress || noModel || keyAgain || headersAgain : !hasKey) ||
       !validDraft(advanced))
 
   const values = (): AISettingsPatch => {
