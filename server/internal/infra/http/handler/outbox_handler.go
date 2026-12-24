@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/openctemio/openctem/server/internal/app/integration"
 	outboxapp "github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -93,11 +94,13 @@ func outboxToResponse(o *outbox.Outbox) OutboxEntryResponse {
 		Status:        o.Status().String(),
 		RetryCount:    o.RetryCount(),
 		MaxRetries:    o.MaxRetries(),
-		LastError:     o.LastError(),
-		ScheduledAt:   o.ScheduledAt().Format("2006-01-02T15:04:05Z07:00"),
-		CreatedAt:     o.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:     o.UpdatedAt().Format("2006-01-02T15:04:05Z07:00"),
-		Metadata:      o.Metadata(),
+		// The same words as the notification history; the full text is in the
+		// server log.
+		LastError:   integration.PublicDeliveryError(o.LastError()),
+		ScheduledAt: o.ScheduledAt().Format("2006-01-02T15:04:05Z07:00"),
+		CreatedAt:   o.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:   o.UpdatedAt().Format("2006-01-02T15:04:05Z07:00"),
+		Metadata:    o.Metadata(),
 	}
 
 	if o.AggregateID() != nil {
