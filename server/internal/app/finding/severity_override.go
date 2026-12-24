@@ -307,10 +307,7 @@ func (s *VulnerabilityService) notifySeverityApprovers(ctx context.Context, f *v
 }
 
 func findingDisplayTitle(f *vulnerability.Finding) string {
-	if t := strings.TrimSpace(f.Title()); t != "" {
-		return t
-	}
-	return f.Message()
+	return f.DisplayName()
 }
 
 // DecideSeverityRequestInput names one severity request and who decides it.

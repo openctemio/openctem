@@ -14,6 +14,7 @@ import { cancelApproval } from '@/features/findings/api/triage-api'
 import { canCancelApproval } from '@/features/findings/lib/approvals'
 import type { ApiApproval } from '@/features/findings/types'
 import { QueueDecisionActions } from '@/features/shared/components/queue'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { ApprovalRow } from './approval-row'
 import { QueueFrame } from './queue-frame'
@@ -147,7 +148,7 @@ export function RequestedQueue({
                   canCancelApproval(a, currentUserId) ? (
                     <QueueDecisionActions
                       name={
-                        toDisplayText(a.finding_title, 300) ||
+                        toDisplayText(maskSensitiveText(a.finding_title), 300) ||
                         t('myWork.untitled', 'Untitled finding')
                       }
                       itemId={a.id}
