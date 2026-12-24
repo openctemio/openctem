@@ -42,6 +42,7 @@ bdir="$work/backups/20260101T000000Z"
 mkdir -p "$bdir" "$work/bin" "$work/deploy"
 docker exec "$pg" pg_dump -U openctem -d openctem -Fc --no-owner >"$bdir/openctem.dump"
 cp "$src" "$work/deploy/backup.sh"
+cp -R "$(dirname "$src")/lib" "$work/deploy/"
 printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\n' >"$work/deploy/.env"
 real_docker="$(command -v docker)"
 cat >"$work/bin/docker" <<STUB

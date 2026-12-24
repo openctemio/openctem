@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Tests for backup.sh with a stub docker and a stub age (no containers, no real keys).
+# Tests for backup.sh and ./openctem backup-encryption with a stub docker and a
+# stub age (no containers, no real keys).
 # Run: bash server/deploy/backup.test.sh
+# RECOVERY_KIT_CMD names a real recovery-kit command to use in place of the
+# stub's pretend one (TestBackupScript_WithTheRealCommand runs it that way).
 set -euo pipefail
 src="$(cd "$(dirname "$0")" && pwd)/backup.sh"
 pass=0 failed=0
@@ -13,12 +16,44 @@ fixture() {
 	d="$(mktemp -d)"
 	mkdir -p "$d/bin" "$d/deploy"
 	cp "$src" "$d/deploy/backup.sh"
+	cp -R "$(dirname "$src")/lib" "$(dirname "$src")/openctem" "$d/deploy/"
 	printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\nAPP_ENCRYPTION_KEY=secretsecret\n' >"$d/deploy/.env"
 	cat >"$d/bin/docker" <<'STUB'
 #!/usr/bin/env bash
+[ -n "${DOCKER_LOG:-}" ] && echo "$*" >>"$DOCKER_LOG"
+# The recovery-kit command of the API image: the real one when named, else a
+# pretend one that "encrypts" with base64 and checks the passphrase.
+kit() {
+	[ -z "${KIT_OLD:-}" ] || { echo "recovery-kit: unknown command" >&2; exit 2; }
+	[ -z "${RECOVERY_KIT_CMD:-}" ] || exec "$RECOVERY_KIT_CMD" "$@"
+	case "$1" in
+	help) echo "  recovery-kit backup-key" >&2 ;;
+	backup-key)
+		IFS= read -r pass
+		printf '# recipient: age1pretend\n-----BEGIN AGE ENCRYPTED FILE-----\n%s\n-----END AGE ENCRYPTED FILE-----\n' "$(printf '%s' "$pass" | sha256sum | cut -c1-64)" ;;
+	seal) base64; echo END-SEALED ;;
+	unseal)
+		IFS= read -r pass
+		sum=""
+		while IFS= read -r l; do case "$l" in "#"* | *BEGIN*) ;; *END\ AGE*) break ;; *) sum="$l" ;; esac; done
+		[ "$sum" = "$(printf '%s' "$pass" | sha256sum | cut -c1-64)" ] || { echo "recovery-kit: the passphrase does not open this backup" >&2; exit 2; }
+		body="$(cat)"
+		[ "${body##*$'\n'}" = END-SEALED ] || { echo "recovery-kit: damaged" >&2; exit 1; }
+		printf '%s\n' "${body%END-SEALED}" | base64 -d ;;
+	esac
+}
+case "$*" in
+run\ *--entrypoint\ /app/recovery-kit*)
+	[ -z "${FAIL_SEAL:-}" ] || case "$*" in *" seal "*) cat >/dev/null; echo "seal failed" >&2; exit 1 ;; esac
+	while [ "$1" != server:v9 ]; do shift; done
+	shift
+	kit "$@"
+	exit ;;
+esac
 case "$1" in
 compose)
 	[ -n "${COMPOSE_LOG:-}" ] && echo "$*" >>"$COMPOSE_LOG"
+	case "$*" in *"config --images recovery-kit") echo server:v9; exit ;; esac
 	case "$2" in
 	ps) [ -n "${WITH_SIGNER:-}" ] && printf 'api\nsigner\n' || printf 'api\n' ;;
 	config) if [ "${3:-}" = "--images" ]; then echo postgres:17; else echo '  "name": "stubproj",'; fi ;;
@@ -70,12 +105,12 @@ done
 ! grep -rq 'secretsecret\|PLAINTEXT' "$b" && ok "recipient: no secret in the backup directory" || bad "recipient: plaintext content found"
 ! grep -q 'WARNING' "$d/out" && ok "recipient: no plaintext warning" || bad "recipient: unexpected warning"
 
-# 2. without a recipient: loud warning, plaintext files.
+# 2. without a recipient: plaintext files, said in one plain line.
 d="$(fixture)"
 rc="$(run_backup "$d")"
 b="$(find "$d/backups" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ "$rc" = 0 ] || bad "plain run failed ($rc)"
-grep -q 'WARNING: BACKUP_AGE_RECIPIENT is not set' "$d/out" && ok "no recipient: warning printed" || bad "no recipient: no warning"
+! grep -q 'WARNING' "$d/out" && [ "$(grep -c 'not encrypted' "$d/out")" = 1 ] && ok "no recipient: one plain line, no warning" || bad "no recipient: $(grep -i 'warn\|encrypt' "$d/out")"
 [ -s "$b/openctem.dump" ] && [ -s "$b/env.tar.gz" ] && [ ! -e "$b/signer-keys.tar.gz" ] && ok "no recipient: plaintext files, signer volumes skipped when absent" || bad "no recipient: unexpected layout"
 
 # 3. a failure inside volume_tar writes exit code 1 to the status file.
@@ -119,6 +154,85 @@ for with in 1 ""; do
 		[ "$rc" = 0 ] && [ "$stop" = "compose stop gateway web console api" ] && ok "restore without a running signer stops the rest" || bad "restore without signer: rc=$rc stop=[$stop] $(tail -3 "$d/rout")"
 	fi
 done
+
+# 8. Encryption with the recovery passphrase (docs/specs/backup-encryption-option.md).
+be() { # be <fixture> [env...] -- <args...>: ./openctem backup-encryption; prints rc
+	local d="$1" e=()
+	shift
+	while [ "$1" != -- ]; do e+=("$1"); shift; done
+	shift
+	(cd "$d/deploy" && env PATH="$d/bin:$PATH" DOCKER_LOG="$d/dlog" ${e[@]+"${e[@]}"} bash ./openctem backup-encryption "$@" </dev/null >"$d/beout" 2>&1) && echo 0 || echo $?
+}
+bk() { # bk <fixture> <args...>: ./backup.sh without a terminal; prints rc
+	local d="$1"
+	shift
+	(cd "$d/deploy" && env PATH="$d/bin:$PATH" DOCKER_LOG="$d/dlog" COMPOSE_LOG="$d/compose.log" BACKUP_DIR="$d/backups" BACKUP_STATUS_DIR="$d/status" bash ./backup.sh "$@" </dev/null >"$d/bkout" 2>&1) && echo 0 || echo $?
+}
+yes_if() { # yes_if <text> <command...>
+	local t="$1"
+	shift
+	if "$@"; then ok "$t"; else bad "$t"; fi
+}
+newest_of() { find "$1/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1; }
+plain_in() { find "$1" -type f ! -name '*.age' ! -name VERSION ! -name KEY | wc -l; }
+tick() { mv "$(newest_of "$1")" "$1/backups/$2"; } # two runs in one second share a name
+
+d="$(fixture)"
+key="$d/deploy/backup-secrets/backup_encryption"
+printf 'a passphrase of enough length\n' >"$d/p1"
+printf 'another passphrase, also long\n' >"$d/p2"
+chmod 600 "$d/p1" "$d/p2"
+yes_if "off at first, status says so" [ "$(be "$d" -- status)$(grep -c 'not encrypted' "$d/beout")" = 01 ]
+rc="$(run_backup "$d")"; tick "$d" 20260101T000000Z
+yes_if "no terminal and no passphrase file: refused, names the option" bash -c "[ '$(be "$d" -- on)' != 0 ] && grep -q -- --passphrase-file '$d/beout' && [ ! -e '$key' ]"
+printf 'short\n' >"$d/p0"; chmod 600 "$d/p0"
+yes_if "a short passphrase is refused" bash -c "[ '$(be "$d" -- on --passphrase-file "$d/p0")' != 0 ] && [ ! -e '$key' ]"
+yes_if "a release without the command: says to upgrade, changes nothing" bash -c "[ '$(be "$d" KIT_OLD=1 -- on --passphrase-file "$d/p1")' != 0 ] && grep -q 'upgrade' '$d/beout' && [ ! -e '$key' ]"
+yes_if "the proof fails: nothing changes" bash -c "[ '$(be "$d" FAIL_SEAL=1 -- on --passphrase-file "$d/p1")' != 0 ] && [ -z \"\$(find '$d/deploy/backup-secrets' -name '*backup_encryption*' 2>/dev/null)\" ]"
+yes_if "on" bash -c "[ '$(be "$d" -- on --passphrase-file "$d/p1")' = 0 ] && [ \$(stat -c %a '$key') = 600 ] && [ \$(stat -c %a '$d/deploy/backup-secrets') = 700 ]"
+yes_if "on says what losing the passphrase means" bash -c "grep -q 'cannot be restored' '$d/beout' && grep -q 'new backups' '$d/beout'"
+yes_if "status after on" bash -c "[ '$(be "$d" -- status)' = 0 ] && ! grep -q 'not encrypted' '$d/beout' && grep -q encrypted '$d/beout'"
+rc="$(bk "$d" backup)"; tick "$d" 20260102T000000Z
+enc="$d/backups/20260102T000000Z"
+yes_if "encrypted: exit 0, only VERSION and KEY are readable" [ "$rc$(plain_in "$enc")" = 00 ]
+yes_if "encrypted: carries its key, 0600" bash -c "cmp -s '$enc/KEY' '$key' && [ \$(stat -c %a '$enc/KEY') = 600 ]"
+yes_if "encrypted: the run says so once, without a warning" bash -c "[ \$(grep -ci 'encrypted' '$d/bkout') = 1 ] && ! grep -q 'WARNING\|not encrypted' '$d/bkout'"
+yes_if "encrypted: no secret in the directory" bash -c "! grep -rq 'secretsecret\|PLAINTEXT' '$enc'"
+yes_if "restore without a terminal or passphrase file is refused by name" bash -c "[ '$(bk "$d" restore "$enc" --yes)' != 0 ] && grep -q -- --passphrase-file '$d/bkout' && ! grep -q 'compose stop' '$d/compose.log'"
+yes_if "restore with a wrong passphrase stops nothing" bash -c "[ '$(bk "$d" restore "$enc" --yes --passphrase-file "$d/p2")' != 0 ] && ! grep -q 'compose stop' '$d/compose.log'"
+yes_if "restore with the passphrase" bash -c "[ '$(bk "$d" restore "$enc" --yes --passphrase-file "$d/p1")' = 0 ] && grep -q 'compose stop' '$d/compose.log'"
+yes_if "verify with the passphrase" bash -c "[ '$(bk "$d" verify "$enc" --passphrase-file "$d/p1")' = 0 ] && grep -q 'volume archives OK' '$d/bkout'"
+yes_if "an unencrypted backup from before restores without a passphrase" [ "$(bk "$d" restore "$d/backups/20260101T000000Z" --yes)" = 0 ]
+cp -R "$enc" "$d/cut"
+f="$d/cut/api-data.tar.gz.age"
+head -c "$(($(stat -c %s "$f") - 12))" "$f" >"$f.x" && mv "$f.x" "$f"
+: >"$d/compose.log"
+yes_if "a shortened file is refused before anything stops" bash -c "[ '$(bk "$d" restore "$d/cut" --yes --passphrase-file "$d/p1")' != 0 ] && ! grep -q 'compose stop' '$d/compose.log'"
+yes_if "on again with another passphrase" [ "$(be "$d" -- on --passphrase-file "$d/p2")" = 0 ]
+rc="$(bk "$d" backup)"; tick "$d" 20260103T000000Z
+yes_if "each backup opens with its own passphrase" bash -c "[ '$rc$(bk "$d" verify "$enc" --passphrase-file "$d/p1")$(bk "$d" verify "$d/backups/20260103T000000Z" --passphrase-file "$d/p2")' = 000 ] && [ '$(bk "$d" verify "$d/backups/20260103T000000Z" --passphrase-file "$d/p1")' != 0 ]"
+rc="$(run_backup "$d" FAIL_SEAL=1)"
+b="$(newest_of "$d")"
+yes_if "encryption fails: the run fails and leaves nothing readable" bash -c "[ '$rc' != 0 ] && [ '$(plain_in "$b")' = 0 ] && grep -q '^openctem_backup_last_exit_code 1\$' '$d/status/openctem_backup.prom'"
+tick "$d" 20260104T000000Z
+cp "$key" "$d/key.good"
+printf '# recipient:\n' >"$key"
+rc="$(run_backup "$d")"
+yes_if "a broken key file: the run fails, never unencrypted" bash -c "[ '$rc' != 0 ] && [ \"\$(find '$d/backups' -newer '$key' -name 'openctem.dump' | wc -l)\" = 0 ]"
+cp "$d/key.good" "$key"
+rc="$(run_backup "$d" BACKUP_AGE_RECIPIENT=age1testrecipient)"
+b="$(newest_of "$d")"
+yes_if "BACKUP_AGE_RECIPIENT wins and writes no KEY" bash -c "[ '$rc' = 0 ] && [ ! -e '$b/KEY' ] && [ -s '$b/openctem.dump.age' ]"
+tick "$d" 20260105T000000Z
+yes_if "off asks nothing" bash -c "[ '$(be "$d" -- off)' = 0 ] && [ ! -e '$key' ]"
+rc="$(bk "$d" backup)"
+b="$(newest_of "$d")"
+yes_if "after off: unencrypted, and the encrypted one still opens" bash -c "[ '$rc' = 0 ] && [ -s '$b/openctem.dump' ] && [ ! -e '$b/KEY' ] && [ '$(bk "$d" verify "$enc" --passphrase-file "$d/p1")' = 0 ]"
+yes_if "no passphrase on a command line or in an output" bash -c "! grep -qF -e 'passphrase of enough' -e 'also long' '$d/dlog' '$d/compose.log' '$d/bkout' '$d/beout'"
+yes_if "the key helper has no network, mount or container log" bash -c "grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -v -e '--network none.*--log-driver none' | wc -l | grep -qx 0 && ! grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -q -e ' -v ' -e --volume -e --mount"
+d="$(fixture)"
+(umask 000 && run_backup "$d" >/dev/null)
+yes_if "an unencrypted backup is 0700 and 0600 under a loose umask" bash -c "[ \$(stat -c %a '$d/backups') = 700 ] && [ -z \"\$(find '$d/backups' -type f ! -perm 600)\" ] && [ -z \"\$(find '$d/backups' -mindepth 1 -type d ! -perm 700)\" ]"
 
 echo "passed: $pass failed: $failed"
 [ "$failed" = 0 ]
