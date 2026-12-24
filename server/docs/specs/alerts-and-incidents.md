@@ -70,7 +70,7 @@ Incidents:
 
 Rules in every build:
 
-- **R22.** Five safety alerts, always on:
+- **R22.** Six safety alerts, always on:
 
   | Alert | Opens |
   |---|---|
@@ -79,6 +79,9 @@ Rules in every build:
   | Backup | A run failed, the newest is too old, or the state cannot be read any more |
   | Audit log | The chain is broken, or changes are made and no entry is written |
   | Alerts | Alerts are switched off, or a destination is broken |
+  | Background job | A job finished no run on any replica for 3 times its interval, at least 15 minutes, or its stored times lie in the future |
+
+  The check for background jobs runs on every replica and needs no lease itself: what stops the jobs must not stop it.
 
 - **R23.** One alert for guessed passwords: 50 wrong passwords in 5 minutes in the installation, or 5 in 15 minutes on one
   administrator. Accounts that do not exist count too and are kept only as a keyed hash. The limits are settings with a
@@ -170,6 +173,8 @@ Personal data in the audit log:
     verifies and no column holds the name. Given the name was changed instead, then the check finds the entry.
 34. **Erasure under a hold** (R33): then nothing is erased until the hold ends, then it is.
 35. **Upgrade of the audit log** (R34): given entries of versions 1 and 2, then no stored entry or hash changes.
+36. **A job that stopped** (R22): given a job with an interval of 5 minutes whose lease lies 7 hours in the future, then
+    the alert opens within 15 minutes and names the job, also when every other job is stopped for the same reason.
 
 ## Permissions and isolation
 
@@ -211,7 +216,7 @@ Personal data in the audit log:
 | 3 | Announcement and approval before alerts go silent | R9 |
 | 4 | Host monitor uses the same destinations (command here, use in the kit) | R10 |
 | 5 | Incident tables, sending, reminders; today's notices become incidents | R11 to R14, R19, R20, R24 |
-| 6 | The five safety alerts and the state of the checks | R18, R21, R22 |
+| 6 | The six safety alerts and the state of the checks | R18, R21, R22 |
 | 7 | Incidents page | R15, R18 |
 | 8 | Quiet hours, maintenance, "expected" | R16, R17 |
 | 9 | Alert for guessed passwords | R23 |
