@@ -28,6 +28,15 @@ func newSelfVerifyHarness(t *testing.T, level string) *gsHarness {
 	h.vuln.SetVerifierDirectory(postgres.NewScopeActorRepository(&postgres.DB{DB: h.db}))
 	h.exec(`UPDATE findings SET status = 'in_progress', severity = 'low', assigned_to = $2 WHERE id = $1`,
 		h.findingA.String(), h.memberA.String())
+	// The member holds rgVerifierPerms in the database too: a bulk change by
+	// filter reads them there, not from the request.
+	verifier := shared.NewID().String()
+	h.exec(`INSERT INTO roles (id, tenant_id, slug, name, hierarchy_level) VALUES ($1, $2, $3, 'Verifier', 30)`,
+		verifier, h.tenant.String(), "sv-"+verifier)
+	for _, p := range rgVerifierPerms() {
+		h.exec(`INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, verifier, p)
+	}
+	h.exec(`INSERT INTO user_roles (user_id, tenant_id, role_id) VALUES ($1, $2, $3)`, h.memberA.String(), h.tenant.String(), verifier)
 	return h
 }
 
@@ -72,8 +81,8 @@ func TestSelfVerify_RefusedOnEveryRoute_DB(t *testing.T) {
 			// closes it is in question.
 			h.completeChecklistViaAPI(h.memberA, h.findingA)
 			code, body := h.doPerms(h.memberA, rgVerifierPerms(), r.method, "/api/v1"+r.path, r.body)
-			if s := h.statusOf(h.findingA); s != "fix_applied" {
-				t.Fatalf("closed their own fix (%s): %d %.300s", s, code, body)
+			if s := h.statusOf(h.findingA); s != "fix_applied" || strings.Contains(body, "permission_lost") {
+				t.Fatalf("want a refusal of their own fix, it is %s: %d %.300s", s, code, body)
 			}
 			code, body = h.doPerms(h.owner, rgVerifierPerms(), r.method, "/api/v1"+r.path, r.body)
 			if s := h.statusOf(h.findingA); s != "resolved" {
