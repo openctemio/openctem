@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
+import { assignPlatformRole } from '../api/use-platform-roles'
 import { CreateAdminDialog } from '../components/create-admin-dialog'
 import { AdminApiError } from '@console/lib/admin-api/client'
 
@@ -11,11 +12,28 @@ vi.mock('../api/use-admin-users', () => ({
   requestAdminPromotion: vi.fn(),
 }))
 
+vi.mock('../api/use-platform-roles', () => ({
+  assignPlatformRole: vi.fn(),
+  usePlatformRoles: () => ({
+    data: {
+      roles: [
+        { key: 'platform_viewer', name: 'Read-only', description: '', base: true },
+        { key: 'operator', name: 'Operator', description: 'Runs the fleet', base: false },
+        { key: 'billing', name: 'Billing', description: 'Sets limits', base: false },
+      ],
+    },
+  }),
+}))
+
 const mail = vi.hoisted(() => ({ data: undefined as { enabled: boolean } | undefined }))
 vi.mock('../api/use-email-settings', () => ({
   useEmailSettings: () => ({ data: mail.data }),
 }))
 
+// Radix Select in jsdom.
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.releasePointerCapture = () => {}
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -37,6 +55,63 @@ describe('CreateAdminDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mail.data = undefined
+  })
+
+  describe('an additional role', () => {
+    async function inviteOperator(reason?: string) {
+      const user = userEvent.setup()
+      render(<CreateAdminDialog onCreated={vi.fn()} />)
+      await user.click(screen.getByRole('button', { name: 'New administrator' }))
+      await user.type(await screen.findByLabelText('Name'), 'Bob')
+      await user.type(screen.getByLabelText('Email'), 'bob@corp.example')
+      await user.click(screen.getByRole('combobox', { name: 'Role' }))
+      const options = await screen.findAllByRole('option')
+      expect(options.map((o) => o.textContent)).toEqual([
+        'Platform owner',
+        'Platform admin',
+        'Read-only',
+        'Operator',
+        'Billing',
+      ])
+      await user.click(screen.getByRole('option', { name: 'Operator' }))
+      expect(screen.getByText(/Runs the shared sensor fleet/)).toBeInTheDocument()
+      if (reason) await user.type(screen.getByLabelText('Reason'), reason)
+      await user.click(screen.getByRole('button', { name: 'Send invitation' }))
+    }
+    const link = 'https://app.example.test/set-password#token=abc'
+    beforeEach(() =>
+      vi.mocked(provisionAdministrator).mockResolvedValue({
+        admin,
+        invitation_emailed: false,
+        invitation_url: link,
+      } as never)
+    )
+
+    it('creates the account as read-only and then gives the role', async () => {
+      vi.mocked(assignPlatformRole).mockResolvedValue(undefined)
+      await inviteOperator('runs the fleet')
+      expect(await screen.findByText('Operator was given.')).toBeInTheDocument()
+      expect(provisionAdministrator).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'readonly' })
+      )
+      expect(assignPlatformRole).toHaveBeenCalledWith('a1', 'operator', 'runs the fleet')
+    })
+
+    it('asks for the reason before anything is created', async () => {
+      await inviteOperator()
+      expect(await screen.findByText('Enter a reason.')).toBeInTheDocument()
+      expect(provisionAdministrator).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [new AdminApiError('no', 403, 'FORBIDDEN'), /Operator was not given/],
+      [new AdminApiError('ask', 428, 'SECOND_APPROVAL_REQUIRED'), /needs a second approval/],
+    ])('keeps the one-time link and says that the role is missing', async (err, text) => {
+      vi.mocked(assignPlatformRole).mockRejectedValue(err)
+      await inviteOperator('runs the fleet')
+      expect(await screen.findByText(text)).toBeInTheDocument()
+      expect(screen.getByText(link)).toBeInTheDocument()
+    })
   })
 
   it('tells the person to use an address with no account yet', async () => {
