@@ -330,7 +330,9 @@ notifications, ticket updates and invitation e-mails queued while the clock was
 ahead run within minutes after it is set back. Work that a worker had already
 started waits one more lease first (two to ten minutes), so it does not run
 twice. A page check queued in that time can still wait until the clock reaches
-its stored time.
+its stored time. Known limit: when only the clock of an API host ran ahead and
+the clock of the database did not, a failed finding import can also wait until
+that time.
 
 ### FeedStale
 
