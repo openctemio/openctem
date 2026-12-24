@@ -619,6 +619,14 @@ def one_line_command(j: Journey, b: Browser):
     j.step("one_line_command")
 
 
+def code_approval(view: dict, code: str, fp: str, name: str, tenant_id: str) -> dict:
+    """The approval of a sensor that printed its own code. The code goes with
+    it: without the code the platform knows no such request (404)."""
+    return {"code": code, "fingerprint": pick_fingerprint(view, fp),
+            "organization_id": view.get("organization_id") or tenant_id,
+            "name": name, "type": "worker", "zone_ids": [], "grant_profile": "internal-network-scanner"}
+
+
 def one_line_on(j: Journey, b: Browser, command: str, release: str, store: str):
     name = "one-line-" + store
     subprocess.run(["docker", "exec", j.a.host_c, "bash", "/usr/local/bin/host-prep.sh", "store", store],
@@ -639,9 +647,8 @@ def one_line_on(j: Journey, b: Browser, command: str, release: str, store: str):
         j.check("one-line command, %s image store" % store, False, said)
         return
     view = b.call("POST", "/api/v1/sensor-pairings/lookup", {"code": code})
-    body = {"fingerprint": pick_fingerprint(view, fp), "organization_id": view.get("organization_id") or j.tenant_id,
-            "step_up": {"totp": fresh_totp(j.owner_secret)} if j.owner_secret else {},
-            "name": name, "type": "worker", "zone_ids": [], "grant_profile": "internal-network-scanner"}
+    body = code_approval(view, code, fp, name, j.tenant_id)
+    body["step_up"] = {"totp": fresh_totp(j.owner_secret)} if j.owner_secret else {}
     b.call("POST", "/api/v1/sensor-pairings/%s/approve" % view.get("id"), body)
 
     def online():
