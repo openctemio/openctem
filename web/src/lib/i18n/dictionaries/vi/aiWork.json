@@ -186,6 +186,7 @@
   "aiWork.ready.getCode": "Cập nhật sensor hoặc CI runner rồi quét lại để có mã.",
   "aiWork.ready.leftOut": "Không làm: {list}",
   "aiWork.ready.limit": "Dừng khi dùng hết số token này",
+  "aiWork.ready.parallel": "Hãy đặt \"{name}\" trước. Nếu không, việc này có thể lâu hơn nhiều lần.",
   "aiWork.ready.remade": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại; hãy xem trước khi bắt đầu.",
   "aiWork.ready.sees": "AI được xem những gì",
   "aiWork.ready.seesHint": "Nội dung và bằng chứng của từng phát hiện, trong phạm vi cài đặt AI cho phép.",

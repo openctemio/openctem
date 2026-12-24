@@ -319,6 +319,52 @@ describe('when the tokens do not reach', () => {
   })
 })
 
+describe('a large piece of work on a model of the organization', () => {
+  const note = /Set "Requests at the same time" first/
+  const page = (questions: number, settings: object) => {
+    serve({
+      [base]: aiCheck({
+        state: 'ready',
+        actions: ['start'],
+        estimate: { questions, tokens: 1_000_000, measured: false, fits: true },
+      }),
+      '/api/v1/organization/settings/ai': {
+        ...{ source: 'own', provider: 'openai_compatible', max_parallel: 0 },
+        ...settings,
+      },
+    })
+    show(<AICheckPage id="c1" />)
+    return screen.findByRole('button', { name: 'Try 50 findings first' })
+  }
+
+  it('says to choose the number of requests first, and does not stand in the way', async () => {
+    const start = await page(1_001, {})
+    const shown = await screen.findByTestId('ai-check-parallel')
+    expect(shown).toHaveTextContent(note)
+    expect(within(shown).getByRole('link')).toHaveAttribute('href', '/settings/ai')
+    expect(start).toBeEnabled()
+  })
+
+  it.each([
+    ['the number is chosen', 1_001, { max_parallel: 6 }],
+    ['the platform gives the model', 1_001, { source: 'platform' }],
+    // A hosted provider has a fixed number and does not look for one.
+    ['a hosted provider', 1_001, { provider: 'openai' }],
+    ['little work', 1_000, {}],
+  ])('says nothing: %s', async (_, questions, settings) => {
+    await page(questions, settings)
+    await act(async () => {})
+    expect(screen.queryByTestId('ai-check-parallel')).toBeNull()
+  })
+
+  it('does not read the settings for someone who may not change them', async () => {
+    maySet = false
+    await page(1_001, {})
+    expect(screen.queryByTestId('ai-check-parallel')).toBeNull()
+    expect(get).not.toHaveBeenCalledWith('/api/v1/organization/settings/ai')
+  })
+})
+
 // server/docs/specs/ai-check-findings.md: before the start, what cannot be a false positive
 describe('what the AI cannot call a false positive', () => {
   const none = (kind: string, reason: NoFalsePositive['reason'], findings: number, of = findings) =>

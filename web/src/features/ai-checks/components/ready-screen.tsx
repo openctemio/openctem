@@ -19,6 +19,7 @@ import type { AICheck, CheckLevel } from '../types'
 import { FactRow, Facts } from './facts'
 import { LevelChoice } from './level-choice'
 import { NoFalsePositiveNote } from './no-false-positive'
+import { ParallelNote } from './parallel-note'
 import { TokenShortage } from './token-shortage'
 
 /** Room above the estimate, in round thousands. */
@@ -119,6 +120,7 @@ export function ReadyScreen({
       <NoFalsePositiveNote check={check} />
       {/* The limit is set right below, so only the month is said here. */}
       <TokenShortage estimate={estimate && { ...estimate, limit_short: 0 }} />
+      {may && <ParallelNote questions={estimate?.questions ?? 0} canChange={canChange} />}
       {may && (
         <div className="max-w-xl space-y-4">
           {(noProof > 0 || check.ask_without_proof) && (

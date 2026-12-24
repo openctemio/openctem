@@ -186,6 +186,7 @@
   "aiWork.ready.getCode": "Update the sensor or CI runner and scan again to get the code.",
   "aiWork.ready.leftOut": "Left out: {list}",
   "aiWork.ready.limit": "Stop when this many tokens are used",
+  "aiWork.ready.parallel": "Set \"{name}\" first. Otherwise this work can take several times longer.",
   "aiWork.ready.remade": "The AI settings have changed. The estimate is made again; look at it before you start.",
   "aiWork.ready.sees": "What the AI sees",
   "aiWork.ready.seesHint": "The text and the evidence of each finding, as far as your AI settings allow.",
