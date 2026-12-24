@@ -236,6 +236,11 @@ import { FindingRowId } from '@/features/findings/components/cells/finding-row-i
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
+import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
+import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
+import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
+import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -448,6 +453,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
   }
 }
@@ -839,6 +846,8 @@ function FindingsContent() {
     !hideInfo &&
     searchParams.get(INFORMATIONAL_PARAM) === 'true' &&
     defaultHidesInformational(searchParams, includeInformational)
+  // Findings on out-of-scope assets are left out unless the URL asks for them.
+  const scopeView = outOfScopeView(searchParams)
   const setHideInfo = useCallback(
     (value: boolean) =>
       replaceUrlSearch(
@@ -1042,6 +1051,7 @@ function FindingsContent() {
     practiceView,
     severities.join(),
     hideInfo,
+    scopeView,
     statuses.join(),
     sourceFilter.join(),
     priorityClasses.join(),
@@ -1102,6 +1112,7 @@ function FindingsContent() {
     if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
+    if (scopeView !== 'exclude') filters.out_of_scope = scopeView
     if (savedId) filters.view = savedId
     if (!savedId || rawLens) filters.state = lens
     if (statuses.length > 0) {
@@ -1152,6 +1163,7 @@ function FindingsContent() {
     noOwnerActive,
     severities,
     hideInfo,
+    scopeView,
     statuses,
     sourceFilter,
     priorityClasses,
@@ -1785,6 +1797,10 @@ function FindingsContent() {
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
+                    <OutOfScopeBadge
+                      hidden={row.original.assetOutOfScope}
+                      kind={row.original.assetOutOfScopeKind}
+                    />
                     {hasDataFlow && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -2843,6 +2859,14 @@ function FindingsContent() {
     </>
   )
 
+  // How many the list leaves out: the same request, out of scope only.
+  const outOfScopeHidden = useOutOfScopeFindings(
+    apiFilters,
+    urlSettled && scopeView === 'exclude' && !listForbidden
+  )
+
+  const handleScopeApplied = useCallback(() => void mutateFindings(), [mutateFindings])
+
   const filterBar = (
     <FilterBar
       search={searchParams}
@@ -2866,6 +2890,15 @@ function FindingsContent() {
                   : activeQuickView?.informational_hidden
             }
             onChange={setHideInfo}
+          />
+          <ScopeChangeChip onApplied={handleScopeApplied} />
+          <OutOfScopeChip
+            view={scopeView}
+            hiddenCount={outOfScopeHidden.count}
+            reasons={outOfScopeHidden.reasons}
+            onChange={(view) =>
+              replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
+            }
           />
         </>
       }

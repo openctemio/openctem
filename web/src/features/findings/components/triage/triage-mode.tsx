@@ -695,7 +695,7 @@ export function TriageMode() {
   } else if (done) {
     centre = (
       <div className="mx-auto max-w-md space-y-3 py-12 text-center" data-testid="triage-done">
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-section">
           {session.items.length === 0
             ? t('findings.triageMode.emptyTitle', 'Nothing to triage here')
             : t('findings.triageMode.doneTitle', 'Queue done')}

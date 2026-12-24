@@ -9,7 +9,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -22,14 +21,7 @@ import (
 type AITriageHandler struct {
 	triageService *aitriage.AITriageService // May be nil if AI triage is not configured
 	logger        *logger.Logger
-	// bulkAllowance spends one rate-limit unit per finding of a bulk
-	// request beyond the first (nil: no limit).
-	bulkAllowance func(tenantID string, n int) bool
 }
-
-// SetBulkAllowance makes a bulk request count each finding against the
-// tenant's AI triage rate limit.
-func (h *AITriageHandler) SetBulkAllowance(f func(tenantID string, n int) bool) { h.bulkAllowance = f }
 
 // NewAITriageHandler creates a new AI triage handler.
 // triageService can be nil - handler will return 503 for operations that require the service.
@@ -60,18 +52,28 @@ func (h *AITriageHandler) checkServiceAvailable(w http.ResponseWriter) bool {
 // RequestTriageRequest represents a request to trigger AI triage.
 type RequestTriageRequest struct {
 	Mode string `json:"mode"` // "quick" or "detailed" (optional, defaults to quick)
+	// Again asks the model also when nothing changed since the last result.
+	Again bool `json:"again"`
 }
 
 // RequestTriageResponse represents the response from triggering AI triage.
 type RequestTriageResponse struct {
 	JobID  string `json:"job_id"`
 	Status string `json:"status"`
+	// Joined: the analysis was there already; the caller waits for it too.
+	Joined bool `json:"joined,omitempty"`
+	// Waiting is its place in the queue.
+	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
+	// Result is the last result: nothing changed since, so nothing was sent.
+	Result *TriageResultResponse `json:"result,omitempty"`
 }
 
 // BulkTriageRequest represents a request to triage multiple findings.
 type BulkTriageRequest struct {
 	FindingIDs []string `json:"finding_ids"`
 	Mode       string   `json:"mode"` // "quick" or "detailed" (optional)
+	// Again asks the model also where nothing changed since the last result.
+	Again bool `json:"again"`
 }
 
 // BulkTriageResponse represents the response from bulk triage.
@@ -115,6 +117,8 @@ type TriageResultResponse struct {
 	// NotFiled says why no request was filed from the result:
 	// requester_rights, rights_not_checked or pentest. The web UI translates it.
 	NotFiled string `json:"not_filed,omitempty"`
+	// Waiting is where an analysis stands that has not ended (latest result only).
+	Waiting *aitriage.WaitingRun `json:"waiting,omitempty"`
 }
 
 // =============================================================================
@@ -170,6 +174,7 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 		FindingID:  findingID,
 		TriageType: "manual",
 		UserID:     &userID,
+		Again:      req.Again,
 	}
 
 	result, err := h.triageService.RequestTriage(r.Context(), triageReq)
@@ -179,11 +184,15 @@ func (h *AITriageHandler) RequestTriage(w http.ResponseWriter, r *http.Request) 
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(RequestTriageResponse{
-		JobID:  result.JobID,
-		Status: result.Status,
-	})
+	resp := RequestTriageResponse{JobID: result.JobID, Status: result.Status, Joined: result.Joined, Waiting: result.Waiting}
+	if result.Result != nil { // nothing was queued
+		last := h.toTriageResponse(result.Result)
+		resp.Result = &last
+		w.WriteHeader(http.StatusOK)
+	} else {
+		w.WriteHeader(http.StatusAccepted)
+	}
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // GetTriageResult handles GET /api/v1/findings/{id}/ai-triage
@@ -201,7 +210,7 @@ func (h *AITriageHandler) GetTriageResult(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	result, err := h.triageService.GetLatestTriageByFinding(r.Context(), tenantID, findingID)
+	result, err := h.triageService.GetLatestTriageByFinding(r.Context(), tenantID, findingID, middleware.GetLocalUserID(r.Context()))
 	if err != nil {
 		// "Not found" means no triage has been run yet — return 200 with null data
 		// instead of 404, since the finding exists but just hasn't been triaged.
@@ -296,9 +305,20 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 	_ = json.NewEncoder(w).Encode(response)
 }
 
-// RequestBulkTriage handles POST /api/v1/findings/ai-triage/bulk
-// Triggers AI triage for multiple findings.
-// Limits: max 100 findings, max 64KB payload size.
+// RequestBulkTriage handles POST /api/v1/findings/ai-triage, and the retired
+// POST /api/v1/findings/ai-triage/bulk.
+// @Summary      Ask AI triage for several findings
+// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code. Needs findings:write, findings:bulk_update and ai_triage:trigger.
+// @Tags         Findings
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body  body  BulkTriageRequest  true  "The findings"
+// @Success      202  {object}  BulkTriageResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error  "AI_QUEUE_FULL_PERSON or AI_QUEUE_FULL_ORG, with waiting and limit"
+// @Router       /findings/ai-triage [post]
 func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Request) {
 	if !h.checkServiceAvailable(w) {
 		return
@@ -356,14 +376,6 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	// Each finding is one AI call: the request spent one unit of the
-	// tenant's allowance, the other findings spend the rest.
-	if h.bulkAllowance != nil && !h.bulkAllowance(tenantID, len(req.FindingIDs)-1) {
-		w.Header().Set("Retry-After", "60")
-		apierror.TooManyRequests("Too many AI triage requests: each finding of a bulk request counts toward the limit. Send fewer findings, or wait a minute.").WriteJSON(w)
-		return
-	}
-
 	h.logger.Info("Bulk AI triage requested",
 		"tenant_id", tenantID,
 		"count", len(req.FindingIDs),
@@ -375,6 +387,7 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		TenantID:   tenantID,
 		FindingIDs: req.FindingIDs,
 		UserID:     &userID,
+		Again:      req.Again,
 	}
 
 	result, err := h.triageService.RequestBulkTriage(r.Context(), bulkReq)
@@ -426,6 +439,7 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		ErrorCode:               r.ErrorCode,
 		LLMModel:                r.LLMModel,
 		NotFiled:                r.NotFiled,
+		Waiting:                 r.Waiting,
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")
@@ -454,6 +468,9 @@ const (
 )
 
 func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeQueueError(w, err) || writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, aitriage.ErrPlatformAINotSetUp):
 		apierror.New(http.StatusServiceUnavailable, aiErrPlatformNotConfigured,
@@ -474,9 +491,6 @@ func (h *AITriageHandler) handleServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, aitriage.ErrPolicyRestricted):
 		apierror.New(http.StatusForbidden, aiErrPolicyRestricted,
 			"Your organization's AI data policy keeps this finding away from AI (pentest campaign above the TLP limit for AI, or AI turned off for the campaign).").WriteJSON(w)
-
-	case errors.Is(err, aitriagedom.ErrDuplicateRequest):
-		apierror.Conflict("A triage request is already in progress for this finding").WriteJSON(w)
 
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Triage result").WriteJSON(w)

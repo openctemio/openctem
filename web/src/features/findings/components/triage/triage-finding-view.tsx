@@ -152,7 +152,7 @@ export function TriageFindingView({
       <h2
         id="triage-finding-title"
         dir="auto"
-        className="text-xl font-semibold tracking-tight [unicode-bidi:isolate]"
+        className="text-dialog tracking-tight [unicode-bidi:isolate]"
       >
         {title}
       </h2>

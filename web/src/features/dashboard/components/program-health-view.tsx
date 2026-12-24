@@ -623,7 +623,7 @@ export function ProgramHealthView() {
             <MetricStrip items={view.strip} />
 
             <section className="space-y-3">
-              <h2 className="text-base font-semibold">
+              <h2 className="text-section">
                 {t('insights.programHealth.fixQuality', 'How well fixes hold')}
               </h2>
               <MetricRowList rows={view.fixRows} />

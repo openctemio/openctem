@@ -54,16 +54,35 @@ func assetTimeout(ctx context.Context, err error) error {
 // idx_assets_tenant_last_seen serves it per tenant.
 const assetKeysetOrder = "a.last_seen DESC, a.id DESC"
 
+// assetListWhere is the WHERE of a list query on the alias "a", its values
+// and the first free placeholder: the compiled filter, live assets only, and
+// the properties param.
+func assetListWhere(q asset.WhereQuery) (where string, args []any, next int, err error) {
+	// Defense in depth: a WHERE that does not start with the tenant
+	// predicate did not come from filterspec.Compile.
+	if q.Where == nil || !strings.HasPrefix(q.Where.SQL, assetlist.Fields.TenantSQL+" = $") || q.Where.OrderBy == "" {
+		return "", nil, 0, errUncompiledAssetFilter
+	}
+	where = liveAssetSQL("a") + " AND " + q.Where.SQL
+	args = append([]any{}, q.Where.Args...)
+	next = q.Where.NextArg
+	if cond, propArgs := propertiesCondition(q.Properties, next); cond != "" {
+		where += " AND " + cond
+		args = append(args, propArgs...)
+		next += len(propArgs)
+	}
+	return where, args, next, nil
+}
+
 // ListWhere lists one page of the assets a compiled filter matches (the
 // list query contract). The filter starts with the caller's tenant and data
 // scope; soft-deleted assets never match. The total is exact up to
 // asset.CountCap and capped above it, so a count never reads the whole
 // tenant.
 func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (asset.WhereResult, error) {
-	// Defense in depth: a WHERE that does not start with the tenant
-	// predicate did not come from filterspec.Compile.
-	if q.Where == nil || !strings.HasPrefix(q.Where.SQL, assetlist.Fields.TenantSQL+" = $") || q.Where.OrderBy == "" {
-		return asset.WhereResult{}, errUncompiledAssetFilter
+	where, args, next, err := assetListWhere(q)
+	if err != nil {
+		return asset.WhereResult{}, err
 	}
 	tx, err := beginRead(ctx, r.db.DB, assetListTimeout)
 	if err != nil {
@@ -78,14 +97,6 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 		perPage = maxAssetPageRows
 	}
 	page := max(q.Page, 1)
-	where := liveAssetSQL("a") + " AND " + q.Where.SQL
-	args := append([]any{}, q.Where.Args...)
-	next := q.Where.NextArg
-	if cond, propArgs := propertiesCondition(q.Properties, next); cond != "" {
-		where += " AND " + cond
-		args = append(args, propArgs...)
-		next += len(propArgs)
-	}
 
 	countSQL := cappedCountSQL(where)
 	var total int64

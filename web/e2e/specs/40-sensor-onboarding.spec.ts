@@ -3,8 +3,10 @@ import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
- * Add sensor (research/280, 356): one panel, inline on the empty Sensors page
- * and in the Add sensor dialog, and one path: the dialog opens on one command
+ * Add sensor (server/docs/specs/sensor-install.md): one panel, inline on the
+ * empty Sensors page and in the Add sensor dialog. With a sensor release that
+ * reads a join value it opens on one line and the field for the code the host
+ * prints. With an older one the dialog opens on one command
  * that carries a single-use code (no API key, no policy file, a watch that
  * ends on "Paired:"), the platform tabs switch the command, the status shows
  * "waiting for the sensor"; the approve page a sensor's link opens reads the
@@ -29,6 +31,22 @@ async function openPanel(page: Page): Promise<Locator> {
     return page.getByRole('dialog')
   }
   return page.locator('main#content')
+}
+
+/**
+ * The install answer without the one-line command: what the console gets while
+ * the organization turned that command off, or the platform installs a sensor
+ * older than it. `change` edits the rest of the answer.
+ */
+async function withoutTheShortCommand(
+  page: Page,
+  change: (body: Record<string, unknown>) => Record<string, unknown> = (body) => body
+) {
+  await page.route('**/api/v1/sensors/install-templates', async (route) => {
+    const response = await route.fetch()
+    const { join: _join, command: _command, ...body } = await response.json()
+    await route.fulfill({ response, json: change(body) })
+  })
 }
 
 async function seriousAxeIn(page: Page, selector: string) {
@@ -57,10 +75,11 @@ async function seriousAxeIn(page: Page, selector: string) {
 
 for (const width of [1440, 390]) {
   test(
-    `one path: the dialog opens on one command with its code, at ${width}px`,
+    `without the short command: the dialog opens on one command with its code, at ${width}px`,
     { tag: ['@sensors'] },
     async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
+      await withoutTheShortCommand(page)
       const panel = await openPanel(page)
       await expect(panel.getByTestId('sensor-onboarding')).toBeVisible()
       // The inline empty state waits for a click; the dialog shows the
@@ -98,6 +117,48 @@ for (const width of [1440, 390]) {
   )
 
   test(
+    `with a sensor that reads a join value: one line and the code field, at ${width}px`,
+    { tag: ['@sensors'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      // What the API answers once the platform installs sensor v0.45.0.
+      const command = `docker run --rm ghcr.io/openctemio/sensor:v0.45.0@sha256:${'ab'.repeat(32)} install https://ctem.example.test --join acme.${'Ab-_'.repeat(36)} | sh`
+      await page.route('**/api/v1/sensors/install-templates', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), join: `acme.${'Ab-_'.repeat(36)}`, command },
+        })
+      })
+      const made: string[] = []
+      page.on('request', (r) => {
+        if (r.url().includes('/sensor-pairings/expectations')) made.push(r.url())
+      })
+      const panel = await openPanel(page)
+      const line = panel.locator('pre[data-format]').first()
+      await expect(line).toHaveText(command, { timeout: 15_000 })
+      await expect(panel.getByRole('textbox', { name: 'Pairing code' })).toBeVisible()
+      await expect(panel.getByRole('radio')).toHaveCount(0)
+
+      await panel.getByRole('button', { name: 'What this command does' }).click()
+      await expect(panel.getByText('runs on the host with your Docker rights')).toBeVisible()
+      await panel.getByRole('button', { name: 'Show every step' }).click()
+      await expect(line).toContainText('--cap-drop ALL')
+      await panel.getByRole('button', { name: 'Other ways to install' }).click()
+      await panel.getByRole('radio', { name: 'Kubernetes' }).click()
+      await expect(line).toContainText('kind: Deployment')
+      expect(made, 'opening Add sensor made a pairing code').toEqual([])
+
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      )
+      expect(sideways).toBeLessThanOrEqual(0)
+      const sel = (await page.getByRole('dialog').count()) > 0 ? '[role=dialog]' : 'main#content'
+      expect(await seriousAxeIn(page, sel)).toEqual([])
+    }
+  )
+
+  test(
     `a private platform CA: every command pins its root, at ${width}px`,
     { tag: ['@sensors'] },
     async ({ page }) => {
@@ -105,38 +166,31 @@ for (const width of [1440, 390]) {
       // The e2e stack has a public certificate; give the real answer the
       // platform_ca an API with PLATFORM_CA_CERT_FILE sends.
       const root = 'ab'.repeat(32)
-      await page.route('**/api/v1/sensors/install-templates', async (route) => {
-        const response = await route.fetch()
-        const body = await response.json()
-        await route.fulfill({
-          response,
-          json: {
-            ...body,
-            docker: `${body.docker}\n# SENSOR_CA_SHA256=${root}`,
-            multi: `./sensors.sh add 'openctem-sensor' --api-url 'https://ctem.example.test' --ca-sha256 ${root}`,
-            platform_ca: {
-              pin: root,
-              download_path: '/api/v1/sensors/platform-ca',
-              certificates: [
-                {
-                  common_name: 'OpenCTEM Internal CA - ECC Intermediate',
-                  sha256: 'CD:'.repeat(31) + 'CD',
-                  sha256_hex: 'cd'.repeat(32),
-                  root: false,
-                  not_after: '2036-08-09T14:58:23Z',
-                },
-                {
-                  common_name: 'OpenCTEM Internal CA - 2026 ECC Root',
-                  sha256: 'AB:'.repeat(31) + 'AB',
-                  sha256_hex: root,
-                  root: true,
-                  not_after: '2036-08-09T14:58:23Z',
-                },
-              ],
+      await withoutTheShortCommand(page, (body) => ({
+        ...body,
+        docker: `${body.docker}\n# SENSOR_CA_SHA256=${root}`,
+        multi: `./sensors.sh add 'openctem-sensor' --api-url 'https://ctem.example.test' --ca-sha256 ${root}`,
+        platform_ca: {
+          pin: root,
+          download_path: '/api/v1/sensors/platform-ca',
+          certificates: [
+            {
+              common_name: 'OpenCTEM Internal CA - ECC Intermediate',
+              sha256: 'CD:'.repeat(31) + 'CD',
+              sha256_hex: 'cd'.repeat(32),
+              root: false,
+              not_after: '2036-08-09T14:58:23Z',
             },
-          },
-        })
-      })
+            {
+              common_name: 'OpenCTEM Internal CA - 2026 ECC Root',
+              sha256: 'AB:'.repeat(31) + 'AB',
+              sha256_hex: root,
+              root: true,
+              not_after: '2036-08-09T14:58:23Z',
+            },
+          ],
+        },
+      }))
       const panel = await openPanel(page)
       const show = panel.getByRole('button', { name: 'Show the command' })
       if (await show.isVisible()) await show.click()

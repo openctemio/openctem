@@ -94,6 +94,9 @@ const POLLING_BASELINE: Record<string, number> = {
   // announces: one read when the next snapshot is due (at least 30 s apart),
   // every 15 s only while the first build runs.
   'features/dashboards/api/widget-data.ts': 1,
+  // A scope change is applied in the background and no event announces its
+  // end: asked every 3 s only while one is being applied (about a minute).
+  'features/scope/components/scope-change-chip.tsx': 1,
   'features/ci-runners/api/use-ci.ts': 1,
   // Runs and refused exchanges are polled only while the CI setup dialog
   // waits for a first run (10 s, the dialog open): neither is pushed as an
@@ -128,7 +131,7 @@ const POLLING_BASELINE: Record<string, number> = {
   'features/sensors/components/sensor-detail-sheet.tsx': 1,
   'features/sensors/components/sensor-install-flow.tsx': 1,
   // Add sensor: the approved sensor's first heartbeat, stops once it is seen.
-  'features/sensors/components/sensor-onboarding-panel.tsx': 1,
+  'features/sensors/components/sensor-install-result.tsx': 1,
   'lib/api/hooks.ts': 1,
   'lib/api/scan-workflow-hooks.ts': 1,
   'lib/api/security-hooks.ts': 1,

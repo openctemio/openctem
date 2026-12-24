@@ -38,6 +38,54 @@ func name() string { return "test:" + rand.Text() }
 func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
 	t.Run("who gets a place", func(t *testing.T) { rig{t, s, pass}.whoGetsAPlace() })
 	t.Run("how a place ends", func(t *testing.T) { rig{t, s, pass}.howAPlaceEnds() })
+	t.Run("fewer places for a slow model", func(t *testing.T) { rig{t, s, pass}.adapts() })
+}
+
+// More places than the model can answer: halved until it keeps up, one back
+// after a run of answers.
+func (r rig) adapts() {
+	t, ctx, s, c := r.t, context.Background(), r.s, name()
+	now := func(want int) {
+		t.Helper()
+		if _, n, err := s.Used(ctx, c, 10); err != nil || n != want {
+			t.Fatalf("%d places now, want %d (%v)", n, want, err)
+		}
+	}
+	late := func(ago time.Duration) { t.Helper(); r.must(s.Adapt(ctx, c, 10, false, ago)) }
+	answers := func(n int) {
+		t.Helper()
+		for range n {
+			r.must(s.Adapt(ctx, c, 10, true, 0))
+		}
+	}
+	answers(50)
+	now(10)
+	late(time.Second)
+	now(5)
+	late(time.Minute) // it began before the cut: the same slowness
+	now(5)
+	for _, want := range []int{2, 1, 1} {
+		r.pass(20 * time.Millisecond)
+		late(0)
+		now(want)
+	}
+	if in, _ := r.enter(c, "one", 10, false); !in {
+		t.Error("a slow model gets nothing at all")
+	}
+	if in, _ := r.enter(c, "two", 10, true); in {
+		t.Error("the cut does not count")
+	}
+	if used, _, err := s.Used(ctx, c, 10); err != nil || used != 1 {
+		t.Errorf("%d used (%v)", used, err)
+	}
+	answers(llm.AnswersForOneMore - 1)
+	now(1)
+	answers(1)
+	now(2)
+	r.pass(20 * time.Millisecond)
+	late(0)
+	answers(9 * llm.AnswersForOneMore)
+	now(10)
 }
 
 func (r rig) whoGetsAPlace() {

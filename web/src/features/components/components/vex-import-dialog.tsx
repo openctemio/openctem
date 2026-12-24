@@ -220,7 +220,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-md border p-2">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold tabular-nums">{value}</div>
+      <div className="tabular-nums text-section">{value}</div>
     </div>
   )
 }

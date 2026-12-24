@@ -51,6 +51,7 @@ import {
   type Period,
 } from '@/features/dashboard/lib/format'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
 
 type TopRiskRow = ExecTopRisk & { rowId: string }
 
@@ -286,9 +287,7 @@ export default function ExecutiveSummaryPage() {
         <section className="space-y-3">
           {/* The heading alone: its hint is the table's caption, so no row of
               text stands between the heading and the rows. */}
-          <h2 className="text-base font-semibold">
-            {t('insights.executive.topRisks', 'Top risks')}
-          </h2>
+          <h2 className="text-section">{t('insights.executive.topRisks', 'Top risks')}</h2>
           {summaryLoading ? (
             <div className="space-y-px overflow-hidden rounded-lg border">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -424,7 +423,7 @@ export default function ExecutiveSummaryPage() {
 
         {/* Process metrics: a fixed 90-day window */}
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('insights.executive.process', 'Process health')}
             <span className="ms-2 text-sm font-normal text-muted-foreground">{window90}</span>
           </h2>
@@ -492,6 +491,10 @@ export default function ExecutiveSummaryPage() {
             />
           )}
         </section>
+        <OutOfScopeLine
+          open={summary?.out_of_scope_open}
+          critical={summary?.out_of_scope_critical}
+        />
       </PageStack>
     </Main>
   )

@@ -34,6 +34,10 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeInfo[] = [
     name: 'Comments on findings',
   },
   {
+    id: 'remediation_task',
+    name: 'My remediation tasks',
+  },
+  {
     id: 'scan_started',
     name: 'Scan started',
   },
@@ -95,6 +99,7 @@ export const NOTIFICATION_TYPE_ICONS: Record<string, typeof AlertTriangle> = {
   finding_status_change: CheckCircle,
   finding_comment: Info,
   finding_mention: User,
+  remediation_task: User,
   scan_started: Scan,
   scan_completed: CheckCircle,
   scan_failed: XCircle,

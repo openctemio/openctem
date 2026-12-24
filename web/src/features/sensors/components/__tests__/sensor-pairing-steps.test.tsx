@@ -118,6 +118,9 @@ async function pick(user: ReturnType<typeof userEvent.setup>, sas = '512, tiger,
   await user.click(await screen.findByRole('radio', { name: sas }))
 }
 
+/** A product that needs its role at approval (a scanning sensor is asked its name only). */
+const otherProduct = { host_facts: { hostname: 'dmz-01', product: 'openctem-asset-collector' } }
+
 async function openMoreOptions(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /more options/i }))
 }
@@ -146,9 +149,12 @@ describe('EnterCodePanel', () => {
     // the one the host shows out of three.
     expect(await screen.findAllByRole('radio')).toHaveLength(3)
     expect(screen.queryByTestId('pairing-fingerprint')).not.toBeInTheDocument()
-    expect(screen.getByTestId('pairing-scope-note')).toHaveTextContent(/organization's scope/i)
+    // What helps to recognise the machine is in sight, the rest one click away.
     expect(screen.getByText('dmz-01')).toBeInTheDocument()
     expect(screen.getByText('203.0.113.7 (public internet)')).toBeInTheDocument()
+    expect(screen.queryByText('SHA256:abc')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByTestId('pairing-scope-note')).toHaveTextContent(/organization's scope/i)
     expect(screen.getByText('198.51.100.20')).toBeInTheDocument()
     expect(screen.getByText('3 min ago')).toBeInTheDocument()
     expect(screen.getByText('SHA256:abc')).toBeInTheDocument()
@@ -196,7 +202,7 @@ describe('EnterCodePanel', () => {
     expect(approve).toBeEnabled()
   })
 
-  it('closes the form after a wrong pick the API refused', async () => {
+  it('says a wrong pick closed the request, and leads back to the code field', async () => {
     api.lookup.mockResolvedValue(pendingView())
     api.approve.mockRejectedValue(new ApiClientError('closed', 'FINGERPRINT_MISMATCH', 409))
     const user = userEvent.setup()
@@ -207,8 +213,11 @@ describe('EnterCodePanel', () => {
     await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
     expect(api.approve.mock.calls[0][1].fingerprint).toBe('108 · apple · river · stone')
     expect(await screen.findByRole('alert')).toHaveTextContent(/request was closed/i)
-    expect(screen.getByRole('button', { name: /^approve into acme$/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /^reject$/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^approve into acme$/i })).toBeNull()
+    expect(screen.queryByRole('radio')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Enter the new code' }))
+    expect(screen.getByRole('textbox', { name: /pairing code/i })).toHaveValue('')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('looks up the code from the link once and never approves on its own', async () => {
@@ -224,7 +233,7 @@ describe('EnterCodePanel', () => {
   })
 
   it('sends the picked fingerprint, the step-up proof, the code and the default narrow profile', async () => {
-    api.lookup.mockResolvedValue(pendingView())
+    api.lookup.mockResolvedValue(pendingView(otherProduct))
     api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
     const user = userEvent.setup()
     render(panel())
@@ -265,7 +274,7 @@ describe('EnterCodePanel', () => {
   })
 
   it('never offers the broad legacy grant', async () => {
-    api.lookup.mockResolvedValue(pendingView())
+    api.lookup.mockResolvedValue(pendingView(otherProduct))
     const user = userEvent.setup()
     render(panel())
     await findByCode(user)
@@ -307,7 +316,11 @@ describe('EnterCodePanel', () => {
     expect(await screen.findByTestId('pairing-organization')).toHaveTextContent(
       'The sensor joins Acme'
     )
-    expect(screen.getByTestId('pairing-phishing-warning')).toBeInTheDocument()
+    // Without a click, and after the question.
+    const warning = screen.getByTestId('pairing-phishing-warning')
+    expect(warning).toHaveTextContent(/never approve a link or code someone sent you/i)
+    const question = screen.getByTestId('pairing-fingerprint-picker')
+    expect(question.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('refuses to approve once the page shows another organization than the review', async () => {

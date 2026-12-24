@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,14 +14,26 @@ import (
 // type declared and used but not listed in IsValidType made every in-app
 // notice of that type fail validation and be dropped (sensor grant and scope
 // changes, CI security, member lifecycle, scan approvals, scan window
-// overrides, attack surface digests).
+// overrides, attack surface digests, remediation tasks). Every file of the
+// package is read: a type may be declared outside entity.go.
 func TestEveryDeclaredTypeIsValid(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "entity.go", nil, 0)
+	files, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var decls []ast.Decl
+	for _, e := range files {
+		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), e.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decls = append(decls, f.Decls...)
+	}
 	n := 0
-	for _, d := range f.Decls {
+	for _, d := range decls {
 		g, ok := d.(*ast.GenDecl)
 		if !ok || g.Tok != token.CONST {
 			continue

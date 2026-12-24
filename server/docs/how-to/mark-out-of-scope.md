@@ -188,15 +188,17 @@ does not refuse them by itself.
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.
 
-## 7. For operators: switch the stored state off
+## 7. For operators: switch hiding off
 
 The platform stores whether an asset is out of scope, with its findings and exposures
-([how it works](../architecture/out-of-scope.md)). Lists, figures and deadlines do not use this yet.
-`SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
+([how it works](../architecture/out-of-scope.md)). Assets that are not yours, retired or archived and their findings are
+left out of the inventory, the findings list, exports, dashboards and attack paths. Exposure lists, approval queues,
+other work queues, alerts and deadlines do not use this yet. Rows of an asset that only must not be scanned stay,
+labeled "Do not scan". `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
 
 1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
-2. The next background runs clear the state. Nothing was deleted.
-3. Remove the variable and restart to store it again.
+2. The next background runs clear the state, so hidden findings are back. Nothing was deleted. The "Do not scan" label stays.
+3. Remove the variable and restart to hide them again.
 
 Scanning does not change either way, and findings closed as out of scope stay closed. A background run that fails
 shows as a failed `scope-effects` run in the controller metrics; the state keeps its last value until the next good run.

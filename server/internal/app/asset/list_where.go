@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -55,14 +56,32 @@ func (s *AssetService) ListAssetsWhere(ctx context.Context, c ListCaller, q List
 	})
 }
 
+type reasonCounter interface {
+	CountOutOfScopeReasons(ctx context.Context, q assetdom.WhereQuery) (map[scope.OutOfScopeKind]int64, error)
+}
+
+// CountOutOfScopeReasons says how many of the assets a list query selects
+// each out-of-scope reason hides, as the caller: the WHERE of the list.
+func (s *AssetService) CountOutOfScopeReasons(ctx context.Context, c ListCaller, q ListQuery) (map[scope.OutOfScopeKind]int64, error) {
+	repo, ok := s.repo.(reasonCounter)
+	if !ok {
+		return nil, ErrListUnavailable
+	}
+	w, err := s.CompileList(ctx, c, q.Spec, q.UnclassifiedScanned)
+	if err != nil {
+		return nil, err
+	}
+	return repo.CountOutOfScopeReasons(ctx, assetdom.WhereQuery{Where: w, Properties: q.Properties})
+}
+
 // CompileList compiles an asset filter as the caller (for lists, counts
-// and the other reads that must match the list).
+// and the other reads that must match the list), with the list's defaults.
 func (s *AssetService) CompileList(ctx context.Context, c ListCaller, spec *filterspec.Spec, scanned bool) (*filterspec.Where, error) {
 	actor, _, err := datascope.ListActor(ctx, s.dataScope, c)
 	if err != nil {
 		return nil, err
 	}
-	return filterspec.Compile(spec, assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor)
+	return filterspec.Compile(assetlist.WithAssetDefaults(spec), assetlist.FieldsFor(assetlist.MonitoringScanned(scanned)), actor)
 }
 
 // ipContextReader reads the IP addresses tab's columns.

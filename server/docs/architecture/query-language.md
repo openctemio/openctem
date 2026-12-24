@@ -258,6 +258,7 @@ material, free-form properties and personal contact data.
 | Pentest member rule (`FindingMemberVisibilitySQL`: campaign members only; for the client role, only the findings published to them, `campaignaccess.PublishedToClientSQL`) | the findings registry's `MemberVisibility`, for every non-administrator | never bypass it |
 | Draft and in-review pentest findings left out | entity mandatory filter | `status = draft` returns 0 |
 | Branch-only findings left out | entity mandatory filter | `branch_only = true` returns 0 |
+| Findings hidden because their asset is not ours, retired or archived left out | entity default filter | ask for them with `out_of_scope = only` or `include` |
 | Findings on, and assets that are, bug-bounty program assets left out | entity mandatory filter (internal field) | not name the field |
 | Deleted assets left out | entity mandatory filter (internal field) | not name the field |
 | Entity permission | plan layer | an entity without it is refused |

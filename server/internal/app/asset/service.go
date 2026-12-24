@@ -1821,8 +1821,9 @@ func (s *AssetService) GetInventoryOverview(ctx context.Context, tenantID, actin
 // counted only over the assets the acting user may list.
 // Filters: types (asset_type ANY), lenses (asset_lens ANY), tags (overlap,
 // matches List semantics) and attribution (the list's ?attribution= values,
-// parsed and applied exactly as List does; none = every attribution state).
-func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID string, isAdmin bool, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*assetdom.AggregateStats, error) {
+// parsed and applied exactly as List does; none = every attribution state);
+// outOfScope is the list's out_of_scope filter, empty for its default.
+func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID string, isAdmin bool, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*assetdom.AggregateStats, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
@@ -1836,7 +1837,7 @@ func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID
 			return nil, fmt.Errorf("%w: unknown lens %q", shared.ErrValidation, l)
 		}
 	}
-	return s.repo.GetAggregateStats(ctx, parsedTenantID, access, types, lenses, tags, subType, attributionValues, countByFields...)
+	return s.repo.GetAggregateStats(ctx, parsedTenantID, access, types, lenses, tags, subType, attributionValues, outOfScope, countByFields...)
 }
 
 // ListTags returns the tags of the tenant's assets the caller may list, most
@@ -2370,6 +2371,10 @@ type AssetDisplay struct {
 	// CrownJewel and InternetFacing: the asset facts a findings row shows.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope; empty in scope.
+	OutOfScopeKind string
+	// OutOfScope: that reason hides it from default lists and figures.
+	OutOfScope bool
 }
 
 // GetAssetDisplayInfo resolves the display label of many assets with two
@@ -2415,7 +2420,7 @@ func (s *AssetService) GetAssetDisplayInfo(ctx context.Context, tenantID string,
 	for id, info := range infos {
 		result[id.String()] = AssetDisplay{
 			ID: id.String(), Name: info.Name, Type: info.Type.String(),
-			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing,
+			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing, OutOfScopeKind: info.OutOfScopeKind, OutOfScope: info.OutOfScope,
 		}
 		if info.Type == assetdom.AssetTypeRepository {
 			repoIDs = append(repoIDs, id)

@@ -492,6 +492,8 @@
   "assets.findings.emptyHint": "Tài sản này chưa có phát hiện bảo mật nào.",
   "assets.findings.firstSeen": "Thấy lần đầu {date}",
   "assets.findings.loadFailed": "Không tải được phát hiện",
+  "assets.findings.outOfScopeNote": "Các phát hiện vẫn được giữ, nhưng không tính vào số liệu.",
+  "assets.findings.outOfScopeTitle": "Tài sản ngoài phạm vi",
   "assets.findings.remediation": "Khắc phục:",
   "assets.findings.status.accepted": "Đã chấp nhận",
   "assets.findings.status.false_positive": "Dương tính giả",

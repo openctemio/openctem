@@ -1199,6 +1199,9 @@ the owner team:
   of both tasks are told, with counts and task titles only (never finding
   titles).
 
+A person switches them off with **My remediation tasks** in Account >
+Notifications.
+
 `email_digest` (`none` / `daily` / `weekly`) is stored but no digest sender
 exists yet, and no in-app notification is emailed individually, so the in-app
 filters above have no email path to apply to.

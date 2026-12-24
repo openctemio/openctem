@@ -1010,7 +1010,7 @@ scoped read never does (the same rule as the findings list).
 
 | Table | Grain | Columns |
 |---|---|---|
-| `dash_asset_state` (F1) | asset × dimension combination | `lens` (open, fixed, dispositioned), `severity`, `priority_class` (`none` = unclassified), `sla_state` (ok, warning, breached, none), `source`, `kev`, `reachable`, `age_band` (0-30, 31-60, 61-90, 90+ for open findings, `na` otherwise), `pentest_campaign_id` → `finding_count`, `epss_sum` |
+| `dash_asset_state` (F1) | asset × dimension combination | `lens` (open, fixed, dispositioned, obsolete, out_of_scope), `severity`, `priority_class` (`none` = unclassified), `sla_state` (ok, warning, breached, none), `source`, `kev`, `reachable`, `age_band` (0-30, 31-60, 61-90, 90+ for open findings, `na` otherwise), `pentest_campaign_id` → `finding_count`, `epss_sum` |
 | `dash_asset_day` (F2) | asset × UTC day × severity × priority × `pentest_campaign_id` (as in F1), monthly partitions on `day` | `opened`, `fixed`, `dispositioned`, `reopened`, `net_open_delta`, `fixed_within_sla`, `fix_hours_hist` (12 log2 buckets: under 1 h, 1-2 h, ... 1024 h and more) |
 | `dash_asset_rank` (F3) | asset × list kind × partition, top 10 | kinds `fix_next` (priority, severity, newest), `sla_due` (earliest SLA deadline), `oldest` (first detected); `finding_id`, `priority_class`, `severity`, `sort_at` |
 | `dash_dirty_assets` | one row per pending mark | `tenant_id`, `asset_id`, `reasons` (bits), `marked_at` |
@@ -1061,6 +1061,22 @@ asset_id, day)`; `dash_asset_rank (tenant_id, kind, asset_id, rank)`;
 Row-level security policies exist on all five tables in shadow mode, like the
 other tenant tables; isolation is enforced by `tenant_id` in every query.
 
+### Out of scope and obsolete findings
+
+Two states of `dash_asset_state` hold what no other figure counts:
+
+- `out_of_scope`: an open finding whose asset is out of scope
+  ([out-of-scope.md](out-of-scope.md)). It is in no widget, trend or rank list. Every dashboard read carries its
+  total for the read's own scope as `out_of_scope` (`open`, `critical` and the findings list that shows them), and
+  the page prints one line under the widgets: "Out of scope: 28 open findings (3 critical)". The line needs
+  `findings:read`, and is absent when nothing is hidden.
+- `obsolete`: a finding that went away without a fix (`ClosureReason.IsObsolete`). It leaves the open count on its
+  close date and is never counted as fixed, in the state, the daily flow or the time to fix.
+
+The live dashboard queries (executive summary, statistics, program and cycle metrics, risk snapshots) leave
+out-of-scope findings out the same way, and the executive summary returns `out_of_scope_open` and
+`out_of_scope_critical`. Risk snapshots already stored are history and are not rewritten.
+
 ### Change marking
 
 AFTER triggers append `(tenant_id, asset_id, reasons)` to
@@ -1069,8 +1085,8 @@ AFTER triggers append `(tenant_id, asset_id, reasons)` to
 | Table | Trigger | Reason bit |
 |---|---|---|
 | `findings` | insert and delete: statement-level over the transition table, one row per distinct asset | 1 |
-| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, epss_score, resolved_at, last_reopened_at), and the old asset of a moved finding | 1 |
-| `assets` | insert, delete, update of asset_type, criticality, status, is_crown_jewel, exposure, is_internet_accessible, deleted_at, program_only, environment | 2 |
+| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, asset_out_of_scope, epss_score, resolved_at, last_reopened_at), and the old asset of a moved finding | 1 |
+| `assets` | insert, delete, update of asset_type, criticality, status, is_crown_jewel, exposure, is_internet_accessible, deleted_at, program_only, environment, and going out of scope or back | 2 |
 | `asset_group_members` | insert, update, delete (statement-level) | 4 |
 | `asset_owners` | insert, update, delete (statement-level) | 8 |
 | (time) | `dash_mark_aged_assets` | 16 |

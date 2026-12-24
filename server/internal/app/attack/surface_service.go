@@ -204,7 +204,7 @@ func (s *SurfaceService) GetStats(ctx context.Context, tenantID shared.ID) (*Sur
 	// Get total assets count
 	totalAssets, err := s.assetRepo.Count(ctx, asset.Filter{
 		TenantID: &tenantIDStr,
-	}.WithAttribution(approved).WithDataScope(scope))
+	}.WithInScope().WithAttribution(approved).WithDataScope(scope))
 	if err != nil {
 		s.logger.Error("failed to count total assets", "error", err)
 		totalAssets = 0
@@ -213,11 +213,11 @@ func (s *SurfaceService) GetStats(ctx context.Context, tenantID shared.ID) (*Sur
 	// Internet-facing assets (the one definition, asset.InternetFacing).
 	facing := s.countOrZero(ctx, "internet-facing assets", asset.Filter{
 		TenantID: &tenantIDStr,
-	}.WithInternetFacing(true).WithAttribution(approved).WithDataScope(scope))
+	}.WithInternetFacing(true).WithInScope().WithAttribution(approved).WithDataScope(scope))
 	criticalFacing := s.countOrZero(ctx, "critical internet-facing assets", asset.Filter{
 		TenantID:      &tenantIDStr,
 		Criticalities: []asset.Criticality{asset.CriticalityCritical, asset.CriticalityHigh},
-	}.WithInternetFacing(true).WithAttribution(approved).WithDataScope(scope))
+	}.WithInternetFacing(true).WithInScope().WithAttribution(approved).WithDataScope(scope))
 
 	// Trends: what is new in the last 7 days, with the same data scope as
 	// the totals above.
@@ -225,7 +225,7 @@ func (s *SurfaceService) GetStats(ctx context.Context, tenantID shared.ID) (*Sur
 	newAssets := s.countOrZero(ctx, "new assets", asset.Filter{
 		TenantID:     &tenantIDStr,
 		CreatedAfter: &since,
-	}.WithAttribution(approved).WithDataScope(scope))
+	}.WithInScope().WithAttribution(approved).WithDataScope(scope))
 	newlyExposed := s.countNewlyExposed(ctx, tenantID, scope, since)
 
 	// Get assets with risk score for average calculation
@@ -347,7 +347,7 @@ func (s *SurfaceService) getExposedServicesList(ctx context.Context, tenantID st
 	)
 	result, err := s.assetRepo.List(ctx, asset.Filter{
 		TenantID: &tenantID,
-	}.WithInternetFacing(true).WithAttribution(approved).WithDataScope(scope), opts, pagination.Pagination{Page: 1, PerPage: limit})
+	}.WithInternetFacing(true).WithInScope().WithAttribution(approved).WithDataScope(scope), opts, pagination.Pagination{Page: 1, PerPage: limit})
 	if err != nil {
 		s.logger.Error("failed to get exposed services", "error", err)
 		return []ExposedService{}
@@ -393,7 +393,7 @@ func (s *SurfaceService) getRecentChanges(ctx context.Context, tenantID shared.I
 
 	result, err := s.assetRepo.List(ctx, asset.Filter{
 		TenantID: &tenantIDStr,
-	}.WithAttribution(approved).WithDataScope(scope), asset.ListOptions{}, pagination.Pagination{Page: 1, PerPage: limit})
+	}.WithInScope().WithAttribution(approved).WithDataScope(scope), asset.ListOptions{}, pagination.Pagination{Page: 1, PerPage: limit})
 	if err != nil {
 		s.logger.Error("failed to get recently added assets", "error", err)
 	} else {

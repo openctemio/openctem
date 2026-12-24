@@ -293,7 +293,7 @@ export function ConnectionErrorScreen({
         <ServerCrash className="h-7 w-7" aria-hidden />
       </ScreenMark>
       <div className="space-y-1">
-        <h1 className="text-lg font-semibold">
+        <h1 className="text-page">
           {rateLimited
             ? t('common.bootstrap.busyTitle', 'The server is busy')
             : t('common.bootstrap.unreachableTitle', 'Can’t reach the server')}
@@ -373,7 +373,7 @@ function OrganizationClosedScreen({ title, message }: { title: string; message: 
         <Ban className="h-7 w-7" aria-hidden />
       </ScreenMark>
       <div className="space-y-1">
-        <h1 className="text-lg font-semibold">{title}</h1>
+        <h1 className="text-page">{title}</h1>
         <p className="text-muted-foreground max-w-sm text-sm">{message}</p>
       </div>
       {/* The person's other organizations and their own account stay

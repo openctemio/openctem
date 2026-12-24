@@ -6,7 +6,6 @@ import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
-  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -16,6 +15,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
+import { SensorDialogBody } from './sensor-dialog-body'
 import { SensorOnboardingPanel } from './sensor-onboarding-panel'
 
 /** The page-header entry point; hidden without sensors:pair. */
@@ -86,14 +86,14 @@ export function AddSensorDialog({
           <DialogTitle>{t('sensors.onboard.add')}</DialogTitle>
           <DialogDescription>{t('sensors.onboard.description')}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="py-4">
+        <SensorDialogBody className="py-4">
           <SensorOnboardingPanel
             canInstallWithKey={canInstallWithKey}
             onInstallWithKey={onInstallWithKey}
             onOpenSensor={onOpenSensor}
             onDone={() => onOpenChange(false)}
           />
-        </DialogBody>
+        </SensorDialogBody>
       </DialogContent>
     </Dialog>
   )

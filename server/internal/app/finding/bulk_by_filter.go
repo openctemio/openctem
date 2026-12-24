@@ -133,7 +133,7 @@ func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilter
 	if err != nil {
 		return nil, err
 	}
-	spec := vulnerability.WithBranchOnlyDefault(in.Spec)
+	spec := vulnerability.WithFindingDefaults(in.Spec)
 	where, err := filterspec.Compile(spec, vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err

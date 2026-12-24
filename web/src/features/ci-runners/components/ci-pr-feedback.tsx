@@ -96,9 +96,7 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
           <div>
-            <CardTitle className="text-base">
-              {t('scans.ci.feedback.github', 'GitHub App')}
-            </CardTitle>
+            <CardTitle>{t('scans.ci.feedback.github', 'GitHub App')}</CardTitle>
             <CardDescription>
               {github?.configured ? (
                 t(
@@ -179,9 +177,7 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
           <div>
-            <CardTitle className="text-base">
-              {t('scans.ci.feedback.gitlab', 'GitLab groups')}
-            </CardTitle>
+            <CardTitle>{t('scans.ci.feedback.gitlab', 'GitLab groups')}</CardTitle>
             <CardDescription>
               {t(
                 'scans.ci.feedback.gitlabDescription',

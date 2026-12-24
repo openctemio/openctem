@@ -27,6 +27,8 @@ type Factory struct {
 
 	// places bounds the calls a connection gets at the same time (places.go).
 	places PlaceStore
+	// paused: see SetPause.
+	paused func(ctx context.Context, conn, tenantID string) (bool, error)
 }
 
 // PlatformSource answers the console's platform AI configuration.
@@ -146,7 +148,7 @@ func (f *Factory) CreateProviderForTenant(tenantID string, aiSettings tenant.AIS
 		return f.createPlatformProvider(scope, tenantID)
 
 	case tenant.AIModeBYOK:
-		return f.createBYOKProvider(aiSettings, scope)
+		return f.createBYOKProvider(aiSettings, scope, tenantID)
 
 	default:
 		// Default to platform if mode is empty
@@ -172,7 +174,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		baseURL, allowPrivate := f.platformSource.PlatformAIEndpoint(ctx)
 		p, err := f.BuildPlatformProvider(Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL, AllowPrivate: allowPrivate})
 		p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
-		return f.placed(p, err, scope, PlacesFor(f.platformSource.PlatformAIParallel(ctx), provider))
+		return f.placed(p, err, scope, tenantID, PlacesFor(f.platformSource.PlatformAIParallel(ctx), provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -190,7 +192,7 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
 	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
-	return f.placed(p, err, scope, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
 
 // createInternalProvider is the platform's provider for a request that may
@@ -214,7 +216,7 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 	}
 	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
 	// The same connection as the platform's provider without a mark: one count.
-	return f.placed(p, err, scope, PlacesFor(f.platformSource.PlatformAIParallel(ctx), spec.Provider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformSource.PlatformAIParallel(ctx), spec.Provider))
 }
 
 // internalModelProvider asks before every call whether the mark is still in
@@ -291,7 +293,7 @@ func (f *Factory) build(spec Spec) (Provider, error) {
 }
 
 // createBYOKProvider creates a provider using tenant's own API key.
-func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (Provider, error) {
+func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID string) (Provider, error) {
 	// An OpenAI-compatible server may need no key (the settings allow that);
 	// every other provider does.
 	if settings.APIKey == "" && settings.Provider != tenant.LLMProviderOpenAICompatible {
@@ -324,7 +326,7 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL})
 	p, err = f.rateLimited(p, err, scope)
-	return f.placed(p, err, scope, PlacesFor(settings.MaxParallel, provider))
+	return f.placed(p, err, scope, tenantID, PlacesFor(settings.MaxParallel, provider))
 }
 
 func defaultModel(provider string) string {

@@ -216,6 +216,7 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"AIWorkQueue.Marked":                                       "system: the queue worker takes findings that automatic triage could not queue yet; ids only, each goes into the queue of its own organization, and a person never sees the result",
 	"notificationAssigneeExpr":                                 "the assignee of the finding a notice is about, with the pentest member rule; being the assignee stands in for the data scope, and both callers add the rule of hidden assets",
 	"WorkMailRepository.LeaveOut":                              "system: which queued e-mails to drop; returns queue ids only, and who may open the item is asked at sending (workmail.Opener)",
 	"WorkMailRepository.EnqueueDueSoon":                        "system: queues ids of findings near their deadline for their assignees; nothing is returned, and who may open the finding is asked at sending",
@@ -279,6 +280,7 @@ var findingReadsReviewed = map[string]string{
 	"DashboardWidgetRepository.HasFindings":                    "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.Outcomes":                       "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.Rank":                           "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
+	"scopeEffectsPossibleSQL":                                  "system: whether an organization has anything for the scope pass to do; one yes or no, no finding reaches a person",
 	"ticketIssues":                                             "dashboard finding rule (findingWhere: campaign membership rule only), like the other dashboard reads; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.TicketNoise":                    "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
 	"DashboardWidgetRepository.TicketsByTeam":                  "follow-up: campaign membership rule only; the client role's unpublished-finding exclusion is missing",
@@ -375,6 +377,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountDuplicatesOfWhere":                 "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountFacetsWhere":                       "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountOpenByAssetID":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.CountOutOfScopeReasons":                 "rule: compiled findings registry (data scope and MemberVisibility); the service compiles the list's own filter for the caller",
 	"FindingRepository.CountWhere":                             "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountWindow":                            "follow-up: scheduled report count, scope applied, pentest rule not",
 	"FindingRepository.CoverageCandidateAssets":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -493,7 +496,6 @@ var findingReadsReviewed = map[string]string{
 	"ScopeCoverageRepository.ExclusionMatches":                 "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
 	"ScopeEffectsRepository.CloseOutOfScope":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScopeEffectsRepository.ReopenBackInScope":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"ScopeEffectsRepository.TenantsWithScopeEffects":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueIntelChanges":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueReconcile":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueTenant":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

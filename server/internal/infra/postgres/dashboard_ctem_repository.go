@@ -74,12 +74,14 @@ func (r *DashboardWidgetRepository) HasFindings(ctx context.Context, scope dashb
 	return ok, nil
 }
 
-// assetWhere is the asset predicate set for a query over assets (alias a).
+// assetWhere is the asset predicate set for a query over assets (alias a):
+// live assets in scope, no program assets, within the read's data scope.
 func assetWhere(scope dashboard.ReadScope) *whereBuilder {
 	b := &whereBuilder{args: []any{scope.TenantID.String()}}
 	b.add("a.tenant_id = $1")
 	b.add("a.deleted_at IS NULL")
 	b.add("NOT a.program_only")
+	b.add("NOT out_of_scope_hides(a.out_of_scope_kind)")
 	if scope.Assets != nil {
 		cond, args := filterspec.ScopeSQL("a.id", scope.Assets, len(b.args)+1)
 		b.args = append(b.args, args...)
@@ -95,7 +97,7 @@ func assetWhere(scope dashboard.ReadScope) *whereBuilder {
 func findingWhere(scope dashboard.ReadScope) *whereBuilder {
 	b := &whereBuilder{args: []any{scope.TenantID.String()}}
 	b.add("f.tenant_id = $1")
-	b.add("NOT f.branch_only")
+	b.add("NOT f.branch_only AND NOT f.asset_out_of_scope")
 	b.add(`(f.asset_id IS NULL OR EXISTS (SELECT 1 FROM assets wa
 		WHERE wa.tenant_id = $1 AND wa.id = f.asset_id AND wa.deleted_at IS NULL AND NOT wa.program_only))`)
 	if scope.Assets != nil {

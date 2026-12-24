@@ -45,7 +45,7 @@ func TestClosureQuality_RowsListsAndPrevious(t *testing.T) {
 	}
 	since := from.Format(time.RFC3339)
 	person, auto := query(t, r[0].Drill), query(t, r[1].Drill)
-	if person.Get("status") != "resolved" || person.Get("resolved_at_gte") != since || person.Get("resolved_by_null") != "false" ||
+	if person.Get("state") != "fixed" || person.Get("resolved_at_gte") != since || person.Get("resolved_by_null") != "false" ||
 		person.Get("informational") != "true" || auto.Get("resolved_by_null") != "true" {
 		t.Errorf("fix lists %s %s", r[0].Drill, r[1].Drill)
 	}
