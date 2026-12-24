@@ -29,9 +29,9 @@ func failRenameHistory(t *testing.T, tenant shared.ID) (repair func()) {
 		t.Fatal(err)
 	}
 	fn := "test_fail_rename_" + tenant.String()[:8] + tenant.String()[24:]
-	if _, err := mdb.Exec(`CREATE FUNCTION ` + fn + `() RETURNS trigger LANGUAGE plpgsql AS $$
+	if _, err := mdb.ExecContext(context.Background(), `CREATE FUNCTION `+fn+`() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN
-			IF NEW.tenant_id = '` + tenant.String() + `' AND NEW.change_type = 'renamed' THEN
+			IF NEW.tenant_id = '`+tenant.String()+`' AND NEW.change_type = 'renamed' THEN
 				RAISE EXCEPTION 'injected failure';
 			END IF;
 			RETURN NEW;
@@ -44,12 +44,12 @@ func failRenameHistory(t *testing.T, tenant shared.ID) (repair func()) {
 			return
 		}
 		repaired = true
-		_, _ = mdb.Exec(`DROP TRIGGER IF EXISTS ` + fn + ` ON asset_state_history`)
-		_, _ = mdb.Exec(`DROP FUNCTION IF EXISTS ` + fn + `()`)
+		_, _ = mdb.ExecContext(context.Background(), `DROP TRIGGER IF EXISTS `+fn+` ON asset_state_history`)
+		_, _ = mdb.ExecContext(context.Background(), `DROP FUNCTION IF EXISTS `+fn+`()`)
 		_ = mdb.Close()
 	}
 	t.Cleanup(repair)
-	if _, err := mdb.Exec(`CREATE TRIGGER ` + fn + ` BEFORE INSERT ON asset_state_history FOR EACH ROW EXECUTE FUNCTION ` + fn + `()`); err != nil {
+	if _, err := mdb.ExecContext(context.Background(), `CREATE TRIGGER `+fn+` BEFORE INSERT ON asset_state_history FOR EACH ROW EXECUTE FUNCTION `+fn+`()`); err != nil {
 		t.Fatal(err)
 	}
 	return repair
@@ -66,7 +66,7 @@ func (f *identityFixture) formerNames(t *testing.T, id, old, name, source string
 func (f *identityFixture) idOf(t *testing.T, name string) string {
 	t.Helper()
 	var id string
-	if err := f.db.QueryRow(`SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, f.tenant.String(), name).Scan(&id); err != nil {
+	if err := f.db.QueryRowContext(context.Background(), `SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, f.tenant.String(), name).Scan(&id); err != nil {
 		t.Fatalf("asset %s: %v", name, err)
 	}
 	return id

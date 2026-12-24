@@ -237,9 +237,9 @@ func TestAssetAttribution_ExcludedByOtherName_DB(t *testing.T) {
 	h.SetExclusionReader(easmapp.NewAssetExclusions(svc, names))
 	get := func(id string, perms ...string) AssetAttributionResponse {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/x/attribution", nil)
+		req := httptest.NewRequestWithContext(context.WithValue(callerCtx(false, perms...), middleware.TenantIDKey, tenant.String()),
+			http.MethodGet, "/api/v1/assets/x/attribution", nil)
 		req.SetPathValue("id", id)
-		req = req.WithContext(context.WithValue(callerCtx(false, perms...), middleware.TenantIDKey, tenant.String()))
 		rec := httptest.NewRecorder()
 		h.Get(rec, req)
 		var body AssetAttributionResponse

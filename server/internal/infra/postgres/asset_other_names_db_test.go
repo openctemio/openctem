@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -102,26 +103,30 @@ func TestOtherNames_IndexesFit_DB(t *testing.T) {
 		"idx_asset_state_history_renamed": `SELECT old_value FROM asset_state_history WHERE tenant_id = $1 AND change_type = 'renamed'`,
 	} {
 		// The planner takes an index only when its predicate follows from the query.
-		var usable bool
-		var plan strings.Builder
-		rows, err := tx.QueryContext(ctx, `EXPLAIN `+strings.ReplaceAll(q, "$1", "'"+tenant.String()+"'"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				t.Fatal(err)
-			}
-			plan.WriteString(line + "\n")
-			usable = usable || strings.Contains(line, index)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		_ = rows.Close()
-		if !usable {
-			t.Errorf("%s is not used:\n%s", index, plan.String())
+		plan := planOf(ctx, t, tx, strings.ReplaceAll(q, "$1", "'"+tenant.String()+"'"))
+		if !strings.Contains(plan, index) {
+			t.Errorf("%s is not used:\n%s", index, plan)
 		}
 	}
+}
+
+func planOf(ctx context.Context, t *testing.T, tx *sql.Tx, q string) string {
+	t.Helper()
+	rows, err := tx.QueryContext(ctx, `EXPLAIN `+q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return plan.String()
 }
