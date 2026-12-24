@@ -233,7 +233,7 @@ func TestScopeSensor_AskAndBulk_DB(t *testing.T) {
 	// At most 200 values; only for who may add scope; another organization's
 	// zones never answer.
 	many := strings.Repeat(`{"target_type":"cidr","pattern":"10.1.0.0/16"},`, 200) + `{"target_type":"cidr","pattern":"10.1.0.0/16"}`
-	h.expect(h.owner, http.MethodPost, scopeTargetsPath+"/reach", `{"items":[`+many+`]}`, http.StatusBadRequest)
+	h.expect(h.owner, http.MethodPost, scopeTargetsPath+"/reach", `{"items":[`+many+`]}`, http.StatusUnprocessableEntity)
 	h.expect(h.person(permission.ScopeRead), http.MethodPost, scopeTargetsPath+"/reach",
 		`{"items":[{"target_type":"cidr","pattern":"10.3.4.0/24"}]}`, http.StatusForbidden)
 	stranger := h.member(h.tenant(), "owner")
@@ -339,9 +339,11 @@ func TestScopeSensor_RightLost_DB(t *testing.T) {
 	*h.mode = scangov.ModeStrict
 	h.member(h.org, "admin")
 	s, gone := h.sensor(h.org), h.sensor(h.org)
-	chooser := h.person(permission.ScopeRead, permission.ScopeWrite, permission.ScopeApprove, permission.ScanZonesWrite)
+	// Only owners and administrators hold the right to manage zones.
+	chooser := h.member(h.org, "admin")
 	e := h.add(chooser, "10.1.0.0/16", s)
 	expectSensor(t, "waiting", e, "pending", scopereach.OnApproval)
+	h.exec(`UPDATE tenant_members SET role = 'member' WHERE user_id = $1 AND tenant_id = $2`, chooser.id, h.org)
 	h.customRoleMember(chooser, h.org, permission.ScopeRead, permission.ScopeWrite)
 	out := h.call(h.owner, http.MethodPost, scopeTargetsPath+"/"+e.ID+"/approve", "", http.StatusOK)
 	expectSensor(t, "right lost", out, "active", scopereach.Missing)
@@ -366,7 +368,6 @@ func TestScopeSensor_Refused_DB(t *testing.T) {
 	        VALUES ($1, NULL, $2, 'worker', 'active', 'unknown', 'daemon', $3, 'octs_plt', 'instance')`, platform, "plat-"+platform[:8], "hash-"+platform)
 	t.Cleanup(func() { h.exec(`DELETE FROM sensors WHERE id = $1`, platform) })
 	scoper := h.person(permission.ScopeRead, permission.ScopeWrite)
-	zoner := h.person(permission.ScanZonesWrite)
 
 	body := func(sensor string) string {
 		return fmt.Sprintf(`{"target_type":"cidr","pattern":"10.1.0.0/16","sensor_id":%q}`, sensor)
@@ -391,7 +392,6 @@ func TestScopeSensor_Refused_DB(t *testing.T) {
 		h.expect(u, http.MethodPost, scopeTargetsPath+"/"+e.ID+"/sensor", fmt.Sprintf(`{"sensor_id":%q}`, sensor), want)
 	}
 	choose(scoper, s, http.StatusForbidden)
-	choose(zoner, s, http.StatusForbidden)
 	choose(h.owner, foreign, http.StatusNotFound)
 	choose(foreignOwner, foreign, http.StatusNotFound)
 	h.expectZones()
