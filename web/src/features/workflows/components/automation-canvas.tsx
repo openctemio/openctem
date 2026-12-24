@@ -29,6 +29,7 @@ import type { WorkflowCatalog, WorkflowNodeType } from '@/lib/api/workflow-types
 import {
   automationConnectionRule,
   defaultConfig,
+  edgeToLastStep,
   nextNodeKey,
   unreachableNodes,
   type AutomationNode,
@@ -449,16 +450,30 @@ export function AutomationCanvas({
       label: string,
       position = { x: 250, y: 80 + nodes.length * 110 }
     ) => {
-      setNodes((nds) => {
-        const key = nextNodeKey(nds, kind)
-        const config = defaultConfig(kind)
-        if (type && kind === 'trigger') config.trigger_type = type
-        if (type && kind === 'action') config.action_type = type
-        if (type && kind === 'notification') config.notification_type = type
-        return [...nds, { id: key, type: kind, position, data: { label, nodeKey: key, config } }]
-      })
+      const key = nextNodeKey(nodes, kind)
+      const config = defaultConfig(kind)
+      if (type && kind === 'trigger') config.trigger_type = type
+      if (type && kind === 'action') config.action_type = type
+      if (type && kind === 'notification') config.notification_type = type
+      setNodes((nds) => [
+        ...nds,
+        { id: key, type: kind, position, data: { label, nodeKey: key, config } },
+      ])
+      // A step joins the last one: connecting by hand needs a mouse.
+      const join = edgeToLastStep(nodes, edges, key, kind)
+      if (join) {
+        setEdges((eds) => [
+          ...eds,
+          {
+            id: `e-${join.source}-${join.target}`,
+            ...join,
+            label:
+              join.sourceHandle === 'no' ? 'No' : join.sourceHandle === 'yes' ? 'Yes' : undefined,
+          },
+        ])
+      }
     },
-    [nodes.length, setNodes]
+    [nodes, edges, setNodes, setEdges]
   )
 
   const updateNode = (id: string, data: AutomationNodeData) =>

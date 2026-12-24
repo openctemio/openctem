@@ -16,6 +16,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useTenant } from '@/context/tenant-provider'
+import { AssigneeSelect } from '@/features/findings/components/assignee-select'
+import { useMembers } from '@/features/organization/api/use-members'
 import { useScanConfigs } from '@/lib/api/scan-hooks'
 import {
   AUTOMATION_STATUS_TARGETS,
@@ -276,6 +279,139 @@ function RequestFields({
   )
 }
 
+/** The person an "Assign user" step gives the finding to: picked, never typed as an id. */
+function AssignUserField({
+  userId,
+  disabled,
+  onChange,
+}: {
+  userId?: string
+  disabled?: boolean
+  onChange: (id: string | undefined) => void
+}) {
+  const { t } = useTranslation()
+  const { currentTenant } = useTenant()
+  const { members } = useMembers(userId ? currentTenant?.id : undefined, {
+    userIds: userId ? [userId] : undefined,
+    limit: 1,
+  })
+  const known = userId ? members.find((m) => m.user_id === userId) : undefined
+  const label = t('automations.inspector.assignee', 'Assign to')
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <AssigneeSelect
+        id="automation-assignee"
+        layout="field"
+        title={label}
+        placeholder={t('automations.inspector.choosePerson', 'Choose a person')}
+        disabled={disabled}
+        value={
+          userId
+            ? { id: userId, name: known?.name || known?.email || userId, email: known?.email }
+            : null
+        }
+        onChange={(u) => onChange(u?.id)}
+      />
+    </div>
+  )
+}
+
+/**
+ * The ticket a step files: the system (the organization's own connection is
+ * used), then its fields. Jira takes a project key and an issue type; GitHub
+ * an owner and a repository.
+ */
+function TicketFields({
+  ac,
+  disabled,
+  onChange,
+}: {
+  ac: Record<string, unknown>
+  disabled?: boolean
+  onChange: (next: Record<string, unknown>) => void
+}) {
+  const { t } = useTranslation()
+  const github = typeof ac.provider === 'string' && ac.provider.toLowerCase() === 'github'
+  const text = (k: string) => (typeof ac[k] === 'string' ? (ac[k] as string) : '')
+  const field = (k: string, id: string, label: string, hint?: string) => (
+    <div className="space-y-1.5" key={k}>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        disabled={disabled}
+        defaultValue={text(k)}
+        placeholder={hint}
+        onBlur={(e) => {
+          const v = e.target.value.trim()
+          const next = { ...ac }
+          if (v) next[k] = v
+          else delete next[k]
+          onChange(next)
+        }}
+      />
+    </div>
+  )
+  return (
+    <>
+      <div className="space-y-1.5">
+        <Label>{t('automations.inspector.ticketSystem', 'Ticket system')}</Label>
+        <Select
+          value={github ? 'github' : 'jira'}
+          disabled={disabled}
+          onValueChange={(v) => {
+            // The other system's fields do not apply: start that one clean.
+            onChange(v === 'github' ? { provider: 'github' } : {})
+          }}
+        >
+          <SelectTrigger aria-label={t('automations.inspector.ticketSystem', 'Ticket system')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="jira">{'Jira'}</SelectItem>
+            <SelectItem value="github">{'GitHub'}</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'automations.inspector.ticketConnectionHint',
+            "The step uses your organization's connection to this system."
+          )}
+        </p>
+      </div>
+      {github ? (
+        <>
+          {field(
+            'owner',
+            'automation-ticket-owner',
+            t('automations.inspector.ticketOwner', 'Owner')
+          )}
+          {field(
+            'repo',
+            'automation-ticket-repo',
+            t('automations.inspector.ticketRepo', 'Repository')
+          )}
+        </>
+      ) : (
+        <>
+          {field(
+            'project_key',
+            'automation-ticket-project',
+            t('automations.inspector.ticketProject', 'Jira project key'),
+            'SEC'
+          )}
+          {field(
+            'issue_type',
+            'automation-ticket-type',
+            t('automations.inspector.ticketIssueType', 'Issue type (optional)'),
+            'Bug'
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 function ActionFields({
   config,
   catalog,
@@ -361,6 +497,21 @@ function ActionFields({
           </p>
           <RequestFields type={type} ac={ac} disabled={readOnly} onChange={setAc} />
         </>
+      ) : type === 'assign_user' ? (
+        <AssignUserField
+          userId={typeof ac.user_id === 'string' && ac.user_id ? ac.user_id : undefined}
+          disabled={readOnly}
+          onChange={(id) => setAc(id ? { ...ac, user_id: id } : {})}
+        />
+      ) : type === 'create_ticket' ? (
+        <TicketFields ac={ac} disabled={readOnly} onChange={setAc} />
+      ) : type === 'update_ticket' ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'automations.inspector.updateTicketNote',
+            "Sends the finding's status to its linked ticket. Nothing to set."
+          )}
+        </p>
       ) : type ? (
         <JsonField
           key={type}

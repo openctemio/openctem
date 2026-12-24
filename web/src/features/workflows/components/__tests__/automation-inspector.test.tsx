@@ -21,7 +21,27 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
   }),
 }))
 
+// The person picker lists the members; one is the person already chosen.
+vi.mock('@/features/organization/api/use-members', () => ({
+  useMembers: () => ({
+    members: [
+      { user_id: 'u-ana', name: 'Ana Pham', email: 'ana@example.test' },
+      { user_id: 'u-bo', name: 'Bo Tran', email: 'bo@example.test' },
+    ],
+    total: 2,
+    isLoading: false,
+  }),
+}))
+vi.mock('@/context/tenant-provider', () => ({
+  useTenant: () => ({ currentTenant: { id: 't1', slug: 'acme', name: 'Acme' } }),
+}))
+
 beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
   Element.prototype.scrollIntoView ??= () => {}
 })
 
@@ -37,6 +57,15 @@ const catalog: WorkflowCatalog = {
     { type: 'request_false_positive', permission: 'findings:write', allowed: true },
   ],
   notifications: [{ type: 'slack', permission: 'integrations:read', allowed: true }],
+}
+
+const stepCatalog: WorkflowCatalog = {
+  ...catalog,
+  actions: [
+    { type: 'assign_user', permission: 'findings:assign', allowed: true },
+    { type: 'create_ticket', permission: 'findings:write', allowed: true },
+    { type: 'update_ticket', permission: 'findings:write', allowed: true },
+  ],
 }
 
 // Every channel kind the platform delivers.
@@ -240,5 +269,85 @@ describe('inspector parsers', () => {
     expect(parseConfigJson('{"x": 1}')).toEqual({ ok: true, value: { x: 1 } })
     expect(parseConfigJson('[1]').ok).toBe(false)
     expect(parseConfigJson('{').ok).toBe(false)
+  })
+
+  it('picks the person to assign from the members, never as JSON', async () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('action', { action_type: 'assign_user', action_config: {} })}
+        catalog={stepCatalog}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.queryByLabelText('Settings (JSON)')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Choose a person/ }))
+    await userEvent.click(await screen.findByText('Bo Tran'))
+    const sent = onChange.mock.calls.at(-1)![0]
+    expect(sent.config.action_config).toEqual({ user_id: 'u-bo' })
+  })
+
+  it('shows the person already chosen by name', () => {
+    render(
+      <AutomationInspector
+        node={node('action', { action_type: 'assign_user', action_config: { user_id: 'u-ana' } })}
+        catalog={stepCatalog}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.getByRole('button', { name: /Ana Pham/ })).toBeInTheDocument()
+  })
+
+  it('sets up a Jira ticket with fields, not JSON', () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('action', { action_type: 'create_ticket', action_config: {} })}
+        catalog={stepCatalog}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.queryByLabelText('Settings (JSON)')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Jira project key'), { target: { value: 'SEC' } })
+    fireEvent.blur(screen.getByLabelText('Jira project key'))
+    expect(onChange.mock.calls.at(-1)![0].config.action_config).toEqual({ project_key: 'SEC' })
+  })
+
+  it('sets up a GitHub issue with owner and repository', async () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('action', {
+          action_type: 'create_ticket',
+          action_config: { provider: 'github' },
+        })}
+        catalog={stepCatalog}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'acme' } })
+    fireEvent.blur(screen.getByLabelText('Owner'))
+    expect(onChange.mock.calls.at(-1)![0].config.action_config).toEqual({
+      provider: 'github',
+      owner: 'acme',
+    })
+    expect(screen.getByLabelText('Repository')).toBeInTheDocument()
+  })
+
+  it('has nothing to set for updating a ticket and says what it does', () => {
+    render(
+      <AutomationInspector
+        node={node('action', { action_type: 'update_ticket', action_config: {} })}
+        catalog={stepCatalog}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.queryByLabelText('Settings (JSON)')).toBeNull()
+    expect(screen.getByText(/status to its linked ticket/)).toBeInTheDocument()
   })
 })

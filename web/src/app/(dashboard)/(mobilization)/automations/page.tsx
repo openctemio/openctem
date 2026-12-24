@@ -531,7 +531,7 @@ export default function WorkflowsPage() {
         edges: [],
       }
 
-      await createWorkflow(request)
+      const created = await createWorkflow(request)
       toast.success(
         t('automations.toast.created', 'Workflow "{name}" created successfully', {
           name: newWorkflowName,
@@ -541,6 +541,8 @@ export default function WorkflowsPage() {
       setIsCreateDialogOpen(false)
       setNewWorkflowName('')
       setNewWorkflowDescription('')
+      // The dialog promised the builder: open it on the new automation.
+      if (created?.id) await handleEditInBuilder(created)
     } catch (err) {
       toast.error(
         getErrorMessage(err, t('automations.toast.createFailed', 'Could not create workflow'))
