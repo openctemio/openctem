@@ -56,7 +56,10 @@ Elevation lives in the header row on every page: "Read-only" with an Elevate
 button, or the acting role and its end time with "End now". The elevate dialog
 asks for the role, the duration, the reason and the authenticator code in one
 form; the code goes in the step-up header of `POST /admin/auth/elevate`, which
-always needs a fresh proof (it never rides another action's step-up window). A
+always needs a fresh proof: a new code, or a security-key answer given for this
+action. The refusal of such an action names it (`details.action`); the console
+sends the name with the security-key request, and the answer is recorded for
+that action only, apart from the step-up window, for one use within a minute. A
 refused code is shown under the code field. An administrator with a usable
 security key may leave the code empty, and a console that accepts only
 security keys shows no code field: the shared step-up dialog then asks for the

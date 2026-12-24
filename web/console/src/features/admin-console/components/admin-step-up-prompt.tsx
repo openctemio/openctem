@@ -16,8 +16,9 @@ import { securityKeyErrorMessage } from '../lib/security-key-errors'
  * The console's one step-up dialog. A protected action (an administrator,
  * the platform identity provider, an organization's owner or sign-in trust)
  * is refused until the administrator confirms. A security key or passkey is
- * offered first when they have one: it opens this session's five-minute
- * step-up window and adminFetch retries the action without a code. The code
+ * offered first when they have one: it confirms the one action the refusal
+ * names, else opens this session's five-minute step-up window, and adminFetch
+ * retries the action without a code. The code
  * from the authenticator app stays as the fallback where the console allows
  * it. Mounted once by the console shell (and by the enrollment gate). The
  * dialog itself is the shared StepUpDialog.
@@ -77,17 +78,21 @@ export function AdminStepUpPrompt() {
         'admin.stepUp.why',
         'This action changes who can sign in or what they may do.'
       )}
-      rememberNote={t(
-        'admin.stepUp.remember',
-        'One confirmation covers the next five minutes of such actions.'
-      )}
+      rememberNote={
+        request?.action
+          ? undefined
+          : t(
+              'admin.stepUp.remember',
+              'One confirmation covers the next five minutes of such actions.'
+            )
+      }
       loading={!request?.keyOnly && !request?.problem && !factorsKnown}
       problem={request?.problem ?? null}
       passkey={
         keyAvailable || !codeAllowed
           ? {
               onUse: async () => {
-                await adminStepUpWithKey()
+                await adminStepUpWithKey(request?.action)
                 finish({ kind: 'key' })
               },
               preferred: keyAvailable,
