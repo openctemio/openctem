@@ -126,7 +126,7 @@ where a received finding went when it is none of the action counts:
 | `merged` | a repeat of a finding the same report named, or one an earlier report of the receipt already acted on (another segment, another task of the run): one observation |
 | `exposure` | a template scanner's info match, filed as an exposure |
 | `source_mitigated` | the source said it is mitigated: it resolves a finding instead of sighting one |
-| `source_fixed_not_allowed` | the source said it is fixed and may not close findings: no sighting, nothing changes |
+| `source_fixed_not_allowed` | the source said it is fixed and may not close findings: no sighting, and the statement closes nothing. A complete scan treats the finding as one it did not report |
 | `unresolved_ref` | it named no asset of its segment (refused before ingest) |
 | `out_of_contract` | held for review with its asset by the tool's output contract |
 | `reserved_tool` | refused: the report claimed the platform matcher's tool name |

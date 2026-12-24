@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // "This is fixed" is not "I saw this again": a source's fixed statement
@@ -115,4 +116,54 @@ func TestReportedFixed_DB(t *testing.T) {
 		_, after := stored(t, a)
 		require.Equal(t, before, after)
 	})
+}
+
+// A fixed statement is not a sighting for coverage either: a complete scan
+// closes the finding as one it did not report, by the rules that decide any
+// unreported finding. A scan that proves no coverage closes nothing, and the
+// statement does not change that.
+func TestReportedFixed_CoverageDecides(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		coverage ctis.CoverageType
+		status   string
+		exitCode int
+		closes   bool
+	}{
+		{"complete scan", ctis.CoverageFull, "completed", 0, true},
+		{"partial scan", ctis.CoveragePartial, "completed", 0, false},
+		{"scan that does not say what it covered", "", "completed", 0, false},
+		{"scan that broke off", ctis.CoverageFull, "completed", 1, false},
+		{"scan that failed", ctis.CoverageFull, "failed", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := newAbsenceRun(t)
+			p := rr.r.scanProfile(rr.tn, "p-default")
+			if st := rr.send(rr.r.runCommand(rr.tn, "semgrep", p, "completed", 0), "seen", "fixed"); st.Accepted.Findings != 2 {
+				t.Fatalf("baseline: %+v", st)
+			}
+			row := func() (content string) {
+				t.Helper()
+				require.NoError(t, rr.r.db.QueryRow(`SELECT f::text FROM findings f WHERE tenant_id = $1 AND rule_id = 'fixed'`,
+					rr.tn.tenant.String()).Scan(&content))
+				return content
+			}
+			before := row()
+
+			cmd := rr.r.runCommand(rr.tn, "semgrep", p, tc.status, tc.exitCode)
+			seg := rr.tn.segment("semgrep", true, v2Finding{rule: "seen", assetRef: "repo"}, v2Finding{rule: "fixed", assetRef: "repo"})
+			at := time.Now().UTC()
+			seg.Metadata.CoverageType = tc.coverage
+			seg.Findings[1].Status = ctis.FindingStatusResolved
+			seg.Findings[1].SourceLifecycle = &ctis.SourceLifecycle{State: ctis.SourceStateFixed, LastFixedAt: &at}
+			rr.r.sendWhole(rr.tn, rr.r.openAs(rr.tn, shared.NewID().String(), "worker", &cmd, seg), seg)
+
+			require.NotEqual(t, "resolved", rr.statusOf("seen"))
+			if tc.closes {
+				require.Equal(t, "resolved", rr.statusOf("fixed"))
+				return
+			}
+			require.Equal(t, before, row(), "nothing of the finding changes")
+		})
+	}
 }
