@@ -12,6 +12,10 @@ func TestNotComparableReason(t *testing.T) {
 		want   string
 	}{
 		"same tools, all stored":        {full("trivy", "opengrep"), full("opengrep", "trivy"), ""},
+		"not judged yet":                {full("trivy"), &BranchScan{NotJudged: true, Tools: []string{"trivy"}}, NotComparableNotJudged},
+		"not judged, one tool so far":   {full("trivy", "opengrep"), &BranchScan{NotJudged: true, Tools: []string{"trivy"}}, NotComparableNotJudged},
+		"not judged, one refused":       {full("trivy"), &BranchScan{NotJudged: true, ResultsMissing: true}, NotComparableUploadRefused},
+		"default not judged yet":        {&BranchScan{NotJudged: true, Tools: []string{"trivy"}}, full("trivy"), NotComparableDefaultNotJudged},
 		"default never scanned":         {nil, full("trivy"), NotComparableDefaultNotScanned},
 		"default's results missing":     {&BranchScan{ResultsMissing: true}, full(), NotComparableDefaultIncomplete},
 		"branch never scanned":          {full("trivy"), nil, NotComparableNeverScanned},

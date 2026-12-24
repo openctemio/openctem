@@ -2,4 +2,5 @@
 
 - CI/CD, Coverage: a repository whose default branch was not scanned, but another branch was, says where ("Scanned on master, default branch not known", or "Scanned on master, not on main, the default branch") instead of "Never". The figures still count the default branch only, and the tile says so. `GET /ci/coverage` rows have `other_branch`.
 - CI/CD, Pipelines: a pipeline without a result on the default branch shows the newest result of another branch or of a merge request, named as such ("Failing on master"), and its status is no longer green. `GET /ci/pipelines` rows have `other_gate`.
+- `GET /repositories/{id}/branches`: a branch whose last run, or the default branch's, has no result yet is not `comparable` (`not_judged`, `default_not_judged`).
 - Docs: server/docs/architecture/ci-runner-identity.md

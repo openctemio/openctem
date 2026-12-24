@@ -27,7 +27,7 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 			SELECT DISTINCT ON (branch, pull_request, fork, event, ref) * FROM recent
 			ORDER BY branch, pull_request, fork, event, ref, created_at DESC
 		)
-		SELECT l.provider, l.event, l.ref, l.branch, l.pull_request, l.fork, r.tools,
+		SELECT l.provider, l.event, l.ref, l.branch, l.pull_request, l.fork, r.tools, r.status <> 'evaluated',
 			COALESCE(r.scan_failures, 0) > 0 OR r.carried_scan_failures > 0 OR COALESCE(cardinality(r.failed_capabilities), 0) > 0
 				OR COALESCE(cardinality(r.carried_failed_capabilities), 0) > 0
 				OR COALESCE((r.policy_snapshot->>'uploads_not_applied')::int, 0) > 0
@@ -45,8 +45,9 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 			run     cirun.Run
 			tools   []byte
 			missing bool
+			running bool
 		)
-		if err := rows.Scan(&run.Provider, &run.Event, &run.Ref, &run.Branch, &run.PullRequest, &run.Fork, &tools, &missing); err != nil {
+		if err := rows.Scan(&run.Provider, &run.Event, &run.Ref, &run.Branch, &run.PullRequest, &run.Fork, &tools, &running, &missing); err != nil {
 			return nil, fmt.Errorf("read the last runs of the branches: %w", err)
 		}
 		name := run.ReportBranch()
@@ -59,7 +60,7 @@ func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryI
 				return nil, fmt.Errorf("read the tools of a run: %w", err)
 			}
 		}
-		scan := &cirun.BranchScan{ResultsMissing: missing, ChangeOnly: run.Fork || run.PullRequest != "" || name != run.Branch && run.Branch != ""}
+		scan := &cirun.BranchScan{ResultsMissing: missing, NotJudged: running, ChangeOnly: run.Fork || run.PullRequest != "" || name != run.Branch && run.Branch != ""}
 		for _, l := range labels {
 			scan.Tools = append(scan.Tools, l.Name)
 		}

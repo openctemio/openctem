@@ -513,6 +513,8 @@ keeps its own package, versions and dependency chain.
 findings can be compared with the default branch's (`comparable`,
 `not_comparable_reason`): a pull or merge request scans only its change, and a
 run whose results were not all stored shows fewer findings than the code has.
+While the last run of the branch, or of the default branch, has no result yet,
+the answer is not known (`not_judged`, `default_not_judged`).
 
 ### Exchange rate limit
 

@@ -20,9 +20,9 @@ func TestBranchScans(t *testing.T) {
 		minute++
 		id := shared.NewID()
 		f.exec(ctx, t, `INSERT INTO ci_runs (id, tenant_id, provider, issuer, repository, repository_asset_id, ref, branch, commit_sha,
-				event, pull_request, fork, tools, policy_snapshot, reports_count, created_at)
+				event, pull_request, fork, tools, policy_snapshot, reports_count, status, created_at)
 			VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/api', $3, $4, $5, repeat('a', 40),
-				$6, $7, $8, $9::jsonb, NULLIF($10, '')::jsonb, $11, NOW() - INTERVAL '1 day' + make_interval(mins => $12))`,
+				$6, $7, $8, $9::jsonb, NULLIF($10, '')::jsonb, $11, 'evaluated', NOW() - INTERVAL '1 day' + make_interval(mins => $12))`,
 			id.String(), tenant.String(), asset.String(), ref, branch, event, pr, fork, tools, snapshot, reports, minute)
 		return id
 	}
@@ -35,6 +35,9 @@ func TestBranchScans(t *testing.T) {
 	pending := run(f.tenant, f.repo, "push", "refs/heads/dead", "dead", "", false, trivy, "", 2)
 	f.exec(ctx, t, `INSERT INTO ingest_jobs (id, tenant_id, report_id, payload, payload_sha, status, kind, source_ref)
 		VALUES ($1, $2, $1::uuid::text, ''::bytea, ''::bytea, 'dead', 'ci_results', $3)`, shared.NewID().String(), f.tenant.String(), pending.String())
+	// Its results arrived, nobody knows yet whether its scans worked.
+	running := run(f.tenant, f.repo, "push", "refs/heads/running", "running", "", false, both, "", 2)
+	f.exec(ctx, t, `UPDATE ci_runs SET status = 'running' WHERE id = $1`, running.String())
 	run(f.tenant, f.repo, "merge_request_event", "refs/heads/rel", "rel", "", false, both, "", 1)
 	run(f.tenant, f.repo, "pull_request", "refs/pull/5/merge", "pull/5", "5", false, both, "", 1)
 	run(f.tenant, f.repo, "push", "refs/tags/v1", "", "", false, both, "", 1)
@@ -49,6 +52,7 @@ func TestBranchScans(t *testing.T) {
 	for name, want := range map[string]string{
 		"rel": "", "tag:v1": "", "nothing": cirun.NotComparableNeverScanned,
 		"dev": cirun.NotComparableUploadRefused, "dead": cirun.NotComparableUploadRefused,
+		"running":                   cirun.NotComparableNotJudged,
 		"merge-requests/source/rel": cirun.NotComparablePartial, "pull/5": cirun.NotComparablePartial,
 	} {
 		if r := cirun.NotComparableReason(got["main"], got[name]); r != want {
