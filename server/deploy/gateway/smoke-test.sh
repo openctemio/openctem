@@ -321,7 +321,7 @@ expect "a forwarded host does not make another name good" "*421" \
 # The main site does not answer on localhost, so a console cookie of
 # localhost has no main site to go to; on the shared name the console's
 # path (the cookie's path) ends at the gateway.
-expect "the main site does not answer on localhost" " 000" "$(at "$run-gwa" https://localhost:443/login -H 'Cookie: admin_session=abc')"
+expect "the main site does not answer on localhost" "Not found here.* 421" "$(at "$run-gwa" https://localhost:443/login -H 'Cookie: admin_session=abc')"
 expect "the console's cookie path ends at the gateway on the main site" " 404" \
 	"$(at "$run-gwa" https://gateway.test:443/api/v1/admin/tenants -H 'Cookie: admin_session=abc')"
 
