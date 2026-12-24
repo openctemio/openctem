@@ -6,6 +6,7 @@ package scan
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/scope"
@@ -49,6 +50,9 @@ func (s *Service) gateWebTargets(ctx context.Context, tenantID shared.ID, scanne
 		return err
 	}
 	r.ExcludedHints = webHints(wt)
+	if i := slices.IndexFunc(wt.LeftOut, func(l scope.WebLeftOut) bool { return l.Rule.OtherSite }); i >= 0 {
+		r.ExcludedHints = append(r.ExcludedHints, fmt.Sprintf("%s is left out: %s", wt.LeftOut[i].Target, wt.LeftOut[i].Rule.ResolvedText()))
+	}
 	if scanner != "" && len(wt.LeftOut) > 0 {
 		r.Targets = wt.Targets
 		for _, l := range wt.LeftOut {
