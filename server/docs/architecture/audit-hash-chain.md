@@ -27,7 +27,7 @@ sequenceDiagram
     Note over AL,CH: UPDATE, DELETE and TRUNCATE refused by audit_chain_refuse_change outside the owner functions, UNIQUE (tenant_id, prev_hash) deferred
     V->>CH: walk from the newest anchor, recompute with the same SQL payload
     alt mismatch, link broken, position missing
-        V->>V: 409 with breaks (API), metric and log (controller)
+        V->>V: 409 with breaks (API), metric, log and one message to the administrators (controller)
     end
     RT->>CH: oldest contiguous prefix past AUDIT_RETENTION_DAYS (at least 365)
     RT->>RT: archive gz JSONL to audit-archive storage
@@ -45,7 +45,8 @@ sequenceDiagram
 | Retention and rebaseline: the only delete and rewrite paths, `SECURITY DEFINER` functions owned by the schema owner | `audit_chain_prune_prefix`, `audit_chain_rebaseline_apply` |
 | Tenant-less events (logins, failed logins) go to the system chain `ffffffff-…` | `auditdom.SystemChainTenantID` |
 | Verify: `GET /api/v1/audit-logs/verify` (admin), 409 + `breaks[]` on a break | `AuditService.VerifyChain` |
-| Hourly verification of every tenant | `internal/infra/controller/audit_chain_verify.go` |
+| Hourly verification of every tenant, the system chain and the administrators' chain, on one replica | `internal/infra/controller/audit_chain_verify.go` |
+| Message to the platform administrators (e-mail, alert webhook) about each new break, once, sent again until a channel accepts it; what was told is in the platform setting `audit_chain.told` | `internal/infra/controller/audit_chain_notice.go` |
 | Classify breaks (one implementation, shared by the CLI and the server) | `internal/app/audit/chainclassify` |
 | Classify breaks offline, every tenant | `cmd/chainaudit` |
 | Classify and rebaseline one organization from the admin console | `GET`/`POST /api/v1/admin/tenants/{tenantId}/audit-chain[/rebaseline]` (`AuditService.ClassifyChain`, `RebaselineChainIfExplained`) |

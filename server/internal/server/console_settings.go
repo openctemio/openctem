@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -122,6 +123,15 @@ func settingsRepo(repos *Repositories) platformsetting.Repository {
 		return nil
 	}
 	return repos.PlatformSetting
+}
+
+// adminChain is the administrators' own audit log for the hourly
+// verification; nil when there is none.
+func adminChain(repos *Repositories) admin.AuditLogRepository {
+	if repos.AdminAuditLog == nil {
+		return nil
+	}
+	return repos.AdminAuditLog
 }
 
 // newAdminPlatformSettingsHandler serves the moved settings; nil when the

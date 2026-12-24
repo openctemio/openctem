@@ -1457,8 +1457,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// GET /api/v1/audit-logs/verify is pull-based; this controller
 	// runs the same VerifyChain on every active tenant once an hour
 	// and emits an ERROR-level log (SIEM alert keyword
-	// "audit_chain_break") for every break. Closes the MTTD gap for
-	// tamper events where the endpoint is never called.
+	// "audit_chain_break") for every break and tells the platform
+	// administrators. Closes the MTTD gap for tamper events where the
+	// endpoint is never called.
 	w.ControllerManager.Register(controller.NewAuditChainVerifyController(
 		svc.Audit,
 		repos.Tenant,
@@ -1466,6 +1467,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			Interval: time.Hour,
 			// PerTenantLimit unset: walk every chain in full. A cap here
 			// left everything past the first 10,000 entries unverified.
+			Notifier:   newAdminDeliverer(cfg, repos, svc, log),
+			Settings:   settingsRepo(repos),
+			AdminChain: adminChain(repos),
 			// Logger: the controller adds its own "controller" attribute.
 			Logger: log,
 		},

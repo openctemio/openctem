@@ -5,8 +5,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-func newTellingController(v chainVerifier, tenants *tenantListerMock, _ *adminChainMock, _ *adminInbox, _ *consolesettingtest.Repo) *AuditChainVerifyController {
-	c := NewAuditChainVerifyController(nil, tenants, &AuditChainVerifyControllerConfig{Logger: logger.NewNop()})
+func newTellingController(v chainVerifier, tenants *tenantListerMock, admins *adminChainMock, inbox *adminInbox, repo *consolesettingtest.Repo) *AuditChainVerifyController {
+	c := NewAuditChainVerifyController(nil, tenants, &AuditChainVerifyControllerConfig{
+		Notifier: inbox, Settings: repo, AdminChain: admins, Logger: logger.NewNop()})
 	c.audit = v
 	return c
 }

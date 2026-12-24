@@ -182,6 +182,14 @@ func TestAuditChainManyBreaks(t *testing.T) {
 	b.run(1, "the same breaks after a restart")
 	b.breakChain(b.tenants.ids[0], append(many, 9999)...)
 	b.run(2, "one more")
+	b.v.errs[b.tenants.ids[0].String()] = errors.New("timeout")
+	b.run(2, "not verified")
+	delete(b.v.errs, b.tenants.ids[0].String())
+	b.run(2, "verified again, nothing new")
+	b.breakChain(b.tenants.ids[0], many[:400]...)
+	b.run(2, "most were repaired")
+	b.breakChain(b.tenants.ids[0], many[:401]...)
+	b.run(3, "a new one after the repair")
 }
 
 // One replica verifies and tells.
