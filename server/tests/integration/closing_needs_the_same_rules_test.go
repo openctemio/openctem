@@ -313,32 +313,50 @@ func TestRuleChange_LastSighting_CI(t *testing.T) {
 	}
 }
 
+// sensorScan is a completed Semgrep scan of the rig's repository.
+func sensorScan(rr *repoRun, branch string, tool *ctis.Tool, rules ...string) {
+	rr.r.t.Helper()
+	fs := make([]v2Finding, 0, len(rules))
+	for _, rule := range rules {
+		fs = append(fs, v2Finding{rule: rule, assetRef: "repo"})
+	}
+	cmd := rr.r.runCommand(rr.tn, "semgrep", "", "completed", 0)
+	seg := rr.tn.segment("semgrep", true, fs...)
+	seg.Tool = tool
+	seg.Metadata.Branch.Name, seg.Metadata.Branch.IsDefaultBranch = branch, branch == "main"
+	rr.r.sendWhole(rr.tn, rr.r.openAs(rr.tn, shared.NewID().String(), "worker", &cmd, seg), seg)
+}
+
 func TestRuleChange_LastSighting_Sensor(t *testing.T) {
+	tool := toolWith("1.0.0", rulesA)
 	for _, tc := range lastSightings {
 		t.Run(tc.name, func(t *testing.T) {
 			rr := newRepoRun(t)
-			scan := func(branch string, rules ...string) {
-				t.Helper()
-				fs := make([]v2Finding, 0, len(rules))
-				for _, rule := range rules {
-					fs = append(fs, v2Finding{rule: rule, assetRef: "repo"})
-				}
-				cmd := rr.r.runCommand(rr.tn, "semgrep", "", "completed", 0)
-				seg := rr.tn.segment("semgrep", true, fs...)
-				seg.Tool = toolWith("1.0.0", rulesA)
-				seg.Metadata.Branch.Name, seg.Metadata.Branch.IsDefaultBranch = branch, branch == "main"
-				rr.r.sendWhole(rr.tn, rr.r.openAs(rr.tn, shared.NewID().String(), "worker", &cmd, seg), seg)
-			}
-			scan("main", "a", "gone")
-			scan("release/1.x", "a", "gone")
+			sensorScan(rr, "main", tool, "a", "gone")
+			sensorScan(rr, "release/1.x", tool, "a", "gone")
 			protect(t, rr.r.db, rr.tn.tenant, "release/1.x")
-			scan("main", "a")
+			sensorScan(rr, "main", tool, "a")
 			if _, err := rr.r.db.Exec(tc.sensor, rr.tn.tenant.String()); err != nil {
 				t.Fatal(err)
 			}
-			scan("release/1.x", "a")
-			scan("release/1.x", "a")
+			sensorScan(rr, "release/1.x", tool, "a")
+			sensorScan(rr, "release/1.x", tool, "a")
 			assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", tc.status, tc.observation, tc.note)
 		})
 	}
+}
+
+// A finding held after a rule change gets one timeline entry, also when its
+// last sighting's record is removed later and every scan judges it again.
+func TestRuleChange_OneTimelineEntry(t *testing.T) {
+	rr := newRepoRun(t)
+	sensorScan(rr, "main", toolWith("1.0.0", rulesA), "a", "gone")
+	sensorScan(rr, "main", toolWith("1.0.0", rulesB), "a")
+	assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", "new", "stale", "rules_changed")
+	if _, err := rr.r.db.Exec(lastSightings[0].sensor, rr.tn.tenant.String()); err != nil {
+		t.Fatal(err)
+	}
+	sensorScan(rr, "main", toolWith("1.0.0", rulesB), "a")
+	sensorScan(rr, "main", toolWith("1.0.0", rulesB), "a")
+	assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", "new", "stale", "rules_changed")
 }

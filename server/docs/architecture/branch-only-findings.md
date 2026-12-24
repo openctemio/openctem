@@ -196,7 +196,7 @@ header of its report):
 | Neither names its content, same tool version (or none on both sides) | closes |
 | Neither names its content, another tool version | stays open |
 | The record of the last sighting is gone (retention: sensor reports after 30 days, the findings of a CI run after 90) | stays open |
-| The last sighting's report, or this run, carried no tool block | closes |
+| The last sighting's report carried no tool block, or this run carried none or left no stored report | closes |
 
 A finding that stays open is marked no longer reported (`observation_state`
 `stale`) and its timeline says why, once (`rules_changed` or

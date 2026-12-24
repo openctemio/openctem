@@ -147,3 +147,25 @@ func TestLastSightingShortcutEqualsTheFullRead_DB(t *testing.T) {
 		}
 	}
 }
+
+// An upload that leaves no stored report (the v1 routes) has a scan id nobody
+// can look up. Such a source closes its own findings as before; so does it for
+// a row without a scan id.
+func TestSourceWithoutStoredReportsStillCloses_DB(t *testing.T) {
+	for _, last := range []any{"upload-1", nil} {
+		t.Run(fmt.Sprint(last), func(t *testing.T) {
+			f := newCoverageFixture(t)
+			branch, finding := shared.NewID(), shared.NewID()
+			f.exec(t, `INSERT INTO asset_repositories (asset_id) VALUES ($1)`, f.repoAsset)
+			f.exec(t, `INSERT INTO repository_branches (id, repository_id, name, is_default) VALUES ($1, $2, 'main', true)`, branch, f.repoAsset)
+			f.exec(t, `INSERT INTO findings (id, tenant_id, asset_id, branch_id, source, tool_name, message, severity, fingerprint, status)
+				VALUES ($1, $2, $3, $4, 'sast', 'semgrep', 'm', 'high', $5, 'new')`, finding, f.tenant, f.repoAsset, branch, finding.String())
+			f.exec(t, `INSERT INTO finding_branch_occurrences (tenant_id, finding_id, branch_id, repository_id, status, last_seen_scan_id)
+				VALUES ($1, $2, $3, $4, 'open', $5)`, f.tenant, finding, branch, f.repoAsset, last)
+			fixed, err := NewFindingRepository(&DB{DB: f.db}).AutoFixStaleBranchOccurrences(context.Background(), f.tenant, branch, "semgrep", "upload-2")
+			if err != nil || len(fixed) != 1 || fixed[0] != finding {
+				t.Fatalf("fixed %v, error %v, want the one finding", fixed, err)
+			}
+		})
+	}
+}
