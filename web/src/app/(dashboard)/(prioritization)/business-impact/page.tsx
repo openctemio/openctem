@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Building2, Crown } from 'lucide-react'
 import { useTenant } from '@/context/tenant-provider'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useAssetStats } from '@/features/assets/hooks/use-assets'
 import { DEFAULT_ATTRIBUTION } from '@/features/assets/lib/inventory-url'
 import {
@@ -152,6 +153,11 @@ export default function BusinessImpactPage() {
   } = useCrownJewels()
 
   const isLoading = statsLoading || assetStatsLoading || buLoading || crownLoading
+  // The server names a part it could not read: the finding counts then count
+  // as a failed read, never as zeros.
+  const findingsFailure =
+    statsError ??
+    (isPartUnavailable(stats, 'findings') ? new Error('findings unavailable') : undefined)
 
   // Derived metrics from real data
   const criticalFindings = stats.findings.bySeverity['critical'] || 0
@@ -198,10 +204,10 @@ export default function BusinessImpactPage() {
           )}
         />
 
-        {(statsError && !statsLoading) || (assetStatsError && !assetStatsLoading) ? (
+        {(findingsFailure && !statsLoading) || (assetStatsError && !assetStatsLoading) ? (
           <ErrorState
             title={t('prioritization.businessImpact.stat.errorTitle', 'business impact figures')}
-            error={statsError ?? assetStatsError}
+            error={findingsFailure ?? assetStatsError}
             onRetry={() => {
               void retryStats()
               void retryAssetStats()
@@ -210,7 +216,7 @@ export default function BusinessImpactPage() {
         ) : (
           <MetricStrip
             loading={isLoading}
-            error={statsError ?? assetStatsError}
+            error={findingsFailure ?? assetStatsError}
             items={[
               {
                 key: 'assets',
