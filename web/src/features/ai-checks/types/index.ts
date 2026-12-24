@@ -105,6 +105,8 @@ export interface AICheck {
     left_out_reasons: Record<string, number> | null
     /** Without the answers of the trial that nobody has judged. */
     verdicts: Partial<Record<Verdict, number>> | null
+    /** The AI was not asked: the value of a password, key or token is hidden. */
+    value_hidden?: number
   }
   estimate?: {
     questions: number

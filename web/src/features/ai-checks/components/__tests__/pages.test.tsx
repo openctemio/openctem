@@ -1001,15 +1001,7 @@ describe('findings whose value is hidden', () => {
     search = 'verdict=cannot_tell'
     results(
       { [url('verdict=cannot_tell')]: list(both.data[1]) },
-      {
-        estimate: {
-          questions: 1,
-          tokens: 1,
-          measured: false,
-          fits: true,
-          no_false_positive: [{ kind: 'code', reason: 'value_hidden', findings: 7, of: 9 }],
-        },
-      }
+      { counts: { ...aiCheck().counts, value_hidden: 7 } }
     )
     await screen.findAllByText('Old cipher')
     expect(button('Only not asked')).toBeInTheDocument()
@@ -1041,6 +1033,25 @@ describe('findings whose value is hidden', () => {
       expect(screen.queryByText('Suggested by AI triage')).toBeNull()
     }
   )
+
+  it('goes through all of them, past the first hundred', async () => {
+    const ids = Array.from({ length: 101 }, (_, i) => `f${i}`)
+    const view = (from: number) =>
+      groupView({ ...hidden, total: 101, items: ids.slice(from, from + 100).map((x) => item(x)) })
+    serve({
+      [base]: aiCheck(),
+      [`${base}/answer-groups/g1?per_page=100`]: view(0),
+      [`${base}/answer-groups/g1?per_page=100&page=2`]: view(100),
+      ...Object.fromEntries(ids.map((x) => [`${base}/answers/${x}`, { ...hidden, reasons: [] }])),
+    })
+    show(<GroupPage id="c1" groupKey="g1" />)
+    expect(await screen.findByText('Finding 1 of 101')).toBeInTheDocument()
+    const next = () => fireEvent.click(button('Next finding'))
+    for (let i = 0; i < 100; i++) next()
+    expect(await screen.findByText('Finding 101 of 101')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('finding')).toHaveTextContent('f100'))
+    expect(button('Next finding')).toBeDisabled()
+  })
 
   it('the answer to one finding is not marked as the word of the AI', async () => {
     serve({
