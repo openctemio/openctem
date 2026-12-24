@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { ASSET_LENSES, ASSET_PROPERTIES } from '@/features/asset-types/registry.generated'
 import { buildAssetQueryParams } from '../../hooks/use-assets'
-import { toSearchFilters } from '../../components/inventory/all-assets-inventory'
+import { toSearchFilters } from '../inventory-search-filters'
+import { toSearchFilters as pageToSearchFilters } from '../../components/inventory/all-assets-inventory'
 import { parseInventoryFilters, type InventoryFilters } from '../inventory-url'
 import { TABS_LENS, withTab } from '../inventory-tabs'
 
@@ -46,6 +47,7 @@ const FULL = [
   'technology=nginx',
   'technology_category=web_server',
   'has_owner=true',
+  'owned_by=me',
   'is_control_plane=true',
   'internet_facing=true',
   'is_crown_jewel=true',
@@ -141,6 +143,18 @@ describe('filters in the asset list address', () => {
     expect(buildAssetQueryParams(read(parse('owner_confirmation=open')))).toMatchObject({
       owner_confirmation: 'open',
     })
+  })
+
+  it('health, owner_confirmation and Mine come through together, on the page as in lib', () => {
+    const f = parse('health=missing_link&owner_confirmation=open&owned_by=me')
+    for (const fn of [toSearchFilters, pageToSearchFilters]) {
+      expect(buildAssetQueryParams(fn(f))).toMatchObject({
+        health: 'missing_link',
+        owner_confirmation: 'open',
+        owned_by: 'me',
+      })
+    }
+    expect(pageToSearchFilters).toBe(toSearchFilters)
   })
 
   it('health and owner_confirmation reach the export', async () => {

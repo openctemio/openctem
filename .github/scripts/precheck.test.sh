@@ -99,5 +99,15 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/make.args"\n' "$t" > "$t
 run ok "behind but clean: checked as it is" ""
 if grep -qx "BASE_REF=$mb" "$t/make.args"; then echo "ok:   api lint compares with the merge base"; pass=$((pass + 1));
 else echo "FAIL: api lint compares with the merge base (got: $(tr '\n' ' ' < "$t/make.args"))"; failed=$((failed + 1)); fi
+
+# A change with thousands of files: the checks of the first ones still run.
+many="$t/main/web/public/a-directory-with-a-name-long-enough-to-fill-the-pipe"
+mkdir -p "$many"
+touch "$many"/file-{1..3000}.txt
+git -C "$t/main" add -A
+git -C "$t/main" commit -q -m "many files"
+stub make lint
+run fail "api lint fails in a change with thousands of files" "lint"
+
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

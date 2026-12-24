@@ -142,18 +142,18 @@ check_statement() {
     *"truncate"*)    echo "TRUNCATE — destroys data" ;;
     *)
       # ALTER COLUMN ... TYPE / SET DATA TYPE — an incompatible type rewrite.
-      if printf '%s' "$s" | grep -Eq 'alter +column[^;]*(set +data +type|[[:space:]]type[[:space:]])'; then
+      if grep -Eq 'alter +column[^;]*(set +data +type|[[:space:]]type[[:space:]])' <<<"$s"; then
         echo "ALTER COLUMN ... TYPE — in-place type change breaks old pods mid-rollout"
       # RENAME (column / table / constraint) — old code references the old name.
-      elif printf '%s' "$s" | grep -Eq 'alter +table[^;]*rename'; then
+      elif grep -Eq 'alter +table[^;]*rename' <<<"$s"; then
         echo "RENAME — old pods reference the old name until they are replaced"
       # ALTER COLUMN ... SET NOT NULL — old code may still write NULL.
-      elif printf '%s' "$s" | grep -Eq 'set +not +null'; then
+      elif grep -Eq 'set +not +null' <<<"$s"; then
         echo "SET NOT NULL — tightens an existing column; old writes with NULL fail"
       # ADD COLUMN ... NOT NULL without a DEFAULT — existing rows / old inserts fail.
-      elif printf '%s' "$s" | grep -Eq 'add +column' \
-            && printf '%s' "$s" | grep -Eq 'not +null' \
-            && ! printf '%s' "$s" | grep -Eq 'default'; then
+      elif grep -Eq 'add +column' <<<"$s" \
+            && grep -Eq 'not +null' <<<"$s" \
+            && ! grep -Eq 'default' <<<"$s"; then
         echo "ADD COLUMN ... NOT NULL without DEFAULT — fails on existing rows / old inserts"
       fi
       ;;

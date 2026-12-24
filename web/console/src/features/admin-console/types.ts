@@ -4,6 +4,7 @@
  */
 
 import type { SetupLinkOutcome } from '@/features/shared/components/one-time-setup-link'
+import type { AIAuthority } from '@/lib/ai-connection'
 import { roleNameParts } from './lib/role-name'
 
 export type AdminRole = 'super_admin' | 'ops_admin' | 'readonly'
@@ -1239,6 +1240,18 @@ export interface PlatformAISettings extends SettingChange {
   max_parallel: number
   /** The number that applies. */
   parallel: number
+  /** Where the key goes at an own address (absent on an older server). */
+  sign_in?: string
+  /** Names of the extra headers; the values are never sent back. */
+  header_names?: string[]
+  /** Requests a minute from each API server, and one organization's share; 0: not chosen. */
+  calls_per_minute?: number
+  tenant_calls_per_minute?: number
+  /** How long an answer may take; 0: the default. */
+  answer_seconds?: number
+  /** Certificate authorities trusted for this connection only. */
+  ca_pem?: string
+  authorities?: AIAuthority[]
   allow_org_provider: boolean
   org_policy_version: number
   key_set: boolean

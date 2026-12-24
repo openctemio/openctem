@@ -182,6 +182,7 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
           connection={data.connection}
           canEdit={canEdit}
           onSaved={(next) => void mutate(next, { revalidate: false })}
+          onChanged={() => void mutate()}
         />
         <div className="space-y-2" {...(real && { role: 'group', 'aria-label': others })}>
           {real && <p className="text-sm font-medium">{others}</p>}
