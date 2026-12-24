@@ -21,7 +21,7 @@ type picture struct {
 
 func pictureOf(t *testing.T, r *v2Rig, tenant string) picture {
 	t.Helper()
-	rows, err := r.db.Query(`SELECT id, status, COALESCE(snippet, ''), COALESCE(context_snippet, ''),
+	rows, err := r.db.QueryContext(t.Context(), `SELECT id, status, COALESCE(snippet, ''), COALESCE(context_snippet, ''),
 		COALESCE(metadata->$2->>'lines', ''), COALESCE(context_start_line, 0), COALESCE(start_line, 0)
 		FROM findings WHERE tenant_id = $1`, tenant, vulnerability.FindingMetaSecretFacts)
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestSecretLines_NoRawValueInTheDatabase(t *testing.T) {
 		secretWithLines("TOKEN=********", "DB_PASSWORD="+raw+"\nTOKEN=********", ctis.SecretLinesAround, 2, 3))
 	for _, table := range []string{"findings", "finding_source_records"} {
 		var n int
-		require.NoError(t, r.db.QueryRow(`SELECT count(*) FROM `+table+` t WHERE tenant_id = $1 AND to_jsonb(t)::text LIKE '%' || $2 || '%'`,
+		require.NoError(t, r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM `+table+` t WHERE tenant_id = $1 AND to_jsonb(t)::text LIKE '%' || $2 || '%'`,
 			tn.tenant.String(), raw).Scan(&n))
 		assert.Zero(t, n, table)
 	}
