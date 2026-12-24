@@ -1,0 +1,64 @@
+# The findings list opens without counting every match
+
+- Status: Draft
+- Design: none
+
+## Problem
+
+Before it shows a page, the findings list counts every matching finding, and counts them again per practice for the
+practice switch. With several million open findings the count alone passes the 5 second limit, so the list does not open
+at all, although its first rows are found at once. Solved when the list opens at 14 million findings, and a number that
+stopped counting is never read as exact.
+
+## Requirements
+
+- **R1.** `GET /findings?count=capped` stops counting at 10,000. Up to 10,000 `total` is exact. Above, `total` is 10,000 and
+  `total_capped` is true.
+- **R2.** Without the parameter the answer is what it is today: an exact `total` and no new field.
+- **R3.** The rows of a page and their order are the same with and without the parameter.
+- **R4.** With `count=capped` the practice counts stop at 10,000 each as well.
+- **R5.** The console always asks for it and shows "10,000+". A bulk action on "all matching" is offered as today: only
+  up to its own limit of 10,000.
+- **R6.** The count reads at most 10,001 matching findings.
+
+Paging loses nothing: a page behind row 10,000 is already refused.
+
+## Acceptance scenarios
+
+1. **Small list** (R1, R3): given 25 matches, then `total` is 25, `total_capped` is absent, the rows are the same as without the parameter.
+2. **At the limit** (R1): given exactly 10,000 matches, then `total` is 10,000 and `total_capped` is absent. One more: `total` stays 10,000 and `total_capped` is true.
+3. **Not asked for** (R2): given 10,001 matches and no parameter, then `total` is 10,001.
+4. **Unknown value** (R1): `count=fast` is answered with 400 naming the parameter.
+5. **Limited person** (R1): given a member who may see 3 of 10,001 findings, then `total` is 3. Another organization's findings are never counted.
+6. **Practices** (R4): given 10,001 findings of one practice and 2 of another, then the counts are 10,000 and 2.
+7. **Console** (R5): the title, the footer and the filter summary say "10,000+"; "Last page" is off; the bulk bar does not offer "all matching".
+
+## Permissions and isolation
+
+- Who may do it, data scope, another organization: as today. The count uses the same compiled filter as the rows.
+- What could be abused: less than today, the parameter only makes a request cheaper.
+- Audit: none, a read.
+
+## Data
+
+- Migration: none.
+- Size: 14 million findings. A filter that matches few rows and has no index still reads many, with today's time limit.
+
+## Interface
+
+- API: query parameter `count` (`capped`), response field `total_capped`. Both are additions.
+- Console: "10,000+" as on the Assets list.
+
+## Out of scope
+
+- The figures above the list and the quick views. They count everything and need prepared figures, a spec of their own.
+  When they run out of time the list still shows.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R2, R3, R6 | `TestFindingListCappedCount_DB` |
+| R4 | `TestFindingFacetsCapped_DB` |
+| R1, R2 | `TestFindingListCountParam_DB` |
+| R5 | `findings` page tests |
