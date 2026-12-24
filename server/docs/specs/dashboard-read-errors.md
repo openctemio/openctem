@@ -31,7 +31,7 @@ that were read keep working.
   shows "Could not load these figures" with a Retry button instead of a number;
   it never shows 0 for a part that was not read. Cards of other parts are not
   affected.
-- **R6.** The Trends report (`GET /api/v1/dashboard/trends`) does the same: its
+- **R6** (built in the Trends change). The Trends report (`GET /api/v1/dashboard/trends`) does the same: its
   `unavailable` list names `months`, `progress` and `time_to_fix`; a block
   whose read failed shows the same message and Retry while the other blocks
   show their figures. If every read fails the call answers an error, as today.
@@ -81,4 +81,4 @@ the cards already show it; they are not changed here.
 | R1, R2, R3, R4 | `TestDashboardService_GetStats_FailedReadsAreNamed` (tests/unit) |
 | R1, R4 | `TestBuildDashboardResponse_UnavailableIsAlwaysAList` (handler) |
 | R5 | `use-dashboard-stats.test.tsx`, `stat-unavailable.test.tsx` (web) |
-| R6 | `TestDashboardRepository_Trends_PartialRead` (postgres), `trends-view.test.tsx` |
+| R6 | Built in the Trends change, not in this one: `TestAssembleTrends_FailedReadsAreNamed` (`tests/unit`) and the failed-read cases of `trends-view.test.tsx` |
