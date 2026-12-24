@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // DataExpirationControllerConfig configures the DataExpirationController.
@@ -85,7 +86,7 @@ func (c *DataExpirationController) auditExpiredRules(ctx context.Context, rules 
 		auditapp.RecordOrWarn(ctx, c.logger, c.auditLog,
 			auditapp.AuditContext{TenantID: r.TenantID.String(), ActorEmail: sensorAuditSystemActor},
 			auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, r.ID.String()).
-				WithResourceName(r.Name).
+				WithResourceName(safetext.RedactSecrets(r.Name)).
 				WithMessage("Suppression rule reached its end; the findings it hid were reopened unless another rule covers them").
 				WithMetadata("expires_at", r.ExpiresAt.UTC().Format(time.RFC3339)).
 				WithSeverity(auditdom.SeverityForAction(action)))

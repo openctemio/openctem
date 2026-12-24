@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -741,5 +742,46 @@ func TestSuppressionHandler_ListActiveRules_FollowsDataScope(t *testing.T) {
 		if r.AssetID != nil && *r.AssetID == outAsset.String() {
 			t.Fatalf("out-of-scope asset's rule leaked: %+v", r)
 		}
+	}
+}
+
+// The change is committed before its audit log entry: an entry that cannot be
+// written is logged and never turns the answer into an error, for every step
+// the same as for the approval.
+func TestSuppressionHandler_UnwritableAuditEntryKeepsTheStep(t *testing.T) {
+	tenantID, requester, approver := shared.NewID(), shared.NewID(), shared.NewID()
+	repo := NewMockSuppressionRepository()
+	svc := suppression.NewService(repo, nil)
+	h := handler.NewSuppressionHandler(svc, logger.NewNop())
+	h.SetAuditService(auditsvc.NewAuditService(&failingAuditRepo{}, logger.NewNop()))
+	call := func(fn http.HandlerFunc, by shared.ID, id string, body *bytes.Buffer) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/suppressions/"+id, body)
+		req.SetPathValue("id", id)
+		rr := httptest.NewRecorder()
+		fn(rr, withSuppressionContext(req, tenantID, by))
+		return rr
+	}
+	create := func() *suppression.Rule {
+		rr := call(h.CreateRule, requester, "", bytes.NewBufferString(`{"name":"n","suppression_type":"false_positive",
+			"reason_code":"detection_error","description":"fixture rule used by tests","rule_id":"r"}`))
+		var out struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rr.Body.Bytes(), &out)
+		id, err := shared.IDFromString(out.ID)
+		if rr.Code != http.StatusCreated || err != nil {
+			t.Fatalf("create: %d %s", rr.Code, rr.Body)
+		}
+		return repo.rules[id]
+	}
+	rule := create()
+	if rr := call(h.UpdateRule, requester, rule.ID().String(), bytes.NewBufferString(`{"name":"m"}`)); rr.Code != http.StatusOK {
+		t.Errorf("update: %d %s", rr.Code, rr.Body)
+	}
+	if rr := call(h.ApproveRule, approver, rule.ID().String(), reviewedBody(rule)); rr.Code != http.StatusOK {
+		t.Errorf("approve: %d %s", rr.Code, rr.Body)
+	}
+	if rr := call(h.RejectRule, approver, create().ID().String(), bytes.NewBufferString(`{"reason":"no"}`)); rr.Code != http.StatusOK {
+		t.Errorf("reject: %d %s", rr.Code, rr.Body)
 	}
 }

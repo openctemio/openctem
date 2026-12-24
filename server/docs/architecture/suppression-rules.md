@@ -164,7 +164,7 @@ resource `suppression_rule`:
 | Created by a person | `suppression_rule.created` | the rule's fields |
 | Edited while pending | `suppression_rule.updated` | the changed fields, before and after |
 | Approved | `suppression_rule.approved`, `.signed`, `.self_approved` | findings changed; `decided_alone` when approved at creation |
-| Rejected | `suppression_rule.rejected` | the reason and the requester |
+| Rejected | `suppression_rule.rejected` | the requester; the reason is on the rule |
 | Review flag cleared | `suppression_rule.reviewed` | the flag, before and after |
 | Reached its end | `suppression_rule.expired` | the end; the actor is `system` |
 | Deleted | `suppression_rule.deleted` | who |
@@ -172,7 +172,9 @@ resource `suppression_rule`:
 Requests a repository's own files make in CI are one entry per run
 (`ci_run.exceptions_requested`), not one per rule. The rule's own trail
 (`suppression_rule_audit`) is written in the transaction of each step; the audit
-log entry follows it, and a failed write is logged as a warning.
+log entry follows it, and a failed write is logged as a warning (the step stays).
+The note and the rejection reason are free text and are never copied to the audit
+log; a secret in a name or pattern is masked there.
 
 ## Security
 

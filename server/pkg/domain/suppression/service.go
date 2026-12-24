@@ -267,12 +267,29 @@ func (s *Service) CreateRule(ctx context.Context, input CreateRuleInput) (*Rule,
 	// The organization's level lets the requester decide it alone: it is
 	// approved at once by its requester (research note 549 OD-6).
 	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil {
+		waiting := *rule
 		if err := s.approveAlone(ctx, rule); err != nil {
-			return nil, err
+			return s.savedRule(ctx, &waiting, err), nil
 		}
 	}
 
 	return rule, nil
+}
+
+// savedRule is the answer when a new rule was saved but its requester's own
+// approval failed: the rule as it is stored, waiting for an approval. An
+// error would read as "nothing happened", and a second try would make a
+// second rule.
+func (s *Service) savedRule(ctx context.Context, waiting *Rule, cause error) *Rule {
+	if s.log != nil {
+		s.log.Warn("suppression rule saved, but its requester's approval failed; it waits for an approval",
+			"rule_id", waiting.ID().String(), "error", logger.SanitizeError(cause))
+	}
+	stored, err := s.repo.FindByID(context.WithoutCancel(ctx), waiting.TenantID(), waiting.ID())
+	if err != nil || stored == nil {
+		return waiting
+	}
+	return stored
 }
 
 // ApproveRuleInput contains input for approving a rule.

@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,17 @@ func (h *authzPolicyHarness) auditMeta(tenantID, action, ruleID, key string) str
 	if err := h.db.QueryRowContext(context.Background(), `SELECT COALESCE(metadata->>$4, '') FROM audit_logs
 		WHERE tenant_id = $1 AND action = $2 AND resource_id = $3`, tenantID, action, ruleID, key).Scan(&v); err != nil {
 		h.t.Fatalf("%s metadata %s: %v", action, key, err)
+	}
+	return v
+}
+
+// auditText is everything the audit log keeps about one rule.
+func (h *authzPolicyHarness) auditText(tenantID, ruleID string) string {
+	h.t.Helper()
+	var v string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COALESCE(string_agg(to_jsonb(a)::text, E'\n'), '') FROM audit_logs a
+		WHERE tenant_id = $1 AND resource_id = $2`, tenantID, ruleID).Scan(&v); err != nil {
+		h.t.Fatal(err)
 	}
 	return v
 }
@@ -99,8 +111,8 @@ func TestSuppressionRuleAuditLog_Rejected_DB(t *testing.T) {
 	h.expect(approver, http.MethodPost, "/api/v1/suppressions/"+r.ID+"/reject", `{"reason":"too broad"}`, http.StatusOK)
 	requireAudited(t, h.auditRows(org, "suppression_rule.rejected"), r.ID,
 		[]auditRow{{action: "suppression_rule.rejected", actor: approver.id}})
-	if v := h.auditMeta(org, "suppression_rule.rejected", r.ID, "reason"); v != "too broad" {
-		t.Fatalf("reason = %q", v)
+	if row := h.auditText(org, r.ID); strings.Contains(row, "too broad") {
+		t.Fatalf("the free-text reason is copied to the audit log: %s", row)
 	}
 	if v := h.auditMeta(org, "suppression_rule.rejected", r.ID, "requested_by"); v != admin.id {
 		t.Fatalf("requested_by = %q, want %s", v, admin.id)
@@ -133,5 +145,56 @@ func TestSuppressionRuleAuditLog_Expired_DB(t *testing.T) {
 	}
 	if rows := h.auditRows(other, "suppression_rule."); len(rows) != 0 {
 		t.Fatalf("another organization got %+v", rows)
+	}
+}
+
+// The audit log keeps an entry after the rule is edited, and its readers need
+// not be readers of rules: the note never gets there, and a secret typed into
+// another field is masked.
+func TestSuppressionRuleAuditLog_NoSecretText_DB(t *testing.T) {
+	h := newRulePolicyHarness(t)
+	org := h.org()
+	admin := h.member(org, "admin")
+	key := "AKIA" + "IOSFODNN7EXAMPLE"
+	id := decodeID(t, h.expect(admin, http.MethodPost, "/api/v1/suppressions", `{"name":"key `+key+`","suppression_type":"false_positive",
+		"reason_code":"detection_error","description":"the old hunter-two value is dead","tool_name":"semgrep","path_pattern":"conf/`+key+`/**"}`, http.StatusCreated))
+	h.expect(admin, http.MethodPut, "/api/v1/suppressions/"+id,
+		`{"name":"clean","description":"the old hunter-three value is dead","path_pattern":"conf/**"}`, http.StatusOK)
+
+	kept := h.auditText(org, id)
+	for _, leak := range []string{key, "hunter-two", "hunter-three"} {
+		if strings.Contains(kept, leak) {
+			t.Errorf("the audit log keeps %q: %s", leak, kept)
+		}
+	}
+	for _, want := range []string{"conf/[REDACTED]/**", `"description": "[changed]"`} {
+		if !strings.Contains(kept, want) {
+			t.Errorf("the audit log lacks %s: %s", want, kept)
+		}
+	}
+}
+
+// The rule is saved before its requester's own approval. When that approval
+// fails the answer is the saved rule, waiting: an error would make the person
+// try again and leave two rules.
+func TestSuppressionRule_DecidedAloneFails_IsSavedAndWaits_DB(t *testing.T) {
+	h := newRulePolicyHarness(t)
+	org := h.org()
+	h.exec(`UPDATE tenants SET settings = jsonb_set(settings, '{finding_approvals}',
+		settings->'finding_approvals' || '{"fp_approval":"off","accept_approval":"off"}'::jsonb) WHERE id = $1`, org)
+	admin, second := h.member(org, "admin"), h.member(org, "admin")
+	h.policy.failOn.Store(h.policy.calls.Load() + 2) // the first call stamps the tier, the second approves
+
+	r := h.createRule(admin, "false_positive", "test_or_example_code", "go.fails", http.StatusCreated)
+	if r.ID == "" || r.Status != "pending" {
+		t.Fatalf("answer: %+v, want the saved rule, pending", r)
+	}
+	if got := h.getRule(admin, r.ID); got.Status != "pending" {
+		t.Fatalf("stored rule: %+v", got)
+	}
+	requireAudited(t, h.auditRows(org, "suppression_rule."), r.ID,
+		[]auditRow{{action: "suppression_rule.created", actor: admin.id, after: map[string]any{"rule_id": "go.fails"}}})
+	if out, _ := h.approveRule(second, r.ID, http.StatusOK); out.Status != "approved" {
+		t.Fatalf("the waiting rule cannot be approved: %+v", out)
 	}
 }

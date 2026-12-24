@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // SuppressionHandler handles suppression rule HTTP requests.
@@ -175,7 +176,7 @@ type CreateSuppressionRuleRequest struct {
 
 // CreateRule handles POST /api/v1/suppressions
 // @Summary      Create a suppression rule
-// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval and ends at expires_at (default 90 days, at most 365).
+// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval, or approved at once when the organization's approval level lets its requester decide alone; when that approval fails the rule is saved and the answer has status pending. It ends at expires_at (default 90 days, at most 365).
 // @Tags         Suppressions
 // @Accept       json
 // @Produce      json
@@ -665,7 +666,7 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 func (h *SuppressionHandler) auditRuleCreated(r *http.Request, rule *suppression.Rule) {
 	changes := auditdom.NewChanges()
 	for k, v := range rule.AuditFields() {
-		changes.SetAfter(k, v)
+		changes.SetAfter(k, auditRuleValue(k, v))
 	}
 	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleCreated, "Suppression rule requested", changes, nil)
 	if rule.Status() == suppression.RuleStatusApproved {
@@ -676,18 +677,33 @@ func (h *SuppressionHandler) auditRuleCreated(r *http.Request, rule *suppression
 	}
 }
 
+// auditRuleValue is a rule's field as the audit log keeps it. An entry stays
+// when the rule is edited, and its readers need not be readers of rules: the
+// note is free text and is never copied (the entry says it is there or
+// changed), and a secret in another field is masked.
+func auditRuleValue(field string, v any) any {
+	text, ok := v.(string)
+	if !ok {
+		return v
+	}
+	if field == "description" {
+		return auditapp.RedactedChange
+	}
+	return safetext.RedactSecrets(text)
+}
+
 // auditRuleUpdated records the fields an edit changed, before and after. An
 // edit that changed nothing is not recorded.
 func (h *SuppressionHandler) auditRuleUpdated(r *http.Request, rule *suppression.Rule, before map[string]any) {
 	changes, after := auditdom.NewChanges(), rule.AuditFields()
 	for k, v := range after {
 		if before[k] != v {
-			changes.Set(k, before[k], v)
+			changes.Set(k, auditRuleValue(k, before[k]), auditRuleValue(k, v))
 		}
 	}
 	for k, v := range before {
 		if _, kept := after[k]; !kept {
-			changes.Set(k, v, nil)
+			changes.Set(k, auditRuleValue(k, v), nil)
 		}
 	}
 	if changes.IsEmpty() {
@@ -713,7 +729,7 @@ func (h *SuppressionHandler) auditRuleEvent(r *http.Request, rule *suppression.R
 		RequestID:  middleware.GetRequestID(r.Context()),
 	}
 	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, rule.ID().String()).
-		WithResourceName(rule.Name()).
+		WithResourceName(safetext.RedactSecrets(rule.Name())).
 		WithMessage(msg).
 		WithSeverity(auditdom.SeverityForAction(action))
 	if changes != nil {
@@ -897,7 +913,7 @@ func (h *SuppressionHandler) RejectRule(w http.ResponseWriter, r *http.Request) 
 	}
 
 	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleRejected, "Suppression rule rejected", nil,
-		map[string]any{"reason": req.Reason, "requested_by": rule.RequestedBy().StringOrEmpty()})
+		map[string]any{"requested_by": rule.RequestedBy().StringOrEmpty()})
 	h.logger.Info("suppression rule rejected",
 		"rule_id", ruleID,
 		"rejected_by", userID,

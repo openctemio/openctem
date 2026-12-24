@@ -1,4 +1,5 @@
 ### Fixed: every step of a suppression rule is in the audit log
 
-- Creating, editing and rejecting a suppression rule, and a rule reaching its end date, now each leave an entry in the organization's audit log (`suppression_rule.created`, `.updated`, `.rejected`, `.expired`). A rule its requester may decide alone also leaves the `suppression_rule.approved` entry when it is created. Until now only approval, review and deletion were there. Earlier steps are not added afterwards.
+- The organization's audit log now has an entry when a suppression rule is created, edited, rejected, reaches its end date, or is approved at creation by its requester. Approval, review and deletion were there already.
+- When a rule was saved but its requester's own approval failed, creating it answers with the saved rule, waiting for approval, instead of an error.
 - Docs: docs/architecture/suppression-rules.md
