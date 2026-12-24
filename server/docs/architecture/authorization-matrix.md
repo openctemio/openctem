@@ -2334,6 +2334,13 @@ or hide the toggle and delete actions.
   part of P1-4 (D6).
 ### Scheduled reports render under their creator's scope
 
+**Work done as a stored person.** A schedule, a digest, a rule or a queued upload runs without a session, in the
+name of the person stored on it. `datascope.Enforcer.AssertMayAct` is the one rule for all of them: an active member
+with an active account, before the end of the membership, who holds a role, directly or through a team. `ForUser`
+passes it before it resolves a scope, so no caller can leave it out. A service account may hold no role by design. When
+the person may no longer act, a scheduled report is not rendered, an asset group rule and a scheduled scan are paused,
+and a queued upload is refused.
+
 Owner decision D6 (research doc 15 P1-4): a scheduled report shows what its
 creator can see, decided at each run (`datascope.Enforcer.ForUser`, the same
 admin and full-data rules as a request). A restricted creator's report

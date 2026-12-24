@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -53,7 +54,7 @@ func (p *Principal) AssertFinding(ctx context.Context, findingID shared.ID) erro
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, shared.ErrNotFound) {
+		if !errors.Is(err, shared.ErrNotFound) && !errors.Is(err, datascope.ErrInactivePrincipal) {
 			return err
 		}
 	}

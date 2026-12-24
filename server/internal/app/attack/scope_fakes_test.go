@@ -16,6 +16,8 @@ type fakeScopeRepo struct {
 	inScope map[string]bool
 }
 
+func (fakeScopeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (f fakeScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, nil
 }

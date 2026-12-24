@@ -23,6 +23,31 @@ type DataScopeRepository struct {
 	db *DB
 }
 
+// personMayActSQL is the one rule for who may act without a session (a
+// schedule, a digest, a stored owner): an active member with an active
+// account, before the end of the membership, who holds a role, directly or
+// through a team. A service account may hold none by design (an AI agent
+// never does); its data scope and the platform's checks limit it. $1 is the
+// tenant, $2 the user.
+const personMayActSQL = `principal_is_active($1, $2)
+		  AND EXISTS (SELECT 1 FROM tenant_members m
+		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
+		  AND (EXISTS (SELECT 1 FROM v_user_role_grants ur WHERE ur.tenant_id = $1 AND ur.user_id = $2)
+		       OR EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND u.kind = 'service'))`
+
+// MayActNow reports whether the user may act now (personMayActSQL).
+func (r *DataScopeRepository) MayActNow(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return mayActNow(ctx, r.db, tenantID, userID)
+}
+
+func mayActNow(ctx context.Context, db *DB, tenantID, userID shared.ID) (bool, error) {
+	var may bool
+	if err := db.QueryRowContext(ctx, `SELECT `+personMayActSQL, tenantID.String(), userID.String()).Scan(&may); err != nil {
+		return false, fmt.Errorf("check who may act: %w", err)
+	}
+	return may, nil
+}
+
 // NewDataScopeRepository creates a DataScopeRepository.
 func NewDataScopeRepository(db *DB) *DataScopeRepository {
 	return &DataScopeRepository{db: db}
@@ -53,9 +78,7 @@ func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, use
 func (r *DataScopeRepository) MayReadAssets(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
 	var may bool
 	err := r.db.QueryRowContext(ctx, `
-		SELECT principal_is_active($1, $2)
-		  AND EXISTS (SELECT 1 FROM tenant_members m
-		              WHERE m.tenant_id = $1 AND m.user_id = $2 AND (m.expires_at IS NULL OR m.expires_at > now()))
+		SELECT `+personMayActSQL+`
 		  AND EXISTS (SELECT 1 FROM v_user_role_grants ur
 		              JOIN roles ro ON ro.id = ur.role_id AND (ro.tenant_id IS NULL OR ro.tenant_id = ur.tenant_id)
 		              JOIN role_permissions rp ON rp.role_id = ro.id
