@@ -138,7 +138,7 @@ return 0
 // aiPace is llm.pace in one step, so that replicas do not decide twice. KEYS pace, hold;
 // ARGV start, good, ago ms, answers of a round, ttl ms, demand ms, rest after no
 // gain ms, rest after a cut ms, from how many places on one stays free, the most
-// places, then the steps.
+// places, the longest rest ms, then the steps.
 var aiPace = goredis.NewScript(aiNow + aiAlone + `
 local key, start, most, round = KEYS[1], tonumber(ARGV[1]), tonumber(ARGV[10]), tonumber(ARGV[4])
 local function get(f) return tonumber(redis.call('HGET', key, f) or '0') end
@@ -151,8 +151,11 @@ local function pace()
   if ARGV[2] == '0' then
     local cut = get('cut')
     if cut > 0 and now - tonumber(ARGV[3]) <= cut then return end
+    local pause = get('pause')
+    if get('from') > 0 and pause > 0 then pause = math.min(2 * pause, tonumber(ARGV[11]))
+    else pause = math.max(pause, tonumber(ARGV[8])) end
     set(math.max(1, math.floor(n / 2)))
-    redis.call('HSET', key, 'good', 0, 'cut', now, 'from', 0, 'rest', now + tonumber(ARGV[8]))
+    redis.call('HSET', key, 'good', 0, 'cut', now, 'from', 0, 'pause', pause, 'rest', now + pause)
     return
   end
   if n < start then
@@ -172,9 +175,10 @@ local function pace()
     redis.call('HSET', key, 'from', 0, 'rest', now + tonumber(ARGV[7]))
     return
   end
+  if from > 0 then redis.call('HSET', key, 'pause', 0) end
   from = 0
   if now >= get('rest') then
-    for i = 11, #ARGV do
+    for i = 12, #ARGV do
       local s = tonumber(ARGV[i])
       if 10 * bg(s) >= 14 * bg(n) then
         if s > n then
@@ -215,9 +219,9 @@ func (s *AIPlaces) Adapt(ctx context.Context, conn string, places int, good bool
 		ok = "1"
 	}
 	if start, most := llm.PlaceRange(places); places < 0 {
-		args := make([]any, 0, 10+len(llm.PlaceSteps))
+		args := make([]any, 0, 11+len(llm.PlaceSteps))
 		args = append(args, start, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds(), llm.DemandFor.Milliseconds(),
-			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most)
+			llm.RestAfterNoGain.Milliseconds(), llm.RestAfterCut.Milliseconds(), llm.PlacesWithOneFree, most, llm.LongestRest.Milliseconds())
 		for _, s := range llm.PlaceSteps {
 			args = append(args, s)
 		}

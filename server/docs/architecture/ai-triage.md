@@ -270,8 +270,9 @@ tries a held connection halves nothing when it fails: it was alone.
 **Without a number** ([requirements](../specs/ai-speed-adjusts-itself.md)) a connection
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
 16 while calls wait. It times 20 answers before and after: when the extra places bring
-less than half of what they could, it goes back and tries again after 10 minutes, after a
-late answer or a refusal for overload in 2 hours. What it found is in Redis
+less than half of what they could, it goes back and tries again after 10 minutes. After a
+late answer or a refusal for overload it also tries again after 10 minutes, and twice as
+late each time that try ends the same way, up to 2 hours. What it found is in Redis
 (`ai:pace:<connection>`), for all API processes, for a day after the last call
 (`internal/infra/llm/pace.go`).
 

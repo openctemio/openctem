@@ -420,7 +420,7 @@ func (r rig) probes() {
 // hours. A try that helps begins anew. later lets a long time go by for a connection.
 func RestsLonger(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later func(conn string, d time.Duration)) {
 	b := Busy{T: t, S: s, Pass: pass, Conn: name()}
-	const slow, fast = 10 * time.Millisecond, time.Millisecond
+	const slow, fast = 20 * time.Millisecond, time.Millisecond
 	late := func(want int) {
 		t.Helper()
 		pass(20 * time.Millisecond)

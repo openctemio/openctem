@@ -11,9 +11,11 @@ const (
 	MaxFoundPlaces = 16
 	// DemandFor is how long a call that found no place counts as work that waits.
 	DemandFor = 3 * PlaceRetry
-	// RestAfterNoGain and RestAfterCut are when more is tried again.
+	// RestAfterNoGain and RestAfterCut are when more is tried again. After a cut it
+	// is twice as long each time that try ends with a cut too, at most LongestRest.
 	RestAfterNoGain = 10 * time.Minute
-	RestAfterCut    = 2 * time.Hour
+	RestAfterCut    = 10 * time.Minute
+	LongestRest     = 2 * time.Hour
 )
 
 // PlaceSteps are the numbers that are tried.
@@ -63,6 +65,7 @@ type pace struct {
 	from  int           // while more is tried: the number before
 	took  time.Duration // and how long a round took with it
 	rest  time.Time     // no try before
+	pause time.Duration // how long it rested after the last cut; 0 once a try helped
 }
 
 func (p *pace) places(start int) int {
@@ -88,8 +91,13 @@ func (p *pace) late(start int, began, now time.Time) {
 	if !p.cut.IsZero() && !began.After(p.cut) {
 		return
 	}
+	if p.from > 0 && p.pause > 0 {
+		p.pause = min(2*p.pause, LongestRest)
+	} else {
+		p.pause = max(p.pause, RestAfterCut)
+	}
 	p.set(max(1, p.places(start)/2))
-	p.good, p.cut, p.from, p.rest = 0, now, 0, now.Add(RestAfterCut)
+	p.good, p.cut, p.from, p.rest = 0, now, 0, now.Add(p.pause)
 }
 
 // answer notes an answer and decides after a round of them.
@@ -121,7 +129,9 @@ func (p *pace) answer(start int, now time.Time) {
 		p.from, p.rest = 0, now.Add(RestAfterNoGain)
 		return
 	}
-	p.from = 0
+	if p.from > 0 {
+		p.from, p.pause = 0, 0
+	}
 	if next := nextStep(n); next > n && !now.Before(p.rest) {
 		p.from, p.took = n, took
 		n = next
