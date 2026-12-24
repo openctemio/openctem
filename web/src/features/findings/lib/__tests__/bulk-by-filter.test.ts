@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { translate } from '@/lib/i18n'
+import { en } from '@/lib/i18n/dictionaries/en'
 
 const post = vi.fn()
 const get = vi.fn()
@@ -7,7 +9,12 @@ vi.mock('@/lib/api/client', () => ({
   get: (...a: unknown[]) => get(...a),
 }))
 
-import { operationAsBulkResult, runFindingsBulkByFilter, selectionFilter } from '../bulk-by-filter'
+import {
+  operationAsBulkResult,
+  runFindingsBulkByFilter,
+  selectionFilter,
+  summarizeStopped,
+} from '../bulk-by-filter'
 
 beforeEach(() => {
   post.mockReset()
@@ -107,14 +114,48 @@ describe('operationAsBulkResult', () => {
         skipped: 1,
         failed: 1,
         items: [
-          { id: 'f1', outcome: 'skipped', reason: 'no longer matches the filter' },
+          {
+            id: 'f1',
+            outcome: 'skipped',
+            reason: 'no longer matches the filter, or is outside what you can see',
+          },
           { id: 'f2', outcome: 'failed', reason: 'not allowed' },
         ],
       })
     ).toEqual({
       updated: 3,
       failed: 2,
-      errors: ['f1: no longer matches the filter', 'f2: not allowed'],
+      errors: [
+        'f1: no longer matches the filter, or is outside what you can see',
+        'f2: not allowed',
+      ],
     })
+  })
+})
+
+describe('summarizeStopped', () => {
+  const t = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+    translate(en, key, fallback, vars, 'en')
+  const op = {
+    id: 'o',
+    status: 'stopped' as const,
+    total: 300,
+    processed: 100,
+    succeeded: 98,
+    skipped: 2,
+    failed: 0,
+    remaining: 200,
+  }
+
+  it('says what was changed, what was left and why', () => {
+    expect(summarizeStopped({ ...op, stop_reason: 'permission_lost' }, t)).toEqual({
+      kind: 'warning',
+      message: 'Stopped: changed 98 of 300 findings, 200 not reached',
+      description:
+        'You no longer have a permission this change needs. The changes already made stay.',
+    })
+    expect(summarizeStopped({ ...op, stop_reason: 'person_inactive' }, t).description).toMatch(
+      /no longer have access to this organization/
+    )
   })
 })

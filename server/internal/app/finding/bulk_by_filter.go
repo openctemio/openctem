@@ -16,12 +16,15 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/workrights"
 	"github.com/openctemio/openctem/server/internal/safego"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/operation"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 const (
@@ -34,7 +37,7 @@ const (
 	// filter per rolling hour, across every replica.
 	BulkByFilterHourlyBudget = 20000
 	// bulkByFilterChunk is the number of findings applied at a time; each
-	// chunk re-applies the filter and the caller's scope first.
+	// chunk reads the caller's rights and re-applies the filter first.
 	bulkByFilterChunk = 100
 	// bulkByFilterTimeout bounds a background run.
 	bulkByFilterTimeout = 30 * time.Minute
@@ -71,6 +74,35 @@ func (e *SelectionChangedError) Error() string {
 // as. Without it they are refused.
 func (s *VulnerabilityService) SetOperationStore(st operation.Store) { s.operations = st }
 
+// WorkRights reads the rights of the person work is done for, before each
+// step (*workrights.Checker).
+type WorkRights interface {
+	Check(ctx context.Context, w workrights.Work) (context.Context, workrights.Rights, error)
+}
+
+// SetWorkRights wires the check a bulk change that outlives its request makes
+// before each chunk. Without it such a change is refused.
+func (s *VulnerabilityService) SetWorkRights(c WorkRights) { s.workRights = c }
+
+// errWorkRightsUnwired: fail closed, never run on the rights of the start.
+var errWorkRightsUnwired = errors.New("the check of the author's rights is not configured")
+
+// What an operation says when it ended before its last item because of its
+// author's rights. The detail of a failed read goes to the log only.
+const (
+	bulkStoppedInactive   = "Stopped: you no longer have access to this organization."
+	bulkStoppedPermission = "Stopped: you no longer have a permission this change needs."
+)
+
+var errBulkRightsUnread = errors.New("your access could not be checked, so nothing more was changed; try again")
+
+func bulkStoppedMessage(r *workrights.Refusal) string {
+	if r.Reason == workrights.ReasonPermissionLost {
+		return bulkStoppedPermission
+	}
+	return bulkStoppedInactive
+}
+
 type findingIDsRepo interface {
 	IDsWhere(ctx context.Context, w *filterspec.Where, limit int) ([]shared.ID, error)
 }
@@ -104,13 +136,17 @@ type BulkByFilterResult struct {
 // BulkByFilter selects the findings of in.Spec as the caller, checks the
 // expected count, the cap and the tenant's hourly budget, records an
 // operation and applies the change: inline up to BulkByFilterInlineMax, in
-// the background above. Each chunk recompiles the filter as the caller
+// the background above. Each chunk reads the caller's rights now (a lost one
+// stops the change, workrights) and recompiles the filter as the caller
 // restricted to the chunk's ids, so a finding that left the filter or the
 // caller's scope since the count is skipped, and goes through the bulk
 // service of its verb (per-finding transition rules, data scope, audit).
 func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilterInput) (*BulkByFilterResult, error) {
 	if s.operations == nil {
 		return nil, errors.New("operations store not configured")
+	}
+	if s.workRights == nil {
+		return nil, errWorkRightsUnwired
 	}
 	repo, ok := s.findingRepo.(findingIDsRepo)
 	if !ok {
@@ -186,9 +222,11 @@ func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilter
 
 	run := func(ctx context.Context) {
 		var p operation.Progress
-		runErr := s.runBulkByFilterSafe(ctx, in, op, spec, actor, ids, &p)
+		runErr := s.runBulkByFilterSafe(ctx, in, op, spec, ids, &p)
 		status, msg := operation.StatusSucceeded, ""
-		if runErr != nil {
+		if lost, ok := workrights.AsRefusal(runErr); ok {
+			status, msg, p.StopReason = operation.StatusStopped, bulkStoppedMessage(lost), string(lost.Reason)
+		} else if runErr != nil {
 			status, msg = operation.StatusFailed, runErr.Error()
 		}
 		// The outcome is recorded even when the run's deadline passed.
@@ -209,8 +247,8 @@ func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilter
 		}
 		return &BulkByFilterResult{Operation: done}, nil
 	}
-	// The background run keeps the request's values (tenant, user, data
-	// scope caller, permissions), not its cancellation.
+	// The background run keeps the request's values, not its cancellation.
+	// The rights among them are replaced before each chunk.
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), bulkByFilterTimeout)
 	safego.Go(s.logger, "finding:bulk-by-filter", func() {
 		defer cancel()
@@ -257,7 +295,7 @@ var errBulkByFilterInternal = errors.New("internal error while applying the chan
 // run: a background run has no request recoverer above it, so a panic would
 // otherwise stop the whole API process and leave the operation running.
 func (s *VulnerabilityService) runBulkByFilterSafe(ctx context.Context, in BulkByFilterInput, op *operation.Operation,
-	spec *filterspec.Spec, actor filterspec.Actor, ids []shared.ID, p *operation.Progress,
+	spec *filterspec.Spec, ids []shared.ID, p *operation.Progress,
 ) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -265,23 +303,33 @@ func (s *VulnerabilityService) runBulkByFilterSafe(ctx context.Context, in BulkB
 			err = errBulkByFilterInternal
 		}
 	}()
-	return s.runBulkByFilter(ctx, in, op, spec, actor, ids, p)
+	return s.runBulkByFilter(ctx, in, op, spec, ids, p)
 }
 
 // runBulkByFilter applies the change chunk by chunk and records progress in
-// p (kept up to the last finished chunk when the run stops early).
+// p (kept up to the last finished chunk when the run stops early). ctx is
+// only the base of each chunk's context: every right comes from the check.
 func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFilterInput, op *operation.Operation,
-	spec *filterspec.Spec, actor filterspec.Actor, ids []shared.ID, p *operation.Progress,
+	spec *filterspec.Spec, ids []shared.ID, p *operation.Progress,
 ) error {
 	repo, _ := s.findingRepo.(findingIDsRepo)
+	work := workrights.Work{TenantID: op.TenantID, PersonID: op.CreatedBy, Permissions: bulkByFilterPermissions(in)}
 	tenantID := op.TenantID.String()
 	for start := 0; start < len(ids); start += bulkByFilterChunk {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		chunk := ids[start:min(start+bulkByFilterChunk, len(ids))]
-		// Re-apply the filter and the caller's scope to this chunk now.
-		still, err := s.chunkStillSelected(ctx, repo, spec, actor, chunk)
+		actCtx, rights, err := s.workRights.Check(ctx, work)
+		if errors.Is(err, workrights.ErrUnread) {
+			s.logger.Error("bulk by filter: read the author's rights", "operation_id", op.ID.String(), "error", logger.SanitizeError(workrights.Cause(err)))
+			return errBulkRightsUnread
+		}
+		if err != nil {
+			return err
+		}
+		// Re-apply the filter to this chunk with the caller's data now.
+		still, err := s.chunkStillSelected(actCtx, repo, spec, rights, chunk)
 		if err != nil {
 			return err
 		}
@@ -295,7 +343,7 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			if !keep[id] {
 				p.Skipped++
 				p.Items = appendItem(p.Items, operation.ItemResult{ID: id.String(), Outcome: BulkRowSkipped,
-					Reason: "no longer matches the filter"})
+					Reason: "no longer matches the filter, or is outside what you can see"})
 			}
 		}
 		if len(apply) > 0 {
@@ -303,11 +351,15 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 			switch in.Verb {
 			case BulkVerbStatus:
 				input := in.Status
-				input.FindingIDs = apply
-				res, err = s.BulkUpdateFindingsStatus(ctx, tenantID, input)
+				input.FindingIDs, input.ActorID = apply, work.PersonID.String()
+				input.HasStatusPermission = rights.Has(permission.FindingsStatus)
+				input.HasVerifyPermission = rights.Has(permission.FindingsVerify)
+				input.HasFixApplyPermission = rights.Has(permission.FindingsFixApply)
+				input.HasApprovePermission = rights.Has(permission.FindingsApprove)
+				res, err = s.BulkUpdateFindingsStatus(actCtx, tenantID, input)
 			case BulkVerbAssign:
-				res, err = s.BulkAssignFindings(ctx, tenantID, BulkAssignInput{
-					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: in.Caller.UserID,
+				res, err = s.BulkAssignFindings(actCtx, tenantID, BulkAssignInput{
+					FindingIDs: apply, UserID: in.AssigneeID, AssignerID: work.PersonID.String(),
 				})
 			}
 			if err != nil {
@@ -334,6 +386,25 @@ func (s *VulnerabilityService) runBulkByFilter(ctx context.Context, in BulkByFil
 	return nil
 }
 
+// bulkByFilterPermissions are the permissions the change needs to go on:
+// those of its route, and the one its target asks for when the author held it
+// at the start (without it the change fails from the first finding, with the
+// reason).
+func bulkByFilterPermissions(in BulkByFilterInput) []permission.Permission {
+	if in.Verb == BulkVerbAssign {
+		return []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsAssign}
+	}
+	need := []permission.Permission{permission.FindingsBulkUpdate, permission.FindingsStatus}
+	st, _ := vulnerability.ParseFindingStatus(in.Status.Status)
+	switch {
+	case st == vulnerability.FindingStatusResolved && in.Status.HasVerifyPermission:
+		need = append(need, permission.FindingsVerify)
+	case st == vulnerability.FindingStatusFixApplied && in.Status.HasFixApplyPermission:
+		need = append(need, permission.FindingsFixApply)
+	}
+	return need
+}
+
 func appendItem(items []operation.ItemResult, it operation.ItemResult) []operation.ItemResult {
 	if len(items) >= operation.MaxResultRows {
 		return items
@@ -342,10 +413,17 @@ func appendItem(items []operation.ItemResult, it operation.ItemResult) []operati
 }
 
 // chunkStillSelected returns the ids of chunk that the filter, compiled as
-// the caller, still selects.
+// the caller with the rights read for this chunk, still selects.
 func (s *VulnerabilityService) chunkStillSelected(ctx context.Context, repo findingIDsRepo, spec *filterspec.Spec,
-	actor filterspec.Actor, chunk []shared.ID,
+	rights workrights.Rights, chunk []shared.ID,
 ) ([]shared.ID, error) {
+	actor, err := s.FilterActor(ctx, FilterCaller{
+		TenantID: rights.TenantID.String(), UserID: rights.PersonID.String(), IsAdmin: rights.Admin,
+		Has: func(p string) bool { return rights.Has(permission.Permission(p)) },
+	})
+	if err != nil {
+		return nil, err
+	}
 	vals := make([]any, len(chunk))
 	for i, id := range chunk {
 		vals[i] = id.String()
@@ -396,7 +474,11 @@ func (s *VulnerabilityService) auditBulkByFilter(ctx context.Context, in BulkByF
 		WithMetadata("search", spec.Q != "").
 		WithSeverity(auditdom.SeverityHigh)
 	if phase != "started" {
-		ev = ev.WithMetadata("succeeded", p.Succeeded).WithMetadata("skipped", p.Skipped).WithMetadata("failed", p.Failed)
+		ev = ev.WithMetadata("succeeded", p.Succeeded).WithMetadata("skipped", p.Skipped).WithMetadata("failed", p.Failed).
+			WithMetadata("remaining", op.Total-p.Processed)
+	}
+	if p.StopReason != "" {
+		ev = ev.WithMetadata("stop_reason", p.StopReason)
 	}
 	if err := s.auditService.LogEvent(ctx, in.Audit, ev); err != nil {
 		s.logger.Warn("audit bulk by filter failed", "operation_id", op.ID.String(), "error", err)

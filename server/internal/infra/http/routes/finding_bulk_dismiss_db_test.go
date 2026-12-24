@@ -65,6 +65,7 @@ func newBulkDismissHarness(t *testing.T) *bulkDismissHarness {
 			return m.IsOwner() || m.IsAdmin(), nil
 		})
 		svc.SetDataScope(enforcer)
+		svc.SetWorkRights(testWorkRights(db.DB, enforcer))
 		vh.SetFindingApprovalSettings(ts)
 	})
 	return &bulkDismissHarness{findingApprovalHarness: h, stepUp: gate}

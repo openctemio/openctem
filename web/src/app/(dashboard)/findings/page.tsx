@@ -12,6 +12,7 @@ import {
   operationAsBulkResult,
   runFindingsBulkByFilter,
   selectionFilter,
+  summarizeStopped,
 } from '@/features/findings/lib/bulk-by-filter'
 import { BulkChangePreview } from '@/features/findings/components/bulk-change-preview'
 import {
@@ -1479,6 +1480,8 @@ function FindingsContent() {
       toast.info(
         t('findings.bulk.stillRunning', 'The change is still running; reload the list later')
       )
+    } else if (op.status === 'stopped') {
+      showBulkResult(summarizeStopped(op, t))
     } else if (op.status === 'failed' || op.status === 'interrupted') {
       toast.error(op.error || t('findings.bulk.statusFailed', 'Failed to update findings'))
     } else {
