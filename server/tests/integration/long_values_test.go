@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/ctis/v2"
+	"github.com/openctemio/ctis/v2/weburl"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
@@ -66,9 +67,15 @@ func (s *longScans) want(what, want, q string, args ...any) {
 	}
 }
 
+// webAt is a web finding as the importers write it: CTIS holds no web.url over
+// 2,048 bytes, so a longer address is in the location only.
 func webAt(url string) ctis.Finding {
-	return ctis.Finding{Type: ctis.FindingTypeVulnerability, Title: "Open redirect", RuleID: "open-redirect", Severity: ctis.SeverityMedium, AssetRef: "web",
-		Location: &ctis.FindingLocation{Path: url}, Web: &ctis.WebLocation{URL: url, Method: "GET"}}
+	f := ctis.Finding{Type: ctis.FindingTypeVulnerability, Title: "Open redirect", RuleID: "open-redirect", Severity: ctis.SeverityMedium, AssetRef: "web",
+		Location: &ctis.FindingLocation{Path: url}}
+	if len(url) <= weburl.MaxURLBytes {
+		f.Web = &ctis.WebLocation{URL: url, Method: "GET"}
+	}
+	return f
 }
 
 const countFindings = `SELECT count(*)::text FROM findings WHERE tenant_id = $1`
@@ -200,7 +207,7 @@ func TestLongValues_OverTheSourceDataLimit(t *testing.T) {
 	f := webAt("https://www.example.com/x")
 	f.RuleID = strings.Repeat("r", vulnerability.MaxInteropSourceExtraValue+1)
 	f.SourceExtra = map[string]string{}
-	for i := range 10 {
+	for i := range 7 { // with the complete rule id, over the limit of the source data
 		f.SourceExtra[fmt.Sprintf("a%d", i)] = strings.Repeat("x", vulnerability.MaxInteropSourceExtraValue)
 	}
 	out := s.send(f)

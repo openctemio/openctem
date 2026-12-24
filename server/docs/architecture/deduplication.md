@@ -163,6 +163,9 @@ A value longer than the platform stores never loses the finding
   hash. An asset merge moves the stored key and never reads the address. The
   re-key job leaves a finding with a shortened address alone, because its key
   cannot be made without the complete one: the next sighting re-keys it.
+- A CTIS document holds at most 2,048 bytes in `web.url`. The importers leave
+  that member out for a longer address and write it to `location.path`. A report
+  that puts it in `web.url` is not valid and is refused with an error.
 - **A rule id** (255 characters), a correlation id (100), a tool name (100), a
   branch (255) and a resource name (500) are shortened with a mark and a hash
   of the complete value at the end, so two long names stay two. A rule id is
