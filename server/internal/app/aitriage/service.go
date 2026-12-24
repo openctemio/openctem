@@ -2196,7 +2196,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		switch {
 		case s.ownProviderBlocked(ctx, mode):
 			info.Reason = ConfigReasonOwnProviderNotAllowed
-		case aiSettings.APIKey == "" && aiSettings.Provider != tenant.LLMProviderOpenAICompatible,
+		case aiSettings.APIKey == "" && !aiSettings.Provider.OwnAddress(),
 			aiSettings.Provider == "":
 			info.Reason = ConfigReasonOwnProviderNotConfigured
 		}

@@ -1,10 +1,8 @@
 package llm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -25,8 +23,13 @@ type OpenAIProvider struct {
 	endpoint   string
 	apiKey     string
 	model      string
+	signIn     string
+	extra      extraHeaders
+	answers    time.Duration
 	httpClient *http.Client
 	maxRetries int
+	retryWait  time.Duration // 0: one second
+	shapes     *shapeMemory
 }
 
 // OpenAIConfig holds configuration for OpenAI provider.
@@ -89,13 +92,7 @@ func (p *OpenAIProvider) Validate() error {
 	return nil
 }
 
-// authorize sets the bearer key. A self-hosted OpenAI-compatible server may
-// run without one.
-func (p *OpenAIProvider) authorize(r *http.Request) {
-	if p.apiKey != "" {
-		r.Header.Set("Authorization", "Bearer "+p.apiKey)
-	}
-}
+func (p *OpenAIProvider) answerTime() time.Duration { return p.answers }
 
 // Complete sends a prompt to OpenAI and returns the completion.
 func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
@@ -120,7 +117,7 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	}
 
 	messages = append(messages, openAIMessage{
-		Role:    "user",
+		Role:    roleUser,
 		Content: req.UserPrompt,
 	})
 
@@ -139,124 +136,58 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		}
 	}
 
-	// A model that does not take one of two parameters says so: once each, the
-	// request is sent again in the form it takes.
-	for {
-		res, refused, err := p.send(ctx, body)
-		switch {
-		case refused == "temperature" && body.Temperature != 0:
-			body.Temperature = 0
-		case refused == "max_tokens" && body.MaxTokens != 0:
-			body.MaxTokens, body.MaxCompletionTokens = 0, body.MaxTokens+thinkingTokens
-		default:
-			return res, err
-		}
+	// A server that does not take one of three parameters says so: once each, the
+	// request is sent again in the form it takes, and the next ones start with it.
+	return p.shapes.fit(ctx, p.extra.shapeKey(p.endpoint, p.model), req, true, func(s requestShape) (*CompletionResponse, error) {
+		s.apply(&body, maxTokens)
+		return p.send(ctx, body, req)
+	})
+}
+
+// apply puts a request in the form a server takes.
+func (s requestShape) apply(body *openAIRequest, maxTokens int) {
+	if s.noTemperature {
+		body.Temperature = 0
+	}
+	if (s.completionTokens || s.thinks) && !s.tight {
+		maxTokens += thinkingTokens
+	}
+	body.MaxTokens, body.MaxCompletionTokens = maxTokens, 0
+	if s.completionTokens {
+		body.MaxTokens, body.MaxCompletionTokens = 0, maxTokens
+	}
+	if s.noFormat {
+		body.ResponseFormat = nil
 	}
 }
 
-// send makes the call; refused is the parameter the provider does not take.
-func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *CompletionResponse, refused string, _ error) {
+// send makes the call.
+func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req CompletionRequest) (*CompletionResponse, error) {
 	jsonBody, err := json.Marshal(body)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to marshal request: %w", err)
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-
-	// Create HTTP request
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, bytes.NewReader(jsonBody))
+	c, header := p.call()
+	respBody, err := c.post(ctx, p.endpoint, header, jsonBody)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to create request: %w", err)
-	}
-
-	httpReq.Header.Set("Content-Type", "application/json")
-	p.authorize(httpReq)
-
-	// Execute with retries
-	var resp *http.Response
-	var lastErr error
-
-	for attempt := 0; attempt <= p.maxRetries; attempt++ {
-		if attempt > 0 {
-			// Exponential backoff
-			select {
-			case <-ctx.Done():
-				return nil, "", ErrContextCanceled
-			case <-time.After(time.Duration(attempt*attempt) * time.Second):
-			}
-
-			// Need to recreate body reader for retry
-			httpReq, _ = http.NewRequestWithContext(ctx, "POST", p.endpoint, bytes.NewReader(jsonBody))
-			httpReq.Header.Set("Content-Type", "application/json")
-			p.authorize(httpReq)
-		}
-
-		resp, lastErr = p.httpClient.Do(httpReq)
-		if lastErr != nil {
-			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
-				break // a second try would only add to what the provider has to do
-			}
-			continue
-		}
-
-		// Check for rate limiting
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close()
-			lastErr = ErrRateLimited
-			continue
-		}
-
-		// Check for server errors (5xx) - retry these
-		if resp.StatusCode >= 500 {
-			resp.Body.Close()
-			lastErr = serverError(resp.StatusCode)
-			continue
-		}
-
-		// Success or non-retryable error
-		break
-	}
-
-	if lastErr != nil {
-		return nil, "", lastErr
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	respBody, err := httpsec.ReadLimited(resp.Body, httpsec.MaxResponseBytes)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Check for errors
-	if resp.StatusCode != http.StatusOK {
-		var errResp openAIErrorResponse
-		_ = json.Unmarshal(respBody, &errResp)
-		refused := ""
-		if resp.StatusCode == http.StatusBadRequest {
-			refused = errResp.Error.Param
-		}
-		if resp.StatusCode == http.StatusNotFound && (errResp.Error.Code == "model_not_found" || strings.Contains(strings.ToLower(errResp.Error.Message), "model")) {
-			return nil, "", fmt.Errorf("%w: %s", ErrModelNotAvailable, p.Name())
-		}
-		// A self-hosted endpoint's error text is not ours to relay: it can
-		// carry anything the server chooses, so only the status is reported.
-		if errResp.Error.Message != "" && p.name != ProviderOpenAICompatible {
-			return nil, refused, fmt.Errorf("%s API error: %s - %s", p.Name(), errResp.Error.Type, errResp.Error.Message)
-		}
-		return nil, refused, fmt.Errorf("%s API error: status %d", p.Name(), resp.StatusCode)
+		return spent(err, req), err
 	}
 
 	// Parse response
 	var openAIResp openAIResponse
 	if err := json.Unmarshal(respBody, &openAIResp); err != nil {
-		return nil, "", fmt.Errorf("failed to parse response: %w", err)
+		return nil, fmt.Errorf("%w: %s: not in the chat completions format", ErrInvalidResponse, p.Name())
 	}
 
 	// Extract content from first choice
 	if len(openAIResp.Choices) == 0 {
-		return nil, "", fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
+		res := &CompletionResponse{PromptTokens: openAIResp.Usage.PromptTokens, CompletionTokens: openAIResp.Usage.CompletionTokens, TotalTokens: openAIResp.Usage.TotalTokens}
+		res.countTokens(req)
+		return res, fmt.Errorf("%w: no choices in response", ErrInvalidResponse)
 	}
 
-	content := openAIResp.Choices[0].Message.Content
+	said := openAIResp.Choices[0].Message
+	content, thinking, readable := said.text()
 	finishReason := openAIResp.Choices[0].FinishReason
 
 	res := &CompletionResponse{
@@ -264,14 +195,24 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest) (_ *Compl
 		PromptTokens:     openAIResp.Usage.PromptTokens,
 		CompletionTokens: openAIResp.Usage.CompletionTokens,
 		TotalTokens:      openAIResp.Usage.TotalTokens,
-		Model:            openAIResp.Model,
+		Model:            plainName(openAIResp.Model),
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
 	}
-	if finishReason == "content_filter" || openAIResp.Choices[0].Message.Refusal != "" {
-		return res, "", fmt.Errorf("%w: %s", ErrRefused, p.Name())
+	res.thinkingIn(append(thinking, said.ReasoningContent, said.Reasoning)...)
+	res.countTokens(req)
+	if failed := readServerError([]byte(`{"error":` + string(openAIResp.Choices[0].Error) + `}`)); failed.present {
+		res.Content = ""
+		return res, c.insteadOfAnswer(failed)
 	}
-	return res, "", nil
+	if said.Refusal != "" {
+		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
+	}
+	if !readable {
+		return res, fmt.Errorf("%w: %s: the answer is not text", ErrInvalidResponse, p.Name())
+	}
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 // OpenAI API request/response structures
@@ -289,7 +230,41 @@ type openAIRequest struct {
 type openAIMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
-	Refusal string `json:"refusal,omitempty"`
+}
+
+// openAIReply is the message of an answer. Its content is a text, or parts of
+// which some are the model's thinking.
+type openAIReply struct {
+	Content json.RawMessage `json:"content"`
+	Refusal string          `json:"refusal"`
+	// What some servers call the model's thinking.
+	ReasoningContent json.RawMessage `json:"reasoning_content"`
+	Reasoning        json.RawMessage `json:"reasoning"`
+}
+
+// text is the answer without its thinking parts; false when it is neither form.
+func (m openAIReply) text() (text string, thinking []json.RawMessage, ok bool) {
+	if len(m.Content) == 0 || json.Unmarshal(m.Content, &text) == nil {
+		return text, nil, true
+	}
+	var parts []struct {
+		Type     string          `json:"type"`
+		Text     string          `json:"text"`
+		Thinking json.RawMessage `json:"thinking"`
+	}
+	if json.Unmarshal(m.Content, &parts) != nil {
+		return "", nil, false
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		switch p.Type {
+		case partText:
+			b.WriteString(p.Text)
+		case "thinking":
+			thinking = append(thinking, p.Thinking)
+		}
+	}
+	return b.String(), thinking, true
 }
 
 type openAIResponseFormat struct {
@@ -306,9 +281,11 @@ type openAIResponse struct {
 }
 
 type openAIChoice struct {
-	Index        int           `json:"index"`
-	Message      openAIMessage `json:"message"`
-	FinishReason string        `json:"finish_reason"`
+	Index        int         `json:"index"`
+	Message      openAIReply `json:"message"`
+	FinishReason string      `json:"finish_reason"`
+	// Error is what some gateways put beside the answer when the model failed.
+	Error json.RawMessage `json:"error,omitempty"`
 }
 
 type openAIUsage struct {
@@ -317,11 +294,9 @@ type openAIUsage struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
-type openAIErrorResponse struct {
-	Error struct {
-		Message string `json:"message"`
-		Type    string `json:"type"`
-		Code    string `json:"code"`
-		Param   string `json:"param"`
-	} `json:"error"`
+// call is what every request of the connection goes with.
+func (p *OpenAIProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.name == ProviderOpenAICompatible}, header
 }

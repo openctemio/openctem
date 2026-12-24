@@ -251,10 +251,11 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	if _, err := rand.Read(key); err != nil {
 		return MaskingPreview{}, fmt.Errorf("masking key: %w", err)
 	}
-	conn, _, err := s.connection(ctx, tid)
+	set, err := s.current(ctx, tid)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
+	conn := set.Connection()
 	// The preview shows what the connection in use gets, but never a secret,
 	// whether or not secret values are sent.
 	masker := policy.MaskerPolicyFor(conn).SecretsMasked()

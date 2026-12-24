@@ -1,11 +1,9 @@
 package llm
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -23,6 +21,11 @@ const (
 
 // ClaudeProvider implements the Provider interface for Anthropic's Claude.
 type ClaudeProvider struct {
+	name       string // "": claude
+	endpoint   string // "": Anthropic's; else an address of one's own
+	signIn     string
+	extra      extraHeaders
+	answers    time.Duration
 	apiKey     string
 	model      string
 	httpClient *http.Client
@@ -69,8 +72,10 @@ func NewClaudeProvider(cfg ClaudeConfig) (*ClaudeProvider, error) {
 
 // Name returns the provider name.
 func (p *ClaudeProvider) Name() string {
-	return "claude"
+	return cmp.Or(p.name, "claude")
 }
+
+func (p *ClaudeProvider) answerTime() time.Duration { return p.answers }
 
 // Model returns the model being used.
 func (p *ClaudeProvider) Model() string {
@@ -79,7 +84,7 @@ func (p *ClaudeProvider) Model() string {
 
 // Validate checks if the configuration is valid.
 func (p *ClaudeProvider) Validate() error {
-	if p.apiKey == "" {
+	if p.apiKey == "" && p.endpoint == "" {
 		return fmt.Errorf("%w: API key is required", ErrProviderNotConfigured)
 	}
 	return nil
@@ -98,7 +103,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		MaxTokens: maxTokens + thinkingTokens,
 		Messages: []claudeMessage{
 			{
-				Role:    "user",
+				Role:    roleUser,
 				Content: req.UserPrompt,
 			},
 		},
@@ -113,88 +118,22 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	// Execute with retries
-	var resp *http.Response
-	var lastErr error
-
-	for attempt := 0; attempt <= p.maxRetries; attempt++ {
-		if attempt > 0 {
-			// Exponential backoff
-			select {
-			case <-ctx.Done():
-				return nil, ErrContextCanceled
-			case <-time.After(time.Duration(attempt*attempt) * cmp.Or(p.retryWait, time.Second)):
-			}
-		}
-
-		// A request is used up by the first try, so each try has its own.
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, claudeAPIURL, bytes.NewReader(jsonBody))
-		if err != nil {
-			return nil, fmt.Errorf("failed to create request: %w", err)
-		}
-		httpReq.Header.Set("Content-Type", "application/json")
-		httpReq.Header.Set("x-api-key", p.apiKey)
-		httpReq.Header.Set("anthropic-version", claudeAPIVersion)
-
-		resp, lastErr = p.httpClient.Do(httpReq)
-		if lastErr != nil {
-			if lastErr = transportError(ctx, lastErr); !errors.Is(lastErr, ErrUnavailable) {
-				break // a second try would only add to what the provider has to do
-			}
-			continue
-		}
-
-		// Check for rate limiting
-		if resp.StatusCode == http.StatusTooManyRequests {
-			resp.Body.Close()
-			lastErr = ErrRateLimited
-			continue
-		}
-
-		// Overloaded or failing: try again.
-		if resp.StatusCode >= http.StatusInternalServerError {
-			resp.Body.Close()
-			lastErr = serverError(resp.StatusCode)
-			continue
-		}
-
-		// Success or non-retryable error
-		break
-	}
-
-	if lastErr != nil {
-		return nil, lastErr
-	}
-	defer resp.Body.Close()
-
-	// Read response body
-	respBody, err := httpsec.ReadLimited(resp.Body, httpsec.MaxResponseBytes)
+	c, header := p.call()
+	respBody, err := c.post(ctx, cmp.Or(p.endpoint, claudeAPIURL), header, jsonBody)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	// Check for errors
-	if resp.StatusCode != http.StatusOK {
-		var errResp claudeErrorResponse
-		if err := json.Unmarshal(respBody, &errResp); err == nil {
-			if errResp.Error.Type == "not_found_error" {
-				return nil, fmt.Errorf("%w: claude: %s", ErrModelNotAvailable, errResp.Error.Message)
-			}
-			return nil, fmt.Errorf("claude API error: %s - %s", errResp.Error.Type, errResp.Error.Message)
-		}
-		return nil, fmt.Errorf("claude API error: status %d", resp.StatusCode)
+		return spent(err, req), err
 	}
 
 	// Parse response
 	var claudeResp claudeResponse
 	if err := json.Unmarshal(respBody, &claudeResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
+		return nil, fmt.Errorf("%w: %s: not in the Messages format", ErrInvalidResponse, p.Name())
 	}
 
 	// Extract content
 	var contentBuilder strings.Builder
 	for _, block := range claudeResp.Content {
-		if block.Type == "text" {
+		if block.Type == partText {
 			contentBuilder.WriteString(block.Text)
 		}
 	}
@@ -205,14 +144,16 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		PromptTokens:     claudeResp.Usage.InputTokens,
 		CompletionTokens: claudeResp.Usage.OutputTokens,
 		TotalTokens:      claudeResp.Usage.InputTokens + claudeResp.Usage.OutputTokens,
-		Model:            claudeResp.Model,
+		Model:            plainName(claudeResp.Model),
 		FinishReason:     claudeResp.StopReason,
 		StopReason:       claudeResp.StopReason,
 	}
-	if claudeResp.StopReason == "refusal" {
-		return res, fmt.Errorf("%w: claude: refusal", ErrRefused)
+	res.countTokens(req)
+	if len(claudeResp.Content) == 0 && claudeResp.StopReason == "" {
+		return res, fmt.Errorf("%w: %s: no answer in the response", ErrInvalidResponse, p.Name())
 	}
-	return res, nil
+	err = res.finish(p.Name(), req)
+	return res, err
 }
 
 // Claude API request/response structures
@@ -250,9 +191,10 @@ type claudeUsage struct {
 	OutputTokens int `json:"output_tokens"`
 }
 
-type claudeErrorResponse struct {
-	Error struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error"`
+// call is what every request of the connection goes with.
+func (p *ClaudeProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	header.Set("Anthropic-Version", claudeAPIVersion)
+	keyHeader(header, p.signIn, usualSignIn(ProviderAnthropicCompatible), p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.endpoint != ""}, header
 }
