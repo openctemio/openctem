@@ -172,12 +172,49 @@ nothing:
   above;
 - on the default branch, a finding closes when the run did not report it,
   its last sighting was an evaluated CI run of the same pipeline (the CI
-  scan profile: one repository workflow) and nothing saw it after, it passes
+  scan profile: one repository workflow) and nothing saw it after, the run
+  ran the same rules (below), it passes
   the guards of the default-branch close and no counting branch has it open.
   The blinding guard (more than 100 findings and more than half of the
   tool's open findings) holds a mass close: nothing closes and every
   candidate goes to Ready to close for an administrator. The organization's
   closing mode decides per finding (`ci_default_branch`).
+
+#### The same rules
+
+A scan that no longer reports a finding proves it fixed only when it ran the
+rules that found it. This holds for CI runs and for sensor scans of a
+repository, on every branch (`internal/infra/postgres/finding_rules_changed.go`).
+The run's tool block is compared with that of the finding's last sighting
+(for CI the last push run that reported it, `ci_runs.tools`; for a sensor the
+header of its report):
+
+| Last sighting and this run | An unreported finding |
+|---|---|
+| Every content release (`tool.content`: name and SHA-256, or version) of the last sighting is among the run's | closes |
+| A content release is missing or different, or only one of the two names its content | stays open |
+| Neither names its content, same tool version (or none on both sides) | closes |
+| Neither names its content, another tool version | stays open |
+| The record of the last sighting is gone (retention: sensor reports after 30 days, the findings of a CI run after 90) | stays open |
+| The last sighting's report carried no tool block, or this run carried none or left no stored report | closes |
+
+A finding that stays open is marked no longer reported (`observation_state`
+`stale`) and its timeline says why, once (`rules_changed` or
+`rules_unknown`). When the new rules report it again and then stop, it closes
+as usual. A finding that was fixed at the same time as the rules changed stays
+open as "no longer reported" and has to be closed by hand; the findings
+list finds them with the filter Observation "Not seen recently"
+(`observation: stale`). Dependency and container
+image findings are left out: an advisory database finds them, not rules, and
+it changes every day. The databases `trivy-db` and `trivy-java-db` in
+`tool.content` are not compared.
+
+For CI the last sighting is looked for in the repository's 20 newest push runs
+and only then in the whole history. With 10,000 findings missing from one run
+and 200 runs of history the statements take 0.5 to 0.7 s; when none of them is
+in the newest 20 of 500 runs, about 10 s. A statement stopped at the database
+role's limit (60 s by default) closes nothing: the upload is stored and the
+next run tries again.
 
 How a CI upload's `coverage_type` is trusted per branch is in
 `shift-left-ci-scanning.md`.
