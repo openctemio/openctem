@@ -185,7 +185,7 @@ func unknownPlaceholders(text string) []string {
 	var out []string
 	for _, p := range bracesRE.FindAllString(text, -1) {
 		m := placeholderRE.FindStringSubmatch(p)
-		if (m == nil || !placeholderKnown(m[1])) && !slices.Contains(out, p) {
+		if (len(m) < 2 || !placeholderKnown(m[1])) && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
