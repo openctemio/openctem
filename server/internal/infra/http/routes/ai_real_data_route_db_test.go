@@ -87,8 +87,11 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	admin, foreignAdmin := h.member(org, "admin"), h.member(foreign, "admin")
 	writer := h.member(org, "member") // settings:write, but not an administrator
 	h.grantCustomRole(&writer, org, "settings:read", "settings:write")
+	get := func() string { t.Helper(); return h.expect(admin, http.MethodGet, path, "", http.StatusOK) }
+	version := func() string { t.Helper(); return shownVersion(t, get()) }
 	confirm := func(address string) string {
-		return `{"provider":"openai_compatible","base_url":"` + address + `","under_our_control":true}`
+		t.Helper()
+		return `{"provider":"openai_compatible","base_url":"` + address + `","version":"` + version() + `","under_our_control":true}`
 	}
 	has := func(when, body string, allowed, secret bool) {
 		t.Helper()
@@ -98,7 +101,6 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 			}
 		}
 	}
-	get := func() string { t.Helper(); return h.expect(admin, http.MethodGet, path, "", http.StatusOK) }
 
 	has("never set", get(), false, false)
 	if !strings.Contains(get(), `"may_have_real_data":true`) || !strings.Contains(get(), url) {
@@ -109,7 +111,15 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	h.expect(writer, http.MethodPost, real, confirm(url), http.StatusForbidden)
 	h.expect(admin, http.MethodPost, secrets, confirm(url), http.StatusConflict)
 	h.expect(admin, http.MethodPost, real, confirm(other), http.StatusConflict)
-	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`"}`, http.StatusBadRequest)
+	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`","version":"`+version()+`"}`, http.StatusBadRequest)
+	for name, v := range map[string]string{"no version": "", "another version": `"version":"2020-01-01T00:00:00Z",`} {
+		body := `{"provider":"openai_compatible","base_url":"` + url + `",` + v + `"under_our_control":true}`
+		for _, route := range []string{real, secrets} {
+			if got := h.expect(admin, http.MethodPost, route, body, http.StatusConflict); !strings.Contains(got, "The connection has changed. Look at it again.") {
+				t.Errorf("%s: %s", name, got)
+			}
+		}
+	}
 	has("after refusals", get(), false, false)
 
 	has("allowed", h.expect(admin, http.MethodPost, real, confirm(url), http.StatusOK), true, false)
@@ -155,8 +165,13 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 		allowBoth()
 		mover = h.member(org, "admin") // saves of an address are limited for each person
 		h.exec(`UPDATE tenant_ai_settings SET model = 'local' WHERE tenant_id = $1`, org)
+		seen := version() // what the page of a person shows who confirms later
 		move(steps[0])
 		has(name+" changed", get(), false, false)
+		for _, route := range []string{real, secrets} {
+			h.expect(admin, http.MethodPost, route, `{"provider":"openai_compatible","base_url":"`+url+`","version":"`+seen+`","under_our_control":true}`, http.StatusConflict)
+		}
+		has(name+" changed, then confirmed from the old page", get(), false, false)
 		move(steps[1])
 		has(name+" changed back", get(), false, false)
 	}
@@ -181,7 +196,7 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	// A permission from before models counted stays until the model changes.
 	h.exec(`UPDATE tenant_ai_settings SET masking = masking #- '{connections,own,model}' WHERE tenant_id = $1`, org)
 	has("from before", get(), true, true)
-	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`","model":"local-2","under_our_control":true}`, http.StatusConflict)
+	h.expect(admin, http.MethodPost, real, `{"provider":"openai_compatible","base_url":"`+url+`","model":"local-2","version":"`+version()+`","under_our_control":true}`, http.StatusConflict)
 
 	// The key was entered for this address. Another one needs it again, and
 	// nothing is stored without it.
@@ -197,6 +212,16 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	}
 	has("after refusals", get(), true, true)
 	h.expect(writer, http.MethodPut, settings, `{"sign_in":"none"}`, http.StatusForbidden)
+}
+
+// shownVersion is the version of the connection in an answer of the masking routes.
+func shownVersion(t *testing.T, body string) string {
+	t.Helper()
+	var got handler.AIMaskingResponse
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got.Connection.Version
 }
 
 // readThen runs a step right after the next read of the policy: another
@@ -235,6 +260,7 @@ func TestAIRealData_TurningOffWins_DB(t *testing.T) {
 		return s
 	}
 	first := service(repo)
+	in.Version = versionNow(t, first, org)
 	stop := func(secretsOnly bool) {
 		if _, err := first.StopRealData(ctx, org, secretsOnly, actx); err != nil {
 			t.Error(err)
@@ -288,6 +314,15 @@ func TestAIRealData_TurningOffWins_DB(t *testing.T) {
 	}
 }
 
+func versionNow(t *testing.T, s *tenantai.MaskingService, org string) string {
+	t.Helper()
+	v, err := s.GetMasking(context.Background(), org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.Connection.Version
+}
+
 // R8: a permission is for the connection the server read when the person
 // confirmed. One that another administrator changes before the write gets none,
 // whatever part of it changed.
@@ -319,6 +354,7 @@ func TestAIRealData_ConnectionChangedBeforeTheWrite_DB(t *testing.T) {
 				h.exec(`DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
 				h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by)
 					VALUES ($1, 'own', 'openai_compatible', $2, 'local', now(), 'admin')`, org, url)
+				in.Version = versionNow(t, first, org)
 				between := func() {
 					cur, err := repo.Get(ctx, id, tenant.AISettings{})
 					if err != nil {
@@ -341,7 +377,9 @@ func TestAIRealData_ConnectionChangedBeforeTheWrite_DB(t *testing.T) {
 					changed := between
 					between = func() {
 						changed()
-						if _, err := first.AllowRealData(ctx, org, in, actx); err != nil {
+						now := in
+						now.Version = versionNow(t, first, org)
+						if _, err := first.AllowRealData(ctx, org, now, actx); err != nil {
 							t.Fatal(err)
 						}
 					}

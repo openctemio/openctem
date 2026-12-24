@@ -58,6 +58,7 @@ func realDataFixture(t *testing.T, set tenant.AISettings) (*MaskingService, *fak
 	fA.SetDescription("Login with password=Sup3rSecret! works.")
 	settings := newFakeRepo()
 	set.SetOptIn(true, "admin", s.now())
+	set.UpdatedAt = &savedAt
 	settings.rows[tA] = set
 	c := set.Connection()
 	repo.conn = &c
@@ -71,7 +72,10 @@ func ownModel() tenant.AISettings {
 	return tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: ownURL, ModelOverride: "local"}
 }
 
-var confirmed = RealDataInput{Provider: string(tenant.LLMProviderOpenAICompatible), BaseURL: ownURL, UnderOurControl: true}
+// savedAt is when the settings of the fixture were saved.
+var savedAt = time.Date(2026, 12, 1, 10, 0, 0, 123456000, time.UTC)
+
+var confirmed = RealDataInput{Provider: string(tenant.LLMProviderOpenAICompatible), BaseURL: ownURL, Version: "2026-12-01T10:00:00.123456Z", UnderOurControl: true}
 
 // prompt is what a run on conn would send about f.
 func prompt(t *testing.T, s *MaskingService, tid shared.ID, f *vulnerability.Finding, conn tenant.AIConnection) string {
@@ -112,7 +116,7 @@ func TestRealData_TwoChoicesForTheOwnConnection(t *testing.T) {
 	wantPrompt(t, "secrets refused", prompt(t, s, tid, f, conn), false, false)
 
 	v, err := s.AllowRealData(ctx, tid.String(), confirmed, actx)
-	if err != nil || !v.Connection.Allowed || v.Connection.Secrets || v.Connection.BaseURL != ownURL {
+	if err != nil || v.Connection.Version != confirmed.Version || !v.Connection.Allowed || v.Connection.Secrets || v.Connection.BaseURL != ownURL {
 		t.Fatalf("allow: %+v %v", v.Connection, err)
 	}
 	wantPrompt(t, "real data", prompt(t, s, tid, f, conn), true, false)
@@ -169,7 +173,8 @@ func TestRealData_Refusals(t *testing.T) {
 	hosted := tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderClaude, ModelOverride: "m"}
 	left := ownModel() // an address left from before, while the platform's model is used
 	left.Mode = tenant.AIModePlatform
-	unconfirmed, moved := confirmed, confirmed
+	unconfirmed, moved, older, none := confirmed, confirmed, confirmed, confirmed
+	older.Version, none.Version = "2026-12-01T09:00:00Z", ""
 	unconfirmed.UnderOurControl = false
 	moved.BaseURL = "https://old.example.com/v1"
 	for name, c := range map[string]struct {
@@ -178,9 +183,11 @@ func TestRealData_Refusals(t *testing.T) {
 		want error
 	}{
 		"platform's model": {left, confirmed, ErrRealDataNotOffered},
-		"hosted provider":  {hosted, RealDataInput{Provider: "claude", UnderOurControl: true}, ErrRealDataNotOffered},
+		"hosted provider":  {hosted, RealDataInput{Provider: "claude", Version: confirmed.Version, UnderOurControl: true}, ErrRealDataNotOffered},
 		"not confirmed":    {ownModel(), unconfirmed, ErrRealDataUnconfirmed},
 		"another address":  {ownModel(), moved, tenant.ErrAIConnectionChanged},
+		"an older version": {ownModel(), older, tenant.ErrAIConnectionChanged},
+		"no version":       {ownModel(), none, tenant.ErrAIConnectionChanged},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, repo, _, tid, _, notice := realDataFixture(t, c.set)

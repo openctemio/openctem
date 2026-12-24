@@ -27,8 +27,10 @@ let one connection have the real data, and every other connection keeps masking.
   after a step-up that no organization policy turns off (critical tier, like
   revealing a stored secret). The confirmation says in one sentence what
   leaves and to which address, and the request names that address: when the saved
-  one differs by then, it is refused. So is a request while another
-  administrator changes the settings of the connection, whichever part.
+  one differs by then, it is refused. The request also sends the version of the
+  settings that was shown. It changes with every change of them, also of the
+  sign-in, the extra headers or the authority. Another version, or none, is refused with
+  "The connection has changed. Look at it again."
 - **R5.** With it on, names, addresses, e-mail addresses and code go out as they
   are, within the data class and TLP limits, which do not change.
 - **R6.** Secrets (keys, passwords, tokens, cookies, session ids) stay masked
@@ -106,6 +108,9 @@ let one connection have the real data, and every other connection keeps masking.
     headers, the authority or the model changes between the check of a
     confirmation and its write, then it gets 409 and nothing is stored, for real
     data and for secret values.
+21. **Changed after the page was shown** (R4, R7). When any of these changes and a person then
+    confirms on a page from before, then it gets 409, the page reads the
+    settings again and nothing is stored. The same without a version.
 
 ## Permissions and isolation
 
@@ -129,7 +134,9 @@ let one connection have the real data, and every other connection keeps masking.
 - `GET /api/v1/organization/settings/ai/masking` also returns the connection in
   use, whether it can have real data and whether it does.
 - `POST` and `DELETE /api/v1/organization/settings/ai/masking/real-data`, and the
-  same under `/real-data/secrets`. `POST` names the provider and address shown.
+  same under `/real-data/secrets`. `POST` names the provider and address shown
+  and sends `version`, from `connection.version` of the `GET`. A request without it gets
+  409 (`AI_CONNECTION_CHANGED`).
 - Settings > AI > Data masking: switch "Send real data to this model", shown
   only where R3 allows it. Confirmation: "Real host names, addresses, people and
   code from findings go to {address}." with the box "This model runs under our

@@ -111,7 +111,10 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		}
 		return got.Connection
 	}
-	confirm := func(mark string) string { return `{"mark":"` + mark + `","under_our_control":true}` }
+	confirm := func(mark string) string {
+		t.Helper()
+		return `{"mark":"` + mark + `","version":"` + connection(orgAdmin).Version + `","under_our_control":true}`
+	}
 
 	// Not marked: not offered, and asking for it is refused.
 	if c := connection(orgAdmin); c.MayHaveRealData || c.Mark != "" {
@@ -129,7 +132,8 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatal("the mark alone let real data go")
 	}
 	h.expect(writer, http.MethodPost, real, confirm(first.Mark), http.StatusForbidden)
-	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`"}`, http.StatusBadRequest)
+	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`","version":"`+first.Version+`"}`, http.StatusBadRequest)
+	h.expect(orgAdmin, http.MethodPost, real, `{"mark":"`+first.Mark+`","under_our_control":true}`, http.StatusConflict)
 	h.expect(orgAdmin, http.MethodPost, real, confirm(uuid.NewString()), http.StatusConflict)
 	h.expect(orgAdmin, http.MethodPost, secrets, confirm(first.Mark), http.StatusConflict)
 	if may(org).Allowed {
