@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -158,5 +159,38 @@ func TestRenameHistory_ManualEdit(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM assets WHERE id = $1 AND tags @> ARRAY['web','db']::text[]`, id); n != 1 {
 		t.Error("the tags of the edits were not stored")
+	}
+}
+
+// When another asset took the new name meanwhile, the report is stored there:
+// that asset keeps the former name in its history.
+func TestRenameHistory_NameTaken(t *testing.T) {
+	f := newIdentityFixture(t, "rename-taken")
+	repo := postgres.NewAssetRepository(&postgres.DB{DB: f.db})
+	ctx := context.Background()
+	f.ingest(t, "nessus", host("old.example.com", ctis.Properties{}, nil))
+	oldID, err := shared.IDFromString(f.idOf(t, "old.example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := repo.GetByID(ctx, f.tenant, oldID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ingest(t, "nessus", host("new.example.com", ctis.Properties{}, nil))
+	holder := f.idOf(t, "new.example.com")
+
+	if err := a.UpdateName("new.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	a.SetRenameCause(asset.ChangeSourceScan, "matched by mac")
+	if _, _, _, err := repo.UpsertBatch(ctx, []*asset.Asset{a}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.names(t); !slices.Equal(got, []string{"new.example.com", "old.example.com"}) {
+		t.Fatalf("assets: %v", got)
+	}
+	if n := f.formerNames(t, holder, "old.example.com", "new.example.com", "scan"); n != 1 {
+		t.Errorf("history rows of the asset that has the name = %d, want 1", n)
 	}
 }
