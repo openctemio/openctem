@@ -158,7 +158,13 @@ func chainMessage(fresh map[string]int) string {
 	if total == 1 {
 		entries = "1 entry does"
 	}
+	where := ""
+	if orgs > 0 {
+		where = "In the platform console, open the organization's page, tab Audit chain: it shows what is wrong with each entry. "
+	}
 	return fmt.Sprintf("<p>%s not match the audit log's hash chain: <strong>%s</strong>.</p>"+
-		"<p>Somebody changed or removed entries in the database, or an older copy was restored. "+
-		"The server log names each entry (alert=audit_chain_break).</p>", entries, strings.Join(parts, ", "))
+		"<p>Somebody changed or removed entries in the database, or an older copy was restored, "+
+		"or they come from an old version of the platform.</p>"+
+		"<p>%sThe server log names each organization and entry (alert=audit_chain_break).</p>",
+		entries, strings.Join(parts, ", "), where)
 }

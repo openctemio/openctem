@@ -18,7 +18,8 @@ reaches the platform administrators once, within about an hour.
   forgotten.
 - **R4.** When no channel accepted the message, the next run sends it.
 - **R5.** A chain that cannot be checked in one run keeps its known breaks. A run that ends early tells what it found.
-- **R6.** The message says which kind of log and how many entries. It names no organization, person or row.
+- **R6.** The message says which kind of log and how many entries, the possible causes (a change, a restored copy, an old
+  version of the platform) and where to look. It names no organization, person or row.
 - **R7.** The log line and the metric stay as they are.
 
 ## Acceptance scenarios
@@ -63,6 +64,7 @@ None.
 | Requirement | Test (`internal/infra/controller`) |
 |---|---|
 | R1, R3, R6 | `TestAuditChainBreakReachesTheAdministrators` |
+| R6 | `TestAuditChainMessageSaysWhereToLook` |
 | R2, R5 | `TestAuditChainSystemAndAdministratorLogsAreTold` |
 | R3 | `TestAuditChainManyBreaks`, `TestAuditChainVerifyIsExclusive` |
 | R4 | `TestAuditChainMessageIsTriedAgain` |
