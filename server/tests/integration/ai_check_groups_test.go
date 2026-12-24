@@ -364,7 +364,12 @@ func TestAICheckGroups_SlowsDown(t *testing.T) {
 	}
 	waiting(501)
 	g.step(check)
-	require.Equal(t, "1", inQueue())
+	require.Equal(t, "20", inQueue(), "nobody decides groups of a check that only advises")
+	require.False(t, g.state(check).Slow)
+	g.finish("")
+	g.exec(`UPDATE ai_checks SET level = 'prepare' WHERE id = $1`, check.String())
+	g.step(check)
+	require.Equal(t, "5", inQueue())
 	require.True(t, g.state(check).Slow)
 	g.step(check)
 	slow := 0
@@ -377,11 +382,11 @@ func TestAICheckGroups_SlowsDown(t *testing.T) {
 	waiting(450)
 	g.finish("")
 	g.step(check)
-	require.Equal(t, "1", inQueue(), "not before it is under 400")
+	require.Equal(t, "5", inQueue(), "not before it is under 400")
 	waiting(350)
 	g.step(check)
 	require.False(t, g.state(check).Slow)
-	require.NotEqual(t, "1", inQueue())
+	require.NotEqual(t, "5", inQueue())
 	require.Empty(t, g.state(check).Held)
 }
 

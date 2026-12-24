@@ -151,8 +151,8 @@ func TestPace(t *testing.T) {
 		portion int
 		nowSlow bool
 	}{
-		{0, false, 20, false}, {500, false, 20, false}, {501, false, 1, true},
-		{450, true, 1, true}, {400, true, 1, true}, {399, true, 20, false},
+		{0, false, 20, false}, {500, false, 20, false}, {501, false, 5, true},
+		{450, true, 5, true}, {400, true, 5, true}, {399, true, 20, false},
 	} {
 		portion, slow := Pace(tc.groups, tc.slow)
 		require.Equal(t, tc.portion, portion, "%+v", tc)

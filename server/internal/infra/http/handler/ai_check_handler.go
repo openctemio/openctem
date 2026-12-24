@@ -282,12 +282,16 @@ type AICheckAtIt struct {
 
 // AICheckKind compares you with the AI for one kind of finding.
 type AICheckKind struct {
-	Kind           string `json:"kind"`
-	Judged         int    `json:"judged"`
+	Kind   string `json:"kind"`
+	Judged int    `json:"judged"`
+	// Compared are those the AI called real or likely false positive; Agree is of
+	// them. CannotTell are the others.
+	Compared       int    `json:"compared"`
 	Agree          int    `json:"agree"`
+	CannotTell     int    `json:"cannot_tell"`
 	FalsePositives int    `json:"false_positives"`
 	ButReal        int    `json:"but_real"`
-	Says           string `json:"says" enums:"good,bad,too_little"`
+	Says           string `json:"says" enums:"good,bad,too_little,none_false"`
 	// Left is how many findings of the kind are still to be asked.
 	Left int `json:"left"`
 }
@@ -1093,7 +1097,7 @@ func (h *AICheckHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	}
 	out := AICheckSummary{Kinds: make([]AICheckKind, len(s.Kinds)), MostlyCannotTell: s.MostlyCannotTell}
 	for i, k := range s.Kinds {
-		out.Kinds[i] = AICheckKind{Kind: k.Kind, Judged: k.Judged, Agree: k.Agree, FalsePositives: k.FalsePositives, ButReal: k.ButReal, Says: string(k.Says), Left: left[k.Kind]}
+		out.Kinds[i] = AICheckKind{Kind: k.Kind, Judged: k.Judged, Compared: k.Compared, Agree: k.Agree, CannotTell: k.CannotTell, FalsePositives: k.FalsePositives, ButReal: k.ButReal, Says: string(k.Says), Left: left[k.Kind]}
 	}
 	writeJSONOK(w, out)
 }

@@ -382,7 +382,7 @@ func TestAICheck_TrialThenTheRest(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, judged, 50)
 	sum := aicheck.SumUp(judged)
-	require.Equal(t, []aicheck.Agreement{{Kind: "web", Judged: 50, Agree: 49, FalsePositives: 50, ButReal: 1, Says: aicheck.Bad}}, sum.Kinds)
+	require.Equal(t, []aicheck.Agreement{{Kind: "web", Judged: 50, Compared: 50, Agree: 49, FalsePositives: 50, ButReal: 1, Says: aicheck.Bad}}, sum.Kinds)
 
 	g.exec(`UPDATE ai_check_findings SET kind = 'network' WHERE check_id = $1 AND finding_id = $2`, check.String(), rest.String())
 	s, err := g.checks.Run(g.ctx, g.tenant, check, []string{"web"})

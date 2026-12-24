@@ -251,6 +251,9 @@ func (r *AIChecks) Ready(ctx context.Context, tenant, check shared.ID) error {
 		if s.State != aicheck.StatePreparing {
 			return aicheck.ErrNotNow
 		}
+		if err := answerHiddenOfAICheck(ctx, tx, tenant, check); err != nil {
+			return err
+		}
 		all, question, err := aiCheckCandidates(ctx, tx, tenant, check)
 		if err != nil {
 			return err
@@ -290,11 +293,27 @@ func (r *AIChecks) Ready(ctx context.Context, tenant, check shared.ID) error {
 	})
 }
 
+// answerHiddenOfAICheck gives the findings whose value is hidden to a person at
+// once: no model is asked about them, so nothing has to wait for one.
+func answerHiddenOfAICheck(ctx context.Context, tx *sql.Tx, tenant, check shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_check_questions q SET state = 'answered' WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting'
+		  AND EXISTS (SELECT 1 FROM ai_check_findings c WHERE c.tenant_id = $1 AND c.question_id = q.id AND c.no_ground = 'value_hidden' AND c.left_out IS NULL)`,
+		tenant.String(), check.String()); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		UPDATE ai_check_findings SET verdict = $3, why = $4, answered_at = now()
+		WHERE tenant_id = $1 AND check_id = $2 AND no_ground = 'value_hidden' AND left_out IS NULL AND verdict IS NULL`,
+		tenant.String(), check.String(), string(aicheck.CannotTell), string(aicheck.WhyValueHidden))
+	return err
+}
+
 // aiCheckCandidates reads the findings that are still to be asked.
 func aiCheckCandidates(ctx context.Context, tx *sql.Tx, tenant, check shared.ID) (all []aicheck.Candidate, question map[shared.ID]string, err error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT c.finding_id::text, q.id::text, COALESCE(c.kind, ''), COALESCE(c.check_name, ''), f.severity, COALESCE(f.is_in_kev, false),
-		       extract(epoch FROM now() - f.created_at)::bigint
+		       extract(epoch FROM now() - f.created_at)::bigint, COALESCE(c.no_ground = 'value_hidden', false)
 		FROM ai_check_findings c
 		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
 		JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id AND q.state IN ('waiting', 'asked')
@@ -307,7 +326,7 @@ func aiCheckCandidates(ctx context.Context, tx *sql.Tx, tenant, check shared.ID)
 	for rows.Next() {
 		var c aicheck.Candidate
 		var id, q string
-		if err := rows.Scan(&id, &q, &c.Kind, &c.Check, &c.Severity, &c.Exploited, &c.Age); err != nil {
+		if err := rows.Scan(&id, &q, &c.Kind, &c.Check, &c.Severity, &c.Exploited, &c.Age, &c.Hidden); err != nil {
 			return nil, nil, err
 		}
 		if c.Finding, err = shared.IDFromString(id); err != nil {

@@ -259,7 +259,8 @@ func (e *Engine) pace(ctx context.Context, s *aicheckdom.Stored) (int, error) {
 }
 
 func (e *Engine) paceForPeople(ctx context.Context, s *aicheckdom.Stored) (int, error) {
-	if e.groups == nil || s.State != aicheckdom.StateRunning {
+	// Where nobody can decide groups from the check, none of them waits for it.
+	if e.groups == nil || s.State != aicheckdom.StateRunning || !s.Prepare {
 		return aicheckdom.Portion, nil
 	}
 	waiting, err := e.groups.GroupsWaiting(ctx, s.Tenant, s.ID)
@@ -391,6 +392,8 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 			out.Outcome, why = aicheckdom.NotAsked, aicheckdom.HeldChanged
 		case q.Done && q.Verdict == "":
 			out.Outcome = aicheckdom.NotAsked // a run without the answer of a check
+		case q.Done && q.Why == aicheckdom.WhyNoAnswer:
+			out.Outcome = aicheckdom.Failed // nobody could read it: nothing was checked
 		case q.Done:
 			if err := e.answer(ctx, s, &out); err != nil {
 				return "", err

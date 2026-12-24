@@ -209,7 +209,7 @@ type Store interface {
 	SetLimit(ctx context.Context, tenant, check shared.ID, tokens int64) error
 	// Seen notes that somebody who may run the check is there, once an hour.
 	Seen(ctx context.Context, tenant, check shared.ID) error
-	// SetSlow notes that it asks one question at a time, or no longer does.
+	// SetSlow notes that it asks few questions at a time, or no longer does.
 	SetSlow(ctx context.Context, tenant, check shared.ID, slow bool) error
 	// SetCareful notes that few questions are asked at once from now on, or no longer.
 	SetCareful(ctx context.Context, tenant, check shared.ID, careful bool) error

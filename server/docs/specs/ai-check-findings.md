@@ -34,12 +34,14 @@ and can decide a group of equal findings in one step.
   until a person has judged that finding. A judgement cannot be changed.
 - **R5.** After the trial the person sees how often they and the AI agree, for each kind of
   finding (web, network, code and so on), and separately how many findings the AI called a
-  likely false positive that the person called real. The figures are numbers ("9 of 10"), and say how
-  many Likely false positive the trial held; with none the reply is "too little to say". The person can
+  likely false positive that the person called real. Agreement is counted over the findings where the AI said Real or
+  Likely false positive: Cannot tell is neither right nor wrong, and how often it said so stands beside it. The figures are numbers
+  ("9 of 10"), and say how many Likely false positive the trial held. The person can
   enlarge the trial for a kind, by 10 findings at a time. A kind goes on only with at
-  least 90 % agreement and no Critical or High finding called false that is real. A kind the
-  trial says too little about (fewer than 5 findings) is named as such, and the person
-  decides whether it goes on. When more than half of the answers are Cannot tell, the
+  least 90 % agreement and no Critical or High finding called false that is real. The first that holds counts: a Critical or
+  High called false that is real; fewer than 5 compared, "too little to say"; under 90 %; none called Likely false positive, which is named
+  as such, for nothing is known about how good the AI is at that; good. With too little to say, or none called false, the person
+  decides whether the kind goes on. A finding whose value is hidden (R48) is not in the trial. When more than half of the answers are Cannot tell, the
   person is told before the rest is paid for.
 - **R6.** Pause, continue and stop work at any time. A run that has started ends; nothing
   new is asked. Each of them can be sent twice.
@@ -70,8 +72,8 @@ and can decide a group of equal findings in one step.
   counted against a question, the check waits, goes on by itself with 5 questions at once, and tells the people once. It is
   back at full speed when fewer than 5 of the last 20 are, or after 2 hours. A question that still gets no answer 12 hours after its
   first such end counts like one of R49, so that a check always ends.
-- **R39.** When more than 500 groups of results wait for a person, the check asks one question at a time and says
-  so. Under 400 it goes on at full speed.
+- **R39.** When more than 500 groups of results wait for a person, the check asks 5 questions at once and says
+  so. Under 400 it goes on at full speed. At the level Advise nobody decides groups, so none of them waits.
 - **R42.** After the first 500 findings of the rest the check stands still once. It shows for each kind how many Likely
   false positive answers people have looked at, and how many of those they overturned. A person continues with the rest.
 - **R41.** The person gives a check its level. *Advise*: the answers are written down, and nobody decides groups from the
@@ -117,7 +119,7 @@ and can decide a group of equal findings in one step.
 - **R48.** A finding in code or configuration about a password, key or token (hard-coded credentials and rules like them)
   whose lines hold a hidden value goes to a person with the reason "the value is hidden". A place holder and a live
   password look the same once hidden, so the AI is not asked and no tokens are used. It is never answered together with
-  another finding, and a later check does not use its answer again. The results can be filtered to them, and say in plain
+  another finding, and a later check does not use its answer again. It is with a person as soon as the check is prepared. The results can be filtered to them, and say in plain
   words that the AI was not asked and why. A hard-coded address, path or constant is no credential.
 - **R15.** Who reads a check gets the findings they may open, and counts of those only.
 
@@ -280,7 +282,7 @@ replicas on one database.
 34. **New evidence** (R32): the next scan brings another response. The old answer is shown as no longer valid.
 35. **Export** (R36): a reader with a narrower scope gets only the rows they may open; cells cannot run as formulas.
 36. **A long output** (R20): thousands of lines. The matching part is sent, and the answer says that it was cut.
-37. **Far more than people can decide** (R39): with 501 groups waiting one question runs at a time, and the person is told.
+37. **Far more than people can decide** (R39): with 501 groups waiting 5 questions run at once, and the person is told. With advice only it does not slow down.
 38. **A hard one** (R38): the call breaks twice for one finding. It is in the list for people; the others go on.
 39. **A person is faster** (R18, R40): they dismiss a finding while it is asked. It stays dismissed; the answer is an opinion.
 40. **Stop everything** (R6, R7): an administrator pauses the AI work of the organization. No new question of any check; what
@@ -319,6 +321,8 @@ replicas on one database.
     and all are answered once the model is well. The whole model away, or every text refused with 403: nothing is counted against any question.
 57. **Not readable** (R51): the model answers a finding with half an object, with two, or with "maybe". It is asked once more,
     then it is with a person as failed; "Here is my answer:" before one object is read. 10 of the last 20 like that: the check stands still.
+58. **What the trial counts** (R5): 5 agreed and 5 Cannot tell are 5 of 5. 4 agreed and 20 Cannot tell are too little. 20 compared, 2
+    agreed and none called false is bad, not too little. 30 agreed and none called false is named as that.
 
 ## What is sent for each source
 

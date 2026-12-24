@@ -15,8 +15,8 @@ const (
 	// Enlarge is how many findings of a kind are added at a time.
 	Enlarge = 10
 
-	fewestJudged = 5
-	passPercent  = 90
+	fewestCompared = 5
+	passPercent    = 90
 )
 
 // Candidate is a finding of a check, as far as the order needs it.
@@ -27,6 +27,9 @@ type Candidate struct {
 	Severity  string
 	Exploited bool
 	Age       int64
+	// Hidden: its value is hidden, so the AI is not asked and nothing can be
+	// compared.
+	Hidden bool
 }
 
 func rank(severity string) int {
@@ -64,7 +67,8 @@ func shuffled(seed uint64, id shared.ID) string {
 }
 
 // Trial picks n findings: one of each kind, check and severity in turn, so that
-// a check with thousands of equal findings does not push the others out.
+// a check with thousands of equal findings does not push the others out. One the
+// AI is not asked about is not in it.
 func Trial(all []Candidate, n int, seed uint64) []Candidate {
 	type box struct {
 		key   string
@@ -73,7 +77,12 @@ func Trial(all []Candidate, n int, seed uint64) []Candidate {
 	}
 	boxes := map[string]*box{}
 	places := make(map[shared.ID]string, len(all))
+	left := 0
 	for _, c := range all {
+		if c.Hidden {
+			continue
+		}
+		left++
 		k := c.Kind + "\x00" + c.Check + "\x00" + c.Severity
 		if boxes[k] == nil {
 			boxes[k] = &box{key: k}
@@ -89,7 +98,7 @@ func Trial(all []Candidate, n int, seed uint64) []Candidate {
 	}
 	slices.SortFunc(order, func(x, y *box) int { return strings.Compare(x.first, y.first) })
 	var out []Candidate
-	for round := 0; len(out) < min(n, len(all)); round++ {
+	for round := 0; len(out) < min(n, left); round++ {
 		for _, b := range order {
 			if round < len(b.in) && len(out) < n {
 				out = append(out, b.in[round])
@@ -114,12 +123,20 @@ const (
 	Good      Says = "good"
 	Bad       Says = "bad"
 	TooLittle Says = "too_little"
+	// NoneFalse: they agree, and the AI called none of them a false positive. How
+	// good it is at that is not known.
+	NoneFalse Says = "none_false"
 )
 
-// Agreement holds the numbers of one kind.
+// Agreement holds the numbers of one kind. An honest "cannot tell" is no
+// disagreement and no comparison: Agree counts among the Compared, where the AI
+// said real or likely false positive.
 type Agreement struct {
 	Kind           string
-	Judged, Agree  int
+	Judged         int
+	Compared       int
+	Agree          int
+	CannotTell     int
 	FalsePositives int // the AI's likely false positives
 	ButReal        int // of these, the ones the person called real
 	Says           Says
@@ -142,8 +159,13 @@ func SumUp(all []Judged) Summary {
 			kinds[j.Kind] = a
 		}
 		a.Judged++
-		if j.AI == j.Person {
-			a.Agree++
+		if j.AI == CannotTell {
+			a.CannotTell++
+		} else {
+			a.Compared++
+			if j.AI == j.Person {
+				a.Agree++
+			}
 		}
 		switch j.AI {
 		case CannotTell:
@@ -161,10 +183,12 @@ func SumUp(all []Judged) Summary {
 		switch {
 		case danger[k]:
 			a.Says = Bad
-		case a.Judged < fewestJudged || a.FalsePositives == 0:
+		case a.Compared < fewestCompared:
 			a.Says = TooLittle
-		case a.Agree*100 < a.Judged*passPercent:
+		case a.Agree*100 < a.Compared*passPercent:
 			a.Says = Bad
+		case a.FalsePositives == 0:
+			a.Says = NoneFalse
 		default:
 			a.Says = Good
 		}

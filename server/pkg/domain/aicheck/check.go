@@ -12,7 +12,7 @@ const (
 	FirstPart = 500
 	// Portion is how many questions of a check wait in the queue at once.
 	Portion = 20
-	// FewPortion is how many while it goes carefully.
+	// FewPortion is how many while it goes carefully, or slowly.
 	FewPortion = 5
 	// Strikes is how often a question may end without an answer of the model,
 	// while the model answers others, before it goes to a person.
@@ -209,7 +209,7 @@ func HoldAfter(newest []Outcome) Held {
 // a person, and whether the check is slow now.
 func Pace(groupsWaiting int, slow bool) (int, bool) {
 	if groupsWaiting > slowAbove || (slow && groupsWaiting >= fastBelow) {
-		return 1, true
+		return FewPortion, true
 	}
 	return Portion, false
 }
