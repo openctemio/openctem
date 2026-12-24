@@ -41,11 +41,12 @@ type Cleaned struct {
 func Clean(text string) Cleaned {
 	seen, hidden := safetext.CleanForModel(text)
 	// Normalizing can make a text many times longer or shorter: bound the work
-	// first, the result after.
-	rough := safetext.TruncateBytes(seen, 4*maxFieldBytes)
+	// first, the result after. Four bytes can become one, so this much always
+	// reaches past the limit, and a secret that lies across it is seen whole.
+	rough := safetext.TruncateBytes(seen, 5*maxFieldBytes)
 	out := Cleaned{Text: plainLetters(rough), Suspicious: hidden}
 	if len(rough) < len(seen) || len(out.Text) > maxFieldBytes {
-		out.Text = safetext.TruncateBytes(out.Text, maxFieldBytes) + "\n[TRUNCATED]"
+		out.Text = safetext.CutWhole(out.Text, maxFieldBytes) + "\n[TRUNCATED]"
 	}
 	for _, list := range [][]*regexp.Regexp{orders, shapes} {
 		for _, re := range list {
@@ -65,9 +66,13 @@ func Clean(text string) Cleaned {
 // ordinary code holds too are not reported.
 func CleanCode(code string) Cleaned {
 	seen, hidden := safetext.CleanForModel(code)
+	return limitCode(seen, hidden)
+}
+
+func limitCode(seen string, hidden bool) Cleaned {
 	out := Cleaned{Text: seen, Suspicious: hidden}
 	if len(seen) > maxCodeBytes {
-		out.Text = safetext.TruncateBytes(seen, maxCodeBytes) + "\n// [TRUNCATED]"
+		out.Text = safetext.CutWhole(seen, maxCodeBytes) + "\n// [TRUNCATED]"
 	}
 	plain := plainLetters(out.Text)
 	for _, re := range orders {
@@ -78,11 +83,11 @@ func CleanCode(code string) Cleaned {
 
 // CleanStored prepares stored code of the file at path. The caller masks it with
 // codesecret.Mask first; it is masked again here, because a hidden character
-// in a name must not keep its value.
+// in a name must not keep its value. That is done before the cut: a value cut in
+// two is not recognized any more.
 func CleanStored(masked, path string) Cleaned {
-	out := CleanCode(masked)
-	out.Text = codesecret.Mask(out.Text, path)
-	return out
+	seen, hidden := safetext.CleanForModel(masked)
+	return limitCode(codesecret.Mask(seen, path), hidden)
 }
 
 // SuspiciousAnswer reports whether a string anywhere in a model's decoded

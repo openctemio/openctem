@@ -1,6 +1,10 @@
 package safetext
 
-import "regexp"
+import (
+	"regexp"
+	"unicode"
+	"unicode/utf8"
+)
 
 // RedactionPlaceholder replaces every secret RedactSecrets finds.
 const RedactionPlaceholder = "[REDACTED]"
@@ -127,4 +131,43 @@ func FindSecrets(text string) []SecretSpan {
 		add(re, 0, shapeKinds[i])
 	}
 	return out
+}
+
+// maxCutWord is the longest word CutWhole steps back over.
+const maxCutWord = 300
+
+// CutWhole cuts text at most maxBytes long, and never through a secret or a
+// word: a part of a secret has no shape left that FindSecrets knows, so nothing
+// after the cut would remove it. Give it text well past maxBytes, or the secret
+// at the cut is not seen whole.
+func CutWhole(text string, maxBytes int) string {
+	short := TruncateBytes(text, maxBytes)
+	if len(short) == len(text) || len(short) == 0 {
+		return short
+	}
+	cut := len(short)
+	// Spans can overlap: a cut moved before one can land in another.
+	for spans, moved := FindSecrets(text), true; moved; {
+		moved = false
+		for _, sp := range spans {
+			if sp.Start < cut && cut < sp.End {
+				cut, moved = sp.Start, true
+			}
+		}
+	}
+	if next, _ := utf8.DecodeRuneInString(text[cut:]); unicode.IsSpace(next) {
+		return text[:cut]
+	}
+	at := cut
+	for at > 0 && cut-at < maxCutWord {
+		r, size := utf8.DecodeLastRuneInString(text[:at])
+		if unicode.IsSpace(r) {
+			return text[:at]
+		}
+		at -= size
+	}
+	if at == 0 {
+		return "" // the whole text is a part of one word
+	}
+	return text[:cut]
 }

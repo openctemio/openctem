@@ -91,13 +91,11 @@ func guardWalk(v any, key string) any {
 		}
 		return t
 	case map[string]any:
-		out := make(map[string]any, len(t))
-		for k, val := range t {
+		// A key can come from a scanner too (the names in imported metadata).
+		return safetext.MapKeys(t, func(k string) string {
 			seen, _ := safetext.CleanForModel(k)
-			ck := safetext.SingleLine(seen, mcpMaxTitleRunes)
-			out[ck] = guardWalk(val, strings.ToLower(ck))
-		}
-		return out
+			return safetext.SingleLine(safetext.RedactSecrets(seen), mcpMaxTitleRunes)
+		}, func(k string, val any) any { return guardWalk(val, strings.ToLower(k)) })
 	}
 	return v
 }
