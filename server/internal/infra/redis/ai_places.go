@@ -106,8 +106,18 @@ if opened > 0 and now - tonumber(ARGV[1]) > opened then redis.call('DEL', KEYS[1
 return 0
 `)
 
-// aiAdapt: KEYS limit; ARGV places, good, ago ms, answers for one more, ttl ms.
-var aiAdapt = goredis.NewScript(aiNow + `
+// aiAlone ends a script for a call that failed after the hold (KEYS[2]) began: it
+// was the only one, so it says nothing about how many at once are too many. ARGV[2]
+// is good, ARGV[3] ago ms.
+const aiAlone = `
+if ARGV[2] == '0' then
+  local opened = tonumber(redis.call('HGET', KEYS[2], 'opened') or '0')
+  if opened > 0 and now - tonumber(ARGV[3]) > opened then return 0 end
+end
+`
+
+// aiAdapt: KEYS limit, hold; ARGV places, good, ago ms, answers for one more, ttl ms.
+var aiAdapt = goredis.NewScript(aiNow + aiAlone + `
 local places = tonumber(ARGV[1])
 local n = tonumber(redis.call('HGET', KEYS[1], 'n') or '0')
 if ARGV[2] == '0' then
@@ -125,11 +135,11 @@ redis.call('PEXPIRE', KEYS[1], ARGV[5])
 return 0
 `)
 
-// aiPace is llm.pace in one step, so that replicas do not decide twice. KEYS pace;
+// aiPace is llm.pace in one step, so that replicas do not decide twice. KEYS pace, hold;
 // ARGV start, good, ago ms, answers of a round, ttl ms, demand ms, rest after no
 // gain ms, rest after a cut ms, from how many places on one stays free, the most
 // places, then the steps.
-var aiPace = goredis.NewScript(aiNow + `
+var aiPace = goredis.NewScript(aiNow + aiAlone + `
 local key, start, most, round = KEYS[1], tonumber(ARGV[1]), tonumber(ARGV[10]), tonumber(ARGV[4])
 local function get(f) return tonumber(redis.call('HGET', key, f) or '0') end
 local function set(n) redis.call('HSET', key, 'n', n, 'count', -n) end
@@ -210,9 +220,9 @@ func (s *AIPlaces) Adapt(ctx context.Context, conn string, places int, good bool
 		for _, s := range llm.PlaceSteps {
 			args = append(args, s)
 		}
-		return aiPace.Run(ctx, s.client.Client(), []string{aiPacePrefix + conn}, args...).Err()
+		return aiPace.Run(ctx, s.client.Client(), []string{aiPacePrefix + conn, aiHoldPrefix + conn}, args...).Err()
 	}
-	return aiAdapt.Run(ctx, s.client.Client(), []string{aiLimitPrefix + conn},
+	return aiAdapt.Run(ctx, s.client.Client(), []string{aiLimitPrefix + conn, aiHoldPrefix + conn},
 		places, ok, ago.Milliseconds(), llm.AnswersForOneMore, aiLimitTTL.Milliseconds()).Err()
 }
 

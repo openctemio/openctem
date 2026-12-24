@@ -107,7 +107,8 @@ type PlaceStore interface {
 	// Adapt changes how many of its places a connection gets: half of them after
 	// an answer that came too late or a refusal for overload (good = false), one
 	// more after AnswersForOneMore answers in a row, never more than places. A
-	// call that began before the last cut does not cut again. A connection that
+	// call that began before the last cut does not cut again, and neither does one
+	// that began after the hold did: it was alone. A connection that
 	// finds its number also tries more here (pace.go).
 	Adapt(ctx context.Context, conn string, places int, good bool, ago time.Duration) error
 	// Used counts the calls that run, and the places the connection gets now.
@@ -487,6 +488,9 @@ func (m *memoryPlaces) Adapt(_ context.Context, conn string, places int, good bo
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, now := m.conn(conn), m.now()
+	if !good && c.backoff > 0 && now.Add(-ago).After(c.opened) {
+		return nil // it was the one call of a held connection
+	}
 	if start, _ := PlaceRange(places); places < 0 {
 		if good {
 			c.pace.answer(start, now)

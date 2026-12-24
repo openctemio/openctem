@@ -264,7 +264,8 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
 
 A number somebody entered is the most the connection gets. After an answer that came
 too late, or a refusal for overload, half of it is used, at least one. After 20
-answers in a row without either it is one more, up to the number.
+answers in a row without either it is one more, up to the number. The one call that
+tries a held connection halves nothing when it fails: it was alone.
 
 **Without a number** ([requirements](../specs/ai-speed-adjusts-itself.md)) a connection
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
