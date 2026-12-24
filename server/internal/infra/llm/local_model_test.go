@@ -127,9 +127,9 @@ func TestLocalModel_CutByThinking(t *testing.T) {
 
 	// The time has gone: the answer stays cut.
 	p, g = connect(t, newFactory(), localSpec(), chat(t, thinks["field"], "length", 50))
-	slow, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+	slow, cancel := context.WithTimeout(t.Context(), 600*time.Millisecond)
 	defer cancel()
-	g.takes = 40 * time.Millisecond
+	g.takes = 400 * time.Millisecond
 	if res, err := p.Complete(slow, question); err != nil || !res.Cut() || len(g.got) != 1 {
 		t.Errorf("%+v %v after %d", res, err, len(g.got))
 	}

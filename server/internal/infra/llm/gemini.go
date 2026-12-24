@@ -157,7 +157,7 @@ func (p *GeminiProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		body.GenerationConfig.ResponseMimeType = "application/json"
 	}
 
-	return p.shapes.fit(p.extra.shapeKey(p.url(), p.model), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
+	return p.shapes.fit(ctx, p.extra.shapeKey(p.url(), p.model), req, false, func(s requestShape) (*CompletionResponse, error) {
 		if s.noTemperature {
 			body.GenerationConfig.Temperature = 0
 		}
@@ -236,7 +236,7 @@ func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req Compl
 	case "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "ESCALATION":
 		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
 	}
-	return res, ended(p.Name(), reason)
+	return res, res.finish(p.Name(), req)
 }
 
 // Gemini API request/response structures

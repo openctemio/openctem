@@ -155,7 +155,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	if len(claudeResp.Content) == 0 && claudeResp.StopReason == "" {
 		return res, fmt.Errorf("%w: %s: no answer in the response", ErrInvalidResponse, p.Name())
 	}
-	return res, ended(p.Name(), claudeResp.StopReason)
+	return res, res.finish(p.Name(), req)
 }
 
 // Claude API request/response structures

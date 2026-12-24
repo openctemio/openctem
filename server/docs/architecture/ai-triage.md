@@ -391,7 +391,8 @@ gateway or a model server ([requirements](../specs/ai-api-standards.md)):
 
 The first covers Azure OpenAI's v1 endpoint, vLLM, Ollama, LM Studio, LiteLLM,
 OpenRouter and cloud gateways. For the second the address is the same with and
-without `/v1`. All need a model name; it may hold `@`, as gateways use it.
+without `/v1`. All need a model name; it may hold `@`, `/` and
+`:`, as gateways and model servers use them.
 
 For `gemini_compatible` an address that ends in another version, such as `/v1`, keeps
 it. The model is one escaped part of the path, so its name never reaches another route.
@@ -407,6 +408,11 @@ keeps it otherwise; a server that refuses that gets no question.
 - **What a server does not take.** When it refuses the JSON option, the question
   is sent once more without it, and later ones leave it out. Our instructions
   and the masking are never left out.
+- **Models that think first** ([ai-local-model.md](../specs/ai-local-model.md)). The
+  thinking is never part of the answer and counts toward the monthly limit. After the first
+  such answer the model gets 6,000 tokens more for each. When it is not clear where the
+  thinking ends, there is no answer.
+- **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not

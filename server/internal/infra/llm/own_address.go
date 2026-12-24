@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -223,8 +224,14 @@ func NewAnthropicCompatibleProvider(cfg OpenAICompatibleConfig) (*ClaudeProvider
 		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }
 
-// requestShape is what a server turned out not to take.
-type requestShape struct{ noTemperature, completionTokens, noFormat bool }
+// requestShape is what a server turned out not to take, or to need.
+type requestShape struct {
+	noTemperature, completionTokens, noFormat bool
+	// thinks: the model thinks first, which counts toward the limit of the answer.
+	thinks bool
+	// tight: the room for it does not fit this question. Never remembered.
+	tight bool
+}
 
 // maxShapes bounds the memory: organizations choose addresses.
 const maxShapes = 1000
@@ -258,31 +265,57 @@ func (m *shapeMemory) set(key string, s requestShape) {
 }
 
 // fit sends a question in the form the server behind key takes. A parameter it
-// refuses is left out or renamed, once each; what it takes is remembered. renames:
-// the format has two names for the limit of the answer.
-func (m *shapeMemory) fit(key string, jsonMode, renames bool, send func(requestShape) (*CompletionResponse, error)) (*CompletionResponse, error) {
+// refuses is left out or renamed, once each, and an answer that was cut because
+// the model was thinking is asked for once more with room for it; what it takes is
+// remembered. chat: the format has two names for the limit of the answer, and no
+// room for thinking in it yet.
+func (m *shapeMemory) fit(ctx context.Context, key string, req CompletionRequest, chat bool, send func(requestShape) (*CompletionResponse, error)) (*CompletionResponse, error) {
 	known := m.get(key)
 	shape := known
+	var cut *CompletionResponse
 	for {
+		began := time.Now()
 		res, err := send(shape)
 		var r *refusedCall
 		errors.As(err, &r)
 		switch {
 		case r != nil && r.param == paramTemperature && !shape.noTemperature:
 			shape.noTemperature = true
-		case r != nil && r.param == paramMaxTokens && renames && !shape.completionTokens:
+			continue
+		case r != nil && r.param == paramMaxTokens && chat && !shape.completionTokens:
 			shape.completionTokens = true
-		case r != nil && r.param == paramFormat && jsonMode && !shape.noFormat:
+			continue
+		case r != nil && r.param == paramFormat && req.JSONMode && !shape.noFormat:
 			shape.noFormat = true
-		default:
-			if err == nil && shape != known {
-				m.set(key, shape)
+			continue
+		case errors.Is(err, ErrInputTooLarge) && shape.thinks && !shape.tight && cut == nil:
+			shape.tight = true
+			continue
+		case err == nil && chat && res.thought && !shape.thinks:
+			shape.thinks = true
+			// With the other name of the limit the room was there already.
+			if res.Cut() && !shape.completionTokens && !req.Once && timeAgain(ctx, time.Since(began)) {
+				cut = res
+				continue
 			}
-			if res != nil {
-				res.FormatRefused = jsonMode && shape.noFormat
-			}
-			return res, err
 		}
+		if learned := shape; err == nil || cut != nil {
+			learned.tight = false
+			if learned != known {
+				m.set(key, learned)
+			}
+		}
+		switch {
+		case cut != nil && err != nil:
+			cut.alsoPaid(res)
+			res, err = cut, nil
+		case cut != nil:
+			res.alsoPaid(cut)
+		}
+		if res != nil {
+			res.FormatRefused = req.JSONMode && shape.noFormat
+		}
+		return res, err
 	}
 }
 

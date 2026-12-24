@@ -151,7 +151,9 @@ func (c caller) refusal(resp *http.Response, body []byte) *refusedCall {
 	}
 	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		r.param = said.refusedParameter()
+		if !errors.Is(r.class, ErrInputTooLarge) {
+			r.param = said.refusedParameter()
+		}
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
 		// The model may still work on it: sending it again adds to the load.
 		r.sent = true
@@ -165,8 +167,9 @@ var (
 	quotaCodes = []string{"insufficient_quota", "credit_balance_exhausted", "credit_balance_too_low", "billing_error",
 		"billing_hard_limit_reached", "payment_required", "budget_exceeded"}
 	contentCodes = []string{"content_filter", "content_policy_violation", "responsibleaipolicyviolation"}
-	tooLongCodes = []string{"context_length_exceeded", "context_window_exceeded", "request_too_large"}
-	tooLongTexts = []string{"maximum context length", "context length exceeded", "prompt is too long", "exceeds the context", "exceed context"}
+	tooLongCodes = []string{"context_length_exceeded", "context_window_exceeded", "request_too_large", "exceed_context_size_error"}
+	tooLongTexts = []string{"maximum context length", "context length exceeded", "prompt is too long", "exceeds the context", "exceed context",
+		"available context size", "context length is only", "longer than the model's context length"}
 )
 
 // classOf reads a status together with the code and text of the error. A code is
@@ -354,7 +357,7 @@ func (r *CompletionResponse) countTokens(req CompletionRequest) {
 	estimate := func(s string) int { return (len(s) + 2) / 3 }
 	r.UsageEstimated = true
 	r.PromptTokens = max(estimate(req.SystemPrompt)+estimate(req.UserPrompt), 1)
-	r.CompletionTokens = estimate(r.Content)
+	r.CompletionTokens = estimate(r.Content) + (r.thinking+2)/3
 	r.TotalTokens = r.PromptTokens + r.CompletionTokens
 }
 

@@ -44,6 +44,9 @@ type CompletionRequest struct {
 	// JSONMode requests structured JSON output.
 	JSONMode bool
 
+	// Once: an answer cut by the model's thinking is not asked for again.
+	Once bool
+
 	// Metadata for tracking.
 	Metadata map[string]string
 }
@@ -78,6 +81,11 @@ type CompletionResponse struct {
 
 	// StopReason is provider-specific stop information.
 	StopReason string
+
+	// thought: the model was thinking before its answer; thinking is the length of
+	// what a server sent of it in a field of its own.
+	thought  bool
+	thinking int
 }
 
 // thinkingTokens is room on top of the answer a caller asks for: current models

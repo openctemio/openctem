@@ -303,18 +303,44 @@ func (f *Factory) tenantRPM(c Connection) int {
 	return max(share, 0)
 }
 
-// Speed is how fast an organization's connection may be asked now: calls a minute
-// from this API process (0: no limit) and calls at the same time over all of
-// them. It is for planning and for a forecast; the limits hold by themselves.
-func (f *Factory) Speed(ctx context.Context, s tenant.AISettings) (perMinute, places int) {
+// Limits are how fast an organization's connection may be asked, and by whose
+// choice. Whoever may see them may see the address no more than before.
+type Limits struct {
+	// PerMinute is calls a minute from this API process (0: no limit), Places calls
+	// at the same time over all of them.
+	PerMinute, Places int
+	// PlacesChosen and MinuteChosen: an administrator chose the number for this
+	// connection. Without, it is the start value, low for a server of one's own.
+	PlacesChosen, MinuteChosen bool
+	// OwnServer: an address an administrator entered, not a hosted provider.
+	OwnServer bool
+	// Platform: the platform's administrator changes them, not the organization's.
+	Platform bool
+}
+
+// Limits reads them for planning and for a forecast; the limits hold by themselves.
+func (f *Factory) Limits(ctx context.Context, s tenant.AISettings) Limits {
+	all := max(f.platformConfig.RateLimitRPM, 0)
 	if s.Mode == tenant.AIModeBYOK {
-		return cmp.Or(s.PerMinute, max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(s.MaxParallel, string(s.Provider))
+		return Limits{PerMinute: cmp.Or(s.PerMinute, all), Places: PlacesFor(s.MaxParallel, string(s.Provider)),
+			PlacesChosen: s.MaxParallel > 0, MinuteChosen: s.PerMinute > 0, OwnServer: OwnAddress(string(s.Provider))}
 	}
 	if f.platformConfig.IsConfigured() || f.platformSource == nil {
-		return cmp.Or(f.tenantRPM(Connection{}), max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider)
+		return Limits{PerMinute: cmp.Or(f.tenantRPM(Connection{}), all), Places: PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider),
+			PlacesChosen: f.platformConfig.PlatformMaxParallel > 0, OwnServer: OwnAddress(f.platformConfig.PlatformProvider), Platform: true}
 	}
 	c, _ := f.platformSource.PlatformConnection(ctx)
-	return cmp.Or(f.tenantRPM(c), c.PerMinute, max(f.platformConfig.RateLimitRPM, 0)), PlacesFor(c.Parallel, c.Provider)
+	l := Limits{PerMinute: cmp.Or(f.tenantRPM(c), c.PerMinute, all), Places: PlacesFor(c.Parallel, c.Provider),
+		PlacesChosen: c.Parallel > 0, OwnServer: OwnAddress(c.Provider), Platform: true}
+	// The smaller of the two numbers counts.
+	l.MinuteChosen = l.PerMinute > 0 && (l.PerMinute == c.TenantPerMinute || l.PerMinute == c.PerMinute)
+	return l
+}
+
+// Speed is the two numbers of Limits.
+func (f *Factory) Speed(ctx context.Context, s tenant.AISettings) (perMinute, places int) {
+	l := f.Limits(ctx, s)
+	return l.PerMinute, l.Places
 }
 
 // BuildPlatformProvider builds a provider from a configuration (also the

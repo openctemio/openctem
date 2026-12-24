@@ -75,7 +75,7 @@ var (
 )
 
 var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._:/@\-]{0,127}$`)
+	modelRE = regexp.MustCompile(`^[A-Za-z0-9@/][A-Za-z0-9._:/@\-]{0,127}$`)
 	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 )
 

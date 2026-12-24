@@ -199,12 +199,11 @@ points.
 | Sensor scanner content (nuclei, trivy, opengrep) | sensor-side local mirror or directory | sensor health shows stale content |
 | Release feed / version check | admin import (`POST /api/v1/admin/version-check/import`) | newest versions not learned |
 | CISA KEV, EPSS | carried as a signed side manifest of each vulnerability release, never fetched on their own: they arrive with the bundles from whatever delivers the release (the feed relay sensor, a mirror, or `VULNFEED_BUNDLE_DIR`) | no KEV flags, no EPSS scores |
-| AI triage | none (provider URLs fixed) | AI triage unavailable |
+| AI triage, assistant | a model server in the own network ([below](#ai-with-a-model-in-the-own-network)) | without a connection AI is unavailable, everything else works |
 | SMTP, Jira, chat, webhooks | internal targets work (private-range allowlist) | |
 | Certificate transparency, RIPEstat (EASM) | none, internet-facing by nature | those EASM checks stop |
 
-Gaps, planned as follow-ups: an OpenAI-compatible base URL for an on-premises model;
-serving the API reference page's script locally;
+Gaps, planned as follow-ups: serving the API reference page's script locally;
 release-feed and content-root keys pinned in the release.
 
 A stale KEV, EPSS or vulnfeed is not a gap: the freshness watch
@@ -220,6 +219,36 @@ empty means the defaults. `VULNFEED_BUNDLE_DIR` also needs the folder mounted
 read-only into the API container, in an extra compose file listed in
 `COMPOSE_FILE`. Keep a verified release in it and replace it regularly: a
 release older than 7 days is refused.
+
+### AI with a model in the own network
+
+Any server that speaks the OpenAI chat completions format works: vLLM, Ollama, the
+llama.cpp server and others. Nothing leaves the network. A platform administrator sets it
+up in the console:
+
+1. Give the server a window for question and answer of at least 16,000 tokens (vLLM
+   `--max-model-len`, llama.cpp `--ctx-size` divided by `--parallel`, Ollama
+   `OLLAMA_CONTEXT_LENGTH`). The answer alone may take `AI_MAX_TOKENS` (4,096), and a model that thinks first
+   6,000 more. **Ollama cuts a longer question without saying so**, and the
+   answer is then about half a finding.
+2. Load the model before the first test, and keep it loaded.
+3. Under "Platform AI provider" choose "OpenAI-compatible server", enter the base URL with its
+   version (`http://10.0.0.20:8000/v1`) and the model's name as the server knows it. Turn
+   on "Allow private addresses"; plain http needs it too. A key is optional. An address
+   of the platform's own machine as `localhost` stays blocked: use its network address.
+4. For https with a certificate of a private authority, paste the authority's certificate
+   under Advanced. It is trusted for this connection only.
+5. Press "Test". It says what is wrong, and changes nothing.
+6. Under Advanced, raise "Requests at the same time" (2 when empty) to what the server answers
+   in parallel, and the requests a minute, also the share of one organization
+   (`AI_RATE_LIMIT_TENANT_RPM`, 20). At 20 a minute, 13,000 findings take at least 11
+   hours however fast the model is. Set "Time for an answer" above the slowest answer; empty means 2 minutes.
+7. Where the outbound proxy must not see this traffic, add the address to `OPENCTEM_EGRESS_NO_PROXY`.
+
+The model gets placeholders for names and addresses. To send real data, mark the model as internal in the console;
+each organization then decides for itself in Settings > AI
+([ai-context-masking.md](../architecture/ai-context-masking.md)). An organization cannot enter a private address
+itself.
 
 ## Sensors
 

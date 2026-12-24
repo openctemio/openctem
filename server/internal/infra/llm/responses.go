@@ -60,7 +60,7 @@ func (p *ResponsesProvider) Complete(ctx context.Context, req CompletionRequest)
 	}
 	body.Input = append(body.Input, responsesInput{Role: "user", Content: req.UserPrompt})
 
-	return p.shapes.fit(p.extra.shapeKey(p.endpoint, p.model), req.JSONMode, false, func(s requestShape) (*CompletionResponse, error) {
+	return p.shapes.fit(ctx, p.extra.shapeKey(p.endpoint, p.model), req, false, func(s requestShape) (*CompletionResponse, error) {
 		body.Temperature, body.Text = 0, nil
 		if !s.noTemperature {
 			body.Temperature = cmp.Or(req.Temperature, 0.3)
@@ -116,7 +116,7 @@ func (p *ResponsesProvider) send(ctx context.Context, body responsesRequest, req
 	case r.Output == nil:
 		return res, fmt.Errorf("%w: %s: no output", ErrInvalidResponse, p.Name())
 	}
-	return res, ended(p.Name(), res.StopReason)
+	return res, res.finish(p.Name(), req)
 }
 
 type responsesRequest struct {

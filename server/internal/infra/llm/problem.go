@@ -114,7 +114,7 @@ func missingV1(provider, baseURL string) bool {
 
 // TestRequest is all that a test of a connection sends: no finding data.
 func TestRequest() CompletionRequest {
-	return CompletionRequest{UserPrompt: `Reply with this JSON and nothing else: {"ok":true}`, MaxTokens: 20, JSONMode: true}
+	return CompletionRequest{UserPrompt: `Reply with this JSON and nothing else: {"ok":true}`, MaxTokens: 20, JSONMode: true, Once: true}
 }
 
 // ShownAddress is a typed base URL for an audit row: "" when a part of it could be a

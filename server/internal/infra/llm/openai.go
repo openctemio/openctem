@@ -137,19 +137,23 @@ func (p *OpenAIProvider) Complete(ctx context.Context, req CompletionRequest) (*
 
 	// A server that does not take one of three parameters says so: once each, the
 	// request is sent again in the form it takes, and the next ones start with it.
-	return p.shapes.fit(p.extra.shapeKey(p.endpoint, p.model), req.JSONMode, true, func(s requestShape) (*CompletionResponse, error) {
-		s.apply(&body)
+	return p.shapes.fit(ctx, p.extra.shapeKey(p.endpoint, p.model), req, true, func(s requestShape) (*CompletionResponse, error) {
+		s.apply(&body, maxTokens)
 		return p.send(ctx, body, req)
 	})
 }
 
 // apply puts a request in the form a server takes.
-func (s requestShape) apply(body *openAIRequest) {
+func (s requestShape) apply(body *openAIRequest, maxTokens int) {
 	if s.noTemperature {
 		body.Temperature = 0
 	}
-	if s.completionTokens && body.MaxTokens != 0 {
-		body.MaxTokens, body.MaxCompletionTokens = 0, body.MaxTokens+thinkingTokens
+	if (s.completionTokens || s.thinks) && !s.tight {
+		maxTokens += thinkingTokens
+	}
+	body.MaxTokens, body.MaxCompletionTokens = maxTokens, 0
+	if s.completionTokens {
+		body.MaxTokens, body.MaxCompletionTokens = 0, maxTokens
 	}
 	if s.noFormat {
 		body.ResponseFormat = nil
@@ -195,11 +199,12 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 		FinishReason:     finishReason,
 		StopReason:       finishReason,
 	}
+	res.thinkingIn(openAIResp.Choices[0].Message.ReasoningContent, openAIResp.Choices[0].Message.Reasoning)
 	res.countTokens(req)
 	if openAIResp.Choices[0].Message.Refusal != "" {
 		return res, fmt.Errorf("%w: %s", ErrRefused, p.Name())
 	}
-	return res, ended(p.Name(), finishReason)
+	return res, res.finish(p.Name(), req)
 }
 
 // OpenAI API request/response structures
@@ -218,6 +223,9 @@ type openAIMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 	Refusal string `json:"refusal,omitempty"`
+	// What some servers call the model's thinking.
+	ReasoningContent json.RawMessage `json:"reasoning_content,omitempty"`
+	Reasoning        json.RawMessage `json:"reasoning,omitempty"`
 }
 
 type openAIResponseFormat struct {
