@@ -188,6 +188,17 @@ describe('the page of one piece of work', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['End the work'])
   })
 
+  // Below 640 px a header button with an icon is a square, so the title keeps its row.
+  it('on a phone only the main action keeps its words', async () => {
+    page({ held: 'provider', actions: ['reactivate', 'cancel'] })
+    for (const name of ['End the work', 'Continue']) {
+      expect((await screen.findByRole('button', { name })).querySelector('svg')).not.toBeNull()
+    }
+    expect(
+      screen.getByRole('link', { name: 'Open the AI settings' }).querySelector('svg')
+    ).toBeNull()
+  })
+
   it('ending asks first', async () => {
     page({ actions: ['cancel'] })
     post.mockResolvedValue(aiCheck({ state: 'stopped' }))
@@ -602,9 +613,23 @@ describe('one list of what is decided one by one', () => {
     key('2')
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText(/changed since the AI looked/)).toBeInTheDocument()
-    await userEvent.type(within(dialog).getByLabelText('Your reason'), 'fixed list')
-    expect(within(dialog).getByRole('button', { name: /as false positive/ })).toBeDisabled()
+    // Nothing to fill in and nothing to press for zero findings.
+    expect(within(dialog).queryByLabelText('Your reason')).toBeNull()
+    expect(within(dialog).queryByRole('combobox')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /as false positive/ })).toBeNull()
+    expect(within(dialog).getAllByRole('button', { name: 'Close' }).length).toBeGreaterThan(0)
     expect(post.mock.calls.every(([u]) => String(u).endsWith('/preview'))).toBe(true)
+  })
+
+  it('when the rules refuse it, another reason can still be tried', async () => {
+    page([f('a', 'g1')])
+    post.mockResolvedValue({ ...seen, to_approval: 0, not_allowed: 1 })
+    await waitFor(() => expect(button(/^False positive/)).toBeEnabled())
+    key('2')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/the rules do not allow it/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Your reason')).toBeNull()
   })
 
   it('at the end says how many still wait and starts over', async () => {

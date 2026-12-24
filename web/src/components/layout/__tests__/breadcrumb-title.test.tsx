@@ -37,6 +37,20 @@ describe('useBreadcrumbTitle', () => {
     expect(screen.queryByText('Finding')).not.toBeInTheDocument()
   })
 
+  it('a key made by the server is an id too: its name shows, never the key', () => {
+    const key = 'ab12cd34'.repeat(8)
+    pathname.current = `/ai-work/${ID}/results/${key}`
+    const { rerender } = render(<BreadcrumbNav />)
+    expect(screen.queryByText(new RegExp(key.slice(0, 8), 'i'))).not.toBeInTheDocument()
+    rerender(
+      <>
+        <BreadcrumbNav />
+        <DetailPage title="SQL query built from a string" />
+      </>
+    )
+    expect(screen.getByText('SQL query built from a string')).toBeInTheDocument()
+  })
+
   it('drops the name when the page unmounts', () => {
     pathname.current = `/findings/${ID}`
     const { rerender } = render(
