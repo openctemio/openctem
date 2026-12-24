@@ -1403,6 +1403,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	if report.Metadata.CoverageType == ctis.CoverageFull && (!run.IsDefaultBranch || run.Fork) {
 		report.Metadata.CoverageType = ctis.CoveragePartial
 	}
+	ingest.DropDanglingRefs(report)
 	return nil
 }
 

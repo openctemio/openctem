@@ -64,6 +64,7 @@ describe('scan problem sentences', () => {
     expect(scanReasonKey('http_502')).toBe('http')
     expect(scanReasonKey('http_5020')).toBe('unknown')
     expect(scanReasonKey('timeout')).toBe('timeout')
+    expect(scanReasonKey('error')).toBe('error')
   })
 
   it('translates into Vietnamese', () => {

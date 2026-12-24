@@ -53,6 +53,8 @@ export const SCAN_PROBLEM_REASON_HELP: Record<string, string> = {
   network:
     'the upload could not reach {product}. Check that the runner can reach the platform address.',
   http: '{product} answered the upload with an error ({status}). Open the job log for the message.',
+  error:
+    '{product} could not store them. The verdict of this run says why.',
   unknown: 'the runner did not say why. Open the job log of this run for the scanner output.',
 }
 
