@@ -59,6 +59,9 @@ type Mandatory struct {
 	Leaf *filterspec.Leaf
 	// Why is the plain description shown in Explain.
 	Why string
+	// Default makes the filter a default: it applies unless the query
+	// itself names the field.
+	Default bool
 }
 
 // EntityDef declares an entity (see Entity).
@@ -141,7 +144,7 @@ func NewEntity(d EntityDef) (*Entity, error) {
 	}
 	// The mandatory leaves must compile for the most and the least
 	// privileged caller alike.
-	spec := &filterspec.Spec{Root: e.mandatoryNode()}
+	spec := &filterspec.Spec{Root: e.mandatoryNode(nil)}
 	checker, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: shared.MustIDFromString(checkTenant)})
 	if err != nil {
 		return nil, err
@@ -300,15 +303,31 @@ func (e *Entity) Measures() []string { return sortedKeys(e.measures) }
 // Times lists the time paths.
 func (e *Entity) Times() []string { return sortedKeys(e.times) }
 
-// MandatoryFilters returns the server-side filters with their descriptions.
-func (e *Entity) MandatoryFilters() []Mandatory { return append([]Mandatory(nil), e.mandatory...) }
+// MandatoryFilters returns the server-side filters that apply to a query
+// with the given filter, with their descriptions.
+func (e *Entity) MandatoryFilters(user *filterspec.Spec) []Mandatory {
+	named := map[string]bool{}
+	if user != nil {
+		for _, l := range user.Leaves() {
+			named[l.Field] = true
+		}
+	}
+	out := make([]Mandatory, 0, len(e.mandatory))
+	for _, m := range e.mandatory {
+		if !m.Default || !named[m.Leaf.Field] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
-func (e *Entity) mandatoryNode() *filterspec.Node {
-	if len(e.mandatory) == 0 {
+func (e *Entity) mandatoryNode(user *filterspec.Spec) *filterspec.Node {
+	filters := e.MandatoryFilters(user)
+	if len(filters) == 0 {
 		return nil
 	}
-	kids := make([]*filterspec.Node, 0, len(e.mandatory))
-	for _, m := range e.mandatory {
+	kids := make([]*filterspec.Node, 0, len(filters))
+	for _, m := range filters {
 		l := *m.Leaf
 		l.Values = append([]any(nil), m.Leaf.Values...)
 		kids = append(kids, &filterspec.Node{Leaf: &l})

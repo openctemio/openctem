@@ -313,7 +313,9 @@ type Handlers struct {
 
 	// Notification handlers
 	Notification *handler.NotificationHandler // nil if not initialized (no database)
-	Outbox       *handler.OutboxHandler       // nil if not initialized (no database)
+	// WorkEmailSettings: e-mail about people's own work (nil without a database).
+	WorkEmailSettings *handler.WorkEmailSettingsHandler
+	Outbox            *handler.OutboxHandler // nil if not initialized (no database)
 
 	// Bootstrap handler (combines multiple endpoints into one)
 	Bootstrap *handler.BootstrapHandler // nil if not initialized (no database)
@@ -840,6 +842,7 @@ func Register(
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerWorkEmailSettingsRoutes(router, h.WorkEmailSettings, authMiddleware, userSync)
 	registerSharedSensorsSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingCorrelationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -886,7 +889,7 @@ func Register(
 
 	// AI Triage routes (tenant from JWT token)
 	// Always registered - handler handles nil service gracefully (returns 503)
-	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync, aiTriageRateLimiter,
+	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	registerAIAnalysisRoutes(router, h.AIAnalysis, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage), aiTriageRateLimiter)

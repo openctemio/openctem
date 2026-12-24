@@ -1,5 +1,6 @@
 {
   "assetCoverage.capability.capture.screenshot": "Screenshots",
+  "assetCoverage.capability.check.dns_posture": "DNS posture lookup",
   "assetCoverage.capability.check.takeover": "Takeover check",
   "assetCoverage.capability.container.image": "Container image scan",
   "assetCoverage.capability.crawl.web": "Web crawl",
@@ -48,6 +49,7 @@
   "assetCoverage.reason.excluded": "excluded from scope",
   "assetCoverage.reason.feature_off": "screenshots are off for this organization; turn them on in the attack surface monitoring settings",
   "assetCoverage.reason.host_budget": "this host's request budget of the run is used by other origins on it",
+  "assetCoverage.reason.internal_domain": "not a public domain, so it is not looked up through a platform sensor",
   "assetCoverage.reason.inventory_changed": "no new endpoints since the last run",
   "assetCoverage.reason.no_eligible_sensor": "no sensor can take the work",
   "assetCoverage.reason.no_named_twin": "the same address and port is served by a named web service, which is scanned instead",
@@ -58,6 +60,7 @@
   "assetCoverage.reason.origin_scope_entry": "no scope entry names this host",
   "assetCoverage.reason.path_ran_recently": "path discovery already ran on this origin in the last 30 days",
   "assetCoverage.reason.policy_disabled": "an organization policy holds it (tool switched off, approval or scan window)",
+  "assetCoverage.reason.private_name_server": "a name server of this name has a private address, which is never asked, so its delegation was not judged",
   "assetCoverage.reason.program_forbids_enumeration": "a bug bounty program forbids brute force or automated scanning here",
   "assetCoverage.reason.quota_exhausted": "today's shared scanning quota is used up",
   "assetCoverage.reason.refused": "refused by the scope check",

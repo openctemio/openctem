@@ -263,7 +263,7 @@ export function RankedBars({
           {r.value === 0 && r.alt ? (
             <span className="text-right text-sm tabular-nums text-muted-foreground">{r.alt}</span>
           ) : (
-            <span className="text-right text-base font-semibold tabular-nums leading-none">
+            <span className="text-right tabular-nums text-section">
               <span aria-hidden={r.unit ? true : undefined}>{display}</span>
               {r.unit && <span className="sr-only"> {r.unit}</span>}
             </span>

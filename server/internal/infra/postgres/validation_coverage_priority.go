@@ -55,7 +55,7 @@ func ValidationCoverageByPriority(
 		    )
 		  ) AS with_ev
 		FROM findings f
-		WHERE f.tenant_id = $1 AND NOT f.branch_only
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope
 		  AND ` + vulnerability.ClosedStatusSQL("f.status") + publishedExcl("f") + pentestVisibilityExcl(ctx, "f") + windowSQL + ` AND ` + inScope + `
 		GROUP BY COALESCE(f.priority_class, '')
 	`

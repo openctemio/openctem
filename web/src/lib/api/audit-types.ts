@@ -183,6 +183,8 @@ export type AuditAction =
   | 'scope_exclusion.approved'
   | 'scope_exclusion.rejected'
   | 'scope_exclusion.effects_applied'
+  | 'asset.out_of_scope'
+  | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
   | 'exposure.disposition_requested'
@@ -346,6 +348,8 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
+  'ai_triage.queue_continued': 'AI work continued',
+  'ai_triage.queue_paused': 'AI work paused',
   'business_service.asset_linked': 'Asset linked to business service',
   'business_service.asset_unlinked': 'Asset unlinked from business service',
   'business_service.updated': 'Business service changed',
@@ -418,6 +422,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_verdict': 'Exploration step answered',
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
+  'tenant.work_email_updated': 'Personal email setting updated',
   'tenant.owner_confirmation_updated': 'Owner confirmation settings updated',
   'integration.disconnected': 'Integration disconnected, history kept',
 }

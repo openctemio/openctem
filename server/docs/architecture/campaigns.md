@@ -78,6 +78,14 @@ API values do not change.
   `lead_id`, `lead_name`, `progress`, `open_items` (Fix: live tasks),
   `my_role` (Test: the caller's team role); `kinds` lists the kinds the
   caller may see.
+- `GET /api/v1/campaigns/{id}` answers `kind`, `id` and `name` of a campaign the
+  caller may read (handler `campaigns_resolve.go`): Test needs the permission,
+  the pentest module and the team (administrators: every campaign), Fix the
+  permission, the remediation module and the data scope. An unknown id, another
+  organization's id, a campaign the caller is not on, a kind the caller may
+  not read and a disabled module all answer the same 404 with the same body.
+  The route needs either kind's read permission (403 for every id with
+  neither). The page `/campaigns/<id>` uses it to open the page of the kind.
 
 ## Access in the campaigns list
 
@@ -105,9 +113,12 @@ per organization (tens to hundreds of rows) and each read uses the kind's
 `?type=`). The Kind filter and the New campaign choices offer only the kinds
 in the response's `kinds`; creating also needs the kind's write permission
 (`pentest:campaigns:write`, `findings:remediation:write`), which the kind's
-create route checks again. A row opens the kind's own page
-(`/pentest/campaigns/<id>`, `/remediation/campaigns/<id>`), where every
-campaign action lives. The route has no client gate of its own (it needs
+create route checks again. A row opens the campaign at `/campaigns/<id>`
+(the page of its kind), where every campaign action lives. Old detail
+addresses redirect there keeping the tab and the query: `/pentest/campaigns/<id>`,
+`/remediation/campaigns/<id>`, `/pentest/findings?campaign=<id>`,
+`/pentest/reports?campaign=<id>`, `/pentest/campaigns?id=<id>`. Every new
+link, including the ones the server builds, uses `/campaigns/<id>`. The route has no client gate of its own (it needs
 either kind's read permission; the sidebar entry is shown for either); the
 API answers 403 with neither and the page shows the no-access state. The
 old list addresses redirect: `/pentest/campaigns` to `/campaigns?kind=test`,

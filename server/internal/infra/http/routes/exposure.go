@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
@@ -603,11 +604,17 @@ func registerFindingActivityRoutes(
 
 // registerAITriageRoutes registers AI triage endpoints.
 // AI triage is tenant-scoped (tenant from JWT token).
-// Rate limiting is applied to POST endpoints to prevent abuse of expensive LLM calls.
+// What a person and an organization may have waiting is bounded by the queue
+// (docs/specs/ai-work-queue.md), not by requests a minute.
 //
 // Endpoints:
-// - POST /api/v1/findings/{id}/ai-triage - Request AI triage for a finding (rate-limited)
-// - POST /api/v1/findings/ai-triage/bulk - Bulk triage multiple findings (rate-limited)
+// - POST /api/v1/findings/{id}/ai-triage - Request AI triage for a finding
+// - POST /api/v1/findings/ai-triage - Request AI triage for several findings, all or none
+// - POST /api/v1/findings/ai-triage/bulk - the same under its retired path
+// - DELETE /api/v1/findings/{id}/ai-triage/request - Take one's own request back
+// - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
+// - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
+// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
 // - GET /api/v1/findings/{id}/ai-triage - Get latest triage result
 // - GET /api/v1/findings/{id}/ai-triage/history - Get triage history
 // - GET /api/v1/findings/{id}/ai-triage/{triageId} - Get specific triage result
@@ -617,21 +624,11 @@ func registerAITriageRoutes(
 	h *handler.AITriageHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
-	rateLimiter *middleware.AITriageRateLimiter,
 	moduleGate Middleware,
 ) {
 	// Build tenant middleware chain from JWT token; the ai_triage module gate
 	// runs after tenant extraction so it can read the tenant.
 	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
-
-	// Add rate limiter to POST endpoints if available
-	var postMiddlewares []Middleware
-	postMiddlewares = append(postMiddlewares, tenantMiddlewares...)
-	if rateLimiter != nil {
-		postMiddlewares = append(postMiddlewares, rateLimiter.RequestMiddleware())
-		// A bulk request spends one unit per finding, not one per request.
-		h.SetBulkAllowance(rateLimiter.AllowExtra)
-	}
 
 	// AI triage routes - tenant from JWT token
 	router.Group("/api/v1/findings/{id}/ai-triage", func(r Router) {
@@ -643,26 +640,37 @@ func registerAITriageRoutes(
 
 		// Get specific triage result by ID
 		r.GET("/{triageId}", h.GetTriageResultByID, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+
+		r.DELETE("/request", h.CancelRequest, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))
+		r.DELETE("/waiting", h.CancelRun, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, tenantMiddlewares...)
 
-	// Trigger AI triage for a finding (rate-limited)
+	with := func(checks ...Middleware) []Middleware { return append(slices.Clone(tenantMiddlewares), checks...) }
 	router.POST("/api/v1/findings/{id}/ai-triage", h.RequestTriage,
-		append(postMiddlewares, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
+		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// Bulk triage multiple findings (rate-limited; each finding counts toward
-	// the limit). Deprecated: nothing in the console or the SDK calls it, and
-	// it is documented publicly, so it carries Deprecation/Sunset headers for
-	// a release before it is removed; triage one finding at a time.
+	// The queue, for owners and administrators.
+	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
+		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))...)
+	router.PUT("/api/v1/organization/settings/ai/queue", h.UpdateQueue,
+		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))...)
+
+	// Several findings under the retired path: documented publicly, so it
+	// carries Deprecation/Sunset headers until it is removed.
 	bulkTriageDeprecated := middleware.Deprecated(middleware.Deprecation{
 		Plane:        "user",
 		Route:        "findings_ai_triage_bulk",
-		Successor:    "/api/v1/findings/{id}/ai-triage",
+		Successor:    "/api/v1/findings/ai-triage",
 		DeprecatedAt: time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC),
 		SunsetAt:     time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC),
 	})
 	router.POST("/api/v1/findings/ai-triage/bulk", h.RequestBulkTriage,
-		append(append([]Middleware{bulkTriageDeprecated}, postMiddlewares...),
-			middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+		append([]Middleware{bulkTriageDeprecated},
+			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)...)
 
 	// AI triage config endpoint - returns current AI mode, provider, model
 	router.GET("/api/v1/findings/ai-triage/config", h.GetConfig,

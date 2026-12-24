@@ -854,31 +854,39 @@ func inScopeAsset(scope *shared.DataScope, first int) (string, []any) {
 // alerts with at least one asset in scope.
 func (r *ThreatAlertRepository) DigestSummary(ctx context.Context, tenantID shared.ID, since time.Time, scope *shared.DataScope) (threatalert.Digest, error) {
 	var d threatalert.Digest
-	cond, args := inScopeAsset(scope, 3)
-	visible := `EXISTS (SELECT 1 FROM threat_alert_assets taa WHERE taa.tenant_id = a.tenant_id AND taa.alert_id = a.id AND ` + cond + `)`
+	facts, args, err := viewerFactsSQL(ctx, r.db, tenantID, scope, everyAlert, 3)
+	if err != nil {
+		return d, err
+	}
+	tx, err := beginAlertRead(ctx, r.db)
+	if err != nil {
+		return d, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	base := append([]any{tenantID.String(), since}, args...)
-	err := r.db.QueryRowContext(ctx, `
+	err = tx.QueryRowContext(ctx, `
 		SELECT
-			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.level = 'immediate' AND (a.digest_pending OR a.notified_at >= $2)),
-			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.level = 'digest' AND (a.digest_pending OR a.notified_at >= $2)),
-			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.level = 'listed' AND a.created_at >= $2),
+			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND vs.level = 'immediate' AND (a.digest_pending OR a.notified_at >= $2)),
+			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND vs.level = 'digest' AND (a.digest_pending OR a.notified_at >= $2)),
+			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND vs.level = 'listed' AND a.created_at >= $2),
 			count(*) FILTER (WHERE a.state = 'resolved' AND a.resolved_at >= $2),
 			count(*) FILTER (WHERE a.state = 'resolved' AND a.state_reason = 'fixed' AND a.resolved_at >= $2),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.in_kev AND (a.digest_pending OR a.notified_at >= $2)),
 			count(*) FILTER (WHERE a.state IN `+openAlertStates+` AND a.in_kev)
-		FROM threat_alerts a WHERE a.tenant_id = $1 AND `+visible, base...).
+		FROM threat_alerts a `+facts+` WHERE a.tenant_id = $1 AND vc.n > 0`, base...).
 		Scan(&d.Immediate, &d.Digest, &d.Listed, &d.Resolved, &d.Fixed, &d.KEV, &d.Exploited)
 	if err != nil {
 		return d, fmt.Errorf("digest summary: %w", err)
 	}
 	// The host counts of each listed alert are those in scope (a scoped
 	// member's e-mail never counts assets they cannot see).
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT a.id, a.vuln_id, a.title, a.level, a.ets, a.in_kev, vc.c, vc.l, vc.p, vc.i
-		FROM threat_alerts a `+viewerCountsSQL(cond)+`
-		WHERE a.tenant_id = $1 AND a.state IN `+openAlertStates+` AND a.level IN ('immediate', 'digest')
-		  AND (a.digest_pending OR a.notified_at >= $2) AND `+visible+`
-		ORDER BY a.ets DESC, a.vuln_id LIMIT 5`, base...)
+	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
+	rows, err := tx.QueryContext(ctx, `
+		SELECT a.id, a.vuln_id, vs.title, vs.level, vs.ets, a.in_kev, vc.c, vc.l, vc.p, vc.i
+		FROM threat_alerts a `+facts+`
+		WHERE a.tenant_id = $1 AND a.state IN `+openAlertStates+` AND vs.level IN ('immediate', 'digest')
+		  AND (a.digest_pending OR a.notified_at >= $2) AND vc.n > 0
+		ORDER BY vs.ets DESC, a.vuln_id LIMIT 5`, base...)
 	if err != nil {
 		return d, fmt.Errorf("digest top: %w", err)
 	}

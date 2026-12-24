@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 
 	"github.com/openctemio/openctem/server/internal/app/audit/chainclassify"
 	cryptopkg "github.com/openctemio/openctem/server/pkg/crypto"
@@ -826,6 +827,8 @@ type ListAuditLogsInput struct {
 	SortBy        string `validate:"omitempty,oneof=logged_at action resource_type result severity"`
 	SortOrder     string `validate:"omitempty,oneof=asc desc"`
 	ExcludeSystem bool
+	// Via: any (any AI agent) or the id of a label (that agent or key).
+	Via string `validate:"omitempty,max=36"`
 }
 
 // filter converts the input into the repository filter.
@@ -907,6 +910,11 @@ func (input ListAuditLogsInput) filter() (auditdom.Filter, error) {
 	if input.ExcludeSystem {
 		filter = filter.WithExcludeSystem(true)
 	}
+	via, err := vialabel.ParseFilter(input.Via)
+	if err != nil {
+		return filter, err
+	}
+	filter.Via = via
 	return filter, nil
 }
 

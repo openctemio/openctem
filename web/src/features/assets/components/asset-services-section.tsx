@@ -77,7 +77,7 @@ export function AssetServicesSection({ assetId }: { assetId: string }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <Server className="h-4 w-4" aria-hidden />
           {t('assetServices.title', 'Services')}
         </CardTitle>

@@ -158,7 +158,7 @@ function Overview({ p }: { p: CIPipelineDetail }) {
       <DetailStatGrid aria-label={t('scans.ci.sheet.keyNumbers', 'Key numbers')}>
         <DetailStat
           label={t('scans.ci.col.lastRun', 'Last run')}
-          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-base" /> : '—'}
+          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-body" /> : '—'}
           caption={
             FRESHNESS_LABEL[p.freshness ?? '']
               ? statusText(p.freshness, 'label', FRESHNESS_LABEL[p.freshness ?? ''])

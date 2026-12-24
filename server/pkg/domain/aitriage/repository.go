@@ -3,6 +3,7 @@ package aitriage
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -19,9 +20,6 @@ var (
 	// ErrSlotNotAvailable is returned when unable to acquire a processing slot.
 	ErrSlotNotAvailable = errors.New("unable to acquire processing slot")
 
-	// ErrDuplicateRequest is returned when a triage request already exists for the finding.
-	ErrDuplicateRequest = errors.New("triage request already in progress for this finding")
-
 	// ErrTriageFailed wraps the error of an attempt that failed the triage
 	// for good: the job queue must not retry it.
 	ErrTriageFailed = errors.New("triage failed")
@@ -31,7 +29,46 @@ var (
 	ErrTriageRetry = errors.New("triage attempt failed, retry")
 )
 
-type retriesLeftKey struct{}
+// WaitsError is an attempt that made no call because the AI model had no free
+// place or is left alone after a failure. The row waits; the attempt does not
+// count.
+type WaitsError struct {
+	After time.Duration
+	// Reason is why the queue stands still for it ("" = its turn has not come).
+	Reason string
+}
+
+func (e *WaitsError) Error() string {
+	return "triage waits for the AI model, again in " + e.After.Round(time.Second).String()
+}
+
+// Again is when the attempt runs again, spread so that waiting runs do not all
+// come at once.
+func (e *WaitsError) Again() time.Duration {
+	return e.After + rand.N(e.After/2+time.Second) //nolint:gosec // spreads load, not security relevant
+}
+
+type (
+	retriesLeftKey struct{}
+	retriedKey     struct{}
+)
+
+// WithRetried records how many attempts of the job have failed so far.
+func WithRetried(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, retriedKey{}, n)
+}
+
+// Retried reports what WithRetried recorded.
+func Retried(ctx context.Context) int {
+	n, _ := ctx.Value(retriedKey{}).(int)
+	return n
+}
+
+// Queued reports a run the job queue started: it can wait there.
+func Queued(ctx context.Context) bool {
+	_, ok := ctx.Value(retriesLeftKey{}).(bool)
+	return ok
+}
 
 // WithRetriesLeft records on ctx whether the job queue will run another
 // attempt when this one returns an error.
@@ -95,14 +132,15 @@ type Repository interface {
 	// - (nil, err) for other errors
 	AcquireTriageSlot(ctx context.Context, tenantID, resultID shared.ID) (*TriageContext, error)
 
-	// HasPendingOrProcessing checks if a finding has a pending or processing triage job.
-	// Used for deduplication to prevent multiple concurrent triage requests for the same finding.
-	HasPendingOrProcessing(ctx context.Context, tenantID, findingID shared.ID) (bool, error)
-
-	// FindStuckJobs finds triage jobs that have been in pending/processing state for too long.
+	// FindStuckJobs finds triage jobs that started and did not end for too long.
+	// A job that waits is not stuck, however long the queue is.
 	// Used by recovery job to mark them as failed.
 	// stuckDuration: how long a job must be stuck before being considered for recovery
 	FindStuckJobs(ctx context.Context, stuckDuration time.Duration, limit int) ([]*TriageResult, error)
+
+	// FindExpiredWaiting finds jobs that were requested longer ago than maxWait
+	// and still wait.
+	FindExpiredWaiting(ctx context.Context, maxWait time.Duration, limit int) ([]*TriageResult, error)
 
 	// MarkStuckAsFailed marks a stuck triage job as failed.
 	// Returns true if the job was updated, false if it was already in a terminal state.

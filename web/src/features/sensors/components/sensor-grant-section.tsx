@@ -42,16 +42,17 @@ import { SensorGrantEditDialog } from './sensor-grant-edit-dialog'
 import { SensorGrantSuggestionCard } from './sensor-grant-suggestion-card'
 
 /** The message to show for a failed grant change; a 409 also reloads. */
-export function grantErrorMessage(err: unknown, tr?: Tr): string {
+export function grantErrorMessage(err: unknown, tr: Tr): string {
   if (err instanceof ApiClientError || (err && typeof err === 'object' && 'statusCode' in err)) {
     const e = err as { statusCode?: number; message?: string }
     if (e.statusCode === 409)
-      return tr
-        ? tr('sensors.grant.err.changed')
-        : 'The grant changed since you opened it. It was reloaded; review it and try again.'
+      return tr(
+        'sensors.grant.err.changed',
+        'The grant changed since you opened it. It was reloaded; review it and try again.'
+      )
     if ((e.statusCode === 403 || e.statusCode === 400) && e.message) return e.message
   }
-  return tr ? tr('sensors.grant.err.generic') : 'Could not change the grant'
+  return tr('sensors.grant.err.generic', 'Could not change the grant')
 }
 
 export function isVersionConflict(err: unknown): boolean {

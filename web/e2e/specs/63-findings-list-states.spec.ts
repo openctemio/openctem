@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import type { Page, Route } from '@playwright/test'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Every state of the findings list. The list is in exactly one of them, and
@@ -9,7 +10,7 @@ import type { Page, Route } from '@playwright/test'
  * test stands alone.
  */
 
-const isList = (url: URL) => url.pathname === '/api/v1/findings'
+const isList = isFindingsList
 const isStats = (url: URL) => url.pathname === '/api/v1/findings/stats'
 
 const json = (route: Route, status: number, body: unknown) =>

@@ -143,7 +143,7 @@ export function RiskSummarySection({
             <p className="text-xs text-muted-foreground">
               {t('assets.overview2.openFindings', 'Open findings')}
             </p>
-            <p className="text-lg leading-none font-semibold tabular-nums">{asset.findingCount}</p>
+            <p className="tabular-nums text-section">{asset.findingCount}</p>
           </div>
         </div>
       )}

@@ -10,6 +10,7 @@ const summary: FleetSummary = {
   byState: {
     online: 3,
     degraded: 1,
+    refused: 0,
     late: 1,
     stale: 1,
     offline: 1,

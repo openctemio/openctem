@@ -30,7 +30,7 @@ export function TriageHistoryList({ findingId, limit = 10, className }: TriageHi
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <History className="h-5 w-5" />
             Triage History
           </CardTitle>
@@ -54,7 +54,7 @@ export function TriageHistoryList({ findingId, limit = 10, className }: TriageHi
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <History className="h-5 w-5" />
             Triage History
           </CardTitle>
@@ -70,7 +70,7 @@ export function TriageHistoryList({ findingId, limit = 10, className }: TriageHi
     return (
       <Card className={className}>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <History className="h-5 w-5" />
             Triage History
           </CardTitle>
@@ -94,7 +94,7 @@ export function TriageHistoryList({ findingId, limit = 10, className }: TriageHi
     <Card className={className}>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <History className="h-5 w-5" />
             Triage History
           </CardTitle>

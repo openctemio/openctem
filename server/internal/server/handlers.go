@@ -61,6 +61,7 @@ import (
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/jira"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/controller"
@@ -85,6 +86,7 @@ import (
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/domain/verifieddomain"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -178,6 +180,12 @@ func WireAssetLifecycleWorker(w *assetapp.AssetLifecycleWorker) {
 	if lastTenantHandler != nil {
 		lastTenantHandler.SetAssetLifecycleWorker(w)
 	}
+}
+
+// withRunLabels names the AI agent or API key behind a run.
+func withRunLabels(h *handler.ScanWorkflowHandler, labels vialabel.Reader) *handler.ScanWorkflowHandler {
+	h.SetViaLabels(labels)
+	return h
 }
 
 // withRunLog serves the run page's run log and the "was this us?" lookup.
@@ -484,6 +492,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Vulnerability handler with user and asset services for enrichment
 	vulnHandler := handler.NewVulnerabilityHandler(svc.Vulnerability, v, log)
 	vulnHandler.SetUserService(svc.User)
+	vulnHandler.SetViaLabels(repos.ViaLabel)
 	vulnHandler.SetAssetService(svc.Asset)
 	vulnHandler.SetAuditService(svc.Audit)
 	if svc.Tenant != nil {
@@ -532,6 +541,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if repos.ConnectionStatus != nil {
+			ticketMappingHandler.SetConnectionStatus(jira.NewStatusService(repos.ConnectionStatus, svc.JiraSync))
+		}
 		if repos.TicketingSyncSettings != nil && repos.JiraChanges != nil {
 			ticketMappingHandler.SetTicketSync(repos.TicketingSyncSettings, repos.JiraChanges)
 		}
@@ -781,13 +793,18 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Vulnerabilities & Exposures
 		Vulnerability:    vulnHandler,
 		RemediationGroup: handler.NewRemediationGroupHandler(svc.RemediationGroup),
-		FindingActivity:  handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log),
-		FindingActions:   findingActionsHandler,
+		FindingActivity: func() *handler.FindingActivityHandler {
+			h := handler.NewFindingActivityHandler(svc.FindingActivity, svc.Vulnerability, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		FindingActions: findingActionsHandler,
 		FindingRetest: func() *handler.FindingRetestHandler {
 			h := handler.NewFindingRetestHandler(svc.Retest, log)
 			if svc.Pentest != nil {
 				h.SetManualRetestSource(svc.Pentest) // pentest testers' retests join the history
 			}
+			h.SetViaLabels(repos.ViaLabel)
 			return h
 		}(),
 		FindingRetestCheck: handler.NewFindingRetestCheckHandler(svc.RetestCheck, log),
@@ -885,11 +902,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetIdempotencyStore(repos.IdempotencyKey),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetViaLabels(repos.ViaLabel).SetIdempotencyStore(repos.IdempotencyKey),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs),
+		ScanWorkflow: withRunLabels(withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs), repos.ViaLabel),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
@@ -922,9 +939,13 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// Remediation Campaigns
 		RemediationCampaign: newRemediationCampaignHandler(svc.RemediationCampaign, deps.DB, log),
-		RemediationTask:     handler.NewRemediationTaskHandler(svc.RemediationTask, log),
-		Participation:       handler.NewParticipationHandler(svc.Participation, log),
-		RemediationSuggest:  handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
+		RemediationTask: func() *handler.RemediationTaskHandler {
+			h := handler.NewRemediationTaskHandler(svc.RemediationTask, log)
+			h.SetViaLabels(repos.ViaLabel)
+			return h
+		}(),
+		Participation:      handler.NewParticipationHandler(svc.Participation, log),
+		RemediationSuggest: handler.NewRemediationSuggestionHandler(svc.RemediationSuggest, log),
 
 		// Business Units
 		BusinessUnit: handler.NewBusinessUnitHandler(svc.BusinessUnit, log),
@@ -953,8 +974,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AssetOwner:     handler.NewAssetOwnerHandler(repos.AccessControl, repos.Asset, log),
 
 		// Notification
-		Outbox:       handler.NewOutboxHandler(repos.Outbox, log),
-		Notification: handler.NewNotificationHandler(svc.Notification, log),
+		Outbox:            handler.NewOutboxHandler(repos.Outbox, log),
+		Notification:      handler.NewNotificationHandler(svc.Notification, log),
+		WorkEmailSettings: newWorkEmailSettingsHandler(svc, log),
 
 		// Bootstrap (initial load endpoint)
 		Bootstrap: handler.NewBootstrapHandler(
@@ -1059,6 +1081,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// tools and their tenant config, scanner templates) too (RFC-040 §5.11).
 	handlers.Scope.SetAuditService(svc.Audit)
 	handlers.Scope.SetSettingsStore(svc.Tenant)
+	handlers.Scope.SetEffectReader(svc.ScopeEffects)
 	// People on scope responses are named from this tenant's members only.
 	scopeActors := postgres.NewScopeActorRepository(deps.DB)
 	handlers.Scope.SetActorNamer(scopeActors)
@@ -1296,6 +1319,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if handlers.Scan != nil {
 			approvals := handler.NewScanApprovalHandler(svc.ScanGovernance, log)
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
+			approvals.SetViaLabels(repos.ViaLabel)
 			handlers.Scan.SetApprovals(approvals)
 		}
 	}
@@ -2390,6 +2414,9 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Entitlement != nil {
 		boot.LimitsApply = svc.Entitlement.Applies
 	}
+	if svc.WorkMail != nil {
+		boot.WorkEmailNotice = svc.WorkMail.NoticeDue
+	}
 	if h.NavPin != nil {
 		boot.Pins = h.NavPin.Response
 	}
@@ -2411,7 +2438,7 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 	if svc.Vulnerability != nil {
 		vulns := svc.Vulnerability
 		boot.PendingApprovalCount = func(ctx context.Context, tenantID shared.ID) (int, error) {
-			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), 1, 1)
+			page, err := vulns.ListApprovals(ctx, tenantID.String(), string(vulnerability.ApprovalStatusPending), "", 1, 1)
 			if err != nil {
 				return 0, err
 			}
@@ -2695,6 +2722,15 @@ func newInboxHandler(svc *Services, log *logger.Logger) *handler.InboxHandler {
 		modules = svc.ModuleGate
 	}
 	return handler.NewInboxHandler(inboxapp.NewService(svc.Vulnerability, tasks, modules), log)
+}
+
+func newWorkEmailSettingsHandler(svc *Services, log *logger.Logger) *handler.WorkEmailSettingsHandler {
+	if svc.WorkMail == nil {
+		return nil
+	}
+	h := handler.NewWorkEmailSettingsHandler(svc.WorkMail, log)
+	h.SetAuditService(svc.Audit)
+	return h
 }
 
 // newRemediationCampaignHandler wires the owner-name lookup the Campaigns list

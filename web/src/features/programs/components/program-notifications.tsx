@@ -134,7 +134,7 @@ export function ProgramNotifications({
 
   return (
     <section className="space-y-3 rounded-md border p-4" aria-labelledby={`${reasonId}-title`}>
-      <h3 id={`${reasonId}-title`} className="text-base font-semibold">
+      <h3 id={`${reasonId}-title`} className="text-section">
         {t('programs.notify.title', 'Notifications')}
       </h3>
       <p className="text-muted-foreground text-sm">

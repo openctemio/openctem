@@ -142,6 +142,8 @@ describe('FilterChipsRow measuring', () => {
       expect(strip.className).not.toContain('overflow-x')
       // The locked chip wraps with the chips.
       expect(strip).toContainElement(screen.getByText('Informational hidden (12)'))
+      // Two locked chips take a line each: side by side both were cut short.
+      expect(document.querySelector('[data-slot="filter-chips-lead"]')).toHaveClass('flex-wrap')
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
       widths.chip = 130

@@ -94,7 +94,7 @@ export function EnrollmentTokensPanel() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
           <div className="min-w-0 space-y-1">
-            <CardTitle className="text-base">{t('sensors.tokens.title')}</CardTitle>
+            <CardTitle>{t('sensors.tokens.title')}</CardTitle>
             <p className="text-sm text-muted-foreground">{t('sensors.tokens.intro')}</p>
           </div>
           {canApprove && (
@@ -497,6 +497,7 @@ function CreateTokenForm({
               id={ids.labels}
               rows={3}
               value={labelText}
+              // i18n-ok: a label example, key=value
               placeholder="env=prod"
               aria-invalid={labels === null}
               onChange={(e) => setLabelText(e.target.value)}
@@ -555,7 +556,7 @@ function PendingApprovals() {
   return (
     <Card data-testid="pending-approvals">
       <CardHeader>
-        <CardTitle className="text-base">
+        <CardTitle>
           {t('sensors.tokens.pending.title', undefined, { count: items.length })}
         </CardTitle>
       </CardHeader>

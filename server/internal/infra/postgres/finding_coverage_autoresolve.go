@@ -171,6 +171,15 @@ func (r *FindingRepository) MarkCoverageSecretsNotObserved(ctx context.Context, 
 	return r.markSecretsNotObserved(ctx, tenantID, ids, "A covered scan no longer reported it; a secret stays exposed until it is rotated", "system: covered scan", false)
 }
 
+// onUnscannedAssetSQL is "the finding (alias f) is on an asset that is out of
+// scope", hidden or not. Nothing scans such an asset, so a run that did not
+// report the finding proves nothing about it, even when the run mentions the
+// asset (a scan of its parent domain, an exclusion added while it ran).
+func onUnscannedAssetSQL(f string) string {
+	return `EXISTS (SELECT 1 FROM assets ua WHERE ua.id = ` + f + `.asset_id AND ua.tenant_id = ` + f + `.tenant_id
+				AND ua.out_of_scope_kind IS NOT NULL)`
+}
+
 func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, secrets bool) ([]shared.ID, int, error) {
 	if len(q.AssetIDs) == 0 || q.ToolName == "" {
 		return nil, 0, nil
@@ -199,6 +208,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
 				AND NOT ($8 AND f.severity IN ('info', 'none'))
+				AND NOT `+onUnscannedAssetSQL("f")+`
 		)
 		SELECT o.id::text, COUNT(*) OVER () AS open_total,
 			(
@@ -328,6 +338,7 @@ func (r *FindingRepository) ResolveCoverageStale(ctx context.Context, tenantID s
 			AND f.status IN `+autoResolveFromSQL+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`
+			AND NOT `+onUnscannedAssetSQL("f")+`
 		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs))
 	if err != nil {
 		return nil, fmt.Errorf("resolve coverage-stale findings: %w", err)

@@ -38,6 +38,9 @@ func metricPermission(m dashboard.Metric) permission.Permission {
 // carries no figure. It runs on the way out, so it also covers figures read
 // from a stored snapshot.
 func maskForbidden(d *DashboardData, c dashboardapp.Caller) {
+	if c.Has == nil || !c.Has(permission.FindingsRead.String()) {
+		d.OutOfScope = nil
+	}
 	for i := range d.Widgets {
 		w := d.Widgets[i]
 		if w.Metric == "" {

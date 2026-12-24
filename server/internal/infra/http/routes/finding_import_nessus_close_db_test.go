@@ -79,7 +79,7 @@ func nessusFile(noPolicy bool, plugins string, hosts ...nsHost) string {
 		for _, it := range h.items {
 			if it.result != "" {
 				fmt.Fprintf(&b, `<ReportItem port="0" svc_name="general" protocol="tcp" severity="2" pluginID="21157" pluginName="Unix Compliance Checks" pluginFamily="Policy Compliance"><description>Example check.</description>
-<cm:compliance-check-name>1.1 Ensure example setting</cm:compliance-check-name><cm:compliance-check-id>0c1</cm:compliance-check-id><cm:compliance-result>%s</cm:compliance-result></ReportItem>`, it.result)
+<cm:compliance-check-name>1.1 Ensure example setting</cm:compliance-check-name><cm:compliance-check-id>0c1</cm:compliance-check-id><cm:compliance-benchmark-name>Example Linux Benchmark</cm:compliance-benchmark-name><cm:compliance-result>%s</cm:compliance-result></ReportItem>`, it.result)
 				continue
 			}
 			out := ""
@@ -131,9 +131,9 @@ func (ih *importHarness) nsFinding(t *testing.T, tenant, ip, rule string) nsStat
 
 func nsAt(ts time.Time) string { return ts.UTC().Format("2006-01-02T15:04") }
 
-func (ih *importHarness) nsUpload(t *testing.T, query string, verify bool, doc string) *handler.ReceiptResponse {
+func (ih *importHarness) nsUpload(t *testing.T, query string, verify bool, docs ...string) *handler.ReceiptResponse {
 	t.Helper()
-	rec, resp := ih.uploadAs(t, query, nsPerms(verify), doc)
+	rec, resp := ih.uploadAs(t, query, nsPerms(verify), docs...)
 	if rec.Code != http.StatusAccepted || resp.Receipt == nil {
 		t.Fatalf("upload %d %s", rec.Code, rec.Body.String())
 	}

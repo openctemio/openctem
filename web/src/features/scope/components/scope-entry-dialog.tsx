@@ -639,7 +639,7 @@ export function ScopeEntryDialog({
                           {one
                             ? detected
                               ? t('scope.entry.detected', 'Detected: {kind}', {
-                                  kind: SCOPE_KIND_LABEL[detected],
+                                  kind: t(`scope.kind.${detected}`, SCOPE_KIND_LABEL[detected]),
                                 })
                               : t('scope.entry.notRecognised', 'Kind not recognised')
                             : t(

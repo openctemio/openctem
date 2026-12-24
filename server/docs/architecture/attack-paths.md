@@ -11,7 +11,7 @@ GET /api/v1/attack-surface/attack-paths/{id}  (assets:read, module attack_surfac
 ```
 
 Key code: `server/internal/app/attack/` (`path_scoring.go`, `exposure_chains.go`,
-`path_detail.go`, `scoped.go`), the priority oracle in `server/internal/server/reachability_oracle.go`, the
+`required_steps.go`, `path_detail.go`, `scoped.go`), the priority oracle in `server/internal/server/reachability_oracle.go`, the
 threat-model consumer in `server/internal/app/threatmodel/service.go`.
 
 ## Graph
@@ -21,6 +21,9 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
+- An asset that is not ours, retired or archived ([out-of-scope.md](out-of-scope.md)) is not a node. A path that needs one
+  ends there; it is never joined across. An asset that only must not be scanned is a node like any other: it still
+  exists, and an attacker does not respect our exclusion.
 
 ## Figures
 
@@ -87,6 +90,29 @@ Measured with `go test ./internal/app/attack -bench BuildExposureChains_50k`
 earlier per-entry-point search needed 156 s on the same shape of graph. A parity
 test compares lengths and reachability with the earlier algorithm on random
 graphs.
+
+## Required steps
+
+`hops[].required` on an exposure chain says that **every** known route to the
+target passes through that asset, over the whole graph and not only on the path
+shown. Fixing such a step matters for the target; fixing any other one leaves
+another way open.
+
+- These assets are the dominators of the target, seen from one virtual start,
+  the internet, that leads to every public asset. They always lie on the
+  shortest path, so marking the hops of the chain is complete
+  (`required_steps.go`). A test compares the marks with the plain definition:
+  remove an asset, search again, and see which targets are lost.
+- The target itself is never marked. A target directly on the internet has no
+  required step.
+- Marks belong to the graph and are cached with it. A hidden step is returned
+  without its mark. An unmarked step tells a member with a limited data scope
+  that another route exists, also when they may not see it. This is accepted:
+  marking it would call it the only way, which is false. Nothing else about the
+  other route is returned.
+- Cost: about 25 to 35 ms more per computation for 50,000 assets and 100,000
+  relationships (`BenchmarkBuildExposureChains_50k` and `_50kLayered`), once per
+  cache period.
 
 ## Routes to one asset
 

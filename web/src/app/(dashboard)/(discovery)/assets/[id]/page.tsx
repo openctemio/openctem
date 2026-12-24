@@ -453,7 +453,7 @@ export default function AssetDetailPage() {
           <PageHeader title={t('assetDetail.notFound', 'Asset not found')} />
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-              <p className="text-base font-medium">
+              <p className="font-medium text-body">
                 {t('assetDetail.notFoundTitle', 'No asset with this ID')}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">

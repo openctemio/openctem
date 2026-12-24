@@ -240,7 +240,7 @@ function FrameworkCard({
           ) : (
             <>
               <div
-                className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing framework score; only its number format changes
+                className="text-figure tabular-nums" // anatomy-ok: existing framework score; only its number format changes
               >
                 {formatPercent(score)}
               </div>

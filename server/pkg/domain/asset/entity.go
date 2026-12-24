@@ -105,6 +105,11 @@ type Asset struct {
 	// (e.g. "known to be offline for rack migration this month").
 	lifecyclePausedUntil *time.Time
 	manualStatusOverride bool
+
+	// Why the asset is out of scope (a scope.OutOfScopeKind, empty in scope)
+	// and whether that hides it, as read from storage; a save never writes them.
+	outOfScopeKind string
+	outOfScope     bool
 }
 
 // MaxNameLength is the longest asset name, in characters, that can be stored:
@@ -419,6 +424,17 @@ func (a *Asset) RiskScorePending() bool {
 func (a *Asset) SetRiskFreshness(scoredAt *time.Time, pending bool) {
 	a.riskScoredAt = scoredAt
 	a.riskScorePending = pending
+}
+
+// OutOfScope returns why the asset is out of scope (a scope.OutOfScopeKind,
+// empty in scope) and whether that hides it from default lists and figures.
+func (a *Asset) OutOfScope() (kind string, hidden bool) {
+	return a.outOfScopeKind, a.outOfScope
+}
+
+// SetOutOfScope sets the stored out-of-scope flag as read from storage.
+func (a *Asset) SetOutOfScope(kind string, hidden bool) {
+	a.outOfScopeKind, a.outOfScope = kind, hidden
 }
 
 // FindingCount returns the number of findings for this asset.

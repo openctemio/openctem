@@ -102,7 +102,7 @@ func (r *OrganizationStatusRepository) Suspend(ctx context.Context, tenantID sha
 func (r *OrganizationStatusRepository) Unsuspend(ctx context.Context, tenantID shared.ID) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE tenants
-		SET status = 'active', suspended_at = NULL, suspended_by = NULL, suspended_reason = NULL, updated_at = now()
+		SET status = 'active', active_since = now(), suspended_at = NULL, suspended_by = NULL, suspended_reason = NULL, updated_at = now()
 		WHERE id = $1 AND status = 'suspended'`, tenantID.String())
 	if err != nil {
 		return false, fmt.Errorf("lift organization suspension: %w", err)
@@ -162,7 +162,7 @@ func (r *OrganizationStatusRepository) Schedule(ctx context.Context, tenantID, b
 func (r *OrganizationStatusRepository) Cancel(ctx context.Context, tenantID shared.ID, now time.Time) (tenantdom.CancelOutcome, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE tenants
-		SET status = 'active', deletion_requested_at = NULL, deletion_requested_by = NULL,
+		SET status = 'active', active_since = now(), deletion_requested_at = NULL, deletion_requested_by = NULL,
 		    deletion_due_at = NULL, updated_at = now()
 		WHERE id = $1 AND status = 'pending_deletion' AND deletion_due_at > $2`, tenantID.String(), now)
 	if err != nil {

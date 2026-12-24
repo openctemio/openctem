@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import en from '@/lib/i18n/dictionaries/en/notificationTypes.json'
+import vi from '@/lib/i18n/dictionaries/vi/notificationTypes.json'
 import { NOTIFICATION_TYPES, NOTIFICATION_TYPE_LABELS } from '../notification-types'
 
 describe('NOTIFICATION_TYPES', () => {
@@ -6,6 +8,12 @@ describe('NOTIFICATION_TYPES', () => {
     const ids = NOTIFICATION_TYPES.map((t) => t.id)
     expect(ids).not.toContain('finding_mention')
     expect(NOTIFICATION_TYPE_LABELS.finding_mention).toBeUndefined()
+  })
+
+  it('lets a person switch off notices about their remediation tasks', () => {
+    expect(NOTIFICATION_TYPE_LABELS.remediation_task).toBe('My remediation tasks')
+    expect(en['notificationTypes.remediation_task.name']).toBe('My remediation tasks')
+    expect(vi['notificationTypes.remediation_task.name']).toBe('Công việc khắc phục của tôi')
   })
 
   it('lists each type once, with a sentence-case name and at most a one-line hint', () => {

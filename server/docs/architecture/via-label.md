@@ -6,8 +6,8 @@ the credential of the request. Nobody can leave it out, choose it or remove it.
 Code: `pkg/domain/vialabel` (the label), `internal/infra/postgres/via_label.go` (hands it to the database),
 migrations `via_labels` and the files after it (table, columns, triggers, indexes).
 
-> Shipped: the label in the database and in the audit log. Planned: showing it in the console, the API, exports and
-> notifications, and the filter by agent.
+> Shipped: the label in the database and in the audit log; in the API, with a filter; in the audit and findings exports.
+> Planned: showing it in the console and in notifications.
 
 ## Who gets a label
 
@@ -80,6 +80,36 @@ who administers the database.
   keep in step when findings merge.
 
 Rows written before the upgrade have no label.
+
+## Reading it
+
+The API returns the label as `via` on the record: `{id, kind, name, publisher, verified, suggested, person, former_member}`.
+
+- **Always read with the viewer.** `vialabel.Reader` takes who reads. The client of a pentest campaign gets no label on
+  what they read as the client (the finding, its timeline, comments, retests and requests, and tasks that hold it),
+  whichever page asks. The team and administrators do.
+- **Never without.** When the labels cannot be read, the answer is 503 `VIA_LABELS_UNAVAILABLE`, not the records without
+  them. A decision on a scan approval reads the label first, so nothing is decided and then hidden.
+
+| Filter `via=` | Finds |
+|---|---|
+| `any` | what any AI agent did; API keys are not agents |
+| a label's `id` | what that agent or key did, under every name it had and for every person |
+
+It is on the lists of findings (also counts, groups, search and export), a finding's timeline, approvals, scan approvals,
+scan runs, remediation tasks and the audit log (also its export). A finding or task matches when an entry of its timeline has
+the label. A label of another organization finds nothing. A campaign's client finds nothing of that campaign with it, so the
+filter does not tell what the label hides.
+
+The findings export has a column `via`: the AI agents that worked on the finding, last one first. The pentest campaign export
+goes to the client and names nobody.
+
+The findings filter collects the finding ids first (`= ANY(ARRAY(...))`). As `IN (subquery)` the planner may walk every
+finding in list order and probe its timeline, which takes seconds for an agent that touched few of them.
+
+Measured with 400,000 findings and 2.5 million timeline entries of one organization, first page: no match 2 ms, one agent
+0.07 s, 10,000 matches 0.2 s, 300,000 matches 3.3 s (with `IN`: 7.4 s for no match, 1 ms for 300,000). The time grows with the
+matches, so an API key that worked on many more findings can reach the list's 5 s limit; then another filter narrows it.
 
 ## Adding to it
 

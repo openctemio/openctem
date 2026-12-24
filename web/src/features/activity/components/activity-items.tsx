@@ -68,7 +68,7 @@ export const COMMENT_MARKDOWN = cn(
   'min-w-0 break-words',
   '[&_.wmde-markdown]:bg-transparent! [&_.wmde-markdown]:text-sm! [&_.wmde-markdown]:leading-relaxed! [&_.wmde-markdown]:text-foreground!',
   '[&_.wmde-markdown_p]:my-1! [&_.wmde-markdown_ul]:my-1! [&_.wmde-markdown_ol]:my-1!',
-  '[&_.wmde-markdown_h1]:mt-2! [&_.wmde-markdown_h1]:mb-1! [&_.wmde-markdown_h1]:border-0! [&_.wmde-markdown_h1]:pb-0! [&_.wmde-markdown_h1]:text-base!',
+  '[&_.wmde-markdown_h1]:mt-2! [&_.wmde-markdown_h1]:mb-1! [&_.wmde-markdown_h1]:border-0! [&_.wmde-markdown_h1]:pb-0! [&_.wmde-markdown_h1]:text-section!',
   '[&_.wmde-markdown_h2]:mt-2! [&_.wmde-markdown_h2]:mb-1! [&_.wmde-markdown_h2]:border-0! [&_.wmde-markdown_h2]:pb-0! [&_.wmde-markdown_h2]:text-sm!',
   '[&_.wmde-markdown_h3]:mt-2! [&_.wmde-markdown_h3]:mb-1! [&_.wmde-markdown_h3]:text-sm!',
   '[&_.wmde-markdown_code]:text-xs! [&_.wmde-markdown_pre]:my-2! [&_.wmde-markdown_pre]:max-w-full! [&_.wmde-markdown_pre]:overflow-x-auto! [&_.wmde-markdown_pre]:text-xs!'

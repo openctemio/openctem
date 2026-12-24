@@ -285,7 +285,7 @@ function keptLabel(t: T, code: (typeof KEPT_CODES)[number]): string {
     case 'guard':
       return t(
         'findings.receipts.closing.kept.guard',
-        'Kept by a safety rule: critical, known exploited, a secret, last seen by a sensor, or the closing mode'
+        'Kept by a safety rule: critical, known exploited, a secret, a compliance check whose file or finding names no benchmark, last seen by a sensor, or the closing mode'
       )
   }
 }

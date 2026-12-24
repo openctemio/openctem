@@ -30,9 +30,7 @@ export function WordlistPreviewCard() {
   return (
     <Card data-testid="wordlist-preview">
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('wordlists.preview.title', 'Preview for a domain')}
-        </CardTitle>
+        <CardTitle>{t('wordlists.preview.title', 'Preview for a domain')}</CardTitle>
         <CardDescription>
           {t(
             'wordlists.preview.description',

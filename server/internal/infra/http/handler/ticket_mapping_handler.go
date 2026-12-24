@@ -35,6 +35,7 @@ type TicketMappingHandler struct {
 	routes *jira.RouteService
 	// sync and readStates serve the connection's switches (nil: not served).
 	sync       ticketsync.Repository
+	status     *jira.StatusService
 	readStates jiraReadStates
 }
 

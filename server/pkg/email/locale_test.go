@@ -84,7 +84,9 @@ func allSamples(locale, name string) map[Template]any {
 		TemplateAccountSetup:      AccountSetupData{UserName: name, TeamName: name + " Org", SetupURL: "https://x/s", ExpiresIn: "1 hour", AppName: "App", Branding: b, Lang: l},
 		TemplateMemberSuspended:   MemberStatusChangeData{UserName: name, TeamName: name + " Org", ActorName: name, AppURL: "https://x", AppName: "App", Branding: b, Lang: l},
 		TemplateMemberReactivated: MemberStatusChangeData{UserName: name, TeamName: name + " Org", ActorName: name, AppURL: "https://x", AppName: "App", Branding: b, Lang: l},
-		TemplateSecurityNotice:    SecurityNoticeData{UserName: name, Email: "a@b.c", Subject: "Subject", Message: "Message", OccurredAt: "now", IPAddress: "1.2.3.4", AppName: "App", Branding: b, Lang: l},
+		TemplateWorkUpdate: WorkUpdateData{Organization: name + " Org", Total: 3, More: 1, MyWorkURL: "https://x/my-work", SettingsURL: "https://x/s", AppName: "App",
+			Groups: []WorkUpdateGroup{{Kind: "assigned", Count: 2, Links: []WorkUpdateLink{{Number: 1, URL: "https://x/f"}}}, {Kind: "overdue", Count: 1, Links: []WorkUpdateLink{{Task: true, Number: 2, URL: "https://x/t"}}}}, Branding: b, Lang: l},
+		TemplateSecurityNotice: SecurityNoticeData{UserName: name, Email: "a@b.c", Subject: "Subject", Message: "Message", OccurredAt: "now", IPAddress: "1.2.3.4", AppName: "App", Branding: b, Lang: l},
 	}
 }
 

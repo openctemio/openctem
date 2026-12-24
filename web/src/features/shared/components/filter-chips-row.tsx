@@ -217,7 +217,11 @@ export function FilterChipsRow({
             <div
               ref={leadRef}
               data-slot="filter-chips-lead"
-              className="flex w-max max-w-full min-w-0 items-center gap-2"
+              className={cn(
+                'flex w-max max-w-full min-w-0 items-center gap-2',
+                // Two leading chips on a phone take a line each, in full.
+                scroll && 'flex-wrap gap-y-1.5'
+              )}
             >
               {leading}
             </div>

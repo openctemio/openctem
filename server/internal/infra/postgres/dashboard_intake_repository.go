@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // maxIntakeSources bounds the sources one intake read returns (the busiest
@@ -30,7 +31,7 @@ func (r *DashboardWidgetRepository) Outcomes(ctx context.Context, scope dashboar
 	sinceArg := b.arg(since.UTC())
 	//nolint:gosec // G202: fixed SQL, values bound
 	q := `SELECT COUNT(*) FILTER (WHERE f.status = 'in_progress'),
-		COUNT(*) FILTER (WHERE f.status = 'resolved' AND f.resolved_at >= ` + sinceArg + `),
+		COUNT(*) FILTER (WHERE ` + vulnerability.RemediatedSQL("f") + ` AND f.resolved_at >= ` + sinceArg + `),
 		COUNT(*) FILTER (WHERE f.status = 'accepted' AND f.resolved_at >= ` + sinceArg + `),
 		COUNT(*) FILTER (WHERE f.status = 'false_positive' AND f.resolved_at >= ` + sinceArg + `)
 		FROM findings f WHERE (f.status = 'in_progress' OR f.resolved_at >= ` + sinceArg + `) AND ` + where
