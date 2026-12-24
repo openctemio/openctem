@@ -32,7 +32,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 	add := func(tenant, asset shared.ID, title, severity, status string) string {
 		t.Helper()
 		id := shared.NewID().String()
-		if _, err := db.Exec(`INSERT INTO exposures (id, tenant_id, asset_id, title, description, category, severity, status,
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO exposures (id, tenant_id, asset_id, title, description, category, severity, status,
 				cvss_score, cve_id, source_id, remediation, due_date, metadata, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, 'text', 'network', $5, $6, 7.5, 'CVE-2099-0301', 'ticket-7', 'close the port', '2025-03-01',
 				'{"port": 8443, "note": "kept"}', '2025-01-02', '2025-02-03')`,
@@ -65,7 +65,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 		var tenant, asset, severity, state string
 		var resolved sql.NullTime
 		var complete, dates bool
-		if err := db.QueryRow(`SELECT e.tenant_id, e.asset_id, e.severity, e.state, e.resolved_at,
+		if err := db.QueryRowContext(t.Context(), `SELECT e.tenant_id, e.asset_id, e.severity, e.state, e.resolved_at,
 				e.details->'record' = to_jsonb(x), e.first_seen_at = x.created_at AND e.last_seen_at = x.updated_at
 			FROM exposure_events e JOIN exposures x ON e.fingerprint = 'exposures:' || x.id WHERE x.id = $1`, id).
 			Scan(&tenant, &asset, &severity, &state, &resolved, &complete, &dates); err != nil {
@@ -80,7 +80,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 	}
 	count := func(q string, args ...any) (n int) {
 		t.Helper()
-		if err := db.QueryRow(q, args...).Scan(&n); err != nil {
+		if err := db.QueryRowContext(t.Context(), q, args...).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -91,7 +91,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 
 	// The merge deletes the old row with its asset; the copy moves.
 	var review string
-	if err := db.QueryRow(`INSERT INTO asset_dedup_review (tenant_id, normalized_name, asset_type, keep_asset_id, keep_asset_name, merge_asset_ids, merge_asset_names, status)
+	if err := db.QueryRowContext(t.Context(), `INSERT INTO asset_dedup_review (tenant_id, normalized_name, asset_type, keep_asset_id, keep_asset_name, merge_asset_ids, merge_asset_names, status)
 		VALUES ($1, 'copyexp', 'repository', $2, 'keep', ARRAY[$3]::uuid[], ARRAY['merge'], 'pending') RETURNING id`,
 		tenantA.String(), keep.String(), merge.String()).Scan(&review); err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestMigrationCopyOldExposures(t *testing.T) {
 	}
 
 	// Down: a decision made on a copy, and the only record of a merged row, stay.
-	if _, err := db.Exec(`UPDATE exposure_events SET state = 'false_positive' WHERE fingerprint = 'exposures:' || $1::text`, working); err != nil {
+	if _, err := db.ExecContext(t.Context(), `UPDATE exposure_events SET state = 'false_positive' WHERE fingerprint = 'exposures:' || $1::text`, working); err != nil {
 		t.Fatal(err)
 	}
 	testdb.Migrate(t, db, dir, v, v, true)
@@ -133,7 +133,7 @@ func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
 	rows := 0
 	for status := range statuses {
 		for severity := range severities {
-			if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, description, category, severity, status, source, source_id)
+			if _, err := db.ExecContext(t.Context(), `INSERT INTO exposures (tenant_id, asset_id, title, description, category, severity, status, source, source_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, tenant.String(), asset.String(), title, strings.Repeat("d", 100000),
 				strings.Repeat("c", 50), severity, status, source, strings.Repeat("s", 255)); err != nil {
 				t.Fatal(err)
@@ -143,18 +143,18 @@ func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
 	}
 	// No source, an empty one, and nothing optional at all.
 	for _, src := range []any{nil, ""} {
-		if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, category, severity, source, metadata)
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO exposures (tenant_id, asset_id, title, category, severity, source, metadata)
 			VALUES ($1, $2, 'bare', 'c', 'low', $3, NULL)`, tenant.String(), asset.String(), src); err != nil {
 			t.Fatal(err)
 		}
 		rows++
 	}
 	taken := shared.NewID().String()
-	if _, err := db.Exec(`INSERT INTO exposure_events (id, tenant_id, event_type, title, fingerprint, source) VALUES ($1, $2, 'port_open', 'a newer event', 'fp', 's')`,
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO exposure_events (id, tenant_id, event_type, title, fingerprint, source) VALUES ($1, $2, 'port_open', 'a newer event', 'fp', 's')`,
 		taken, tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO exposures (id, tenant_id, asset_id, title, category, severity) VALUES ($1, $2, $3, 'same id', 'c', 'low')`,
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO exposures (id, tenant_id, asset_id, title, category, severity) VALUES ($1, $2, $3, 'same id', 'c', 'low')`,
 		taken, tenant.String(), asset.String()); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
 	testdb.Migrate(t, db, dir, v, v, false)
 
 	var copies, complete, texts int
-	if err := db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE e.details->'record' = to_jsonb(x)),
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*), count(*) FILTER (WHERE e.details->'record' = to_jsonb(x)),
 			count(*) FILTER (WHERE e.title = x.title AND e.description IS NOT DISTINCT FROM x.description
 				AND e.source = COALESCE(NULLIF(x.source, ''), 'exposures'))
 		FROM exposures x JOIN exposure_events e ON e.tenant_id = x.tenant_id AND e.fingerprint = 'exposures:' || x.id`).
@@ -176,7 +176,7 @@ func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
 	for status, state := range statuses {
 		for severity, want := range severities {
 			var n int
-			if err := db.QueryRow(`SELECT count(*) FROM exposure_events WHERE details->'record'->>'status' = $1 AND details->'record'->>'severity' = $2
+			if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE details->'record'->>'status' = $1 AND details->'record'->>'severity' = $2
 				AND details->'record'->>'title' = $3 AND state = $4 AND severity = $5`, status, severity, title, state, want).Scan(&n); err != nil {
 				t.Fatal(err)
 			}
@@ -210,20 +210,20 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			tenant := createTestTenant(t, db, "copyexpdel"+c.name)
 			asset := createTestAsset(t, db, tenant, "del-copyexp-"+c.name)
-			if _, err := db.Exec(`INSERT INTO exposures (tenant_id, asset_id, title, category, severity) VALUES ($1, $2, 't', 'c', 'low')`,
+			if _, err := db.ExecContext(t.Context(), `INSERT INTO exposures (tenant_id, asset_id, title, category, severity) VALUES ($1, $2, 't', 'c', 'low')`,
 				tenant.String(), asset.String()); err != nil {
 				t.Fatal(err)
 			}
-			tx, err := db.Begin()
+			tx, err := db.BeginTx(t.Context(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback() }()
-			if _, err := tx.Exec(c.del, tenant.String(), asset.String()); err != nil {
+			if _, err := tx.ExecContext(t.Context(), c.del, tenant.String(), asset.String()); err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
-			go func() { _, err := db.Exec(string(up)); done <- err }()
+			go func() { _, err := db.ExecContext(t.Context(), string(up)); done <- err }()
 			select {
 			case err := <-done:
 				t.Fatalf("the copy did not wait for the delete (%v)", err)
@@ -236,7 +236,7 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 				t.Fatalf("the copy failed: %v", err)
 			}
 			var n int
-			if err := db.QueryRow(`SELECT count(*) FROM exposure_events WHERE tenant_id = $1 AND asset_id IS NULL`, tenant.String()).Scan(&n); err != nil {
+			if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE tenant_id = $1 AND asset_id IS NULL`, tenant.String()).Scan(&n); err != nil {
 				t.Fatal(err)
 			}
 			if n != c.copies {
