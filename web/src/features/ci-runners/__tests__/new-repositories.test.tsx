@@ -57,6 +57,23 @@ describe('CINewRepositories', () => {
     expect(newRepositoriesURL('a/b')).toBe('/api/v1/ci/trust-configs/a%2Fb/new-repositories')
   })
 
+  it('says under which path a renamed blocked project runs now', () => {
+    state = {
+      data: {
+        ...listed,
+        blocked: [
+          { kind: 'project', name: 'shop/demo', seen_as: 'shop/demo-2' },
+          { kind: 'group', name: 'spam' },
+        ],
+      },
+    }
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    const list = screen.getByTestId('ci-new-repos-blocked')
+    expect(list).toHaveTextContent('shop/demo')
+    expect(list).toHaveTextContent('Now shop/demo-2, still blocked')
+    expect(list.textContent?.match(/still blocked/g)).toHaveLength(1)
+  })
+
   it('lists pending projects by group, blocked items and the approved ones', () => {
     render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
     const group = screen.getByTestId('ci-new-repos-group')

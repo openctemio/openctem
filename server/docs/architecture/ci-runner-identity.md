@@ -372,6 +372,26 @@ audited and reversible:
   projects leave scope with it), and lists it as blocked; unblocking makes it
   new again (accepted again on its next run under `accept`). A block wins
   over an approved group.
+- A block names a project or a group, not only its path. A blocked project is
+  matched by its path or by its verified `project_id`; a blocked group by its
+  name, by the `namespace_id` of the namespaces seen in it, and by the
+  `project_id` of the projects seen in it. Renaming or moving either does not
+  lift the block. The ids come from the configuration's own rows, runs and
+  pipelines when those name one project, else from the next refused run
+  (`known_project_ids`, `known_namespace_ids`: at most 1000 each per group).
+  - The blocked path stays blocked for every project that uses it, also a
+    different one that takes it later: a project deleted and created again has
+    a new id, so admitting it would be a way round the block. Unblock lifts
+    both. That other project never replaces the id the block has.
+  - A project moved out of a blocked group stays blocked until an
+    administrator approves it by its new path or unblocks the group. A group
+    whose own namespace ran under a new top-level name is matched by that name
+    too (`seen_as`, shown in the list), so its new subgroups are covered. Until
+    then a subgroup never seen before is not: a token carries the id of the
+    direct namespace only.
+  - Ids belong to the configuration. Another connection that admits the
+    project is not affected, and changing the issuer drops the ids and keeps
+    the paths.
 - The one-click fix of a refused branch or pipeline file
   (`POST /trust-configs/{id}/allow`) works for a project the configuration
   would accept: approved, accepted automatically, or not seen yet while the

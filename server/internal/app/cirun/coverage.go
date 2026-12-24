@@ -266,7 +266,11 @@ func (s *Service) rejudgeNewRepository(ctx context.Context, tenantID shared.ID, 
 		if err != nil {
 			return
 		}
-		if blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, id, group, project); err == nil && blocked {
+		sg := cirun.Sighting{Group: group, Project: project}
+		if t.Claims != nil {
+			sg.ProjectID = clip(t.Claims.RepositoryID, 64)
+		}
+		if blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, id, sg, false); err == nil && blocked.Blocked() {
 			*j = cirun.Rejudgement{State: cirun.RejudgeRefused, Reasons: []string{cirun.RefuseRepositoryBlocked}}
 		}
 	case cirun.RejudgeRefused:

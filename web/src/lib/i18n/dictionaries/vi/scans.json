@@ -716,6 +716,7 @@
   "scans.ci.newRepos.blockGroup": "Chặn cả nhóm",
   "scans.ci.newRepos.blockTitle": "Chặn {name}?",
   "scans.ci.newRepos.blocked": "Đã chặn {name}",
+  "scans.ci.newRepos.blockedSeenAs": "Hiện là {name}, vẫn bị chặn",
   "scans.ci.newRepos.blockedTitle": "Đã chặn",
   "scans.ci.newRepos.count": "{count} job",
   "scans.ci.newRepos.description": "Job của dự án xuất hiện lần đầu bị từ chối cho đến khi bạn duyệt dự án hoặc nhóm cấp cao nhất của nó.",

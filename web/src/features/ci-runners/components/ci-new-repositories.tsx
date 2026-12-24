@@ -291,6 +291,15 @@ export function CINewRepositories({
                       ? t('scans.ci.newRepos.groupName', 'Group {name}', { name: b.name ?? '' })
                       : (b.name ?? '')}
                   </BreakText>
+                  {b.seen_as && (
+                    <span className="block text-muted-foreground">
+                      <BreakText>
+                        {t('scans.ci.newRepos.blockedSeenAs', 'Now {name}, still blocked', {
+                          name: b.seen_as,
+                        })}
+                      </BreakText>
+                    </span>
+                  )}
                 </span>
                 <GatedButton
                   allowed={canWrite}
