@@ -13,7 +13,10 @@ import (
 // exposureMember makes a data exposure finding the member of task.
 func exposureMember(t *testing.T, s *SyncService, store *taskStore, taskID shared.ID, title string) *vulnerability.Finding {
 	t.Helper()
-	f := buildFinding(t)
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceDAST, "zap", vulnerability.SeverityHigh, title)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.SetTitle(title)
 	if err := f.SetDataExposureRisk(vulnerability.DataExposureRiskHigh); err != nil {
 		t.Fatal(err)
