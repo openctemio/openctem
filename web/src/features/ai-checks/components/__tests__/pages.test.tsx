@@ -396,6 +396,7 @@ describe('what the AI cannot call a false positive', () => {
     patch.mockResolvedValue(aiCheck({ ...ready([]), state: 'preparing', ask_without_proof: true }))
     page({ ...ready([]), counts })
     expect(await screen.findByText(/250 without stored code/)).toBeInTheDocument()
+    expect(screen.getByText(/scan again to get the code/)).toBeInTheDocument()
     const box = screen.getByRole('checkbox', { name: /findings without code or proof/ })
     expect(box).not.toBeChecked()
     await userEvent.click(box)
@@ -1161,13 +1162,15 @@ describe('the findings without an answer', () => {
           { ...one, outcome: 'left_out', reason: 'no_code' },
           { ...one, finding_id: 'c', outcome: 'failed', reason: 'invalid_response' },
           { ...one, finding_id: 'd', outcome: 'left_out', reason: 'a_newer_reason' },
+          { ...one, finding_id: 'e', outcome: 'failed', reason: 'no_answer' },
         ],
-        ...{ total: 3, page: 1, per_page: 25 },
+        ...{ total: 4, page: 1, per_page: 25 },
       },
     })
     show(<UnansweredPage id="c1" />)
     expect((await screen.findAllByText('Not asked: without stored code')).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/answer that could not be read/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('The AI gave no answer.').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Not asked: another reason').length).toBeGreaterThan(0)
     expect(screen.getAllByRole('link', { name: 'SQL query' })[0]).toHaveAttribute(
       'href',

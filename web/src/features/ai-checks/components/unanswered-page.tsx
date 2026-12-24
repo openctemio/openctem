@@ -130,5 +130,7 @@ function Why({ item }: { item: UnansweredItem }) {
         })}
       </>
     )
+  if (item.reason === 'no_answer')
+    return <>{t('aiWork.without.noAnswer', 'The AI gave no answer.')}</>
   return <>{triageFailureMessage(t, item.reason)}</>
 }

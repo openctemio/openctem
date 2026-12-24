@@ -49,8 +49,8 @@ export function ReadyScreen({
       : Number(typed.replace(/[^0-9]/g, ''))
   const reasons = Object.entries(counts.left_out_reasons ?? {}).filter(([, n]) => n > 0)
   const asked = counts.total - counts.left_out
-  const noProof =
-    (counts.left_out_reasons?.no_code ?? 0) + (counts.left_out_reasons?.nothing_recorded ?? 0)
+  const noCode = counts.left_out_reasons?.no_code ?? 0
+  const noProof = noCode + (counts.left_out_reasons?.nothing_recorded ?? 0)
   const may = check.actions?.includes('start') ?? false
 
   return (
@@ -141,6 +141,14 @@ export function ReadyScreen({
                   'The AI can only answer Real or Cannot tell for them.'
                 )}
               </p>
+              {noCode > 0 && (
+                <p className="text-muted-foreground text-sm">
+                  {t(
+                    'aiWork.ready.getCode',
+                    'Update the sensor or CI runner and scan again to get the code.'
+                  )}
+                </p>
+              )}
             </div>
           )}
           <LevelChoice value={level} onChange={setLevel} />

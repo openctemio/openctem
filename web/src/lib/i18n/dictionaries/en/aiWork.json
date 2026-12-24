@@ -181,6 +181,7 @@
   "aiWork.ready.estimateHint": "Identical findings are asked once, and the trial corrects this number.",
   "aiWork.ready.estimateValue": "{tokens, plural, one {# token} other {# tokens}}, {questions, plural, one {# question} other {# questions}}",
   "aiWork.ready.findings": "Findings to look at",
+  "aiWork.ready.getCode": "Update the sensor or CI runner and scan again to get the code.",
   "aiWork.ready.leftOut": "Left out: {list}",
   "aiWork.ready.limit": "Stop when this many tokens are used",
   "aiWork.ready.remade": "The AI settings have changed. The estimate is made again; look at it before you start.",
@@ -293,6 +294,7 @@
   "aiWork.without.finding": "Finding",
   "aiWork.without.kind": "Kind",
   "aiWork.without.leftOut": "Not asked: {reason}",
+  "aiWork.without.noAnswer": "The AI gave no answer.",
   "aiWork.without.title": "Findings without an answer",
   "aiWork.without.why": "Why"
 }

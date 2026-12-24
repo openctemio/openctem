@@ -181,6 +181,7 @@
   "aiWork.ready.estimateHint": "Các phát hiện giống nhau chỉ hỏi một lần, và lần thử sẽ chỉnh lại con số này.",
   "aiWork.ready.estimateValue": "{tokens} token, {questions} câu hỏi",
   "aiWork.ready.findings": "Phát hiện cần xem",
+  "aiWork.ready.getCode": "Cập nhật sensor hoặc CI runner rồi quét lại để có mã.",
   "aiWork.ready.leftOut": "Không làm: {list}",
   "aiWork.ready.limit": "Dừng khi dùng hết số token này",
   "aiWork.ready.remade": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại; hãy xem trước khi bắt đầu.",
@@ -293,6 +294,7 @@
   "aiWork.without.finding": "Phát hiện",
   "aiWork.without.kind": "Loại",
   "aiWork.without.leftOut": "Không được hỏi: {reason}",
+  "aiWork.without.noAnswer": "AI không trả lời.",
   "aiWork.without.title": "Phát hiện chưa có câu trả lời",
   "aiWork.without.why": "Vì sao"
 }
