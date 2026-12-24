@@ -1,10 +1,12 @@
 package ingest
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -123,10 +125,16 @@ func redactReportSecrets(report *ctis.Report) {
 	}
 }
 
+// maskCode masks received code: all of the shared rules, then codesecret.Mask.
+func maskCode(code, file string) string {
+	return codesecret.Mask(ctis.RedactCodeSecrets(code), file)
+}
+
 // redactCodeSecrets masks credentials in the code a non-secret finding
-// quotes (its snippet and context, its related locations and data flow
-// steps): a SAST or IaC finding shows a line of the scanned source, and a
-// password or token on that line is not what it is about. Producers mask it
+// quotes (its snippet and context, its related locations, stack frames,
+// attachments and data flow steps), with or without quotes around the value
+// (codesecret.Mask): a SAST or IaC finding shows a line of the scanned
+// source, and a password or token on that line is not what it is about. Producers mask it
 // already (ctis importer and codesnippet); this is the receiver's half, for
 // reports from any producer.
 //
@@ -135,7 +143,7 @@ func redactReportSecrets(report *ctis.Report) {
 // received is kept there first, so the key does not move.
 func redactCodeSecrets(f *ctis.Finding) {
 	if l := f.Location; l != nil {
-		if masked := ctis.RedactCodeSecrets(l.Snippet); masked != l.Snippet {
+		if masked := maskCode(l.Snippet, l.Path); masked != l.Snippet {
 			if h := vulnerability.SnippetHash(l.Snippet); h != "" && l.Snippet != vulnerability.SemgrepRequiresLogin && f.PartialFingerprints[partialSnippetHash] == "" {
 				if f.PartialFingerprints == nil {
 					f.PartialFingerprints = map[string]string{}
@@ -144,19 +152,35 @@ func redactCodeSecrets(f *ctis.Finding) {
 			}
 			l.Snippet = masked
 		}
-		l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+		l.ContextSnippet = maskCode(l.ContextSnippet, l.Path)
 	}
-	for _, l := range f.RelatedLocations {
+	others := slices.Clone(f.RelatedLocations)
+	for _, s := range f.Stacks {
+		if s == nil {
+			continue
+		}
+		for _, fr := range s.Frames {
+			if fr != nil {
+				others = append(others, fr.Location)
+			}
+		}
+	}
+	for _, a := range f.Attachments {
+		if a != nil {
+			others = append(others, a.Regions...)
+		}
+	}
+	for _, l := range others {
 		if l != nil {
-			l.Snippet = ctis.RedactCodeSecrets(l.Snippet)
-			l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+			l.Snippet = maskCode(l.Snippet, l.Path)
+			l.ContextSnippet = maskCode(l.ContextSnippet, l.Path)
 		}
 	}
 	if df := f.DataFlow; df != nil {
 		for _, steps := range [][]ctis.DataFlowLocation{df.Sources, df.Intermediates, df.Sanitizers, df.Sinks} {
 			for i := range steps {
-				steps[i].Content = ctis.RedactCodeSecrets(steps[i].Content)
-				steps[i].ContextSnippet = ctis.RedactCodeSecrets(steps[i].ContextSnippet)
+				steps[i].Content = maskCode(steps[i].Content, steps[i].Path)
+				steps[i].ContextSnippet = maskCode(steps[i].ContextSnippet, steps[i].Path)
 			}
 		}
 	}
