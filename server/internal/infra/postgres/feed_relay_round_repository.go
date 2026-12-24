@@ -164,6 +164,11 @@ func (r *FeedRelayRoundRepository) ExpireOpen(ctx context.Context, now time.Time
 	return int(n), err
 }
 
+// CorrectFuture (see feedrelay.Repository).
+func (r *FeedRelayRoundRepository) CorrectFuture(context.Context, time.Time) ([]feedrelay.ClockCorrection, error) {
+	return nil, nil
+}
+
 // DeleteBefore removes rounds created before t.
 func (r *FeedRelayRoundRepository) DeleteBefore(ctx context.Context, t time.Time) (int, error) {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM feed_relay_rounds WHERE created_at < $1`, t)
