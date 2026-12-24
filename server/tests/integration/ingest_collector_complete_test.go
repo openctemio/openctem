@@ -93,6 +93,24 @@ func TestIngest_CollectorCompleteReports(t *testing.T) {
 		}
 	})
 
+	t.Run("an asset a person keeps active stays active when it is no longer listed", func(t *testing.T) {
+		r := completeRig(t, ingest.DefaultBlindingGuard())
+		tn := r.newTenant()
+		col := r.addCollector(tn, sensor.TrustTrusted)
+		t0 := time.Now().Add(-2 * time.Hour)
+		r.sendCollector(tn, col, vcReport("full", t0, vcVM("vm01.example.com", "poweredOn"), vcVM("vm02.example.com", "poweredOn"), vcVM("vm03.example.com", "poweredOn"), vcVM("vm04.example.com", "poweredOn")))
+		if _, err := r.db.ExecContext(ctx, `UPDATE assets SET lifecycle_paused_until = now() + CASE name WHEN 'vm03.example.com' THEN interval '20 days' ELSE interval '-1 day' END
+			WHERE tenant_id = $1 AND name IN ('vm03.example.com', 'vm04.example.com')`, tn.tenant.String()); err != nil {
+			t.Fatal(err)
+		}
+		r.sendCollector(tn, col, vcReport("full", t0.Add(time.Hour), vcVM("vm01.example.com", "poweredOn"), vcVM("vm02.example.com", "poweredOn")))
+		for name, want := range map[string]string{"vm03.example.com": "active", "vm04.example.com": "stale"} {
+			if s := r.assetState(tn, name); s.status != want {
+				t.Errorf("%s = %+v, want %s", name, s, want)
+			}
+		}
+	})
+
 	t.Run("a partial report changes nothing existing and marks nothing", func(t *testing.T) {
 		r := completeRig(t, ingest.DefaultBlindingGuard())
 		tn := r.newTenant()
