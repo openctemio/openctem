@@ -131,6 +131,20 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 		}
 	}
 
+	// The same branch, named by a report or by nobody: GitLab's answer is
+	// recorded, once.
+	for _, src := range []branch.DefaultSource{branch.DefaultSourceInferred, ""} {
+		book = newBranchBook(repoID)
+		book.setDefault(t, "trunk", src)
+		s.branches = book
+		for range 2 {
+			if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order4", ""); got != "trunk" ||
+				len(book.replaced) != 1 || book.replaced[0] != "trunk:connection" {
+				t.Fatalf("%q: got %q replaced %v", src, got, book.replaced)
+			}
+		}
+	}
+
 	// A project GitLab reports without a default branch (empty repository):
 	// the stored one, else the configuration's.
 	api.defaultBranch = ""

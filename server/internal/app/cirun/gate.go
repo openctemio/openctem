@@ -289,9 +289,10 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		DefaultBranch:       defaultBranchRun(run),
 		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
 	}
-	if !run.Fork && run.PullRequest == "" {
-		// Only a branch's own run ever closes findings.
+	if !closesNothing(run) {
 		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
+	}
+	if !run.Fork && run.PullRequest == "" {
 		if !cmp.known && cmp.branch != "" {
 			gin.OtherScanned = s.otherScanned(ctx, run, cmp.branch)
 		}
@@ -471,10 +472,12 @@ func (s *Service) newFindings(ctx context.Context, run *cirun.Run, findings []ci
 	if err != nil {
 		return comparison{}, fmt.Errorf("read baseline: %w", err)
 	}
-	if len(open) == 0 && !br.Reported() {
+	if len(open) == 0 {
 		// Only named, never scanned: the verdict says that there was nothing
 		// to compare with.
-		return cmp, nil
+		if never, err := s.neverScanned(ctx, run.TenantID, br.ID()); err != nil || never {
+			return cmp, err
+		}
 	}
 	onBase := make(map[string]bool, len(open))
 	// The baseline is of the default branch: it narrows a comparison with

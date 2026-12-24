@@ -11,6 +11,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -87,6 +88,36 @@ func defaultBranchNames(ctx context.Context, db *DB, repositoryID shared.ID) ([]
 	return names, rows.Err()
 }
 
+// branchReportSQL is true when CI run alias reported results of the branch it
+// names: not of a pull or merge request, nor of a fork. A tag's run names no
+// branch, so a comparison with a branch's name leaves it out.
+func branchReportSQL(alias string) string {
+	return fmt.Sprintf(`(%[1]s.reports_count > 0 AND NOT %[1]s.fork AND COALESCE(%[1]s.pull_request, '') = ''
+		AND COALESCE(%[1]s.branch, '') <> '' AND %[1]s.event <> '`+cirun.GitLabMergeRequestSource+`')`, alias)
+}
+
+// branchScannedSQL is true when branch row alias of the tenant was ever
+// scanned, told by what only a scan leaves. Its last commit does not count:
+// the code host names one for every branch it lists.
+func branchScannedSQL(alias, tenant string) string {
+	return fmt.Sprintf(`(%[1]s.last_scanned_at IS NOT NULL OR %[1]s.last_full_scan_at IS NOT NULL
+		OR EXISTS (SELECT 1 FROM finding_branch_occurrences bso WHERE bso.tenant_id = %[2]s AND bso.branch_id = %[1]s.id)
+		OR EXISTS (SELECT 1 FROM findings bsf WHERE bsf.tenant_id = %[2]s AND bsf.branch_id = %[1]s.id)
+		OR EXISTS (SELECT 1 FROM ci_runs bsr WHERE bsr.tenant_id = %[2]s AND bsr.repository_asset_id = %[1]s.repository_id
+			AND bsr.branch = %[1]s.name AND `+branchReportSQL("bsr")+`))`, alias, tenant)
+}
+
+// BranchScanned tells whether the tenant's branch was ever scanned.
+func (r *BranchRepository) BranchScanned(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
+	var scanned bool
+	err := r.db.QueryRowContext(ctx, `SELECT `+branchScannedSQL("b", "a.tenant_id")+` FROM repository_branches b
+		JOIN assets a ON a.id = b.repository_id WHERE b.id = $1 AND a.tenant_id = $2`, branchID.String(), tenantID.String()).Scan(&scanned)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return scanned, err
+}
+
 // LastScannedBranch returns the branch, other than except, whose pipeline
 // run reported last, and when; "" without one. Requests, forks and tags are
 // left out.
@@ -94,9 +125,7 @@ func (r *BranchRepository) LastScannedBranch(ctx context.Context, tenantID, repo
 	var name string
 	var at time.Time
 	err := r.db.QueryRowContext(ctx, `SELECT cr.branch, cr.created_at FROM ci_runs cr
-		WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2 AND cr.reports_count > 0
-			AND NOT cr.fork AND COALESCE(cr.pull_request, '') = '' AND COALESCE(cr.branch, '') NOT IN ('', $3)
-			AND NOT cr.event = 'merge_request_event'
+		WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2 AND cr.branch <> $3 AND `+branchReportSQL("cr")+`
 		ORDER BY cr.created_at DESC LIMIT 1`, tenantID.String(), repositoryID.String(), except).Scan(&name, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", time.Time{}, nil
