@@ -188,4 +188,26 @@ describe('an open approval follows a sensor that asked again', () => {
     expect(within(dialog).queryByRole('radio', { name: '640, maple, cobalt, harbor' })).toBeNull()
     expect(within(dialog).queryByText(NOTE)).toBeNull()
   })
+
+  // Current browsers answer scrollIntoView with a promise. An effect that
+  // returns it hands React a clean-up that is not a function.
+  it('leaves without an error where scrolling answers with a promise', async () => {
+    const scroll = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation((() => Promise.resolve()) as unknown as () => void)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { user, dialog } = await openAndPick()
+      act(() => api.answer([repeated()]))
+      expect(await within(dialog).findByText(NOTE)).toBeInTheDocument()
+      expect(scroll).toHaveBeenCalled()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(screen.getByTestId('pending-approvals')).toBeInTheDocument()
+      expect(logged).not.toHaveBeenCalled()
+    } finally {
+      scroll.mockRestore()
+      logged.mockRestore()
+    }
+  })
 })
