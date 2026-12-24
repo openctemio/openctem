@@ -188,7 +188,7 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
                           <>
                             <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
                             <span className="font-medium text-muted-foreground">
-                              {t('findings.remediationTab.no', 'No')}
+                              {t('findings.remediationTab.notKnown', 'Not known')}
                             </span>
                           </>
                         )}

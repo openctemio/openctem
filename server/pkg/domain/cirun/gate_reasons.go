@@ -200,7 +200,22 @@ func libraryFix(installed string, siblings []vulnerability.PackageFixSibling) (v
 	if plan.Complete != "" {
 		return plan.Complete, plan.CompleteResolves
 	}
-	return plan.Target, len(plan.Resolved)
+	if plan.Target != "" {
+		return plan.Target, len(plan.Resolved)
+	}
+	// Fixed versions that cannot be compared with the installed one.
+	seen := []string{}
+	for _, s := range siblings {
+		if len(s.Fixed) > 0 {
+			fixes++
+		}
+		for _, v := range s.Fixed {
+			if !slices.Contains(seen, v) {
+				seen = append(seen, v)
+			}
+		}
+	}
+	return strings.Join(seen[:min(len(seen), 3)], " or "), fixes
 }
 
 // notShownReason says how many findings no line shows. It is a reason of its

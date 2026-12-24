@@ -2125,6 +2125,7 @@
   "findings.remediationTab.manual": "Manual",
   "findings.remediationTab.no": "No",
   "findings.remediationTab.noStepsYet": "No remediation steps added yet.",
+  "findings.remediationTab.notKnown": "Not known",
   "findings.remediationTab.occurrences": "Occurrences:",
   "findings.remediationTab.pattern": "Pattern:",
   "findings.remediationTab.recommendation": "Recommendation",

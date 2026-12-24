@@ -224,7 +224,7 @@ type RunFinding struct {
 	StartLine int
 	IsInKEV   bool
 	EPSSScore *float64
-	// FixAvailable: a fixed version of the vulnerable component exists.
+	// FixAvailable: a fix is known (vulnerability.KnownFixes).
 	FixAvailable bool
 	// Package, PackageVersion and PackageType are the vulnerable component of
 	// a dependency or image finding ("" when not known); FixedVersions the

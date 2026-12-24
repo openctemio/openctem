@@ -674,7 +674,7 @@ func Evaluate(in GateInput) GateVerdict {
 		if p.FixableOnly && f.IsVulnerability() && !f.FixAvailable && !(p.FailOnKEV && f.IsInKEV) {
 			emit = func(r GateReason) {
 				r.Mode = FindingModeComment
-				r.Message += " (no fixed version yet)"
+				r.Message += " (fixed version not known)"
 				note(r)
 			}
 		}

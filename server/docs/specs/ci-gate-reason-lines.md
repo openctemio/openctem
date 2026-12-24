@@ -32,6 +32,12 @@ It is solved when one library takes one line and nothing is left out silently.
 - **R9.** A line about a secret carries what it carried before. A public
   repository gets no library, version or count of an older problem.
 - **R10.** The CI runners in use print the new lines without an update.
+- **R11.** One rule says whether a fix is known (`vulnerability.KnownFixes`), for
+  the gate, the line, the finding page and the update advice. The versions come
+  from the scanner, the CVE catalog or, without any, the upgrade advice.
+- **R12.** The installed version or an older one is no fix. A version of another
+  release line is one. A version that cannot be compared stays.
+- **R13.** Where no fix is known the text says "not known", never "no fix".
 
 ## Acceptance scenarios
 
@@ -54,6 +60,11 @@ It is solved when one library takes one line and nothing is left out silently.
 5. **An old verdict** (R8): 54 blocking and 50 stored: the comment and the
    console say that 4 are not shown
 6. **A public repository** (R9)
+7. **Block only when a fix exists** (R11, R12, R13)
+   - Given that setting and an upload with a library whose scanner names a newer
+     version, or only an older one, or none
+   - When the gate judges the run
+   - Then the first fails it, and the other two are listed with "not known"
 
 ## Permissions and isolation
 
@@ -81,4 +92,7 @@ It is solved when one library takes one line and nothing is left out silently.
 | R5, R8 | `TestSummaryMarkdownSaysHowManyAreNotShown`, `TestSummaryMarkdownOldVerdict` |
 | R7, R8 | `TestDecidedReadsEveryBlockingFinding` |
 | R9 | `TestPublicVerdictLibraryLine` |
+| R11, R12 | `TestKnownFixes`, `TestCIGateFixableOnly_ThroughIngest`, `TestBuildFinding_OlderVersionIsNoFix` |
+| R11 | `TestOnlyOneReaderOfFixAvailable` |
+| R13 | `TestCIGateFixableOnly_ThroughIngest` |
 | Package and tenant | `TestRunFindingsPackage` |
