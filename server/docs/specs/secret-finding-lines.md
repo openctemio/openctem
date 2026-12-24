@@ -30,6 +30,11 @@ around it and the facts the scanner knows, and the secret itself has not left th
   a secret that spans lines, its base64 and its escaped (`\n`) form, and every value in a shape of R1. A line that then
   still holds a word that could be a secret, is over 1 KiB, or is not UTF-8 text becomes `[line hidden]`. Applying it
   twice changes nothing.
+
+  **The bound on the work is a count, not a clock**, so the same text always gives the same result, on a slow machine
+  too. A text is read at most 4 times; if it still changes after the last time, every line of it is hidden, not shown.
+  The platform reads at most 8 KiB of lines for one finding and 4 MiB of lines for one report. Past that the lines are
+  left out, the state is `unreadable`, and the finding is kept.
 - **R3. No line of a key body is ever shown**, also when the key has no END, is cut by the window, or was not reported by
   the scanner. Without an END, everything from BEGIN to the end of the file is body.
 
@@ -111,32 +116,47 @@ around it and the facts the scanner knows, and the secret itself has not left th
 - Data scope: the count of R11 uses the reader's organization, data scope and viewer rules in the query.
 - What could be abused, and what stops it:
   - *A credential beside the reported one leaves the machine.* R2 hides by shape and by look, refuses in doubt, R5 checks,
-    R12 repeats. **What remains:** a short plain word without a name, a known shape or a report (`the pass is sunshine`)
-    looks like text and is shown. R7 is the way out for repositories where that is not acceptable.
+    R12 repeats. R7 is the way out for repositories where the limits below are not acceptable.
   - *A hostile file* (links, huge files, hidden characters): the reader stays inside the scanned tree, reads regular files
     up to 16 MiB, and the page shows the code as text with hidden characters made visible.
   - *A hostile report:* R10, R12.
   - *Guessing from facts:* no exact length for a short secret, and a default password is not announced (R9).
+- **What may stay visible.** A secret the scan reported is never shown. A second secret near it, which no scanner
+  reported, may be, in three cases:
+
+  | Limit | Example | Shown in the test set |
+  |---|---|---|
+  | A random value without a name and without a known start | a bare word on its own line | 1,043 cases, 2.5 % of such values; the test fails above 3 % |
+  | A plain word in a sentence | `the pass is sunshine` | 205 cases |
+  | A value that reads as a variable | `$summer` | 124 cases |
+
+  Outside these three, none of 951,440 cases was shown (10 rounds, new values each time). The set is made-up examples,
+  labelled and cross-read by AI. It is no proof for real findings.
 - Audit: none new; nothing about the content is logged. The job log gives counts: shown, hidden lines, not read.
 
 ## Data
 
-- Migration: none. State and facts are in the typed details of the finding; the lines use the existing columns.
+- Migration: none. The lines use the existing columns. State, facts and the commit of the lines are in the finding's
+  metadata under `_secret_facts`, checked again when read. They are not in the typed details: a server one version older
+  refuses a document with members it does not know, so after a rollback the masked value would be missing.
 - On the wire: the lines use `location.context_snippet`; state and facts are in the finding's `io.openctem` extension, so
   the report version stays 2.0 and an older platform ignores them.
 - Existing data: unchanged until the next scan. Nothing is rewritten in bulk.
-- Size: at most 6 KiB of lines per finding, 10,000 locations per report. Only secret findings with a match read a file.
+- Size: a producer sends at most 6 KiB of lines per finding and reads 10,000 locations per report. Only secret findings
+  with a match read a file. The platform's own bounds are in R2.
 
 ## Interface
 
 Finding page: section "Code location" as for other code findings; section "Secret" gets Length, Lines, Passphrase,
-Placeholder and "Also in", each only when known. Settings: `OPENCTEM_CODE_SNIPPETS` (exists, on by default, now covers
+Placeholder and "Also in", each only when known. Under the lines, one sentence: a random value without a name, a plain
+word, or something that reads as a variable may stay visible. API: `secret_facts` on the finding, left out when nothing
+is known. Settings: `OPENCTEM_CODE_SNIPPETS` (exists, on by default, now covers
 secrets) and `SENSOR_CODE_SNIPPETS` (new, on by default). The changelog says first that lines around a secret are now
 sent, and how to switch it off.
 
 ## Delivery
 
-Any mix of versions is safe (scenario 11), but lines appear only when both sides are new. Order: **ctis** (function,
+Any mix of versions is safe (scenario 11), but lines appear only when both sides are new. Order: **ctis** v2.0.6 (function,
 reader, importer), then **openctem** (R12 to R17), then **sdk-go**, then **sensor**; **ci** needs only ctis and follows
 openctem. R11 comes last, as its own change: producers must first send the keyed hash the platform already accepts, and
 that moves the stored key of a finding through the existing adoption step.
@@ -162,8 +182,8 @@ that moves the stored key of a finding through the existing adoption step.
 |---|---|
 | R1 to R3 | ctis `TestSecretLines_*` (one per row and edge case), `FuzzSecretLines` (no 8-character part of a known secret survives; idempotent) |
 | R4 to R8 | ctis `codesnippet` `TestFill_Secret*`; ci `TestScan_SecretLines*`; sensor `importparse` `TestBetterleaks_Lines*` |
-| R9, R10 | ctis importer `TestLeaks_Facts`; server `cirun` `TestGate_IgnoresSecretFacts` |
+| R9, R10 | ctis importer `TestLeaks_Facts`; server `TestSecretFacts_DecideNothing` (only listed files read them, no gate among them) |
 | R11 | server integration `TestSecretPlaces_StayInScope` |
-| R12 to R14 | server ingest `TestSecretLines_Hostile`, integration `TestSecretLines_OldAndNewStayOne`, `TestSecretLines_RefreshTogether` |
-| R15 | server `TestSecretFinding_CodeNeverLeaves` (one case per way out) |
+| R12 to R14 | server ingest `TestSecretLines_*`, `TestSecretFacts_Stored`; `TestEnrichFrom_SecretPictureIsReplacedAsOne`; integration `TestSecretLines_*` |
+| R15 | server `TestSecretFinding_CodeNeverLeaves` (only listed files read the code of a finding), and a test at each way out: `TestBuild_SecretFindingNeverSendsSnippet`, `TestTriagePrompt_NoSnippetForASecretFinding`, `TestPrepareResult_NoCodeOfASecretFinding` |
 | R16, R17 | web `finding-code-location.test.tsx`, one case per state |
