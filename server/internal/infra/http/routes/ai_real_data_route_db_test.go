@@ -287,3 +287,80 @@ func TestAIRealData_TurningOffWins_DB(t *testing.T) {
 		})
 	}
 }
+
+// R8: a permission is for the connection the server read when the person
+// confirmed. One that another administrator changes before the write gets none,
+// whatever part of it changed.
+func TestAIRealData_ConnectionChangedBeforeTheWrite_DB(t *testing.T) {
+	const url = "https://1.1.1.1/v1"
+	h := newAuthzPolicyHarness(t)
+	org := h.tenant()
+	id := shared.MustIDFromString(org)
+	h.t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
+	})
+	ctx, actx := context.Background(), auditapp.AuditContext{ActorID: uuid.NewString()}
+	in := tenantai.RealDataInput{Provider: "openai_compatible", BaseURL: url, UnderOurControl: true}
+	repo := postgres.NewTenantAISettingsRepository(&postgres.DB{DB: h.db})
+	service := func(r tenant.AIMaskingRepository) *tenantai.MaskingService {
+		s := tenantai.NewMaskingService(r, nil, nil, nil, nil, nil, logger.NewNop())
+		s.SetConnections(repo, repo)
+		return s
+	}
+	first := service(repo)
+	for name, change := range map[string]func(*tenant.AISettings){
+		"sign-in":   func(s *tenant.AISettings) { s.SignIn = "api-key" },
+		"headers":   func(s *tenant.AISettings) { s.HeadersEnc, s.HeaderNames = "another", []string{"x-route"} },
+		"authority": func(s *tenant.AISettings) { s.CAPEM = "another" },
+		"model":     func(s *tenant.AISettings) { s.ModelOverride = "local-2" },
+	} {
+		for _, secrets := range []bool{false, true} {
+			t.Run(name+map[bool]string{true: ", secrets"}[secrets], func(t *testing.T) {
+				h.exec(`DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
+				h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by)
+					VALUES ($1, 'own', 'openai_compatible', $2, 'local', now(), 'admin')`, org, url)
+				between := func() {
+					cur, err := repo.Get(ctx, id, tenant.AISettings{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					next := cur
+					change(&next)
+					if err := repo.Save(ctx, id, next, cur.UpdatedAt); err != nil {
+						t.Fatal(err)
+					}
+				}
+				want := tenant.AIRealData{}
+				act := (*tenantai.MaskingService).AllowRealData
+				if secrets {
+					// Real data is on, and is confirmed for the changed connection too.
+					want.Allowed, act = true, (*tenantai.MaskingService).AllowRealSecrets
+					if _, err := first.AllowRealData(ctx, org, in, actx); err != nil {
+						t.Fatal(err)
+					}
+					changed := between
+					between = func() {
+						changed()
+						if _, err := first.AllowRealData(ctx, org, in, actx); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if _, err := act(service(&readThen{repo, between}), ctx, org, in, actx); !errors.Is(err, shared.ErrConflict) {
+					t.Errorf("error = %v, want a conflict", err)
+				}
+				p, err := repo.GetMasking(ctx, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				set, err := repo.Get(ctx, id, tenant.AISettings{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := p.RealData(set.Connection()); got != want {
+					t.Errorf("stored %+v, want %+v", got, want)
+				}
+			})
+		}
+	}
+}

@@ -10,6 +10,9 @@ import (
 	"time"
 
 	cst "github.com/openctemio/openctem/server/internal/app/consolesetting/consolesettingtest"
+	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/infra/llm"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 const gatewayKey = "pk-fake-gateway-9876543210"
@@ -116,6 +119,47 @@ func TestHeaders_ThatDoNotDecryptTurnItOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := svc.Platform(ctx); ok {
+		t.Error("the request goes without its headers")
+	}
+}
+
+// A request to the model marked as internal may hold real data. It goes with
+// the extra headers, or it does not go.
+func TestHeaders_GoToTheInternalModel(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, _ := newSvc(t, false)
+	set, err := svc.Update(ctx, cst.SuperAdmin(t), withHeaders("x-gateway-key", gatewayKey), 0, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.MarkInternal(ctx, cst.SuperAdmin(t), markIt, set.Version, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	mark := markOf(t, svc)
+	p, err := svc.InternalPlatform(ctx, mark)
+	if err != nil || !maps.Equal(p.Headers, map[string]string{"x-gateway-key": gatewayKey}) || p.APIKey != apiKey {
+		t.Fatalf("headers %v, key set %v, %v", p.Headers, p.APIKey != "", err)
+	}
+
+	now := time.Now()
+	organization := tenant.AISettings{Mode: tenant.AIModePlatform, EnabledAt: &now, Internal: tenant.AIInternalModel{Mark: mark}}
+	f := llm.NewFactory(config.AITriageConfig{TimeoutSeconds: 1})
+	f.SetPlatformSource(svc)
+	if _, err := f.CreateProviderForTenant("t1", organization); err != nil {
+		t.Fatal(err)
+	}
+	st, m, err := svc.store.Fresh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.HeadersEncrypted = "AAAA"
+	if _, err := svc.store.Put(ctx, st, m.Version, cst.SuperAdmin(t).ID()); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := svc.InternalPlatform(ctx, mark); err == nil || p.BaseURL != "" {
+		t.Errorf("given without its headers: %v", err)
+	}
+	if _, err := f.CreateProviderForTenant("t1", organization); err == nil {
 		t.Error("the request goes without its headers")
 	}
 }

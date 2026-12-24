@@ -251,3 +251,43 @@ func TestFactory_APauseHoldsEveryModel(t *testing.T) {
 		})
 	}
 }
+
+// The mark was given for the receiver the extra headers choose: they go with
+// every request, and when they cannot be read nothing goes.
+func TestInternalModel_TheExtraHeadersArrive(t *testing.T) {
+	src := &internalSource{mark: "m1", spec: Spec{Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true,
+		Headers: map[string]string{"x-route": "inside"}}}
+	f := newFactory()
+	f.SetPlatformSource(src)
+	p, err := f.createInternalProvider("platform", "t1", "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := p
+	for wrapped := true; wrapped; {
+		switch w := inner.(type) {
+		case *placedProvider:
+			inner = w.Provider
+		case *rateLimitedProvider:
+			inner = w.Provider
+		case *internalModelProvider:
+			inner = w.Provider
+		default:
+			wrapped = false
+		}
+	}
+	g := answerWith(t, inner, answer{status: 200, body: formats["openai"].ok})
+	if _, err := p.Complete(t.Context(), question); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.got) != 1 || g.got[0].Header.Get("x-route") != "inside" {
+		t.Fatalf("sent: %+v", g.got)
+	}
+	src.err = errors.New("the extra headers do not decrypt")
+	if _, err := p.Complete(t.Context(), question); err == nil || len(g.got) != 1 {
+		t.Errorf("sent without them: %v, %d sent", err, len(g.got))
+	}
+	if _, err := f.createInternalProvider("platform", "t1", "m1"); err == nil {
+		t.Error("a provider is built without them")
+	}
+}

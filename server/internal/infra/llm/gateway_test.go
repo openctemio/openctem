@@ -89,6 +89,12 @@ func connect(t *testing.T, f *Factory, s Spec, next ...answer) (Provider, *gatew
 	if err != nil {
 		t.Fatal(err)
 	}
+	return p, answerWith(t, p, next...)
+}
+
+// answerWith puts a gateway with these answers behind p.
+func answerWith(t *testing.T, p Provider, next ...answer) *gateway {
+	t.Helper()
 	g := &gateway{t: t, next: next}
 	switch p := p.(type) {
 	case *ClaudeProvider:
@@ -102,7 +108,7 @@ func connect(t *testing.T, f *Factory, s Spec, next ...answer) (Provider, *gatew
 	default:
 		t.Fatalf("%T", p)
 	}
-	return p, g
+	return g
 }
 
 func newFactory() *Factory { return NewFactory(config.AITriageConfig{TimeoutSeconds: 60}) }
