@@ -17,6 +17,7 @@ import {
 } from '@/features/shared'
 import type { SignupPolicyResponse } from '@/lib/api/generated'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveSignupPolicy } from '../api/use-signup-policy'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 
@@ -127,6 +128,8 @@ export function SignupPolicyForm({ policy, canEdit, onSaved }: SignupPolicyFormP
         return
       }
       setConfirmOpen(false)
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       if (e instanceof AdminApiError && e.status === 409) {
         toast.error(
           e.code === 'SIGNUP_LOCKED_BY_DEPLOYMENT'

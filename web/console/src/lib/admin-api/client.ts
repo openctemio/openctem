@@ -10,6 +10,7 @@
  */
 
 import { CONSOLE_CSRF_COOKIE } from '@console/lib/csrf-cookie'
+import { SECOND_APPROVAL_REQUIRED } from './second-approval'
 
 export const ADMIN_API = '/api/v1/admin'
 /** The page CSRF cookie, echoed only by the sign-in steps before a session exists. */
@@ -126,7 +127,7 @@ export function isBackgroundRead(now: number = Date.now()): boolean {
  * an audit chain re-signed, ...) needs another super admin's approval first:
  * the API answers 428 with this code and names the action and its exact target.
  */
-export const SECOND_APPROVAL_REQUIRED = 'SECOND_APPROVAL_REQUIRED'
+export { SECOND_APPROVAL_REQUIRED }
 
 /** What a SECOND_APPROVAL_REQUIRED refusal names. */
 export interface AdminApprovalNeeded {
@@ -135,6 +136,8 @@ export interface AdminApprovalNeeded {
   target_label?: string
   /** The caller's open request for the same action and target, if any. */
   pending_approval_id?: string
+  /** The reason typed for the refused action: the request starts with it. */
+  reason?: string
 }
 
 let approvalPrompt: ((needed: AdminApprovalNeeded) => void) | null = null
@@ -142,6 +145,12 @@ let approvalPrompt: ((needed: AdminApprovalNeeded) => void) | null = null
 /** Registers the console's approval dialog (one per console shell). */
 export function setAdminApprovalPrompt(prompt: ((needed: AdminApprovalNeeded) => void) | null) {
   approvalPrompt = prompt
+}
+
+function typedReason(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object' || !('reason' in body)) return undefined
+  const { reason } = body as { reason?: unknown }
+  return typeof reason === 'string' && reason.trim() ? reason.trim() : undefined
 }
 
 function approvalNeeded(err: unknown): AdminApprovalNeeded | null {
@@ -268,7 +277,8 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
       // another super admin, then repeat it.
       const needed = approvalNeeded(err)
       if (needed) {
-        approvalPrompt?.(needed)
+        const reason = typedReason(request.body)
+        approvalPrompt?.(reason ? { ...needed, reason } : needed)
         throw err
       }
       const prompt = stepUpPrompt

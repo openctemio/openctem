@@ -398,7 +398,16 @@ How it works for the administrators:
 
 1. Super admin A tries the action. The console answers that another super
    admin must approve and opens a dialog: A gives a reason and asks
-   (step-up). The other administrators are e-mailed.
+   (step-up). The form that started the action closes without an error, and
+   the reason typed there is carried over. After asking, the dialog says the
+   request was sent, names the owners who can approve, and mentions e-mail
+   only where a mail server is set up. The other administrators are e-mailed.
+   What waits for an owner is an item in the Overview's "Needs attention" and a
+   number next to Approvals in the menu. Both come from
+   `requests.approvals_waiting` of `GET /api/v1/admin/overview`, which leaves
+   out the caller's own requests and is 0 for everybody who can never approve.
+   An owner in a read-only session sees the number and elevates to read and
+   decide the request.
 2. Super admin B opens Security > Approvals and approves with a fresh code or
    security-key confirmation (or rejects). B can never be A, and a
    break-glass account never approves.

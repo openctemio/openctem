@@ -192,3 +192,17 @@ func scanApprovalFields(s rowScanner, withEmails bool) (*admin.Approval, error) 
 	}
 	return &a, nil
 }
+
+// Waiting counts the four-eyes requests that wait for a decision
+// by administrator adminID, and the age of the oldest in seconds. A person
+// never decides on their own request, so theirs are left out.
+func (r *AdminApprovalRepository) Waiting(ctx context.Context, adminID string, now time.Time) (waiting int64, oldestSeconds float64, err error) {
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT count(*), COALESCE(EXTRACT(EPOCH FROM $2::timestamptz - min(requested_at)), 0)
+		FROM admin_approvals
+		WHERE decision IS NULL AND expires_at > $2 AND requested_by <> $1`, adminID, now,
+	).Scan(&waiting, &oldestSeconds); err != nil {
+		return 0, 0, fmt.Errorf("approvals waiting: %w", err)
+	}
+	return waiting, oldestSeconds, nil
+}

@@ -510,6 +510,9 @@ export interface AdminOverview {
   requests?: {
     access_pending: number
     access_oldest_pending_seconds: number
+    /** Other owners' requests this administrator may approve (0 for anyone else). */
+    approvals_waiting?: number
+    approvals_oldest_pending_seconds?: number
   }
   platform: {
     schema_version: number

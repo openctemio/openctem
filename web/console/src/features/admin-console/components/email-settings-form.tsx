@@ -20,6 +20,7 @@ import {
 } from '@/features/shared'
 import type { EmailSettingsResponse } from '@/lib/api/generated'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveEmailSettings, sendTestEmail } from '../api/use-email-settings'
 import { SecretField } from './console-setting-parts'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
@@ -142,6 +143,8 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
         return
       }
       setConfirmOpen(false)
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       if (e instanceof AdminApiError && e.status === 409) {
         toast.error(
           t(

@@ -147,6 +147,25 @@ export function buildAttention(
     })
   }
 
+  const approvals = o.requests?.approvals_waiting ?? 0
+  if (approvals > 0) {
+    const hours = Math.floor((o.requests?.approvals_oldest_pending_seconds ?? 0) / 3600)
+    items.push({
+      id: 'approvals-waiting',
+      // Another administrator cannot go on until this is decided.
+      severity: 'warning',
+      titleKey: 'admin.attention.approvals.title',
+      title: 'Approvals waiting for you',
+      detailKey: 'admin.attention.approvals.detail',
+      detail:
+        '{count, plural, one {# request} other {# requests}} from another platform owner; the oldest has waited {hours, plural, =0 {less than an hour} one {# hour} other {# hours}}. A request ends after 24 hours.',
+      vars: { count: approvals, hours },
+      href: '/security/approvals',
+      actionKey: 'admin.attention.review',
+      action: 'Review',
+    })
+  }
+
   if (o.security.failed_admin_actions_24h > 0) {
     items.push({
       id: 'failed-admin-actions',

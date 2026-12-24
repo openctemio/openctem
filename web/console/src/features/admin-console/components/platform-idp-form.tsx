@@ -19,6 +19,7 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 
 /** Splits a comma- or space-separated list. */
 export function parseList(raw: string): string[] {
@@ -139,6 +140,8 @@ export function PlatformIdPForm({
       toast.success(t('admin.platformIdpForm.adminSignInSaved', 'Admin sign-in saved'))
       onSaved()
     } catch (e) {
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       setError(
         adminErrorMessage(
           e,
@@ -178,6 +181,8 @@ export function PlatformIdPForm({
       )
       onSaved()
     } catch (e) {
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       toast.error(
         adminErrorMessage(
           e,

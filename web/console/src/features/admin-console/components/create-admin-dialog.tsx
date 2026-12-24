@@ -32,6 +32,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
 import { useEmailSettings } from '../api/use-email-settings'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import type { AdminRole } from '../types'
 import { roleName } from '../lib/role-name'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -139,6 +140,10 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
       setPromoted(res.email)
       onCreated()
     } catch (err) {
+      if (isSecondApprovalNeeded(err)) {
+        close()
+        return
+      }
       setError(
         err instanceof AdminApiError
           ? err.message
@@ -169,6 +174,11 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
       })
       onCreated()
     } catch (err) {
+      if (isSecondApprovalNeeded(err)) {
+        // The approval dialog takes over: nothing went wrong here.
+        close()
+        return
+      }
       if (err instanceof AdminApiError && err.code === 'EMAIL_HAS_ACCOUNT' && !breakGlass) {
         setOfferPromotion(true)
         return

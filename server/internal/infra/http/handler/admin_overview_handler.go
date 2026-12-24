@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -20,6 +21,8 @@ type AdminOverviewHandler struct {
 	readCounts func(ctx context.Context, now time.Time) (postgres.AdminOverviewCounts, error)
 	readOps    func(ctx context.Context) (postgres.OpsSnapshot, error)
 	admins     adminActiveLister
+	// readApprovals counts what waits for one platform owner's decision (nil: not counted).
+	readApprovals func(ctx context.Context, adminID string, now time.Time) (int64, float64, error)
 	// shippedSchema is the newest migration this binary ships (0: unknown).
 	shippedSchema int64
 	now           func() time.Time
@@ -43,6 +46,12 @@ func NewAdminOverviewHandler(
 		shippedSchema: shippedSchema, now: time.Now,
 		logger: log.With("handler", "admin_overview"),
 	}
+}
+
+// WithApprovals counts the approval requests that wait for the caller.
+func (h *AdminOverviewHandler) WithApprovals(read func(ctx context.Context, adminID string, now time.Time) (int64, float64, error)) *AdminOverviewHandler {
+	h.readApprovals = read
+	return h
 }
 
 // AdminOverviewOrgRef names one organization in an attention item.
@@ -76,6 +85,11 @@ type AdminOverviewSensors struct {
 type AdminOverviewRequests struct {
 	AccessPending       int64 `json:"access_pending"`
 	AccessOldestSeconds int64 `json:"access_oldest_pending_seconds"`
+	// ApprovalsWaiting counts other owners' requests that the caller may
+	// approve (after elevating); 0 for anyone who is not a platform owner and
+	// for an emergency-access account, which cannot approve.
+	ApprovalsWaiting       int64 `json:"approvals_waiting"`
+	ApprovalsOldestSeconds int64 `json:"approvals_oldest_pending_seconds"`
 }
 
 // AdminOverviewPlatform is the platform-health part of the overview.
@@ -141,7 +155,20 @@ func (h *AdminOverviewHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, buildAdminOverview(counts, ops, overdue, h.shippedSchema, now))
+	resp := buildAdminOverview(counts, ops, overdue, h.shippedSchema, now)
+	// By the administrator's own role, not the acting one: a read-only session
+	// learns that something waits, and elevates to read and decide it.
+	if me := middleware.GetAdminUser(ctx); h.readApprovals != nil && me != nil &&
+		me.MaxRole() == admin.AdminRoleSuperAdmin && !me.IsBreakGlass() {
+		waiting, oldest, err := h.readApprovals(ctx, me.ID().String(), now)
+		if err != nil {
+			h.logger.Error("read waiting approvals", "error", err)
+			apierror.InternalServerError("could not read the overview").WriteJSON(w)
+			return
+		}
+		resp.Requests.ApprovalsWaiting, resp.Requests.ApprovalsOldestSeconds = waiting, int64(oldest)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func buildAdminOverview(c postgres.AdminOverviewCounts, ops postgres.OpsSnapshot, overdue int, shipped int64, now time.Time) AdminOverviewResponse {

@@ -12,6 +12,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime, SecretField as SecretInput, SettingsField } from '@/features/shared'
 import { BreakText } from '@/features/shared/components/break-text'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import type { SettingChange } from '../types'
 
 /*
@@ -252,6 +253,12 @@ export function ReasonConfirmDialog(p: ReasonConfirmDialogProps) {
       setReason('')
       p.onOpenChange(false)
     } catch (e) {
+      if (isSecondApprovalNeeded(e)) {
+        // The approval dialog takes over: nothing went wrong here.
+        setReason('')
+        p.onOpenChange(false)
+        return
+      }
       setError(
         e instanceof AdminApiError || e instanceof Error
           ? e.message
