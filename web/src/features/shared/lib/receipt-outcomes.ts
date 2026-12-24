@@ -71,10 +71,7 @@ export function receiptOutcomeLabel(t: T, code: ReceiptOutcomeCode): string {
     case 'address_shortened':
       return t('findings.receipts.outcome.address_shortened', 'Stored with a shortened address')
     case 'value_shortened':
-      return t(
-        'findings.receipts.outcome.value_shortened',
-        'Stored with another value shortened'
-      )
+      return t('findings.receipts.outcome.value_shortened', 'Stored with another value shortened')
     case 'complete_value_not_kept':
       return t(
         'findings.receipts.outcome.complete_value_not_kept',
