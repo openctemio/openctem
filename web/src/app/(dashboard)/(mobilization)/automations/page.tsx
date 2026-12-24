@@ -991,9 +991,9 @@ export default function WorkflowsPage() {
             <TabsContent value="builder">
               <Card>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <CardTitle className="flex flex-wrap items-center gap-2">
                         {t('automations.builder.title', 'Visual workflow builder')}
                         {editingWorkflow && (
                           <Badge variant="secondary" className="font-normal">
