@@ -254,7 +254,7 @@ function FrameworkCard({
       <CardContent>
         <Progress value={score ?? 0} className="mb-4" />
         {assessed === 0 ? (
-          // Nothing is known, so nothing is missing: say how many wait.
+          // empty-state-ok: under the score, says how many wait (nothing is known, so nothing is missing)
           <p className="text-xs text-muted-foreground">
             {t(
               'scoping.compliance.card.noneAssessed',

@@ -299,7 +299,7 @@ function AssignUserField({
   const label = t('automations.inspector.assignee', 'Assign to')
   return (
     <div className="space-y-1.5">
-      <Label>{label}</Label>
+      <Label htmlFor="automation-assignee">{label}</Label>
       <AssigneeSelect
         id="automation-assignee"
         layout="field"
@@ -355,7 +355,9 @@ function TicketFields({
   return (
     <>
       <div className="space-y-1.5">
-        <Label>{t('automations.inspector.ticketSystem', 'Ticket system')}</Label>
+        <Label htmlFor="automation-ticket-system">
+          {t('automations.inspector.ticketSystem', 'Ticket system')}
+        </Label>
         <Select
           value={github ? 'github' : 'jira'}
           disabled={disabled}
@@ -364,7 +366,7 @@ function TicketFields({
             onChange(v === 'github' ? { provider: 'github' } : {})
           }}
         >
-          <SelectTrigger aria-label={t('automations.inspector.ticketSystem', 'Ticket system')}>
+          <SelectTrigger id="automation-ticket-system">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

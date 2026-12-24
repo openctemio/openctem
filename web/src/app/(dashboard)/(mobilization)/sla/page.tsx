@@ -207,6 +207,7 @@ export default function SlaCompliancePage() {
           listFirst
         />
         {noDeadline > 0 ? (
+          // empty-state-ok: a note under the figures, not an empty section
           <p className="text-muted-foreground text-sm">
             {t(
               'sla.noDeadline',
