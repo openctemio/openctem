@@ -47,6 +47,13 @@ func TestNotice_ValuesAreNotTemplates(t *testing.T) {
 	}
 }
 
+func TestNotice_NamedTextType(t *testing.T) {
+	type level string
+	if got := notice("body", "{{.trigger.exploitability}}", noticeInput(map[string]any{"exploitability": level("high")})); got != "high" {
+		t.Errorf("got %q", got)
+	}
+}
+
 // Every placeholder that works today keeps working.
 func TestNotice_KnownPlaceholders(t *testing.T) {
 	in := noticeInput(stored(t, map[string]any{

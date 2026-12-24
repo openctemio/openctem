@@ -95,6 +95,25 @@ Saving an automation writes its row, its nodes and its edges in one
 transaction (create, a graph save that replaces every node and edge, and
 delete): a failure part way leaves the stored automation as it was.
 
+### Values in a notification step
+
+The title, body, severity and link of a notification step may name values of the run
+and of its event (`internal/app/automation/placeholders.go`):
+
+| Placeholder | Value |
+|---|---|
+| `{{.tenant_id}}`, `{{.run_id}}`, `{{.workflow_id}}`, `{{.node_key}}` | the run |
+| `{{.trigger.<name>}}` | one value of the event: `event_type`, `finding_id`, `triage_id`, `severity_assessment`, `severity_justification`, `risk_score`, `exploitability`, `exploitability_details`, `business_impact`, `priority_rank`, `false_positive_likelihood`, `false_positive_reason`, `summary`, `needs_review`, `validation_warnings`, `error_message`, `asset_count`, `internet_facing`, `internet_facing_count`, `truncated`, `assets` (their names) |
+| `{{.trigger.finding.<field>}}` | `id`, `title`, `severity`, `status`, `source`, `tool_name`, `asset_id` |
+| `{{.trigger.asset.<field>}}` | `id`, `name`, `type`, `exposure`, `internet_facing`, `criticality`, `discovery_source`, `discovery_tool` |
+| `{{.trigger.scan.<field>}}` | `run_id`, `scan_workflow_id`, `scan_id`, `status`, `trigger_type`, `total_findings`, `completed_at` |
+| `{{.trigger.changes.<field>}}` | `old_status`, `new_status` |
+
+An object without a field (`{{.trigger.finding}}`) lists its fields. The text is read
+once: a value is text, never read as a placeholder. A name outside the list, or one the
+event does not have, stays as written. Each value is masked, then cut to 2,000
+characters; in the link it is escaped.
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST

@@ -166,7 +166,7 @@ func groupSections(loc string, entries []GroupEntry) []Section {
 		if e.Facts != nil && strings.TrimSpace(e.Facts.AssetName) != "" {
 			title = Card{Subject: Subject{Name: e.Facts.AssetName, Type: e.Facts.AssetType}}.SubjectText()
 		}
-		title = safetext.Truncate(title, maxGroupSectionRunes)
+		title = maskCut(title, maxGroupSectionRunes)
 		i, ok := index[title]
 		if !ok {
 			i = len(out)
@@ -194,9 +194,9 @@ func groupLine(loc string, e GroupEntry) string {
 	if reason == "" {
 		reason = strings.TrimSpace(e.Reason)
 	}
-	parts := []string{safetext.Truncate(safetext.Clean(whatText), maxGroupWhatRunes), SeverityWord(loc, e.Severity)}
+	parts := []string{maskCut(whatText, maxGroupWhatRunes), SeverityWord(loc, e.Severity)}
 	if reason != "" {
-		parts = append(parts, safetext.Truncate(safetext.Clean(reason), maxGroupReasonRunes))
+		parts = append(parts, maskCut(reason, maxGroupReasonRunes))
 	}
 	if parts[0] == "" {
 		parts = parts[1:]

@@ -1,4 +1,220 @@
 package automation
 
-// maxPlaceholderRunes caps one value of the event in a message.
-const maxPlaceholderRunes = 2000
+import (
+	"fmt"
+	"net/url"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/openctemio/openctem/server/pkg/safetext"
+)
+
+// The texts of a notification step (title, body, severity, link) may name
+// values of the run and of its event: {{.run_id}}, {{.trigger.risk_score}},
+// {{.trigger.finding.title}}. The author's text is read once: a value is
+// written as it is and never read as a placeholder. Only the names listed
+// here exist; any other, or one this event does not have, stays as the
+// author wrote it, so a reader sees what is wrong.
+
+// placeholderRE matches {{.name}} and {{ .name }}.
+var placeholderRE = regexp.MustCompile(`\{\{\s*\.([a-z_]+(?:\.[a-z_]+){0,2})\s*\}\}`)
+
+// triggerValues are the single values of an event a message may name.
+var triggerValues = []string{
+	"event_type",
+	// AI triage
+	"triage_id", "finding_id", "severity_assessment", "severity_justification", "risk_score",
+	"exploitability", "exploitability_details", "business_impact", "priority_rank",
+	"false_positive_likelihood", "false_positive_reason", "summary", "needs_review",
+	"validation_warnings", "error_message",
+	// asset_discovered
+	"asset_count", "internet_facing", "internet_facing_count", "truncated",
+}
+
+// triggerObjects are the objects of an event a message may name, with their
+// fields in the order they are written.
+var triggerObjects = map[string][]string{
+	"finding": {"id", "title", "severity", "status", "source", "tool_name", "asset_id"},
+	"asset":   {"id", "name", "type", "exposure", "internet_facing", "criticality", "discovery_source", "discovery_tool"},
+	"scan":    {"run_id", "scan_workflow_id", "scan_id", "status", "trigger_type", "total_findings", "completed_at"},
+	"changes": {"old_status", "new_status"},
+}
+
+const (
+	// maxPlaceholderRunes caps one value of the event in a message.
+	maxPlaceholderRunes = 2000
+	// maxNoticeRunes caps a text of the step without a cap of its own.
+	maxNoticeRunes = 20000
+)
+
+// noticeRunes are the caps of the step's short texts.
+var noticeRunes = map[string]int{"title": 300, "severity": 50, "url": 2000}
+
+// resolveString is the text config holds under key with its placeholders
+// filled in. Secrets are masked in each value before it is cut, and again in
+// the whole text (one can be split across values). In the link the author's
+// text stays as it is and a value is escaped, so it cannot change where the
+// link goes.
+func (h *DefaultNotificationHandler) resolveString(config map[string]any, key string, input *NotificationInput) string {
+	text, ok := config[key].(string)
+	if !ok {
+		return ""
+	}
+	limit, ok := noticeRunes[key]
+	if !ok {
+		limit = maxNoticeRunes
+	}
+	link := key == "url"
+	// Twice the cap: masking can shorten the text.
+	out := fillPlaceholders(text, 2*limit, func(name string) (string, bool) {
+		v, ok := placeholderValue(name, input)
+		if !ok {
+			return "", false
+		}
+		v = safetext.Truncate(safetext.RedactSecrets(safetext.Clean(v)), maxPlaceholderRunes)
+		if link {
+			v = strings.ReplaceAll(url.QueryEscape(v), "+", "%20")
+		}
+		return v, true
+	})
+	if !link {
+		out = safetext.RedactSecrets(out)
+	}
+	return safetext.Truncate(out, limit)
+}
+
+// fillPlaceholders writes text with each placeholder replaced by its value,
+// in one pass, and stops once maxRunes characters are written.
+func fillPlaceholders(text string, maxRunes int, value func(name string) (string, bool)) string {
+	var b strings.Builder
+	n, last := 0, 0
+	write := func(s string) {
+		b.WriteString(s)
+		n += utf8.RuneCountInString(s)
+	}
+	for _, m := range placeholderRE.FindAllStringSubmatchIndex(text, -1) {
+		if n > maxRunes {
+			return b.String()
+		}
+		write(text[last:m[0]])
+		last = m[1]
+		if v, ok := value(text[m[2]:m[3]]); ok {
+			write(v)
+		} else {
+			write(text[m[0]:m[1]])
+		}
+	}
+	write(text[last:])
+	return b.String()
+}
+
+// placeholderValue is the value of a placeholder; false when there is no
+// such placeholder or the event does not have it.
+func placeholderValue(name string, in *NotificationInput) (string, bool) {
+	switch name {
+	case "tenant_id":
+		return in.TenantID.String(), true
+	case "run_id":
+		return in.RunID.String(), true
+	case "workflow_id":
+		return in.WorkflowID.String(), true
+	case "node_key":
+		return sanitizeForLogging(in.NodeKey), true
+	}
+	path, ok := strings.CutPrefix(name, "trigger.")
+	if !ok {
+		return "", false
+	}
+	key, field, nested := strings.Cut(path, ".")
+	v, ok := in.TriggerData[key]
+	if !ok {
+		return "", false
+	}
+	if fields, isObject := triggerObjects[key]; isObject {
+		obj, ok := v.(map[string]any)
+		if !ok {
+			return "", false
+		}
+		if !nested {
+			return objectText(obj, fields)
+		}
+		if !slices.Contains(fields, field) {
+			return "", false
+		}
+		return valueText(obj[field])
+	}
+	switch {
+	case nested:
+		return "", false
+	case key == "assets":
+		return assetNames(v)
+	case slices.Contains(triggerValues, key):
+		return valueText(v)
+	}
+	return "", false
+}
+
+// objectText is "id: 1, title: x": the listed fields the object has.
+func objectText(obj map[string]any, fields []string) (string, bool) {
+	parts := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if s, ok := valueText(obj[f]); ok && s != "" {
+			parts = append(parts, f+": "+s)
+		}
+	}
+	return strings.Join(parts, ", "), len(parts) > 0
+}
+
+// assetNames is the names of the event's assets.
+func assetNames(v any) (string, bool) {
+	var names []string
+	add := func(m map[string]any) {
+		if s, ok := valueText(m["name"]); ok && s != "" {
+			names = append(names, s)
+		}
+	}
+	switch l := v.(type) {
+	case []map[string]any:
+		for _, m := range l {
+			add(m)
+		}
+	case []any:
+		for _, it := range l {
+			if m, ok := it.(map[string]any); ok {
+				add(m)
+			}
+		}
+	}
+	return strings.Join(names, ", "), len(names) > 0
+}
+
+// valueText writes a single value or a list of texts; false for anything
+// else (an object is never written whole).
+func valueText(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case bool, int, int32, int64:
+		return fmt.Sprint(x), true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	case []string:
+		return strings.Join(x, ", "), true
+	case []any:
+		parts := make([]string, 0, len(x))
+		for _, it := range x {
+			if s, ok := it.(string); ok {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, ", "), true
+	}
+	if r := reflect.ValueOf(v); r.Kind() == reflect.String { // a named text type
+		return r.String(), true
+	}
+	return "", false
+}

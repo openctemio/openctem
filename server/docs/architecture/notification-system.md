@@ -759,8 +759,10 @@ Titles, bodies and fields often carry finding text that a scan target controls.
 Every client returned by `ClientFactory.CreateClient` sends `Message.Cleaned()`
 (`internal/infra/notifier/client.go`). That removes control, bidi-control and
 zero-width characters (Trojan Source: an RLO override would make a message
-display something other than what it says) and caps lengths: 300 characters
-for a title, 2,000 for a field and 20,000 for a body. Each provider then
+display something other than what it says), masks secrets
+(`safetext.RedactSecrets`, the redactor tickets use) and then caps lengths: 300
+characters for a title, 2,000 for a field and 20,000 for a body. The message's
+own link is left as it is. Each provider then
 escapes its own markup: Slack mrkdwn (`&`, `<`, `>`, so no `<!channel>` or
 disguised links), Telegram HTML, Teams markdown links, and `html/template`
 for e-mail (see "Channel messages"). The
