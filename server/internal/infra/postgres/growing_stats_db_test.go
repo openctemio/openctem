@@ -268,6 +268,29 @@ func TestGrowingStatsLargeTableRecordedAsEmpty_DB(t *testing.T) {
 	growingStatsOutcome(t, repo, "not_needed")
 }
 
+// Within the minute after a look that saw no rows the next one waits for 5,000
+// written rows (scenario 3).
+func TestGrowingStatsAskAgainAfter5000Rows_DB(t *testing.T) {
+	db, repo, _ := growingStatsDB(t)
+	db.SetMaxOpenConns(1)
+	emptiedFindings(t, db, 9000, 1)
+	growingStatsOutcome(t, repo, "refreshed")
+	write := func(from, to int) {
+		t.Helper()
+		mustExec(t, db, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+			SELECT a.tenant_id, a.id, 'dast', 'n', 'm', 'high', 'w-' || g, 'new' FROM assets a, generate_series($1::int, $2::int) g`, from, to)
+		mustExec(t, db, `SELECT pg_stat_force_next_flush()`)
+	}
+	write(1, 4000)
+	growingStatsOutcome(t, repo, "not_needed")
+	write(4001, 5000)
+	growingStatsOutcome(t, repo, "refreshed")
+	if tuples, _ := recordedStats(t, db, "findings"); tuples != 5000 {
+		t.Errorf("the table is recorded with %v rows, want 5000", tuples)
+	}
+	growingStatsOutcome(t, repo, "not_needed")
+}
+
 // A small sample misses a single row in a large table every second time; it is
 // found all the same (scenario 2).
 func TestGrowingStatsFindsOneRowInALargeTable_DB(t *testing.T) {

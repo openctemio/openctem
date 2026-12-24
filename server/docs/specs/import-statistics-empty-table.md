@@ -1,6 +1,6 @@
 # Imports stay fast after findings were deleted
 
-- Status: Draft
+- Status: Agreed (2026-12-24)
 - Design: none. Extends "Statistics during an import" in
   [database-notes.md](../architecture/database-notes.md)
 
@@ -25,7 +25,9 @@ instead of 0.7 s (median of 18, 9,000 assets in the queue).
 - **R1** A table recorded as having 0 rows, whose file is at least 256 KB, gets new statistics at the next look, whatever
   its size. Today's upper limit of 32 MB stays for the fourfold rule only.
 - **R2** `dash_dirty_assets` is looked at in the same call and by the same two rules.
-- **R3** The rule of R1 runs at most once a minute per table, counted from the last `ANALYZE` by anyone. A queue that is
+- **R3** The rule of R1 runs at most once a minute per table, counted from the last look that saw no rows, or sooner
+  when 5,000 rows were written since that look. A look by autovacuum does not count, so an import that starts right
+  after it does not wait. A queue that is
   empty again and again, a sample that misses the few rows of a huge table, or one that is stopped by the time limit
   after the small sample, never makes every import pay.
 - **R4** On a table over 32 MB the first sample is a tenth of the usual one. Only when it sees no row, the usual sample
@@ -53,6 +55,7 @@ instead of 0.7 s (median of 18, 9,000 assets in the queue).
    - Given the table holds only deleted rows
    - When two looks follow each other
    - Then only the first one runs `ANALYZE`
+   - And once 5,000 rows are written the next one runs it, although the minute is not over
 4. **Dashboard queue** (R2)
    - Given the queue was analyzed while empty and holds 9,000 rows now, and `findings` needs nothing
    - When the import looks
@@ -100,7 +103,7 @@ next try comes a minute later, when the import has added more.
 
 ## Interface
 
-None. One new answer, `in_transaction`, is logged once as a programming error.
+None. One new answer, `in_transaction`, is logged as an error: only wrong code gets it.
 
 ## Out of scope
 
@@ -111,7 +114,7 @@ None. One new answer, `in_transaction`, is logged once as a programming error.
 
 | Question | Answer |
 |---|---|
-| Is once a minute right for R3? An import that starts within a minute after autovacuum recorded 0 rows stays slow for the rest of that minute. | Proposed: yes. The loss is some seconds, once. |
+| Is once a minute right for R3? | Yes, with the 5,000 rows, so an import does not stay slow for the rest of the minute. |
 
 ## Tests
 
@@ -121,7 +124,7 @@ All in `internal/infra/postgres/growing_stats_db_test.go`.
 |---|---|
 | R1, R8 | `TestImportAfterADeleteReadsTheSamePerBatch_DB`, `TestGrowingStatsRecordedAsEmpty_DB` |
 | R1, R4 | `TestGrowingStatsLargeTableRecordedAsEmpty_DB`, `TestGrowingStatsFindsOneRowInALargeTable_DB` |
-| R3 | `TestGrowingStatsRecordedAsEmpty_DB` |
+| R3 | `TestGrowingStatsRecordedAsEmpty_DB`, `TestGrowingStatsAskAgainAfter5000Rows_DB` |
 | R2, R6 | `TestGrowingStatsDashboardQueue_DB` |
 | R5 | `TestGrowingStatsNeverInAWritingTransaction_DB` |
 | R7 | `TestGrowingStatsNeverFailTheImport_DB` (exists) |
