@@ -1178,6 +1178,18 @@ describe('findings whose value is hidden', () => {
     expect(screen.queryByRole('button', { name: 'Only not asked' })).toBeNull()
   })
 
+  it('the answer shown is chosen from one menu, never none', async () => {
+    results({
+      [url('verdict=likely_false_positive')]: list(groupView({ check_name: 'Seen before' })),
+      [url('verdict=real')]: list(groupView({ verdict: 'real', check_name: 'A real one' })),
+    })
+    await screen.findAllByText('Seen before')
+    await userEvent.click(screen.getByRole('button', { name: /^Answer: / }))
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(3)
+    await userEvent.click(screen.getByRole('menuitemradio', { name: /real/i }))
+    expect((await screen.findAllByText('A real one')).length).toBeGreaterThan(0)
+  })
+
   it('a filter left in the address does not narrow another answer', async () => {
     search = 'verdict=real&why=value_hidden'
     results({

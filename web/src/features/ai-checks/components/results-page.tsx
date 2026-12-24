@@ -13,10 +13,10 @@ import { DataTable } from '@/features/shared/components/data-table/data-table'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ErrorState } from '@/features/shared/components/error-state'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { QueueCard, QueueEmpty } from '@/features/shared/components/queue'
-import { SegmentedLens } from '@/features/shared/components/segmented-lens'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { useListParams } from '@/hooks/use-list-params'
 import { formatNumber } from '@/lib/app-locale'
@@ -204,12 +204,11 @@ export function ResultsPage({ id }: { id: string }) {
           showColumnToggle={false}
           toolbarStart={
             <>
-              <SegmentedLens
-                size="toolbar"
+              <FilterSelect
+                clearable={false}
                 label={t('aiWork.results.lens', 'Answer')}
                 value={verdict}
                 onChange={(v) => list.setFilter('verdict', v === VERDICTS[0] ? '' : v)}
-                countNoun={t('aiWork.results.findings', 'Findings')}
                 options={VERDICTS.map((v) => ({
                   value: v,
                   label: verdictLabel(t, v),
