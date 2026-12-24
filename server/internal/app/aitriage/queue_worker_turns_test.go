@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -114,7 +115,7 @@ func newTurnsRig(t *testing.T, own int) (*turnsRig, []shared.ID) {
 	return r, orgs
 }
 
-// model gives an organization's connection a model that answers after takes.
+// answers gives an organization's connection a model that answers after takes.
 func (r *turnsRig) answers(org shared.ID, places int, takes time.Duration) {
 	name := r.q.name(org)
 	r.models[name] = llm.WithPlaces(&smallModel{size: 1000, takes: takes}, r.store, name, places)
@@ -149,10 +150,11 @@ func TestQueueWorker_ConnectionsTakeTurns(t *testing.T) {
 		}
 		r.answers(platform, 5, time.Minute)
 		r.w.Start(t.Context())
+		defer r.w.Stop()
 		time.Sleep(time.Second)
 		first := r.q.order()
 		require.Len(t, first, queueWorkers)
-		require.Equal(t, queueWorkers/2, count(first, r.q.name(own[0])), "the busy connections share the workers")
+		assert.Equal(t, queueWorkers/2, count(first, r.q.name(own[0])), "the busy connections share the workers")
 
 		r.wait(platform, 1)
 		r.w.Wake()
@@ -161,7 +163,6 @@ func TestQueueWorker_ConnectionsTakeTurns(t *testing.T) {
 		require.LessOrEqual(t, time.Since(began), time.Minute+2*time.Second, "it waits for one answer at most")
 		r.until(20*time.Minute, r.settled)
 		require.Len(t, r.q.order(), 121)
-		r.w.Stop()
 	})
 }
 
@@ -181,10 +182,10 @@ func TestQueueWorker_NoTurnIsLost(t *testing.T) {
 		require.NoError(t, err)
 
 		r.w.Start(t.Context())
+		defer r.w.Stop()
 		time.Sleep(45 * time.Second)
 		b, d := r.q.name(own[1]), r.q.name(own[3])
 		require.Equal(t, []string{b, d, b, d}, r.q.order(), "a worker was never left without work")
-		r.w.Stop()
 	})
 }
 
@@ -199,10 +200,10 @@ func TestQueueWorker_TheConnectionServedLastIsGone(t *testing.T) {
 			r.wait(org, []int{3, 1, 3}[i]) // the second has one run only
 		}
 		r.w.Start(t.Context())
+		defer r.w.Stop()
 		r.until(5*time.Minute, r.settled)
 		a, b, c := r.q.name(own[0]), r.q.name(own[1]), r.q.name(own[2])
 		require.Equal(t, []string{a, b, c, a, c, a, c}, r.q.order())
-		r.w.Stop()
 	})
 }
 
