@@ -594,7 +594,8 @@ system, which is unrestricted.
 | Path | Behavior |
 |---|---|
 | Scan create, quick scan | refused as a whole (`TARGET_OUT_OF_SCOPE`, 400, with each target and its reason) |
-| Scan update | refused when the editor may not scan every direct target of the scan |
+| Scan update | refused when the editor may not scan every direct target of the scan; asset groups as for activate |
+| Scan activate | a person with a limited data scope: their own scans, and somebody else's only when its direct targets and every asset of its groups (the old and the new) is in their scope and no group is empty or has archived assets; otherwise `403 SCAN_GROUPS_OUT_OF_SCOPE` |
 | Scan run (manual, scheduled, workflow) | out-of-scope direct targets and group members are skipped, with a run warning; a run left with nothing is refused |
 | `POST /scan-workflows/runs` | `ResolveDispatchTargets` with `ActScope: true`; `triggered_by` is the fallback actor; any refused target fails the run |
 | `POST /commands` | refused as a whole |

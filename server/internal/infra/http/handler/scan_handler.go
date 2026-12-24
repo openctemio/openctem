@@ -855,7 +855,7 @@ func (h *ScanHandler) writeScanList(w http.ResponseWriter, r *http.Request, rout
 
 // UpdateScan handles PUT /api/v1/scans/{id}
 // @Summary      Update scan
-// @Description  Update an existing scan configuration. New targets that name a range wider than a /16 need confirm_large_range: true (400 LARGE_RANGE_UNCONFIRMED without it).
+// @Description  Update an existing scan configuration. New targets that name a range wider than a /16 need confirm_large_range: true (400 LARGE_RANGE_UNCONFIRMED without it). A caller with a limited data scope changes somebody else's scan only when every asset of its groups is in their scope (403 SCAN_GROUPS_OUT_OF_SCOPE).
 // @Tags         Scans
 // @Accept       json
 // @Produce      json
@@ -863,6 +863,7 @@ func (h *ScanHandler) writeScanList(w http.ResponseWriter, r *http.Request, rout
 // @Param        request  body      UpdateScanRequest  true  "Update data"
 // @Success      200  {object}  ScanDetailResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
@@ -980,6 +981,7 @@ func (h *ScanHandler) DeleteScan(w http.ResponseWriter, r *http.Request) {
 // @Param        id   path      string  true  "Scan ID"
 // @Success      200  {object}  ScanDetailResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth

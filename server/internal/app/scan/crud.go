@@ -954,8 +954,11 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 	}
 	selectionBefore := selectionText(sc.AssetSelection)
 	// Editing a scan is acting on its targets: the editor must be allowed
-	// to scan every direct target (D9). Group members are filtered per run.
+	// to scan every direct target (D9), and the groups of somebody else's scan.
 	if err := s.refuseOutOfActScope(ctx, sc.TenantID, nil, sc.Targets); err != nil {
+		return nil, err
+	}
+	if err := s.refuseForeignScanOutOfScope(ctx, sc, nil, sc.GetAllAssetGroupIDs()); err != nil {
 		return nil, err
 	}
 	// An edit passes the input checks a new scan passes (tags, scanner
@@ -1279,6 +1282,11 @@ func (s *Service) ActivateScan(ctx context.Context, tenantID, scanID string) (*s
 		return nil, err
 	}
 	if err := refuseManaged(sc); err != nil {
+		return nil, err
+	}
+
+	// Its scheduled runs start again, as its owner.
+	if err := s.refuseForeignScanOutOfScope(ctx, sc, sc.Targets, sc.GetAllAssetGroupIDs()); err != nil {
 		return nil, err
 	}
 
