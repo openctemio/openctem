@@ -4311,8 +4311,6 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 		s.OAuth.SetPersonalOrganizations(s.PersonalOrgs)
 		if s.DomainVerify != nil {
 			s.OAuth.SetClaimGuard(repos.Tenant, s.DomainVerify)
-		}
-		if s.DomainVerify != nil {
 			s.OAuth.SetDomainOwnerLookup(s.DomainVerify)
 		}
 		s.OAuth.SetBreakGlassGate(breakGlassChecker{admins: repos.Admin})
