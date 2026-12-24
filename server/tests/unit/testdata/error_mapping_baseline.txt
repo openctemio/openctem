@@ -15,7 +15,6 @@ echo internal/infra/http/handler/admin_legal_handler.go:AdminLegalHandler.Update
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.Create 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.CreateUser 2
 echo internal/infra/http/handler/admin_organization_handler.go:AdminOrganizationHandler.SetSSOEnforcement 1
-echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestAlertWebhook 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.TestPlatformAI 1
 echo internal/infra/http/handler/admin_platform_settings_handler.go:AdminPlatformSettingsHandler.writeSettingError 5
 echo internal/infra/http/handler/admin_platform_user_handler.go:AdminPlatformUserHandler.writeActionError 1
