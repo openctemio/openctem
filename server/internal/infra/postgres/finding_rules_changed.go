@@ -3,7 +3,8 @@ package postgres
 // A scan that no longer reports a finding proves it fixed only when it ran
 // the rules that found it. The run and the last sighting each carry the tool
 // block their report declared (version and content releases); when those say
-// that other rules ran, the finding stays open, marked no longer reported
+// that other rules ran, or that is no longer known, the finding stays open,
+// marked no longer reported
 // (observation_state) with the reason on its timeline.
 
 import (
@@ -24,89 +25,133 @@ func ruleContentSQL(tool string) string {
 		WHERE COALESCE(c->>'name', '') NOT IN ('', 'trivy-db', 'trivy-java-db'))`
 }
 
-// rulesChangedSQL is true when the run's tool block cur does not show that
-// it ran the rules of prev, the tool block of the last sighting: a content
-// release of prev is not among cur's, or only one of the two names its
-// content. When neither does, the tool version stands in for it, so a runner
-// that sends neither closes findings as before. No tool block on one side
-// (NULL) says nothing: false.
+// Why a finding a scan no longer reports stays open (also the timeline reason).
+const (
+	keptRulesChanged = "rules_changed" // other rules ran than at its last sighting
+	keptRulesUnknown = "rules_unknown" // the record of its last sighting is gone
+)
+
+// rulesKeptSQL is why the run, with tool block cur, does not prove a finding
+// of the last sighting's tool block prev fixed, or an empty text when it does:
 //
-// Dependency findings are not found by rules but by an advisory database,
-// so they are never held.
-func rulesChangedSQL(source, prev, cur string) string {
+//   - prev is NULL (the row of the last sighting is gone, retention removes
+//     them): the rules that found it are not known, rules_unknown;
+//   - a content release of prev is not among cur's, or only one of the two
+//     names its content: rules_changed. When neither does, the tool version
+//     stands in for it.
+//
+// A row without a tool block is '{}', not NULL: a sensor or runner that never
+// sent one closes findings as before, and so does a run that itself left no
+// row or block. Dependency findings are not found by rules but by an advisory
+// database, so they are never held.
+func rulesKeptSQL(source, prev, cur string) string {
 	p, c := ruleContentSQL(prev), ruleContentSQL(cur)
-	return `(` + source + ` NOT IN ('sca', 'sca_tool', 'container')
-		AND ` + prev + ` IS NOT NULL AND ` + cur + ` IS NOT NULL
-		AND CASE WHEN ` + p + ` = '{}' AND ` + c + ` = '{}'
+	return `CASE WHEN ` + source + ` IN ('sca', 'sca_tool', 'container') OR COALESCE(` + cur + `, '{}') = '{}' OR ` + prev + ` = '{}' THEN ''
+		WHEN ` + prev + ` IS NULL THEN '` + keptRulesUnknown + `'
+		WHEN CASE WHEN ` + p + ` = '{}' AND ` + c + ` = '{}'
 			THEN COALESCE(` + prev + `->>'version', '') <> COALESCE(` + cur + `->>'version', '')
-			ELSE ` + p + ` = '{}' OR NOT ` + p + ` <@ ` + c + ` END)`
+			ELSE ` + p + ` = '{}' OR NOT ` + p + ` <@ ` + c + ` END THEN '` + keptRulesChanged + `'
+		ELSE '' END`
 }
 
-// ciRunToolSQL is the tool block of tool $3 on the CI run row alias.
+// ciRunToolSQL is the tool block of tool $3 on the CI run row alias, '{}' when
+// the run has none.
 func ciRunToolSQL(alias string) string {
-	return `(SELECT tl FROM jsonb_array_elements(` + alias + `.tools) tl WHERE tl->>'name' = ` + ciToolNameSQL("$3::text") + ` LIMIT 1)`
+	return `COALESCE((SELECT tl FROM jsonb_array_elements(` + alias + `.tools) tl WHERE tl->>'name' = ` + ciToolNameSQL("$3::text") + ` LIMIT 1), '{}')`
 }
 
-// ciLastSightingToolSQL is the tool block of the last push run, other than
-// run $4, that reported the fingerprint. A pull request never decides which
-// rules found a finding of a branch.
+// ciPushRunsSQL selects the push runs of run $4's repository other than $4. A
+// pull request never decides which rules found a finding of a branch.
+const ciPushRunsSQL = `cr.tenant_id = $1 AND cr.id <> $4 AND NOT cr.fork AND cr.pull_request = ''
+				AND cr.repository_asset_id = (SELECT repository_asset_id FROM ci_runs WHERE tenant_id = $1 AND id = $4)`
+
+// ciRecentRunsCTE is the newest push runs, read once: they nearly always hold
+// the last sighting. The order (time, then id for a tie) is that of
+// ciLastSightingToolSQL, so both always name the same run.
+var ciRecentRunsCTE = `recent AS MATERIALIZED (
+			SELECT cr.id, cr.created_at, ` + ciRunToolSQL("cr") + ` AS tool FROM ci_runs cr
+			WHERE ` + ciPushRunsSQL + `
+			ORDER BY cr.created_at DESC, cr.id DESC LIMIT 20
+		)`
+
+// ciRecentSightingToolSQL is the tool block of the last run of ciRecentRunsCTE
+// that reported the fingerprint, NULL when none of them did.
+func ciRecentSightingToolSQL(fingerprint string) string {
+	return `(SELECT recent.tool FROM recent
+		WHERE EXISTS (SELECT 1 FROM ci_run_findings lf WHERE lf.run_id = recent.id AND lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` OFFSET 0)
+		ORDER BY recent.created_at DESC, recent.id DESC LIMIT 1)`
+}
+
+// ciLastSightingToolSQL is the tool block of the last push run that reported
+// the fingerprint, NULL when no such run is kept. OFFSET 0: read the runs of
+// the fingerprint first; without it the planner may walk every run of the
+// organization by date instead.
 func ciLastSightingToolSQL(fingerprint string) string {
-	// OFFSET 0: read the few runs of the fingerprint first. Without it the
-	// planner may walk every run of the organization by date instead.
 	return `(SELECT ` + ciRunToolSQL("seen") + ` FROM (
-			SELECT cr.tools, cr.created_at
+			SELECT cr.id, cr.tools, cr.created_at
 			FROM ci_run_findings lf
-			JOIN ci_runs cr ON cr.id = lf.run_id AND cr.tenant_id = lf.tenant_id
-			WHERE lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` AND cr.id <> $4
-				AND NOT cr.fork AND cr.pull_request = ''
+			JOIN ci_runs cr ON cr.id = lf.run_id
+			WHERE lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` AND ` + ciPushRunsSQL + `
 			OFFSET 0) seen
-		ORDER BY seen.created_at DESC
+		ORDER BY seen.created_at DESC, seen.id DESC
 		LIMIT 1)`
+}
+
+// ciJudgedCTE judges the rows of the relation from (id, source, fingerprint)
+// that run $4 did not report: CTE judged with id and kept (rulesKeptSQL). The
+// rules are compared once per distinct tool block, not once per finding.
+func ciJudgedCTE(from string) string {
+	return ciRecentRunsCTE + `, seen AS MATERIALIZED (
+			SELECT g.id, g.source, COALESCE(` + ciRecentSightingToolSQL("g.fingerprint") + `, ` + ciLastSightingToolSQL("g.fingerprint") + `) AS prev
+			FROM ` + from + ` g
+		), blocks AS MATERIALIZED (
+			SELECT b.source, b.prev, ` + rulesKeptSQL("b.source", "b.prev", "b.cur") + ` AS kept
+			FROM (SELECT d.source, d.prev, ` + ciCurrentToolSQL + ` AS cur FROM (SELECT DISTINCT source, prev FROM seen) d OFFSET 0) b
+		), judged AS MATERIALIZED (
+			SELECT s.id, b.kept FROM seen s JOIN blocks b ON b.source = s.source AND b.prev IS NOT DISTINCT FROM s.prev
+		)`
 }
 
 // ciCurrentToolSQL is the tool block of run $4.
 var ciCurrentToolSQL = `(SELECT ` + ciRunToolSQL("cr") + ` FROM ci_runs cr WHERE cr.tenant_id = $1 AND cr.id = $4)`
 
 // reportToolSQL is the tool block of the tenant's sensor report whose id is
-// the text expression reportID.
+// the text expression reportID: '{}' when it carried none, NULL without a row.
 func reportToolSQL(reportID string) string {
-	return `(SELECT rr.header->'tool' FROM ingest_reports rr WHERE rr.tenant_id = $1 AND rr.report_id::text = ` + reportID + ` LIMIT 1)`
+	return `(SELECT CASE WHEN jsonb_typeof(rr.header->'tool') = 'object' THEN rr.header->'tool' ELSE '{}' END FROM ingest_reports rr WHERE rr.tenant_id = $1 AND rr.report_id::text = ` + reportID + ` LIMIT 1)`
 }
 
-// sweptOccurrences reads the rows of a branch sweep (finding id, whether it
-// was kept because the rules changed), marks the kept findings of the branch
-// and returns the ones whose occurrence was marked fixed.
+// sweptOccurrences reads the rows of a branch sweep (finding id, why it was
+// kept or an empty text), marks the kept findings and returns the ones whose
+// occurrence was marked fixed.
 func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, branchID shared.ID, rows *WrittenRows) ([]shared.ID, error) {
 	defer func() { _ = rows.Close() }()
-	var fixed, kept []shared.ID
+	swept := map[string][]shared.ID{}
 	for rows.Next() {
-		var (
-			s    string
-			hold bool
-		)
-		if err := rows.Scan(&s, &hold); err != nil {
+		var s, why string
+		if err := rows.Scan(&s, &why); err != nil {
 			return nil, fmt.Errorf("scan swept branch occurrence: %w", err)
 		}
-		id, err := shared.IDFromString(s)
-		switch {
-		case err != nil:
-		case hold:
-			kept = append(kept, id)
-		default:
-			fixed = append(fixed, id)
+		if id, err := shared.IDFromString(s); err == nil {
+			swept[why] = append(swept[why], id)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return fixed, r.markRulesChanged(ctx, tenantID, branchID, kept)
+	for _, why := range []string{keptRulesChanged, keptRulesUnknown} {
+		if err := r.markRulesKept(ctx, tenantID, branchID, swept[why], why); err != nil {
+			return swept[""], err
+		}
+	}
+	return swept[""], nil
 }
 
-// markRulesChanged marks the findings no longer reported, once each, with the
+// markRulesKept marks the findings no longer reported, once each, with the
 // reason: the branch's own findings, and on a protected branch also those of
 // another branch that no other counting branch has open. The status never
 // moves here: a person decides.
-func (r *FindingRepository) markRulesChanged(ctx context.Context, tenantID, branchID shared.ID, ids []shared.ID) error {
+func (r *FindingRepository) markRulesKept(ctx context.Context, tenantID, branchID shared.ID, ids []shared.ID, reason string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -114,11 +159,11 @@ func (r *FindingRepository) markRulesChanged(ctx context.Context, tenantID, bran
 	for i, id := range ids {
 		idStrs[i] = id.String()
 	}
-	const (
-		reason = "rules_changed"
-		actor  = "system: branch scan"
-		why    = "The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed"
-	)
+	const actor = "system: branch scan"
+	why := "The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed"
+	if reason == keptRulesUnknown {
+		why = "The scan no longer reports this, and it is not known which rules the scan that last did ran. It stays open: the scan does not show that it is fixed"
+	}
 	// The status does not change, so the status trigger writes no timeline
 	// entry: write it here, for the findings that just went stale only.
 	_, err := r.db.queryIDsWithTransition(ctx, findingTransition{

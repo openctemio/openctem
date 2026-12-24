@@ -257,3 +257,88 @@ func TestRuleChange_DependencyClosesAsBefore(t *testing.T) {
 		t.Fatalf("%s finding is %s, want a resolved sca finding", source, status)
 	}
 }
+
+// lastSightings are what can have happened to the record of a finding's last
+// sighting. Retention removes it: then nobody knows which rules ran. A
+// runner or sensor that never sent a tool block closes findings as before.
+var lastSightings = []struct {
+	name                      string
+	ci, sensor                string // $1: the tenant
+	status, observation, note string
+}{
+	{"its record is gone",
+		`DELETE FROM ci_run_findings WHERE tenant_id = $1 AND fingerprint IN (SELECT fingerprint FROM findings WHERE tenant_id = $1 AND rule_id = 'go.sqli')`,
+		`DELETE FROM ingest_reports WHERE tenant_id = $1 AND report_id::text IN (SELECT o.last_seen_scan_id FROM finding_branch_occurrences o
+			JOIN findings f ON f.id = o.finding_id WHERE f.tenant_id = $1 AND f.rule_id = 'gone')`,
+		"new", "stale", "rules_unknown"},
+	{"it sent no tool block",
+		`UPDATE ci_runs SET tools = '[]' WHERE tenant_id = $1`,
+		`UPDATE ingest_reports SET header = header - 'tool' WHERE tenant_id = $1`,
+		"resolved", "present", ""},
+}
+
+func assertKeptFor(t *testing.T, db interface {
+	QueryRow(query string, args ...any) *sql.Row
+}, tenant shared.ID, rule, status, observation, note string) {
+	t.Helper()
+	var gotStatus, gotObservation, notes string
+	if err := db.QueryRow(`SELECT f.status, f.observation_state, COALESCE((SELECT string_agg(a.source, ',') FROM finding_activities a
+			WHERE a.finding_id = f.id AND a.tenant_id = f.tenant_id AND a.source LIKE 'rules_%'), '')
+		FROM findings f WHERE f.tenant_id = $1 AND f.rule_id = $2`, tenant.String(), rule).Scan(&gotStatus, &gotObservation, &notes); err != nil {
+		t.Fatal(err)
+	}
+	if gotStatus != status || gotObservation != observation || notes != note {
+		t.Fatalf("status %q observation %q notes %q, want %q %q %q", gotStatus, gotObservation, notes, status, observation, note)
+	}
+}
+
+func TestRuleChange_LastSighting_CI(t *testing.T) {
+	kept := ciFinding("Path traversal", "go.path", "high", ctis.FindingTypeVulnerability, "file.go", 9)
+	gone := ciFinding("SQL injection", "go.sqli", "high", ctis.FindingTypeVulnerability, "db.go", 7)
+	tool := toolWith("1.0.0", rulesA)
+	for _, tc := range lastSightings {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCIRuleRig(t)
+			r.scan(t, "main", tool, kept, gone)
+			r.scan(t, "release/1.x", tool, kept, gone)
+			protect(t, r.db, r.tenant, "release/1.x")
+			r.scan(t, "main", tool, kept)
+			if _, err := r.db.Exec(tc.ci, r.tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+			r.scan(t, "release/1.x", tool, kept)
+			r.scan(t, "release/1.x", tool, kept)
+			assertKeptFor(t, r.db, r.tenant, "go.sqli", tc.status, tc.observation, tc.note)
+		})
+	}
+}
+
+func TestRuleChange_LastSighting_Sensor(t *testing.T) {
+	for _, tc := range lastSightings {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := newRepoRun(t)
+			scan := func(branch string, rules ...string) {
+				t.Helper()
+				fs := make([]v2Finding, 0, len(rules))
+				for _, rule := range rules {
+					fs = append(fs, v2Finding{rule: rule, assetRef: "repo"})
+				}
+				cmd := rr.r.runCommand(rr.tn, "semgrep", "", "completed", 0)
+				seg := rr.tn.segment("semgrep", true, fs...)
+				seg.Tool = toolWith("1.0.0", rulesA)
+				seg.Metadata.Branch.Name, seg.Metadata.Branch.IsDefaultBranch = branch, branch == "main"
+				rr.r.sendWhole(rr.tn, rr.r.openAs(rr.tn, shared.NewID().String(), "worker", &cmd, seg), seg)
+			}
+			scan("main", "a", "gone")
+			scan("release/1.x", "a", "gone")
+			protect(t, rr.r.db, rr.tn.tenant, "release/1.x")
+			scan("main", "a")
+			if _, err := rr.r.db.Exec(tc.sensor, rr.tn.tenant.String()); err != nil {
+				t.Fatal(err)
+			}
+			scan("release/1.x", "a")
+			scan("release/1.x", "a")
+			assertKeptFor(t, rr.r.db, rr.tn.tenant, "gone", tc.status, tc.observation, tc.note)
+		})
+	}
+}

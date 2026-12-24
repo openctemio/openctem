@@ -195,15 +195,26 @@ header of its report):
 | A content release is missing or different, or only one of the two names its content | stays open |
 | Neither names its content, same tool version (or none on both sides) | closes |
 | Neither names its content, another tool version | stays open |
+| The record of the last sighting is gone (retention: sensor reports after 30 days, the findings of a CI run after 90) | stays open |
+| The last sighting's report, or this run, carried no tool block | closes |
 
 A finding that stays open is marked no longer reported (`observation_state`
-`stale`) and its timeline says once that the rules changed. A person decides.
-When the new rules report it again and then stop, it closes as usual. So a
-finding fixed between the last scan with the old rules and the first one with
-the new rules stays open until a person closes it. Dependency and container
+`stale`) and its timeline says why, once (`rules_changed` or
+`rules_unknown`). When the new rules report it again and then stop, it closes
+as usual. A finding that was fixed at the same time as the rules changed stays
+open as "no longer reported" and has to be closed by hand; the findings
+list finds them with the filter Observation "Not seen recently"
+(`observation: stale`). Dependency and container
 image findings are left out: an advisory database finds them, not rules, and
 it changes every day. The databases `trivy-db` and `trivy-java-db` in
 `tool.content` are not compared.
+
+For CI the last sighting is looked for in the repository's 20 newest push runs
+and only then in the whole history. With 10,000 findings missing from one run
+and 200 runs of history the statements take 0.5 to 0.7 s; when none of them is
+in the newest 20 of 500 runs, about 10 s. A statement stopped at the database
+role's limit (60 s by default) closes nothing: the upload is stored and the
+next run tries again.
 
 How a CI upload's `coverage_type` is trusted per branch is in
 `shift-left-ci-scanning.md`.
