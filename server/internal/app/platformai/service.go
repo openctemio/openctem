@@ -329,7 +329,7 @@ type Input struct {
 // factory); nil error means the provider accepted the key.
 type Tester func(ctx context.Context, p Platform) (TestAnswer, error)
 
-// TestAnswer is what a test found out; with an error, Models may be set.
+// TestAnswer is what a test found out; with an error, Models and Format may be set.
 type TestAnswer struct {
 	// JSONRefused: the server does not take the JSON option; it works without.
 	JSONRefused bool
@@ -340,6 +340,8 @@ type TestAnswer struct {
 	Model       string
 	ChooseModel bool
 	Window      string
+	// Format is the provider kind that answers, with an error: see llm.Checked.
+	Format string
 }
 
 // Service reads and changes the platform AI provider.
@@ -760,6 +762,7 @@ func (s *Service) Test(ctx context.Context, actor *admin.AdminUser, in *Input, i
 func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error) {
 	var st stored
 	saved := in == nil
+	var typedKey, typedHeaders bool
 	if saved {
 		var err error
 		if st, _, err = s.store.Fresh(ctx); err != nil {
@@ -785,6 +788,7 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 			return typed, false, err
 		}
 		st = pl.next
+		typedKey, typedHeaders = pl.keyChanged, in.Headers != nil
 		saved = !pl.keyChanged && pl.prev.Model == st.Model && pl.prev.sameDestination(st)
 	}
 	shown := Platform{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
@@ -796,6 +800,8 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 		s.log.Error("the platform AI provider cannot be tested", "error", err)
 		return shown, saved, ErrNotConfigured
 	}
+	// SECURITY: a stored key or header is for the provider it was entered for.
+	p.FindFormat = (typedKey || p.APIKey == "") && (typedHeaders || len(p.Headers) == 0)
 	return p, saved, nil
 }
 
@@ -804,7 +810,7 @@ func (s *Service) runTest(ctx context.Context, p Platform) (TestAnswer, error) {
 	defer cancel()
 	answer, err := s.tester(cctx, p)
 	if err != nil {
-		return TestAnswer{}, &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), Models: answer.Models, err: err}
+		return TestAnswer{}, &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), Models: answer.Models, Format: answer.Format, err: err}
 	}
 	return answer, nil
 }
@@ -838,6 +844,7 @@ func (e *addressError) Unwrap() error { return e.err }
 type TestError struct {
 	Problem string   // a name of llm.Problem
 	Models  []string // what the server has, when it lacks the model
+	Format  string   // the provider kind that answers, when the chosen one does not
 	err     error
 }
 

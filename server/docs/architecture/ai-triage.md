@@ -491,6 +491,11 @@ The connection test of both pages ([requirements](../specs/ai-model-list-and-win
   servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
   `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also
   needs room for its answer (`AI_MAX_TOKENS`): plan with a window of at least 16,000 tokens.
+- finds **the format of a server** at an own address ([requirements](../specs/ai-format-search.md)): when something answers,
+  but not in the format chosen, the same question goes to the same address in the other three, at most 10 seconds each.
+  The test still fails and `format` names the provider that answered; the form selects it, and the person tests again.
+  A test that uses a stored key or stored extra headers does not search, because they belong to the provider they were
+  entered for.
 - says that a model **is still loading**, when the server says so. A test at an own address waits up to 50 seconds.
 
 ### Extra headers
@@ -556,7 +561,7 @@ it).
   critical-audited step).
 - POST `/test` calls the provider from the server with a short question (fixed
   text, no finding data), with the form's values over the stored ones, and
-  answers `{ok, code, json_refused, usage_missing, models, model, window}` (see
+  answers `{ok, code, json_refused, usage_missing, models, model, window, format}` (see
   What a test finds out) with a fixed code (`ok`, `choose_model`, `invalid_url`,
   `blocked_address`, `key_required`, `not_configured`, `auth_failed`,
   `access_denied`, `quota_exceeded`, `rate_limited`, `timeout`,
@@ -568,7 +573,7 @@ it).
   Three tests in a burst, then one every five seconds, for each person and each
   organization; a save that looks an address up is limited the same way for each
   person. Audited as `ai_settings.tested` (low). The console's test names the exact
-  problem in `details.problem`.
+  problem in `details.problem`, and the format found in `details.format`.
 
 Rules that keep it safe:
 

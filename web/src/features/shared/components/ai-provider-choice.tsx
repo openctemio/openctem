@@ -70,6 +70,11 @@ export function useAIProviderChoice(
         advanced: { ...NOTHING, signIn: next.signIn ?? '' },
       })
     },
+    /** The format a test found: the receiver is the same, so everything typed stays. */
+    takeFormat: (format: string) => {
+      setChoice(undefined)
+      fill({ provider: format, baseUrl })
+    },
     setPart: (part: string) => {
       if (!preset) return
       setChoice({ id: preset.id, part })

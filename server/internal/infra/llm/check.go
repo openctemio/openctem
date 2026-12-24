@@ -21,6 +21,7 @@ const (
 	checkTime    = 25 * time.Second
 	MaxCheckTime = 50 * time.Second
 	listTime     = 5 * time.Second
+	formatTime   = 10 * time.Second
 )
 
 // CheckTime is how long a test of spec may take. The first answer of a server of
@@ -51,6 +52,9 @@ type Checked struct {
 	// Window: whether a question as long as a typical finding fits ("": not a server
 	// of one's own).
 	Window string
+	// Format is the kind that answers at the address, when the chosen one does not.
+	// The test failed all the same.
+	Format string
 	// FormatRefused and UsageEstimated: see CompletionResponse.
 	FormatRefused, UsageEstimated bool
 }
@@ -81,6 +85,9 @@ func Check(ctx context.Context, build func(Spec) (Provider, error), spec Spec) (
 		out.Models, _ = listModels(ctx, p) // a server without a list works too
 	}
 	if err != nil {
+		if own && spec.FindFormat && otherFormat(err) {
+			out.Format = findFormat(ctx, build, spec)
+		}
 		return out, err
 	}
 	out.FormatRefused, out.UsageEstimated = answer.FormatRefused, answer.UsageEstimated
@@ -95,6 +102,40 @@ func Check(ctx context.Context, build func(Spec) (Provider, error), spec Spec) (
 func noList(err error) bool {
 	return slices.ContainsFunc([]error{errNoList, ErrWrongAddress, ErrNotSupported, ErrModelNotAvailable, ErrAccessDenied, ErrNotAnAIAnswer, ErrInvalidResponse},
 		func(e error) bool { return errors.Is(err, e) })
+}
+
+// ownKinds are the formats an address of one's own can speak, the usual one first.
+var ownKinds = []string{ProviderOpenAICompatible, ProviderAnthropicCompatible, ProviderOpenAIResponses, ProviderGeminiCompatible}
+
+// otherFormat reports an answer that may have come from a server of another format.
+// An address that did not answer says nothing about it.
+func otherFormat(err error) bool {
+	return slices.ContainsFunc([]error{ErrWrongAddress, ErrNotAnAIAnswer, ErrNotSupported, ErrInvalidResponse},
+		func(e error) bool { return errors.Is(err, e) })
+}
+
+// findFormat asks the same address in the other formats and returns the first that
+// answers ("": none). SECURITY: everything but the format stays as in spec, also the
+// address rules; the caller made sure that no stored secret is in it (FindFormat).
+func findFormat(ctx context.Context, build func(Spec) (Provider, error), spec Spec) string {
+	chosen := spec.Provider
+	for _, kind := range ownKinds {
+		if kind == chosen || ctx.Err() != nil {
+			continue
+		}
+		spec.Provider = kind
+		p, err := build(spec)
+		if err != nil {
+			continue // the name of an extra header can be the key's in this format
+		}
+		one, cancel := context.WithTimeout(ctx, formatTime)
+		_, err = p.Complete(one, TestRequest())
+		cancel()
+		if err == nil {
+			return kind
+		}
+	}
+	return ""
 }
 
 // windowWords is how long the second question is. Each word is a token at least.

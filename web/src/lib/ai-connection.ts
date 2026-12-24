@@ -166,7 +166,13 @@ export interface AITestFindings {
   model?: string
   /** Whether a question as long as a typical finding fits. */
   window?: 'fits' | 'too_small' | 'not_checked' | ''
+  /** The provider that answers at the address, when the chosen one does not. */
+  format?: string
 }
+
+/** That provider, when the form can offer it. */
+export const foundFormat = (format: unknown, providers: readonly string[]) =>
+  typeof format === 'string' && isOwnAddress(format) && providers.includes(format) ? format : ''
 
 /** A test may take longer than another request: a model can still be loading. */
 export const AI_TEST_TIMEOUT = 60_000

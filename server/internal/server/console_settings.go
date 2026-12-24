@@ -49,7 +49,7 @@ func platformAITester(f *llm.Factory) platformai.Tester {
 	return func(ctx context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
 		got, err := llm.Check(ctx, f.BuildPlatformProvider, p)
 		return platformai.TestAnswer{JSONRefused: got.FormatRefused, UsageMissing: got.UsageEstimated,
-			Models: got.Models, Model: got.Model, ChooseModel: got.ChooseModel, Window: got.Window}, err
+			Models: got.Models, Model: got.Model, ChooseModel: got.ChooseModel, Window: got.Window, Format: got.Format}, err
 	}
 }
 

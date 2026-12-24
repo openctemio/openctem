@@ -90,3 +90,17 @@ export function AITestNotes({
     </p>
   ))
 }
+
+/** The format chosen did not answer, another one did, and the form took it. */
+export function AIFormatTaken({ name, className }: { name: string; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <p className={className} role="status">
+      {t(
+        'settings.aiConnection.formatFound',
+        'This address answers as {provider}. It is now selected. Test again.',
+        { provider: name }
+      )}
+    </p>
+  )
+}

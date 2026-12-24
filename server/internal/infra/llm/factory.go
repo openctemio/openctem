@@ -82,6 +82,10 @@ type Spec struct {
 	// AllowPrivate is honored only for the platform's provider (a console
 	// toggle); an organization's URL is always public-only.
 	AllowPrivate bool
+	// FindFormat lets a connection test try the other formats (Check). SECURITY: only
+	// when no stored key or header is in here; those are for the kind they were
+	// entered for.
+	FindFormat bool
 }
 
 // SetPlatformSource wires the console's platform AI configuration.

@@ -450,6 +450,7 @@
   "settings.aiConnection.choice.keyOnly": "Only an API key works for now, and it can expire.",
   "settings.aiConnection.choice.partError": "Letters, digits and - only.",
   "settings.aiConnection.choice.server": "Your own server or a gateway: vLLM, Ollama, llama.cpp, LM Studio, LiteLLM",
+  "settings.aiConnection.formatFound": "This address answers as {provider}. It is now selected. Test again.",
   "settings.aiConnection.header": "Header name",
   "settings.aiConnection.headerAdd": "Add a header",
   "settings.aiConnection.headerError": "Letters, digits, - and _ only.",

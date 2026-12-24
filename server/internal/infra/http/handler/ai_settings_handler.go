@@ -158,6 +158,9 @@ type TestAIConnectionResponse struct {
 	// Window: fits, too_small or not_checked, for a question as long as a typical
 	// finding; empty for a provider by name.
 	Window string `json:"window"`
+	// Format is the provider that answers at the address, when the one sent does not
+	// (the test failed); empty when none does or a stored key or header was used.
+	Format string `json:"format"`
 }
 
 func toAISettingsResponse(v tenantai.View) AISettingsResponse {
@@ -306,7 +309,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage,
-		Models: nonNil(res.Models), Model: res.Model, Window: res.Window})
+		Models: nonNil(res.Models), Model: res.Model, Window: res.Window, Format: res.Format})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy

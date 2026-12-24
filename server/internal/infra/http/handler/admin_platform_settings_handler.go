@@ -1171,7 +1171,7 @@ type TestPlatformAIResponse struct {
 
 // TestPlatformAI sends one minimal request with the values of the form.
 // @Summary      Test the platform AI connection
-// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for; the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
+// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -1211,12 +1211,13 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		// The provider's error can quote the request; it goes to the log only.
 		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
 		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[failed.Problem]).
-			WithDetails(map[string]any{"problem": failed.Problem, "models": nonNil(failed.Models)}).WriteJSON(w)
+			WithDetails(map[string]any{"problem": failed.Problem, "models": nonNil(failed.Models), "format": failed.Format}).WriteJSON(w)
 	case err != nil: // values a save refuses too
 		apierror.WriteServiceError(w, h.logger, err, "")
 	default:
 		answer.Models = nonNil(answer.Models)
-		writeJSON(w, http.StatusOK, TestPlatformAIResponse(answer))
+		writeJSON(w, http.StatusOK, TestPlatformAIResponse{JSONRefused: answer.JSONRefused, UsageMissing: answer.UsageMissing,
+			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, Window: answer.Window})
 	}
 }
 

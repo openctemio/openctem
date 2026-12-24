@@ -13,6 +13,7 @@ import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   changedOptions,
   connectionDraft,
+  foundFormat,
   headersPatch,
   isOwnAddress,
   requestAddress,
@@ -28,6 +29,7 @@ import {
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
 import {
+  AIFormatTaken,
   AIModelNames,
   AITestNotes,
   useAIModels,
@@ -238,7 +240,9 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       }
       if (key.trim() !== '') body.api_key = key.trim()
       const res = await testAIProvider(body)
-      setTested(res)
+      const format = foundFormat(res.format, settings.providers)
+      setTested({ ...res, format })
+      if (format) choice.takeFormat(format)
       serverModels.keep(res.models)
       if (res.model && model.trim() === '') setModel(res.model)
     } catch (err) {
@@ -508,7 +512,10 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
-          {tested && tested.code !== 'choose_model' && (
+          {tested?.format && (
+            <AIFormatTaken name={t(...PROVIDER_LABEL[tested.format as AIProviderKind])} />
+          )}
+          {tested && !tested.format && tested.code !== 'choose_model' && (
             <p className={tested.ok ? 'text-success' : 'text-destructive'}>{testMessage}</p>
           )}
           <AITestNotes

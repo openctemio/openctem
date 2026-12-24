@@ -23,6 +23,7 @@ import {
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
 import {
+  AIFormatTaken,
   AIModelNames,
   AITestNotes,
   useAIModels,
@@ -31,6 +32,7 @@ import {
   changedOptions,
   connectionDraft,
   connectionOptions,
+  foundFormat,
   headersPatch,
   isOwnAddress,
   requestAddress,
@@ -80,6 +82,12 @@ function modelsOf(e: unknown): string[] {
   return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : []
 }
 
+/** The provider that answers at the address, when the chosen one does not. */
+function formatOf(e: unknown, providers: readonly string[]): string {
+  const details = e instanceof AdminApiError ? (e.details as { format?: unknown }) : undefined
+  return foundFormat(details?.format, providers)
+}
+
 /** Provider names are product names; the catalog keeps them as they are. */
 const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
   claude: ['admin.ai.providerName.claude', 'Anthropic Claude'],
@@ -124,6 +132,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [policyConfirmOpen, setPolicyConfirmOpen] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testFailed, setTestFailed] = useState('')
+  const [format, setFormat] = useState('')
   const [tested, setTested] = useState<Awaited<ReturnType<typeof testPlatformAI>>>()
   const choice = useAIProviderChoice(settings, provider, baseUrl, (target) => {
     setProvider(target.provider)
@@ -155,6 +164,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setKey('')
     setClearKey(false)
     setTestFailed('')
+    setFormat('')
     setTested(undefined)
     resetChoice()
   }, [settings, resetChoice])
@@ -226,6 +236,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const test = async () => {
     setTesting(true)
     setTestFailed('')
+    setFormat('')
     setTested(undefined)
     try {
       const res = await testPlatformAI(connection())
@@ -235,7 +246,10 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
       if (!res.choose_model) toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
       serverModels.keep(modelsOf(e))
-      setTestFailed(problemText(t, e))
+      const found = formatOf(e, settings.providers)
+      setFormat(found)
+      if (found) choice.takeFormat(found)
+      else setTestFailed(problemText(t, e))
     } finally {
       setTesting(false)
     }
@@ -505,6 +519,11 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               chooseModel={tested.choose_model}
               className="text-dense text-muted-foreground"
             />
+          </SettingsBlock>
+        )}
+        {format && (
+          <SettingsBlock>
+            <AIFormatTaken name={t(...PROVIDER_LABEL[format])} className="text-dense" />
           </SettingsBlock>
         )}
         {testFailed && (

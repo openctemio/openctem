@@ -552,6 +552,9 @@ type TestResult struct {
 	Models []string
 	Model  string
 	Window string
+	// Format is the provider kind that answers at the address, when the chosen one
+	// does not; see llm.Checked.
+	Format string
 }
 
 // Test codes: these, and the names of llm.Problem.
@@ -681,7 +684,9 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	}
 	// SECURITY: AllowPrivate is never set for an organization.
 	spec := llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
-		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second}
+		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second,
+		// SECURITY: a stored key or header is for the provider it was entered for.
+		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil)}
 	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(spec))
 	defer cancel()
 	got, err := llm.Check(cctx, s.builder.BuildPlatformProvider, spec)
@@ -689,7 +694,7 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	case errors.Is(err, llm.ErrProviderNotConfigured), errors.Is(err, llm.ErrInvalidProvider):
 		return TestResult{Code: TestNotConfigured}
 	case err != nil:
-		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models}
+		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models, Format: got.Format}
 	case got.ChooseModel:
 		return TestResult{Code: TestChooseModel, Models: got.Models}
 	}

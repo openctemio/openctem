@@ -450,6 +450,7 @@
   "settings.aiConnection.choice.keyOnly": "Hiện chỉ dùng được khóa API, và khóa có thể hết hạn.",
   "settings.aiConnection.choice.partError": "Chỉ dùng chữ cái, chữ số và dấu -.",
   "settings.aiConnection.choice.server": "Máy chủ của bạn hoặc cổng trung gian: vLLM, Ollama, llama.cpp, LM Studio, LiteLLM",
+  "settings.aiConnection.formatFound": "Địa chỉ này trả lời theo dạng {provider}. Đã chọn dạng này. Hãy thử lại.",
   "settings.aiConnection.header": "Tên header",
   "settings.aiConnection.headerAdd": "Thêm header",
   "settings.aiConnection.headerError": "Chỉ gồm chữ cái, chữ số, - và _.",
