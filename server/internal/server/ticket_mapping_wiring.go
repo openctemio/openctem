@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
@@ -78,14 +79,32 @@ func (o ticketMappingObjects) TaskTextMembers(ctx context.Context, tenantID, id 
 	if err != nil {
 		return nil, err
 	}
+	return taskTextFindings(ctx, o.findings, tenantID, ids)
+}
+
+// findingsByIDs is the finding read taskTextFindings needs.
+type findingsByIDs interface {
+	GetByIDs(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error)
+}
+
+// errTaskTextNotChecked: a finding behind a task's text could not be loaded.
+var errTaskTextNotChecked = errors.New("the findings of the task could not all be checked; its text is not sent")
+
+// taskTextFindings loads the findings a task's text is checked against. It
+// fails closed: a finding that cannot be loaded may be the one that restricts
+// the text, so a shorter answer is an error. A task without findings has none.
+func taskTextFindings(ctx context.Context, r findingsByIDs, tenantID shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error) {
 	const batch = 500
 	out := make([]*vulnerability.Finding, 0, len(ids))
 	for start := 0; start < len(ids); start += batch {
-		fs, err := o.findings.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
+		fs, err := r.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, fs...)
+	}
+	if len(out) != len(ids) {
+		return nil, errTaskTextNotChecked
 	}
 	return out, nil
 }
