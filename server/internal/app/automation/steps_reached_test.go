@@ -286,6 +286,10 @@ func TestStepsReached(t *testing.T) {
 	three := []string{"t>c1", "c1:yes>c2", "c2:yes>c3", "c3:yes>a", "c3:no>b"}
 	behindNo := []string{"t>c1", "c1:yes>c2", "c2:no>a", "a>n1"}
 	conditions := []string{"t>c1", "t>c2", "c1:yes>a", "c2:yes>a", "a>n1"}
+	// c1 "Critical?" and c2 "Public?" meet at one step. When c1 says No, c2
+	// is not asked, so its answer cannot hold the step back.
+	joined := []string{"t>c1", "c1:yes>mark", "mark>c2", "c2:no>notify", "c1:no>assign", "assign>notify"}
+	joinedDirectly := []string{"t>c1", "c1:yes>mark", "mark>c2", "c2:no>send", "c1:no>send"}
 	bothToOne := []string{"t>c1", "c1:yes>a", "c1:no>a", "a>b", "t>z"}
 	cases := []struct {
 		name  string
@@ -314,6 +318,14 @@ func TestStepsReached(t *testing.T) {
 		{"a way besides the condition", besides, nil, "b end"},
 		{"both lines of one condition on one step, yes", bothToOne, []string{"c1"}, "z"},
 		{"both lines of one condition on one step, no", bothToOne, nil, "z"},
+		{"joined after a step, critical and public", joined, []string{"c1", "c2"}, "mark"},
+		{"joined after a step, critical", joined, []string{"c1"}, "mark notify"},
+		{"joined after a step, public", joined, []string{"c2"}, "assign notify"},
+		{"joined after a step, neither", joined, nil, "assign notify"},
+		{"joined directly, critical and public", joinedDirectly, []string{"c1", "c2"}, "mark"},
+		{"joined directly, critical", joinedDirectly, []string{"c1"}, "mark"},
+		{"joined directly, public", joinedDirectly, []string{"c2"}, "send"},
+		{"joined directly, neither", joinedDirectly, nil, "send"},
 		{"two conditions on one step, both hold", conditions, []string{"c1", "c2"}, "a n1"},
 		{"two conditions on one step, one holds", conditions, []string{"c1"}, ""},
 		{"two conditions on one step, none holds", conditions, nil, ""},
@@ -349,6 +361,8 @@ func TestStepsReached_AfterAPause(t *testing.T) {
 	}{
 		{"step behind a skipped step", []string{"t>a", "a>c1", "c1:yes>issue", "a>c3", "c3:no>b", "issue>x", "issue>end", "b>end"}, "issue", "a b end"},
 		{"condition behind a skipped condition", []string{"t>a", "a>c1", "c1:yes>c2", "a>c3", "c3:no>b", "c2:yes>x", "c2:no>y"}, "c2", "a b"},
+		{"joined after a step", []string{"t>a", "a>c1", "c1:yes>mark", "mark>c2", "c2:no>notify", "c1:no>assign", "assign>notify"}, "mark", "a assign notify"},
+		{"joined directly", []string{"t>a", "a>c1", "c1:yes>mark", "mark>c2", "c2:no>send", "c1:no>send"}, "c2", "a send"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -546,10 +560,11 @@ func randomGraph(rnd *rand.Rand) (lines, yes []string) {
 
 // ranBefore is what a live run did before stepReached: a step was kept from
 // running only by a line of a condition that ran and gave the other answer,
-// whatever became of the other steps before it. The lines come in the order
-// of the steps.
-func ranBefore(lines, yes []string) map[string]bool {
-	ran := map[string]bool{}
+// whatever became of the other steps before it. heldBy names, for each step
+// that did not run, the conditions that kept it. The lines come in the
+// order of the steps.
+func ranBefore(lines, yes []string) (ran map[string]bool, heldBy map[string][]string) {
+	ran, heldBy = map[string]bool{}, map[string][]string{}
 	for _, l := range lines {
 		from, to, _ := strings.Cut(l, ">")
 		key, handle, isCondition := strings.Cut(from, ":")
@@ -561,16 +576,17 @@ func ranBefore(lines, yes []string) map[string]bool {
 		}
 		if isCondition && ran[key] && (handle == "yes") != slices.Contains(yes, key) {
 			ran[to] = false
+			heldBy[to] = append(heldBy[to], key)
 		}
 	}
-	return ran
+	return ran, heldBy
 }
 
 // Preview, simulate and a live run agree on every step of any graph, a run
 // that waited in between included, and no step runs without a way to it.
 func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
 	const graphs = 3000
-	skippedBehind := 0
+	skippedBehind, doesMore, doesLess := 0, 0, 0
 	for seed := range int64(graphs) {
 		lines, yes := randomGraph(rand.New(rand.NewSource(seed)))
 		name := fmt.Sprintf("graph %d %v, yes %v", seed, lines, yes)
@@ -596,12 +612,29 @@ func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
 			}
 		}
 
-		// A live run does nothing it did not do before this rule.
-		before := ranBefore(lines, yes)
+		// A live run does more than before this rule for one reason only:
+		// the step was held back by conditions that are not asked any more,
+		// because the way to them was not taken.
+		before, heldBy := ranBefore(lines, yes)
+		more, less := false, false
 		for _, st := range live.store.steps {
-			if st.Status == automationdom.NodeRunStatusCompleted && !before[st.NodeKey] {
-				t.Fatalf("%s\nstep %s runs now and did not before", name, st.NodeKey)
+			ran := st.Status == automationdom.NodeRunStatusCompleted
+			less = less || (before[st.NodeKey] && !ran)
+			if !ran || before[st.NodeKey] {
+				continue
 			}
+			more = true
+			for _, c := range heldBy[st.NodeKey] {
+				if live.status(c) != automationdom.NodeRunStatusSkipped {
+					t.Fatalf("%s\nstep %s runs now; before, %s held it back, which is still asked", name, st.NodeKey, c)
+				}
+			}
+		}
+		if more {
+			doesMore++
+		}
+		if less {
+			doesLess++
 		}
 
 		// Worked out without the rule under test: a step that ran has a line
@@ -632,6 +665,10 @@ func TestStepsReached_PreviewSimulateAndLiveAgree(t *testing.T) {
 				skippedBehind++
 			}
 		}
+	}
+	t.Logf("%d graphs: %d do less than before, %d do more", graphs, doesLess, doesMore)
+	if doesMore == 0 || doesMore > doesLess {
+		t.Errorf("%d graphs do more and %d do less than before; more is the rare case", doesMore, doesLess)
 	}
 	if skippedBehind < graphs/10 {
 		t.Fatalf("only %d steps stood behind a skipped step; the graphs do not test it", skippedBehind)

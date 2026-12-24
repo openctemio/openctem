@@ -206,9 +206,27 @@ What this means, for a condition C with the steps A and B:
 | C Yes to A, A to X | C says No: A and X are skipped |
 | C Yes to D (a second condition), D Yes to X | X runs only when both say Yes; when C says No, D is not asked |
 | C Yes to A, C No to B, A to X, B to X | X runs once, after A when C says Yes and after B when it says No |
+| C Yes to A, A to D (a second condition), D No to X, C No to B, B to X | C says No: D is not asked, and X runs after B, whatever D would have said. C says Yes: X runs after D, when D says No |
 | C Yes to X, D Yes to X | X runs only when both say Yes |
 | C Yes to X, C No to X | X never runs, because one of the two lines always says no. The step is skipped with the reason `both_answers`, and the preview says "never run: Yes and No of one condition both lead here". Draw a step that should always run before the condition |
 | A to X, B to X, A fails, B completes | X is skipped and the run ends failed |
+
+**What changed.** Before this rule a live run looked only at the conditions
+directly before a step, and asked a condition although the way to it was not
+taken. The preview wanted every line to a step taken, so it left out each step
+where two ways meet. A run differed from the drawing in both directions:
+
+- Most affected automations did more than drawn: a step further behind a
+  condition ran although the condition did not hold. They do less now.
+- An automation that joins two conditions, as in the fourth row, could do less
+  than drawn: a condition that should not have been asked held X back. X runs
+  now.
+
+A condition that was not asked decides nothing, in either direction. In a
+model of both rules with 20,000 random graphs, 3,167 did less and 218 did
+more, all 218 for this one cause. `TestStepsReached_PreviewSimulateAndLiveAgree`
+keeps a bounded comparison with fixed seeds and fails when a step runs more
+for any other reason.
 
 A skipped step records the reason `branch_not_taken`, or `both_answers` for
 the case above. A run that goes on after a pause reads what ran, what was
