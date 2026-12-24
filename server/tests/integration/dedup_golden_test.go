@@ -222,7 +222,7 @@ func TestDedupGolden_VersionOneFindingsAreReKeyedWithTheirTriage(t *testing.T) {
 				}
 				before := c.Before
 				v1 := ingest.VersionOneFingerprint(asset, &before, &ctis.Tool{Name: file.Tool})
-				if _, err := g.r.db.Exec(`UPDATE findings SET fingerprint = $2, fingerprint_version = 1, identity_key = NULL
+				if _, err := g.r.db.ExecContext(context.Background(), `UPDATE findings SET fingerprint = $2, fingerprint_version = 1, identity_key = NULL
 					WHERE id = $1`, row.id, v1); err != nil {
 					t.Fatal(err)
 				}
@@ -232,12 +232,12 @@ func TestDedupGolden_VersionOneFindingsAreReKeyedWithTheirTriage(t *testing.T) {
 				status := "new"
 				if before.Web == nil || before.Web.Parameter == nil {
 					status = "false_positive"
-					if _, err := g.r.db.Exec(`UPDATE findings SET status = 'false_positive', resolution = 'false_positive' WHERE id = $1`, row.id); err != nil {
+					if _, err := g.r.db.ExecContext(context.Background(), `UPDATE findings SET status = 'false_positive', resolution = 'false_positive' WHERE id = $1`, row.id); err != nil {
 						t.Fatal(err)
 					}
 				}
 				// A row written before version 2 never had a version-2 alias.
-				if _, err := g.r.db.Exec(`DELETE FROM finding_fingerprints WHERE finding_id = $1 AND fingerprint <> $2`, row.id, v1); err != nil {
+				if _, err := g.r.db.ExecContext(context.Background(), `DELETE FROM finding_fingerprints WHERE finding_id = $1 AND fingerprint <> $2`, row.id, v1); err != nil {
 					t.Fatal(err)
 				}
 
