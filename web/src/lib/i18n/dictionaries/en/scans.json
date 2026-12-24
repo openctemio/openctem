@@ -714,6 +714,7 @@
   "scans.ci.newRepos.block": "Block",
   "scans.ci.newRepos.blockDesc": "Its jobs are refused at once and it leaves your scope. You can unblock it later.",
   "scans.ci.newRepos.blockGroup": "Block group",
+  "scans.ci.newRepos.blockOnlyHere": "This blocks it in this connection only. Another connection that accepts it still lets it in.",
   "scans.ci.newRepos.blockTitle": "Block {name}?",
   "scans.ci.newRepos.blocked": "{name} blocked",
   "scans.ci.newRepos.blockedTitle": "Blocked",

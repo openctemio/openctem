@@ -714,6 +714,7 @@
   "scans.ci.newRepos.block": "Chặn",
   "scans.ci.newRepos.blockDesc": "Job của nó bị từ chối ngay và nó rời khỏi phạm vi của bạn. Bạn có thể bỏ chặn sau.",
   "scans.ci.newRepos.blockGroup": "Chặn cả nhóm",
+  "scans.ci.newRepos.blockOnlyHere": "Chỉ chặn trong kết nối này. Một kết nối khác chấp nhận nó thì vẫn cho nó vào.",
   "scans.ci.newRepos.blockTitle": "Chặn {name}?",
   "scans.ci.newRepos.blocked": "Đã chặn {name}",
   "scans.ci.newRepos.blockedTitle": "Đã chặn",

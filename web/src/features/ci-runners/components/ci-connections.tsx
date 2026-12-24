@@ -124,7 +124,10 @@ export function CIConnections() {
   const [openId, setOpenId] = useUrlFilter('connection', '')
   const [refusedParam, setRefusedParam] = useUrlFilter('refused', '')
   const open = configs.find((c) => c.id === openId) ?? null
-  const [sheetTab, setSheetTab] = useState<TrustSheetTab>('health')
+  // Its tab too: a scope row leads to where a repository is blocked.
+  const [tabParam, setTabParam] = useUrlFilter('connection_tab', '')
+  const sheetTab = TRUST_SHEET_TABS.find((x) => x === tabParam) ?? 'health'
+  const setSheetTab = (v: TrustSheetTab) => setTabParam(v === 'health' ? '' : v)
   const [fix, setFix] = useState<RefusalFix | null>(null)
 
   const openConfig = (c: CITrustConfig, tab: TrustSheetTab = 'health', f?: RefusalFix) => {
@@ -195,6 +198,9 @@ export function CIConnections() {
           config={open}
           canWrite={canWrite}
           refusals={refusalsOf(open, refusedList)}
+          otherConnections={configs.some(
+            (c) => c.id !== open.id && c.provider === open.provider && c.enabled !== false
+          )}
           tab={sheetTab}
           onTab={(v) => {
             if (v !== 'rules') setFix(null)
@@ -418,6 +424,7 @@ function TrustSheet({
   config,
   canWrite,
   refusals,
+  otherConnections,
   tab,
   onTab,
   fix,
@@ -428,6 +435,8 @@ function TrustSheet({
   config: CITrustConfig
   canWrite: boolean
   refusals: CITokenRefusal[]
+  /** Another connection of the same provider is on. */
+  otherConnections: boolean
   tab: TrustSheetTab
   onTab: (tab: TrustSheetTab) => void
   fix: RefusalFix | null
@@ -451,7 +460,9 @@ function TrustSheet({
       : []),
     { value: 'snippet', label: t('scans.ci.trust.snippet', 'Pipeline snippet') },
   ]
-  const shown = tabs.some((x) => x.value === tab) ? tab : 'health'
+  // No New repositories tab: what this connection accepts is in its rules.
+  const wanted = tab === 'newRepos' && !tabs.some((x) => x.value === tab) ? 'rules' : tab
+  const shown = tabs.some((x) => x.value === wanted) ? wanted : 'health'
   return (
     <DetailSheet
       open
@@ -512,6 +523,7 @@ function TrustSheet({
           config={config}
           canWrite={canWrite}
           onChanged={onChanged}
+          otherConnections={otherConnections}
           ask={
             fix && isNewRepositoryFix(fix)
               ? {
