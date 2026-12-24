@@ -137,7 +137,9 @@ Proof of fix                                         Found by   SCA, npm-audit
 - **Header** (`FindingHeader` on `DetailPageHeader`): type and identifier chips, the place in the list the
   finding was opened from ("2 of 27" links back to that list; previous and next, also `k` and `j`), the title,
   one main action, two secondary ones (Re-verify, AI triage) and a More menu (Copy link, Copy finding ID,
-  Add to task when it is not the main action, Create ticket, Mark as duplicate). Who found it is said once,
+  Add to task when it is not the main action, Create ticket, Mark as duplicate). Where the verification plan
+  says a safe check cannot run (a file in a repository, a secret, a closed finding), Re-verify stands in More,
+  off, with the plan's reason. Who found it is said once,
   in the properties.
 - **Main action** (`FindingMainAction`), chosen by the finding's state; when the state's action is not
   available to the viewer, the next row applies:
