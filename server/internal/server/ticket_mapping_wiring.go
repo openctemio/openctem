@@ -70,6 +70,26 @@ func (o ticketMappingObjects) TaskMembers(ctx context.Context, tenantID, id shar
 	return findings, res.Total, nil
 }
 
+// TaskTextMembers reads every finding of the task as the outbound gate does:
+// all pages, not narrowed to the person asking.
+func (o ticketMappingObjects) TaskTextMembers(ctx context.Context, tenantID, id shared.ID) ([]*vulnerability.Finding, error) {
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
+	ids, err := taskIssueReader{repo: o.taskRepo}.EgressMemberIDs(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	const batch = 500
+	out := make([]*vulnerability.Finding, 0, len(ids))
+	for start := 0; start < len(ids); start += batch {
+		fs, err := o.findings.GetByIDs(ctx, tenantID, ids[start:min(start+batch, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, fs...)
+	}
+	return out, nil
+}
+
 // ticketMappingScope adapts the data-scope enforcer to the mapping service.
 type ticketMappingScope struct{ e *datascope.Enforcer }
 

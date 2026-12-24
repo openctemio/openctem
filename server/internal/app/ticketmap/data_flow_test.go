@@ -71,7 +71,7 @@ func TestTaskValues_NoDataFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := TaskValues(&remediation.Task{ID: shared.NewID(), TenantID: f.TenantID()}, []*vulnerability.Finding{f, f}, 2, nil, "https://console.example.com")
+	v := TaskValues(&remediation.Task{ID: shared.NewID(), TenantID: f.TenantID()}, ticketing.TaskText{}, []*vulnerability.Finding{f, f}, 2, nil, "https://console.example.com")
 	for path := range v {
 		if strings.Contains(path, "data_flow") {
 			t.Errorf("a task has %s", path)

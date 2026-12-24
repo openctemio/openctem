@@ -46,8 +46,8 @@ func ticketDescription(f *vulnerability.Finding, flow ticketing.DataFlowSection)
 	var b strings.Builder
 	fmt.Fprintf(&b, "*Finding:* %s\n*Severity:* %s\n*Status:* %s\n",
 		inline(ticketing.OutboundTitle(f)), inline(string(f.Severity())), inline(string(f.Status())))
-	if f.FilePath() != "" {
-		fmt.Fprintf(&b, "*Location:* %s:%d\n", inline(vulnerability.DisplayPath(f.FilePath())), f.StartLine())
+	if loc := ticketing.OutboundLocation(f); loc != "" {
+		fmt.Fprintf(&b, "*Location:* %s:%d\n", inline(loc), f.StartLine())
 	}
 	if !flow.Empty() {
 		fmt.Fprintf(&b, "*%s:*\n", inline(flow.Heading))
@@ -1488,7 +1488,9 @@ type TicketInfo struct {
 // URLs defanged, so a finding title such as "[x|https://evil.test] !img! [~admin]"
 // renders as text: no link, no image beacon, no mention.
 func jiraCommentBody(body string) string {
-	paras := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n\n")
+	// The whole text first: a secret can span paragraphs (a private key).
+	body = safetext.RedactSecrets(strings.ReplaceAll(body, "\r\n", "\n"))
+	paras := strings.Split(body, "\n\n")
 	out := make([]string, 0, len(paras))
 	for _, p := range paras {
 		if e := safetext.JiraWikiInline(p, safetext.MaxInlineRunes); e != "" {

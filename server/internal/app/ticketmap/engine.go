@@ -267,7 +267,11 @@ func (s *Service) RenderTaskCreate(ctx context.Context, tenantID, integrationID 
 	if a := task.AssigneeUserID; a != nil {
 		user, _ = s.objects.User(ctx, tenantID, *a)
 	}
-	values := TaskValues(task, members, total, user, s.webBase)
+	text, err := s.taskText(ctx, tenantID, task)
+	if err != nil {
+		return nil, err
+	}
+	values := TaskValues(task, text, members, total, user, s.webBase)
 	r := ticketmapdom.RenderOutbound(p.ObjectKind, v.Spec, values, v.Snapshot, renderOptions(true))
 	if _, ok := r.Fields["summary"]; !ok {
 		return nil, fmt.Errorf("%w: the mapping renders no summary for this task", shared.ErrValidation)
