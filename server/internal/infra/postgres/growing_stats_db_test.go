@@ -180,8 +180,18 @@ func emptiedFindings(t *testing.T, db *sql.DB, rows, width int) {
 		SELECT a.tenant_id, a.id, 'dast', 'n', repeat(md5(g::text), $2::int), 'high', 'old-' || g, 'new'
 		FROM (SELECT tenant_id, id FROM assets LIMIT 1) a, generate_series(1, $1::int) g`, rows, width)
 	mustExecTx(t, tx, `DELETE FROM findings`)
+	// A connection reports what it wrote at most once a second. Reported now,
+	// or a fast run counts these rows as written after the next ANALYZE.
+	mustExecTx(t, tx, `SELECT pg_stat_force_next_flush()`)
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
+	}
+	var written int
+	if err := db.QueryRowContext(context.Background(), `SELECT pg_stat_get_mod_since_analyze('findings'::regclass)`).Scan(&written); err != nil {
+		t.Fatal(err)
+	}
+	if written < 2*rows {
+		t.Fatalf("%d of %d written rows are reported", written, 2*rows)
 	}
 	mustExec(t, db, `ANALYZE findings`)
 	longAgoAnalyzed(t, db, "findings")

@@ -29,7 +29,9 @@ instead of 0.7 s (median of 18, 9,000 assets in the queue).
   when 5,000 rows were written since that look. A look by autovacuum does not count, so an import that starts right
   after it does not wait. A queue that is
   empty again and again, a sample that misses the few rows of a huge table, or one that is stopped by the time limit
-  after the small sample, never makes every import pay.
+  after the small sample, never makes every import pay. PostgreSQL counts written rows late: a connection reports them
+  at most once a second. Rows written just before a look can therefore count for the next one, which then comes once too
+  early. That costs one more `ANALYZE` for these rows and no more.
 - **R4** On a table over 32 MB the first sample is a tenth of the usual one. Only when it sees no row, the usual sample
   follows at once. A full table is then never sampled in full, which can take longer than the 3 s limit, and a few rows
   in a large empty table are still found. Autovacuum replaces the small sample with full statistics later.
