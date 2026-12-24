@@ -37,6 +37,7 @@ func TestAICheckEngine_TheConnectionTakesItAgain(t *testing.T) {
 				g.step(check)
 				g.later(5 * time.Minute)
 			}
+			g.later(time.Minute)
 			g.step(check)
 			require.Equal(t, 2, small.n)
 			require.Zero(t, g.counts(check).InQueue)
