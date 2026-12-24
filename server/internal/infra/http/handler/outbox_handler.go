@@ -94,8 +94,8 @@ func outboxToResponse(o *outbox.Outbox) OutboxEntryResponse {
 		Status:        o.Status().String(),
 		RetryCount:    o.RetryCount(),
 		MaxRetries:    o.MaxRetries(),
-		// The same words as the notification history; the full text is in the
-		// server log.
+		// The same words as the notification history; the server log has
+		// the full text once the retries are spent.
 		LastError:   integration.PublicDeliveryError(o.LastError()),
 		ScheduledAt: o.ScheduledAt().Format("2006-01-02T15:04:05Z07:00"),
 		CreatedAt:   o.CreatedAt().Format("2006-01-02T15:04:05Z07:00"),
