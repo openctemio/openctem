@@ -133,7 +133,7 @@ func TestGateway_Test(t *testing.T) {
 	h.b.p.res = &llm.CompletionResponse{Content: "{}", FormatRefused: true, UsageEstimated: true}
 	res, err := h.svc.Test(ctx, h.tid, Update{}, actx)
 	require.NoError(t, err)
-	assert.Equal(t, TestResult{OK: true, Code: TestOK, JSONRefused: true, NoUsage: true}, res)
+	assert.Equal(t, TestResult{OK: true, Code: TestOK, JSONRefused: true, NoUsage: true, Model: "@vendor/fast", Window: llm.WindowNotChecked}, res)
 	require.Len(t, h.b.specs, 1)
 	assert.Equal(t, llm.Spec{Provider: "anthropic_compatible", Model: "@vendor/fast", APIKey: secret, BaseURL: gatewayURL,
 		SignIn: "api-key", AnswerTime: 6 * time.Minute}, h.b.specs[0])
@@ -180,4 +180,30 @@ func TestGateway_RealDataIsForOneModel(t *testing.T) {
 	got, err = s.RealData(ctx, tid, conn)
 	require.NoError(t, err)
 	assert.False(t, got.Allowed, "another model of the same gateway gets masked data")
+}
+
+// Without a model nothing is asked that could be wrong: the person chooses. An address
+// that cannot be used reads the same with and without one.
+func TestTestWithoutAModel(t *testing.T) {
+	h := newHarness(t, true)
+	in := Update{Provider: sp("openai_compatible"), BaseURL: sp("https://93.184.216.34/v1"), Model: sp(""), APIKey: sp(secret)}
+	res, err := h.svc.Test(context.Background(), h.tid, in, actx)
+	require.NoError(t, err)
+	assert.Equal(t, TestResult{Code: TestChooseModel}, res)
+	assert.Empty(t, h.b.p.reqs)
+
+	for _, address := range []string{"https://nobody.invalid/v1", "https://10.0.0.5/v1", "https://169.254.169.254/v1"} {
+		h := newHarness(t, true)
+		in.BaseURL = sp(address)
+		res, err := h.svc.Test(context.Background(), h.tid, in, actx)
+		require.NoError(t, err)
+		assert.Equal(t, TestResult{Code: TestBlockedAddress}, res, address)
+		assert.Empty(t, h.b.specs, "nothing is called")
+	}
+	// The stored key goes nowhere else for a list either.
+	h = saved(t)
+	res, err = h.svc.Test(context.Background(), h.tid, Update{BaseURL: sp("https://93.184.216.99/v1"), Model: sp("")}, actx)
+	require.NoError(t, err)
+	assert.Equal(t, TestResult{Code: TestKeyRequired}, res)
+	assert.Empty(t, h.b.specs)
 }

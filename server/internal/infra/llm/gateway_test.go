@@ -38,13 +38,15 @@ type answer struct {
 }
 
 func (g *gateway) RoundTrip(r *http.Request) (*http.Response, error) {
-	b, err := io.ReadAll(r.Body)
-	if err != nil {
-		return nil, err
-	}
 	var body map[string]any
-	if err := json.Unmarshal(b, &body); err != nil {
-		return nil, err
+	if r.Method != http.MethodGet { // a list of models has no body
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(b, &body); err != nil {
+			return nil, err
+		}
 	}
 	g.got, g.body = append(g.got, r), append(g.body, body)
 	a := g.next[min(len(g.got), len(g.next))-1]
@@ -99,6 +101,13 @@ func connect(t *testing.T, f *Factory, s Spec, next ...answer) (Provider, *gatew
 func answerWith(t *testing.T, p Provider, next ...answer) *gateway {
 	t.Helper()
 	g := &gateway{t: t, next: next}
+	behind(t, p, g)
+	return g
+}
+
+// behind puts g behind p.
+func behind(t *testing.T, p Provider, g *gateway) {
+	t.Helper()
 	switch p := p.(type) {
 	case *ClaudeProvider:
 		p.httpClient.Transport, p.retryWait = g, time.Millisecond
@@ -111,7 +120,6 @@ func answerWith(t *testing.T, p Provider, next ...answer) *gateway {
 	default:
 		t.Fatalf("%T", p)
 	}
-	return g
 }
 
 func newFactory() *Factory { return NewFactory(config.AITriageConfig{TimeoutSeconds: 60}) }

@@ -305,6 +305,46 @@ describe('Platform AI provider', () => {
     expect(savePlatformAI).not.toHaveBeenCalled()
   })
 
+  it('tests a server without a model and offers what it has', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({
+      json_refused: false,
+      usage_missing: false,
+      choose_model: true,
+      models: ['a', 'b'],
+    })
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: '',
+      base_url: 'https://llm.example.com/v1',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/The address works/)).toBeInTheDocument()
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a', 'b'])
+  })
+
+  it('offers the models when the one typed is not there', async () => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', {
+        problem: 'model_not_available',
+        models: ['a', 7],
+      })
+    )
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'gone',
+      base_url: 'https://llm.example.com/v1',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not have this model/)
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a'])
+  })
+
   it('a ready-made provider takes nothing along from a private server', async () => {
     const saved = {
       ...ai,

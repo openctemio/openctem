@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/platformai"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -117,5 +118,42 @@ func TestPlatformAITest_BeforeSaving(t *testing.T) {
 	}
 	if rec := try(`{"provider":"openai_compatible","base_url":"https://93.184.216.34/v1","model":"m","ca_pem":"-----BEGIN PRIVATE KEY-----"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "private key") {
 		t.Errorf("a private key: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A model that is not there comes with those that are.
+func TestPlatformAITest_NamesTheModels(t *testing.T) {
+	h, _ := aiHandler(t, &fakeGate{})
+	h.AI.SetTester(func(_ context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
+		if p.Model == "" {
+			return platformai.TestAnswer{Models: []string{"a", "b"}, ChooseModel: true}, nil
+		}
+		return platformai.TestAnswer{Models: []string{"a", "b"}}, llm.ErrModelNotAvailable
+	})
+	for model, want := range map[string]struct {
+		status int
+		text   string
+	}{
+		"gone": {http.StatusBadGateway, `"models":["a","b"]`}, "": {http.StatusOK, `"choose_model":true`},
+	} {
+		rec := httptest.NewRecorder()
+		h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test",
+			`{"provider":"openai_compatible","base_url":"https://93.184.216.34/v1","model":"`+model+`","api_key":"sk-fake-0123456789"}`))
+		if rec.Code != want.status || !strings.Contains(rec.Body.String(), want.text) {
+			t.Errorf("%q: %d %s", model, rec.Code, rec.Body)
+		}
+	}
+}
+
+// A test may take longer than another request, so that a slow first answer arrives.
+func TestStreamTimeout_ConnectionTests(t *testing.T) {
+	for path, want := range map[string]time.Duration{
+		"/api/v1/organization/settings/ai/test": llm.MaxCheckTime, "/api/v1/admin/settings/ai/test": llm.MaxCheckTime,
+		"/api/v1/organization/settings/ai": 0, "/api/v1/findings": 0,
+	} {
+		got := StreamTimeout(httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, nil))
+		if (want == 0 && got != 0) || got < want || (want > 0 && got == want) {
+			t.Errorf("%s: %s", path, got)
+		}
 	}
 }

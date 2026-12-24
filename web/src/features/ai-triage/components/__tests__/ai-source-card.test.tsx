@@ -332,6 +332,45 @@ describe('AI source', () => {
     expect(screen.getByText(/does not report tokens/)).toBeInTheDocument()
   })
 
+  it('offers the models of the server, for this address only', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'choose_model',
+      models: ['org/large', 'org/small'],
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/The address works/)).toBeInTheDocument()
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    const names = () => [...(field.list?.options ?? [])].map((o) => o.value)
+    expect(names()).toEqual(['org/large', 'org/small'])
+    await userEvent.type(field, 'org/small')
+    expect(field).toHaveValue('org/small')
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    expect(names()).toEqual([])
+  })
+
+  it('takes the only model of the server, and says when a finding does not fit', async () => {
+    testProvider.mockResolvedValue({
+      ok: true,
+      code: 'ok',
+      model: 'only',
+      models: ['only'],
+      window: 'too_small',
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/as long as a typical finding/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Model')).toHaveValue('only')
+  })
+
+  it('asks for the name when the server has no list', async () => {
+    testProvider.mockResolvedValue({ ok: false, code: 'choose_model', models: [] })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/does not list its models/)).toBeInTheDocument()
+  })
+
   it('disables Own provider when the platform forbids it, and warns when it was in use', () => {
     const { unmount } = render(
       <AISourceCard settings={{ ...base, own_provider_allowed: false }} canEdit onSaved={vi.fn()} />

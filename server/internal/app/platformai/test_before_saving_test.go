@@ -144,3 +144,20 @@ func TestTest_Limit(t *testing.T) {
 		t.Errorf("another administrator: %v", err)
 	}
 }
+
+// A test needs no model at an own address; a save that turns AI on does.
+func TestTest_WithoutAModel(t *testing.T) {
+	svc, _, _, sent, actor := tested(t)
+	in := gateway()
+	in.Model, in.AllowedModels, in.APIKey, in.Headers = "", nil, nil, nil
+	if _, err := svc.Test(t.Context(), actor(), &in, "", ""); err != nil || len(*sent) != 1 || (*sent)[0].Model != "" || (*sent)[0].APIKey != apiKey {
+		t.Fatalf("%v, %d sent", err, len(*sent))
+	}
+	if _, err := svc.Update(t.Context(), actor(), in, 1, "", ""); !errors.Is(err, ErrInvalid) {
+		t.Errorf("saved without a model: %v", err)
+	}
+	in = Input{Provider: "claude", APIKey: cst.Strp("sk-typed-9876543210")}
+	if _, err := svc.Test(t.Context(), actor(), &in, "", ""); !errors.Is(err, ErrNotConfigured) || len(*sent) != 1 {
+		t.Errorf("a provider by name: %v, %d sent", err, len(*sent))
+	}
+}
