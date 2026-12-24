@@ -71,6 +71,7 @@ type AdminOverviewOrganizations struct {
 type AdminOverviewSecurity struct {
 	BreakGlassSignIns7d    int64 `json:"break_glass_sign_ins_7d"`
 	FailedAdminActions24h  int64 `json:"failed_admin_actions_24h"`
+	SignupBursts24h        int64 `json:"signup_bursts_24h"`
 	BreakGlassTestsOverdue int   `json:"break_glass_tests_overdue"`
 }
 
@@ -196,6 +197,7 @@ func buildAdminOverview(c postgres.AdminOverviewCounts, ops postgres.OpsSnapshot
 		Security: AdminOverviewSecurity{
 			BreakGlassSignIns7d:    c.BreakGlassSignIns7d,
 			FailedAdminActions24h:  c.FailedAdminActions24h,
+			SignupBursts24h:        c.SignupBursts24h,
 			BreakGlassTestsOverdue: overdue,
 		},
 		Requests: AdminOverviewRequests{

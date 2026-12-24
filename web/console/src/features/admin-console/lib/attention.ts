@@ -1,12 +1,14 @@
 import {
   adminHas,
   type AdminIdentity,
+  type AdminOperations,
   type AdminOverview,
   type AdminRole,
   type AdminSystem,
 } from '../types'
 import type { NamedVar } from './named-vars'
 import { daysLeft, formatBytes, hoursAgo } from './system'
+import { jobNeedsAttention } from './operations'
 import { PLATFORM_SENSORS_URL } from './installation-health'
 
 export type AttentionSeverity = 'critical' | 'warning' | 'info'
@@ -181,6 +183,23 @@ export function buildAttention(
     })
   }
 
+  const bursts = o.security.signup_bursts_24h ?? 0
+  if (bursts > 0) {
+    items.push({
+      id: 'signup-bursts',
+      severity: 'warning',
+      titleKey: 'admin.attention.signupBursts.title',
+      title: 'Unusually many sign-ups',
+      detailKey: 'admin.attention.signupBursts.detail',
+      detail:
+        '{count, plural, one {# alert} other {# alerts}} in the last 24 hours: many sign-ups from one network or email domain.',
+      vars: { count: bursts },
+      href: '/security/activity?kind=all&action=platform.signup_burst',
+      actionKey: 'admin.attention.review',
+      action: 'Review',
+    })
+  }
+
   if (o.security.break_glass_tests_overdue > 0) {
     // Everyone gets the way there; the page offers the elevation to record it.
     const canManage = adminHas(who, 'platform.admins.manage')
@@ -266,6 +285,29 @@ export function buildAttention(
   }
 
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+}
+
+/** Background jobs that stopped or reported errors since the server started. */
+export function buildJobAttention(
+  controllers: AdminOperations['controllers'] | undefined
+): AttentionItem[] {
+  const failing = (controllers ?? []).filter(jobNeedsAttention)
+  if (failing.length === 0) return []
+  return [
+    {
+      id: 'jobs-failing',
+      severity: 'warning',
+      titleKey: 'admin.attention.jobsFailing.title',
+      title: 'Background jobs need a look',
+      detailKey: 'admin.attention.jobsFailing.detail',
+      detail:
+        '{count, plural, one {# job} other {# jobs}} stopped or reported errors since the server started.',
+      vars: { count: failing.length },
+      href: '/health?tab=jobs',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
 }
 
 /** The platform's vulnerability data is out of date: one line, one link. */

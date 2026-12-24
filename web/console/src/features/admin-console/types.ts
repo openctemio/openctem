@@ -504,6 +504,8 @@ export interface AdminOverview {
   security: {
     break_glass_sign_ins_7d: number
     failed_admin_actions_24h: number
+    /** Sign-up burst alerts raised in the last 24 hours. */
+    signup_bursts_24h?: number
     break_glass_tests_overdue: number
   }
   /** What waits in the Requests inbox. */
