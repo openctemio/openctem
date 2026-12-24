@@ -25,6 +25,9 @@ import {
   type LoginTenant,
 } from '@/features/auth/actions/local-auth-actions'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
+import { CONTINUE_PATH } from '@/lib/middleware/config'
+import { formatDateTime } from '@/lib/app-locale'
 import { useCanCreateOrganization } from '@/features/auth/hooks/use-can-create-organization'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -62,6 +65,7 @@ export default function SelectTenantPage() {
   )
   const { canCreate: canCreateTeam } = useCanCreateOrganization()
   const [isPending, startTransition] = useTransition()
+  const { busyId: cancellingId, cancel: cancelDeletion } = useCancelDeletion()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -235,6 +239,42 @@ export default function SelectTenantPage() {
             'auth.selectTenant.suspendedHint',
             'This organization is suspended and cannot be opened. Contact support.'
           )
+
+          // Closed until it is deleted: its owner can cancel that here. The
+          // list is then read again, with the organization open.
+          if (tenant.deletion_due_at) {
+            return (
+              <li key={tenant.id} className={cn(rowClass, 'border-border flex-wrap')}>
+                <span className="bg-surface-sunken flex size-8 shrink-0 items-center justify-center rounded-sm">
+                  <Building2 aria-hidden className="size-4" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-body truncate font-medium" title={tenant.name}>
+                    {tenant.name}
+                  </span>
+                  <span className="text-cap text-muted-foreground">
+                    {t('auth.pendingDeletion.due', 'Deleted on {date}', {
+                      date: formatDateTime(new Date(tenant.deletion_due_at)),
+                    })}
+                  </span>
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={isPending || cancellingId !== null}
+                  onClick={() =>
+                    void cancelDeletion(tenant).then(
+                      (res) => res.success && navigateAfterSessionChange(CONTINUE_PATH)
+                    )
+                  }
+                >
+                  {cancellingId === tenant.id && (
+                    <Loader2 aria-hidden className="size-4 animate-spin" />
+                  )}
+                  {t('auth.pendingDeletion.cancel', 'Cancel deletion')}
+                </Button>
+              </li>
+            )
+          }
 
           return (
             <li key={tenant.id}>

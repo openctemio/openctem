@@ -20,7 +20,11 @@ import { prepareLanding } from '../sign-in-landing'
 const ORG = '0b1e2c3d-0000-4000-8000-000000000001'
 
 /** The API: an account token, one membership, and the organization's answer. */
-function api(exchange: { status: number; body: Record<string, unknown> }, admission?: string, row: Record<string, unknown> = {}) {
+function api(
+  exchange: { status: number; body: Record<string, unknown> },
+  admission?: string,
+  row: Record<string, unknown> = {}
+) {
   return vi.fn(async (url: string) => {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), {

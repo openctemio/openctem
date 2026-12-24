@@ -117,8 +117,11 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
   // it is one of this person's own memberships. Otherwise the notice is the
   // generic one (no name, no button).
   const { data: myTenants } = useMyTenants({ skip: !notice?.org })
-  const noticeOrg =
-    notice?.org && myTenants?.some((m) => m.slug === notice.org) ? notice.org : undefined
+  const noticed = notice?.org ? myTenants?.find((m) => m.slug === notice.org) : undefined
+  const noticeOrg = noticed?.slug
+  // Closed because it waits for its deletion: its owner cancels that in the
+  // list below, support has nothing to do with it.
+  const waitsForDeletion = notice?.notice === 'organization_suspended' && !!noticed?.deletion_due_at
 
   const accept = (ref: string) => {
     setBusyRef(ref)
@@ -208,7 +211,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         />
       )}
 
-      {notice && (
+      {notice && !waitsForDeletion && (
         <WelcomeNotice notice={notice.notice} org={noticeOrg} email={email ?? undefined} />
       )}
 
@@ -352,7 +355,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         <MembershipsCard
           memberships={memberships}
           currentId={currentId}
-          onLeft={() => void reloadMemberships?.()}
+          onChanged={() => void reloadMemberships?.()}
         />
       )}
 

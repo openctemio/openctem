@@ -1495,12 +1495,16 @@ export async function onboardingAcceptAction(ref: string): Promise<OnboardingAcc
  */
 export async function cancelOrganizationDeletionAction(
   tenantId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; code?: string; error?: string }> {
   try {
     const cookieStore = await cookies()
     const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
     if (!refreshToken) {
-      return { success: false, error: 'Session expired. Please login again.' }
+      return {
+        success: false,
+        code: 'REAUTH_REQUIRED',
+        error: 'Session expired. Please login again.',
+      }
     }
     const response = await fetch(`${env.api.url}${authEndpoints.cancelOrganizationDeletion()}`, {
       method: 'POST',
@@ -1511,7 +1515,11 @@ export async function cancelOrganizationDeletionAction(
     })
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ message: response.statusText }))
-      return { success: false, error: errorData.message || `HTTP ${response.status}` }
+      return {
+        success: false,
+        code: errorData.code,
+        error: errorData.message || `HTTP ${response.status}`,
+      }
     }
     return { success: true }
   } catch (error) {

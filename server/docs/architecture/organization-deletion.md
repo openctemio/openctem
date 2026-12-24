@@ -63,6 +63,18 @@ The service re-checks that the caller is an active owner (effective role
 `owner`, active membership, active account) in the database; anyone else
 gets the same 403 whether or not the organization exists.
 
+The offer follows every kind of sign-in, not only a password:
+
+| Sign-in | Where the owner cancels |
+|---|---|
+| Password, authenticator code | A dialog on the sign-in page |
+| Social account | `/auth/continue` leads to `/account/organizations`, or to the picker with several organizations |
+| Organization's identity provider (OIDC, SAML) | The app finds the organization closed and goes on to `/auth/continue`, at most once a minute; then as above |
+
+Both pages read `deletion_due_at` of `GET /users/me/tenants`. Only an owner with
+an open membership gets that field; other members see the organization as
+suspended, as before.
+
 ### The organization's sign-in rules
 
 A cancel asks for the sign-in the organization itself asks for
@@ -138,4 +150,5 @@ window in batches. A table added without a foreign key needs a step here.
   owner can stop the deletion of a closed organization under each sign-in
   rule; an old session, a member and a missing second factor are refused.
 - Web: the delete dialog's scheduled message, the sign-in cancel dialog, the
+  offer on the account page and in the picker after a provider sign-in, the
   console badge, notice and "Delete now".
