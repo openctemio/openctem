@@ -44,18 +44,12 @@ func (s *Services) initConsoleSettings(cfg *config.Config, repos *Repositories, 
 	repos.Tenant.SetRegionSource(region.Region)
 }
 
-// platformAITester is the console's key test: one minimal completion.
+// platformAITester is the console's connection test.
 func platformAITester(f *llm.Factory) platformai.Tester {
 	return func(ctx context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
-		prov, err := f.BuildPlatformProvider(p)
-		if err != nil {
-			return platformai.TestAnswer{}, err
-		}
-		answer, err := prov.Complete(ctx, llm.TestRequest())
-		if err != nil {
-			return platformai.TestAnswer{}, err
-		}
-		return platformai.TestAnswer{JSONRefused: answer.FormatRefused, UsageMissing: answer.UsageEstimated}, nil
+		got, err := llm.Check(ctx, f.BuildPlatformProvider, p)
+		return platformai.TestAnswer{JSONRefused: got.FormatRefused, UsageMissing: got.UsageEstimated,
+			Models: got.Models, Model: got.Model, ChooseModel: got.ChooseModel, Window: got.Window}, err
 	}
 }
 

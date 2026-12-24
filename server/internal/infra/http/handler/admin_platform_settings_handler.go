@@ -1151,17 +1151,27 @@ func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseW
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
 }
 
-// TestPlatformAIResponse is a connection that works, and what it does not do.
+// TestPlatformAIResponse is a connection that works, and what the test found out.
 type TestPlatformAIResponse struct {
 	// JSONRefused: the server does not take the JSON option; it works without.
 	JSONRefused bool `json:"json_refused"`
 	// UsageMissing: the server does not report tokens; they are estimated.
 	UsageMissing bool `json:"usage_missing"`
+	// Models are the names the server has for "model".
+	Models []string `json:"models"`
+	// Model is the one that was tested: the server's only one when none was sent.
+	Model string `json:"model"`
+	// ChooseModel: no model was sent and the server does not have exactly one. Nothing
+	// was asked.
+	ChooseModel bool `json:"choose_model"`
+	// Window: fits, too_small or not_checked, for a question as long as a typical
+	// finding; empty for a provider by name.
+	Window string `json:"window"`
 }
 
 // TestPlatformAI sends one minimal request with the values of the form.
 // @Summary      Test the platform AI connection
-// @Description  Sends one short question to the provider, whether or not platform AI is on: with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong; the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
+// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for; the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -1187,6 +1197,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		typed := req.input()
 		in = &typed
 	}
+	extendWriteTime(w)
 	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
 	failed := (*platformai.TestError)(nil)
 	switch {
@@ -1200,10 +1211,11 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		// The provider's error can quote the request; it goes to the log only.
 		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
 		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[failed.Problem]).
-			WithDetails(map[string]string{"problem": failed.Problem}).WriteJSON(w)
+			WithDetails(map[string]any{"problem": failed.Problem, "models": nonNil(failed.Models)}).WriteJSON(w)
 	case err != nil: // values a save refuses too
 		apierror.WriteServiceError(w, h.logger, err, "")
 	default:
+		answer.Models = nonNil(answer.Models)
 		writeJSON(w, http.StatusOK, TestPlatformAIResponse(answer))
 	}
 }
@@ -1218,7 +1230,8 @@ var platformAIProblemText = map[string]string{
 	llm.ProblemConnectionRefused: "The server refused the connection. Check the port in the base URL, and that the AI server is running.",
 	llm.ProblemUnreachable:       "The provider could not be reached. Check the base URL and the network between the two servers.",
 	llm.ProblemNoConnection:      "No connection in time. Check the address and the port, and that no firewall is in between.",
-	llm.ProblemTimeout:           "The provider did not answer in time. Try again, or check that the model is running.",
+	llm.ProblemTimeout:           "The provider did not answer in time. The model may still be loading: try again in a moment, or check that it is running.",
+	llm.ProblemModelLoading:      "The model is still loading. Try again in a moment.",
 	llm.ProblemAuthFailed:        "The provider refused the key. Check the key and, for a server at your own address, where the key goes (under Advanced).",
 	llm.ProblemAccessDenied:      "The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.",
 	llm.ProblemQuota:             "The provider's quota is used up. Add credit or raise the limit there.",

@@ -143,7 +143,7 @@ type TestAIConnectionResponse struct {
 	OK bool `json:"ok"`
 	// Code: ok, invalid_url, blocked_address, key_required, not_configured,
 	// auth_failed, access_denied, quota_exceeded, rate_limited, timeout,
-	// not_working, wrong_address, missing_v1,
+	// not_working, model_loading, choose_model, wrong_address, missing_v1,
 	// not_an_ai_answer, invalid_answer, certificate, model_not_available,
 	// request_not_supported or provider_error.
 	Code string `json:"code"`
@@ -151,6 +151,13 @@ type TestAIConnectionResponse struct {
 	JSONRefused bool `json:"json_refused"`
 	// UsageMissing: the server does not report tokens; they are estimated.
 	UsageMissing bool `json:"usage_missing"`
+	// Models are the names the server has for "model".
+	Models []string `json:"models"`
+	// Model is the one that was tested: the server's only one when none was sent.
+	Model string `json:"model"`
+	// Window: fits, too_small or not_checked, for a question as long as a typical
+	// finding; empty for a provider by name.
+	Window string `json:"window"`
 }
 
 func toAISettingsResponse(v tenantai.View) AISettingsResponse {
@@ -272,7 +279,7 @@ func (h *AISettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Test handles POST /api/v1/organization/settings/ai/test
 // @Summary      Test the organization's own AI provider
-// @Description  Calls the provider from the server with one tiny prompt (no finding data) using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
+// @Description  Calls the provider from the server with a short question (at an own address also a long one, no finding data) and reads which models it has, using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
@@ -292,12 +299,14 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	extendWriteTime(w)
 	res, err := h.store.Test(r.Context(), tenantID, req.update(), h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage})
+	writeJSON(w, http.StatusOK, TestAIConnectionResponse{OK: res.OK, Code: res.Code, JSONRefused: res.JSONRefused, UsageMissing: res.NoUsage,
+		Models: nonNil(res.Models), Model: res.Model, Window: res.Window})
 }
 
 // AIAutoTriageStore is the organization's automatic AI triage policy

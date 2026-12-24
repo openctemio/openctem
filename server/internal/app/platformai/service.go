@@ -87,12 +87,9 @@ var (
 	errIncomplete   = fmt.Errorf("%w: choose a provider and a model and set its key (a server at an own address: its base URL) to turn platform AI on", ErrInvalid)
 )
 
-var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9@/][A-Za-z0-9._:/@\-]{0,127}$`)
-	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
-)
+var keyRE = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 
-func validModel(m string) bool { return modelRE.MatchString(m) && llm.ModelStaysInPath(m) }
+func validModel(m string) bool { return llm.ValidModel(m) }
 
 // orgPolicy is the platform policy on organizations' own AI providers. A
 // missing value means allowed: security and privacy are never behind a grant, and
@@ -160,6 +157,11 @@ func (st stored) usable() bool {
 		return st.BaseURL != ""
 	}
 	return st.KeyEncrypted != ""
+}
+
+// testable reports settings a test can use: a server says itself which models it has.
+func (st stored) testable() bool {
+	return st.usable() || (llm.OwnAddress(st.Provider) && st.BaseURL != "")
 }
 
 // Platform is the configuration the AI client uses.
@@ -319,18 +321,25 @@ type Input struct {
 	// Headers are the extra headers of an own address: nil keeps the stored
 	// ones, any other value replaces them all (an empty one removes them).
 	Headers *map[string]string
+	// onlyTested: nothing is saved, so the model may still be missing.
+	onlyTested bool
 }
 
 // Tester sends one minimal request with a configuration (the AI client
 // factory); nil error means the provider accepted the key.
 type Tester func(ctx context.Context, p Platform) (TestAnswer, error)
 
-// TestAnswer is what a working connection does not do.
+// TestAnswer is what a test found out; with an error, Models may be set.
 type TestAnswer struct {
 	// JSONRefused: the server does not take the JSON option; it works without.
 	JSONRefused bool
 	// UsageMissing: the server does not report tokens; they are estimated.
 	UsageMissing bool
+	// Models, Model, ChooseModel and Window: see llm.Checked.
+	Models      []string
+	Model       string
+	ChooseModel bool
+	Window      string
 }
 
 // Service reads and changes the platform AI provider.
@@ -603,7 +612,7 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	if next.Enabled && headersDropped {
 		return plan{}, ErrHeadersAgain
 	}
-	if next.Enabled && !next.usable() {
+	if next.Enabled && !next.usable() && (!in.onlyTested || !next.testable()) {
 		return plan{}, errIncomplete
 	}
 	switch {
@@ -760,7 +769,7 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 		// SECURITY: checked as if it were turned on, so a stored key or header never
 		// goes to another destination and a missing one is said.
 		try := *in
-		try.Enabled = true
+		try.Enabled, try.onlyTested = true, true
 		pl, err := s.plan(ctx, try)
 		if err != nil {
 			typed := Platform{BaseURL: try.BaseURL, AllowPrivate: try.AllowPrivate}
@@ -779,7 +788,7 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 		saved = !pl.keyChanged && pl.prev.Model == st.Model && pl.prev.sameDestination(st)
 	}
 	shown := Platform{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
-	if !st.usable() {
+	if !st.testable() {
 		return shown, saved, ErrNotConfigured
 	}
 	p, err := s.open(st)
@@ -791,11 +800,11 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 }
 
 func (s *Service) runTest(ctx context.Context, p Platform) (TestAnswer, error) {
-	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, p.AnswerTime), maxTestTime))
+	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(p))
 	defer cancel()
 	answer, err := s.tester(cctx, p)
 	if err != nil {
-		return TestAnswer{}, &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), err: err}
+		return TestAnswer{}, &TestError{Problem: llm.Problem(err, p.Provider, p.BaseURL), Models: answer.Models, err: err}
 	}
 	return answer, nil
 }
@@ -827,18 +836,13 @@ func (e *addressError) Unwrap() error { return e.err }
 
 // TestError is a connection that does not work. The error itself is for the log only.
 type TestError struct {
-	Problem string // a name of llm.Problem
+	Problem string   // a name of llm.Problem
+	Models  []string // what the server has, when it lacks the model
 	err     error
 }
 
 func (e *TestError) Error() string { return e.err.Error() }
 func (e *TestError) Unwrap() error { return e.err }
-
-// How long a test waits: a person is watching, and the request ends too.
-const (
-	testTime    = 25 * time.Second
-	maxTestTime = 50 * time.Second
-)
 
 // maxPerMinute bounds requests a minute.
 const maxPerMinute = 6000

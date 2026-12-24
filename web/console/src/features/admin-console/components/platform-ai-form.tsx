@@ -23,6 +23,11 @@ import {
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
 import {
+  AIModelNames,
+  AITestNotes,
+  useAIModels,
+} from '@/features/shared/components/ai-connection-test'
+import {
   changedOptions,
   connectionDraft,
   connectionOptions,
@@ -66,6 +71,13 @@ function problemText(t: Translate, e: unknown): string {
   if (typeof problem !== 'string') return said
   const at = CONSOLE_PROBLEMS.includes(problem) ? 'admin.ai.problem' : 'settings.ai.source.test'
   return t(`${at}.${problem}`, said)
+}
+
+/** The models the server has, when it lacks the one asked for. */
+function modelsOf(e: unknown): string[] {
+  const models =
+    e instanceof AdminApiError && (e.details as { models?: unknown } | undefined)?.models
+  return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : []
 }
 
 /** Provider names are product names; the catalog keeps them as they are. */
@@ -124,6 +136,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     }
   })
   const resetChoice = choice.reset
+  const serverModels = useAIModels(provider, baseUrl)
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -192,9 +205,11 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   // What a test needs, turned on or not.
   const untestable =
     !provider ||
-    model.trim() === '' ||
     !validDraft(advanced) ||
-    (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey)
+    // A server at an own address says itself which models it has.
+    (compat
+      ? baseUrl.trim() === '' || keyAgain || headersAgain
+      : model.trim() === '' || !willHaveKey)
 
   /** The connection on the page, to save and to test. */
   const connection = () => ({
@@ -213,9 +228,13 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setTestFailed('')
     setTested(undefined)
     try {
-      setTested(await testPlatformAI(connection()))
-      toast.success(t('admin.ai.testOk', 'The provider answered'))
+      const res = await testPlatformAI(connection())
+      setTested(res)
+      serverModels.keep(res.models)
+      if (res.model && model.trim() === '') setModel(res.model)
+      if (!res.choose_model) toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
+      serverModels.keep(modelsOf(e))
       setTestFailed(problemText(t, e))
     } finally {
       setTesting(false)
@@ -318,14 +337,18 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             </SettingsField>
             <SettingsField id={`${id}-model`} label={t('admin.ai.model', 'Model')}>
               {(control) => (
-                <Input
-                  {...control}
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  disabled={!editable}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+                <>
+                  <Input
+                    {...control}
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    disabled={!editable}
+                    autoComplete="off"
+                    spellCheck={false}
+                    list={serverModels.listId}
+                  />
+                  <AIModelNames from={serverModels} />
+                </>
               )}
             </SettingsField>
             <SecretField
@@ -465,7 +488,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                     )
                   : t(
                       'admin.ai.testHint',
-                      'Sends one short question with these values and saves nothing.'
+                      'Asks the provider with these values, without finding data, and saves nothing.'
                     )
             }
           >
@@ -475,24 +498,13 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             </Button>
           </SettingsRow>
         )}
-        {(tested?.json_refused || tested?.usage_missing) && (
-          <SettingsBlock>
-            {tested.json_refused && (
-              <p className="text-dense text-muted-foreground">
-                {t(
-                  'settings.ai.source.test.jsonRefused',
-                  'This server does not take the JSON option. It works without it; an answer that cannot be read is asked again.'
-                )}
-              </p>
-            )}
-            {tested.usage_missing && (
-              <p className="text-dense text-muted-foreground">
-                {t(
-                  'settings.ai.source.test.usageMissing',
-                  'This server does not report tokens, so the monthly allowance is counted from an estimate.'
-                )}
-              </p>
-            )}
+        {tested && (
+          <SettingsBlock className="empty:hidden">
+            <AITestNotes
+              tested={tested}
+              chooseModel={tested.choose_model}
+              className="text-dense text-muted-foreground"
+            />
           </SettingsBlock>
         )}
         {testFailed && (

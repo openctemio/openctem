@@ -167,9 +167,7 @@ func (p *OpenAIProvider) send(ctx context.Context, body openAIRequest, req Compl
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	header := p.extra.header()
-	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
-	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.name == ProviderOpenAICompatible}
+	c, header := p.call()
 	respBody, err := c.post(ctx, p.endpoint, header, jsonBody)
 	if err != nil {
 		return spent(err, req), err
@@ -293,4 +291,11 @@ type openAIUsage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+}
+
+// call is what every request of the connection goes with.
+func (p *OpenAIProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.name == ProviderOpenAICompatible}, header
 }

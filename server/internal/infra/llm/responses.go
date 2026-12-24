@@ -77,9 +77,7 @@ func (p *ResponsesProvider) send(ctx context.Context, body responsesRequest, req
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
-	header := p.extra.header()
-	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
-	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: true}
+	c, header := p.call()
 	respBody, err := c.post(ctx, p.endpoint, header, jsonBody)
 	if err != nil {
 		return spent(err, req), err
@@ -170,4 +168,11 @@ func (r responsesResponse) ended() string {
 		return "error"
 	}
 	return plainName(r.Status)
+}
+
+// call is what every request of the connection goes with.
+func (p *ResponsesProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	keyHeader(header, p.signIn, SignInBearer, p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: true}, header
 }

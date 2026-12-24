@@ -65,7 +65,8 @@ func wasSent(err error) bool {
 	return errors.As(err, &r) && r.sent
 }
 
-// post sends body and returns the JSON object of a successful answer.
+// post sends body and returns the JSON object of a successful answer. Without a body
+// it reads the address.
 func (c caller) post(ctx context.Context, url string, header http.Header, body []byte) ([]byte, error) {
 	for attempt := 0; ; attempt++ {
 		answer, err := c.once(ctx, url, header, body)
@@ -91,12 +92,18 @@ func (c caller) once(ctx context.Context, url string, header http.Header, body [
 	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
 		written.Store(i.Err == nil)
 	}})
-	req, err := http.NewRequestWithContext(traced, http.MethodPost, url, bytes.NewReader(body))
+	method := http.MethodPost
+	if body == nil {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(traced, method, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header = header.Clone()
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
 		err = transportError(ctx, err)
@@ -175,6 +182,7 @@ var (
 	tooLongCodes = []string{"context_length_exceeded", "context_window_exceeded", "request_too_large", "exceed_context_size_error"}
 	tooLongTexts = []string{"maximum context length", "context length exceeded", "prompt is too long", "exceeds the context", "exceed context",
 		"available context size", "context length is only", "longer than the model's context length"}
+	loadingTexts = []string{"loading model", "loading the model", "model is loading", "currently loading", "still loading"}
 )
 
 // classOf reads a status together with the code and text of the error. A code is
@@ -220,6 +228,8 @@ func (c caller) classOf(status int, said serverSays) error {
 	case status == http.StatusInternalServerError, status == http.StatusNotImplemented:
 		// It may be this one question's doing.
 		return fmt.Errorf("server error")
+	case status == http.StatusServiceUnavailable && said.has(loadingTexts):
+		return errModelLoading
 	case status > http.StatusInternalServerError:
 		return ErrUnavailable
 	case status >= 300 && status < 400, status == http.StatusMethodNotAllowed, status == http.StatusGone, status < 300:

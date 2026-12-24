@@ -184,9 +184,7 @@ func (p *GeminiProvider) send(ctx context.Context, body geminiRequest, req Compl
 
 	// The API key goes in a header, never in the query string (URLs are logged by
 	// proxies/trace tooling).
-	header := p.extra.header()
-	keyHeader(header, p.signIn, usualSignIn(ProviderGeminiCompatible), p.apiKey)
-	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.base != ""}
+	c, header := p.call()
 	respBody, err := c.post(ctx, p.url(), header, jsonBody)
 	if err != nil {
 		return spent(err, req), err
@@ -301,4 +299,11 @@ type geminiUsageMetadata struct {
 	PromptTokenCount     int `json:"promptTokenCount"`
 	CandidatesTokenCount int `json:"candidatesTokenCount"`
 	TotalTokenCount      int `json:"totalTokenCount"`
+}
+
+// call is what every request of the connection goes with.
+func (p *GeminiProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	keyHeader(header, p.signIn, usualSignIn(ProviderGeminiCompatible), p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.base != ""}, header
 }

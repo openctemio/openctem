@@ -27,6 +27,11 @@ import {
   AIProviderOptions,
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
+import {
+  AIModelNames,
+  AITestNotes,
+  useAIModels,
+} from '@/features/shared/components/ai-connection-test'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 
 import {
@@ -73,7 +78,10 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
     'The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.',
   quota_exceeded: 'The provider’s quota is used up. Add credit or raise the limit there.',
   rate_limited: 'The provider gets too many requests now. Try again in a moment.',
-  timeout: 'The provider did not answer in time. Try again, or check that the model is running.',
+  timeout:
+    'The provider did not answer in time. The model may still be loading: try again in a moment, or check that it is running.',
+  model_loading: 'The model is still loading. Try again in a moment.',
+  choose_model: 'The address works. Choose a model.',
   not_working:
     'The provider answered that it is not working now or has too much to do. Try again in a moment.',
   wrong_address:
@@ -129,6 +137,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     }
   })
   const resetChoice = choice.reset
+  const serverModels = useAIModels(provider, baseUrl)
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -230,6 +239,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       if (key.trim() !== '') body.api_key = key.trim()
       const res = await testAIProvider(body)
       setTested(res)
+      serverModels.keep(res.models)
+      if (res.model && model.trim() === '') setModel(res.model)
     } catch (err) {
       toast.error(getErrorMessage(err))
     } finally {
@@ -356,12 +367,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 disabled={!canEdit || saving}
                 autoComplete="off"
                 spellCheck={false}
+                list={serverModels.listId}
                 placeholder={
                   compat
                     ? t('settings.ai.source.modelRequired', 'Required, for example llama3')
                     : t('settings.ai.source.modelDefault', 'Leave empty for the default')
                 }
               />
+              <AIModelNames from={serverModels} />
               {otherModel && (
                 <p className="text-sm text-muted-foreground" role="status">
                   {t(
@@ -495,25 +508,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
-          {tested && (
+          {tested && tested.code !== 'choose_model' && (
             <p className={tested.ok ? 'text-success' : 'text-destructive'}>{testMessage}</p>
           )}
-          {tested?.json_refused && (
-            <p className="text-muted-foreground">
-              {t(
-                'settings.ai.source.test.jsonRefused',
-                'This server does not take the JSON option. It works without it; an answer that cannot be read is asked again.'
-              )}
-            </p>
-          )}
-          {tested?.usage_missing && (
-            <p className="text-muted-foreground">
-              {t(
-                'settings.ai.source.test.usageMissing',
-                'This server does not report tokens, so the monthly allowance is counted from an estimate.'
-              )}
-            </p>
-          )}
+          <AITestNotes
+            tested={tested}
+            chooseModel={tested?.code === 'choose_model'}
+            className="text-muted-foreground"
+          />
         </div>
 
         {/* Test shows once there is something to test; Save is the save bar. */}

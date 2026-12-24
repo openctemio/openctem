@@ -34,6 +34,7 @@ const (
 	ProblemInvalidAnswer     = "invalid_answer"
 	ProblemNotSupported      = "request_not_supported"
 	ProblemNotWorking        = "not_working"
+	ProblemModelLoading      = "model_loading"
 	ProblemOther             = "provider_error"
 )
 
@@ -41,11 +42,14 @@ const (
 var Problems = []string{ProblemNameNotFound, ProblemBlockedAddress, ProblemProxy, ProblemCertificate, ProblemConnectionRefused,
 	ProblemUnreachable, ProblemNoConnection, ProblemTimeout, ProblemAuthFailed, ProblemAccessDenied, ProblemQuota, ProblemRateLimited,
 	ProblemModelNotAvailable, ProblemWrongAddress, ProblemMissingV1, ProblemNotAnAIAnswer, ProblemInvalidAnswer,
-	ProblemNotSupported, ProblemNotWorking, ProblemOther}
+	ProblemNotSupported, ProblemNotWorking, ProblemModelLoading, ProblemOther}
 
 // errNoConnection: the provider was not reached at all. For a run it is a provider
 // that is away.
 var errNoConnection = fmt.Errorf("%w: no connection", ErrUnavailable)
+
+// errModelLoading: the server is there and gets its model ready. A run waits for it.
+var errModelLoading = fmt.Errorf("%w: the model is loading", ErrUnavailable)
 
 // Problem names what err says about the connection ("" for no error). SECURITY: what
 // it says about an address before anything answered is for platform administrators.
@@ -91,6 +95,7 @@ func Problem(err error, provider, baseURL string) string {
 		{ErrTimeout, ProblemTimeout},
 		{ErrRateLimited, ProblemRateLimited},
 		{ErrInvalidResponse, ProblemInvalidAnswer},
+		{errModelLoading, ProblemModelLoading},
 		{ErrUnavailable, ProblemNotWorking},
 	} {
 		if errors.Is(err, p.is) {
@@ -115,7 +120,7 @@ func missingV1(provider, baseURL string) bool {
 	return err == nil && u.Host != "" && !strings.EqualFold(u.Hostname(), noVersionHost) && !versionInPath.MatchString(u.Path)
 }
 
-// TestRequest is all that a test of a connection sends: no finding data.
+// TestRequest is the question of a connection test: no finding data.
 func TestRequest() CompletionRequest {
 	return CompletionRequest{UserPrompt: `Reply with this JSON and nothing else: {"ok":true}`, MaxTokens: 20, JSONMode: true, Once: true}
 }

@@ -74,12 +74,9 @@ var (
 	ErrNoActor      = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
 )
 
-var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9@/][A-Za-z0-9._:/@\-]{0,127}$`)
-	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
-)
+var keyRE = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
 
-func validModel(m string) bool { return modelRE.MatchString(m) && llm.ModelStaysInPath(m) }
+func validModel(m string) bool { return llm.ValidModel(m) }
 
 // OrgPolicy is the platform policy on organizations' own providers.
 type OrgPolicy interface {
@@ -551,6 +548,10 @@ type TestResult struct {
 	JSONRefused bool
 	// NoUsage: the server does not report tokens; they are estimated.
 	NoUsage bool
+	// Models, Model and Window: see llm.Checked.
+	Models []string
+	Model  string
+	Window string
 }
 
 // Test codes: these, and the names of llm.Problem.
@@ -559,6 +560,7 @@ const (
 	TestInvalidURL        = "invalid_url"
 	TestKeyRequired       = "key_required"
 	TestNotConfigured     = "not_configured"
+	TestChooseModel       = "choose_model" // the address works; no model was given
 	TestBlockedAddress    = llm.ProblemBlockedAddress
 	TestAuthFailed        = llm.ProblemAuthFailed
 	TestRateLimited       = llm.ProblemRateLimited
@@ -573,13 +575,7 @@ const (
 	TestNotSupported      = llm.ProblemNotSupported
 )
 
-// How long a test waits: a person is watching, and the request ends too.
-const (
-	testTime    = 25 * time.Second
-	maxTestTime = 50 * time.Second
-)
-
-// Test calls the provider with one tiny prompt. The values to test are the
+// Test calls the provider without finding data (llm.Check). The values to test are the
 // ones in "in" (what is on the form) over the stored ones; the stored key is
 // used only when the provider, base URL, sign-in and extra headers are the stored ones. The call is
 // server-side, SSRF-guarded and rate limited per organization.
@@ -659,7 +655,7 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 		key = plain
 	}
 	if next.Provider.OwnAddress() {
-		if baseURL == "" || model == "" {
+		if baseURL == "" {
 			return TestResult{Code: TestNotConfigured}
 		}
 		norm, err := llm.ValidateBaseURL(ctx, baseURL, false)
@@ -684,18 +680,21 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 		return TestResult{Code: TestNotConfigured}
 	}
 	// SECURITY: AllowPrivate is never set for an organization.
-	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
-		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second})
-	if err != nil {
-		return TestResult{Code: TestNotConfigured}
-	}
-	cctx, cancel := context.WithTimeout(ctx, min(max(testTime, time.Duration(next.AnswerSeconds)*time.Second), maxTestTime))
+	spec := llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
+		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second}
+	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(spec))
 	defer cancel()
-	answer, err := p.Complete(cctx, llm.TestRequest())
-	if err != nil {
-		return TestResult{Code: s.testCode(err, provider, baseURL)}
+	got, err := llm.Check(cctx, s.builder.BuildPlatformProvider, spec)
+	switch {
+	case errors.Is(err, llm.ErrProviderNotConfigured), errors.Is(err, llm.ErrInvalidProvider):
+		return TestResult{Code: TestNotConfigured}
+	case err != nil:
+		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models}
+	case got.ChooseModel:
+		return TestResult{Code: TestChooseModel, Models: got.Models}
 	}
-	return TestResult{OK: true, Code: TestOK, JSONRefused: answer.FormatRefused, NoUsage: answer.UsageEstimated}
+	return TestResult{OK: true, Code: TestOK, JSONRefused: got.FormatRefused, NoUsage: got.UsageEstimated,
+		Models: got.Models, Model: got.Model, Window: got.Window}
 }
 
 // addressRefused reports an address the platform does not connect to. SECURITY: the

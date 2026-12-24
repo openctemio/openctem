@@ -172,7 +172,7 @@
   "admin.ai.test": "Kiểm tra kết nối",
   "admin.ai.testButton": "Kiểm tra",
   "admin.ai.testFailed": "Kiểm tra kết nối thất bại",
-  "admin.ai.testHint": "Gửi một câu hỏi ngắn bằng các giá trị này và không lưu gì.",
+  "admin.ai.testHint": "Hỏi nhà cung cấp với các giá trị này, không gửi dữ liệu phát hiện và không lưu gì.",
   "admin.ai.testOk": "Nhà cung cấp đã trả lời",
   "admin.ai.title": "Nhà cung cấp AI của nền tảng",
   "admin.aiApplications.kind.dynamic": "Tự đăng ký (chưa xác minh)",

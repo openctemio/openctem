@@ -153,3 +153,20 @@ export function requestAddress(provider: string, baseUrl: string, model = ''): s
   if (provider === 'openai_responses') return `${root}${path.replace(/\/responses$/, '')}/responses`
   return `${root}${path.replace(/\/chat\/completions$/, '')}/chat/completions`
 }
+
+/** What a connection test found out, for an organization and for the platform. */
+export interface AITestFindings {
+  /** It works, but without the JSON option. */
+  json_refused?: boolean
+  /** It does not report tokens; they are estimated. */
+  usage_missing?: boolean
+  /** The names the server has for "model". */
+  models?: string[]
+  /** The model that was tested. */
+  model?: string
+  /** Whether a question as long as a typical finding fits. */
+  window?: 'fits' | 'too_small' | 'not_checked' | ''
+}
+
+/** A test may take longer than another request: a model can still be loading. */
+export const AI_TEST_TIMEOUT = 60_000

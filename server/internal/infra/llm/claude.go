@@ -118,10 +118,7 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	header := p.extra.header()
-	header.Set("Anthropic-Version", claudeAPIVersion)
-	keyHeader(header, p.signIn, usualSignIn(ProviderAnthropicCompatible), p.apiKey)
-	c := caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.endpoint != ""}
+	c, header := p.call()
 	respBody, err := c.post(ctx, cmp.Or(p.endpoint, claudeAPIURL), header, jsonBody)
 	if err != nil {
 		return spent(err, req), err
@@ -191,4 +188,12 @@ type contentBlock struct {
 type claudeUsage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
+}
+
+// call is what every request of the connection goes with.
+func (p *ClaudeProvider) call() (caller, http.Header) {
+	header := p.extra.header()
+	header.Set("Anthropic-Version", claudeAPIVersion)
+	keyHeader(header, p.signIn, usualSignIn(ProviderAnthropicCompatible), p.apiKey)
+	return caller{name: p.Name(), client: p.httpClient, retries: p.maxRetries, wait: p.retryWait, own: p.endpoint != ""}, header
 }

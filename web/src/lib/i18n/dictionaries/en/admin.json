@@ -172,7 +172,7 @@
   "admin.ai.test": "Test the connection",
   "admin.ai.testButton": "Test",
   "admin.ai.testFailed": "The connection test failed",
-  "admin.ai.testHint": "Sends one short question with these values and saves nothing.",
+  "admin.ai.testHint": "Asks the provider with these values, without finding data, and saves nothing.",
   "admin.ai.testOk": "The provider answered",
   "admin.ai.title": "Platform AI provider",
   "admin.aiApplications.kind.dynamic": "Self-registered (unverified)",

@@ -10,7 +10,7 @@
  */
 import useSWR from 'swr'
 
-import type { AIAuthority } from '@/lib/ai-connection'
+import { AI_TEST_TIMEOUT, type AIAuthority, type AITestFindings } from '@/lib/ai-connection'
 import { get, post, put } from '@/lib/api/client'
 
 export type AISource = 'platform' | 'own' | 'off'
@@ -98,16 +98,14 @@ export type AITestCode =
   | 'certificate'
   | 'request_not_supported'
   | 'not_working'
+  | 'model_loading'
+  | 'choose_model'
   | 'missing_v1'
   | 'invalid_answer'
 
-export interface AITestResult {
+export interface AITestResult extends AITestFindings {
   ok: boolean
   code: AITestCode
-  /** It works, but without the JSON option. */
-  json_refused?: boolean
-  /** It does not report tokens; they are estimated. */
-  usage_missing?: boolean
 }
 
 export const AI_SETTINGS_URL = '/api/v1/organization/settings/ai'
@@ -120,7 +118,7 @@ export async function updateAISettings(patch: AISettingsPatch): Promise<AISettin
   return put<AISettings>(AI_SETTINGS_URL, patch)
 }
 
-/** Calls the provider from the server with one tiny prompt (no finding data). */
+/** Calls the provider from the server, without finding data. */
 export async function testAIProvider(values: AISettingsPatch): Promise<AITestResult> {
-  return post<AITestResult>(`${AI_SETTINGS_URL}/test`, values)
+  return post<AITestResult>(`${AI_SETTINGS_URL}/test`, values, { timeout: AI_TEST_TIMEOUT })
 }

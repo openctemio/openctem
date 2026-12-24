@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
+import type { AITestFindings } from '@/lib/ai-connection'
 import type {
   AlertWebhookSettings,
   CaptchaSettings,
@@ -280,7 +281,7 @@ export function saveOrgAIPolicy(input: {
 
 /** Tests the values of the page; nothing is saved. */
 export function testPlatformAI(input: PlatformAIConnection) {
-  return adminFetch<{ json_refused: boolean; usage_missing: boolean }>(`${AI}/test`, {
+  return adminFetch<AITestFindings & { choose_model?: boolean }>(`${AI}/test`, {
     method: 'POST',
     body: input,
   })

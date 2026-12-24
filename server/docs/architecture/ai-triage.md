@@ -467,6 +467,21 @@ status).
 - **Model allow-list** (console): when set, the platform model must be one
   of the listed models.
 
+### What a test finds out
+
+The connection test of both pages ([requirements](../specs/ai-model-list-and-window.md)) also
+
+- reads **which models the server has**, from the list of its format (`/models` beside the address of the questions),
+  and offers the names for "Model". A server at an own address can be tested without a model: its only model is taken,
+  of several the person chooses. The name can always be typed; Azure has no list, because it would not hold the names of
+  the deployments. The list is read like a question is sent: same address rules, sign-in and certificate authority, no
+  redirect. Only names that could be saved are kept, at most 500.
+- checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
+  servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
+  `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also
+  needs room for its answer (`AI_MAX_TOKENS`), so a window of 8,192 tokens is the least to plan with.
+- says that a model **is still loading**, when the server says so. A test at an own address waits up to 50 seconds.
+
 ### Extra headers
 
 A server at your own address can get up to 10 extra headers with every request,
@@ -528,12 +543,13 @@ it).
   the delay apply at once without step-up, so it can be stopped in one click.
   Saving the policy never turns AI triage on (consent stays a separate,
   critical-audited step).
-- POST `/test` calls the provider from the server with one tiny prompt (fixed
+- POST `/test` calls the provider from the server with a short question (fixed
   text, no finding data), with the form's values over the stored ones, and
-  answers `{ok, code, json_refused, usage_missing}` with a fixed code (`ok`, `invalid_url`,
+  answers `{ok, code, json_refused, usage_missing, models, model, window}` (see
+  What a test finds out) with a fixed code (`ok`, `choose_model`, `invalid_url`,
   `blocked_address`, `key_required`, `not_configured`, `auth_failed`,
   `access_denied`, `quota_exceeded`, `rate_limited`, `timeout`,
-  `not_working`, `wrong_address`, `missing_v1`, `not_an_ai_answer`,
+  `not_working`, `model_loading`, `wrong_address`, `missing_v1`, `not_an_ai_answer`,
   `invalid_answer`, `certificate`, `model_not_available`,
   `request_not_supported`, `provider_error`), never the provider's text. An
   address the platform does not connect to reads the same whatever the reason:
