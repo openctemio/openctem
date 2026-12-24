@@ -22,7 +22,9 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
   gained is less than half of what the extra requests could bring, the number goes back, and is tried again after 10
   minutes. A server that queues questions inside itself is so not asked for more than it does at once.
 - **R4.** An answer that is too late, or a refusal for overload, halves the number at once, as before. The next try for
-  more comes 2 hours later; up to the starting number it grows back one by one, as before.
+  more comes 2 hours later; up to the starting number it grows back one by one, as before. While a connection is held
+  after a failure, one call at a time tries it. When that call fails too, nothing is halved, also for a chosen number:
+  it was alone and says nothing about how many at once are too many.
 - **R5.** From three requests at the same time on, one stays free for people who wait for an answer, also while the
   number is found.
 - **R6.** At a server of one's own the default number of requests a minute does not apply to the queue: there the
@@ -40,11 +42,13 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
    minutes.
 4. **No work waiting** (R3). Nothing is tried, however many answers come.
 5. **Too late** (R4). At 10 an answer comes too late: 5, and no try for 2 hours.
-6. **People** (R5). At 4 with work waiting: three calls of the queue, the fourth place for a person.
-7. **Queue at an own server** (R6). More than 20 a minute from the queue; the 21st other call of the same organization
+6. **A minute of refusals** (R4). At 16 a refusal, then four calls alone that fail, then an answer: 8, not 1. A refusal
+   after that: 4.
+7. **People** (R5). At 4 with work waiting: three calls of the queue, the fourth place for a person.
+8. **Queue at an own server** (R6). More than 20 a minute from the queue; the 21st other call of the same organization
    waits, and one of another organization does not.
-8. **Hosted** (R6). The queue is held at the default.
-9. **Changed** (R1). A number is entered while a connection had found its own: the entered one counts from the next call,
+9. **Hosted** (R6). The queue is held at the default.
+10. **Changed** (R1). A number is entered while a connection had found its own: the entered one counts from the next call,
    and what was found is not used.
 
 ## Limits

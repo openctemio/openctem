@@ -40,6 +40,7 @@ func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
 	t.Run("who gets a place", func(t *testing.T) { rig{t, s, pass}.whoGetsAPlace() })
 	t.Run("how a place ends", func(t *testing.T) { rig{t, s, pass}.howAPlaceEnds() })
 	t.Run("fewer places for a slow model", func(t *testing.T) { rig{t, s, pass}.adapts() })
+	t.Run("one call alone does not cut", func(t *testing.T) { rig{t, s, pass}.probes() })
 	t.Run("more places where they help", func(t *testing.T) { rig{t, s, pass}.finds() })
 }
 
@@ -356,4 +357,54 @@ func (r rig) finds() {
 			}
 		}
 	})
+}
+
+// While the connection is held one call runs. That it fails too says nothing about
+// how many at once are too many, for a chosen number and for one that is found.
+func (r rig) probes() {
+	ctx := context.Background()
+	for kind, places := range map[string]int{"chosen": 16, "found": llm.Found(16)} {
+		r.t.Run(kind, func(t *testing.T) {
+			c := name()
+			now := func(want int, when string) {
+				t.Helper()
+				if _, n, err := r.s.Used(ctx, c, places); err != nil || n != want {
+					t.Errorf("%s: %d places, want %d (%v)", when, n, want, err)
+				}
+			}
+			// A call that began ago is refused.
+			refused := func(ago time.Duration) {
+				t.Helper()
+				r.must(r.s.Adapt(ctx, c, places, false, ago))
+				_, err := r.s.Down(ctx, c, ago, 0)
+				r.must(err)
+			}
+			refused(0)
+			now(8, "the first refusal")
+			for range 4 {
+				r.pass(20 * time.Millisecond)
+				refused(5 * time.Millisecond)
+			}
+			now(8, "four calls alone")
+			r.pass(20 * time.Millisecond)
+			r.must(r.s.Adapt(ctx, c, places, false, 5*time.Millisecond))
+			now(8, "a late answer to a call alone")
+
+			r.pass(20 * time.Millisecond)
+			r.must(r.s.Up(ctx, c, 0))
+			r.must(r.s.Adapt(ctx, c, places, true, 0))
+			now(8, "an answer")
+			r.pass(20 * time.Millisecond)
+			refused(0)
+			now(4, "a refusal with all at work")
+
+			// It was away, not overloaded; a call from before that comes too late.
+			c = name()
+			r.pass(20 * time.Millisecond)
+			_, err := r.s.Down(ctx, c, 0, 0)
+			r.must(err)
+			r.must(r.s.Adapt(ctx, c, places, false, time.Minute))
+			now(8, "a late answer to a call from before the hold")
+		})
+	}
 }

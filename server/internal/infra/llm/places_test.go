@@ -291,3 +291,29 @@ func TestPlaceRange(t *testing.T) {
 		t.Errorf("%d", got)
 	}
 }
+
+// A minute of refusals: the first one halves the places, the calls that try after
+// each hold do not.
+func TestPlaced_OneMinuteOfRefusals(t *testing.T) {
+	for kind, places := range map[string]int{"chosen": 16, "found": llm.Found(16)} {
+		c, model := newClock(), &busyModel{err: llm.ErrRateLimited}
+		s := llm.MemoryPlacesAt(c.now)
+		p := llm.WithPlaces(model, s, "c", places)
+		for range 5 {
+			c.pass(time.Second)
+			var wait *llm.WaitError
+			if _, err := p.Complete(t.Context(), llm.CompletionRequest{}); !errors.As(err, &wait) {
+				t.Fatalf("%s: %v", kind, err)
+			}
+			c.pass(wait.After)
+		}
+		c.pass(time.Second)
+		model.err = nil
+		if _, err := p.Complete(t.Context(), llm.CompletionRequest{}); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if _, n, _ := s.Used(t.Context(), "c", places); n != 8 || model.calls.Load() != 6 {
+			t.Errorf("%s: %d places after %d calls, want 8 after 6", kind, n, model.calls.Load())
+		}
+	}
+}
