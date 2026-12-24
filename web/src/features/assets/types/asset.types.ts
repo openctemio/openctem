@@ -539,6 +539,10 @@ export interface Asset {
    * there (api docs/architecture/asset-liveness.md). Absent: not checked.
    */
   liveness?: AssetLiveness
+  /** Why the asset is out of scope, on a list; do_not_scan hides nothing. */
+  outOfScopeKind?: string
+  /** That reason hides it from default lists and figures. */
+  outOfScope?: boolean
 
   /**
    * When true, the background lifecycle worker will never change

@@ -92,7 +92,7 @@ func NewEffects(repo EffectsRepository, audit auditapp.EventWriter, log *logger.
 }
 
 // SetHiding is the installation's safety switch (SCOPE_HIDE_OUT_OF_SCOPE).
-// Off, the next passes clear every out-of-scope flag, so everything hidden is
+// Off, the next passes clear every reason that hides, so everything hidden is
 // back in every view; closing findings for good is not affected.
 func (e *Effects) SetHiding(on bool) { e.hide = on }
 

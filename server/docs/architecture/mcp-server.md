@@ -112,11 +112,11 @@ one, `next_page`, the same shape as the pentest list tools.
 ### Polling for changes
 
 A client that polls `list_findings` with `updated_after` (or `GET /findings` with `updated_at_gte`) must send
-`out_of_scope=include`. By default findings on out-of-scope assets are left out, and neither hiding an asset nor
-bringing it back changes `updated_at`. **A default poll therefore misses a finding that arrived while its asset was
-hidden, also after the asset is back.** With `include` it is returned when it arrives, marked `asset_out_of_scope`.
-The change of scope itself is no update of the finding; it is in the audit log (`asset.out_of_scope`,
-`asset.back_in_scope`).
+`out_of_scope=include`. By default findings hidden because their asset is out of scope (not the organization's, retired
+or archived; not "do not scan") are left out, and neither hiding an asset nor bringing it back changes `updated_at`. **A
+default poll therefore misses a finding that arrived while its asset was hidden, also after the asset is back.** With
+`include` it is returned when it arrives, marked `asset_out_of_scope`. The change of scope itself is no update of the
+finding; it is in the audit log (`asset.out_of_scope`, `asset.back_in_scope`).
 
 ### Counts that agree
 

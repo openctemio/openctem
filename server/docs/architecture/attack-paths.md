@@ -21,6 +21,9 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
+- An asset that is not ours, retired or archived ([out-of-scope.md](out-of-scope.md)) is not a node. A path that needs one
+  ends there; it is never joined across. An asset that only must not be scanned is a node like any other: it still
+  exists, and an attacker does not respect our exclusion.
 
 ## Figures
 

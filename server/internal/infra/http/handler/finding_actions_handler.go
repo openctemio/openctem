@@ -95,7 +95,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
-// @Param  out_of_scope  query  string  false  "findings on out-of-scope assets: exclude (the default), only or include equals"  Enums(exclude, only, include)
+// @Param  out_of_scope  query  string  false  "findings hidden because their asset is not ours, retired or archived: exclude (the default), only or include equals"  Enums(exclude, only, include)
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
 // @Param  vulnerability_id  query  []string  false  "vulnerability id: any of (comma list)"  collectionFormat(csv)
@@ -303,7 +303,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
-// @Param  out_of_scope  query  string  false  "findings on out-of-scope assets: exclude (the default), only or include equals"  Enums(exclude, only, include)
+// @Param  out_of_scope  query  string  false  "findings hidden because their asset is not ours, retired or archived: exclude (the default), only or include equals"  Enums(exclude, only, include)
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
 // @Param  vulnerability_id  query  []string  false  "vulnerability id: any of (comma list)"  collectionFormat(csv)
