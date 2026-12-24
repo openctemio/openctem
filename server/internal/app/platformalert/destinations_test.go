@@ -1,6 +1,7 @@
 package platformalert
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -79,7 +80,7 @@ func (b *destBench) state(want string, why string) {
 
 func (b *destBench) test() Destination {
 	b.t.Helper()
-	d, err := b.d.Test(context.Background(), cst.SuperAdmin(b.t), DestinationWebhook)
+	d, err := b.d.Test(context.Background(), cst.SuperAdmin(b.t), DestinationWebhook, "", "")
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -265,18 +266,18 @@ func TestDestinations_OnlyOne(t *testing.T) {
 func TestTest_UnknownOrNotSet(t *testing.T) {
 	b := newDestBench(t)
 	ctx := context.Background()
-	if _, err := b.d.Test(ctx, cst.SuperAdmin(t), "pager"); !errors.Is(err, ErrUnknownDestination) {
+	if _, err := b.d.Test(ctx, cst.SuperAdmin(t), "pager", "", ""); !errors.Is(err, ErrUnknownDestination) {
 		t.Fatalf("err = %v", err)
 	}
 	b.hook.status = ChannelStatus{}
-	if _, err := b.d.Test(ctx, cst.SuperAdmin(t), DestinationWebhook); !errors.Is(err, ErrNotConfigured) {
+	if _, err := b.d.Test(ctx, cst.SuperAdmin(t), DestinationWebhook, "", ""); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)
 	}
 	b.hook.status = ChannelStatus{Address: "w1"}
 	if d := b.test(); d.LastTest == nil || d.State != StateOff {
 		t.Fatalf("a stored address is tested before it is turned on: %+v", d)
 	}
-	if _, err := b.d.Test(ctx, nil, DestinationWebhook); !errors.Is(err, ErrNoActor) {
+	if _, err := b.d.Test(ctx, nil, DestinationWebhook, "", ""); !errors.Is(err, ErrNoActor) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -334,7 +335,7 @@ func TestSendTest_OutcomeInWords(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client, target := c.setup(t)
 			d, _, repo := webhookBench(t, client, target)
-			got, err := d.Test(context.Background(), cst.SuperAdmin(t), DestinationWebhook)
+			got, err := d.Test(context.Background(), cst.SuperAdmin(t), DestinationWebhook, "", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -358,7 +359,7 @@ func TestSendTest_SameWayAsARealAlert(t *testing.T) {
 	if err := d.DeliverAdmins(ctx, "[CRITICAL] Free space on data: 8% free", "<p>x</p>"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Test(ctx, cst.SuperAdmin(t), DestinationWebhook); err != nil {
+	if _, err := d.Test(ctx, cst.SuperAdmin(t), DestinationWebhook, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -382,7 +383,7 @@ func TestWebhook_AddressChangeAsksAgain(t *testing.T) {
 	r := newReceiver(t)
 	d, svc, _ := webhookBench(t, r.srv.Client(), r.srv.URL+"/hook")
 	ctx, who := context.Background(), cst.SuperAdmin(t)
-	got, err := d.Test(ctx, who, DestinationWebhook)
+	got, err := d.Test(ctx, who, DestinationWebhook, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,5 +409,72 @@ func TestWebhook_AddressChangeAsksAgain(t *testing.T) {
 	}
 	if s := state(); s != StateUnconfirmed {
 		t.Fatalf("a new address: %s", s)
+	}
+}
+
+// brokenChannel panics where a library could.
+type brokenChannel struct {
+	*fakeChannel
+	inStatus bool
+}
+
+func (c *brokenChannel) Status(ctx context.Context) (ChannelStatus, error) {
+	if c.inStatus {
+		panic("status of https://hooks.example.com/token")
+	}
+	return c.fakeChannel.Status(ctx)
+}
+
+func (c *brokenChannel) Send(context.Context, string, string) error {
+	panic("post https://hooks.example.com/token")
+}
+
+// A panic in a mail or HTTP library is a failed delivery: it neither takes the
+// API down nor writes what the library said to the log.
+func TestDelivery_PanicIsAFailure(t *testing.T) {
+	b := newDestBench(t)
+	var out bytes.Buffer
+	log := logger.New(logger.Config{Level: "debug", Format: "json", Output: &out})
+	broken := &brokenChannel{fakeChannel: b.hook}
+	b.d = NewDestinations(b.repo, nil, log, b.mail, broken)
+	ctx := context.Background()
+	if err := b.d.NotifyAdmins(ctx, "a", "b"); err != nil {
+		t.Fatal(err)
+	}
+	b.d.wait()
+	if _, m, w := b.view(); w.LastMessage == nil || w.LastMessage.Code != adminnotice.CodeFailed || m.LastMessage == nil || m.LastMessage.Code != adminnotice.CodeAccepted {
+		t.Fatalf("mail %+v, webhook %+v", m.LastMessage, w.LastMessage)
+	}
+	if err := b.d.DeliverAdmins(ctx, "a", "b"); err != nil {
+		t.Fatalf("the e-mail was accepted: %v", err)
+	}
+	if err := b.d.Only(DestinationWebhook).DeliverAdmins(ctx, "a", "b"); err == nil {
+		t.Fatal("a watch must learn that nothing was sent")
+	}
+	broken.inStatus = true
+	_ = b.d.NotifyAdmins(ctx, "a", "b")
+	b.d.wait()
+	if !strings.Contains(out.String(), "alert_sender_panic") || strings.Contains(out.String(), "token") {
+		t.Fatalf("log: %s", out.String())
+	}
+}
+
+// Who sent a test is in the audit log, not in the message.
+func TestSendTest_IsAudited(t *testing.T) {
+	b := newDestBench(t)
+	b.test()
+	b.hook.err = &adminnotice.DeliveryError{Code: adminnotice.CodeRejected, Status: 404}
+	b.test()
+	if len(b.audit.Entries) != 2 {
+		t.Fatalf("entries = %d", len(b.audit.Entries))
+	}
+	for i, want := range []string{adminnotice.CodeAccepted, adminnotice.CodeRejected} {
+		e := b.audit.Entries[i]
+		if e.Action != ActionTested || e.RequestBody["destination"] != DestinationWebhook || e.RequestBody["result"] != want {
+			t.Fatalf("entry %d = %s %v", i, e.Action, e.RequestBody)
+		}
+	}
+	if log := b.audit.JSON(t); strings.Contains(log, "hooks.example.com") {
+		t.Fatalf("no address in the audit log: %s", log)
 	}
 }
