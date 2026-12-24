@@ -1102,6 +1102,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Scope.SetAuditService(svc.Audit)
 	handlers.Scope.SetSettingsStore(svc.Tenant)
 	handlers.Scope.SetEffectReader(svc.ScopeEffects)
+	if svc.ScopeReach != nil {
+		handlers.Scope.SetReach(svc.ScopeReach)
+	}
 	// People on scope responses are named from this tenant's members only.
 	scopeActors := postgres.NewScopeActorRepository(deps.DB)
 	handlers.Scope.SetActorNamer(scopeActors)

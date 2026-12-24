@@ -146,6 +146,7 @@ import (
 	scanzoneapp "github.com/openctemio/openctem/server/internal/app/scanzone"
 	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
+	"github.com/openctemio/openctem/server/internal/app/scopereach"
 	signupapp "github.com/openctemio/openctem/server/internal/app/signup"
 	"github.com/openctemio/openctem/server/internal/app/sla"
 	"github.com/openctemio/openctem/server/internal/app/storagequota"
@@ -862,7 +863,9 @@ type Services struct {
 	// SensorGrant manages per-sensor grants (RFC-052 §5).
 	SensorGrant *sensorgrant.Service
 	ScanZone    *scanzoneapp.Service
-	ProxyPool   *proxypoolapp.Service
+	// ScopeReach is the sensor of a private range in scope.
+	ScopeReach *scopereach.Service
+	ProxyPool  *proxypoolapp.Service
 	// ToolSource holds the organization keys of third-party tool sources.
 	ToolSource *toolsourceapp.Service
 	// TaskSecrets lists a claimed job's secret refs and answers the sealed
@@ -3327,6 +3330,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.Scan.SetProgramRules(s.BountyProgram) // RFC-065 §12
 	}
 	s.ScanZone = scanzoneapp.NewService(repos.ScanZone, s.Audit, log)
+	s.ScanZone.SetReacher(repos.ScanZone)
+	s.ScopeReach = scopereach.NewService(s.ScanZone, postgres.NewScopeSensorChoiceRepository(&postgres.DB{DB: deps.DB}),
+		workrights.New(s.DataScope, repos.Tenant, workflowPermissionReader{roles: repos.Role}, middleware.BindWorkRights), log)
 	if s.ScanWindowResolver != nil {
 		s.ScanWindow = scanwindowapp.NewService(repos.ScanWindowPolicy, repos.ScanWindowPolicy, repos.ScanWindowOverride, s.ScanWindowResolver, log)
 		s.ScanWindow.SetTagRulesInvalidator(s.TagGovernor)

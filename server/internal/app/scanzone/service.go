@@ -6,6 +6,7 @@ package scanzone
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -25,6 +26,8 @@ type Service struct {
 	repo   zonedom.Repository
 	audit  AuditLogger
 	logger *logger.Logger
+	// reacher stores a chosen sensor (Reach).
+	reacher Reacher
 }
 
 // NewService creates the scan zone service. audit may be nil (tests).
@@ -221,6 +224,70 @@ func (s *Service) AssignSensor(ctx context.Context, tenantID, zoneID, sensorID s
 			WithSeverity(auditdom.SeverityMedium))
 	}
 	return s.repo.GetByID(ctx, tid, zid)
+}
+
+// Reacher stores the choice of a sensor for private ranges in one
+// transaction (*postgres.ScanZoneRepository).
+type Reacher interface {
+	ReachWithSensor(ctx context.Context, tenantID, sensorID shared.ID, by *shared.ID,
+		plan func(zones []*zonedom.Zone, sensorName string) (*zonedom.Reach, error)) (*zonedom.Reach, error)
+	ReachSensorName(ctx context.Context, tenantID, sensorID shared.ID) (string, error)
+}
+
+// SetReacher wires Reach; without it Reach is refused.
+func (s *Service) SetReacher(r Reacher) { s.reacher = r }
+
+// SensorName answers the name of a sensor that can be chosen for a range:
+// the organization's own, not revoked (else ErrSensorNotFound).
+func (s *Service) SensorName(ctx context.Context, tenantID, sensorID shared.ID) (string, error) {
+	if s.reacher == nil {
+		return "", zonedom.ErrSensorNotFound
+	}
+	return s.reacher.ReachSensorName(ctx, tenantID, sensorID)
+}
+
+// Reach gives the sensor every one of the ranges that no sensor reaches yet
+// (zonedom.PlanReach). The caller checked the right to manage zones.
+// approvedBy names the person whose approval of the scope entry applied the
+// choice, for the audit entry.
+func (s *Service) Reach(ctx context.Context, tenantID, sensorID shared.ID, ranges []netip.Prefix, approvedBy string, actx auditapp.AuditContext) (*zonedom.Reach, error) {
+	if s.reacher == nil {
+		return nil, zonedom.ErrSensorNotFound
+	}
+	var by *shared.ID
+	if id, err := shared.IDFromString(actx.ActorID); err == nil {
+		by = &id
+	}
+	out, err := s.reacher.ReachWithSensor(ctx, tenantID, sensorID, by, func(zones []*zonedom.Zone, name string) (*zonedom.Reach, error) {
+		return zonedom.PlanReach(zones, ranges, tenantID, sensorID, name, by)
+	})
+	if err != nil {
+		return nil, err
+	}
+	record := func(ev auditapp.AuditEvent, z *zonedom.Zone) {
+		ev = ev.WithResourceName(z.Name).WithMetadata("sensor_id", sensorID.String()).WithSeverity(auditdom.SeverityMedium)
+		if approvedBy != "" {
+			ev = ev.WithMetadata("scope_entry_approved_by", approvedBy)
+		}
+		s.logAudit(ctx, actx, ev)
+	}
+	const why = "chosen for a private range in scope"
+	for _, z := range out.Assign {
+		record(auditapp.NewSuccessEvent(auditdom.ActionScanZoneSensorAssigned, auditdom.ResourceTypeScanZone, z.ID.String()).
+			WithMessage(fmt.Sprintf("Sensor %s assigned to scan zone '%s': %s", sensorID, z.Name, why)), z)
+	}
+	if z := out.Extend; z != nil {
+		changes := auditdom.NewChanges()
+		changes.Set("ranges", out.Before, z.RangeStrings())
+		record(auditapp.NewSuccessEvent(auditdom.ActionScanZoneUpdated, auditdom.ResourceTypeScanZone, z.ID.String()).
+			WithChanges(changes).WithMessage(fmt.Sprintf("Scan zone '%s' updated: its sensor was %s", z.Name, why)), z)
+	}
+	if z := out.Create; z != nil {
+		record(auditapp.NewSuccessEvent(auditdom.ActionScanZoneCreated, auditdom.ResourceTypeScanZone, z.ID.String()).
+			WithMessage(fmt.Sprintf("Scan zone '%s' created: its sensor was %s", z.Name, why)).
+			WithMetadata("ranges", z.RangeStrings()).WithMetadata("is_default", false), z)
+	}
+	return out, nil
 }
 
 // UnassignSensor removes a sensor from a zone. Its pending commands in the

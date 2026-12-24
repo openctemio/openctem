@@ -27,7 +27,7 @@ adds the range also chooses the sensor, in the same dialog.
 - **R6.** Choosing needs the right to manage scan zones. Without it the line is information: "An administrator still has to
   choose the sensor". At approval the right of the person who chose is checked again, and so is the sensor. If either is gone,
   the entry takes effect without the zone part.
-- **R7.** An entry in effect whose private range has no zone with a sensor says "No sensor reaches this range", with **Choose
+- **R7.** An entry whose private range has no zone with a sensor, in effect or waiting without a choice, says "No sensor reaches this range", with **Choose
   sensor** for who may manage zones. This is computed from the zones, so it is also right for entries added through the API,
   by import or by a connector, and it disappears when somebody solves it on the scan zones page.
 - **R8.** Through the API nothing happens unless the request names a sensor. Import and connectors never name one.
@@ -69,14 +69,17 @@ adds the range also chooses the sensor, in the same dialog.
 
 ## Data
 
-- One migration: two nullable columns on the scope entry, the chosen sensor and who chose it. They are filled only while the
-  entry waits; deleting the sensor or the person clears them. Existing entries stay as they are.
+- One migration: a small table `scope_sensor_choices` with the chosen sensor and who chose it, one row per entry that waits.
+  Approval and rejection take the row away; deleting the entry, the sensor or the person does too. The scope table itself is
+  not touched, so existing entries stay as they are and nothing is locked.
 - Size: the hint reads the organization's zones once per page of entries.
 
 ## Interface
 
 - `POST /api/v1/scope/targets` and `/bulk` take an optional `sensor_id`. The answer has `sensor`: `not_needed`, `applied`,
-  `on_approval`, `missing` or `failed`. Entries carry the same field.
+  `on_approval`, `missing`, `too_wide` or `failed`. Entries carry the same field, and `sensor_choice` while a choice waits.
+- `POST /api/v1/scope/targets/reach` answers for up to 200 values that are about to be added which of them no sensor reaches.
+  The dialog asks it; it writes nothing.
 - `POST /api/v1/scope/targets/{id}/sensor` with `sensor_id` is **Choose sensor**.
 - A range a zone cannot hold (wider than /8, or /32 for IPv6) shows "Split this range to choose a sensor".
 
@@ -96,5 +99,6 @@ adds the range also chooses the sensor, in the same dialog.
 
 | Requirement | Test |
 |---|---|
-| R3 to R9 | server integration tests with a real database, one per scenario |
-| R1, R2, R6, R7 | web tests of the scope dialog and the entry list |
+| R3 to R9 | `internal/infra/http/routes/scope_sensor_db_test.go` (`TestScopeSensor_*`, one per scenario) |
+| R4 | `pkg/domain/scanzone/reach_test.go` |
+| R1, R2, R6, R7 | `web/src/features/scope/components/__tests__/scope-sensor-field.test.tsx` |

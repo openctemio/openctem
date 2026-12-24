@@ -77,13 +77,100 @@ func (r *ScanZoneRepository) CreateWithSensorTx(ctx context.Context, tx *sql.Tx,
 		pq.Array(z.RangeStrings()), nullIDString(z.CreatedBy), z.CreatedAt, z.UpdatedAt); err != nil {
 		return mapZoneWriteError(err)
 	}
+	return assignOrganizationSensor(ctx, tx, z.TenantID, z.ID, sensorID, assignedBy)
+}
+
+// ReachWithSensor gives a sensor of the tenant private ranges: plan decides
+// on the zones as they are inside the transaction, and all of its changes
+// are stored or none. The per-tenant lock and the row locks keep a second
+// choice, a pairing approval and an edit of a zone out until it is done.
+func (r *ScanZoneRepository) ReachWithSensor(ctx context.Context, tenantID, sensorID shared.ID, by *shared.ID,
+	plan func(zones []*scanzone.Zone, sensorName string) (*scanzone.Reach, error),
+) (*scanzone.Reach, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('scan_zones:' || $1::text, 0))`, tenantID.String()); err != nil {
+		return nil, fmt.Errorf("lock scan zones: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM scan_zones WHERE tenant_id = $1 ORDER BY id FOR UPDATE`, tenantID.String()); err != nil {
+		return nil, fmt.Errorf("lock scan zones: %w", err)
+	}
+	name, err := reachSensorName(ctx, tx, tenantID, sensorID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, scanZoneSelect+`
+		WHERE z.tenant_id = $1
+		GROUP BY z.id
+		ORDER BY lower(z.name), z.id`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list scan zones: %w", err)
+	}
+	zones, err := scanZones(rows)
+	if err != nil {
+		return nil, err
+	}
+	out, err := plan(zones, name)
+	if err != nil || out.Empty() {
+		return out, err
+	}
+	for _, z := range out.Assign {
+		if err := assignOrganizationSensor(ctx, tx, tenantID, z.ID, sensorID, by); err != nil {
+			return nil, err
+		}
+	}
+	if z := out.Extend; z != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE scan_zones SET ranges = $3::cidr[], updated_at = $4 WHERE tenant_id = $1 AND id = $2`,
+			tenantID.String(), z.ID.String(), pq.Array(z.RangeStrings()), z.UpdatedAt); err != nil {
+			return nil, mapZoneWriteError(err)
+		}
+	}
+	if out.Create != nil {
+		if err := r.CreateWithSensorTx(ctx, tx, out.Create, sensorID, by); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return out, nil
+}
+
+// ReachSensorName answers the name of a sensor that can be chosen for a
+// range: the organization's own, and not revoked.
+func (r *ScanZoneRepository) ReachSensorName(ctx context.Context, tenantID, sensorID shared.ID) (string, error) {
+	return reachSensorName(ctx, r.db, tenantID, sensorID)
+}
+
+func reachSensorName(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, tenantID, sensorID shared.ID,
+) (string, error) {
+	var name string
+	err := q.QueryRowContext(ctx, `SELECT name FROM sensors
+		WHERE id = $1 AND tenant_id = $2 AND scope = 'organization' AND status <> 'revoked'`, sensorID.String(), tenantID.String()).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", scanzone.ErrSensorNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the sensor: %w", err)
+	}
+	return name, nil
+}
+
+// assignOrganizationSensor assigns a sensor of the same tenant to a zone; a
+// shared sensor or one of another tenant is ErrSensorNotFound.
+func assignOrganizationSensor(ctx context.Context, tx *sql.Tx, tenantID, zoneID, sensorID shared.ID, by *shared.ID) error {
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO scan_zone_sensors (tenant_id, zone_id, sensor_id, created_by)
 		SELECT $1, $2, s.id, $4
 		FROM sensors s
 		WHERE s.id = $3 AND s.tenant_id = $1 AND s.scope = 'organization'
 		ON CONFLICT (zone_id, sensor_id) DO NOTHING`,
-		z.TenantID.String(), z.ID.String(), sensorID.String(), nullIDString(assignedBy))
+		tenantID.String(), zoneID.String(), sensorID.String(), nullIDString(by))
 	if err != nil {
 		return fmt.Errorf("assign sensor to scan zone: %w", err)
 	}

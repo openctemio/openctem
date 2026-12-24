@@ -130,6 +130,7 @@ func (h *ScopeHandler) SelfApproveTarget(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.auditSelfApproval(r, before, target, strings.TrimSpace(req.Reason))
+	h.sensorApproved(r, target)
 	h.discover(tenantID, target)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(h.joinedOut(r, target))

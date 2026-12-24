@@ -69,6 +69,10 @@ func (h *ScopeHandler) ApproveTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetApproved, targetID, before, target)
+	if effective {
+		// The sensor first: scans that wait for this entry start with it.
+		h.sensorApproved(r, target)
+	}
 	out := h.targetOut(r, target)
 	if effective {
 		h.discover(tenantID, target)
@@ -103,6 +107,7 @@ func (h *ScopeHandler) RejectTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetRejected, targetID, before, target)
+	h.sensorRejected(r, target)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(h.targetOut(r, target))
 }
