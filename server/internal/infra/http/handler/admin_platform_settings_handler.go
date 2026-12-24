@@ -1189,7 +1189,6 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 	}
 	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
 	failed := (*platformai.TestError)(nil)
-	tried := errors.As(err, &failed)
 	switch {
 	case errors.Is(err, platformai.ErrNotConfigured):
 		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and enter a key first").WriteJSON(w)
@@ -1197,17 +1196,13 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
 	case errors.Is(err, platformai.ErrTooManyTests):
 		apierror.TooManyRequests("Too many connection tests. Wait a few seconds and try again.").WriteJSON(w)
-	case !tried && errors.Is(err, shared.ErrValidation):
-		apierror.WriteServiceError(w, h.logger, err, "")
-	case err != nil:
+	case errors.As(err, &failed):
 		// The provider's error can quote the request; it goes to the log only.
 		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
-		problem := llm.ProblemOther
-		if tried {
-			problem = failed.Problem
-		}
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[problem]).
-			WithDetails(map[string]string{"problem": problem}).WriteJSON(w)
+		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[failed.Problem]).
+			WithDetails(map[string]string{"problem": failed.Problem}).WriteJSON(w)
+	case err != nil: // values a save refuses too
+		apierror.WriteServiceError(w, h.logger, err, "")
 	default:
 		writeJSON(w, http.StatusOK, TestPlatformAIResponse(answer))
 	}

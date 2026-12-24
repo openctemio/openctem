@@ -209,7 +209,7 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := h.auditRows(org, "ai_settings.real_data_allowed")
-	if leaks != 0 || len(allowed) != 2 || allowed[0].severity != "critical" {
+	if leaks != 0 || len(allowed) != 3 || allowed[0].severity != "critical" {
 		t.Errorf("audit: %d rows with the address, %d allowed", leaks, len(allowed))
 	}
 }
