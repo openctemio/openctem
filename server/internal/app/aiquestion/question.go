@@ -204,7 +204,8 @@ func (w *builder) finding() {
 	// before a part of them is taken.
 	reported, around := codesecret.Mask(f.Snippet(), f.FilePath()), codesecret.Mask(f.ContextSnippet(), f.FilePath())
 	w.stored(aipolicy.FieldFindingSnippet, "Lines of code", reported, 0)
-	if strings.TrimSpace(around) != strings.TrimSpace(reported) {
+	// Lines around other lines than the reported ones say nothing about these.
+	if f.ContextFits() && strings.TrimSpace(around) != strings.TrimSpace(reported) {
 		at := 0
 		if f.ContextStartLine() > 0 {
 			at = f.StartLine() - f.ContextStartLine()

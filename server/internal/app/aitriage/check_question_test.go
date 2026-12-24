@@ -315,6 +315,7 @@ func TestDescribeForCheck_WhyNoFalsePositive(t *testing.T) {
 		"switch off":                 {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "off"}, want: aicheck.GroundSwitchOff},
 		"data level":                 {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "class"}, want: aicheck.GroundDataLevel},
 		"nothing recorded":           {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "none"}, want: aicheck.GroundNotRecorded},
+		"cut, no known place":        {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "cut"}, want: aicheck.GroundNotRecorded},
 		"code, data level":           {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, snippet: "eval(x)", ceiling: "internal", want: aicheck.GroundDataLevel},
 		"code, one line":             {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, snippet: "eval(x)", want: aicheck.GroundTooFewLines},
 		"code, none recorded":        {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, want: aicheck.GroundNotRecorded},

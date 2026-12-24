@@ -293,6 +293,7 @@ func TestNew_LinesAround(t *testing.T) {
 		"four lines and empty ones":  {line, "a := 1\n\nb := 2\n\nc := 3\n" + line, false},
 		"with those around it":       {line, code, true},
 		"around it only":             {"", code, true},
+		"around other lines":         {line, "a := 1\nb := 2\nc := 3\nd := 4\ne := 5\nf := 6", false},
 		"where a tool wrote no code": {vulnerability.SemgrepRequiresLogin, code, true},
 	} {
 		in := input(t)
