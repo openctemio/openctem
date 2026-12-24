@@ -68,6 +68,14 @@ const NAMED_CLASSES = new Set<ClientErrorClass>([
   'RangeError',
 ])
 
+/**
+ * The browser's own notice that a resize observer needs another frame. It
+ * arrives as a window "error" event without an error object, changes nothing
+ * for the person, and says nothing an operator can act on.
+ */
+const BROWSER_NOTICE =
+  /^(Uncaught )?(Error: )?ResizeObserver loop (limit exceeded|completed with undelivered notifications)\.?$/i
+
 /** errorClassOf names the class of an error from the fixed list. */
 export function errorClassOf(error: unknown): ClientErrorClass {
   if (!(error instanceof Error)) return 'other'
@@ -190,6 +198,7 @@ export function reportClientError(
 export function installClientErrorListeners(): () => void {
   if (typeof window === 'undefined') return () => {}
   const onError = (event: ErrorEvent) => {
+    if (!event.error && BROWSER_NOTICE.test((event.message ?? '').trim())) return
     reportClientError(classifyError(event.error ?? event.message, 'unhandled'), event.error)
   }
   const onRejection = (event: PromiseRejectionEvent) => {

@@ -140,6 +140,26 @@ describe('client error reporting', () => {
     expect(beacon).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves out the notice of a resize observer, and only that', async () => {
+    const remove = installClientErrorListeners()
+    for (const message of [
+      'ResizeObserver loop completed with undelivered notifications.',
+      'ResizeObserver loop limit exceeded',
+    ])
+      window.dispatchEvent(new ErrorEvent('error', { message }))
+    expect(beacon).not.toHaveBeenCalled()
+
+    // An error thrown by code is reported, whatever its words are.
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'ResizeObserver loop limit exceeded',
+        error: new TypeError('ResizeObserver loop limit exceeded'),
+      })
+    )
+    expect(beacon).toHaveBeenCalledTimes(1)
+    remove()
+  })
+
   it('never throws when the request fails', () => {
     beacon.mockImplementation(() => {
       throw new Error('offline')
