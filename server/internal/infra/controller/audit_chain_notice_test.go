@@ -115,6 +115,19 @@ func TestAuditChainSystemAndAdministratorLogsAreTold(t *testing.T) {
 	b.run(2, "still the known break")
 }
 
+// An installation that existed before may get this as its first message, for
+// breaks an old version left: the text says so, and where to look.
+func TestAuditChainMessageSaysWhereToLook(t *testing.T) {
+	const old, page = "come from an old version of the platform", "tab Audit chain"
+	org := chainMessage(map[string]int{mkTenantIDs(1)[0].String(): 2})
+	if !strings.Contains(org, old) || !strings.Contains(org, page) {
+		t.Fatalf("organization: %s", org)
+	}
+	if own := chainMessage(map[string]int{adminChainID: 1}); !strings.Contains(own, old) || strings.Contains(own, page) {
+		t.Fatalf("administrators' log has no such page: %s", own)
+	}
+}
+
 func TestAuditChainMessageIsTriedAgain(t *testing.T) {
 	b := newChainBench(t, 1)
 	b.breakChain(b.tenants.ids[0], 7)
