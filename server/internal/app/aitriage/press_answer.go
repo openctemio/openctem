@@ -93,7 +93,7 @@ func keptOf(q *aiquestion.Question, a aiquestion.Answer) aicheck.Kept {
 	for _, r := range a.Reasons {
 		out.Reasons = append(out.Reasons, aicheck.Reason{Text: r.Text, Quote: r.Quote, Field: string(r.Field), From: r.From, To: r.To})
 	}
-	if len(out.Missing) == 0 && out.Why == aicheck.WhyNoEvidence {
+	if len(out.Missing) == 0 && (out.Why == aicheck.WhyNoEvidence || out.Why == aicheck.WhyTooFewLines) {
 		for _, field := range q.Needs {
 			out.Missing = append(out.Missing, string(field))
 		}

@@ -69,6 +69,7 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/trial/additions"},
 		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/judgements/018f5a1e-0000-7000-8000-0000000000cc"},
 		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/unanswered"},
 		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/export"},
 		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups/k"},
 		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups/k/preview"},

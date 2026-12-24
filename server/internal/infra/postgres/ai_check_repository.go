@@ -88,9 +88,9 @@ func (r *AIChecks) Create(ctx context.Context, c aicheck.New, findings []shared.
 	}
 	err = r.q.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO ai_checks (id, tenant_id, started_by, level, again, limit_tokens, hours_from, hours_to, hours_zone)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			c.ID.String(), c.Tenant.String(), c.Person.String(), level, c.Again, c.LimitTokens, from, to, zone); err != nil {
+			INSERT INTO ai_checks (id, tenant_id, started_by, level, again, limit_tokens, hours_from, hours_to, hours_zone, without_proof)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+			c.ID.String(), c.Tenant.String(), c.Person.String(), level, c.Again, c.LimitTokens, from, to, zone, c.WithoutProof); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `
@@ -147,7 +147,7 @@ func (r *AIChecks) Prepare(ctx context.Context, tenant, check shared.ID, items [
 		}
 		for _, it := range items {
 			if it.LeftOut != "" {
-				if err := leaveOutOfAICheck(ctx, tx, tenant, check, it.Finding, it.LeftOut); err != nil {
+				if err := leaveOutOfAICheck(ctx, tx, tenant, check, it.Finding, it.LeftOut, it.Kind); err != nil {
 					return err
 				}
 				continue
@@ -170,39 +170,41 @@ func (r *AIChecks) Prepare(ctx context.Context, tenant, check shared.ID, items [
 	})
 }
 
-func leaveOutOfAICheck(ctx context.Context, tx *sql.Tx, tenant, check, finding shared.ID, why string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE ai_check_findings SET left_out = $4 WHERE tenant_id = $1 AND check_id = $2 AND finding_id = $3 AND left_out IS NULL AND verdict IS NULL`,
-		tenant.String(), check.String(), finding.String(), why)
+func leaveOutOfAICheck(ctx context.Context, tx *sql.Tx, tenant, check, finding shared.ID, why, kind string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE ai_check_findings SET left_out = $4, kind = COALESCE(NULLIF($5, ''), kind) WHERE tenant_id = $1 AND check_id = $2 AND finding_id = $3 AND left_out IS NULL AND verdict IS NULL`,
+		tenant.String(), check.String(), finding.String(), why, kind)
 	return err
 }
 
 // PrepareWith implements aicheck.Store. Nothing was asked yet, so no answer is
 // lost: those of earlier checks are taken over again.
 func (r *AIChecks) PrepareWith(ctx context.Context, tenant, check shared.ID, fingerprint string) error {
-	return r.locked(ctx, tenant, func(tx *sql.Tx) error {
-		s, err := loadAICheck(ctx, tx, tenant, check)
-		if err != nil {
-			return err
-		}
-		if s.State != aicheck.StatePreparing && s.State != aicheck.StateReady {
-			return aicheck.ErrNotNow
-		}
-		if _, err := tx.ExecContext(ctx, `
+	return r.locked(ctx, tenant, func(tx *sql.Tx) error { return prepareAICheckAnew(ctx, tx, tenant, check, fingerprint) })
+}
+
+func prepareAICheckAnew(ctx context.Context, tx *sql.Tx, tenant, check shared.ID, fingerprint string) error {
+	s, err := loadAICheck(ctx, tx, tenant, check)
+	if err != nil {
+		return err
+	}
+	if s.State != aicheck.StatePreparing && s.State != aicheck.StateReady {
+		return aicheck.ErrNotNow
+	}
+	if _, err := tx.ExecContext(ctx, `
 			UPDATE ai_check_findings c SET question_id = NULL, no_ground = NULL, in_trial = false, this_only = false, run_id = NULL, verdict = NULL,
 			       why = NULL, reason_key = NULL, answered_at = NULL,
 			       left_out = CASE WHEN f.asset_out_of_scope THEN $3 WHEN f.status = ANY($4) THEN $5 END
 			FROM findings f WHERE c.tenant_id = $1 AND c.check_id = $2 AND f.tenant_id = c.tenant_id AND f.id = c.finding_id
 			  AND (c.question_id IS NOT NULL OR c.left_out IS NOT NULL)`,
-			tenant.String(), check.String(), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM ai_check_questions WHERE tenant_id = $1 AND check_id = $2`, tenant.String(), check.String()); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE ai_checks SET state = 'preparing', prepared_with = $3 WHERE tenant_id = $1 AND id = $2`,
-			tenant.String(), check.String(), fingerprint)
+		tenant.String(), check.String(), aicheck.LeftOutHidden, closedForAICheck(), aicheck.LeftOutClosed); err != nil {
 		return err
-	})
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ai_check_questions WHERE tenant_id = $1 AND check_id = $2`, tenant.String(), check.String()); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE ai_checks SET state = 'preparing', prepared_with = $3 WHERE tenant_id = $1 AND id = $2`,
+		tenant.String(), check.String(), fingerprint)
+	return err
 }
 
 // Reuse implements aicheck.Store. An answer of a trial that nobody has judged
@@ -380,14 +382,14 @@ func loadAICheck(ctx context.Context, db aiCheckReader, tenant, check shared.ID)
 	)
 	err := db.QueryRowContext(ctx, `
 		SELECT k.state, k.held, k.held_since, k.seen_at < now() - `+aiCheckAlone+`, k.started_by::text, COALESCE(k.taken_over_by, k.started_by)::text, k.first_seen,
-		       k.hours_from, k.hours_to, k.hours_zone, k.kinds, k.again, k.level = 'prepare', k.connection, k.model, k.prepared_with, k.slow_since IS NOT NULL, COALESCE(k.careful_since > now() - `+aiCheckCareful+`, false), k.careful_since IS NOT NULL, k.last_ends,
+		       k.hours_from, k.hours_to, k.hours_zone, k.kinds, k.again, k.without_proof, k.level = 'prepare', k.connection, k.model, k.prepared_with, k.slow_since IS NOT NULL, COALESCE(k.careful_since > now() - `+aiCheckCareful+`, false), k.careful_since IS NOT NULL, k.last_ends,
 		       k.limit_tokens, k.used_tokens,
 		       (SELECT count(*) FROM ai_check_findings c WHERE c.tenant_id = k.tenant_id AND c.check_id = k.id AND c.in_trial AND c.left_out IS NULL AND c.verdict IS NOT NULL
 		          AND NOT EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id)),
 		       (SELECT count(*) FROM ai_check_findings c JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id AND (q.state = 'asked' OR q.ended_at IS NOT NULL)
 		         WHERE k.state IN ('running', 'done') AND c.tenant_id = k.tenant_id AND c.check_id = k.id AND NOT c.in_trial AND c.left_out IS NULL)
 		FROM ai_checks k WHERE k.tenant_id = $1 AND k.id = $2`+lock, tenant.String(), check.String()).
-		Scan(&s.State, &held, &heldSince, &s.NotOpened, &by, &runner, &s.FirstSeen, &from, &to, &zone, pq.Array(&s.Kinds), &s.Again, &s.Prepare,
+		Scan(&s.State, &held, &heldSince, &s.NotOpened, &by, &runner, &s.FirstSeen, &from, &to, &zone, pq.Array(&s.Kinds), &s.Again, &s.WithoutProof, &s.Prepare,
 			&connection, &model, &preparedWith, &s.Slow, &s.Careful, &s.Unsteady, &s.LastEnds, &s.LimitTokens, &s.UsedTokens, &s.TrialLeft, &s.AskedAfterTrial)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
@@ -907,7 +909,7 @@ func (r *AIChecks) Settle(ctx context.Context, tenant, check shared.ID, s aichec
 			return err
 		}
 		for f, why := range s.LeftOut {
-			if err := leaveOutOfAICheck(ctx, tx, tenant, check, f, why); err != nil {
+			if err := leaveOutOfAICheck(ctx, tx, tenant, check, f, why, ""); err != nil {
 				return err
 			}
 		}

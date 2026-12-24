@@ -345,7 +345,14 @@ func (e *Engine) item(ctx context.Context, s *aicheckdom.Stored, finding shared.
 		return aicheckdom.Item{Finding: finding, LeftOut: aicheckdom.LeftOutNoAccess}, nil
 	}
 	described, err := e.described(ctx, s.Tenant, []shared.ID{finding})
-	return described[finding], err
+	it := described[finding]
+	if err == nil && it.LeftOut == "" && it.NoGround == aicheckdom.GroundNotRecorded && !s.WithoutProof {
+		it.LeftOut = aicheckdom.LeftOutNothingRecorded
+		if it.Kind == "code" {
+			it.LeftOut = aicheckdom.LeftOutNoCode
+		}
+	}
+	return it, err
 }
 
 func (e *Engine) may(ctx context.Context, s *aicheckdom.Stored, finding shared.ID) (bool, error) {

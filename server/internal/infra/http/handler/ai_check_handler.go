@@ -62,6 +62,9 @@ type CreateAICheckRequest struct {
 	LimitTokens int64 `json:"limit_tokens"`
 	// Again asks findings that have an answer already.
 	Again bool `json:"again,omitempty"`
+	// AskWithoutProof asks also about findings of which no code and no output of
+	// the scanner is stored. Without it they are left out: the AI could not tell.
+	AskWithoutProof bool `json:"ask_without_proof,omitempty"`
 }
 
 // AICheckHours are the hours in which a check asks. Both empty: day and night.
@@ -76,6 +79,8 @@ type UpdateAICheckRequest struct {
 	Level       string        `json:"level,omitempty" enums:"advise,prepare"`
 	Hours       *AICheckHours `json:"hours,omitempty"`
 	LimitTokens *int64        `json:"limit_tokens,omitempty"`
+	// AskWithoutProof can change until the check is started; it is prepared again.
+	AskWithoutProof *bool `json:"ask_without_proof,omitempty"`
 }
 
 // JudgeAICheckRequest is a person's own answer for a finding of the trial.
@@ -120,21 +125,22 @@ type AICheckItem struct {
 
 // AICheckView is a check with the numbers of the findings the reader may open.
 type AICheckView struct {
-	ID          string        `json:"id"`
-	State       string        `json:"state"`
-	Held        string        `json:"held,omitempty"`
-	HeldSince   *time.Time    `json:"held_since,omitempty"`
-	Slow        bool          `json:"slow"`
-	Level       string        `json:"level"`
-	Hours       *AICheckHours `json:"hours,omitempty"`
-	Kinds       []string      `json:"kinds"`
-	StartedBy   string        `json:"started_by,omitempty"`
-	RunsFor     string        `json:"runs_for,omitempty"`
-	Model       string        `json:"model,omitempty"`
-	LimitTokens int64         `json:"limit_tokens"`
-	UsedTokens  int64         `json:"used_tokens"`
-	TrialLeft   int           `json:"trial_left"`
-	Counts      AICheckCounts `json:"counts"`
+	ID              string        `json:"id"`
+	State           string        `json:"state"`
+	Held            string        `json:"held,omitempty"`
+	HeldSince       *time.Time    `json:"held_since,omitempty"`
+	Slow            bool          `json:"slow"`
+	Level           string        `json:"level"`
+	AskWithoutProof bool          `json:"ask_without_proof"`
+	Hours           *AICheckHours `json:"hours,omitempty"`
+	Kinds           []string      `json:"kinds"`
+	StartedBy       string        `json:"started_by,omitempty"`
+	RunsFor         string        `json:"runs_for,omitempty"`
+	Model           string        `json:"model,omitempty"`
+	LimitTokens     int64         `json:"limit_tokens"`
+	UsedTokens      int64         `json:"used_tokens"`
+	TrialLeft       int           `json:"trial_left"`
+	Counts          AICheckCounts `json:"counts"`
 	// StartedByName and RunsForName are empty when the person is gone.
 	StartedByName string `json:"started_by_name,omitempty"`
 	RunsForName   string `json:"runs_for_name,omitempty"`
@@ -178,12 +184,12 @@ type AICheckEstimate struct {
 // AICheckNoFalsePositive is why findings of a kind cannot end as a likely false
 // positive: evidence_off (the connection gets no evidence of the scanner),
 // data_level (the data level of AI triage holds it back), not_recorded (the
-// scanner recorded none), never (a leaked secret, what a person wrote, a text
+// scanner recorded none), too_few_lines (the code around the line is not stored), never (a leaked secret, what a person wrote, a text
 // with orders), value_hidden (it is about a password, key or token whose value
 // is hidden: the AI is not asked, a person looks). The first two are settings of AI triage.
 type AICheckNoFalsePositive struct {
 	Kind   string `json:"kind"`
-	Reason string `json:"reason" enums:"evidence_off,data_level,not_recorded,never,value_hidden"`
+	Reason string `json:"reason" enums:"evidence_off,data_level,not_recorded,too_few_lines,never,value_hidden"`
 	// Findings of the Of that are still to be asked.
 	Findings int `json:"findings"`
 	Of       int `json:"of"`
@@ -235,6 +241,8 @@ type AICheckCounts struct {
 	Waiting  int            `json:"waiting"`
 	LeftOut  int            `json:"left_out"`
 	Reasons  map[string]int `json:"left_out_reasons"`
+	// Failures say why the failed ones got no answer.
+	Failures map[string]int `json:"failed_reasons"`
 	// Verdicts leave out answers of the trial that nobody has judged yet.
 	Verdicts map[string]int `json:"verdicts"`
 	// ValueHidden counts findings the AI is not asked about because a password, key
@@ -466,6 +474,8 @@ func (h *AICheckHandler) fail(w http.ResponseWriter, err error) {
 		apierror.Conflict("Judge every finding of the trial first").WriteJSON(w)
 	case errors.Is(err, aicheck.ErrPreparedAnew):
 		apierror.FromCode(apierror.CodeAICheckSettingsChanged).WriteJSON(w)
+	case errors.Is(err, aicheck.ErrNotAvailable):
+		apierror.FromCode(apierror.CodeAICheckNotAvailable).WriteJSON(w)
 	case errors.Is(err, aicheck.ErrNotNow):
 		apierror.Conflict("The check is not at this step").WriteJSON(w)
 	case errors.Is(err, aicheck.ErrNotFromThis):
@@ -589,7 +599,7 @@ func (h *AICheckHandler) Create(w http.ResponseWriter, r *http.Request) {
 			findings = append(findings, id)
 		}
 	}
-	id, notFound, err := h.checks.Create(ctx, c, aicheck.New{Prepare: prepare != nil && *prepare, Again: req.Again, LimitTokens: req.LimitTokens, Hours: hours}, findings)
+	id, notFound, err := h.checks.Create(ctx, c, aicheck.New{Prepare: prepare != nil && *prepare, Again: req.Again, WithoutProof: req.AskWithoutProof, LimitTokens: req.LimitTokens, Hours: hours}, findings)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -696,7 +706,7 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		Kinds: append([]string{}, s.Kinds...), StartedBy: optionalID(s.StartedBy), RunsFor: optionalID(s.Runner), Model: s.Model,
 		LimitTokens: s.LimitTokens, UsedTokens: s.UsedTokens, TrialLeft: s.TrialLeft,
 		Counts: AICheckCounts{Total: n.Total, Answered: n.Answered, Failed: n.Failed, InQueue: n.InQueue, Waiting: n.Waiting, LeftOut: n.LeftOut,
-			Reasons: n.Reasons, Verdicts: verdictCounts(n.Verdicts), ValueHidden: n.ValueHidden},
+			Reasons: n.Reasons, Failures: n.Failures, Verdicts: verdictCounts(n.Verdicts), ValueHidden: n.ValueHidden},
 	}
 	names, err := h.checks.Names(ctx, c, id)
 	if err != nil {
@@ -783,7 +793,7 @@ func (h *AICheckHandler) act(w http.ResponseWriter, r *http.Request, action audi
 
 // Update handles PATCH /api/v1/findings/ai-checks/{id}
 // @Summary      Change an AI check
-// @Description  Its level, its hours or its limit of tokens. The person it runs for.
+// @Description  Its level, its hours, its limit of tokens, or before the start whether findings without code or output are asked too. The person it runs for.
 // @Tags         AI Triage
 // @Accept       json
 // @Produce      json
@@ -800,11 +810,11 @@ func (h *AICheckHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prepare, ok := aiCheckLevel(req.Level)
-	if !ok || prepare == nil && req.Hours == nil && req.LimitTokens == nil {
-		apierror.BadRequest("Send level (advise or prepare), hours or limit_tokens").WriteJSON(w)
+	if !ok || prepare == nil && req.Hours == nil && req.LimitTokens == nil && req.AskWithoutProof == nil {
+		apierror.BadRequest("Send level (advise or prepare), hours, limit_tokens or ask_without_proof").WriteJSON(w)
 		return
 	}
-	set := aicheck.Settings{Prepare: prepare, LimitTokens: req.LimitTokens}
+	set := aicheck.Settings{Prepare: prepare, LimitTokens: req.LimitTokens, WithoutProof: req.AskWithoutProof}
 	if req.Hours != nil {
 		hours, ok := req.Hours.parse()
 		if !ok {
@@ -820,6 +830,9 @@ func (h *AICheckHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.LimitTokens != nil {
 			meta["limit_tokens"] = *req.LimitTokens
+		}
+		if req.AskWithoutProof != nil {
+			meta["ask_without_proof"] = *req.AskWithoutProof
 		}
 		if req.Hours != nil {
 			meta["hours"] = strings.TrimSpace(req.Hours.From + " " + req.Hours.To + " " + req.Hours.Zone)
@@ -1117,6 +1130,71 @@ func groupView(g aicheck.Group) AICheckGroup {
 	return AICheckGroup{Key: g.Key, AIGenerated: true, Tool: g.Tool, CheckName: g.Check, Parameter: g.Parameter, Verdict: string(g.Verdict), Why: string(g.Why),
 		Findings: g.Findings, Waiting: g.Waiting, Answers: g.Answers, Severities: g.Severities, Exploited: g.Exploited, Others: verdictCounts(g.Others),
 		SeenBy: seenView(g.SeenBy), DecidedBy: seenView(g.DecidedBy)}
+}
+
+// AICheckUnanswered is a finding without an answer, for a person to look at.
+type AICheckUnanswered struct {
+	FindingID string `json:"finding_id"`
+	Title     string `json:"title"`
+	Severity  string `json:"severity"`
+	Exploited bool   `json:"known_exploited"`
+	Kind      string `json:"kind"`
+	Location  string `json:"location"`
+	Outcome   string `json:"outcome" enums:"failed,left_out"`
+	// Reason is one of failed_reasons or left_out_reasons.
+	Reason string `json:"reason"`
+}
+
+// AICheckUnansweredList is a page of them.
+type AICheckUnansweredList struct {
+	Data    []AICheckUnanswered `json:"data"`
+	Total   int                 `json:"total"`
+	Page    int                 `json:"page"`
+	PerPage int                 `json:"per_page"`
+}
+
+// Unanswered handles GET /api/v1/findings/ai-checks/{id}/unanswered
+// @Summary      List the findings of an AI check without an answer
+// @Description  Those that failed or were left out, with the reason. Known exploited and serious ones come first. Findings you may not open are not in it.
+// @Tags         AI Triage
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id        path   string  true   "Check ID"
+// @Param        reason    query  string  false  "One of failed_reasons or left_out_reasons"
+// @Param        page      query  int     false  "Page number"  default(1)
+// @Param        per_page  query  int     false  "Items per page"  default(20)
+// @Success      200  {object}  AICheckUnansweredList
+// @Failure      400  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Router       /findings/ai-checks/{id}/unanswered [get]
+func (h *AICheckHandler) Unanswered(w http.ResponseWriter, r *http.Request) {
+	ctx, c, ok := h.caller(w, r)
+	if !ok {
+		return
+	}
+	id, ok := aiCheckID(w, r, "id")
+	if !ok {
+		return
+	}
+	p, ok := listPage(w, r, 20)
+	if !ok {
+		return
+	}
+	list, total, err := h.checks.Unanswered(ctx, c, id, r.URL.Query().Get("reason"), p.PerPage, p.Offset())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	out := AICheckUnansweredList{Total: total, Page: p.Page, PerPage: p.PerPage, Data: make([]AICheckUnanswered, len(list))}
+	for i, u := range list {
+		outcome := "left_out"
+		if u.Failed {
+			outcome = "failed" //nolint:goconst // a word of the API
+		}
+		out.Data[i] = AICheckUnanswered{FindingID: u.Finding.String(), Title: u.Title, Severity: u.Severity, Exploited: u.Exploited,
+			Kind: u.Kind, Location: u.Location, Outcome: outcome, Reason: u.Reason}
+	}
+	writeJSONOK(w, out)
 }
 
 // Groups handles GET /api/v1/findings/ai-checks/{id}/answer-groups
@@ -1433,7 +1511,7 @@ func (h *AICheckHandler) Decide(w http.ResponseWriter, r *http.Request) {
 	writeJSONOK(w, AICheckDecision{Choice: string(d.Choice), Counts: d.Counts, BulkID: optionalID(d.Bulk)})
 }
 
-var aiCheckExportColumns = []string{aiCheckFindingID, "title", "location", "severity", "status", "kind", "tool", "check", "parameter", "ai_generated", "answer", "why", "reasons", "model", "answered_at", "decision"}
+var aiCheckExportColumns = []string{aiCheckFindingID, "title", "location", "severity", "status", "kind", "tool", "check", "parameter", "ai_generated", "answer", "why", "reasons", "model", "answered_at", "decision"} //nolint:goconst // names of columns
 
 // Export handles GET /api/v1/findings/ai-checks/{id}/export
 // @Summary      Export the answers of an AI check
@@ -1476,7 +1554,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 		if e.At != nil {
 			at = e.At.UTC().Format(time.RFC3339)
 		}
-		cells := []string{e.Finding.String(), e.Title, e.Location, e.Severity, e.Status, e.Kind, e.Tool, e.Name, e.Parameter, "true", string(e.Verdict), string(e.Why), e.Reasons, e.Model, at, string(e.Choice)}
+		cells := []string{e.Finding.String(), e.Title, e.Location, e.Severity, e.Status, e.Kind, e.Tool, e.Name, e.Parameter, queryParamTrue, string(e.Verdict), string(e.Why), e.Reasons, e.Model, at, string(e.Choice)}
 		for i := range cells {
 			cells[i] = csvSafe(cells[i])
 		}

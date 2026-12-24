@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
@@ -63,19 +64,23 @@ const (
 // aiCheckJudged tells whether a person has judged the finding of the trial.
 const aiCheckJudged = `EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id)`
 
+// aiCheckFailure is the code of the last run of question q.
+const aiCheckFailure = `COALESCE((SELECT t.error_message FROM ai_triage_results t WHERE t.tenant_id = q.tenant_id AND t.id = q.run_id AND t.error_message ~ '^[a-z_]{1,64}$'), 'no_answer')`
+
 // CountsFor implements aicheck.Reads. SECURITY: the verdicts leave out the trial
 // answers nobody has judged, for a total would tell them.
 func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope) (c aicheck.Counts, err error) {
-	c.Reasons, c.Verdicts = map[string]int{}, map[aicheck.Verdict]int{}
+	c.Reasons, c.Failures, c.Verdicts = map[string]int{}, map[string]int{}, map[aicheck.Verdict]int{}
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT COALESCE(c.left_out, ''), CASE WHEN c.in_trial AND NOT `+aiCheckJudged+` THEN '' ELSE COALESCE(c.verdict, '') END,
-		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false), count(*)
+		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false),
+		       CASE WHEN q.state = 'failed' THEN `+aiCheckFailure+` ELSE '' END, count(*)
 		FROM ai_check_findings c
 		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id
 		LEFT JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id
-		WHERE c.tenant_id = $1 AND c.check_id = $2 AND `+visible+` GROUP BY 1, 2, 3, 4, 5, 6`, args...)
+		WHERE c.tenant_id = $1 AND c.check_id = $2 AND `+visible+` GROUP BY 1, 2, 3, 4, 5, 6, 7`, args...)
 	if err != nil {
 		return c, fmt.Errorf("AI check: %w", err)
 	}
@@ -83,11 +88,12 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 	for rows.Next() {
 		var (
 			why, verdict, state string
+			failure             string
 			answered, trial     bool
 			hidden              bool
 			n                   int
 		)
-		if err := rows.Scan(&why, &verdict, &answered, &state, &trial, &hidden, &n); err != nil {
+		if err := rows.Scan(&why, &verdict, &answered, &state, &trial, &hidden, &failure, &n); err != nil {
 			return c, err
 		}
 		c.Total += n
@@ -105,6 +111,7 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 			c.Reasons[why] += n
 		case state == "failed":
 			c.Failed += n
+			c.Failures[failure] += n
 		case state == "asked":
 			c.InQueue += n
 			if trial {
@@ -153,11 +160,59 @@ func (r *AIChecks) Trial(ctx context.Context, tenant, check shared.ID, scope *sh
 	return out, rows.Err()
 }
 
+// Unanswered implements aicheck.Reads. A finding of an asset that is hidden from
+// the lists is counted and not named here either.
+func (r *AIChecks) Unanswered(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope, reason string, limit, offset int) (list []aicheck.Unanswered, total int, err error) {
+	args := make([]any, 0, 8)
+	args = append(args, tenant.String(), check.String())
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	args = append(args, reason, limit, offset)
+	n := len(args)
+	reasonArg, limitArg, offsetArg := "$"+strconv.Itoa(n-2), "$"+strconv.Itoa(n-1), "$"+strconv.Itoa(n)
+	rows, err := r.q.db.QueryContext(ctx, `
+		SELECT x.id::text, x.title, x.severity, x.exploited, x.kind, x.location, x.failed, x.reason, count(*) OVER ()
+		FROM (SELECT f.id, `+aiCheckTitle+` AS title, f.severity, COALESCE(f.is_in_kev, false) AS exploited, COALESCE(c.kind, '') AS kind, `+aiCheckLocation+` AS location,
+		             c.left_out IS NULL AS failed, COALESCE(c.left_out, `+aiCheckFailure+`) AS reason
+		      FROM ai_check_findings c
+		      JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		      LEFT JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id
+		      WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.verdict IS NULL AND (c.left_out IS NOT NULL OR q.state = 'failed') AND `+visible+`) x
+		WHERE (`+reasonArg+`::text = '' OR x.reason = `+reasonArg+`)
+		ORDER BY x.exploited DESC, array_position(ARRAY['critical', 'high', 'medium', 'low'], x.severity::text), x.id LIMIT `+limitArg+` OFFSET `+offsetArg, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("AI check: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			u  aicheck.Unanswered
+			id string
+		)
+		if err := rows.Scan(&id, &u.Title, &u.Severity, &u.Exploited, &u.Kind, &u.Location, &u.Failed, &u.Reason, &total); err != nil {
+			return nil, 0, err
+		}
+		if u.Finding, err = shared.IDFromString(id); err != nil {
+			return nil, 0, err
+		}
+		list = append(list, u)
+	}
+	return list, total, rows.Err()
+}
+
 // Set implements aicheck.Reads.
 func (r *AIChecks) Set(ctx context.Context, tenant, check shared.ID, s aicheck.Settings) error {
 	return r.locked(ctx, tenant, func(tx *sql.Tx) error {
-		if _, err := loadAICheck(ctx, tx, tenant, check); err != nil {
+		have, err := loadAICheck(ctx, tx, tenant, check)
+		if err != nil {
 			return err
+		}
+		if s.WithoutProof != nil && *s.WithoutProof != have.WithoutProof {
+			if _, err := tx.ExecContext(ctx, `UPDATE ai_checks SET without_proof = $3 WHERE tenant_id = $1 AND id = $2`, tenant.String(), check.String(), *s.WithoutProof); err != nil {
+				return err
+			}
+			if err := prepareAICheckAnew(ctx, tx, tenant, check, have.PreparedWith); err != nil {
+				return err
+			}
 		}
 		if s.LimitTokens != nil {
 			if *s.LimitTokens <= 0 {

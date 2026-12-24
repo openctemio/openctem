@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS ai_checks (
     seen_at       timestamptz NOT NULL DEFAULT now(),
     level         text        NOT NULL DEFAULT 'advise' CHECK (level IN ('advise', 'prepare')),
     again         boolean     NOT NULL DEFAULT false,
+    without_proof boolean     NOT NULL DEFAULT false,
     first_seen    boolean     NOT NULL DEFAULT false,
     connection    text        NULL,
     model         text        NULL,
@@ -43,6 +44,7 @@ COMMENT ON COLUMN ai_checks.seen_at IS 'When somebody who may run it last opened
 COMMENT ON COLUMN ai_checks.careful_since IS 'When the model last answered too few questions; few are asked at once until it is steady, or for two hours.';
 COMMENT ON COLUMN ai_checks.last_ends IS 'How the last 20 questions that were asked ended, the oldest first: a answered, f not usable, x no answer.';
 COMMENT ON COLUMN ai_checks.again IS 'Ask also for findings whose last answer still holds.';
+COMMENT ON COLUMN ai_checks.without_proof IS 'Ask also about findings of which no code and no output of the scanner is stored.';
 COMMENT ON COLUMN ai_checks.first_seen IS 'A person has continued after the first part of the rest.';
 COMMENT ON COLUMN ai_checks.sends IS 'What may be sent to the connection, as it was in the trial.';
 COMMENT ON COLUMN ai_checks.prepared_with IS 'What may be sent and where, when the questions and the estimate were made; another one later: they are made again.';
@@ -121,7 +123,7 @@ CREATE TABLE IF NOT EXISTS ai_check_findings (
     left_out    text        NULL,
     input       text        NULL,
     this_only   boolean     NOT NULL DEFAULT false,
-    no_ground   text        NULL CHECK (no_ground IN ('evidence_off', 'data_level', 'not_recorded', 'never', 'value_hidden')),
+    no_ground   text        NULL CHECK (no_ground IN ('evidence_off', 'data_level', 'not_recorded', 'too_few_lines', 'never', 'value_hidden')),
     run_id      uuid        NULL REFERENCES ai_triage_results (id) ON DELETE SET NULL,
     verdict     text        NULL CHECK (verdict IN ('real', 'likely_false_positive', 'cannot_tell')),
     why         text        NULL,

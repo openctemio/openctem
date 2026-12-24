@@ -1,4 +1,5 @@
 {
+  "errors.AI_CHECK_NOT_AVAILABLE": "AI triage is not set up or is turned off for this organization, so a check could not ask anything.",
   "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",
   "errors.APPROVER_NOT_ELIGIBLE": "You cannot approve this request.",

@@ -16,16 +16,24 @@ const (
 	LeftOutPolicy   = "not_allowed_for_ai"
 	LeftOutNothing  = "nothing_to_send"
 	LeftOutTooLarge = "too_large"
+	// LeftOutNoCode: a finding in code without a line of it, and
+	// LeftOutNothingRecorded: another one whose scanner recorded nothing that shows
+	// it. The answer could only be a guess, so they are asked only when a person
+	// wants that.
+	LeftOutNoCode          = "no_code"
+	LeftOutNothingRecorded = "nothing_recorded"
 )
 
 // New is a check that is to be made.
 type New struct {
 	ID, Tenant, Person shared.ID
 	// Prepare: people also decide groups from the check; else it only advises.
-	Prepare     bool
-	Again       bool
-	LimitTokens int64
-	Hours       Hours
+	Prepare bool
+	Again   bool
+	// WithoutProof: also ask about findings of which nothing is recorded.
+	WithoutProof bool
+	LimitTokens  int64
+	Hours        Hours
 }
 
 // Item is what a finding needs to be asked.
@@ -61,6 +69,8 @@ const (
 	GroundDataLevel NoGround = "data_level"
 	// GroundNotRecorded: there is nothing, or nothing usable.
 	GroundNotRecorded NoGround = "not_recorded"
+	// GroundTooFewLines: lines of code are there, and too few around the place.
+	GroundTooFewLines NoGround = "too_few_lines"
 	// GroundNever: a leaked secret, what a person wrote, a text with orders.
 	GroundNever NoGround = "never"
 	// GroundValueHidden: it is about a credential, and its value is hidden.
@@ -76,6 +86,7 @@ type Stored struct {
 	Hours             Hours
 	Kinds             []string
 	Again, Prepare    bool
+	WithoutProof      bool
 	Connection        string // a fingerprint; what the trial was made with
 	PreparedWith      string // the fingerprint the questions and the estimate go by
 	// Model gave the answers so far.
@@ -154,7 +165,9 @@ type Counts struct {
 	InQueue, Waiting         int
 	TrialWaiting, TrialAsked int
 	Reasons                  map[string]int
-	Verdicts                 map[Verdict]int
+	// Failures counts the Failed by the code of their last run.
+	Failures map[string]int
+	Verdicts map[Verdict]int
 	// ValueHidden are findings the AI is not asked about, answered or not yet.
 	ValueHidden int
 }

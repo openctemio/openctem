@@ -89,6 +89,19 @@ type Settings struct {
 	Prepare     *bool
 	LimitTokens *int64
 	Hours       *Hours
+	// WithoutProof: as in New. Only before the check has begun.
+	WithoutProof *bool
+}
+
+// Unanswered is a finding without an answer, for a person to look at.
+type Unanswered struct {
+	Finding                         shared.ID
+	Title, Severity, Kind, Location string
+	Exploited                       bool
+	// Failed: it was asked and no answer came; else it was left out.
+	Failed bool
+	// Reason is the code of its last run, or why it was left out.
+	Reason string
 }
 
 // Reads is what people see of checks.
@@ -116,6 +129,9 @@ type Reads interface {
 	// Export gives the answers a reader may open, one finding after the other. One
 	// export runs for a person at a time (vulnerability.ErrExportInProgress).
 	Export(ctx context.Context, tenant, check, person shared.ID, scope *shared.DataScope, emit func(Exported) error) (int, error)
+	// Unanswered lists findings that failed or were left out, the most dangerous
+	// first, for one reason or, empty, for all.
+	Unanswered(ctx context.Context, tenant, check shared.ID, scope *shared.DataScope, reason string, limit, offset int) (list []Unanswered, total int, err error)
 	// Enlarge adds findings of the kind to the trial, which then runs again.
 	Enlarge(ctx context.Context, tenant, check shared.ID, kind string) error
 	Set(ctx context.Context, tenant, check shared.ID, s Settings) error

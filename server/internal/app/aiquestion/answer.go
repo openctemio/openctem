@@ -58,6 +58,9 @@ func (q *Question) Read(content string) Answer {
 	}
 	a := Answer{Decided: aicheck.Decide(aicheck.Said{Verdict: raw.Verdict, Quotes: quotes, Sent: q.sent,
 		FalsePositivePossible: q.FalsePositivePossible, Orders: q.Orders})}
+	if a.Why == aicheck.WhyNoEvidence && q.FewLines {
+		a.Why = aicheck.WhyTooFewLines
+	}
 	for _, m := range raw.Missing {
 		if m = q.words(m); m != "" && len(a.Missing) < maxMissing {
 			a.Missing = append(a.Missing, m)

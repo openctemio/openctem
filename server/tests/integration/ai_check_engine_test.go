@@ -534,7 +534,12 @@ func TestAICheck_WhatCannotBeAFalsePositive(t *testing.T) {
 		g.world.ground[f[i]] = why
 	}
 	g.world.leftOut[f[7]] = aicheck.LeftOutPolicy
-	check := g.made(f...)
+	check := shared.NewID()
+	_, err := g.checks.Create(g.ctx, aicheck.New{ID: check, Tenant: g.tenant, Person: g.who, LimitTokens: 1_000_000, WithoutProof: true}, f)
+	require.NoError(t, err)
+	for g.state(check).State == aicheck.StatePreparing {
+		g.step(check)
+	}
 	got, err := g.checks.WithoutGround(g.ctx, g.tenant, check, nil)
 	require.NoError(t, err)
 	require.Equal(t, []aicheck.KindWithoutGround{
@@ -581,6 +586,73 @@ func TestAICheck_WhatCannotBeAFalsePositive(t *testing.T) {
 	require.Equal(t, aicheck.StateTrial, g.state(check).State)
 	// Not once it has begun.
 	require.ErrorIs(t, g.checks.PrepareWith(g.ctx, g.tenant, check, "four"), aicheck.ErrNotNow)
+}
+
+// What the AI could only guess about is left out and named, and a person can
+// have it asked all the same, until the check has begun.
+func TestAICheck_NothingRecorded(t *testing.T) {
+	g := newEngineRig(t)
+	f := g.findings(12)
+	for i, kind := range []string{"code", "code", "infrastructure", "web"} {
+		g.world.kinds[f[i]], g.world.ground[f[i]] = kind, aicheck.GroundNotRecorded
+	}
+	g.world.kinds[f[4]], g.world.ground[f[4]] = "code", aicheck.GroundTooFewLines
+	check := g.made(f...)
+	n := g.counts(check)
+	require.Equal(t, map[string]int{aicheck.LeftOutNoCode: 2, aicheck.LeftOutNothingRecorded: 2}, n.Reasons)
+	require.Equal(t, 8, n.Questions, "none is paid for one that is left out")
+	got, err := g.checks.WithoutGround(g.ctx, g.tenant, check, nil)
+	require.NoError(t, err)
+	require.Equal(t, []aicheck.KindWithoutGround{{Kind: "code", Why: aicheck.GroundTooFewLines, Findings: 1, Of: 1}}, got)
+
+	people := aicheckapp.NewChecks(g.checks, g.checks, allOpen{}, func() {})
+	people.SetPlaces(g.world)
+	me := aicheckapp.Caller{Tenant: g.tenant, Person: g.who, MayAsk: true}
+	list, total, err := people.Unanswered(g.ctx, me, check, aicheck.LeftOutNoCode, 1, 0)
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	require.Len(t, list, 1)
+	require.Equal(t, "code", list[0].Kind)
+	require.False(t, list[0].Failed)
+
+	yes, no := true, false
+	require.NoError(t, people.Update(g.ctx, me, check, aicheck.Settings{WithoutProof: &yes}))
+	for g.state(check).State == aicheck.StatePreparing {
+		g.step(check)
+	}
+	require.True(t, g.state(check).WithoutProof)
+	n = g.counts(check)
+	require.Empty(t, n.Reasons)
+	require.Equal(t, 12, n.Questions)
+	require.NoError(t, people.Start(g.ctx, me, check))
+	require.ErrorIs(t, people.Update(g.ctx, me, check, aicheck.Settings{WithoutProof: &no}), aicheck.ErrNotNow)
+	require.True(t, g.state(check).WithoutProof)
+
+	g.world.place.Held = aicheck.HeldNotAllowed
+	_, _, err = people.Create(g.ctx, me, aicheck.New{LimitTokens: 1}, f)
+	require.ErrorIs(t, err, aicheck.ErrNotAvailable)
+	g.world.place.Held = aicheck.HeldAway
+	_, _, err = people.Create(g.ctx, me, aicheck.New{LimitTokens: 1}, f)
+	require.NoError(t, err, "one that has to wait can be made")
+}
+
+// Nothing waits for a model where the value is hidden: such findings are with a
+// person at once, and not in the trial.
+func TestAICheck_HiddenValuesAreNotInTheTrial(t *testing.T) {
+	g := newEngineRig(t)
+	f := g.findings(60)
+	for i := range 5 {
+		g.world.kinds[f[i]], g.world.ground[f[i]] = "code", aicheck.GroundValueHidden
+	}
+	check := g.made(f...)
+	n := g.counts(check)
+	require.Equal(t, 5, n.Answered)
+	require.Equal(t, 5, n.Verdicts[aicheck.CannotTell])
+	require.Equal(t, "0", g.one(`SELECT count(*) FROM ai_check_findings WHERE check_id = $1 AND in_trial AND no_ground = 'value_hidden'`, check.String()))
+	require.Equal(t, "0", g.one(`SELECT count(*) FROM ai_triage_results WHERE tenant_id = $1`, g.tenant.String()))
+
+	only := g.made(f[:5]...)
+	require.Equal(t, aicheck.StateDone, g.state(only).State, "nothing is left to ask")
 }
 
 // A setting that changes while a check is prepared: all of it goes by the new one.

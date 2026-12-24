@@ -461,6 +461,67 @@ func TestAICheckRoutes_DecideForReal_DB(t *testing.T) {
 	all(ids, "confirmed")
 }
 
+// The findings without an answer: named with the reason, and only those the
+// reader may open.
+func TestAICheckRoutes_Unanswered_DB(t *testing.T) {
+	h := newAICheckHarness(t)
+	org, other := h.tenant(), h.tenant()
+	f1, a1 := h.scopedFinding(org)
+	f2, a2 := h.scopedFinding(org)
+	f3, a3 := h.scopedFinding(org)
+	starter := h.person(org, []string{a1, a2, a3}, checkPerms...)
+	admin, foreign := h.member(org, "admin"), h.member(other, "admin")
+	id := h.start(starter, f1, f2, f3)
+	h.answer(id, f3, "real", false)
+	h.exec(`UPDATE ai_check_findings SET left_out = 'no_code', kind = 'code' WHERE check_id = $1 AND finding_id = $2`, id, f1)
+	h.exec(`WITH r AS (INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, requested_by, requested_at, status, lane, error_message)
+			VALUES (gen_random_uuid(), $2, $3, 'bulk', $4, now(), 'failed', 4, 'invalid_response') RETURNING id),
+		q AS (INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, state, run_id) SELECT gen_random_uuid(), $1, $2, 'q', 1, 'failed', r.id FROM r RETURNING id)
+		UPDATE ai_check_findings SET question_id = q.id, kind = 'web' FROM q WHERE check_id = $1 AND finding_id = $3`, id, org, f2, starter.id)
+
+	type row struct {
+		ID      string `json:"finding_id"`
+		Outcome string `json:"outcome"`
+		Reason  string `json:"reason"`
+	}
+	path := aiChecksPath + "/" + id + "/unanswered"
+	list := func(u policyUser, query string) (map[string]row, int) {
+		var out struct {
+			Data  []row
+			Total int
+		}
+		h.into(h.expect(u, http.MethodGet, path+query, "", http.StatusOK), &out)
+		got := map[string]row{}
+		for _, x := range out.Data {
+			got[x.ID] = x
+		}
+		return got, out.Total
+	}
+	got, total := list(starter, "")
+	if total != 2 || got[f1] != (row{f1, "left_out", "no_code"}) || got[f2] != (row{f2, "failed", "invalid_response"}) {
+		t.Fatalf("%d %+v", total, got)
+	}
+	if got, total = list(admin, "?reason=no_code"); total != 1 || got[f1].Reason != "no_code" {
+		t.Fatalf("%d %+v", total, got)
+	}
+	if body := h.expect(starter, http.MethodGet, aiChecksPath+"/"+id, "", http.StatusOK); !strings.Contains(body, `"failed_reasons":{"invalid_response":1}`) || !strings.Contains(body, `"left_out_reasons":{"no_code":1}`) {
+		t.Fatal(body)
+	}
+	h.expect(foreign, http.MethodGet, path, "", http.StatusNotFound)
+	h.expect(h.person(org, []string{a1}, checkPerms...), http.MethodGet, path, "", http.StatusNotFound) // not their check
+
+	// The starter loses an asset: its finding is not named and not counted.
+	h.exec(`DELETE FROM user_accessible_assets WHERE user_id = $1 AND asset_id = $2`, starter.id, a2)
+	if got, total = list(starter, ""); total != 1 || got[f1].ID != f1 {
+		t.Fatalf("%d %+v", total, got)
+	}
+	// An asset out of scope: counted, not named.
+	h.exec(`UPDATE findings SET asset_out_of_scope = true WHERE id = $1`, f1)
+	if got, total = list(starter, ""); total != 0 {
+		t.Fatalf("%d %+v", total, got)
+	}
+}
+
 // What the AI was not asked, because a value is hidden, is one filter away.
 func TestAICheckRoutes_GroupsByReason_DB(t *testing.T) {
 	h := newAICheckHarness(t)

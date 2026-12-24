@@ -46,6 +46,7 @@ var registry = map[Code]Spec{
 	CodeInvalidFilter:           {http.StatusBadRequest, "The filter is not valid. Check the fields and values."},
 	CodeInvalidInclude:          {http.StatusBadRequest, "The include parameter is not valid."},
 	CodeInvalidQuery:            {http.StatusBadRequest, "The query is not valid."},
+	CodeAICheckNotAvailable:     {http.StatusConflict, "AI triage is not set up or is turned off for this organization, so a check could not ask anything."},
 	CodeAICheckSettingsChanged:  {http.StatusConflict, "The AI settings have changed. The estimate is made again, look at it before you start."},
 	CodeSelectionChanged:        {http.StatusConflict, "The selection changed since you confirmed it. Review the new count and confirm again."},
 	CodeConfirmCriticalRequired: {http.StatusConflict, "Critical or known-exploited findings would be archived. Review them and confirm them separately."},

@@ -329,7 +329,7 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 		bin.Asset = &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
 			Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}
 	}
-	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
+	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
 		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {

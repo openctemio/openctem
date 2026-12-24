@@ -470,10 +470,18 @@ a restart loses nothing and asks nothing twice. When it makes a check stand stil
 it tells the person and the administrators and writes an audit entry with the
 reason.
 
+When a question ends without an answer, `internal/app/aicheck/doubt.go` decides whose fault that is. While
+other questions are answered it is the question's own: it is asked three times in all and then goes to a person. When half of the
+last 20 ends were like that, or a small question without a finding gets no answer either, it is the connection: the check
+waits, and nothing counts against a question. An answer that cannot be read is a failed one, never Cannot tell.
+`GET .../{id}/unanswered` lists the findings without an answer and why.
+
 While a check is prepared, each finding also gets the reason why its answer
 cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
-switch of the connection, the data level, nothing recorded, never, or a hidden
-value. The last is for a finding in code or configuration about a password, key or
+switch of the connection, the data level, nothing recorded, too few lines of code, never, or a hidden
+value. One of which nothing is recorded is left out (`no_code`, `nothing_recorded`) unless the person wants it asked
+(`ask_without_proof`). For code the reported lines and the stored lines around them are sent through one
+function, so both are masked alike. The last is for a finding in code or configuration about a password, key or
 token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
 asked, and the answer is Cannot tell for a person
 (`GET .../answer-groups?why=value_hidden` lists them). The estimate

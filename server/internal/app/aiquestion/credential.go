@@ -39,5 +39,5 @@ func valueHidden(f *vulnerability.Finding, lines []string) bool {
 
 // holdsLines: the field is lines of a file, or what a tool printed of one.
 func holdsLines(f aipolicy.Field) bool {
-	return f == aipolicy.FieldFindingSnippet || f == aipolicy.FieldFindingOutput
+	return f == aipolicy.FieldFindingSnippet || f == aipolicy.FieldFindingContext || f == aipolicy.FieldFindingOutput
 }

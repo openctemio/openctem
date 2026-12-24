@@ -336,7 +336,7 @@ func noGround(f *vulnerability.Finding, q *aiquestion.Question, e QuestionEviden
 		switch lacks := e.Missing[field]; {
 		case lacks == "off":
 			return aicheck.GroundSwitchOff
-		case lacks == "class", field == aipolicy.FieldFindingSnippet && strings.TrimSpace(f.Snippet()) != "":
+		case lacks == "class", field == aipolicy.FieldFindingSnippet && (!aiquestion.NoCode(f.Snippet()) || !aiquestion.NoCode(f.ContextSnippet())):
 			if why != aicheck.GroundNotRecorded {
 				why = aicheck.GroundDataLevel
 			}
@@ -352,6 +352,9 @@ func noGround(f *vulnerability.Finding, q *aiquestion.Question, e QuestionEviden
 		case "class":
 			return aicheck.GroundDataLevel
 		}
+	}
+	if why == aicheck.GroundNotRecorded && q.FewLines {
+		return aicheck.GroundTooFewLines
 	}
 	return why
 }

@@ -238,6 +238,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/findings/ai-checks/{id}/trial/summary":                  "test: TestAICheckRoutes_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/ai-checks/{id}/trial/additions":               "test: TestAICheckRoutes_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/ai-checks/{id}/judgements/{finding_id}":       "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/unanswered":                     "test: TestAICheckRoutes_Unanswered_DB",
 	"GET /api/v1/findings/ai-checks/{id}/answer-groups":                  "test: TestAICheckRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/findings/ai-checks/{id}/answer-groups/{key}":            "test: TestAICheckRoutes_WhoMayDoWhat_DB",
 	"POST /api/v1/findings/ai-checks/{id}/answer-groups/{key}/preview":   "test: TestAICheckRoutes_WhoMayDoWhat_DB",

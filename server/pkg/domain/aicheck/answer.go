@@ -22,8 +22,10 @@ const (
 	WhyNoQuote      Why = "no_quote"
 	WhyQuoteNotSent Why = "quote_not_sent"
 	WhyNoEvidence   Why = "no_evidence"
-	WhyOrders       Why = "text_gives_orders"
-	WhyTwoAnswers   Why = "two_answers"
+	// WhyTooFewLines: the code around the reported line was not there.
+	WhyTooFewLines Why = "too_few_lines"
+	WhyOrders      Why = "text_gives_orders"
+	WhyTwoAnswers  Why = "two_answers"
 	// WhyValueHidden: it is about a credential, and its value is hidden. No model
 	// is asked.
 	WhyValueHidden Why = "value_hidden"
@@ -32,7 +34,7 @@ const (
 // Valid reports whether w is one of the reasons.
 func (w Why) Valid() bool {
 	switch w {
-	case WhyModel, WhyNoAnswer, WhyNoQuote, WhyQuoteNotSent, WhyNoEvidence, WhyOrders, WhyTwoAnswers, WhyValueHidden:
+	case WhyModel, WhyNoAnswer, WhyNoQuote, WhyQuoteNotSent, WhyNoEvidence, WhyTooFewLines, WhyOrders, WhyTwoAnswers, WhyValueHidden:
 		return true
 	}
 	return false

@@ -69,6 +69,10 @@ var ErrNotNow = fmt.Errorf("%w: the check is not at this step", shared.ErrConfli
 // is prepared again before a person starts it.
 var ErrPreparedAnew = fmt.Errorf("%w: the AI settings have changed, the estimate is made again", shared.ErrConflict)
 
+// ErrNotAvailable: the organization does not use AI for this, or has no
+// connection for it, so a check could never ask.
+var ErrNotAvailable = fmt.Errorf("%w: AI triage is not available", shared.ErrConflict)
+
 // ErrNoLimit: a check asks nothing before a person has set its limit.
 var ErrNoLimit = fmt.Errorf("%w: set the limit of tokens first", shared.ErrConflict)
 

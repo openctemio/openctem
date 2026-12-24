@@ -110,7 +110,7 @@ and can decide a group of equal findings in one step.
   administrator takes it over in their own name. When the time cannot be read, nothing is asked and nobody is told.
 - **R47.** Before the start the estimate says for each kind how many findings cannot end as Likely false positive, and
   why: the connection gets no evidence of the scanner (the switch is off), the data level of AI triage does not allow the
-  part that is needed, the scanner recorded nothing that shows it, or the answer is never given for such a finding (a
+  part that is needed, the scanner recorded nothing that shows it, too few lines of the code are stored, or the answer is never given for such a finding (a
   leaked secret, what a person wrote, a text that gives orders), or its value is hidden (R48). For these the AI can only
   say Real or Cannot tell. The
   first two are settings: the page leads there. When what may be sent has changed since the estimate, opening the page
@@ -121,6 +121,15 @@ and can decide a group of equal findings in one step.
   password look the same once hidden, so the AI is not asked and no tokens are used. It is never answered together with
   another finding, and a later check does not use its answer again. It is with a person as soon as the check is prepared. The results can be filtered to them, and say in plain
   words that the AI was not asked and why. A hard-coded address, path or constant is no credential.
+- **R52.** A finding of which nothing is recorded that could show it is left out from the start, for the AI could only guess: "no code to
+  read" for code, "nothing recorded" for the other kinds. The estimate counts them and says how to get the code: "Update the sensor or CI runner and scan again to get the code". No token is used, and the person can
+  have them asked all the same, until the check is started; it is prepared again then. A finding of a package or a host can rest on
+  what stands in the finding itself (output of the tool, product, version, range), and is then asked. A setting that holds the
+  evidence back leaves nothing out: it is named (R47).
+- **R53.** The findings without an answer can be listed, the failed and the left out, with the reason: known exploited and
+  serious ones first, only those the reader may open. Those of hidden assets (R44) are counted and not named.
+- **R54.** Where the organization has no AI triage or no connection for it, no check can be made. While the model is away or
+  the budget is used up one can be made; it waits.
 - **R15.** Who reads a check gets the findings they may open, and counts of those only.
 
 **Equal findings**
@@ -156,8 +165,9 @@ and can decide a group of equal findings in one step.
   or stands there twice. The question failed; it is asked once more (R38), and then goes to a person. It counts among the answers that make a
   check stand still, is never shown as Cannot tell, and a later check does not use it again. The same holds for the second question (R23).
 - **R22.** Likely false positive needs evidence of the kind the finding is about (web: request
-  and response; network and cloud: the output of the tool; code: the lines).
-  Without it the answer is Cannot tell, with what was missing.
+  and response; network and cloud: the output of the tool; code: at least 5 lines that are not empty).
+  Without it the answer is Cannot tell, with what was missing. For code the stored lines around the reported one are sent with it,
+  masked in the same way; with fewer than 5 the reason is "too few lines", and what is missing is the code around the line.
 - **R23.** For Critical and High, and for vulnerabilities known to be exploited, a second question
   is asked that does not know the first answer. When the two differ, the answer
   is Cannot tell.
@@ -323,6 +333,11 @@ replicas on one database.
     then it is with a person as failed; "Here is my answer:" before one object is read. 10 of the last 20 like that: the check stands still.
 58. **What the trial counts** (R5): 5 agreed and 5 Cannot tell are 5 of 5. 4 agreed and 20 Cannot tell are too little. 20 compared, 2
     agreed and none called false is bad, not too little. 30 agreed and none called false is named as that.
+59. **One line of code** (R22): the AI says Likely false positive with a right quote. With one line stored the answer is Cannot tell, too few
+    lines; with the lines around it, it stands. A password in the lines around is not in the question.
+60. **No code stored** (R52, R53): 49 code findings with only a path and a line. The estimate says so, no question is asked, they are in the
+    list of findings without an answer. The person has them asked: 49 questions more. After the start that is a 409.
+61. **No AI** (R54): AI triage is off. A new check is a 409 `AI_CHECK_NOT_AVAILABLE`.
 
 ## What is sent for each source
 
@@ -334,7 +349,7 @@ connection's switch for it is on.
 | Web (dast) | Request and response | Both |
 | Attack surface (easm) | Request and response, or output of the tool | Either |
 | Network and hosts (va) | Output of the tool; for a match made from a version: product, version and range | Either |
-| Code (sast, SARIF) | The lines of code | Them |
+| Code (sast, SARIF) | The reported lines and the stored lines around them, 4,500 characters at most | At least 5 of them |
 | Dependencies, containers (sca, container) | Package, installed version, fixed versions, affected range, and through what it came | The installed version, and a fixed version or the range. Not every tool reports the installed version |
 | Infrastructure code (iac) | Expected and actual value, the lines of code, output of the tool | Code or output |
 | Cloud (cspm) | Expected and actual value, output of the tool | Output |
@@ -395,6 +410,7 @@ Under `/api/v1/findings/ai-checks`:
   reads again by itself. 204.
 - `GET /{id}/trial`, `POST /{id}/judgements/{finding_id}` (the reply has the AI answer),
   `GET /{id}/trial/summary`, `POST /{id}/trial/additions` (10 more of a kind).
+- `GET /{id}/unanswered`: the findings that failed or were left out, with the reason; `reason` picks one.
 - `GET /{id}/answer-groups`, `GET /{id}/answer-groups/{key}`.
 - `POST /{id}/answer-groups/{key}/preview`, `POST /{id}/answer-groups/{key}/apply` (the decision).
 - `GET /{id}/one-by-one`: across the groups, the waiting likely false positives a person dismisses one by one (R26).

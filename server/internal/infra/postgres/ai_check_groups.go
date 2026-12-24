@@ -90,7 +90,7 @@ func (r *AIChecks) groups(ctx context.Context, tenant, check, reader shared.ID, 
 			return nil, err
 		}
 		g.Severities = map[string]int{}
-		for name, n := range map[string]int{pkgSevCritical: critical, "high": high, "medium": medium, "low": low, "info": g.Findings - critical - high - medium - low} {
+		for name, n := range map[string]int{pkgSevCritical: critical, pkgSevHigh: high, pkgSevMedium: medium, pkgSevLow: low, "info": g.Findings - critical - high - medium - low} {
 			if n > 0 {
 				g.Severities[name] = n
 			}

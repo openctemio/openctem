@@ -219,7 +219,7 @@ var findingReadsReviewed = map[string]string{
 	"AIChecks.Create":                                          "takes the ids its caller has already read under the person's data scope, and stores ids only",
 	"aiCheckCandidates":                                        "system: orders the findings of a check; ids, severity and age, never shown",
 	"nextAIQuestion":                                           "system: leaves out findings that were closed or hidden before their turn; writes only",
-	"AIChecks.PrepareWith":                                     "system: prepares the check's own findings anew, and stores only whether they are closed or hidden; nothing is shown",
+	"prepareAICheckAnew":                                       "system: prepares the check's own findings anew, and stores only whether they are closed or hidden; nothing is shown",
 	"AIChecks.Claim":                                           "writes only: keeps for a decision the findings the person was shown under the rule (Group); nothing is returned",
 	"AIChecks.GroupsWaiting":                                   "system: how many groups wait, for the worker's pace; never shown",
 	"AIChecks.Judged":                                          "numbers of a trial for the person who judged each of its findings",

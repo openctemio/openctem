@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -277,13 +278,15 @@ func TestDescribeForCheck_WhyNoFalsePositive(t *testing.T) {
 		missing map[aipolicy.Field]string
 		snippet string
 		enough  bool
+		ceiling aidom.DataClass
 		want    aicheck.NoGround
 	}{
 		"possible":                   {source: vulnerability.FindingSourceDAST, enough: true},
 		"switch off":                 {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "off"}, want: aicheck.GroundSwitchOff},
 		"data level":                 {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "class"}, want: aicheck.GroundDataLevel},
 		"nothing recorded":           {source: vulnerability.FindingSourceDAST, needs: []aipolicy.Field{response}, missing: map[aipolicy.Field]string{response: "none"}, want: aicheck.GroundNotRecorded},
-		"code, data level":           {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, snippet: "eval(x)", want: aicheck.GroundDataLevel},
+		"code, data level":           {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, snippet: "eval(x)", ceiling: "internal", want: aicheck.GroundDataLevel},
+		"code, one line":             {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, snippet: "eval(x)", want: aicheck.GroundTooFewLines},
 		"code, none recorded":        {source: vulnerability.FindingSourceSAST, needs: []aipolicy.Field{code}, want: aicheck.GroundNotRecorded},
 		"no code, the output is off": {source: vulnerability.FindingSourceIaC, needs: []aipolicy.Field{code}, missing: map[aipolicy.Field]string{output: "off"}, want: aicheck.GroundSwitchOff},
 		"a leaked secret":            {source: vulnerability.FindingSourceSecret, want: aicheck.GroundNever},
@@ -297,6 +300,11 @@ func TestDescribeForCheck_WhyNoFalsePositive(t *testing.T) {
 			f, err := vulnerability.NewFinding(r.tenantID, shared.NewID(), tc.source, "tool", vulnerability.SeverityLow, "Backup file found on the server")
 			require.NoError(t, err)
 			f.SetSnippet(tc.snippet)
+			if tc.ceiling != "" {
+				set := autoApply()
+				set.Ceiling = tc.ceiling
+				r.svc.SetUseCases(fakeUseCases{set: set})
+			}
 			r.findings[f.ID()] = f
 			items, err := r.svc.DescribeForCheck(t.Context(), r.tenantID, []shared.ID{f.ID()})
 			require.NoError(t, err)

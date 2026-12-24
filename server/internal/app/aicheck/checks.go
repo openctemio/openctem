@@ -181,6 +181,17 @@ func (k *Checks) Create(ctx context.Context, c Caller, n aicheckdom.New, finding
 	if n.LimitTokens < 0 {
 		return id, 0, fmt.Errorf("%w: a limit of tokens is not negative", shared.ErrValidation)
 	}
+	if k.places != nil {
+		// Where AI may not be used, a check could never ask. One that only has to
+		// wait can be made.
+		p, err := k.places.Place(ctx, c.Tenant)
+		if err != nil {
+			return id, 0, err
+		}
+		if p.Held == aicheckdom.HeldNotAllowed {
+			return id, 0, aicheckdom.ErrNotAvailable
+		}
+	}
 	may, err := k.scoped.FilterFindings(ctx, c.Scope, findings)
 	if err != nil {
 		return id, 0, err
@@ -226,7 +237,16 @@ func (k *Checks) Get(ctx context.Context, c Caller, check shared.ID) (*aicheckdo
 	return s, n, err
 }
 
-// Update changes the level, the limit or the hours.
+// Unanswered lists the findings the caller may open that got no answer.
+func (k *Checks) Unanswered(ctx context.Context, c Caller, check shared.ID, reason string, limit, offset int) ([]aicheckdom.Unanswered, int, error) {
+	if _, err := readable(ctx, k.store, c, check); err != nil {
+		return nil, 0, err
+	}
+	return k.reads.Unanswered(ctx, c.Tenant, check, c.Scope, reason, limit, offset)
+}
+
+// Update changes the level, the limit or the hours, and before the start whether
+// findings of which nothing is recorded are asked too.
 func (k *Checks) Update(ctx context.Context, c Caller, check shared.ID, s aicheckdom.Settings) error {
 	if _, err := k.mine(ctx, c, check); err != nil {
 		return err

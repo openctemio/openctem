@@ -630,6 +630,7 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 		r.GET("/{id}/trial/summary", h.Summary, read)
 		r.POST("/{id}/trial/additions", h.Enlarge, ask)
 		r.POST("/{id}/judgements/{finding_id}", h.Judge, ask)
+		r.GET("/{id}/unanswered", h.Unanswered, read)
 		r.GET("/{id}/answer-groups", h.Groups, read)
 		r.GET("/{id}/answer-groups/{key}", h.Group, read)
 		r.POST("/{id}/answer-groups/{key}/preview", h.Preview, decide)
