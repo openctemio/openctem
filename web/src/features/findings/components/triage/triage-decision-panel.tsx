@@ -19,6 +19,8 @@ export interface TriageDecisionState {
   canTask: boolean
   /** findings:verify and a finding a tool can re-check. */
   canRetest: boolean
+  /** Why a retest would not run now, when the server says so. */
+  retestOffReason?: string
   busy: boolean
   /** Previous / next in the queue. */
   canPrev: boolean
@@ -233,6 +235,7 @@ export function TriageDecisionPanel({
         action="retest"
         keyLabel="r"
         label={t('findings.triageMode.action.retest', 'Retest')}
+        hint={state.retestOffReason || undefined}
         onAction={onAction}
         disabled={locked || !state.canRetest || state.busy}
       />

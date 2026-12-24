@@ -162,6 +162,17 @@ vi.mock('../../../api/triage-api', () => ({
   writeFindingAssignee: (...a: unknown[]) => writeFindingAssignee(...a),
 }))
 
+// What the server says about retesting each finding, and which it was asked for.
+const retestState = new Map<string, { can_retest?: boolean; reason?: string }>()
+const retestReads: string[] = []
+vi.mock('../../../api/use-finding-retests', async (original) => ({
+  ...(await original<typeof import('../../../api/use-finding-retests')>()),
+  useFindingRetests: (findingId: string | null) => {
+    if (findingId) retestReads.push(findingId)
+    return { data: findingId ? (retestState.get(findingId) ?? { can_retest: true }) : undefined }
+  },
+}))
+
 import { TriageMode } from '../triage-mode'
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -229,6 +240,8 @@ beforeEach(() => {
   writeFindingAssignee.mockResolvedValue({})
   cancelApproval.mockResolvedValue({})
   requestRetest.mockResolvedValue({})
+  retestState.clear()
+  retestReads.length = 0
   aiResult.current = undefined
 })
 
@@ -449,18 +462,50 @@ describe('TriageMode decisions, part 2', () => {
     expect(screen.getByTestId('triage-counts')).toHaveTextContent('1 decided')
   })
 
-  it('r requests a retest and moves on; without findings:verify it does nothing', async () => {
+  it('r asks before it sends a retest, then moves on', async () => {
     seed(3)
     await ready()
     press('r')
+    const question = await screen.findByRole('alertdialog', { name: 'Retest this finding now?' })
+    expect(question).toHaveTextContent(/sends scan traffic to the finding's target now/)
+    expect(requestRetest).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Send retest' }))
     await screen.findByRole('heading', { name: 'Finding 2' })
+    expect(requestRetest).toHaveBeenCalledTimes(1)
     expect(requestRetest).toHaveBeenCalledWith(id(1))
+  })
+
+  it('cancelling the question sends nothing and stays on the finding', async () => {
+    seed(2)
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: /Retest/ }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(requestRetest).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 1' })).toBeInTheDocument()
+  })
+
+  it('Retest is off, with the reason, when there is nothing to retest', async () => {
+    seed(2)
+    retestState.set(id(1), { can_retest: false, reason: 'No sensor can check this rule again.' })
+    await ready()
+    const button = screen.getByRole('button', { name: /Retest/ })
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent('No sensor can check this rule again.')
+    press('r')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(requestRetest).not.toHaveBeenCalled()
+  })
+
+  it('without findings:verify r does nothing and the retest state is not read', async () => {
+    seed(1)
     allowed.delete('POST /api/v1/findings/{id}/retests')
-    cleanup()
-    sessionStorage.clear()
     await ready()
     press('r')
-    expect(requestRetest).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(requestRetest).not.toHaveBeenCalled()
+    expect(retestReads).toEqual([])
   })
 
   it('u cancels a sent request (never deletes it) and shows the finding again', async () => {
