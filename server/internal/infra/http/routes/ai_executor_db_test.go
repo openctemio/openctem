@@ -243,7 +243,7 @@ func (h *aiExecHarness) analyzeOnDemand(a *aidom.AIAgent, findingID, kind string
 	fid, _ := shared.IDFromString(findingID)
 	owner, _ := shared.IDFromString(h.owner.id)
 	return h.executor.Analyze(context.Background(), aianalysis.AnalyzeRequest{
-		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner,
+		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: aidom.TriggerOnDemand,
 	})
 }
 

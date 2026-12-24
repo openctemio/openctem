@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // What happens to a tool result before the model reads it: fields above the
@@ -158,7 +159,14 @@ type prepared struct {
 	part, leftOut bool
 }
 
-// prepareResult drops, remembers and masks one result.
+// visible is what a person sees of a text; it is what the model reads, what
+// is masked and what the answer is checked against.
+func visible(s string) string {
+	seen, _ := safetext.CleanForModel(s)
+	return seen
+}
+
+// prepareResult cleans, drops, remembers and masks one result.
 func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Masker, s *seen) (prepared, error) {
 	dec := json.NewDecoder(strings.NewReader(text))
 	dec.UseNumber()
@@ -166,6 +174,7 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 	if err := dec.Decode(&v); err != nil {
 		return prepared{}, err
 	}
+	v = mapKeys(mapStrings(v, visible), visible)
 	restrictedOK := aipolicy.ClassRestricted.AtMost(ceiling)
 	v = dropFields(v, restrictedOK)
 	collect(v, rootTypes[tool.Name], "", s, m)
@@ -181,7 +190,8 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 			// Restricted data is masked in full, whatever the policy leaves out.
 			mask = m.MaskStrict
 		}
-		v = mapStrings(v, mask)
+		// A key can come from a scanner too (the names in imported metadata).
+		v = mapKeys(mapStrings(v, mask), mask)
 	}
 	masked, err := marshal(v)
 	if err != nil {
@@ -386,6 +396,19 @@ func mapStrings(v any, f func(string) string) any {
 		for k, val := range t {
 			t[k] = mapStrings(val, f)
 		}
+	}
+	return v
+}
+
+// mapKeys applies f to every key.
+func mapKeys(v any, f func(string) string) any {
+	switch t := v.(type) {
+	case []any:
+		for i := range t {
+			t[i] = mapKeys(t[i], f)
+		}
+	case map[string]any:
+		return safetext.MapKeys(t, f, func(_ string, val any) any { return mapKeys(val, f) })
 	}
 	return v
 }
