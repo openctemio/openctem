@@ -319,7 +319,14 @@ func maskAll(in []string, mask func(string) string) []string {
 // <target>", so two tickets for one issue on two assets read apart. The
 // renderer still redacts, encodes and caps it.
 func OutboundDisplayTitle(f *vulnerability.Finding, assetName string) string {
-	return vulnerability.DisplayTitle(OutboundTitle(f), OutboundTarget(f, assetName))
+	return DisplayTitleOf(OutboundTitle(f), OutboundTarget(f, assetName))
+}
+
+// DisplayTitleOf is vulnerability.DisplayTitle for text that leaves: it cuts
+// the title to a length, so secrets are masked first (half of one is not
+// recognized any more).
+func DisplayTitleOf(title, target string) string {
+	return vulnerability.DisplayTitle(safetext.RedactSecrets(title), safetext.RedactSecrets(target))
 }
 
 var (
