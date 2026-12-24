@@ -1,7 +1,7 @@
-### Fixed: the order of CI runs decides what is newer
+### Fixed: the results of the newest commit decide
 
-- **A finding that comes back is reopened also when the runner's clock is behind or the job of the newest commit reports late.** The order of CI runs is now the pipeline number the code host signed, not the time in the report.
-- **A pipeline that is run again no longer undoes newer results.** It adds findings, but reopens nothing that a newer scan no longer reported, closes nothing, removes no package and does not become the branch's last commit. The finding's timeline says "Seen again in an older commit. Not reopened."
-- When the runs of a branch crossed, a fixed finding could stay open for ever; the next run now closes it.
+- **The results of an older commit no longer change what a newer scan of the branch found.** They can add findings, but close and reopen nothing, remove no package, and do not become the branch's last commit. The finding's timeline says "Seen again in an older commit. Not reopened."
+- **A finding that comes back is reopened by the newest scan that reports it**, whatever the clock of the runner says. The order of CI runs is the one the code host signed.
+- The next scan of the branch corrects a finding whose status did not match the newest commit.
 - Applies to GitHub and GitLab; other providers keep the order of time.
 - Docs: server/docs/architecture/branch-only-findings.md ("Which run is newer")

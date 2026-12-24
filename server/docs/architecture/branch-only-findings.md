@@ -231,9 +231,8 @@ coverage it claims, and a CI upload marks nothing until its run is judged.
 
 ### Which run is newer
 
-Two runs of a branch can cross, a pipeline can be run again days later, and a
-runner's clock can be wrong. The order of runs is the pipeline number the code
-host signed in the token (`ci_runs.external_run_id`), compared only within one
+The newest commit's scan decides. The order of runs is the pipeline number the
+code host signed in the token (`ci_runs.external_run_id`), compared only within one
 code host, repository and branch. The number is given when the pipeline
 starts; a job or a pipeline run again keeps it. The runner's clock never
 decides, and neither does who uploads last

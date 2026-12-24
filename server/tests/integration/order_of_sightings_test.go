@@ -22,13 +22,20 @@ type job struct{ id, tok string }
 
 func (r *defaultRig) open(t *testing.T, branch string, number int, sha string) job {
 	t.Helper()
+	return r.openAttempt(t, branch, number, sha, "1")
+}
+
+// openAttempt is a job of the given attempt: GitHub keeps the run's number
+// when somebody runs it again.
+func (r *defaultRig) openAttempt(t *testing.T, branch string, number int, sha, attempt string) job {
+	t.Helper()
 	if sha == "" {
 		sha = fmt.Sprintf("%040d", number)
 	}
 	code, ex := r.exchangeWith(r.tenant, r.idp.sign(t, map[string]any{
 		"iss": cirun.GitHubIssuer, "aud": r.cfg.Audience, "sub": "repo:acme/api:ref:refs/heads/main",
 		"repository": "acme/api", "repository_id": "4242", "repository_owner": "acme", "repository_owner_id": "77",
-		"actor": "dev", "run_attempt": "1", "workflow_ref": "acme/api/.github/workflows/scan.yml@refs/heads/main",
+		"actor": "dev", "run_attempt": attempt, "workflow_ref": "acme/api/.github/workflows/scan.yml@refs/heads/main",
 	}, map[string]any{"jti": shared.NewID().String(), "ref": "refs/heads/" + branch, "event_name": "push",
 		"sha": sha, "run_id": fmt.Sprint(number)}), nil)
 	if code != http.StatusCreated {
@@ -66,6 +73,18 @@ func (r *defaultRig) want(t *testing.T, when, rule string, open bool) {
 	got := r.status(t, rule)
 	if (got != "resolved") != open {
 		t.Errorf("%s: finding %s is %s, want open=%v", when, rule, got, open)
+	}
+}
+
+// wantCommit checks that develop's last commit is the pipeline's.
+func (r *defaultRig) wantCommit(t *testing.T, number int) {
+	t.Helper()
+	var sha string
+	if err := r.db.QueryRow(`SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
+		t.Fatal(err)
+	}
+	if sha != fmt.Sprintf("%040d", number) {
+		t.Errorf("the branch's last commit is %s, want the one of pipeline %d", sha, number)
 	}
 }
 
@@ -165,13 +184,7 @@ func TestOrder_OldPipelineClosesNothing(t *testing.T) {
 	if s := r.branchRow(t, "develop", "go.new"); s != "open" {
 		t.Errorf("the finding on the branch is %s after an old pipeline, want open", s)
 	}
-	var sha string
-	if err := r.db.QueryRow(`SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
-		t.Fatal(err)
-	}
-	if sha != fmt.Sprintf("%040d", 2002) {
-		t.Errorf("the branch's last commit is %s, want the one of pipeline 2002", sha)
-	}
+	r.wantCommit(t, 2002)
 	r.whole(t, "develop", 2003, "", k)
 	r.want(t, "a newer pipeline no longer reports it", "go.new", false)
 }
@@ -189,6 +202,10 @@ func TestOrder_CrossedPipelines(t *testing.T) {
 	r.judge(t, older)
 	r.want(t, "still in the older commit", "go.back", false)
 	r.want(t, "not yet in the older commit", "go.new", true)
+	if s := r.branchRow(t, "develop", "go.new"); s != "open" {
+		t.Errorf("the finding on the branch is %s, want open", s)
+	}
+	r.wantCommit(t, 2003)
 }
 
 // A finding only an old pipeline reports was never known: it is stored open.
@@ -229,4 +246,65 @@ func TestOrder_AnotherToolsNewerRunDecidesNothing(t *testing.T) {
 	r.want(t, "reported again", "go.back", true)
 	r.want(t, "no longer reported", "go.kept", false)
 	_ = k
+}
+
+// Two jobs of one pipeline share its place: the second one, which ends after
+// a newer pipeline, closes and reopens nothing either.
+func TestOrder_JobsOfOnePipeline(t *testing.T) {
+	r, k, x := closedRig(t)
+	b := odFinding("go.new", 12)
+	first, second := r.open(t, "develop", 2003, ""), r.open(t, "develop", 2003, "")
+	r.send(t, first, time.Now().UTC(), k)
+	r.whole(t, "develop", 2004, "", k, b)
+	r.send(t, second, time.Now().UTC(), k, x)
+	r.judge(t, first)
+	r.judge(t, second)
+	r.want(t, "reported by a late job of an older pipeline", "go.back", false)
+	r.want(t, "not known to the older pipeline", "go.new", true)
+
+	// In the newest pipeline what either job reports is there.
+	first, second = r.open(t, "develop", 2005, ""), r.open(t, "develop", 2005, "")
+	r.send(t, first, time.Now().UTC(), k, x)
+	r.send(t, second, time.Now().UTC(), k)
+	r.judge(t, first)
+	r.judge(t, second)
+	r.want(t, "reported by one job of the newest pipeline", "go.back", true)
+	r.want(t, "reported by no job of the newest pipeline", "go.new", false)
+}
+
+// A run started again at GitHub keeps its number with the next attempt: an
+// old one stays old, the newest one stays the newest.
+func TestOrder_NextAttemptOfARun(t *testing.T) {
+	r, k, x := closedRig(t)
+	b := odFinding("go.new", 12)
+	r.whole(t, "develop", 2003, "", k, b)
+	again := func(number int, f ...ctis.Finding) {
+		t.Helper()
+		j := r.openAttempt(t, "develop", number, "", "2")
+		r.send(t, j, time.Now().UTC(), f...)
+		r.judge(t, j)
+	}
+	again(2001, k, x)
+	r.want(t, "the second attempt of an old run reports it", "go.back", false)
+	r.want(t, "the second attempt of an old run does not know it", "go.new", true)
+	again(2003, k, x)
+	r.want(t, "the second attempt of the newest run reports it", "go.back", true)
+	r.want(t, "the second attempt of the newest run no longer reports it", "go.new", false)
+}
+
+// What an older run left wrong before runs had an order is put right by the
+// next run: a finding it closed opens, one it reopened closes.
+func TestOrder_NextRunRepairs(t *testing.T) {
+	r, k, x := closedRig(t)
+	b := odFinding("go.new", 12)
+	r.whole(t, "develop", 2003, "", k, b)
+	r.exec(t, `UPDATE findings SET status = 'new', resolved_at = NULL, resolution = NULL WHERE tenant_id = $1 AND rule_id = 'go.back'`, r.tenant.String())
+	r.exec(t, `UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed', verification = 'covered_scan', resolved_at = NOW()
+		WHERE tenant_id = $1 AND rule_id = 'go.new'`, r.tenant.String())
+	r.exec(t, `UPDATE finding_branch_occurrences o SET status = CASE f.rule_id WHEN 'go.new' THEN 'auto_fixed' ELSE 'open' END
+		FROM findings f WHERE f.id = o.finding_id AND f.tenant_id = $1 AND f.rule_id IN ('go.new', 'go.back')`, r.tenant.String())
+	r.whole(t, "develop", 2004, "", k, b)
+	r.want(t, "wrongly closed, and reported by the next run", "go.new", true)
+	r.want(t, "wrongly reopened, and not reported by the next run", "go.back", false)
+	_ = x
 }
