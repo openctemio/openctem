@@ -145,6 +145,15 @@ space, or no record). A missing target that now answers from a third party
 keeps `dangling_cname` open and raises a suspected `subdomain_takeover`; a
 takeover template match on a name whose CNAME chain ends at a listed provider
 is confirmed without an earlier DNS-only record (`provider_unclaimed_page`).
+
+**Addresses in a takeover exposure.** It names the public addresses the name
+answers from and says "a private address" for others. The rule is
+`contract/addrscope`, for IPv4 and IPv6. Rows stored earlier keep their values
+and are read the same way (`pkg/domain/exposure/shown.go`), a search included;
+the next check writes them the new way. The names of the alias chain and its
+target stay as DNS gave them: they are what makes a takeover understandable. The
+scan preview follows the same rule for addresses, and still says which zone a
+target goes to, because that is its purpose.
 Flow diagram and response classes: [easm.md](easm.md#4p-dangling-dns-lifecycle-built).
 
 ```mermaid

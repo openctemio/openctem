@@ -160,7 +160,7 @@ func (r *ExposureRepository) Update(ctx context.Context, event *exposure.Exposur
 }
 
 func (r *ExposureRepository) updateWith(ctx context.Context, db execer, event *exposure.ExposureEvent) error {
-	details, err := json.Marshal(event.Details())
+	details, err := json.Marshal(event.StoredDetails())
 	if err != nil {
 		return fmt.Errorf("failed to marshal details: %w", err)
 	}
@@ -179,7 +179,7 @@ func (r *ExposureRepository) updateWith(ctx context.Context, db execer, event *e
 		nullIDPtr(event.AssetID()),
 		event.Severity().String(),
 		event.State().String(),
-		nullString(event.Description()),
+		nullString(event.StoredDescription()),
 		details,
 		event.Fingerprint(),
 		event.LastSeenAt(),
@@ -848,7 +848,7 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 
 	if filter.Search != nil && *filter.Search != "" {
 		searchPattern := wrapLikePattern(*filter.Search)
-		conditions = append(conditions, fmt.Sprintf("(title ILIKE $%d OR description ILIKE $%d)", argIndex, argIndex+1))
+		conditions = append(conditions, fmt.Sprintf("(title ILIKE $%d OR "+exposure.SearchDescriptionSQL+" ILIKE $%d)", argIndex, argIndex+1))
 		args = append(args, searchPattern, searchPattern)
 		argIndex += 2
 	}
