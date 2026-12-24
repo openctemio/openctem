@@ -229,7 +229,7 @@ do_restore() {
 	# The job signer writes its key and sequence state: it is stopped before
 	# its volumes are replaced (dc up -d starts it again).
 	local services="gateway web console api"
-	if dc ps --services --status running 2>/dev/null | grep -qx signer; then
+	if dc ps --services --status running 2>/dev/null | grep -x signer >/dev/null; then
 		services="${services} signer"
 	fi
 	log "stopping ${services}"
