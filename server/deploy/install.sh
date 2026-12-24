@@ -395,7 +395,7 @@ if [[ -n "$reuse" && -z "$sensor" ]]; then
 	existing="$(env_get "$env_file" COMPOSE_FILE)"
 	if [[ -n "$existing" ]]; then
 		[[ ":$existing:" == *":docker-compose.sensor.yml:"* ]] && sensor=yes
-	elif running_stack_files "$(compose_project)" | grep -qx docker-compose.sensor.yml; then
+	elif running_stack_files "$(compose_project)" | grep -x docker-compose.sensor.yml >/dev/null; then
 		sensor=yes
 	fi
 fi
@@ -406,7 +406,7 @@ if [[ -n "$reuse" && -z "$tconn" ]]; then
 	existing="$(env_get "$env_file" COMPOSE_FILE)"
 	if [[ -n "$existing" ]]; then
 		[[ ":$existing:" == *":docker-compose.tenable-connector.yml:"* ]] && tconn=yes
-	elif running_stack_files "$(compose_project)" | grep -qx docker-compose.tenable-connector.yml; then
+	elif running_stack_files "$(compose_project)" | grep -x docker-compose.tenable-connector.yml >/dev/null; then
 		tconn=yes
 	fi
 fi
@@ -632,7 +632,7 @@ host_checks() {
 				problem "the stack's network $prefix.0/24 is already used by the Docker network '$net': choose another with --set OPENCTEM_NET_PREFIX=172.30.<n>"
 		done < <(docker network ls -q 2>/dev/null | xargs -r docker network inspect --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null)
 	fi
-	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -qF " $bind/" ||
+	[[ "$bind" == 0.0.0.0 || "$bind" == 127.0.0.1 ]] || ip -o addr 2>/dev/null | grep -F " $bind/" >/dev/null ||
 		warn "GATEWAY_BIND=$bind is not an address of this host"
 
 	if ! is_ipv4 "$host"; then
@@ -849,7 +849,7 @@ if [[ "$sensor" == yes ]]; then
 	for _ in $(seq 1 24); do
 		if [[ "$(dc ps --format '{{.State}}' sensor 2>/dev/null)" != running ]]; then
 			sensor_state="not running"
-		elif dc logs --no-log-prefix sensor 2>/dev/null | grep -q "Enrolled"; then
+		elif dc logs --no-log-prefix sensor 2>/dev/null | grep "Enrolled" >/dev/null; then
 			sensor_state="enrolled"
 			break
 		else
@@ -883,7 +883,7 @@ if [[ "$tconn" == yes ]]; then
 		*)
 			tconn_state="starting"
 			for _ in $(seq 1 12); do
-				if dc logs --no-log-prefix tenable-connector 2>/dev/null | grep -q "Enrolled"; then
+				if dc logs --no-log-prefix tenable-connector 2>/dev/null | grep "Enrolled" >/dev/null; then
 					tconn_state="enrolled"
 					break
 				fi

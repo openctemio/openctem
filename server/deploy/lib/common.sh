@@ -274,5 +274,5 @@ cosign_verify() {
 # image_has_digest <ref> <sha256:...>: the local image (as pulled) is that digest.
 image_has_digest() {
 	docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null |
-		grep -qx "${1%:*}@$2"
+		grep -x "${1%:*}@$2" >/dev/null # not -q: closing the pipe early would read as "no match" (pipefail)
 }

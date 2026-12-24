@@ -40,7 +40,7 @@ log_services=(api web console gateway migrate)
 # server_cmd <args...>: run the server binary with these arguments, in the
 # running api container, or in a one-off one when api is not running.
 server_cmd() {
-	if dc ps --status running --services 2>/dev/null | grep -qx api; then
+	if dc ps --status running --services 2>/dev/null | grep -x api >/dev/null; then
 		dc exec -T api /app/server "$@"
 	else
 		printf 'support: the api container is not running; using a one-off container of the same image\n' >&2
