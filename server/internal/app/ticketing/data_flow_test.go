@@ -232,6 +232,18 @@ func TestDataFlowCode_LinesOfTheShownSteps(t *testing.T) {
 	}
 }
 
+// The code of a step is masked as everywhere else code leaves: by the name of
+// the variable and the kind of file, not only by the shape of the value.
+func TestDataFlowCode_MasksCredentialsInCode(t *testing.T) {
+	flow := threeSteps()
+	flow.Steps[0].Location.Path = "deploy/app.env"
+	flow.Steps[0].Location.Snippet = "DB_PASSWORD=example-value-1"
+	got := DataFlowCode(codeFinding(t), []vulnerability.DataFlow{flow})
+	if strings.Contains(got, "example-value-1") || !strings.Contains(got, "DB_PASSWORD=") {
+		t.Fatalf("code:\n%s", got)
+	}
+}
+
 func TestBuildIssueBody_DataFlow(t *testing.T) {
 	flow := threeSteps()
 	flow.Steps[1].Message = "```\n</code>[x](https://evil.test) @octocat closes #1 token=abcdef123456"
