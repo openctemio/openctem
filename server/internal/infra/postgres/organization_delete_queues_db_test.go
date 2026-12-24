@@ -147,7 +147,9 @@ func TestOrganizationDelete_WhileTheQueuesAreProcessed_DB(t *testing.T) {
 // While an organization is being deleted a worker leaves its rows alone, and
 // if the deletion fails they are still queued.
 func TestOrganizationDelete_WorkersSkipIt_DB(t *testing.T) {
-	db := openSensorDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := testdb.PrivateDatabase(t, "queue_skip", "../../../migrations")
 	ctx := context.Background()
 	d := &DB{DB: db}
 	tid := seedQueuedOrganization(ctx, t, db, 3)
