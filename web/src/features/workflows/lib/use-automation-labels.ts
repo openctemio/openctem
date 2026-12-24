@@ -64,6 +64,10 @@ const RISK: Record<string, [string, string]> = {
 const SKIP_REASON: Record<string, [string, string]> = {
   condition_false: ['automations.skip.conditionFalse', 'condition false'],
   branch_not_taken: ['automations.skip.branchNotTaken', 'branch not taken'],
+  both_answers: [
+    'automations.skip.bothAnswers',
+    'never run: Yes and No of one condition both lead here',
+  ],
   no_change: ['automations.skip.noChange', 'nothing to change'],
   no_subject: ['automations.skip.noSubject', 'no subject'],
   'refused:not_authorized': ['automations.skip.notAuthorized', 'refused: owner not authorized'],
@@ -106,6 +110,10 @@ const VALIDATION: Record<string, [string, string]> = {
   CONFIG_MISSING: [
     'automations.validate.code.CONFIG_MISSING',
     'A required setting of this step is empty.',
+  ],
+  PLACEHOLDER_UNKNOWN: [
+    'automations.validate.code.PLACEHOLDER_UNKNOWN',
+    'A name in double braces is not known. It is sent as written.',
   ],
   NO_SIMULATION_SINCE_EDIT: [
     'automations.validate.code.NO_SIMULATION_SINCE_EDIT',

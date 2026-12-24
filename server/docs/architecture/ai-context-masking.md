@@ -51,6 +51,30 @@ e-mail addresses, networks, addresses, host names, ticket ids. File names
 whose suffix is also a country domain (`app.py`, `README.md`) and dotted
 version numbers are left alone in free text.
 
+### What stays readable
+
+What a check is about often stands beside a secret or looks like an address. For every AI feature:
+
+- **Names in code.** In lines of code (`Masker.MaskCode`) a dotted name such as `req.query.name` stays when it stands where the
+  language has an identifier, outside strings and comments, and none of its parts, read forwards or backwards
+  (`com.example.app`), is a name of the organization: an asset, a parent domain of one, or the e-mail domain or dotted name of a
+  member. `aimask.CodeNames` lists the names, `MaskingService.BundleInput` looks them up (`OwnNamesRepository`, one
+  organization only). A name that was not looked up is masked, also when the look-up fails or domains of new assets are still
+  being worked out. Languages: JavaScript, TypeScript, Python, Go, Java, Kotlin, Scala, C, C++, C#, Rust, Swift, Dart, Ruby.
+  Other files, YAML and environment files among them, and an excerpt whose quoting cannot be told (it begins inside a
+  comment, markup, patterns, here documents) are masked like any text.
+- **Cookies.** The name stays, and of a cookie that is set `Path`, `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite`,
+  `Priority` and `Partitioned` in their standard form. The value and anything unknown is a secret, `Domain` a host.
+- **Links.** A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
+  fragment of a link is a secret there too. `pkg/safetext/linksample` holds the samples every place that masks text is
+  tested with.
+- **Versions.** In the version lines of a package (`Masker.MaskPackage`) `2.2.8.1` is no address.
+- **Protocols.** `SSH-2.0` and other banners with a version are no tickets.
+- **Marks of the cleaner** of recorded evidence stay as they are.
+
+A name of another organization that stands as an identifier in code is readable by this rule; in a string, a comment and every other
+text it is masked.
+
 ## Data classes
 
 Every bundle field has a class (`internal/app/aipolicy/classify.go`); a field
@@ -74,7 +98,7 @@ gets no bundle at all.
 
 `aibundle.Builder.Build` returns the masked fields, the prompt section
 (platform facts first, then the fields; untrusted text inside a per-request
-nonce fence after Unicode normalisation and the known-injection filter shared
+nonce fence after the cleaner (`aiprompt.Clean`, [spec](../specs/ai-injection-safety.md)) shared
 with AI triage in `internal/app/aiprompt`), a digest (`sha256` over the
 canonical JSON of the masked fields and facts), the fields sent and withheld,
 the data class, whether injection markers were found, and the masker that
