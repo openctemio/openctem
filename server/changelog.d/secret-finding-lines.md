@@ -9,4 +9,4 @@
 - The Secret section shows the length, the lines of a key, whether it has a passphrase, and whether the value is a
   placeholder, when the scanner knows. The API returns them as `secret_facts`.
 - The match and the lines never go to an AI model, the assistant, a ticket, an export, a notification or a log.
-- Docs: `server/docs/architecture/secret-scanning.md`, `server/docs/specs/secret-finding-lines.md`
+- Docs: server/docs/architecture/secret-scanning.md (specification: server/docs/specs/secret-finding-lines.md)
