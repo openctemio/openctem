@@ -56,6 +56,20 @@ func (h *xoStack) seedScopeTarget(tenant shared.ID) string {
 	return id
 }
 
+// seedPrivateRange is a scope entry that asks which sensor reaches it.
+func (h *xoStack) seedPrivateRange(tenant shared.ID, cidr string) string {
+	id := h.uid()
+	h.exec(`INSERT INTO scope_targets (id, tenant_id, target_type, pattern, status) VALUES ($1, $2, 'cidr', $3, 'active')`, id, tenant.String(), cidr)
+	return id
+}
+
+func (h *xoStack) seedSensor(tenant shared.ID) string {
+	id := h.uid()
+	h.exec(`INSERT INTO sensors (id, tenant_id, name, api_key_hash, api_key_prefix, status, scope) VALUES ($1, $2, $3, $4, 'xo_', 'active', 'organization')`,
+		id, tenant.String(), xoName("sensor"), "xo-hash-"+id)
+	return id
+}
+
 func (h *xoStack) seedScopeExclusion(tenant shared.ID) string {
 	id := h.uid()
 	h.exec(`INSERT INTO scope_exclusions (id, tenant_id, exclusion_type, pattern, reason) VALUES ($1, $2, 'domain', $3, 'xo')`, id, tenant.String(), xoName("excl")+".example.com")
@@ -172,9 +186,7 @@ func (h *xoStack) seedScanWindowOverride(tenant shared.ID) string {
 // seedConnector is a Tenable.sc connector that has everything a "scan now"
 // needs, so a request gets as far as the assets.
 func (h *xoStack) seedConnector(tenant shared.ID) string {
-	id, sensor := h.uid(), h.uid()
-	h.exec(`INSERT INTO sensors (id, tenant_id, name, api_key_hash, api_key_prefix, status, scope) VALUES ($1, $2, $3, $4, 'xo_', 'active', 'organization')`,
-		sensor, tenant.String(), xoName("sensor"), "xo-hash-"+sensor)
+	id, sensor := h.uid(), h.seedSensor(tenant)
 	h.exec(`INSERT INTO integrations (id, tenant_id, name, category, provider, auth_type, status, config)
 		VALUES ($1, $2, $3, 'security', 'tenable', 'api_key', 'connected',
 		 ('{"engine":"tenable_sc","execution_mode":"sensor","coverage_policy_id":1,"coverage_repository_id":1,"sensor_id":"' || $4::text || '"}')::jsonb)`,
