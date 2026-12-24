@@ -111,6 +111,12 @@ export interface AICheck {
     measured: boolean
     /** Tokens left this month; absent without a limit. */
     budget_left?: number
+    /** Tokens the month lacks for this work; 0 or absent: enough. */
+    budget_short?: number
+    budget_raised_by?: 'platform_administrator'
+    budget_renews_at?: string
+    /** Tokens the work's own limit lacks. */
+    limit_short?: number
     fits: boolean
   }
   /** Working time still needed; the hours of the day are not counted in. */
@@ -136,6 +142,8 @@ export interface CheckAnswer {
   why?: string
   reasons?: AnswerReason[]
   missing?: string[]
+  /** Texts that were too long: only the matching part was sent. */
+  cut?: string[]
   /** The answer to the second, separate question about a dangerous finding. */
   second?: Verdict | ''
   model?: string

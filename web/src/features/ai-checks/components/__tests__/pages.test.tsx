@@ -185,6 +185,68 @@ describe('the page of one piece of work', () => {
   })
 })
 
+describe('when the tokens do not reach', () => {
+  const short = {
+    questions: 900,
+    tokens: 1_000_000,
+    measured: false,
+    budget_left: 400_000,
+    budget_short: 600_000,
+    budget_raised_by: 'platform_administrator' as const,
+    budget_renews_at: '2026-01-01T00:00:00Z',
+    limit_short: 0,
+    fits: false,
+  }
+  const ready = { state: 'ready' as const, actions: ['start'] as CheckAction[] }
+  const page = (over: Partial<AICheck>, more: Routes = {}) => {
+    serve({ [base]: aiCheck(over), ...more })
+    show(<AICheckPage id="c1" />)
+  }
+
+  it('says before the start how much is missing, who can raise it and until when it waits', async () => {
+    page({ ...ready, estimate: short })
+    const note = await screen.findByTestId('ai-check-short')
+    expect(note).toHaveTextContent('600,000 tokens are missing this month')
+    expect(note).toHaveTextContent('An administrator of the platform can raise the budget')
+    expect(note).toHaveTextContent('2026')
+  })
+
+  it('says it again after the trial, with what was measured', async () => {
+    page(
+      { state: 'review', trial_left: 0, actions: ['run'], estimate: { ...short, measured: true } },
+      {
+        [`${base}/trial`]: [],
+        [`${base}/trial/summary`]: { kinds: [], mostly_cannot_tell: false },
+      }
+    )
+    expect(await screen.findByTestId('ai-check-short')).toHaveTextContent('600,000')
+  })
+
+  it('names the limit of the work itself apart from the budget of the month', async () => {
+    page(
+      {
+        state: 'review',
+        trial_left: 0,
+        actions: ['run', 'change'],
+        estimate: { ...short, budget_short: 0, limit_short: 50_000 },
+      },
+      {
+        [`${base}/trial`]: [],
+        [`${base}/trial/summary`]: { kinds: [], mostly_cannot_tell: false },
+      }
+    )
+    const note = await screen.findByTestId('ai-check-short')
+    expect(note).toHaveTextContent('The limit of this work is 50,000 tokens too low')
+    expect(note).not.toHaveTextContent('administrator')
+  })
+
+  it('says nothing when it reaches', async () => {
+    page({ ...ready, estimate: { ...short, budget_short: 0, fits: true } })
+    await screen.findByText('Left for AI this month')
+    expect(screen.queryByTestId('ai-check-short')).toBeNull()
+  })
+})
+
 describe('how long it takes', () => {
   const page = (over: Partial<AICheck>) => {
     serve({ [base]: aiCheck(over) })
@@ -258,6 +320,22 @@ describe('one list of what is decided one by one', () => {
     show(<OneByOnePage id="c1" />)
   }
 
+  it('names the texts of which the AI saw only a part, and what is missing, in words', async () => {
+    page([f('a', 'g1')], {
+      [`${base}/answers/a`]: {
+        ...answer,
+        cut: ['finding.http_response', 'something.new'],
+        missing: ['finding.http_request'],
+      },
+    })
+    expect(
+      await screen.findByText(
+        'Too long to send whole. The AI saw only the matching part of: the response, other text.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText('Missing: the request')).toBeInTheDocument()
+  })
+
   it('goes on and back by keyboard, across groups', async () => {
     page([f('a', 'g1'), f('b', 'g2')])
     expect(await screen.findByTestId('finding')).toHaveTextContent('a')
@@ -316,6 +394,75 @@ describe('one list of what is decided one by one', () => {
     await userEvent.click(button(/^Back/))
     expect(screen.getByText('You have decided this one.')).toBeInTheDocument()
     expect(button(/^False positive/)).toBeDisabled()
+  })
+
+  const seen = {
+    token: 't',
+    decide_now: 0,
+    to_approval: 1,
+    not_allowed: 0,
+    changed: 0,
+    one_by_one: 0,
+    remaining: 0,
+    step_up_required: false,
+    note_min_length: 1,
+  }
+
+  it('a held key or a key typed in a field decides nothing', async () => {
+    page([f('a', 'g1'), f('b', 'g2')])
+    await waitFor(() => expect(button(/^False positive/)).toBeEnabled())
+    for (const k of ['1', '2', 'j', 'ArrowRight']) {
+      fireEvent.keyDown(document.body, { key: k, repeat: true })
+    }
+    for (const tag of ['input', 'textarea', 'select']) {
+      const field = document.body.appendChild(document.createElement(tag))
+      for (const k of ['1', '2', 'j', 'ArrowRight']) fireEvent.keyDown(field, { key: k })
+      field.remove()
+    }
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByTestId('finding')).toHaveTextContent('a')
+  })
+
+  it('a slow answer: sent again before it comes, it decides once', async () => {
+    page([f('a', 'g1'), f('b', 'g2')])
+    let answered: (v: unknown) => void = () => {}
+    post.mockImplementation((url: string) =>
+      url.endsWith('/preview') ? Promise.resolve(seen) : new Promise((r) => (answered = r))
+    )
+    await waitFor(() => expect(button(/^False positive/)).toBeEnabled())
+    key('2')
+    await userEvent.type(await screen.findByLabelText('Your reason'), 'fixed list')
+    const dialog = screen.getByRole('dialog')
+    const form = dialog.querySelector('form') as HTMLFormElement
+    // Both in one go, before the page can show that it is saving.
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+    const applied = () => post.mock.calls.filter(([u]) => String(u).endsWith('/apply'))
+    await waitFor(() => expect(applied()).toHaveLength(1))
+    // The keys of the page decide nothing while the dialog waits.
+    key('1')
+    key('2')
+    key('j')
+    fireEvent.submit(form)
+    await act(async () => answered({ choice: 'false_positive', counts: { approval: 1 } }))
+    await waitFor(() => expect(screen.getByTestId('finding')).toHaveTextContent('b'))
+    expect(applied()).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('somebody else decided it meanwhile: says so and decides nothing', async () => {
+    page([f('a', 'g1')])
+    post.mockResolvedValue({ ...seen, to_approval: 0, changed: 1 })
+    await waitFor(() => expect(button(/^False positive/)).toBeEnabled())
+    key('2')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/changed since the AI looked/)).toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('Your reason'), 'fixed list')
+    expect(within(dialog).getByRole('button', { name: /as false positive/ })).toBeDisabled()
+    expect(post.mock.calls.every(([u]) => String(u).endsWith('/preview'))).toBe(true)
   })
 
   it('at the end says how many still wait and starts over', async () => {
@@ -390,6 +537,20 @@ describe('the trial', () => {
     fireEvent.keyDown(document.body, { key: '1', repeat: true })
     fireEvent.keyDown(document.body, { key: '1', ctrlKey: true })
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('two keys before the first answer is saved: the first counts', async () => {
+    serve({ [base]: aiCheck(review), [`${base}/trial`]: trial })
+    post.mockReturnValue(new Promise(() => {}))
+    show(<AICheckPage id="c1" />)
+    await screen.findByTestId('finding')
+    act(() => {
+      for (const k of ['1', '2']) {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+      }
+    })
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledWith(`${base}/judgements/f1`, { judgement: 'real' })
   })
 
   it('somebody else only reads that it is not theirs', async () => {
