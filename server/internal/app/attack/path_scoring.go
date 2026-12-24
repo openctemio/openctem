@@ -4,7 +4,6 @@ package attack
 import (
 	"context"
 	"fmt"
-	"sort"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -75,6 +74,11 @@ type AssetPathScore struct {
 	IsEntryPoint bool `json:"is_entry_point"`
 	// IsProtected is true when the asset has at least one "protected_by" or "monitors" relationship.
 	IsProtected bool `json:"is_protected"`
+
+	// graphScore is PathScore without the findings; sharedFindings is
+	// FindingCount without pentest findings (viewer.go).
+	graphScore     float64
+	sharedFindings int
 }
 
 // PathSummary holds aggregate attack path metrics for the tenant.
@@ -280,11 +284,8 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			riskScore = 5 // default mid-range when not set
 		}
 
-		pathScore := float64(rc) * float64(riskScore) * criticalityMultiplier(n.Criticality)
-		if n.FindingCount > 0 {
-			// Boost path score proportional to number of open findings
-			pathScore += float64(n.FindingCount) * 0.5
-		}
+		// The open findings are added on top (pathScore).
+		graphScore := float64(rc) * float64(riskScore) * criticalityMultiplier(n.Criticality)
 
 		scored = append(scored, AssetPathScore{
 			AssetID:       n.ID,
@@ -296,22 +297,15 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			IsCrownJewel:  n.IsCrownJewel,
 			FindingCount:  n.FindingCount,
 			ReachableFrom: rc,
-			PathScore:     pathScore,
+			PathScore:     pathScore(graphScore, n.FindingCount),
 			IsEntryPoint:  isEntry,
 			IsProtected:   protected[n.ID],
+
+			graphScore: graphScore, sharedFindings: n.SharedFindingCount,
 		})
 	}
 
-	// Sort by PathScore descending, then by ReachableFrom, then by name for stability
-	sort.Slice(scored, func(i, j int) bool {
-		if scored[i].PathScore != scored[j].PathScore {
-			return scored[i].PathScore > scored[j].PathScore
-		}
-		if scored[i].ReachableFrom != scored[j].ReachableFrom {
-			return scored[i].ReachableFrom > scored[j].ReachableFrom
-		}
-		return scored[i].Name < scored[j].Name
-	})
+	rankScores(scored)
 
 	all := scored
 	if len(scored) > attackPathTopN {

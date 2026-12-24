@@ -22,6 +22,11 @@ func (f fakeScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (b
 	return false, nil
 }
 
+// No asset is hidden from anybody (private program assets).
+func (f fakeScopeRepo) HasHiddenAssets(context.Context, shared.ID, shared.ID) (bool, error) {
+	return false, nil
+}
+
 func (f fakeScopeRepo) AssetIDsInScope(_ context.Context, _, _ shared.ID, ids []shared.ID) ([]shared.ID, error) {
 	var out []shared.ID
 	for _, id := range ids {
