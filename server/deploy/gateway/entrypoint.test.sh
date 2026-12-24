@@ -101,5 +101,60 @@ fi
 got="$(run "$P" OPENCTEM_TLS_MODE=internal KUBERNETES_SERVICE_HOST=1 OPENCTEM_ADMIN_SITE=off)"
 expect "console site off: no policy needed" "||" "$got"
 
+# Which names the console answers: its own and localhost, nothing else.
+names() { # names <env...>: prints "<names file>|<localhost address>|<names>"
+	# shellcheck disable=SC2016
+	env -i PATH="$P" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" OPENCTEM_CA_EXPORT_DIR="$root/none" \
+		OPENCTEM_HOSTNAME=gateway.test OPENCTEM_ADMIN_SITE=port "$@" \
+		sh "$src/entrypoint.sh" sh -c 'printf "%s|%s|%s" "$OPENCTEM_ADMIN_NAMES_FILE" "$OPENCTEM_ADMIN_LOCAL_ADDRESS" "$OPENCTEM_ADMIN_NAMES"' 2>"$root/err"
+}
+expect "port mode: localhost answers on the console port" "localhost|https://localhost:8443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal)"
+expect "port mode: localhost follows OPENCTEM_ADMIN_PORT" "localhost|https://localhost:9443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_PORT=9443)"
+expect "a platform installed as localhost has one site for it" "others|https://localhost:8443|localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=LocalHost)"
+expect "the main site published on another port changes nothing" "localhost|https://localhost:8443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal GATEWAY_HTTPS_PORT=9443)"
+expect "host mode on a platform installed as localhost: no second site for it" "off||admin.test" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=localhost OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "no console site: nothing for localhost" "off||" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=localhost OPENCTEM_ADMIN_SITE=off)"
+for port in 443 80 9443; do
+	if names OPENCTEM_TLS_MODE=internal GATEWAY_HTTPS_PORT=9443 OPENCTEM_ADMIN_PORT="$port" >/dev/null; then
+		bad "the console on port $port, a port of the main site, was accepted"
+	else
+		ok "the console on port $port, a port of the main site, is refused"
+	fi
+done
+expect "host mode: the console's own name only" "off||admin.test" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "plain http: the names are checked in the one site" "off||gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true)"
+expect "plain http: the name in the public address counts too" "off||gateway.test console.example.com localhost" \
+	"$(names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL=https://Console.example.com:8443)"
+# An install without either name worked before the names were checked: it goes
+# on answering every name, and is told which setting to add. One name set is
+# enough to be strict.
+any_name() { # any_name <env...>: prints the peers that may use any name
+	# shellcheck disable=SC2016
+	env -i PATH="$P" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" OPENCTEM_CA_EXPORT_DIR="$root/none" \
+		OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_SITE=port "$@" \
+		sh "$src/entrypoint.sh" sh -c 'printf "%s" "$OPENCTEM_ADMIN_ANY_NAME_PEERS"' 2>"$root/err"
+}
+expect "plain http with no name set: every name answers" "0.0.0.0/0 ::/0" "$(any_name)"
+warned "and a warning names the setting" "WARNING: .*OPENCTEM_ADMIN_PUBLIC_URL"
+expect "plain http with the platform's name: strict" "$none" "$(any_name OPENCTEM_HOSTNAME=gateway.test)"
+if grep -q "every host name" "$root/err"; then bad "a strict console warned about names"; else ok "and no warning"; fi
+expect "plain http with the public address only: strict" "$none" "$(any_name OPENCTEM_ADMIN_PUBLIC_URL=https://console.example.com)"
+expect "plain http with its own host name: strict" "$none" "$(any_name OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "a TLS mode is always strict" "$none" "$(any_name OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=gateway.test)"
+expect "console site off: no names" "off||" "$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=off)"
+if names OPENCTEM_TLS_MODE=http OPENCTEM_ALLOW_PLAIN_HTTP=true OPENCTEM_ADMIN_PUBLIC_URL='https://a.test}' >/dev/null; then
+	bad "a public address that is not a host name was accepted"
+else
+	ok "a public address that is not a host name is refused"
+fi
+
 echo "passed $pass, failed $failed"
 [ "$failed" -eq 0 ]
