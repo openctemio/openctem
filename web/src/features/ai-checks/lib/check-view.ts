@@ -51,6 +51,7 @@ const HELD: Record<HeldReason, { waits?: true; action?: NoticeAction; needs?: Ch
   no_access: { action: 'takeover', needs: 'claim' },
   connection_changed: { action: 'new_trial', needs: 'reactivate' },
   first_500: { action: 'continue', needs: 'reactivate' },
+  not_opened: {},
 }
 
 /** Why the check stands still or is slow; null while it just works or has ended. */

@@ -64,6 +64,16 @@ describe('checkNotice', () => {
     expect(checkNotice(held('no_access', ['claim']))?.action).toBe('takeover')
   })
 
+  it('nobody has opened it: its person continues, an administrator takes it over', () => {
+    expect(checkNotice(held('not_opened', ['reactivate']))).toMatchObject({
+      reason: 'not_opened',
+      waits: false,
+      action: 'continue',
+    })
+    expect(checkNotice(held('not_opened', ['claim']))?.action).toBe('takeover')
+    expect(checkNotice(held('not_opened'))?.action).toBeNull()
+  })
+
   it('offers nothing when the server sends no list of actions', () => {
     expect(checkNotice(check({ held: 'person' }))?.action).toBeNull()
   })

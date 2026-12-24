@@ -117,6 +117,8 @@
   "aiWork.notice.no_access.title": "Đã dừng: người giao việc không còn quyền làm việc này",
   "aiWork.notice.not_allowed.text": "Quản trị viên bật lại trong Cài đặt > AI. Sau đó chạy tiếp.",
   "aiWork.notice.not_allowed.title": "Đã dừng: AI đã bị tắt hoặc không còn được phép",
+  "aiWork.notice.not_opened.text": "AI chỉ làm khi có người theo dõi. Phát hiện đã xong được giữ nguyên.",
+  "aiWork.notice.not_opened.title": "Đã 3 ngày không ai mở lượt kiểm tra này",
   "aiWork.notice.person.text": "AI không hỏi thêm phát hiện nào. Phát hiện đã xong được giữ nguyên.",
   "aiWork.notice.person.title": "Đã được tạm dừng",
   "aiWork.notice.provider.text": "Quản trị viên đã được báo. Sửa kết nối AI rồi chạy tiếp. Phát hiện đã xong không bị hỏi lại.",

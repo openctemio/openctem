@@ -44,6 +44,10 @@ const TEXT: Record<CheckNotice['reason'], { title: string; text: string }> = {
     title: 'The first 500 are done',
     text: 'Look at some of the answers before the rest is done.',
   },
+  not_opened: {
+    title: 'Nobody has opened this check for 3 days',
+    text: 'The AI works only while somebody follows it. Finished findings are kept.',
+  },
   too_many_waiting: {
     title: 'The AI is slowing down: much finished work waits for people',
     text: 'Conclusions get old when they wait. Review some and the AI speeds up again.',

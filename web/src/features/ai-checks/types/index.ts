@@ -20,6 +20,7 @@ export type HeldReason =
   | 'no_access'
   | 'connection_changed'
   | 'first_500'
+  | 'not_opened'
 
 export type CheckAction =
   | 'start'

@@ -9,12 +9,14 @@ import type { AICheck, CheckAction, GroupView } from '../../types'
 const get = vi.fn()
 const post = vi.fn()
 const patch = vi.fn()
+const visit = vi.fn()
 const push = vi.fn()
 let search = ''
 
 vi.mock('@/lib/api/client', () => ({
   get: (...a: unknown[]) => get(...a),
-  post: (...a: unknown[]) => post(...a),
+  // Being there is told beside everything else, and has its own tests.
+  post: async (...a: unknown[]) => (String(a[0]).endsWith('/visits') ? visit(...a) : post(...a)),
   patch: (...a: unknown[]) => patch(...a),
 }))
 vi.mock('next/navigation', () => ({
@@ -59,6 +61,7 @@ vi.mock('../finding-panel', () => ({
 const { AICheckPage } = await import('../check-page')
 const { GroupPage } = await import('../group-page')
 const { OneByOnePage } = await import('../one-by-one')
+const { ResultsPage } = await import('../results-page')
 const { StartCheckDialog } = await import('../start-check-dialog')
 
 const base = '/api/v1/findings/ai-checks/c1'
@@ -79,6 +82,21 @@ const button = (name: RegExp | string) => screen.getByRole('button', { name })
 beforeEach(() => {
   vi.clearAllMocks()
   search = ''
+  sessionStorage.clear()
+})
+
+describe('being there', () => {
+  it.each([
+    ['the check', () => <AICheckPage id="c1" />],
+    ['the answers', () => <ResultsPage id="c1" />],
+    ['a group', () => <GroupPage id="c1" groupKey="g1" />],
+    ['the list one by one', () => <OneByOnePage id="c1" />],
+  ])('opening %s is told to the server', async (_, page) => {
+    serve({ [base]: aiCheck() })
+    show(page())
+    await waitFor(() => expect(visit).toHaveBeenCalledWith(`${base}/visits`))
+    expect(visit).toHaveBeenCalledOnce()
+  })
 })
 
 describe('giving work to the AI', () => {

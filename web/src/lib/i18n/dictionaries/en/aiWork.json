@@ -117,6 +117,8 @@
   "aiWork.notice.no_access.title": "Stopped: the person who gave this work may no longer do it",
   "aiWork.notice.not_allowed.text": "An administrator turns it on in Settings > AI. Then continue.",
   "aiWork.notice.not_allowed.title": "Stopped: AI is turned off or not allowed any more",
+  "aiWork.notice.not_opened.text": "The AI works only while somebody follows it. Finished findings are kept.",
+  "aiWork.notice.not_opened.title": "Nobody has opened this check for 3 days",
   "aiWork.notice.person.text": "Nothing new is asked. Finished findings are kept.",
   "aiWork.notice.person.title": "Paused by a person",
   "aiWork.notice.provider.text": "Administrators have been told. Correct the AI connection, then continue. Finished findings are not asked again.",
