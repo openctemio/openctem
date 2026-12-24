@@ -46,6 +46,27 @@ func clientErrorClass(reported string) string {
 	}
 }
 
+// Where the console caught an error.
+const (
+	clientOriginPage    = "page"
+	clientOriginApp     = "app"
+	clientOriginEvent   = "event"
+	clientOriginPromise = "promise"
+)
+
+// clientErrorOrigin keeps where the console caught the error when it is one
+// of the fixed values; anything else is "other".
+func clientErrorOrigin(reported string) string {
+	switch reported {
+	case clientOriginPage, clientOriginApp, clientOriginEvent, clientOriginPromise:
+		return reported
+	case "":
+		return clientReportNone
+	default:
+		return "other"
+	}
+}
+
 // The value logged for a field the report left out (a page built before
 // the field), and for one that does not have the field's shape.
 const (
@@ -131,6 +152,11 @@ type ClientErrorReport struct {
 	// WebVersion is the web build version (v0.33.0, or dev). Anything else
 	// is kept as "unknown".
 	WebVersion string `json:"web_version,omitempty" example:"v0.33.0" maxLength:"64"`
+	// Origin is where the console caught the error: page (a section's error
+	// boundary, the shell stayed up), app (the root boundary, the whole app
+	// was replaced), event (an uncaught error), promise (an unhandled
+	// rejection). Any other value is kept as "other".
+	Origin string `json:"origin,omitempty" example:"app" enums:"page,app,event,promise"`
 }
 
 // ClientErrorHandler counts errors browsers report, for the operator's
@@ -146,10 +172,10 @@ func NewClientErrorHandler(log *logger.Logger) *ClientErrorHandler {
 
 // Report counts one client error.
 // @Summary      Report a web client error
-// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall, body at most 1 KiB. Only fixed values are kept: the kind (the metric label), the error class, the route template of the page (never its address) and the web build version (the last three are logged, not labels).
+// @Description  Counts an error the web console hit, by kind, for operator alerting. Public (errors happen before sign-in too), rate limited per client address and overall, body at most 1 KiB. Only fixed values are kept: the kind (the metric label), the error class, the route template of the page (never its address), the web build version and where the error was caught (all but the kind are logged, not labels).
 // @Tags         Health
 // @Accept       json
-// @Param        body  body  ClientErrorReport  true  "The error kind, class, route template and web version"
+// @Param        body  body  ClientErrorReport  true  "The error kind, class, route template, web version and origin"
 // @Success      204
 // @Failure      400  {object}  apierror.Error
 // @Failure      429  {object}  apierror.Error
@@ -167,6 +193,7 @@ func (h *ClientErrorHandler) Report(w http.ResponseWriter, r *http.Request) {
 	h.logger.Warn("web client error reported", "kind", kind,
 		"error_class", clientErrorClass(req.ErrorClass),
 		"route", clientRoutePattern(req.Route),
-		"web_version", clientWebVersion(req.WebVersion))
+		"web_version", clientWebVersion(req.WebVersion),
+		"origin", clientErrorOrigin(req.Origin))
 	w.WriteHeader(http.StatusNoContent)
 }

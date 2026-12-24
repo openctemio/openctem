@@ -199,6 +199,8 @@ internal/infra/postgres/finding_issue_link_repository.go:confirmVersionMatches	k
 internal/infra/postgres/finding_issue_link_repository.go:linkableSelect	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:loadHolders	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_issue_link_repository.go:makeIssueLink	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_line_decisions.go:FindingRepository.LinkSeparateFindings	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_line_decisions.go:FindingRepository.StoredEvidence	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:LocationMergeRepository.LocationMergeTenants	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:LocationMergeRepository.applyGroup	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_location_merge.go:ensureMergeLocation	keeps records: matches or changes findings by key, shows and counts none
