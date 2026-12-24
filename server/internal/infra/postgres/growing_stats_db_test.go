@@ -163,3 +163,186 @@ func TestDueForGrowingStats(t *testing.T) {
 		t.Error("a batch of 500 does not look at the statistics")
 	}
 }
+
+// emptiedFindings leaves findings as it is after most of an installation's
+// findings were deleted: recorded as 0 rows, the file at its old size, and the
+// last ANALYZE long ago.
+func emptiedFindings(t *testing.T, db *sql.DB, rows, width int) {
+	t.Helper()
+	// Without triggers and cascades: only the table's state matters here.
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExecTx(t, tx, `SET LOCAL session_replication_role = replica`)
+	mustExecTx(t, tx, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+		SELECT a.tenant_id, a.id, 'dast', 'n', repeat(md5(g::text), $2::int), 'high', 'old-' || g, 'new'
+		FROM (SELECT tenant_id, id FROM assets LIMIT 1) a, generate_series(1, $1::int) g`, rows, width)
+	mustExecTx(t, tx, `DELETE FROM findings`)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, `ANALYZE findings`)
+	longAgoAnalyzed(t, db, "findings")
+	if tuples, _ := recordedStats(t, db, "findings"); tuples != 0 {
+		t.Fatalf("findings is recorded with %v rows, want 0", tuples)
+	}
+}
+
+// longAgoAnalyzed forgets when the table was last analyzed. The statistics
+// themselves stay.
+func longAgoAnalyzed(t *testing.T, db *sql.DB, table string) {
+	t.Helper()
+	mustExec(t, db, `SELECT pg_stat_reset_single_table_counters($1::regclass)`, table)
+}
+
+func recordedStats(t *testing.T, db *sql.DB, table string) (tuples float64, megabytes int) {
+	t.Helper()
+	if err := db.QueryRowContext(context.Background(), `SELECT reltuples, pg_relation_size(oid) >> 20 FROM pg_class WHERE oid = $1::regclass`, table).
+		Scan(&tuples, &megabytes); err != nil {
+		t.Fatal(err)
+	}
+	return tuples, megabytes
+}
+
+// An import after most findings were deleted does not read all findings for
+// each one it stores (docs/specs/import-statistics-empty-table.md, scenario 1).
+func TestImportAfterADeleteReadsTheSamePerBatch_DB(t *testing.T) {
+	db, _, store := growingStatsDB(t)
+	db.SetMaxOpenConns(1)
+	emptiedFindings(t, db, 9000, 1)
+	read := func() (n int64) {
+		t.Helper()
+		mustExec(t, db, `SELECT pg_stat_force_next_flush()`)
+		if err := db.QueryRowContext(context.Background(), `SELECT COALESCE(sum(idx_tup_read), 0) FROM pg_stat_user_indexes WHERE relname = 'findings'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var per []int64
+	last := read()
+	for batch := range 12 {
+		store(batch)
+		now := read()
+		per, last = append(per, now-last), now
+	}
+	t.Logf("index entries read per batch: %v", per)
+	for batch, n := range per[2:] {
+		if n > 10*500 {
+			t.Fatalf("batch %d of 500 findings read %d index entries of findings, want at most 10 per finding", batch+2, n)
+		}
+	}
+}
+
+// Recorded as empty: refreshed at the next look, and at most once a minute
+// while the table really is empty (scenario 3). Good statistics are left alone
+// (scenario 7).
+func TestGrowingStatsRecordedAsEmpty_DB(t *testing.T) {
+	db, repo, store := growingStatsDB(t)
+	emptiedFindings(t, db, 9000, 1)
+	growingStatsOutcome(t, repo, "refreshed")
+	growingStatsOutcome(t, repo, "not_needed")
+
+	longAgoAnalyzed(t, db, "findings")
+	store(0) // looks by itself after 250 new findings
+	if tuples, _ := recordedStats(t, db, "findings"); tuples != 500 {
+		t.Errorf("after an import of 500 findings the table is recorded with %v rows", tuples)
+	}
+	longAgoAnalyzed(t, db, "findings")
+	growingStatsOutcome(t, repo, "not_needed")
+}
+
+// The upper size limit does not apply to a table recorded as empty (scenario 2).
+func TestGrowingStatsLargeTableRecordedAsEmpty_DB(t *testing.T) {
+	db, repo, store := growingStatsDB(t)
+	emptiedFindings(t, db, 40000, 32) // 1 KB a row
+	if _, mb := recordedStats(t, db, "findings"); mb <= 32 {
+		t.Fatalf("findings has %d MB, the test needs more than 32", mb)
+	}
+	store(0)
+	if tuples, _ := recordedStats(t, db, "findings"); tuples <= 0 {
+		t.Errorf("the large table is still recorded with %v rows after an import", tuples)
+	}
+	longAgoAnalyzed(t, db, "findings")
+	growingStatsOutcome(t, repo, "not_needed")
+}
+
+// A small sample misses a single row in a large table every second time; it is
+// found all the same (scenario 2).
+func TestGrowingStatsFindsOneRowInALargeTable_DB(t *testing.T) {
+	db, repo, _ := growingStatsDB(t)
+	emptiedFindings(t, db, 40000, 32)
+	for round := range 8 {
+		mustExec(t, db, `DELETE FROM findings`)
+		mustExec(t, db, `ANALYZE findings`)
+		longAgoAnalyzed(t, db, "findings")
+		mustExec(t, db, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+			SELECT tenant_id, id, 'dast', 'n', 'm', 'high', 'one-' || $1::text, 'new' FROM assets LIMIT 1`, round)
+		growingStatsOutcome(t, repo, "refreshed")
+		if tuples, _ := recordedStats(t, db, "findings"); tuples <= 0 {
+			t.Fatalf("round %d: the table is recorded with %v rows although it has one", round, tuples)
+		}
+	}
+}
+
+// The dashboard's queue is looked at too, also while someone holds findings
+// (scenarios 4 and 6).
+func TestGrowingStatsDashboardQueue_DB(t *testing.T) {
+	db, repo, _ := growingStatsDB(t)
+	mustExec(t, db, `ALTER TABLE dash_dirty_assets SET (autovacuum_enabled = false)`)
+	mustExec(t, db, `INSERT INTO assets (tenant_id, name, asset_type) SELECT id, 'h' || g, 'host' FROM tenants, generate_series(1, 9000) g WHERE slug = 'first'`)
+	refill := func() {
+		t.Helper()
+		mustExec(t, db, `DELETE FROM dash_dirty_assets`)
+		mustExec(t, db, `VACUUM ANALYZE dash_dirty_assets`)
+		longAgoAnalyzed(t, db, "dash_dirty_assets")
+		mustExec(t, db, `INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons) SELECT tenant_id, id, 1 FROM assets`)
+	}
+	refill()
+	growingStatsOutcome(t, repo, "refreshed")
+	if tuples, _ := recordedStats(t, db, "dash_dirty_assets"); tuples < 9000 {
+		t.Errorf("the queue is recorded with %v rows, want 9001", tuples)
+	}
+	growingStatsOutcome(t, repo, "not_needed")
+
+	emptiedFindings(t, db, 9000, 1)
+	refill()
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(context.Background(), `LOCK TABLE findings IN SHARE UPDATE EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	growingStatsOutcome(t, repo, "refreshed")
+	if tuples, _ := recordedStats(t, db, "dash_dirty_assets"); tuples < 9000 {
+		t.Errorf("with findings held the queue is recorded with %v rows, want 9001", tuples)
+	}
+}
+
+// ANALYZE keeps its lock until the transaction ends, so the function refuses
+// one that has written something: an import never holds it over a batch
+// (scenario 5).
+func TestGrowingStatsNeverInAWritingTransaction_DB(t *testing.T) {
+	db, _, _ := growingStatsDB(t)
+	ctx := context.Background()
+	emptiedFindings(t, db, 9000, 1)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO findings (tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+		SELECT tenant_id, id, 'dast', 'n', 'm', 'high', 'in-tx', 'new' FROM assets LIMIT 1`); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := tx.QueryRowContext(ctx, `SELECT refresh_growing_table_stats()`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "in_transaction" {
+		t.Errorf("in a transaction that has written: %q, want in_transaction", got)
+	}
+}
