@@ -134,6 +134,15 @@ where a received finding went when it is none of the action counts:
 | `split` | the extra findings a finding naming several CVEs became (adds to received) |
 | `source_retired` | the report came from a source the organization stopped using ([source retirement](source-retirement.md)); nothing of it is applied |
 
+Two codes are notes on findings that are stored and counted above. They are no
+part of the sum:
+
+| Note | Meaning |
+|---|---|
+| `address_shortened` | stored with the first 16 KB of its address ([Long values](deduplication.md#long-values)) |
+| `value_shortened` | another value was longer than its column (rule id, correlation id, resource name, link); the complete one is in the source data, up to 4,096 characters |
+| `complete_value_not_kept` | findings of the two above whose complete value was too long to keep |
+
 Every other path a received finding takes lands in a count:
 
 | Path | Count |

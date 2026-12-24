@@ -36,6 +36,7 @@
   "queryFields.assets.name": "Asset name, e.g. name~api",
   "queryFields.assets.network": "Within a network range",
   "queryFields.assets.out_of_scope": "Assets that are not ours, retired or archived: exclude (default), only or include",
+  "queryFields.assets.owned_by": "Owned by me (primary or secondary owner)",
   "queryFields.assets.owner": "Identifier of an owner",
   "queryFields.assets.owner_confirmation": "Owner confirmation: waiting, said not theirs, or either",
   "queryFields.assets.port": "Open port, e.g. port=443",

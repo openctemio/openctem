@@ -107,6 +107,10 @@ const VALIDATION: Record<string, [string, string]> = {
     'automations.validate.code.CONFIG_MISSING',
     'A required setting of this step is empty.',
   ],
+  PLACEHOLDER_UNKNOWN: [
+    'automations.validate.code.PLACEHOLDER_UNKNOWN',
+    'A name in double braces is not known. It is sent as written.',
+  ],
   NO_SIMULATION_SINCE_EDIT: [
     'automations.validate.code.NO_SIMULATION_SINCE_EDIT',
     'Not simulated since the last edit.',
