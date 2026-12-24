@@ -20,6 +20,7 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveSignupPolicy } from '../api/use-signup-policy'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
+import { MailText } from './mail-text'
 
 type Mode = 'admin_only' | 'self_service'
 type Accounts = 'closed' | 'domain' | 'open'
@@ -322,7 +323,9 @@ export function SignupPolicyForm({ policy, canEdit, onSaved }: SignupPolicyFormP
               (accounts !== 'closed' && storedAccounts === 'closed')) && (
               <p className="font-medium text-destructive">{t('admin.signup.openWarning')}</p>
             )}
-            <p>{t('admin.signup.confirmBody')}</p>
+            <p>
+              <MailText k="admin.signup.confirmBody" />
+            </p>
           </div>
         }
         disabled={!rc.codeOk}

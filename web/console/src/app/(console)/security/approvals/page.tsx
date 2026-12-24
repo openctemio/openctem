@@ -43,6 +43,7 @@ import {
   type AdminApprovalStatus,
   adminHas,
 } from '@console/features/admin-console/types'
+import { MailText } from '@console/features/admin-console/components/mail-text'
 
 const STATUS_VARIANT: Record<
   AdminApprovalStatus,
@@ -268,10 +269,7 @@ export default function AdminApprovalsPage() {
                 <AlertTitle>{t('admin.approvals.offTitle', 'Approvals are off')}</AlertTitle>
                 <AlertDescription className="space-y-2">
                   <p>
-                    {t(
-                      'admin.approvals.offBody',
-                      'No other platform owner can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named platform owner to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
-                    )}
+                    <MailText k="admin.approvals.offBody" />
                   </p>
                   <Button asChild size="sm" variant="outline">
                     <Link href="/security/administrators">

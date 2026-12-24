@@ -42,6 +42,7 @@ import {
   fieldErrorProps,
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
+import { MailText } from './mail-text'
 
 export const ADMIN_ROLE_OPTIONS: {
   value: AdminRole
@@ -473,10 +474,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                 {t('admin.createAdminDialog.newAdministrator', 'New administrator')}
               </DialogTitle>
               <DialogDescription>
-                {t(
-                  'admin.createAdminDialog.anAdministratorSignsInOn',
-                  'The new administrator is emailed a link to choose their own password. They belong to no organization: use an email that has no account yet.'
-                )}
+                <MailText k="admin.createAdminDialog.anAdministratorSignsInOn" />
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

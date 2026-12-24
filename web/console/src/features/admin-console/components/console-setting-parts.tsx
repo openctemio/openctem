@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactElement, type ReactNode } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -224,7 +224,7 @@ export interface ReasonConfirmDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  desc: string
+  desc: ReactElement | string
   /** Runs the save with the reason; a rejection is shown and keeps the dialog open. */
   onConfirm: (reason: string) => Promise<void>
   destructive?: boolean
