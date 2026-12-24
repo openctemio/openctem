@@ -190,3 +190,60 @@ func TestAutomationList_SummaryFollowsPublishedVersion_DB(t *testing.T) {
 		t.Fatalf("simulate automation = %+v, want its draft", si)
 	}
 }
+
+// A page of running automations costs three reads for the summaries (draft
+// steps, draft links, published versions) however many rows it holds, never
+// one per row.
+func TestAutomationList_SummaryQueryCountIsPerPage_DB(t *testing.T) {
+	ctx := context.Background()
+	db, log := openCountedDB(t)
+	tenant := seedScanTriggerTenant(ctx, t, db)
+	repo := NewAutomationRepository(&DB{DB: db})
+
+	raw, err := json.Marshal(automation.Definition{
+		Nodes: []automation.DefinitionNode{{NodeKey: "n1", NodeType: automation.NodeTypeTrigger, Name: "n1", Config: automation.NodeConfig{TriggerType: "manual"}}},
+		Edges: []automation.DefinitionEdge{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 6; i++ {
+		id, vid := shared.NewID(), shared.NewID()
+		if _, err := db.ExecContext(ctx, `INSERT INTO automations (id, tenant_id, name) VALUES ($1, $2, $3)`, id.String(), tenant.String(), "running-"+id.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO automation_nodes (id, automation_id, node_key, node_type, name, description, ui_position_x, ui_position_y, config)
+			VALUES ($1, $2, 'n1', 'trigger', 'n1', '', 0, 0, '{"trigger_type":"manual"}'::jsonb)`, shared.NewID().String(), id.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO automation_versions (id, tenant_id, automation_id, version, definition, digest, risk_class, status, published_at)
+			VALUES ($1, $2, $3, 1, $4::jsonb, 'x', 'low', 'published', now())`, vid.String(), tenant.String(), id.String(), string(raw)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE automations SET mode = 'live', published_version_id = $2 WHERE id = $1`, id.String(), vid.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	log.reset()
+	res, err := repo.List(ctx, automation.WorkflowFilter{TenantID: &tenant}, pagination.Pagination{Page: 1, PerPage: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(res.Data) != 6 {
+		t.Fatalf("listed %d automations, want 6", len(res.Data))
+	}
+	for _, w := range res.Data {
+		if w.Summary == nil {
+			t.Fatalf("no summary for %s", w.ID)
+		}
+	}
+	nodes := log.count("FROM automation_nodes")
+	edges := log.count("FROM automation_edges")
+	versions := log.count("FROM automation_versions")
+	if nodes != 1 || edges != 1 || versions != 1 {
+		t.Fatalf("summary reads for a page of 6 running automations: nodes=%d edges=%d versions=%d, want 1 each (3 in all)", nodes, edges, versions)
+	}
+}
