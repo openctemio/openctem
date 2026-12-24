@@ -30,7 +30,7 @@ var holdGapFindingsSQL = `
 		AND f.branch_id IS NULL
 		AND a.tenant_id = $1 AND a.id = f.asset_id
 		AND ` + assetHostSQL("a") + ` = ANY($3::text[])
-	RETURNING f.id, f.severity`
+	RETURNING f.id, f.severity, f.status IN ('false_positive', 'accepted')`
 
 // HoldGapFindings holds, for one command of the tenant, the findings its
 // reports sighted first on the given hosts, for the given reasons, and
@@ -54,15 +54,18 @@ func (r *FindingRepository) HoldGapFindings(ctx context.Context, tenantID, comma
 	defer rows.Close()
 	var out []vulnerability.HeldFinding
 	for rows.Next() {
-		var id, sev string
-		if err := rows.Scan(&id, &sev); err != nil {
+		var (
+			id, sev string
+			decided bool
+		)
+		if err := rows.Scan(&id, &sev, &decided); err != nil {
 			return nil, fmt.Errorf("scan held finding: %w", err)
 		}
 		fid, err := shared.IDFromString(id)
 		if err != nil {
 			continue
 		}
-		out = append(out, vulnerability.HeldFinding{ID: fid, Severity: sev})
+		out = append(out, vulnerability.HeldFinding{ID: fid, Severity: sev, Decided: decided})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("hold findings of a throttled run: %w", err)

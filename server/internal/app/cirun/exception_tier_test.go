@@ -79,3 +79,27 @@ func TestGate_ExceptionShortOfApproval(t *testing.T) {
 		})
 	}
 }
+
+type fingerprintRepo struct {
+	cirun.Repository
+	findings []cirun.RunFinding
+}
+
+func (r fingerprintRepo) FindingsByFingerprints(context.Context, shared.ID, shared.ID, []string) ([]cirun.RunFinding, error) {
+	return append([]cirun.RunFinding(nil), r.findings...), nil
+}
+
+// The console names the exception of a reason when it asks for it; the names
+// are read now, not from the stored verdict.
+func TestNameShortExceptions(t *testing.T) {
+	tenantID, assetID := shared.NewID(), shared.NewID()
+	always := &approvalpolicy.RuleNeeds{FPLevel: approvalpolicy.FPLevelAll, AcceptLevel: approvalpolicy.FPLevelAll}
+	s := &Service{log: logger.NewNop(), rules: levelRules{rules: []*suppression.Rule{gateRule(tenantID, "peer")}, needs: always},
+		repo: fingerprintRepo{findings: []cirun.RunFinding{{Fingerprint: "fp", RuleID: "py.md5", Severity: "critical", Status: "new"}}}}
+	v := &Verdict{}
+	v.Reasons = []cirun.GateReason{{Fingerprint: "fp", ExceptionShort: true}, {Fingerprint: "other"}}
+	s.NameShortExceptions(context.Background(), &cirun.Run{TenantID: tenantID, RepositoryAssetID: assetID}, v)
+	if v.Reasons[0].Exception != "internal name peer" || v.Reasons[1].Exception != "" {
+		t.Fatalf("reasons %+v", v.Reasons)
+	}
+}

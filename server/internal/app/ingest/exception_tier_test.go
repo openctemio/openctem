@@ -52,9 +52,10 @@ func (r assetByID) GetByID(_ context.Context, _, id shared.ID) (*asset.Asset, er
 // markingClassifier gives every finding what the enrichment found, and keeps
 // back who is announced until asked.
 type markingClassifier struct {
-	mark      func(*vulnerability.Finding)
-	err       error
-	announced []shared.ID
+	mark       func(*vulnerability.Finding)
+	err        error
+	incomplete bool
+	announced  []shared.ID
 }
 
 func (c *markingClassifier) EnrichAndClassifyBatch(ctx context.Context, tid shared.ID, fs []*vulnerability.Finding, as map[shared.ID]*asset.Asset) error {
@@ -81,7 +82,7 @@ func (c *markingClassifier) EnrichAndClassifyQuietly(_ context.Context, _ shared
 				c.announced = append(c.announced, f.ID())
 			}
 		}
-	}, nil
+	}, map[bool]error{true: vulnerability.ErrPriorityIncomplete}[c.incomplete]
 }
 
 type slaSeen struct{ ids []shared.ID }
@@ -177,6 +178,7 @@ func TestExceptionTier_UnknownFactsAreSerious(t *testing.T) {
 	}{
 		"classification failed": {&markingClassifier{err: errors.New("down")}, a},
 		"asset not read":        {&markingClassifier{}, nil},
+		"a source not read":     {&markingClassifier{incomplete: true}, a},
 	} {
 		checker := &levelChecker{stubSuppressionChecker: stubSuppressionChecker{rules: []*suppression.Rule{tierRule(f.TenantID(), "single")}},
 			needs: levels(approvalpolicy.FPLevelHighAndAbove)}
@@ -244,5 +246,33 @@ func TestExceptionTier_LevelsReadOncePerImport(t *testing.T) {
 	checker.needsErr = errors.New("down")
 	if _, err := svc.loadPolicySnapshot(context.Background(), tenantID); err == nil {
 		t.Fatal("an import went on without the levels")
+	}
+}
+
+// The notice about critical findings that wait for a check leaves out what a
+// rule closed in the same import.
+func TestExceptionTier_ClosedFindingIsNotInTheHeldNotice(t *testing.T) {
+	a, closed := exceptionFixture(t, vulnerability.SeverityCritical)
+	open, err := vulnerability.NewFinding(a.TenantID(), a.ID(), vulnerability.FindingSourceSAST, "semgrep", vulnerability.SeverityCritical, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*vulnerability.Finding{closed, open} {
+		f.Hold(vulnerability.HoldTimingBased)
+	}
+	if err := closed.ApplyPlatformTransition(vulnerability.FindingStatusFalsePositive, resolutionSuppressed); err != nil {
+		t.Fatal(err)
+	}
+	var told []shared.ID
+	ctx := context.WithValue(context.Background(), screenNoticeKey{}, screenNotice(func(_ context.Context, _ shared.ID, held []vulnerability.HeldFinding) {
+		for _, h := range held {
+			told = append(told, h.ID)
+		}
+	}))
+	fs := []*vulnerability.Finding{closed, open}
+	p := NewFindingProcessor(&stubFindingRepository{}, nil, nil, logger.NewNop())
+	p.afterCreate(ctx, a.TenantID(), &Output{}, fs, fs, map[int]struct{}{0: {}, 1: {}}, nil)
+	if !slices.Equal(told, []shared.ID{open.ID()}) {
+		t.Fatalf("told about %v, want only the open finding %s", told, open.ID())
 	}
 }

@@ -750,8 +750,9 @@ type findingContext struct {
 // rules, classify, persist, or emit events; the caller owns that. Findings with
 // no loaded asset, or with a manual priority override (which bypasses rule/auto
 // classification entirely), are enriched but omitted from the returned set —
-// exactly the set of findings a rule can affect. complete is false when the
-// EPSS or KEV lookup failed.
+// exactly the set of findings a rule can affect. complete is false when a
+// lookup that can raise a class failed (EPSS, KEV, the exploitation feed, the
+// business context).
 func (s *PriorityClassificationService) enrichAndContextualize(
 	ctx context.Context,
 	tenantID shared.ID,
@@ -789,6 +790,9 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		}
 	}
 	ssvcMap, ssvcKnown := s.lookupSSVC(ctx, cveIDs)
+	if s.ssvcRepo != nil && !ssvcKnown {
+		complete = false
+	}
 
 	// Batch lookup compensating controls for all asset IDs.
 	controlReduction := make(map[shared.ID]float64)
@@ -819,6 +823,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 			businessCtx = m
 		} else {
 			s.logger.Warn("failed to batch lookup business context", "error", err)
+			complete = false
 		}
 	}
 

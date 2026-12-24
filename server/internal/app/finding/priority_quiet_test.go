@@ -2,11 +2,13 @@ package finding
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type changeRecorder struct{ ids []shared.ID }
@@ -38,5 +40,27 @@ func TestEnrichAndClassifyQuietly_AnnouncesOnlyWhatIsKept(t *testing.T) {
 	announce(context.Background(), func(f *vulnerability.Finding) bool { return f.ID() == f2.ID() })
 	if len(pub.ids) != 1 || pub.ids[0] != f2.ID() {
 		t.Fatalf("announced %v, want only %s", pub.ids, f2.ID())
+	}
+}
+
+type downKEV struct{ emptyKEV }
+
+func (downKEV) GetByCVEIDs(context.Context, []string) (map[string]KEVData, error) {
+	return nil, errors.New("down")
+}
+
+// A source that cannot be read leaves the findings classified, and says that
+// the class may be too low; the batch call goes on as before.
+func TestEnrichAndClassifyQuietly_SourceNotRead(t *testing.T) {
+	tenantID := shared.NewID()
+	f, a := highInternalFinding(t, tenantID)
+	svc := NewPriorityClassificationService(nil, nil, emptyEPSS{}, downKEV{}, stubRuleRepo{}, stubAuditRepo{}, logger.NewNop())
+	fs, assets := []*vulnerability.Finding{f}, map[shared.ID]*asset.Asset{a.ID(): a}
+	announce, err := svc.EnrichAndClassifyQuietly(context.Background(), tenantID, fs, assets)
+	if !errors.Is(err, vulnerability.ErrPriorityIncomplete) || announce == nil || f.PriorityClass() == nil {
+		t.Fatalf("class %v, announce set %v, %v", f.PriorityClass(), announce != nil, err)
+	}
+	if err := svc.EnrichAndClassifyBatch(context.Background(), tenantID, fs, assets); err != nil {
+		t.Fatalf("batch: %v", err)
 	}
 }

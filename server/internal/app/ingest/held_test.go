@@ -163,6 +163,12 @@ func TestHoldRunFindings(t *testing.T) {
 	if len(ob.sent) != 0 {
 		t.Fatalf("notice without a held critical: %+v", ob.sent)
 	}
+	// A critical finding an exception closed in the same import: no notice.
+	repo.held = []vulnerability.HeldFinding{{ID: crit1, Severity: "critical", Decided: true}, {ID: high, Severity: "high"}}
+	s.holdRunFindings(context.Background(), tenant, shared.NewID(), json.RawMessage(throttledResult), "")
+	if len(ob.sent) != 0 {
+		t.Fatalf("notice about a closed finding: %+v", ob.sent)
+	}
 	// No throttling gap: the repository is not even asked.
 	repo.calls = 0
 	s.holdRunFindings(context.Background(), tenant, cmd, json.RawMessage(`{"metadata":{"coverage_gaps":[{"host":"a.example.com","reason":"breaker_open"}]}}`), "")
