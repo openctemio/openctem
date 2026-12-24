@@ -116,6 +116,28 @@ func TestRender_ValuesAreNotTemplates(t *testing.T) {
 	}
 }
 
+// A link leaves without masking, so an attribute has this type only when the
+// platform builds its value (console address, object id). A link that came
+// from a scanner or a person is a text attribute.
+func TestLinkAttributesAreBuiltByThePlatform(t *testing.T) {
+	built := map[string]bool{"finding.url": true, "task.url": true} // internal/app/ticketmap/values.go
+	n := 0
+	for _, kind := range []ObjectKind{ObjectFinding, ObjectTask} {
+		for _, a := range Catalog(kind) {
+			if a.Type != TypeLink {
+				continue
+			}
+			n++
+			if !built[a.Path] {
+				t.Errorf("%s is a link: show that the platform builds it, or make it text", a.Path)
+			}
+		}
+	}
+	if n != len(built) {
+		t.Errorf("%d link attributes, want %d", n, len(built))
+	}
+}
+
 // Many placeholders of a long value never build a text much longer than the
 // tracker takes.
 func TestTemplate_OutputIsBounded(t *testing.T) {
