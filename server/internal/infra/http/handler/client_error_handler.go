@@ -46,11 +46,19 @@ func clientErrorClass(reported string) string {
 	}
 }
 
-// clientErrorOrigin maps where the console caught the error to one of the
-// fixed values; anything else is "other". It returns a constant.
+// Where the console caught an error.
+const (
+	clientOriginPage    = "page"
+	clientOriginApp     = "app"
+	clientOriginEvent   = "event"
+	clientOriginPromise = "promise"
+)
+
+// clientErrorOrigin keeps where the console caught the error when it is one
+// of the fixed values; anything else is "other".
 func clientErrorOrigin(reported string) string {
 	switch reported {
-	case "page", "app", "event", "promise":
+	case clientOriginPage, clientOriginApp, clientOriginEvent, clientOriginPromise:
 		return reported
 	case "":
 		return clientReportNone
