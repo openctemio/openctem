@@ -7,6 +7,7 @@ package integration
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,25 @@ func TestWebParameter_OldDecisionWithOneNameGoesWithIt(t *testing.T) {
 	}
 }
 
+// Stored while the letters of a header's name counted: the decision stays.
+func TestWebParameter_OldDecisionOnAHeaderInCapitalsGoesWithIt(t *testing.T) {
+	const address = "https://www.example.com/s"
+	s := newWebScans(t)
+	s.send(weak(address, "header:X-Token"))
+	old := s.oldKey()
+	for i := range old.Fields {
+		if old.Fields[i].Name == "params" {
+			old.Fields[i].Value = "X-Token"
+		}
+	}
+	s.storeUnder(old.Fingerprint(), &old)
+	s.decideAll()
+	s.send(weak(address, "header:X-Token"))
+	s.wantFindings("the same header", "false_positive header:X-Token")
+	s.send(weak(address, "header:x-token"))
+	s.wantFindings("in small letters", "false_positive header:X-Token")
+}
+
 func TestWebParameter_OldDecisionOnAnotherPlaceStaysWhereItIs(t *testing.T) {
 	s := newWebScans(t)
 	s.stored(weak(oneName, "header:a"))
@@ -391,7 +411,7 @@ func TestWebParameter_OtherOrganizationIsNotTouched(t *testing.T) {
 	}
 }
 
-// A report may name any parameter. 1,000 names on one address, 300 of them in
+// A report may name any parameter. 1,000 names on one address, 200 of them in
 // the address and so under one decided old key, cost no more statements than
 // 1,000 results that no old key leads anywhere, and about the same time.
 func TestWebParameter_ManyNamesStayInsideTheLimits(t *testing.T) {
@@ -412,10 +432,12 @@ func TestWebParameter_ManyNamesStayInsideTheLimits(t *testing.T) {
 		postgres.NewSensorRepository(db), postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
 		postgres.NewAuditRepository(db), logger.NewNop())}
 
-	const all, inAddress = 1000, 300
+	// An address is stored up to 1,000 characters, so the names are short.
+	const all, inAddress = 1000, 200
+	name := func(i int) string { return strconv.FormatInt(int64(i), 36) }
 	query := make([]string, inAddress)
 	for i := range query {
-		query[i] = fmt.Sprintf("n%d=", i)
+		query[i] = name(i) + "="
 	}
 	address := "https://www.example.com/s?" + strings.Join(query, "&")
 	results := make([]ctis.Finding, all)
@@ -424,12 +446,12 @@ func TestWebParameter_ManyNamesStayInsideTheLimits(t *testing.T) {
 		if i < inAddress {
 			place = "query"
 		}
-		results[i] = weak(address, fmt.Sprintf("%s:n%d", place, i))
+		results[i] = weak(address, place+":"+name(i))
 	}
 	run := func(decided bool) (*webScans, int, time.Duration) {
 		s := &webScans{&lineScans{v2Rig: r, tn: r.newTenant("nuclei")}}
 		if decided {
-			s.stored(weak(address, "query:n0"))
+			s.stored(weak(address, "query:0"))
 			s.decideAll()
 		} else {
 			s.send(weak("https://www.example.com/other", "")) // the asset exists in both runs

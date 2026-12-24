@@ -184,7 +184,7 @@ func formerKeys(assetID shared.ID, f *ctis.Finding, identity vulnerability.Ident
 	case vulnerability.IdentityKindDAST:
 		if identity.Field(vulnerability.IdentityFieldWeakParameter) != "" {
 			// The key before the weak parameter was part of it.
-			return identity.WithoutField(vulnerability.IdentityFieldWeakParameter).KeyForms()
+			return append(identity.WithoutField(vulnerability.IdentityFieldWeakParameter).KeyForms(), dastFormerHeaderKey(assetID, f)...)
 		}
 		return dastFormerURLKey(assetID, f)
 	}
@@ -277,9 +277,31 @@ func dastMethod(f *ctis.Finding) string {
 func dastParams(f *ctis.Finding) []string {
 	var out []string
 	if f.Web != nil && f.Web.Parameter != nil && strings.TrimSpace(f.Web.Parameter.Name) != "" {
-		out = append(out, f.Web.Parameter.Name)
+		name := f.Web.Parameter.Name
+		if isHeader(f.Web.Parameter) {
+			name = strings.ToLower(name) // headers are not case sensitive
+		}
+		out = append(out, name)
 	}
 	return out
+}
+
+func isHeader(p *ctis.WebParameter) bool {
+	return strings.EqualFold(strings.TrimSpace(string(p.Location)), string(ctis.ParamLocationHeader))
+}
+
+// dastFormerHeaderKey is the key a result for a header had while the letters
+// of the header's name counted, nil when they make no difference.
+func dastFormerHeaderKey(assetID shared.ID, f *ctis.Finding) []string {
+	p := f.Web.Parameter
+	if !isHeader(p) || p.Name == strings.ToLower(p.Name) {
+		return nil
+	}
+	k, ok := vulnerability.DASTIdentity(assetID.String(), dastRule(f), dastMethod(f), dastKeyURL(f), []string{p.Name})
+	if !ok {
+		return nil
+	}
+	return k.KeyForms()
 }
 
 // sourceExtraTarget is the producer's scan input (CTIS source_extra.target).
