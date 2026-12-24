@@ -304,8 +304,11 @@ func (c *GitHubClient) ListRepositories(ctx context.Context, opts ListOptions) (
 
 // GetRepository returns a single repository by full name
 func (c *GitHubClient) GetRepository(ctx context.Context, fullName string) (*Repository, error) {
-	path := fmt.Sprintf("/repos/%s", fullName)
-	resp, err := c.doRequest(ctx, "GET", path, nil)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.doRequest(ctx, "GET", "/repos/"+repoRef, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -346,10 +349,14 @@ func (c *GitHubClient) ListBranches(ctx context.Context, fullName string, opts L
 	if perPage <= 0 || perPage > 100 {
 		perPage = 100
 	}
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
 	const maxPages = 20 // cap: up to maxPages*perPage branches
 	var branches []Branch
 	for page := 1; page <= maxPages; page++ {
-		path := fmt.Sprintf("/repos/%s/branches?page=%d&per_page=%d", fullName, page, perPage)
+		path := fmt.Sprintf("/repos/%s/branches?page=%d&per_page=%d", repoRef, page, perPage)
 		resp, err := c.doRequest(ctx, "GET", path, nil)
 		if err != nil {
 			return nil, err
@@ -513,8 +520,11 @@ func (c *GitHubClient) UpdateIssueState(ctx context.Context, owner, repo string,
 
 // getRepositoryLanguages fetches all languages for a repository
 func (c *GitHubClient) getRepositoryLanguages(ctx context.Context, fullName string) (map[string]int, error) {
-	path := fmt.Sprintf("/repos/%s/languages", fullName)
-	resp, err := c.doRequest(ctx, "GET", path, nil)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.doRequest(ctx, "GET", "/repos/"+repoRef+"/languages", nil)
 	if err != nil {
 		return nil, err
 	}
