@@ -1014,17 +1014,17 @@ const aiTryLasts = time.Minute
 
 // TakeTry implements aicheck.Store. It names no organization: the connection of
 // the platform is shared, and all that is stored is whether it answers.
-func (r *AIChecks) TakeTry(ctx context.Context, connection string, now, since time.Time) (take, answered bool, next time.Time, err error) {
+func (r *AIChecks) TakeTry(ctx context.Context, connection string, now, since, saved time.Time) (take, answered bool, next time.Time, err error) {
 	err = r.q.db.QueryRowContext(ctx, `
 		WITH took AS (
 			INSERT INTO ai_connection_tries AS t (connection, tried_at, next_at) VALUES ($1, $2, $3)
 			ON CONFLICT (connection) DO UPDATE SET tried_at = $2, answered = NULL, next_at = $3
-			WHERE t.next_at <= $2 AND NOT (COALESCE(t.answered, false) AND t.tried_at > $4)
+			WHERE (t.next_at <= $2 OR t.tried_at < $5) AND NOT (COALESCE(t.answered, false) AND t.tried_at > $4)
 			RETURNING t.next_at)
 		SELECT true, false, next_at FROM took
 		UNION ALL
 		SELECT false, COALESCE(t.answered AND t.tried_at > $4, false), t.next_at FROM ai_connection_tries t WHERE t.connection = $1 AND NOT EXISTS (SELECT 1 FROM took)`,
-		connection, now, now.Add(aiTryLasts), since).Scan(&take, &answered, &next)
+		connection, now, now.Add(aiTryLasts), since, saved).Scan(&take, &answered, &next)
 	if errors.Is(err, sql.ErrNoRows) { // another check has begun this moment
 		return false, false, now.Add(aiTryLasts), nil
 	}

@@ -180,6 +180,9 @@ type Place struct {
 	// Connection is the queue's name of it. Fingerprint changes with everything
 	// that makes it another one: address, sign-in, model, what may be sent.
 	Connection, Fingerprint string
+	// SavedAt is when the connection was last saved, with its key: whoever saves it
+	// may have put right why it refused.
+	SavedAt time.Time
 	// Held: nothing may be asked now, for this reason.
 	Held Held
 	// Paused: an administrator stopped the AI work. What waits stays.
@@ -237,8 +240,8 @@ type Store interface {
 	// TakeTry lets one check of all that use the connection ask it the small
 	// question. take is false when another one has asked or is asking: then answered
 	// says whether it got an answer after since, and next when the connection may
-	// be asked again.
-	TakeTry(ctx context.Context, connection string, now, since time.Time) (take, answered bool, next time.Time, err error)
+	// be asked again. One that was saved since it was asked may be asked at once.
+	TakeTry(ctx context.Context, connection string, now, since, saved time.Time) (take, answered bool, next time.Time, err error)
 	// Tried stores what the small question said, for all checks of the connection.
 	Tried(ctx context.Context, connection string, answered bool, next time.Time) error
 	// SetConnection stores what the trial is made with.

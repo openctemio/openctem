@@ -246,10 +246,11 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 
 // goOn continues a check that can go on without a person, when it is time.
 func (e *Engine) goOn(ctx context.Context, s *aicheckdom.Stored, place Place) (bool, error) {
-	if next := s.NextTry(); !s.ContinuesByItself() || next != nil && e.now().Before(*next) {
+	refused := s.Held == aicheckdom.HeldProvider
+	saved := refused && s.HeldSince != nil && place.SavedAt.After(*s.HeldSince) // it may have been put right
+	if next := s.NextTry(); !s.ContinuesByItself() || next != nil && e.now().Before(*next) && !saved {
 		return false, nil
 	}
-	refused := s.Held == aicheckdom.HeldProvider
 	if refused {
 		if place.Paused || !s.Hours.Open(e.now()) {
 			return false, nil
@@ -274,7 +275,7 @@ func (e *Engine) answersAgain(ctx context.Context, s *aicheckdom.Stored, place P
 	if e.prober == nil || s.HeldSince == nil {
 		return false, nil
 	}
-	take, answered, next, err := e.store.TakeTry(ctx, place.Connection, e.now(), *s.HeldSince)
+	take, answered, next, err := e.store.TakeTry(ctx, place.Connection, e.now(), *s.HeldSince, place.SavedAt)
 	if err != nil || answered {
 		return answered, err
 	}
@@ -287,6 +288,9 @@ func (e *Engine) answersAgain(ctx context.Context, s *aicheckdom.Stored, place P
 		if err := e.store.Tried(ctx, place.Connection, tried.Answered, next); err != nil || tried.Answered {
 			return tried.Answered, err
 		}
+	}
+	if s.TryAt != nil && s.TryAt.Equal(next) {
+		return false, nil
 	}
 	return false, e.store.SetTryAt(ctx, s.Tenant, s.ID, next)
 }

@@ -399,6 +399,9 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 	if p.Fingerprint, err = s.fingerprint(ctx, tenantID, a.settings, provider, useCase); err != nil {
 		return p, err
 	}
+	if p.SavedAt, err = s.savedAt(ctx, a.settings); err != nil {
+		return p, err
+	}
 	if s.budget != nil {
 		if err := s.budget.Check(ctx, tenantID, 1, false); errors.Is(err, ErrBudgetExceeded) {
 			p.Held = aicheck.HeldBudget
@@ -463,6 +466,20 @@ func (s *AITriageService) Month(ctx context.Context, tenantID shared.ID) (*aiche
 		return nil, err
 	}
 	return &aicheck.Month{Left: max(st.BlockAt-st.Used, 0), RenewsAt: st.PeriodEnd}, nil
+}
+
+// savedAt is when the connection was last saved, with its key.
+func (s *AITriageService) savedAt(ctx context.Context, set tenant.AISettings) (at time.Time, err error) {
+	if set.Connection().ID != tenant.AIConnectionOwn {
+		if s.platformAI == nil {
+			return at, nil
+		}
+		return s.platformAI.SavedAt(ctx)
+	}
+	if set.UpdatedAt != nil {
+		at = *set.UpdatedAt
+	}
+	return at, nil
 }
 
 // fingerprint changes with everything a trial was made with: where the questions

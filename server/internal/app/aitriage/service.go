@@ -406,6 +406,8 @@ type PlatformAISource interface {
 	PlatformAI(ctx context.Context) (provider, model, apiKey string, ok bool)
 	// Destination names where the questions go, without a secret.
 	Destination(ctx context.Context) (string, error)
+	// SavedAt is when its settings, the key too, were last saved.
+	SavedAt(ctx context.Context) (time.Time, error)
 }
 
 // SetPlatformAISource wires the console's platform AI provider.

@@ -17,13 +17,46 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-type fakePlatform struct{ to string }
+type fakePlatform struct {
+	to    string
+	saved time.Time
+}
 
 func (*fakePlatform) PlatformAI(context.Context) (provider, model, apiKey string, ok bool) {
 	return "openai_compatible", "m", "k", true
 }
 
 func (p *fakePlatform) Destination(context.Context) (string, error) { return p.to, nil }
+
+func (p *fakePlatform) SavedAt(context.Context) (time.Time, error) { return p.saved, nil }
+
+// SECURITY: organizations with an own connection never share its name, also at
+// one address with one key, so nothing that is learned about one counts for the
+// other. All on the platform's connection share that one.
+func TestPlaceForCheck_WhoSharesAConnection(t *testing.T) {
+	now, saved := time.Now(), time.Now().Add(-time.Hour)
+	own := tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://ai.example.com/v1",
+		ModelOverride: "m", APIKey: "one", EnabledAt: &now, EnabledBy: "admin", UpdatedAt: &now}
+	platform := tenant.AISettings{Mode: tenant.AIModePlatform, EnabledAt: &now, EnabledBy: "admin", UpdatedAt: &now}
+	place := func(s tenant.AISettings) (p aicheck.Place) {
+		h := newEgressHarness(t) // another organization each time
+		h.svc.SetPlatformAISource(&fakePlatform{to: "a", saved: saved})
+		h.ai.mu.Lock()
+		h.ai.s = s
+		h.ai.mu.Unlock()
+		p, err := h.svc.PlaceForCheck(t.Context(), h.tenantID)
+		require.NoError(t, err)
+		require.Empty(t, p.Held)
+		return p
+	}
+	a, b := place(own), place(own)
+	require.NotEqual(t, a.Connection, b.Connection)
+	require.Equal(t, now, a.SavedAt, "with a new key it is tried at once")
+	c, d := place(platform), place(platform)
+	require.Equal(t, c.Connection, d.Connection)
+	require.NotEqual(t, a.Connection, c.Connection)
+	require.Equal(t, saved, c.SavedAt)
+}
 
 // A trial counts for the destination it was made with. Each of these leads to
 // another one, or to another model there.

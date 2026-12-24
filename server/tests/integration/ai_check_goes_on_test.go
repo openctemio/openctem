@@ -33,6 +33,7 @@ func TestAICheckEngine_TheConnectionTakesItAgain(t *testing.T) {
 			check := g.refused(small, code)
 			require.Zero(t, g.counts(check).InQueue, "nothing waits at a connection that refuses")
 			// A night of it: one small question each half hour, no finding, nobody told again.
+			g.later(time.Minute) // the database rounds the time of the next try
 			for range 12 {
 				g.step(check)
 				g.later(5 * time.Minute)
@@ -73,6 +74,32 @@ func TestAICheckEngine_ARefusedKeyIsTriedSeldom(t *testing.T) {
 	}
 	require.Equal(t, 3, small.n)
 	require.Len(t, g.news(), 1)
+}
+
+// Whoever saves the connection may have put it right: it is tried at once, and
+// once for each time it is saved.
+func TestAICheckEngine_ANewKeyIsTriedAtOnce(t *testing.T) {
+	g := newEngineRig(t)
+	small := &smallQuestion{known: true, key: true}
+	check := g.refused(small, "provider_auth_failed")
+	g.later(31 * time.Minute)
+	g.step(check)
+	require.Equal(t, 1, small.n)
+	g.later(5 * time.Minute)
+	g.step(check)
+	require.Equal(t, 1, small.n)
+	g.world.place.SavedAt = g.world.now // still a wrong key
+	for range 3 {
+		g.later(time.Minute)
+		g.step(check)
+	}
+	require.Equal(t, 2, small.n)
+	require.Equal(t, aicheck.HeldProvider, g.state(check).Held)
+	small.yes, small.key, g.world.place.SavedAt = true, false, g.world.now
+	g.later(time.Minute)
+	g.step(check)
+	require.Empty(t, g.state(check).Held)
+	require.Equal(t, aicheck.FewPortion, g.counts(check).InQueue)
 }
 
 // It takes the small question and none of the findings: nobody hears it again at
@@ -129,8 +156,9 @@ func TestAICheckEngine_NoSmallQuestionWhenItMayNotGoOn(t *testing.T) {
 func TestAICheckStore_OneSmallQuestionForAConnection(t *testing.T) {
 	g := newEngineRig(t)
 	now, held := time.Now(), time.Now().Add(-time.Hour)
+	var saved time.Time
 	take := func(at, since time.Time) (bool, bool, time.Time) {
-		took, answered, next, err := g.checks.TakeTry(g.ctx, g.conn, at, since)
+		took, answered, next, err := g.checks.TakeTry(g.ctx, g.conn, at, since, saved)
 		require.NoError(t, err)
 		return took, answered, next
 	}
@@ -148,6 +176,10 @@ func TestAICheckStore_OneSmallQuestionForAConnection(t *testing.T) {
 	took, answered, _ = take(now.Add(31*time.Minute), held)
 	require.False(t, took)
 	require.True(t, answered, "the others go on without asking")
+	other := g.conn + "-other"
+	took, answered, _, err := g.checks.TakeTry(g.ctx, other, now, held, saved)
+	require.NoError(t, err)
+	require.True(t, took && !answered, "another connection has its own")
 	// It refused another check after that answer.
 	took, answered, _ = take(now.Add(40*time.Minute), now.Add(35*time.Minute))
 	require.False(t, took || answered)

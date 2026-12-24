@@ -120,6 +120,7 @@ func (f *fakeAISettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings
 	out.Mode, out.Provider, out.BaseURL, out.ModelOverride, out.APIKey = f.s.Mode, f.s.Provider, f.s.BaseURL, f.s.ModelOverride, f.s.APIKey
 	out.SignIn, out.HeadersEnc, out.CAPEM, out.PerMinute, out.MaxParallel = f.s.SignIn, f.s.HeadersEnc, f.s.CAPEM, f.s.PerMinute, f.s.MaxParallel
 	out.EnabledAt, out.EnabledBy = f.s.EnabledAt, f.s.EnabledBy
+	out.UpdatedAt = f.s.UpdatedAt
 	out.AutoTriageEnabled, out.AutoTriageSeverities = f.s.AutoTriageEnabled, f.s.AutoTriageSeverities
 	return out, nil
 }

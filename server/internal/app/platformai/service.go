@@ -433,6 +433,16 @@ func (s *Service) Destination(ctx context.Context) (string, error) {
 	return st.target(""), nil
 }
 
+// SavedAt is when the settings of the platform's model were last saved; zero
+// while the server configuration sets the provider.
+func (s *Service) SavedAt(ctx context.Context) (time.Time, error) {
+	if s.envLocked {
+		return time.Time{}, nil
+	}
+	_, m, err := s.store.Get(ctx)
+	return m.UpdatedAt, err
+}
+
 // PlatformAIEndpoint is the own address of the platform
 // provider and whether it may be on a private network.
 func (s *Service) PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool) {
