@@ -64,10 +64,10 @@ func TestRender_FiltersNeverUncoverACredential(t *testing.T) {
 				v    Value
 			}{
 				{ObjectFinding, "finding.title", Text(c[0])},
-				{ObjectFinding, "finding.description", Text("found " + c[0] + " in it")},
+				{ObjectFinding, "finding.description", Text("found:\n" + c[0] + "\nin it")},
 				{ObjectFinding, "finding.tags", List(c[0], "web")},
 				{ObjectTask, "task.title", Text(c[0])},
-				{ObjectTask, "task.description", Text("found " + c[0])},
+				{ObjectTask, "task.description", Text("found:\n" + c[0])},
 				{ObjectTask, "task.findings_table", Value{Table: &Table{Header: []string{"Finding"}, Rows: [][]string{{c[0]}}}}},
 			} {
 				t.Run(name+" "+o.path+" "+f, func(t *testing.T) {
