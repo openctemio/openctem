@@ -118,6 +118,54 @@ func TestReleaseFailedRetryDispatch_SpendsTheAttempt(t *testing.T) {
 	}
 }
 
+func TestReleaseRetryClaim_KeepsTheAttempt(t *testing.T) {
+	ctx := context.Background()
+	db := openTimeoutDB(t)
+	repo := NewScanRunRepository(&DB{DB: db})
+	tenantID := seedTestTenant(ctx, t, db)
+	scanID := seedRetryScan(ctx, t, db, tenantID, 1)
+	runID := seedFinishedRun(ctx, t, db, tenantID, scanID, "failed", 0, "failed", "COMMAND_FAILED")
+	if !listedRuns(ctx, t, repo)[runID] {
+		t.Fatal("run not claimed")
+	}
+	if err := repo.ReleaseRetryClaim(ctx, shared.NewID(), runID); err != nil {
+		t.Fatal(err)
+	}
+	if listedRuns(ctx, t, repo)[runID] {
+		t.Fatal("released by another organization")
+	}
+	if err := repo.ReleaseRetryClaim(ctx, tenantID, runID); err != nil {
+		t.Fatal(err)
+	}
+	if !listedRuns(ctx, t, repo)[runID] {
+		t.Fatal("the only attempt was used up")
+	}
+
+	// The blocked run a retry leaves when its scope check could not be made
+	// holds the next one back for ScopeCheckRetry; other refusals do not.
+	blocked := seedFinishedRun(ctx, t, db, tenantID, scanID, "blocked", 1, "pending", "")
+	for _, c := range []struct {
+		code string
+		age  time.Duration
+		want bool
+	}{
+		{scanrun.RefusalScopeCheckUnavailable, scanrun.ScopeCheckRetry - time.Minute, false},
+		{scanrun.RefusalScopeCheckUnavailable, scanrun.ScopeCheckRetry + time.Minute, true},
+		{"TRIGGER_REFUSED", time.Minute, true},
+	} {
+		if err := repo.ReleaseRetryClaim(ctx, tenantID, runID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE scan_runs SET refusal_code = $2, created_at = NOW() - make_interval(secs => $3) WHERE id = $1`,
+			blocked.String(), c.code, c.age.Seconds()); err != nil {
+			t.Fatal(err)
+		}
+		if got := listedRuns(ctx, t, repo)[runID]; got != c.want {
+			t.Errorf("%s %s ago: offered %v, want %v", c.code, c.age, got, c.want)
+		}
+	}
+}
+
 func seedRunCommand(ctx context.Context, t *testing.T, db *sql.DB, tenantID, runID shared.ID, status string, acknowledged bool, attempts int) shared.ID {
 	t.Helper()
 	id := shared.NewID()

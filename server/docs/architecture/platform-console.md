@@ -56,7 +56,10 @@ Elevation lives in the header row on every page: "Read-only" with an Elevate
 button, or the acting role and its end time with "End now". The elevate dialog
 asks for the role, the duration, the reason and the authenticator code in one
 form; the code goes in the step-up header of `POST /admin/auth/elevate`, which
-always needs a fresh proof (it never rides another action's step-up window). A
+always needs a fresh proof: a new code, or a security-key answer given for this
+action. The refusal of such an action names it (`details.action`); the console
+sends the name with the security-key request, and the answer is recorded for
+that action only, apart from the step-up window, for one use within a minute. A
 refused code is shown under the code field. An administrator with a usable
 security key may leave the code empty, and a console that accepts only
 security keys shows no code field: the shared step-up dialog then asks for the
@@ -405,6 +408,15 @@ How it works for the administrators:
 3. A repeats the action within 24 hours of asking. The approval is bound to
    A, the action and its exact target (the e-mail address, administrator or
    organization), and works once.
+   An approval counts only while both A and B are active platform owners at
+   the moment it is spent (not deactivated, demoted or an emergency access
+   account). If one of them is not, the answer is "approval required" again and
+   the approval is not spent; it works again if that person is restored within
+   the 24 hours. This applies to every protected change.
+
+The `bootstrap-admin` commands on the server need shell access, are not held
+for a second approval, and are recorded in the audit log and announced to the
+other administrators (by e-mail, when platform e-mail is set up).
 
 **Optional second approval of private networks and platform roles.** Opening a
 private network range and giving a platform role need a second owner only

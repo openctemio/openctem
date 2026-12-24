@@ -56,6 +56,8 @@ export type ServerRefreshResult = ServerRefreshSuccess | ServerRefreshFailure
 export const SETTLED_REFRESH_TTL_MS = 20_000
 /** Bound on remembered results, so a flood of bogus cookies cannot grow memory. */
 const MAX_ENTRIES = 5_000
+/** Most replaced refresh tokens remembered. */
+const MAX_SPENT = 10_000
 
 interface Flight {
   promise: Promise<ServerRefreshResult>
@@ -72,9 +74,51 @@ function store(): FlightStore {
   return g[STORE_KEY]
 }
 
+/**
+ * Refresh tokens this server has exchanged for a newer one, as hashes. An
+ * answer that took long still carries the tokens its own renewal obtained; when
+ * the browser has moved on since (another renewal, a switch of organization),
+ * storing them would replace the newer session with the older one. A second web
+ * server does not know them: there the organization check of the next request
+ * refuses the older token (src/lib/api/page-organization-check.ts).
+ */
+const SPENT_KEY = '__openctemSpentRefreshTokens'
+/** As long as the access token an old answer could bring back lives. */
+const SPENT_TTL_MS = 15 * 60 * 1000
+
+function spentStore(): Map<string, number> {
+  const g = globalThis as typeof globalThis & { [SPENT_KEY]?: Map<string, number> }
+  if (!g[SPENT_KEY]) g[SPENT_KEY] = new Map()
+  return g[SPENT_KEY]
+}
+
+function tokenHash(refreshToken: string): string {
+  return createHash('sha256').update(refreshToken).digest('hex')
+}
+
+/** Records that the API has replaced this refresh token. */
+export function noteRefreshTokenSpent(refreshToken: string, now = Date.now()): void {
+  const spent = spentStore()
+  const key = tokenHash(refreshToken)
+  // Re-inserted last: the map stays ordered by time, so the oldest go first.
+  spent.delete(key)
+  spent.set(key, now)
+  for (const [k, at] of spent) {
+    if (now - at <= SPENT_TTL_MS && spent.size <= MAX_SPENT) break
+    spent.delete(k)
+  }
+}
+
+/** True when a newer renewal or switch has already replaced this refresh token. */
+export function isRefreshTokenSpent(refreshToken: string, now = Date.now()): boolean {
+  const at = spentStore().get(tokenHash(refreshToken))
+  return at !== undefined && now - at <= SPENT_TTL_MS
+}
+
 /** Clears every remembered refresh (tests). */
 export function resetServerRefreshFlights(): void {
   store().clear()
+  spentStore().clear()
 }
 
 function flightKey(refreshToken: string, tenantId: string): string {
@@ -165,6 +209,7 @@ export function refreshSessionOnce(
   const flight: Flight = {
     promise: call(refreshToken, tenantId).then(
       (result) => {
+        if (result.ok) noteRefreshTokenSpent(refreshToken)
         if (isRemembered(result)) {
           flight.settledAt = Date.now()
         } else {

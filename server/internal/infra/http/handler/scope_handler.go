@@ -1894,7 +1894,9 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		case scopedom.RefusalNoEntry:
 			code, rule = explain.Uncovered(res.Target)
 		case scopedom.RefusalExcluded:
-			rule = explain.Exclusion(res.Target)
+			if rule = res.Rule; rule == nil {
+				rule = explain.Exclusion(res.Target)
+			}
 		case scopedom.RefusalDenyList:
 			rule = &scopedom.RuleRef{Kind: scopedom.RulePlatformPolicy}
 		case scopedom.RefusalTierExceeds:

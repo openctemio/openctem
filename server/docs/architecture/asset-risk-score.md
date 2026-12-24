@@ -169,6 +169,12 @@ findings that drive it, worst first. The breakdown is computed from the
 current inputs, so while a rescore is pending it may already show the next
 score.
 
+The score is one number for everybody and also counts published pentest
+findings. The breakdown counts only what the person may open. When that makes
+the score higher than the breakdown, `counts_hidden_findings` is true and the
+page says "The score also counts findings you may not open". Why the score is
+not split: [authorization-matrix.md](authorization-matrix.md#the-asset-risk-score).
+
 ## Freshness in the API
 
 `GET /api/v1/assets` and `GET /api/v1/assets/{id}` return:

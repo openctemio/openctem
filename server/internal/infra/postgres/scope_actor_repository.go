@@ -79,8 +79,9 @@ const maxScopeApprovers = 200
 // ScopeApprovers lists the members who may approve scope entries (RFC-054
 // §7): active members with an active account and an unexpired membership
 // whose effective role is owner or admin, or who hold
-// attack_surface:scope:approve through a role. Owners first, then by name.
-// Tenant-scoped: only this organization's memberships and role rows.
+// attack_surface:scope:approve through a role, their own or a team's. Owners
+// first, then by name. Tenant-scoped: only this organization's memberships
+// and role rows.
 func (r *ScopeActorRepository) ScopeApprovers(ctx context.Context, tenantID shared.ID) ([]scope.Approver, error) {
 	return r.approversWith(ctx, tenantID, scopeApprovePermission)
 }
@@ -139,23 +140,15 @@ func (r *ScopeActorRepository) FindingVerifiers(ctx context.Context, tenantID sh
 	return out, nil
 }
 
-// approversWith lists active members with an active account and an
-// unexpired membership whose effective role is owner or admin, or who hold
-// perm through a role. Owners first, then by name.
+// approversWith lists the members who may act now and hold perm
+// (effectiveHolderSQL). Owners first, then by name.
 func (r *ScopeActorRepository) approversWith(ctx context.Context, tenantID shared.ID, perm string) ([]scope.Approver, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT u.id::text, u.name, u.email, COALESCE(ver.role = 'owner', false) AS owner
 		FROM tenant_members m
-		JOIN users u ON u.id = m.user_id AND u.status = 'active'
+		JOIN users u ON u.id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-		WHERE m.tenant_id = $1 AND m.status = 'active'
-		  AND (m.expires_at IS NULL OR m.expires_at > now())
-		  AND (ver.role IN ('owner', 'admin') OR EXISTS (
-		        SELECT 1 FROM user_roles ur
-		        JOIN role_permissions rp ON rp.role_id = ur.role_id
-		        JOIN permissions p ON p.id = rp.permission_id AND p.is_active = TRUE
-		        WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id
-		          AND rp.permission_id = $2))
+		WHERE m.tenant_id = $1 AND `+effectiveHolderSQL("$2")+`
 		ORDER BY COALESCE(ver.role = 'owner', false) DESC, u.name, u.id
 		LIMIT $3`,
 		tenantID.String(), perm, maxScopeApprovers)

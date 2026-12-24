@@ -142,6 +142,34 @@ with step-up. It is enforced in three places:
 | Job (`scope.WebJobGuard`, the command repository's create guard) | every job whose tool requests web paths (crawl, template or web application tool, or a step whose capability names one), whatever path created it (quick scan, workflow step, scheduled or retried scan, zone batch, automation, `POST /api/v1/commands`), carries `web_scope` of its own tenant's rules: `deny_paths` for rules that block GET or HEAD (a `*` segment is cut to the path before it, `/tenants/*/admin` as `/tenants/`, which every sensor holds; a sensor that reads `*` segments, v0.38.2 or v0.37.2 and later, is sent the written form at claim, from the platform-only `deny_paths_wildcard` that never leaves the platform), `methods: [GET, HEAD]` when a rule there blocks only other methods; nothing when no rule applies. A caller's own `web_scope` is replaced. A failed lookup refuses the job; a nuclei validation or retest with a rule on its host carries it and requires `net.confined@1` (refused with `NO_CONFINED_SENSOR` when no sensor of the organization reports it); a validation or retest of another web tool there is refused (`WEB_SCOPE_UNSUPPORTED`) |
 | Ingest (`markExcluded`) | an endpoint whose method a rule blocks is stored `in_scope = false` with `exclusion_id`: excluded-untested, visible, never targeted |
 
+**URL exclusions** apply to web tools in the same three places
+(`scope.Service.WebTargets`, `scopedom.Exclusion.WebDenyPath`, `CoversSite`):
+
+- An exclusion of a path (`https://app.example.com/admin/*`) is a deny path of
+  every crawl, path discovery, template and web application job on that host, on
+  any port. The path is cut before the first `*`.
+  The confinement rule for nuclei is the same as for a path rule. A refusal
+  names the exclusion.
+- An exclusion of a whole site (`https://app.example.com/*`, `https://app.example.com`,
+  or a pattern with nothing before its first `*`, such as `/*.pdf`) takes that
+  scheme and port out of the target list of the tools that open sites. Without a
+  port it is 80 or 443. A host of which one scheme is excluded is sent as the URL
+  of the other, other ports stay, and a port scan keeps the host.
+- An endpoint under a URL exclusion is stored `in_scope = false` with
+  `exclusion_id`, like one under a path rule.
+
+A deny path has no host: it holds for every host of the job. The run's notes
+name the excluded sites that were left out, and the paths that other hosts of
+the run are not asked for either.
+
+The sensor compares deny paths as text: a path is denied when it starts with one,
+and `*` stands only for one whole segment. `/*.pdf` has no form there, so it
+leaves the site out; the run names the exclusion and what to write instead.
+
+Known limit: a job does not carry the excluded scheme and port of a host. To keep
+every tool away from a host, exclude the host by its name. An exclusion of one URL
+is for keeping the rest of the site in scans.
+
 `GET /web-endpoints/stats` counts `excluded_untested`, so "0 findings" on an
 origin with excluded paths is not read as "safe".
 

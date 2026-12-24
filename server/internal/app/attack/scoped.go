@@ -21,12 +21,15 @@ import (
 //     and capped among those; a step the viewer may not see is returned as a
 //     hidden step with no id, name or type, so an owner learns that their
 //     asset is reachable without learning what lies in between;
+//   - pentest findings count only for the members of their campaign, for a
+//     restricted and for an unrestricted caller alike (viewer.go);
 //   - the exposure-chain summary is recomputed from the chains kept; the
 //     attack-path summary likewise.
 //
 // GetAttackPathScores / GetExposureChains stay unscoped and uncapped: priority
 // classification (reachability oracle) and threat models depend on the full
-// graph and run on behalf of the tenant, not one member. The row cap of the
+// graph and run on behalf of the tenant, not one member. What they store for
+// everybody comes from SharedExposureChains. The row cap of the
 // chain list is applied here, after the scope.
 
 // SetDataScope wires the Layer 2 data-scope enforcer (nil = unrestricted).
@@ -44,6 +47,13 @@ func (s *SurfaceService) AttackPathScoresForCaller(ctx context.Context, tenantID
 	res, err := s.GetAttackPathScores(ctx, tenantID)
 	if err != nil || res == nil {
 		return res, err
+	}
+	pentest, all, err := s.viewerPentestCounts(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !all {
+		narrowScores(res, pentest)
 	}
 	if scope == nil {
 		return res, nil
@@ -128,6 +138,13 @@ func (s *SurfaceService) ExposureChainsForCaller(ctx context.Context, tenantID s
 	res, err := s.GetExposureChains(ctx, tenantID)
 	if err != nil || res == nil {
 		return res, err
+	}
+	pentest, all, err := s.viewerPentestCounts(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if !all {
+		narrowChains(res, pentest)
 	}
 	if scope == nil {
 		res.Chains = capChains(res.Chains)

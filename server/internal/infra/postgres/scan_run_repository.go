@@ -1210,6 +1210,16 @@ func (r *ScanRunRepository) ListPendingRetries(ctx context.Context, limit int) (
 			          AND nr.status <> 'blocked'
 			          AND nr.created_at > pr.created_at
 			      )
+			  -- A retry whose scope check could not be made left a blocked run
+			  -- that says so: the next one waits.
+			  AND NOT EXISTS (
+			        SELECT 1 FROM scan_runs nr
+			        WHERE nr.tenant_id = pr.tenant_id
+			          AND nr.scan_id = pr.scan_id
+			          AND nr.status = 'blocked'
+			          AND nr.refusal_code = $3
+			          AND nr.created_at > NOW() - make_interval(secs => $4)
+			      )
 			  AND NOW() >= pr.completed_at + (s.retry_backoff_seconds * POWER(2, pr.retry_attempt) || ' seconds')::interval
 			ORDER BY pr.completed_at ASC
 			LIMIT $1
@@ -1226,7 +1236,8 @@ func (r *ScanRunRepository) ListPendingRetries(ctx context.Context, limit int) (
 		FROM claimed
 	`
 
-	rows, err := r.db.WriteRows(ctx, query, limit, pq.Array(scanrun.PermanentFailureCodes))
+	rows, err := r.db.WriteRows(ctx, query, limit, pq.Array(scanrun.PermanentFailureCodes),
+		scanrun.RefusalScopeCheckUnavailable, scanrun.ScopeCheckRetry.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("failed to list pending retries: %w", err)
 	}
@@ -1270,6 +1281,16 @@ func (r *ScanRunRepository) ListPendingRetries(ctx context.Context, limit int) (
 // that kept failing every backoff interval, forever.
 func (r *ScanRunRepository) ReleaseFailedRetryDispatch(ctx context.Context, tenantID, runID shared.ID) error {
 	const query = `UPDATE scan_runs SET retry_dispatched_at = NULL, retry_attempt = retry_attempt + 1 WHERE id = $1 AND tenant_id = $2`
+	if _, err := r.db.ExecContext(ctx, query, runID.String(), tenantID.String()); err != nil {
+		return fmt.Errorf("failed to release retry claim: %w", err)
+	}
+	return nil
+}
+
+// ReleaseRetryClaim releases the claim of a retry that could not be checked
+// now, and keeps the attempt: the run is offered again after ScopeCheckRetry.
+func (r *ScanRunRepository) ReleaseRetryClaim(ctx context.Context, tenantID, runID shared.ID) error {
+	const query = `UPDATE scan_runs SET retry_dispatched_at = NULL WHERE id = $1 AND tenant_id = $2`
 	if _, err := r.db.ExecContext(ctx, query, runID.String(), tenantID.String()); err != nil {
 		return fmt.Errorf("failed to release retry claim: %w", err)
 	}

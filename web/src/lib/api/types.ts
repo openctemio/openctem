@@ -80,6 +80,8 @@ export interface ApiRequestOptions extends RequestInit {
   _skipStepUpRetry?: boolean
   /** Internal: already retried after refreshing a token with outdated permissions. */
   _skipStaleRetry?: boolean
+  /** Internal: already retried after the session was put on the page's organization. */
+  _skipOrganizationRetry?: boolean
 }
 
 // ============================================

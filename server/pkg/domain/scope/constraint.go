@@ -187,9 +187,9 @@ func TargetPort(value string) (port int, protocol string, ok bool) {
 			return n, ProtocolTCP, true
 		}
 		switch strings.ToLower(u.Scheme) {
-		case "http":
+		case schemeHTTP:
 			return 80, ProtocolTCP, true
-		case "https":
+		case schemeHTTPS:
 			return 443, ProtocolTCP, true
 		}
 		return 0, "", false

@@ -44,6 +44,9 @@ type RunEvent struct {
 type RunEventsResponse struct {
 	Events    []RunEvent `json:"events"`
 	Truncated bool       `json:"truncated"`
+	// TextHidden: the messages are left out, because the run has targets
+	// outside the reader's data scope.
+	TextHidden bool `json:"text_hidden,omitempty"`
 }
 
 // ListRunEvents handles GET /api/v1/scan-runs/{id}/events
@@ -81,6 +84,22 @@ func (h *ScanWorkflowHandler) ListRunEvents(w http.ResponseWriter, r *http.Reque
 		resp.Truncated = truncated
 		for _, e := range events {
 			resp.Events = append(resp.Events, toRunEvent(e))
+		}
+		reader, err := h.readerNames.limited(r.Context(), tenantID.String())
+		open := true
+		if err == nil && reader != nil && len(events) > 0 {
+			open, err = reader.textOpen(r.Context(), runID.String(), nil)
+		}
+		if err != nil {
+			h.logger.Error("failed to check the run's targets", "error", err)
+			apierror.InternalServerError("failed to read the run's events").WriteJSON(w)
+			return
+		}
+		if !open {
+			for i := range resp.Events {
+				resp.Events[i].Message = ""
+			}
+			resp.TextHidden = true
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
