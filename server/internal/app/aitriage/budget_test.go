@@ -3,6 +3,7 @@ package aitriage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -191,6 +192,40 @@ func TestBudgetService_Enabled_RecordPassesDelta(t *testing.T) {
 // Record ignores non-positive token counts defensively — if the LLM
 // provider response fails to populate token fields we don't want
 // negative deltas corrupting the counter.
+// monthRepo has a row only for a month somebody asked for, as the table does.
+type monthRepo struct {
+	budgetRepoMock
+	used map[time.Time]int64
+}
+
+func (m *monthRepo) GetOrCreate(ctx context.Context, tenant shared.ID, from, to time.Time, limit int64) (*BudgetRow, error) {
+	m.used[from] += 0
+	return m.budgetRepoMock.GetOrCreate(ctx, tenant, from, to, limit)
+}
+
+func (m *monthRepo) IncrementUsed(_ context.Context, _ shared.ID, from time.Time, delta int64) (int64, error) {
+	if _, ok := m.used[from]; !ok {
+		return 0, fmt.Errorf("%w: %s", ErrNoBudgetRow, from)
+	}
+	m.used[from] += delta
+	return m.used[from], nil
+}
+
+// A call that is checked before midnight of the last day and answered after it is
+// the first one of the new month: its tokens count there.
+func TestBudgetService_Record_FirstOfTheMonth(t *testing.T) {
+	repo := &monthRepo{used: map[time.Time]int64{}}
+	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
+	for range 2 {
+		if err := svc.Record(context.Background(), newTenantID(), 300); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := repo.used[currentPeriodStart(time.Now())]; got != 600 {
+		t.Errorf("counted %d tokens, want 600", got)
+	}
+}
+
 func TestBudgetService_Record_IgnoresNonPositiveTokens(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())

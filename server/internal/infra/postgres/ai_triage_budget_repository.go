@@ -105,7 +105,7 @@ func (r *AITriageBudgetRepository) IncrementUsed(
 	).Scan(&newUsed)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("budget row not found for tenant=%s period=%s — call GetOrCreate first",
+		return 0, fmt.Errorf("%w: tenant=%s period=%s", aitriage.ErrNoBudgetRow,
 			tenantID, periodStart.Format("2006-01-02"))
 	}
 	if err != nil {

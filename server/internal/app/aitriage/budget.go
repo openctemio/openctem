@@ -22,6 +22,10 @@ var (
 	// cannot answer (DB down, Redis down): always for a call nobody asked
 	// for, and with the strict flag also for a person's request.
 	ErrBudgetUnavailable = errors.New("ai-triage budget service unavailable")
+
+	// ErrNoBudgetRow is what BudgetRepository.IncrementUsed returns when the
+	// month has no row yet.
+	ErrNoBudgetRow = errors.New("ai-triage budget: the month has no row yet")
 )
 
 // BudgetStatus is the read-model for dashboards and admin endpoints.
@@ -184,6 +188,12 @@ func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens i
 	}
 	periodStart := currentPeriodStart(time.Now())
 	newUsed, err := s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+	if errors.Is(err, ErrNoBudgetRow) {
+		// The call was checked in one month and answered in the next.
+		if _, err = s.repo.GetOrCreate(ctx, tenantID, periodStart, currentPeriodEnd(periodStart), s.cfg.DefaultTokensPerMonth); err == nil {
+			newUsed, err = s.repo.IncrementUsed(ctx, tenantID, periodStart, int64(tokens))
+		}
+	}
 	if err != nil {
 		s.log.Error("budget increment failed",
 			"tenant_id", tenantID, "tokens", tokens, "error", err)
