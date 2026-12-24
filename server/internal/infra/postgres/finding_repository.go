@@ -4377,12 +4377,19 @@ func (r *FindingRepository) EnrichBatchByFingerprints(ctx context.Context, tenan
 
 	fingerprints := make([]string, 0, len(newFindings))
 	newByFP := make(map[string]*vulnerability.Finding, len(newFindings))
+	versions := make(map[string]map[shared.ID]bool)
 	for _, f := range newFindings {
 		fp := f.Fingerprint()
 		if _, dup := newByFP[fp]; !dup {
 			fingerprints = append(fingerprints, fp)
 		}
 		newByFP[fp] = f
+		if v := f.ComponentID(); v != nil {
+			if versions[fp] == nil {
+				versions[fp] = make(map[shared.ID]bool, 1)
+			}
+			versions[fp][*v] = true
+		}
 	}
 
 	// The row_version predicate stays as a guard: a row that still moved
@@ -4400,7 +4407,7 @@ func (r *FindingRepository) EnrichBatchByFingerprints(ctx context.Context, tenan
 		)
 		err := retryWriteConflict(ctx, func() error {
 			var txErr error
-			written, lost, txErr = r.enrichOnce(ctx, tenantID, pending, newByFP)
+			written, lost, txErr = r.enrichOnce(ctx, tenantID, pending, newByFP, versions)
 			return txErr
 		})
 		if err != nil {
@@ -4451,7 +4458,9 @@ func (r *FindingRepository) loadLockedForEnrich(ctx context.Context, tx *sql.Tx,
 // merges each new sighting into the row read with it and writes the merged
 // rows, in one transaction. It returns how many rows landed and the
 // fingerprints whose row moved after it was read.
-func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, fingerprints []string, newByFP map[string]*vulnerability.Finding) (int64, []string, error) {
+// versions holds every package version the report names per fingerprint: a
+// finding whose linked version is still among them keeps its link.
+func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, fingerprints []string, newByFP map[string]*vulnerability.Finding, versions map[string]map[shared.ID]bool) (int64, []string, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, fmt.Errorf("failed to begin enrichment transaction: %w", err)
@@ -4469,12 +4478,18 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 
 	allArgs := make([][]interface{}, 0, len(existing))
 	fpByID := make(map[string]string, len(existing))
+	moved := make(map[string]string) // finding id -> package version it is linked to now
 	for _, f := range existing {
 		newData, ok := newByFP[f.Fingerprint()]
 		if !ok {
 			continue
 		}
+		linked := f.ComponentID()
 		f.EnrichFrom(newData)
+		if now := f.ComponentID(); now != nil && (linked == nil || *linked != *now) &&
+			(linked == nil || !versions[f.Fingerprint()][*linked]) {
+			moved[f.ID().String()] = now.String()
+		}
 		args, argErr := collectEnrichArgs(f)
 		if argErr != nil {
 			return 0, nil, fmt.Errorf("failed to collect enrich args for %s: %w", f.Fingerprint(), argErr)
@@ -4511,6 +4526,10 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 		return 0, nil, err
 	}
 
+	if err := movePackageLinks(ctx, tx, tenantID, moved, landed); err != nil {
+		return 0, nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return 0, nil, fmt.Errorf("failed to commit enrichment transaction: %w", err)
 	}
@@ -4523,6 +4542,30 @@ func (r *FindingRepository) enrichOnce(ctx context.Context, tenantID shared.ID, 
 	}
 	sort.Strings(lost)
 	return int64(len(landed)), lost, nil
+}
+
+// movePackageLinks links the findings whose product was reported with another
+// version to that version, for the rows this enrichment wrote and still holds
+// locked. It is a statement of its own because naming component_id in an
+// UPDATE runs its tenant check on every row, and hardly any row moves.
+func movePackageLinks(ctx context.Context, tx *sql.Tx, tenantID shared.ID, moved map[string]string, landed map[string]bool) error {
+	ids, versions := make([]string, 0, len(moved)), make([]string, 0, len(moved))
+	for id, version := range moved {
+		if landed[id] {
+			ids, versions = append(ids, id), append(versions, version)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE findings f SET component_id = m.version_id
+		FROM unnest($2::uuid[], $3::uuid[]) AS m(id, version_id)
+		WHERE f.tenant_id = $1 AND f.id = m.id`,
+		tenantID.String(), pq.Array(ids), pq.Array(versions)); err != nil {
+		return fmt.Errorf("move package links of enriched findings: %w", err)
+	}
+	return nil
 }
 
 // collectEnrichArgs marshals a single finding into the ordered parameter slice

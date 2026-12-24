@@ -2645,7 +2645,7 @@ func (p *FindingProcessor) linkFindingToComponent(ctx context.Context, f *vulner
 		p.logger.Debug("finding package version not resolved", "purl", sanitizeIngestLogField(purl.String()), "error", sanitizeIngestLogField(err.Error()))
 		return
 	}
-	f.SetComponentID(versionID)
+	f.LinkPackage(versionID, purl.Version != "")
 }
 
 // normalizeEnumToken maps a producer-supplied enum label onto the stored
