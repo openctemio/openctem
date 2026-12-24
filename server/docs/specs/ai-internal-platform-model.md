@@ -28,8 +28,9 @@ model is internal, and each organization can then decide to send it real data.
 - **R4.** The mark belongs to one address. Saving another provider or address,
   or removing the mark, ends it and every organization's choice with it, at once.
   Marking again, also the same address, starts with every organization masked.
-  Naming somebody else who runs it is marking again. A new model name or key, or
-  turning platform AI off and on, does not end it.
+  Naming somebody else who runs it is marking again. Another model ends it too
+  ([ai-api-standards.md](ai-api-standards.md), R17). A new key, or turning platform
+  AI off and on, does not.
 - **R5.** A request with real data reaches only the address whose mark was checked
   for that request. When the address or the mark changed in between, the request
   is not sent. The assistant and Explain check again before every call to
@@ -58,7 +59,8 @@ model is internal, and each organization can then decide to send it real data.
 5. **Not a super admin, or no fresh confirmation** (R2). Refused.
 6. **Address changed** (R4). Every organization is masked at the next request;
    entering the old address and marking it again does not bring a choice back.
-7. **Key or model name changed** (R4). The choices stay.
+7. **Key or model changed** (R4). After another key the choices stay; after another
+   model every organization is masked.
 8. **Address changed while a request runs** (R5). The request is not sent.
 9. **Stale confirmation** (R3, R4). An organization confirms for a mark that has
    ended: 409, nothing stored.
