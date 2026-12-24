@@ -15,6 +15,7 @@ package safetext
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -57,17 +58,46 @@ func isInvisibleControl(r rune) bool {
 // Clean returns s as valid UTF-8 without NUL, control, bidi-control or
 // zero-width characters. CR and CRLF become LF.
 func Clean(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	if !utf8.ValidString(s) {
-		s = strings.ToValidUTF8(s, "�")
-	}
 	return strings.Map(func(r rune) rune {
 		if isInvisibleControl(r) {
 			return -1
 		}
 		return r
-	}, s)
+	}, normalizeLines(s))
+}
+
+// normalizeLines returns s as valid UTF-8 with LF line ends.
+func normalizeLines(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	return strings.ToValidUTF8(s, "�")
+}
+
+// hiddenRun is how many invisible characters in a row are text and not
+// typography. A flag emoji holds at most seven, a joiner stands alone.
+const hiddenRun = 8
+
+// CleanForModel is Clean for text an AI model reads. A model reads characters
+// that no person sees, so all of them go, also the joiners and variation
+// selectors that Clean keeps for display. Run it before looking for secrets:
+// an invisible character in the middle would hide one. hidden reports a run
+// long enough to carry a message.
+func CleanForModel(s string) (text string, hidden bool) {
+	run := 0
+	text = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+		case unicode.IsControl(r):
+			return -1
+		case unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point):
+			run++
+			hidden = hidden || run >= hiddenRun
+			return -1
+		}
+		run = 0
+		return r
+	}, normalizeLines(s))
+	return text, hidden
 }
 
 // Truncate cuts s to at most maxRunes runes, ending in "…" when it cut.

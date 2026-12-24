@@ -246,6 +246,52 @@ host)
 	;;
 *) die "OPENCTEM_ADMIN_SITE=$admin_site is not one of: off, port, host" ;;
 esac
+# The names the console answers: its own and, on a port of its own, localhost
+# (an SSH tunnel to a port published on loopback). Fixed here, never taken
+# from a request; every other name is refused (admin/*.names, modes/http.admin).
+admin_names="" admin_names_file=off.site admin_local=""
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+case "$admin_site" in
+port) admin_names="$(lower "${OPENCTEM_HOSTNAME:-}")" ;;
+host) admin_names="$(lower "$admin_host")" ;;
+esac
+if [ "$admin_site" != off ] && [ "$mode" = http ]; then
+	# Behind the operator's proxy the console may have another public name.
+	public="${OPENCTEM_ADMIN_PUBLIC_URL:-}"
+	public="${public#*://}"
+	public="${public%%/*}"
+	public="$(lower "${public%:*}")"
+	case "$public" in
+	*[!a-z0-9.-]*) die "OPENCTEM_ADMIN_PUBLIC_URL=$OPENCTEM_ADMIN_PUBLIC_URL must be scheme://host[:port] with a DNS name or an IPv4 address" ;;
+	"" | "$admin_names") ;;
+	*) admin_names="${admin_names:+$admin_names }$public" ;;
+	esac
+fi
+# An install behind a proxy may have set neither name: checking them would lock
+# its administrators out, so it answers every name, as it did before.
+admin_any_name="$no_peer"
+if [ "$admin_site" != off ] && [ -z "$admin_names" ]; then
+	admin_any_name="0.0.0.0/0 ::/0"
+	echo "openctem-gateway: WARNING: the platform console answers every host name. Set OPENCTEM_ADMIN_PUBLIC_URL to the console's address (scheme://host[:port]), so that it answers that name only." >&2
+fi
+if [ "$admin_site" = port ]; then
+	case " $admin_names " in
+	*" localhost "*) local_is_own=1 ;;
+	*) local_is_own="" admin_names="${admin_names:+$admin_names }localhost" ;;
+	esac
+	if [ "$mode" != http ]; then
+		admin_local="https://localhost:$admin_port"
+		if [ -n "$local_is_own" ]; then admin_names_file=others.names; else admin_names_file=localhost.names; fi
+	fi
+fi
+export OPENCTEM_ADMIN_NAMES="$admin_names"
+export OPENCTEM_ADMIN_NAMES_FILE="$admin_names_file"
+export OPENCTEM_ADMIN_ANY_NAME_PEERS="$admin_any_name"
+export OPENCTEM_ADMIN_LOCAL_ADDRESS="$admin_local"
+if [ -n "$admin_names" ]; then
+	OPENCTEM_ADMIN_NAMES_REGEXP="(?i)^($(printf '%s' "$admin_names" | sed -e 's/\./[.]/g' -e 's/ /|/g'))(:[0-9]+)?\$"
+	export OPENCTEM_ADMIN_NAMES_REGEXP
+fi
 if [ "$admin_site" != off ]; then
 	cidrs="${OPENCTEM_ADMIN_ALLOWED_CIDRS:-127.0.0.0/8 ::1/128 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7}"
 	for c in $cidrs; do
