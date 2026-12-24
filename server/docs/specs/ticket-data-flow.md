@@ -133,5 +133,5 @@ Two pull requests: the attributes and the section (R1 to R11, R15 to R18), then 
 | R1 to R3, R15 | `pkg/domain/ticketmap`, `internal/app/ticketmap` |
 | R4 to R11 | `internal/app/ticketing` (section), `internal/app/jira`, `internal/app/ticketmap` |
 | R16, R18 | `internal/app/ticketmap`, `internal/app/jira` |
-| R17 | `tests/integration` |
+| R17 | `tests/integration` `TestFindingDataFlows_TicketOfARuleInTheSameImport`, `TestFindingDataFlows_StoredBeforeTheFindingIsAnnounced` |
 | R12 to R14 | with the second pull request |

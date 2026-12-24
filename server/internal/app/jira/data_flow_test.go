@@ -78,3 +78,29 @@ func TestCreateTicketFromFinding_SendsTheDataFlow(t *testing.T) {
 		t.Fatalf("description:\n%s", d)
 	}
 }
+
+// The longest line a step can have reaches Jira whole: the limits are on the
+// path and the message, not on the line.
+func TestTicketDescription_TheLongestStepLineIsNotCut(t *testing.T) {
+	path := strings.Repeat("folder/", 22) + "abc.go" // 160
+	words := strings.Repeat("word ", 39) + "final"   // 200
+	stars := strings.Repeat("*", 200)                // each takes an escape
+	if len(path) != 160 || len(words) != 200 {
+		t.Fatalf("path %d, message %d", len(path), len(words))
+	}
+	f := sastFinding(t)
+	steps := make([]vulnerability.DataFlowStep, 100)
+	for i := range steps {
+		steps[i] = vulnerability.DataFlowStep{Index: i, LocationType: vulnerability.LocationTypeIntermediate}
+	}
+	at := &vulnerability.FindingLocation{Path: path, StartLine: 2147483647}
+	steps[98] = vulnerability.DataFlowStep{Index: 98, LocationType: vulnerability.LocationTypeSanitizer, Location: at, Message: words}
+	steps[99] = vulnerability.DataFlowStep{Index: 99, LocationType: vulnerability.LocationTypeSink, Location: at, Message: stars}
+	got := ticketDescription(f, ticketing.NewDataFlowSection(f, []vulnerability.DataFlow{{Steps: steps}}, "", "vi"))
+	if want := "\n99. làm sạch, " + path + ":2147483647: " + words + "\n"; !strings.Contains(got, want) {
+		t.Errorf("the line of words is not whole:\n%s", got)
+	}
+	if want := "\n100. đích, " + path + ":2147483647: " + strings.Repeat(`\*`, 200) + "\n"; !strings.Contains(got, want) {
+		t.Errorf("the line of escaped characters is not whole:\n%s", got)
+	}
+}
