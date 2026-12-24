@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -31,6 +32,11 @@ func TestWriteSignedInReturnsCSRFToken(t *testing.T) {
 	}
 	var cookie string
 	for _, c := range rec.Result().Cookies() {
+		// The console may answer on localhost next to its own name: its cookies
+		// stay with the host that set them, under the admin path.
+		if c.Domain != "" || !strings.HasPrefix(c.Path, "/api/v1/admin") {
+			t.Errorf("cookie %s: domain %q path %q", c.Name, c.Domain, c.Path)
+		}
 		if c.Name == middleware.AdminCSRFCookie && c.Path == "/api/v1/admin" {
 			cookie = c.Value
 		}
