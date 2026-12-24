@@ -15,9 +15,8 @@ import (
 //
 // A repository finding closes only when a later run of the SAME tool and the
 // SAME scan profile, bound to a command that completed cleanly, covered its
-// asset and did not report it. The profile stands in for the ruleset until
-// runs carry a ruleset digest: a finding last seen under another profile (a
-// different config, a wider ruleset) or by a report not tied to a command (a
+// asset, ran the same rules (rulesKeptSQL) and did not report it. A finding
+// last seen under another profile (a different config, a wider ruleset) or by a report not tied to a command (a
 // v1 or CI upload) is never a candidate.
 
 // RepoCoverageStaleFindings returns the open default-branch findings of the
@@ -66,7 +65,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id, f.branch_id
+			SELECT f.id, f.tenant_id, f.scan_id, f.branch_id, f.source
 			FROM findings f
 			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
 			WHERE f.tenant_id = $1
@@ -78,7 +77,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
 		), candidates AS (
-		SELECT o.id, o.tenant_id, o.branch_id, COUNT(*) OVER () AS open_total,
+		SELECT o.id, o.tenant_id, o.branch_id, o.scan_id, o.source, COUNT(*) OVER () AS open_total,
 			(
 				NOT (COALESCE(o.scan_id, '') = ANY($4))
 				-- Reported by this run: an action row on its receipt.
@@ -95,10 +94,22 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				)
 			) AS stale
 		FROM open_findings o
+		), tools AS MATERIALIZED (
+			-- Every report of the run is of one tool; any of them may have run
+			-- the rules of the last sighting.
+			SELECT d.scan_id, d.source, NOT EXISTS (
+				SELECT 1 FROM unnest($4::text[]) cur(report_id)
+				CROSS JOIN LATERAL (SELECT `+reportToolSQL("d.scan_id")+` AS prev, `+reportToolSQL("cur.report_id")+` AS cur) x
+				WHERE `+rulesKeptSQL("d.source", "x.prev", "x.cur")+` = ''
+			) AS changed
+			FROM (SELECT DISTINCT scan_id::text AS scan_id, source::text AS source FROM candidates WHERE stale) d
+		), judged AS (
+			SELECT c.id, c.tenant_id, c.branch_id, c.open_total, c.stale AND NOT COALESCE(t.changed, false) AS stale
+			FROM candidates c LEFT JOIN tools t ON t.scan_id = c.scan_id AND t.source = c.source
 		)
 		SELECT c.id::text, c.open_total, c.stale,
 			c.stale AND `+openOnOtherCountingBranchSQL("c")+` AS kept
-		FROM candidates c`,
+		FROM judged c`,
 		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String())
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("repository coverage stale findings: %w", err)
