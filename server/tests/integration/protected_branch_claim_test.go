@@ -10,6 +10,8 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -28,7 +30,9 @@ type refClaimRig struct {
 
 func newRefClaimRig(t *testing.T) *refClaimRig {
 	t.Helper()
-	r := &refClaimRig{ciRig: newCIRig(t)}
+	r := &refClaimRig{ciRig: newCIRigWith(t, cirunapp.Config{WebBaseURL: "https://console.example"}, func(d *cirunapp.Deps) {
+		d.Ingester.(*ingest.Service).SetClosureSettings(autoClosing{})
+	})}
 	r.cfg = r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
 	host := strings.ToLower(strings.TrimPrefix(r.idp.url, "https://"))
 	r.name = host + "/acme/api"
@@ -102,9 +106,14 @@ func TestProtectedClaim_CountsAndChangesNoVerdict(t *testing.T) {
 	var verdicts [2][]string
 	for i, protected := range []bool{false, true} {
 		r := newRefClaimRig(t)
-		say := func(s string) { verdicts[i] = append(verdicts[i], strings.ReplaceAll(s, r.name, "REPO")) }
+		say := func(s string) {
+			verdicts[i] = append(verdicts[i], strings.ReplaceAll(s, strings.TrimSuffix(r.name, "/acme/api"), "HOST"))
+		}
 		say(r.scan(t, "main", protected, k, x))
 		say(r.scan(t, "main", protected, k))
+		if status, _ := r.state(t, "go.back"); status != "resolved" {
+			t.Fatalf("setup: the finding is %s after a scan without it", status)
+		}
 		say(r.scan(t, "trunk", protected, k, x, fresh))
 		say(r.scan(t, "trunk", protected, k, x, fresh))
 		say(r.scan(t, "refs/merge-requests/7/head", false, k, x, fresh))
@@ -133,7 +142,7 @@ func TestProtectedClaim_CountsAndChangesNoVerdict(t *testing.T) {
 	if !slices.Equal(verdicts[0], verdicts[1]) {
 		for i := range verdicts[0] {
 			if verdicts[0][i] != verdicts[1][i] {
-				t.Errorf("the claim changed a verdict\nwithout %s\nwith    %s", verdicts[0][i], verdicts[1][i])
+				t.Errorf("the claim changed a verdict: without it %s WITH %s", verdicts[0][i], verdicts[1][i])
 			}
 		}
 	}
