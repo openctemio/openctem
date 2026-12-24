@@ -28,6 +28,7 @@ import { quickViewHref } from '@/features/findings/lib/quick-views'
 import { startSession, triageHref } from '@/features/findings/lib/triage-session'
 import { MyTasksQueue, useMyTaskCount } from '@/features/remediation-hub/components/my-tasks-queue'
 import { useApprovalQueue, useFindingQueue } from '../api/use-my-work'
+import { OwnedAssetsLinkButton, useOwnedAssetCount } from './owned-assets-link'
 import {
   DUE_SOON_VIEW,
   FINDING_QUEUE_SORT,
@@ -80,6 +81,8 @@ export function MyWorkPage() {
   const canSeeTasks = hasPermission(Permission.RemediationRead)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
+  // Loads on its own after the page; left out until there is a count.
+  const ownedCount = useOwnedAssetCount()
 
   const available = useMemo(
     () =>
@@ -423,10 +426,13 @@ export function MyWorkPage() {
   return (
     <Main>
       <PageStack>
-        {/* The title alone: what each tab holds is behind the info mark in
-            its toolbar, and the one triage entry is the open queue's
-            "Triage these" (everything new is under its More). */}
-        <PageHeader title={t('myWork.title')} />
+        {/* The title and one link, to the assets the person owns: what each
+            tab holds is behind the info mark in its toolbar, and the one
+            triage entry is the open queue's "Triage these" (everything new
+            is under its More). */}
+        <PageHeader title={t('myWork.title')}>
+          {ownedCount ? <OwnedAssetsLinkButton count={ownedCount} /> : undefined}
+        </PageHeader>
 
         <Tabs value={tab} onValueChange={(v) => setQuery({ tab: v as MyWorkTab })}>
           <TabsList aria-label={t('myWork.tabs.label')}>

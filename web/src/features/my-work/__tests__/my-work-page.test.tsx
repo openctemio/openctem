@@ -132,7 +132,10 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
 }))
 
 vi.mock('../components/owned-assets-link', () => ({
-  OwnedAssetsLink: () => <a href="/assets?owned_by=me">Assets I own 3</a>,
+  useOwnedAssetCount: () => 3,
+  OwnedAssetsLinkButton: ({ count }: { count: number }) => (
+    <a href="/assets?owned_by=me">Assets I own {count}</a>
+  ),
 }))
 
 import { MyWorkPage } from '../components/my-work-page'

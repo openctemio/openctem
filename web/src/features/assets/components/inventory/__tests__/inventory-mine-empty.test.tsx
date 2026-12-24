@@ -36,9 +36,7 @@ describe('Mine empty state', () => {
     render(<MineEmptyState onShowAll={onShowAll} />)
     expect(screen.getByText('You own no assets yet')).toBeTruthy()
     expect(
-      screen.getByText(
-        "An administrator names owners on an asset's page, or by rules on a group."
-      )
+      screen.getByText("An administrator names owners on an asset's page, or by rules on a group.")
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Show all assets' }))
     expect(onShowAll).toHaveBeenCalledOnce()
