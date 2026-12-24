@@ -150,6 +150,8 @@ export interface AIConfig {
   model: string
   isEnabled: boolean
   reason?: AIUnavailableReason
+  /** The platform has an AI provider, also said while AI triage is off. */
+  platformConfigured?: boolean
   autoTriageEnabled: boolean
   autoTriageSeverities?: string[]
   monthlyTokenLimit: number
