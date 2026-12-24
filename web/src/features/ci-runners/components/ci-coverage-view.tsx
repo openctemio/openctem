@@ -47,6 +47,7 @@ import type {
 } from '../types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDateTime } from '@/lib/app-locale'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -76,8 +77,33 @@ function capabilityTitle(c: CICapabilityCoverage, t: TFn): string {
   return parts.filter(Boolean).join(' ')
 }
 
+/** Where a repository was scanned when its default branch was not. */
+export function otherBranchText(r: CIRepositoryCoverage, t: TFn): string | undefined {
+  const o = r.other_branch
+  if (!o?.branch) return undefined
+  const branch = toDisplayText(o.branch)
+  return o.default_branch
+    ? t(
+        'scans.ci.coverage.scannedOther',
+        'Scanned on {branch}, not on {default}, the default branch',
+        { branch, default: toDisplayText(o.default_branch) }
+      )
+    : t(
+        'scans.ci.coverage.scannedDefaultUnknown',
+        'Scanned on {branch}, default branch not known',
+        { branch }
+      )
+}
+
 /** One capability of one repository as a pill; an expected one that is not fresh is a gap. */
-export function CapabilityCell({ c }: { c?: CICapabilityCoverage }) {
+export function CapabilityCell({
+  c,
+  otherBranch,
+}: {
+  c?: CICapabilityCoverage
+  /** Where the repository was scanned, when its default branch was not. */
+  otherBranch?: string
+}) {
   const { t } = useTranslation()
   if (!c) return <EmptyCell />
   const meta = isCoverageState(c.state)
@@ -87,6 +113,15 @@ export function CapabilityCell({ c }: { c?: CICapabilityCoverage }) {
       }
     : { label: c.state ?? '—', tone: 'muted' as const }
   const gap = c.expected && c.state !== 'fresh'
+  if (otherBranch && c.state === 'never' && !gap)
+    return (
+      <TonePill
+        tone="muted"
+        label={t('scans.ci.coverage.otherBranch', 'Other branch')}
+        title={otherBranch}
+        state="other_branch"
+      />
+    )
   return (
     <TonePill
       tone={gap ? 'warning' : meta.tone}
@@ -112,7 +147,10 @@ export function coverageColumns(opts: {
     id: cap,
     header: t(`scans.ci.coverage.capability.${cap}`, CAPABILITY_LABEL[cap]),
     cell: ({ row }) => (
-      <CapabilityCell c={row.original.capabilities?.find((x) => x.capability === cap)} />
+      <CapabilityCell
+        c={row.original.capabilities?.find((x) => x.capability === cap)}
+        otherBranch={otherBranchText(row.original, t)}
+      />
     ),
   }))
   return [
@@ -126,6 +164,7 @@ export function coverageColumns(opts: {
             truncate
             primary={repositoryPath(r.repository)}
             secondary={[
+              otherBranchText(r, t),
               r.criticality
                 ? t('scans.ci.coverage.criticality', '{level} criticality', {
                     level: r.criticality,
@@ -267,10 +306,10 @@ export function CICoverageView({ toolbarStart }: CICoverageViewProps) {
     },
     {
       key: 'uncovered',
-      label: t('scans.ci.coverage.uncovered', 'Not looked at'),
+      label: t('scans.ci.coverage.uncovered', 'Default branch not checked'),
       value: s?.uncovered ?? 0,
       tone: 'warning',
-      detail: t('scans.ci.coverage.uncoveredDetail', 'no capability fresh'),
+      detail: t('scans.ci.coverage.uncoveredDetail', 'no recent scan of it'),
       onClick: () => setFilter('uncovered'),
       active: filter === 'uncovered',
     },

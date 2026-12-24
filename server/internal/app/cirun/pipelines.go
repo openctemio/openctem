@@ -13,6 +13,9 @@ import (
 type PipelineView struct {
 	cirun.Pipeline
 	Assessment cirun.Assessment
+	// LastVerdict is the newest gate result on any branch or request, set
+	// when the default branch has none.
+	LastVerdict *cirun.BranchVerdict
 }
 
 // PipelineListInput narrows a pipeline listing.
@@ -95,7 +98,33 @@ func (s *Service) ListPipelines(ctx context.Context, tenantID shared.ID, in Pipe
 	start := min((page-1)*perPage, len(matched))
 	end := min(start+perPage, len(matched))
 	out.Items = matched[start:end]
+	if err := s.addLastVerdicts(ctx, tenantID, out.Items); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// addLastVerdicts gives the views without a result on the default branch the
+// newest result of any other branch or request.
+func (s *Service) addLastVerdicts(ctx context.Context, tenantID shared.ID, views []PipelineView) error {
+	ps := make([]*cirun.Pipeline, len(views))
+	for i := range views {
+		ps[i] = &views[i].Pipeline
+	}
+	ids := cirun.WithoutDefaultVerdict(ps)
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := s.repo.LastBranchVerdicts(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range views {
+		if v, ok := found[views[i].ID]; ok && views[i].LastDefaultVerdict == "" {
+			views[i].LastVerdict = &v
+		}
+	}
+	return nil
 }
 
 // AssessPipelines returns every pipeline the filter admits with its status
@@ -120,7 +149,11 @@ func (s *Service) GetPipeline(ctx context.Context, tenantID, id shared.ID) (*Pip
 	if err != nil {
 		return nil, err
 	}
-	return &PipelineView{Pipeline: *p, Assessment: p.Assess(s.now().UTC(), s.versions())}, nil
+	views := []PipelineView{{Pipeline: *p, Assessment: p.Assess(s.now().UTC(), s.versions())}}
+	if err := s.addLastVerdicts(ctx, tenantID, views); err != nil {
+		return nil, err
+	}
+	return &views[0], nil
 }
 
 // PipelineBranches returns the pipeline's branches (runs per branch).

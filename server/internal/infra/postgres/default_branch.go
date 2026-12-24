@@ -87,6 +87,13 @@ func defaultBranchNames(ctx context.Context, db *DB, repositoryID shared.ID) ([]
 	return names, rows.Err()
 }
 
+// branchScanRunSQL is true when run alias reported results on a real branch:
+// requests, forks and tags are left out.
+func branchScanRunSQL(alias string) string {
+	return fmt.Sprintf(`%[1]s.reports_count > 0 AND NOT %[1]s.fork AND COALESCE(%[1]s.pull_request, '') = ''
+			AND COALESCE(%[1]s.branch, '') <> '' AND NOT %[1]s.event = 'merge_request_event'`, alias)
+}
+
 // LastScannedBranch returns the branch, other than except, whose pipeline
 // run reported last, and when; "" without one. Requests, forks and tags are
 // left out.
@@ -94,9 +101,7 @@ func (r *BranchRepository) LastScannedBranch(ctx context.Context, tenantID, repo
 	var name string
 	var at time.Time
 	err := r.db.QueryRowContext(ctx, `SELECT cr.branch, cr.created_at FROM ci_runs cr
-		WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2 AND cr.reports_count > 0
-			AND NOT cr.fork AND COALESCE(cr.pull_request, '') = '' AND COALESCE(cr.branch, '') NOT IN ('', $3)
-			AND NOT cr.event = 'merge_request_event'
+		WHERE cr.tenant_id = $1 AND cr.repository_asset_id = $2 AND `+branchScanRunSQL("cr")+` AND cr.branch <> $3
 		ORDER BY cr.created_at DESC LIMIT 1`, tenantID.String(), repositoryID.String(), except).Scan(&name, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", time.Time{}, nil

@@ -199,6 +199,25 @@ describe('Coverage view', () => {
     expect(mockExpect).toHaveBeenCalledWith({ assetId: 'a1', expected: false })
   })
 
+  it('says where a repository was scanned when its default branch was not', () => {
+    setCoverage([
+      { ...uncoveredRepo, other_branch: { branch: 'master', at: '2026-10-04T10:00:00Z' } },
+      {
+        ...uncoveredRepo,
+        repository_asset_id: 'a3',
+        repository: 'github.com/acme/shop',
+        other_branch: { branch: 'develop', at: '2026-10-04T10:00:00Z', default_branch: 'main' },
+      },
+    ])
+    render(<CIPipelinesPanel />)
+    expect(screen.getByText(/Scanned on master, default branch not known/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Scanned on develop, not on main, the default branch/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Never')).not.toBeInTheDocument()
+    expect(screen.queryByText('Not looked at')).not.toBeInTheDocument()
+  })
+
   it('explains an empty scope', () => {
     coverage = {
       data: [],

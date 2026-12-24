@@ -50,6 +50,17 @@ type CIRepositoryCoverage struct {
 	ExpectedCapabilities []string               `json:"expected_capabilities"`
 	Pipelines            int                    `json:"pipelines"`
 	Capabilities         []CICapabilityCoverage `json:"capabilities"`
+	// OtherBranch is where the repository was scanned when its default
+	// branch was not.
+	OtherBranch *CIOtherBranchScan `json:"other_branch,omitempty"`
+}
+
+// CIOtherBranchScan is a scan of a branch that is not the default one.
+type CIOtherBranchScan struct {
+	Branch string    `json:"branch"`
+	At     time.Time `json:"at"`
+	// DefaultBranch is empty when the default branch is not known.
+	DefaultBranch string `json:"default_branch,omitempty"`
 }
 
 // CICoverageSummary counts every repository in scope.
@@ -126,6 +137,9 @@ func toCICoverage(r *cirun.RepositoryCoverage) CIRepositoryCoverage {
 			cc.PipelineID = c.PipelineID.String()
 		}
 		out.Capabilities = append(out.Capabilities, cc)
+	}
+	if o := r.OtherBranch; o != nil {
+		out.OtherBranch = &CIOtherBranchScan{Branch: o.Branch, At: o.At, DefaultBranch: o.DefaultBranch}
 	}
 	return out
 }

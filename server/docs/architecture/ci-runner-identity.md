@@ -880,6 +880,11 @@ choice afterwards).
 - A trust configuration is read only for the tenant the exchange names, by
   its exact issuer, and a token is read with that configuration's provider
   mapping only.
+- Coverage and a pipeline's gate count the default branch. When it has no scan
+  or result, the lists say where there is one: `other_branch` (coverage) and
+  `other_gate` (pipelines, a merge request's marked as such). A connection's
+  default branch is a guess: `other_branch.default_branch` is set only when the
+  code host, an administrator or a run named it.
 - Coverage lists only repositories in the caller's data scope; marking a
   repository or retiring a pipeline out of scope is a 404. The alert job lists
   tenants once and every later query is tenant-scoped.

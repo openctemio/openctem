@@ -95,6 +95,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
       cell: ({ row }) => (
         <PipelineStatusBadge
           status={row.original.status}
+          defaultUnjudged={row.original.gate === 'none'}
           detail={healthReasonSummary(row.original.status, row.original.health_reasons, t)}
           className={cn(row.original.inactive && 'opacity-60')}
         />
@@ -114,7 +115,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
     {
       id: 'gate',
       header: t('scans.ci.col.defaultGate', 'Default-branch gate'),
-      cell: ({ row }) => <GateLabel gate={row.original.gate} />,
+      cell: ({ row }) => <GateLabel gate={row.original.gate} other={row.original.other_gate} />,
     },
   ]
 }
