@@ -132,7 +132,9 @@ that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
 - **Secret values too** is a second choice on top. The masker keeps what it sent
   in memory, and its `Unmasker` replaces each value, and the parts of a key or
   cookie, with `[REDACTED]` in the output. The stored run map never holds a
-  secret, so output of such a run must go through the live unmasker. The code of
+  secret, so output of such a run must go through the live unmasker. It is about
+  the title, the description and other names of a finding: credentials in lines of
+  code (`pkg/codesecret`) are taken out for every model. The code of
   a leaked-secret finding is still never sent.
 - The permission is stored in `tenant_ai_settings.masking` under
   `connections.own` with the provider and address it was given for, and counts for

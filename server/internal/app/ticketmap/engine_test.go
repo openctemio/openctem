@@ -62,6 +62,9 @@ func (o taskObjects) Task(context.Context, shared.ID, shared.ID) (*remediation.T
 func (o taskObjects) TaskMembers(context.Context, shared.ID, shared.ID, int) ([]*vulnerability.Finding, int64, error) {
 	return nil, 0, nil
 }
+func (o taskObjects) TaskTextMembers(context.Context, shared.ID, shared.ID) ([]*vulnerability.Finding, error) {
+	return nil, nil
+}
 func (o taskObjects) User(context.Context, shared.ID, shared.ID) (*UserInfo, error) { return nil, nil }
 
 func (m *memProfiles) add(tenant, intg shared.ID, kind ticketmapdom.ObjectKind, typeID, typeName, target string) *ticketmapdom.Profile {

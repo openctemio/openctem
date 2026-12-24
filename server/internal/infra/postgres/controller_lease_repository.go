@@ -10,11 +10,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/controllerlease"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // ControllerLeaseRepository stores controller leases.
@@ -29,13 +31,29 @@ func NewControllerLeaseRepository(db *DB) *ControllerLeaseRepository {
 
 var _ controllerlease.Store = (*ControllerLeaseRepository)(nil)
 
-// TryAcquire takes name when nobody holds it or the holder's lease expired,
-// in one statement: an insert, or an update guarded on the expiry. Two
-// replicas racing for it: exactly one gets a row back.
+// impossibleLeaseSQL is true for a row of controller_leases that no holder can
+// have written with the right time: it was taken in the future, or it ends
+// later than the longest lease (controllerlease.MaxTTL) taken now. Such a row
+// was stored while the server clock ran ahead, and would block its job until
+// the clock reaches it. Both limits leave shared.ClockTolerance, so a valid
+// lease never matches.
+var impossibleLeaseSQL = fmt.Sprintf(`(controller_leases.acquired_at > NOW() + interval '%d seconds'
+	OR controller_leases.expires_at > NOW() + interval '%d seconds')`,
+	int64(shared.ClockTolerance.Seconds()), int64((controllerlease.MaxTTL + shared.ClockTolerance).Seconds()))
+
+// TryAcquire takes name when nobody holds it, the holder's lease expired or
+// the lease is impossible (impossibleLeaseSQL), in one statement: an insert, or
+// an update guarded on the times. Two replicas racing for it: exactly one gets
+// a row back. A holder that lost its lease this way is fenced off by the epoch.
 func (r *ControllerLeaseRepository) TryAcquire(ctx context.Context, name, holder string, ttl time.Duration) (controllerlease.Lease, bool, error) {
 	ttl = controllerlease.ClampTTL(ttl)
 	var epoch int64
+	var ahead sql.NullFloat64 // seconds the replaced lease lay in the future, when impossible
 	err := r.db.QueryRowContext(ctx, `
+		WITH ahead AS (
+			SELECT EXTRACT(EPOCH FROM GREATEST(acquired_at, expires_at) - NOW())::float8 AS secs
+			FROM controller_leases WHERE name = $1 AND `+impossibleLeaseSQL+`
+		)
 		INSERT INTO controller_leases (name, holder, epoch, expires_at, acquired_at)
 		VALUES ($1, $2, 1, NOW() + make_interval(secs => $3), NOW())
 		ON CONFLICT (name) DO UPDATE
@@ -43,24 +61,30 @@ func (r *ControllerLeaseRepository) TryAcquire(ctx context.Context, name, holder
 		    epoch = controller_leases.epoch + 1,
 		    expires_at = EXCLUDED.expires_at,
 		    acquired_at = NOW()
-		WHERE controller_leases.expires_at < NOW()
-		RETURNING epoch`,
-		name, holder, ttl.Seconds()).Scan(&epoch)
+		WHERE controller_leases.expires_at < NOW() OR `+impossibleLeaseSQL+`
+		RETURNING epoch, (SELECT secs FROM ahead)`,
+		name, holder, ttl.Seconds()).Scan(&epoch, &ahead)
 	if errors.Is(err, sql.ErrNoRows) {
 		return controllerlease.Lease{}, false, nil
 	}
 	if err != nil {
 		return controllerlease.Lease{}, false, fmt.Errorf("failed to acquire lease %q: %w", name, err)
 	}
+	if ahead.Valid {
+		slog.WarnContext(ctx, "background job lease lay in the future and was taken over: the server clock ran ahead and was set back",
+			"lease", name, "ahead", time.Duration(ahead.Float64*float64(time.Second)).Round(time.Second).String())
+	}
 	return controllerlease.Lease{Name: name, Holder: holder, Epoch: epoch}, true, nil
 }
 
-// Renew extends l by ttl, only while l still holds it and has not expired.
+// Renew extends l by ttl, only while l still holds it and has not expired. A
+// lease taken while the clock ran ahead gets a possible start again, so its
+// holder keeps it.
 func (r *ControllerLeaseRepository) Renew(ctx context.Context, l controllerlease.Lease, ttl time.Duration) (bool, error) {
 	ttl = controllerlease.ClampTTL(ttl)
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE controller_leases
-		SET expires_at = NOW() + make_interval(secs => $4)
+		SET expires_at = NOW() + make_interval(secs => $4), acquired_at = LEAST(acquired_at, NOW())
 		WHERE name = $1 AND holder = $2 AND epoch = $3 AND expires_at > NOW()`,
 		l.Name, l.Holder, l.Epoch, ttl.Seconds())
 	if err != nil {
@@ -74,10 +98,12 @@ func (r *ControllerLeaseRepository) Renew(ctx context.Context, l controllerlease
 }
 
 // Release expires l at once if it still holds it; the epoch is kept so the
-// next holder's take bumps it.
+// next holder's take bumps it. It stores a fixed time in the past, not NOW():
+// a release while the clock runs ahead would block the job until the clock
+// reaches that time.
 func (r *ControllerLeaseRepository) Release(ctx context.Context, l controllerlease.Lease) error {
 	if _, err := r.db.ExecContext(ctx, `
-		UPDATE controller_leases SET expires_at = NOW()
+		UPDATE controller_leases SET expires_at = 'epoch'::timestamptz
 		WHERE name = $1 AND holder = $2 AND epoch = $3`,
 		l.Name, l.Holder, l.Epoch); err != nil {
 		return fmt.Errorf("failed to release lease %q: %w", l.Name, err)

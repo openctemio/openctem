@@ -3,10 +3,12 @@ package finding
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/workrights"
 	"github.com/openctemio/openctem/server/pkg/domain/operation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -62,10 +64,24 @@ func (m *memOperations) Finish(_ context.Context, _, id shared.ID, status operat
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	op := m.ops[id]
-	op.Status, op.Error = status, msg
+	op.Status, op.Error, op.StopReason = status, msg, p.StopReason
 	op.Processed, op.Succeeded, op.Skipped, op.Failed = p.Processed, p.Succeeded, p.Skipped, p.Failed
 	close(m.finished)
 	return nil
+}
+
+// stubRights gives an administrator's rights, or errs[i] at the i-th check.
+type stubRights struct {
+	errs  []error
+	calls int
+}
+
+func (s *stubRights) Check(ctx context.Context, w workrights.Work) (context.Context, workrights.Rights, error) {
+	s.calls++
+	if s.calls <= len(s.errs) && s.errs[s.calls-1] != nil {
+		return ctx, workrights.Rights{}, s.errs[s.calls-1]
+	}
+	return ctx, workrights.Rights{TenantID: w.TenantID, PersonID: w.PersonID, Admin: true}, nil
 }
 
 // selectingRepo answers the first id selection with all, and every later
@@ -110,6 +126,7 @@ func TestBulkByFilter_DispositionsRefusedInEverySpelling(t *testing.T) {
 	repo := &selectingRepo{}
 	svc := newBulkTestService(repo)
 	svc.SetOperationStore(newMemOperations())
+	svc.SetWorkRights(&stubRights{})
 	for _, st := range []string{"false_positive", " False_Positive ", "FALSE_POSITIVE", "accepted", "Accepted\t", "\nACCEPTED",
 		"duplicate", " DUPLICATE", "Duplicate\n"} {
 		_, err := svc.BulkByFilter(context.Background(), bulkByFilterInput(tenantID, st, "noise", 1))
@@ -147,6 +164,7 @@ func TestBulkByFilter_ChunkRecheckSkipsFindingsThatLeft(t *testing.T) {
 	}
 	svc := newBulkTestService(repo)
 	svc.SetOperationStore(newMemOperations())
+	svc.SetWorkRights(&stubRights{})
 	res, err := svc.BulkByFilter(context.Background(), bulkByFilterInput(tenantID, "confirmed", "", 2))
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +195,7 @@ func TestBulkByFilter_PanicEndsOperationAsFailed(t *testing.T) {
 		store := newMemOperations()
 		svc := newBulkTestService(repo)
 		svc.SetOperationStore(store)
+		svc.SetWorkRights(&stubRights{})
 		in := bulkByFilterInput(tenantID, "confirmed", "", n)
 		res, err := svc.BulkByFilter(context.Background(), in)
 		if err != nil {
@@ -195,5 +214,56 @@ func TestBulkByFilter_PanicEndsOperationAsFailed(t *testing.T) {
 		if op.Status != operation.StatusFailed || op.Error != errBulkByFilterInternal.Error() {
 			t.Fatalf("n=%d: operation = %s %q, want failed with the generic error", n, op.Status, op.Error)
 		}
+	}
+}
+
+// Rights that cannot be read stop the change without calling it a lost
+// right, and without the detail of the error; a lost right stops it as such.
+// Either way nothing of the next chunk is read or written.
+func TestBulkByFilter_RightsBeforeEachChunk(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err    error
+		status operation.Status
+		reason string
+		msg    string
+	}{
+		"unread": {fmt.Errorf("%w: dial tcp db.internal", workrights.ErrUnread), operation.StatusFailed, "",
+			"your access could not be checked, so nothing more was changed; try again"},
+		"lost": {&workrights.Refusal{Reason: workrights.ReasonPersonInactive}, operation.StatusStopped, "person_inactive",
+			"Stopped: you no longer have access to this organization."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ids := make([]shared.ID, 250)
+			for i := range ids {
+				ids[i] = shared.NewID()
+			}
+			repo := &selectingRepo{all: ids}
+			svc := newBulkTestService(repo)
+			svc.SetOperationStore(newMemOperations())
+			rights := &stubRights{errs: []error{nil, tc.err}}
+			svc.SetWorkRights(rights)
+			res, err := svc.BulkByFilter(context.Background(), bulkByFilterInput(shared.NewID(), "confirmed", "", len(ids)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			op := res.Operation
+			if op.Status != tc.status || op.StopReason != tc.reason || op.Error != tc.msg || op.Processed != 100 {
+				t.Errorf("operation = %s %q %q, processed %d; want %s %q %q, 100", op.Status, op.StopReason, op.Error, op.Processed,
+					tc.status, tc.reason, tc.msg)
+			}
+			if repo.calls != 2 || rights.calls != 2 {
+				t.Errorf("%d selections, %d checks; want 2 and 2", repo.calls, rights.calls)
+			}
+		})
+	}
+}
+
+// Without the check a change that outlives its request does not start.
+func TestBulkByFilter_NeedsTheRightsCheck(t *testing.T) {
+	repo := &selectingRepo{all: []shared.ID{shared.NewID()}}
+	svc := newBulkTestService(repo)
+	svc.SetOperationStore(newMemOperations())
+	if _, err := svc.BulkByFilter(context.Background(), bulkByFilterInput(shared.NewID(), "confirmed", "", 1)); err == nil || repo.calls != 0 {
+		t.Fatalf("err = %v after %d selections, want a refusal before anything is read", err, repo.calls)
 	}
 }
