@@ -140,7 +140,7 @@ var (
 		"passw", "passwd", "pwd", "passphrase", "passcode", "secret", //nolint:goconst // a list of words
 		"token", "apikey", "accesskey", "privatekey", //nolint:goconst // a list of words
 		"credential", "session", "sessid", "signature", "cookie", "csrf", "xsrf", "authorization", "authkey", "samlre",
-		"assertion", "bearer",
+		"assertion", "bearer", //nolint:goconst // a list of words
 	}
 	loginWords = map[string]bool{
 		"pass": true, "pw": true, "pin": true, "otp": true, "totp": true, "mfa": true, "sid": true, "sig": true, //nolint:goconst // a list of words
@@ -157,7 +157,7 @@ var (
 	loginPath = map[string]bool{
 		"login": true, "logon": true, "signin": true, "signon": true, "auth": true, "oauth": true, "oauth2": true,
 		"authorize": true, "authenticate": true, "authentication": true, "token": true, "tokens": true, "sso": true,
-		"saml": true, "password": true, "passwords": true, "passwd": true, "otp": true, "totp": true, "mfa": true,
+		"saml": true, "password": true, "passwords": true, "passwd": true, "otp": true, "totp": true, "mfa": true, //nolint:goconst // a list of words
 		"2fa": true, "twofactor": true, "session": true, "sessions": true, "credentials": true, "register": true,
 		"signup": true, "jsecuritycheck": true,
 	}
@@ -467,7 +467,7 @@ func folded(s string, end int) int {
 // isFlag: a switch is no login data, whatever its name.
 func isFlag(v string) bool {
 	switch strings.ToLower(v) {
-	case "true", "false", "null", "none", "on", "off", "yes", "no", "0", "1":
+	case "true", "false", "null", "none", "on", "off", "yes", "no", "0", "1": //nolint:goconst // words of a switch
 		return true
 	}
 	return false

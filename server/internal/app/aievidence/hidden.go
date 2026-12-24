@@ -28,7 +28,7 @@ const fewestBytes = 4
 var plainWords = map[string]bool{
 	"basic": true, "bearer": true, "digest": true, "negotiate": true, "ntlm": true, "token": true, "password": true, //nolint:goconst // a list of words
 	"string": true, "undefined": true, "object": true, "function": true, "value": true, "hidden": true, "text": true, "required": true,
-	"http": true, "https": true, "this": true, "null": true, "true": true, "false": true, "none": true,
+	"http": true, "https": true, "this": true, "null": true, "true": true, "false": true, "none": true, //nolint:goconst // a list of words
 }
 
 var (
@@ -179,8 +179,8 @@ func hiddenValues(rec evidencedom.ForAI, bodies *bodyCache) *hidden {
 			}
 			edits, reason := bodies.edits(clean, contentType)
 			if reason != "" { // it does not go, and a value of it may stand elsewhere
-				part, _ := jsonEdits(clean)
-				edits = append(part, textEdits(clean)...)
+				edits, _ = jsonEdits(clean)
+				edits = append(edits, textEdits(clean)...)
 			}
 			h.addText(clean, edits, 0)
 			if login {

@@ -272,69 +272,93 @@ type message struct {
 	limit    int
 }
 
-// message writes one half of an exchange, or says why it cannot.
-func (c *composer) message(field aipolicy.Field, first string, headers []evidencedom.Header, m message) {
-	lines, stable := []string{first}, []string{first}
-	contentType, loginHeader, cut := "", false, false
+// head is the first line and the headers of one half of an exchange.
+type head struct {
+	// lines are as they go, stable without those that change in every answer.
+	lines, stable []string
+	contentType   string
+	// login: a header with login data was among them. cut: one was cut.
+	login, cut bool
+}
+
+// head cleans the headers. Without ok a name is none, and nothing goes.
+func (c *composer) head(first string, headers []evidencedom.Header) (out head, ok bool) {
+	out = head{lines: []string{first}, stable: []string{first}}
 	for _, h := range headers {
 		if !headerNameRE.MatchString(h.Name) {
-			c.miss(field, ReasonUnsafe)
-			return
+			return head{}, false
 		}
 		value := strings.ReplaceAll(c.seen(h.Value), "\n", " ")
 		name := strings.ToLower(h.Name)
 		if name == "content-type" {
-			contentType = value
+			out.contentType = value
 		}
 		if loginName(name) {
-			loginHeader = loginHeader || name != "set-cookie"
+			out.login = out.login || name != "set-cookie"
 			value = c.apply(value, headerEdits(name, value, 0), -1, -1).text
 		} else {
 			value = c.apply(value, append(textEdits(value), urlEdits(value, 0, 0)...), -1, -1).text
 		}
 		if !changing[name] {
-			stable = append(stable, h.Name+": "+value)
+			out.stable = append(out.stable, h.Name+": "+value)
 		}
-		short, isCut := cutText(cleaned{text: value, at: -1, end: -1}, maxHeaderValue, false)
-		cut = cut || isCut
-		lines = append(lines, h.Name+": "+strings.ReplaceAll(short, "\n", " "))
+		short, cut := cutText(cleaned{text: value, at: -1, end: -1}, maxHeaderValue, false)
+		out.cut = out.cut || cut
+		out.lines = append(out.lines, h.Name+": "+strings.ReplaceAll(short, "\n", " "))
 	}
+	return out, true
+}
 
-	at, end, inHeader, inFirst := matched(m.item, m.location)
-	if inHeader && loginHeader {
-		c.miss(field, ReasonMatchRemoved)
-	}
-	body := cleaned{at: -1, end: -1}
+// body cleans the body of one half; at and end are the matched place, -1 without
+// one. What cannot go is named.
+func (c *composer) body(field aipolicy.Field, m message, contentType string, at, end int) cleaned {
+	none := cleaned{at: -1, end: -1}
 	switch {
 	case strings.TrimSpace(m.body) == "":
+		return none
 	case m.login:
-		body.text = loginMark
 		c.miss(field, ReasonLogin)
+		return cleaned{text: loginMark, at: -1, end: -1}
 	case m.packed || unreadable(m.body):
 		c.miss(field, ReasonUnsafe)
-	default:
-		if at < 0 { // the check named what it took out, not where
-			at, end = find(m.body, m.item.Extracted)
-		}
-		if at >= 0 {
-			before, _ := safetext.CleanForModel(m.body[:at])
-			match, _ := safetext.CleanForModel(m.body[at:end])
-			at, end = len(before), len(before)+len(match)
-		}
-		text := c.seen(m.body)
-		if end > len(text) {
-			at, end = -1, -1
-		}
-		edits, reason := c.bodies.edits(text, contentType)
-		if reason != "" {
-			c.miss(field, reason)
-			break
-		}
-		body = c.apply(text, edits, at, end)
-		if body.gone {
-			c.miss(field, ReasonMatchRemoved)
-		}
+		return none
 	}
+	if at < 0 { // the check named what it took out, not where
+		at, end = find(m.body, m.item.Extracted)
+	}
+	if at >= 0 {
+		before, _ := safetext.CleanForModel(m.body[:at])
+		match, _ := safetext.CleanForModel(m.body[at:end])
+		at, end = len(before), len(before)+len(match)
+	}
+	text := c.seen(m.body)
+	if end > len(text) {
+		at, end = -1, -1
+	}
+	edits, reason := c.bodies.edits(text, contentType)
+	if reason != "" {
+		c.miss(field, reason)
+		return none
+	}
+	out := c.apply(text, edits, at, end)
+	if out.gone {
+		c.miss(field, ReasonMatchRemoved)
+	}
+	return out
+}
+
+// message writes one half of an exchange, or says why it cannot.
+func (c *composer) message(field aipolicy.Field, first string, headers []evidencedom.Header, m message) {
+	top, ok := c.head(first, headers)
+	if !ok {
+		c.miss(field, ReasonUnsafe)
+		return
+	}
+	at, end, inHeader, inFirst := matched(m.item, m.location)
+	if inHeader && top.login {
+		c.miss(field, ReasonMatchRemoved)
+	}
+	body, cut := c.body(field, m, top.contentType, at, end), top.cut
 
 	// The head gets at most six tenths when there is a body.
 	room := m.limit - 1
@@ -342,8 +366,8 @@ func (c *composer) message(field aipolicy.Field, first string, headers []evidenc
 		room = m.limit * 6 / 10
 	}
 	var b strings.Builder
-	b.WriteString(lines[0])
-	for _, l := range lines[1:] {
+	b.WriteString(top.lines[0])
+	for _, l := range top.lines[1:] {
 		if b.Len()+1+len(l) > room-len(cutMark)-1 {
 			b.WriteString("\n" + cutMark)
 			cut = true
@@ -362,7 +386,7 @@ func (c *composer) message(field aipolicy.Field, first string, headers []evidenc
 	case cut && body.at < 0 && !inFirst:
 		c.miss(field, ReasonCut)
 	}
-	c.add(field, b.String(), strings.Join(stable, "\n")+"\n\n"+body.text, cut)
+	c.add(field, b.String(), strings.Join(top.stable, "\n")+"\n\n"+body.text, cut)
 }
 
 // matched is the first place of the body the check matched, and whether it
@@ -456,7 +480,6 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 	fact("Expected", f.MisconfigExpected())
 	fact("Actual", f.MisconfigActual())
 	fact("Cause", f.MisconfigCause())
-	var anchors []string
 	why := c.removed()
 	if exchange != nil && len(exchange.Extracted) > 0 && why != "" {
 		// Bare values of a text that is gone: nothing says what they are.
@@ -472,48 +495,16 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 		}
 	}
 	factsCut := c.short
-	raw := rec.Output
-	var file *evidencedom.File // raw is lines of it
-	for _, r := range rec.Items {
-		if r == nil || r.Item.HTTP != nil || r.Role == evidencedom.RoleBaseline || r.Role == evidencedom.RoleVerification {
-			continue
-		}
-		anchors = append(anchors, r.Item.Extracted...)
-		if strings.TrimSpace(raw) == "" {
-			raw = itemText(r.Item, exchange != nil)
-			file = r.Item.File
-		}
-	}
+	raw, file, anchors := toolText(rec, exchange != nil)
 	if strings.TrimSpace(raw) == "" && len(top) == 0 {
 		c.miss(field, ReasonNone)
 		return
 	}
-	body := cleaned{at: -1, end: -1}
-	known := false // the place the check matched is in the text
-	text := c.seen(raw)
-	if file != nil { // a hidden character in a name must not keep its value
-		text = codesecret.Mask(text, file.Path)
+	var list func(string) []edit // the bare values of a list go too
+	if why != "" || c.hidden.any() && exchange != nil {
+		list = func(text string) []edit { return bareEdits(text, shown) }
 	}
-	switch {
-	case strings.TrimSpace(raw) == "":
-	case unreadable(raw) || encoded(text):
-		c.miss(field, ReasonUnsafe)
-	case textSignIn(text):
-		c.miss(field, ReasonLogin)
-	default:
-		at, end := find(text, anchors)
-		if known = at >= 0; !known { // the number is a good place to cut around, and no proof
-			at, end = find(text, []string{f.CVEID()})
-		}
-		edits := append(textEdits(text), jsonPlaces(text)...)
-		if why != "" || c.hidden.any() && exchange != nil {
-			edits = append(edits, bareEdits(text, shown)...)
-		}
-		body = c.apply(text, edits, at, end)
-		if body.gone {
-			c.miss(field, ReasonMatchRemoved)
-		}
-	}
+	body, known := c.toolBody(raw, file, anchors, f.CVEID(), list)
 	head := strings.Join(top, "\n")
 	if head != "" && body.text != "" {
 		head += "\n\n"
@@ -527,6 +518,56 @@ func (c *composer) output(f *vulnerability.Finding, rec evidencedom.ForAI, excha
 		c.miss(field, ReasonCut)
 	}
 	c.add(field, head+text, strings.Join(top, "\n")+"\n\n"+body.text, cut || headCut || factsCut)
+}
+
+// toolText is what the tool wrote about a finding, else the first text recorded
+// of it; file is set when that is lines of a file. anchors are what the records
+// say was found.
+func toolText(rec evidencedom.ForAI, withExchange bool) (raw string, file *evidencedom.File, anchors []string) {
+	raw = rec.Output
+	for _, r := range rec.Items {
+		if r == nil || r.Item.HTTP != nil || r.Role == evidencedom.RoleBaseline || r.Role == evidencedom.RoleVerification {
+			continue
+		}
+		anchors = append(anchors, r.Item.Extracted...)
+		if strings.TrimSpace(raw) == "" {
+			raw = itemText(r.Item, withExchange)
+			file = r.Item.File
+		}
+	}
+	return raw, file, anchors
+}
+
+// toolBody cleans the text of a tool. known: the place the check matched is in it.
+func (c *composer) toolBody(raw string, file *evidencedom.File, anchors []string, cve string, list func(string) []edit) (body cleaned, known bool) {
+	const field = aipolicy.FieldFindingOutput
+	body = cleaned{at: -1, end: -1}
+	text := c.seen(raw)
+	if file != nil { // a hidden character in a name must not keep its value
+		text = codesecret.Mask(text, file.Path)
+	}
+	switch {
+	case strings.TrimSpace(raw) == "":
+		return body, false
+	case unreadable(raw) || encoded(text):
+		c.miss(field, ReasonUnsafe)
+	case textSignIn(text):
+		c.miss(field, ReasonLogin)
+	default:
+		at, end := find(text, anchors)
+		if known = at >= 0; !known { // the number is a good place to cut around, and no proof
+			at, end = find(text, []string{cve})
+		}
+		edits := append(textEdits(text), jsonPlaces(text)...)
+		if list != nil {
+			edits = append(edits, list(text)...)
+		}
+		body = c.apply(text, edits, at, end)
+		if body.gone {
+			c.miss(field, ReasonMatchRemoved)
+		}
+	}
+	return body, known
 }
 
 // removed says why the body of the answer or of the request did not go, or lost
