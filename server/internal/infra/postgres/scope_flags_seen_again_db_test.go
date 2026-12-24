@@ -73,9 +73,18 @@ func TestScopeFlags_SeenAgain(t *testing.T) {
 		}
 	}
 
+	// Listed is not seen: last_seen moves with every source that names it.
+	mustExec(t, db, `UPDATE assets SET last_seen = now() WHERE tenant_id IN ($1, $2)`, tenant.String(), other.String())
+	pass()
+	for name, r := range rows {
+		if got := x.kind(r.id); got == "archived_seen" || got == "retired_seen" {
+			t.Fatalf("%s: %q although it was only listed", name, got)
+		}
+	}
+	// A scan reports its finding.
 	seen := func(id string, ago time.Duration) {
 		t.Helper()
-		mustExec(t, db, `UPDATE assets SET last_seen = $2 WHERE id = $1`, id, time.Now().Add(-ago))
+		x.reported(id, "scan", "nuclei", ago)
 	}
 	for _, r := range []*row{back, retired, notOurs, noScan, moved} {
 		seen(r.id, time.Hour)
@@ -140,6 +149,72 @@ func TestScopeFlags_SeenAgain(t *testing.T) {
 	check("seen after the second archive")
 }
 
+// reported records that a source reported the asset's findings.
+func (x scopeFlagFixture) reported(assetID, channel, tool string, ago time.Duration) {
+	x.t.Helper()
+	at := time.Now().Add(-ago)
+	mustExec(x.t, x.db, `INSERT INTO finding_source_records (tenant_id, finding_id, channel, sender, tool, first_seen_at, last_seen_at, backfilled)
+		SELECT tenant_id, id, $2::text, 's', $3::text, $4, $4, $2::text = 'unknown' FROM findings WHERE asset_id = $1
+		ON CONFLICT ON CONSTRAINT ux_finding_source_records_source DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at`,
+		assetID, channel, tool, at)
+}
+
+// What counts as evidence that an archived asset is in use, one source at a
+// time, each long after the asset was hidden. Requires DATABASE_URL.
+func TestScopeFlags_SeenAgainEvidence(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewScopeEffectsRepository(&DB{DB: db})
+	x := scopeFlagFixture{t, db}
+	tenant := seedTestTenant(ctx, t, db)
+	record := func(channel, tool string) func(string) {
+		return func(id string) { x.reported(id, channel, tool, time.Hour) }
+	}
+	fresh := func(class string) func(string) {
+		return func(id string) {
+			mustExec(t, db, `INSERT INTO asset_attribute_freshness (tenant_id, asset_id, class, observed_at, source)
+				VALUES ($1, $2, $3, now(), 't')`, tenant.String(), id, class)
+		}
+	}
+	alive := func(col string) func(string) {
+		return func(id string) {
+			mustExec(t, db, `INSERT INTO asset_liveness (tenant_id, asset_id, `+col+`) VALUES ($1, $2, now())`, tenant.String(), id)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		do   func(string)
+		back bool
+	}{
+		{"scan", record("scan", "nuclei"), true},
+		{"task", record("task", "nuclei"), true},
+		{"sensor", record("sensor", "trivy"), true},
+		{"upload", record("upload", "Nessus"), true},
+		{"ci", record("ci", "semgrep"), true},
+		{"connector", record("connector", "defectdojo"), false},
+		{"platform", record("platform", "version-match"), false},
+		{"unknown", record("unknown", "nuclei"), false},
+		{"passive-tool", record("scan", "SubFinder"), false},
+		{"http", fresh("http"), true},
+		{"tls", fresh("tls"), true},
+		{"ports", fresh("ports"), true},
+		{"dns", fresh("dns"), false},
+		{"registration", fresh("registration"), false},
+		{"answered", alive("last_alive_at"), true},
+		{"resolved", alive("last_resolved_at"), false},
+	} {
+		id := x.asset(tenant, tc.name+".example.org", "subdomain", "archived")
+		x.finding(tenant, id, "high")
+		x.sync(repo, tenant)
+		mustExec(t, db, `UPDATE assets SET hidden_since = now() - interval '9 days' WHERE id = $1`, id)
+		tc.do(id)
+		x.sync(repo, tenant)
+		if got := x.kind(id) == "archived_seen"; got != tc.back {
+			t.Errorf("%s: back = %v, want %v", tc.name, got, tc.back)
+		}
+	}
+}
+
 // Retiring an asset that was archived and seen again is a new decision: it
 // hides, and the two reasons do not take turns. Requires DATABASE_URL.
 func TestScopeFlags_SeenAgainNewReason(t *testing.T) {
@@ -149,8 +224,10 @@ func TestScopeFlags_SeenAgainNewReason(t *testing.T) {
 	x := scopeFlagFixture{t, db}
 	tenant := seedTestTenant(ctx, t, db)
 	id := x.asset(tenant, "twice.example.org", "subdomain", "archived")
+	x.finding(tenant, id, "high")
 	x.sync(repo, tenant)
-	mustExec(t, db, `UPDATE assets SET hidden_since = now() - interval '9 days', last_seen = now() WHERE id = $1`, id)
+	mustExec(t, db, `UPDATE assets SET hidden_since = now() - interval '9 days' WHERE id = $1`, id)
+	x.reported(id, "scan", "nuclei", 0)
 	x.sync(repo, tenant)
 	if got := x.kind(id); got != "archived_seen" {
 		t.Fatalf("kind %q, want archived_seen", got)

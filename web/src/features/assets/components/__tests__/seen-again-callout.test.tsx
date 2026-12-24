@@ -36,9 +36,19 @@ describe('SeenAgainCallout', () => {
   })
 
   it('leads a retired asset to the exclusions, which hold the reason', () => {
-    render(<SeenAgainCallout assetId="a1" reason="retired" onDone={() => {}} />)
+    render(
+      <SeenAgainCallout
+        assetId="a1"
+        assetName="https://app.example.com/a?b"
+        reason="retired"
+        onDone={() => {}}
+      />
+    )
     expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open exclusions' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open exclusions' })).toHaveAttribute(
+      'href',
+      '/scope?view=out&q=https%3A%2F%2Fapp.example.com%2Fa%3Fb'
+    )
   })
 
   it('asks nothing of a person who may not change assets', () => {
