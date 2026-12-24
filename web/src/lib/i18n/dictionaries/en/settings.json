@@ -280,7 +280,7 @@
   "settings.ai.masking.real.confirmData": "Send real data?",
   "settings.ai.masking.real.confirmDataDesc": "Real host names, addresses, people and code from findings go to {address}.",
   "settings.ai.masking.real.confirmSecrets": "Send secret values too?",
-  "settings.ai.masking.real.confirmSecretsDesc": "Secrets in a title or description go to {address}, those in code or scanner data to no model.",
+  "settings.ai.masking.real.confirmSecretsDesc": "Passwords, keys and tokens in a title or description go to {address}, those in code or scanner data to no model.",
   "settings.ai.masking.real.control": "This model runs under our control and passes nothing on",
   "settings.ai.masking.real.data": "Send real data to this model",
   "settings.ai.masking.real.dataDesc": "Names, addresses, people and code go unmasked to {address}.",
