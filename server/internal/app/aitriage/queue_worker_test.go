@@ -462,18 +462,25 @@ func TestQueueWorker_RightsRightBeforeTheCall(t *testing.T) {
 func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
 	for name, tc := range map[string]struct {
 		leaves   int
+		during   int64 // the call to the model, from 0
 		filed    int
 		notFiled string
+		calls    int64
 	}{
-		"one of two": {leaves: 1, filed: 1},
-		"both":       {leaves: 2, notFiled: aitriagedom.NotFiledRights},
+		"one of two":                       {leaves: 1, filed: 1, calls: 2},
+		"both":                             {leaves: 2, notFiled: aitriagedom.NotFiledRights, calls: 1},
+		"both, during the second question": {leaves: 2, during: 1, notFiled: aitriagedom.NotFiledRights, calls: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				people := []shared.ID{shared.NewID(), shared.NewID()}
-				model := &smallModel{size: 1, takes: time.Second, says: fpTriageAs(vulnerability.SeverityMedium)}
+				model := &smallModel{size: 1, takes: time.Second, says: fpTriageAs(vulnerability.SeverityMedium),
+					second: `{"false_positive":true,"severity":"info"}`}
 				r := newWorkerRig(t, model)
-				model.fail = func(int64) error {
+				model.fail = func(call int64) error {
+					if call != tc.during {
+						return nil
+					}
 					r.rights.mu.Lock()
 					defer r.rights.mu.Unlock()
 					for _, p := range people[:tc.leaves] {
@@ -486,6 +493,7 @@ func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
 				r.svc.SetUseCases(fakeUseCases{set: autoApply()})
 				f, err := vulnerability.NewFinding(r.tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityMedium, "msg")
 				require.NoError(t, err)
+				f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
 				r.findings[f.ID()] = f
 				run := r.q.add(r.pendingRow(t, f), aitriagedom.LanePress, people...)
 				w := r.replica(t.Context())
@@ -494,6 +502,7 @@ func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
 				require.Equal(t, aitriagedom.TriageStatusCompleted, run.row.Status())
 				require.Equal(t, tc.filed, proposer.n)
 				require.Equal(t, tc.notFiled, run.row.NotFiled())
+				require.Equal(t, tc.calls, model.calls.Load())
 			})
 		})
 	}

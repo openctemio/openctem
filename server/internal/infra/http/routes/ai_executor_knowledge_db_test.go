@@ -113,7 +113,7 @@ func TestAIExecutor_KnowledgeCitedNeverDecides_DB(t *testing.T) {
 	// With evidence about the finding too, the request is filed as usual.
 	f2 := h.findingFor(a, "medium")
 	h.model.reply = `{"suggestions":[
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Lab fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"},{"ref":"kb:1"}]}
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Lab fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"},{"ref":"kb:1"}]}
 ]}`
 	d2, err := h.analyze(a, f2, "triage.v1")
 	if err != nil {
@@ -126,7 +126,7 @@ func TestAIExecutor_KnowledgeCitedNeverDecides_DB(t *testing.T) {
 	// A citation of an excerpt the run never had does not resolve.
 	f3 := h.findingFor(a, "medium")
 	h.model.reply = `{"suggestions":[
- {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"x"},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"},{"ref":"kb:9"}]}
+ {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"x"},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"},{"ref":"kb:9"}]}
 ]}`
 	d3, err := h.analyze(a, f3, "triage.v1")
 	if err != nil {

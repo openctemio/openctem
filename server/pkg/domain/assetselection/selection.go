@@ -135,6 +135,11 @@ func checkEnvelope(raw []byte) error {
 	if _, ok := top["v"]; !ok {
 		return refuse("v", "is required")
 	}
+	// A view of a rule is refused by what it is, not as a missing value, and
+	// never read as the rule without that condition: that would match more.
+	if hasHidden(decode(top["filter"])) {
+		return refuse("filter", "a name was left out of this rule because it is outside your data access; leave the rule as it is, or choose that condition again")
+	}
 	return nil
 }
 

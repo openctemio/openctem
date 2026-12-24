@@ -430,6 +430,14 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 	}
 }
 
+// scanOwnerActivity answers for a scan's owner with the rule for every stored
+// person (datascope.Enforcer.AssertMayAct).
+type scanOwnerActivity struct{ repo *postgres.DataScopeRepository }
+
+func (a scanOwnerActivity) IsActiveTenantMember(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return a.repo.MayActNow(ctx, tenantID, userID)
+}
+
 // membershipAdminLookup decides admin status outside a request (WebSocket
 // subscriptions, background jobs); see datascope.MembershipAdminLookup.
 func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
@@ -1459,7 +1467,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
-	s.Scope.SetZones(repos.ScanZone) // the scan zones a pattern replacement reports on
+	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
@@ -3288,7 +3297,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
-	s.Scan.SetOwnerActivity(repos.AccessControl)
+	s.Scan.SetOwnerActivity(scanOwnerActivity{repos.DataScope})
 	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
 	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
 	s.Scan.SetOrganizationAccess(s.DataScope)

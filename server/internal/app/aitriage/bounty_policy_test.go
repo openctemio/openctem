@@ -2,6 +2,7 @@ package aitriage
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,7 +31,7 @@ func (p *countingProposer) ProposeFalsePositiveFromAI(context.Context, shared.ID
 // other finding).
 const fpTriageJSON = `{"severity_assessment":"high","severity_justification":"j","risk_score":50,
 "exploitability":"medium","exploitability_details":"d","business_impact":"b","false_positive_likelihood":0.95,
-"false_positive_reason":"r","priority_rank":50,"remediation_steps":[],"related_cves":[],"related_cwes":[],"summary":"s"}`
+"false_positive_reason":"r","false_positive_evidence":[{"ref":"finding.file","quote":"tests/fixtures/app.py:7"}],"priority_rank":50,"remediation_steps":[],"related_cves":[],"related_cwes":[],"summary":"s"}`
 
 // A bug-bounty report reaches the model only when a person asks: no
 // auto-triage, no workflow action or request without a user, no bulk
@@ -96,6 +97,10 @@ func TestAITriage_BugBounty_PersonRequestNoFollowUps(t *testing.T) {
 	require.Equal(t, 1, bulk.Queued)
 
 	scanner := h.finding(t, vulnerability.FindingSourceDAST, nil)
+	scanner.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0)
+	require.NoError(t, scanner.UpdateSeverity(vulnerability.SeverityMedium))
+	h.llm.resp = strings.Replace(fpTriageJSON, `"severity_assessment":"high"`, `"severity_assessment":"medium"`, 1)
+	h.llm.second = `{"false_positive":true,"severity":"info"}`
 	resp, err = h.svc.RequestTriage(ctx, TriageRequest{TenantID: tid, FindingID: scanner.ID().String(), TriageType: "manual"})
 	require.NoError(t, err)
 	require.NoError(t, h.svc.ProcessTriage(ctx, shared.MustIDFromString(resp.JobID), h.tenantID, scanner.ID()))

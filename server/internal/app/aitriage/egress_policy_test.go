@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +31,8 @@ type fakeLLM struct {
 	err   error
 	resp  string
 	last  llm.CompletionRequest
+	// second answers the question asked again without the finding's own text.
+	second string
 }
 
 func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -39,6 +42,9 @@ func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.C
 	f.last = req
 	if f.err != nil {
 		return nil, f.err
+	}
+	if strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+		return &llm.CompletionResponse{Content: f.second, PromptTokens: 5, CompletionTokens: 5, TotalTokens: 10}, nil
 	}
 	return &llm.CompletionResponse{Content: f.resp, PromptTokens: 10, CompletionTokens: 10, TotalTokens: 20}, nil
 }

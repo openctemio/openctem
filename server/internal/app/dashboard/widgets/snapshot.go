@@ -378,26 +378,16 @@ func (s *Service) markFailed(ctx context.Context, ds dashboard.DueSnapshot, d *d
 // request: their membership decides administrator and owner, the data scope
 // follows from it (the same decision a request of theirs gets).
 func (s *Service) ownerScope(ctx context.Context, tenantID, userID shared.ID) (dashboard.ReadScope, error) {
-	if s.members == nil {
-		return dashboard.ReadScope{}, errors.New("membership reader not wired")
-	}
-	m, err := s.members.GetMembership(ctx, userID, tenantID)
+	c, err := s.dataScope.StoredCaller(ctx, tenantID, userID)
 	if err != nil {
-		if errors.Is(err, shared.ErrNotFound) {
-			return dashboard.ReadScope{}, datascope.ErrInactivePrincipal
-		}
 		return dashboard.ReadScope{}, err
 	}
-	if m == nil || !m.IsActive() {
-		return dashboard.ReadScope{}, datascope.ErrInactivePrincipal
-	}
-	admin := m.IsOwner() || m.IsAdmin()
-	assets, err := s.dataScope.ResolveForStrict(ctx, tenantID, datascope.Caller{UserID: userID.String(), IsAdmin: admin, IsOwner: m.IsOwner()})
+	assets, err := s.dataScope.ResolveForStrict(ctx, tenantID, c)
 	if err != nil {
 		return dashboard.ReadScope{}, err
 	}
 	scope := dashboard.ReadScope{TenantID: tenantID, Assets: assets}
-	if !admin {
+	if !c.IsAdmin {
 		uid := userID
 		scope.CampaignViewer = &uid
 	}

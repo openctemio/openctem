@@ -112,6 +112,33 @@ describe('ClosingModeForm', () => {
     expect(screen.getByRole('status')).toHaveTextContent('sign in again')
   })
 
+  it('offers a second person for every fix, the strictest level', async () => {
+    api.put.mockResolvedValue({ mode: 'auto', critical_auto_close: false, proof_to_close: 'every' })
+    const { unmount } = render(
+      <ClosingModeForm
+        initial={{ mode: 'auto', critical_auto_close: false, proof_to_close: 'high' }}
+        isOwner
+        formId="f3"
+      />
+    )
+    await userEvent.click(screen.getByLabelText('Every finding'))
+    expect(screen.queryByText(/sign in again/)).toBeNull()
+    ;(document.getElementById('f3') as HTMLFormElement).requestSubmit()
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    expect(api.put.mock.calls[0][1]).toMatchObject({ proof_to_close: 'every' })
+    unmount()
+
+    render(
+      <ClosingModeForm
+        initial={{ mode: 'auto', critical_auto_close: false, proof_to_close: 'every' }}
+        isOwner
+        formId="f4"
+      />
+    )
+    await userEvent.click(screen.getByLabelText('Proof for high and critical findings'))
+    expect(screen.getByRole('status')).toHaveTextContent('sign in again')
+  })
+
   it('shows a waiting change and cancels it', async () => {
     api.del.mockResolvedValue({ mode: 'review', critical_auto_close: false })
     render(

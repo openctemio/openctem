@@ -199,7 +199,10 @@ type AssetNode struct {
 	Criticality  string
 	RiskScore    int
 	IsCrownJewel bool
-	FindingCount int
+	// FindingCount is every open finding of the asset; SharedFindingCount
+	// leaves out pentest findings (for members of their campaign only).
+	FindingCount       int
+	SharedFindingCount int
 }
 
 // PropertyFacet represents a property key with its distinct values for filtering UI.

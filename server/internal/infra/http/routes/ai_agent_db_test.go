@@ -131,7 +131,7 @@ func TestAIAgent_IsAServiceAccountWithinItsRole(t *testing.T) {
 		t.Fatalf("agent user kind=%s tenant=%s, want a service account of the organization", kind, svcTenant)
 	}
 
-	p, err := h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err := h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestAIAgent_IsAServiceAccountWithinItsRole(t *testing.T) {
 	if _, err := h.svc.ChangePreset(ctx, a.ID, "triage", h.actx(h.owner)); err != nil {
 		t.Fatal(err)
 	}
-	p, err = h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err = h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestAIAgent_IsAServiceAccountWithinItsRole(t *testing.T) {
 	// The owner loses status: the AI agent loses it too at the next run start.
 	h.exec(`DELETE FROM role_permissions WHERE role_id = (SELECT role_id FROM user_roles WHERE user_id = $1 AND tenant_id = $2 LIMIT 1) AND permission_id = 'findings:status'`,
 		h.triager.String(), h.tenant.String())
-	p, err = h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err = h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestAIAgent_NeverAnApprover(t *testing.T) {
 			t.Fatal("an AI agent in an approving team is in the approver directory")
 		}
 	}
-	p, err := h.svc.Principal(context.Background(), h.tenant, a.ID)
+	p, err := h.svc.Principal(context.Background(), h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestAIAgent_CrossTenant(t *testing.T) {
 	if _, err := h.svc.Get(ctx, h.other, a.ID); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("another organization reads the agent: %v", err)
 	}
-	if _, err := h.svc.Principal(ctx, h.other, a.ID); !errors.Is(err, shared.ErrNotFound) {
+	if _, err := h.svc.Principal(ctx, h.other, a.ID, nil); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("another organization resolves the agent: %v", err)
 	}
 	// The schema refuses a profile on another organization's service account.
@@ -318,7 +318,7 @@ func TestAIAgent_CrossTenant(t *testing.T) {
 		t.Fatal("an agent profile was attached in another organization")
 	}
 	// A finding of another organization is not found for the AI agent.
-	p, err := h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err := h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestAIAgent_DataScopeIsItsOwnAndAnOwners(t *testing.T) {
 	h := newAIHarness(t)
 	ctx := context.Background()
 	a := h.create(t, "suggest", h.owner, userOwner(h.owner))
-	p, err := h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err := h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestAIAgent_DataScopeIsItsOwnAndAnOwners(t *testing.T) {
 	}
 	// Owned only by a person who cannot see the finding: refused too.
 	b := h.create(t, "suggest", h.owner, userOwner(h.triager))
-	pb, err := h.svc.Principal(ctx, h.tenant, b.ID)
+	pb, err := h.svc.Principal(ctx, h.tenant, b.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,12 +360,12 @@ func TestAIAgent_PausesWhenTheOwnerLeaves(t *testing.T) {
 	h := newAIHarness(t)
 	ctx := context.Background()
 	a := h.create(t, "suggest", h.owner, userOwner(h.triager))
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); err != nil {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.exec(`UPDATE tenant_members SET status = 'offboarded', offboarded_at = now() WHERE user_id = $1 AND tenant_id = $2`,
 		h.triager.String(), h.tenant.String())
-	_, err := h.svc.Principal(ctx, h.tenant, a.ID)
+	_, err := h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if pausedReason(err) != aidom.PauseNoActiveOwner {
 		t.Fatalf("run start after the only owner left: %v, want paused no_active_owner", err)
 	}
@@ -383,7 +383,7 @@ func TestAIAgent_PausesWhenTheOwnerLeaves(t *testing.T) {
 	if _, err := h.svc.ReplaceOwners(ctx, a.ID, []aianalysis.OwnerInput{userOwner(h.owner)}, h.actx(h.owner)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); err != nil {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); err != nil {
 		t.Fatalf("agent with a new owner still paused: %v", err)
 	}
 }
@@ -393,7 +393,7 @@ func TestAIAgent_TeamOwnerAndSweep(t *testing.T) {
 	ctx := context.Background()
 	h.exec(`INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, 'member')`, h.team.String(), h.triager.String())
 	a := h.create(t, "suggest", h.owner, teamOwner(h.team))
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); err != nil {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); err != nil {
 		t.Fatalf("team-owned agent: %v", err)
 	}
 	// The team's last member leaves the team: the sweep pauses the AI agent.
@@ -416,7 +416,7 @@ func TestAIAgent_AttestationExpiry(t *testing.T) {
 	ctx := context.Background()
 	a := h.create(t, "suggest", h.owner, userOwner(h.triager))
 	h.clock = h.clock.Add(aidom.AttestationPeriod + time.Hour)
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); pausedReason(err) != aidom.PauseAttestationExpired {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); pausedReason(err) != aidom.PauseAttestationExpired {
 		t.Fatalf("run start past the attestation: %v", err)
 	}
 	// A person who is not accountable cannot attest; the owner can, and the
@@ -427,7 +427,7 @@ func TestAIAgent_AttestationExpiry(t *testing.T) {
 	if _, err := h.svc.Attest(ctx, a.ID, false, h.actx(h.triager)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); err != nil {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); err != nil {
 		t.Fatalf("after attestation: %v", err)
 	}
 }
@@ -443,7 +443,7 @@ func TestAIAgent_KillSwitch(t *testing.T) {
 	if _, err := h.svc.Disable(ctx, a.ID, h.actx(h.owner)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.Principal(ctx, h.tenant, a.ID); pausedReason(err) != aidom.PauseAdmin {
+	if _, err := h.svc.Principal(ctx, h.tenant, a.ID, nil); pausedReason(err) != aidom.PauseAdmin {
 		t.Fatalf("disabled agent ran: %v", err)
 	}
 }
@@ -452,7 +452,7 @@ func TestAIAgent_OneLiveRunPerSubjectUnderRace(t *testing.T) {
 	h := newAIHarness(t)
 	ctx := context.Background()
 	a := h.create(t, "suggest", h.owner, userOwner(h.owner))
-	p, err := h.svc.Principal(ctx, h.tenant, a.ID)
+	p, err := h.svc.Principal(ctx, h.tenant, a.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +680,7 @@ func TestAIAssist_CannotWrite_DB(t *testing.T) {
 	// No AI agent principal is resolved in an assistance context.
 	ah := newAIHarness(t)
 	a := ah.create(t, "suggest", ah.owner, userOwner(ah.triager))
-	if _, err := ah.svc.Principal(aidom.WithAssist(context.Background()), ah.tenant, a.ID); !errors.Is(err, aidom.ErrAssistReadOnly) {
+	if _, err := ah.svc.Principal(aidom.WithAssist(context.Background()), ah.tenant, a.ID, nil); !errors.Is(err, aidom.ErrAssistReadOnly) {
 		t.Fatalf("principal in an assistance context: %v", err)
 	}
 }

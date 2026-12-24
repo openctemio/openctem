@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -39,6 +40,11 @@ func (r *fakeRetryRepo) ReleaseFailedRetryDispatch(_ context.Context, _, runID s
 	r.resetID = runID
 	r.claimed = false // claim released → eligible again next tick
 	r.cand.RetryAttempt++
+	return nil
+}
+
+func (r *fakeRetryRepo) ReleaseRetryClaim(context.Context, shared.ID, shared.ID) error {
+	r.claimed = false
 	return nil
 }
 
@@ -95,6 +101,28 @@ func TestScanRetry_DispatchFailure_ResetsClaim(t *testing.T) {
 	}
 	if len(cands) != 1 {
 		t.Fatalf("candidates after reset = %d, want 1 (run must be eligible again)", len(cands))
+	}
+}
+
+// A scope check that could not be made does not use up the only attempt.
+func TestScanRetry_ScopeCheckNotMade_KeepsTheAttempt(t *testing.T) {
+	repo := &fakeRetryRepo{cand: newCandidate(t)}
+	repo.cand.MaxRetries = 1
+	var attempts []int
+	err := fmt.Errorf("failed to trigger retry: %w", scope.ErrDerivedUnavailable)
+	c := NewScanRetryController(repo, dispatcherFunc(func(_ context.Context, _, _ shared.ID, attempt int) error {
+		attempts = append(attempts, attempt)
+		return err
+	}), &ScanRetryControllerConfig{Logger: logger.NewNop()})
+	if n, rerr := c.Reconcile(context.Background()); n != 0 || rerr != nil {
+		t.Fatalf("processed %d (%v)", n, rerr)
+	}
+	err = nil
+	if n, rerr := c.Reconcile(context.Background()); n != 1 || rerr != nil {
+		t.Fatalf("next pass: processed %d (%v)", n, rerr)
+	}
+	if len(attempts) != 2 || attempts[0] != 1 || attempts[1] != 1 {
+		t.Fatalf("attempts %v, want the first one twice", attempts)
 	}
 }
 

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import type { ApiError } from './types'
 import { devLog } from '@/lib/logger'
 import { IP_NOT_ALLOWED_CODE, IP_NOT_ALLOWED_MESSAGE, notifyIpNotAllowed } from './ip-not-allowed'
+import { isOrganizationMismatch, notifyOrganizationMismatch } from './organization-mismatch'
 import { describePermissionDenied } from './permission-denied'
 import { apiErrorMessage, documentTranslate, toastError } from './error-message'
 
@@ -241,6 +242,9 @@ export function handleApiError(
   // IP allowlist blocks share one de-duplicated toast with the API client.
   if (showToast && apiError.code === IP_NOT_ALLOWED_CODE) {
     notifyIpNotAllowed()
+  } else if (showToast && isOrganizationMismatch(apiError)) {
+    // The API client has already said it, in the same toast.
+    notifyOrganizationMismatch()
   } else if (showToast && apiError.statusCode === 429) {
     // A rate-limited page fails several reads at once: one toast, which each
     // further 429 replaces, instead of one per panel.

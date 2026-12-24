@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/threatmodel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -321,6 +322,16 @@ func (r *ThreatModelRepository) ListThreats(ctx context.Context, tenantID, model
 		findingIn, _ := dataScopeCondAt("f.asset_id", filter.DataScope, first)
 		where += " AND " + in("entry_point_asset_id") + " AND " + in("target_asset_id") + " AND " + in("hop_asset_id") +
 			" AND (evidence_finding_id IS NULL OR EXISTS (SELECT 1 FROM findings f WHERE f.id = evidence_finding_id AND f.tenant_id = $1 AND " + findingIn + "))"
+	}
+	// Models are built without pentest findings. One stored before that rule
+	// may still name one as evidence, or exist only because of one on its
+	// target: whoever may not see the finding does not get the threat.
+	if member := findingViewerCond(ctx, "f", "$1", filter.DataScope); member != sqlTrue {
+		dangerous := "SELECT 1 FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = target_asset_id AND (f.is_in_kev OR f.severity = 'critical') AND " +
+			vulnerability.OpenStatusSQL("f.status")
+		where += " AND (evidence_finding_id IS NULL OR EXISTS (SELECT 1 FROM findings f WHERE f.id = evidence_finding_id AND f.tenant_id = $1 AND " + member + "))" +
+			" AND (NOT EXISTS (" + dangerous + " AND f.source = 'pentest' AND (" + member + ") IS NOT TRUE)" +
+			" OR EXISTS (" + dangerous + " AND " + member + "))"
 	}
 
 	query := "SELECT " + threatSelectCols + " FROM threat_model_threats " + where +

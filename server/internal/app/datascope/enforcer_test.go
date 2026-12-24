@@ -50,6 +50,8 @@ func (f *fakeRepo) FindingIDsVisible(_ context.Context, _, userID shared.ID, ids
 	return out, nil
 }
 
+func (*fakeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (f *fakeRepo) HasFullDataRole(_ context.Context, _, userID shared.ID) (bool, error) {
 	if f.err != nil {
 		return false, f.err

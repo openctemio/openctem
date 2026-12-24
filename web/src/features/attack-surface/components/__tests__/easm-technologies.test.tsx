@@ -5,7 +5,7 @@
  * formula safe; nothing is fetched without assets:read.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
@@ -27,8 +27,18 @@ const { EASMTechnologies } = await import('../easm-technologies')
 const { technologiesCsv, technologyAssetsHref, technologiesUrl } =
   await import('../../lib/technologies')
 
-const wrap = (ui: ReactNode) =>
-  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
+/**
+ * Renders and lets every mocked answer land, so that the section is shown when
+ * this returns. Its rows are in the page, hidden behind the skeleton, before the
+ * figures strip has answered: finding a row's text does not mean that the
+ * section is shown.
+ */
+const wrap = async (ui: ReactNode) => {
+  await act(async () => {
+    render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
+  })
+  expect(document.querySelector('[data-slot="list-settle-skeleton"]')).toBeNull()
+}
 
 const row = (over: Record<string, unknown>) => ({
   key: 'nginx',
@@ -85,7 +95,7 @@ beforeEach(() => {
 
 describe('EASMTechnologies', () => {
   it('lists version rows with assets, CVEs, exploit state and alerts', async () => {
-    wrap(<EASMTechnologies />)
+    await wrap(<EASMTechnologies />)
     expect(await screen.findByText('nginx')).toBeInTheDocument()
     expect(screen.getByText('1.18.0')).toBeInTheDocument()
     expect(screen.getByText('F5')).toBeInTheDocument()
@@ -102,13 +112,13 @@ describe('EASMTechnologies', () => {
 
   it('shows the top CVE as text without vulnerabilities:read', async () => {
     perms.vulns = false
-    wrap(<EASMTechnologies />)
+    await wrap(<EASMTechnologies />)
     expect(await screen.findByText('CVE-2021-23017 (CVSS 9.8)')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'CVE-2021-23017 (CVSS 9.8)' })).toBeNull()
   })
 
   it('sends the strip toggles and the default sort to the API', async () => {
-    wrap(<EASMTechnologies />)
+    await wrap(<EASMTechnologies />)
     await screen.findByText('nginx')
     expect(api.get.mock.calls.some(([u]) => String(u).includes('sort=-asset_count'))).toBe(true)
     await userEvent.click(screen.getByRole('button', { name: /With known CVEs/ }))
@@ -119,7 +129,7 @@ describe('EASMTechnologies', () => {
 
   it('reads the version filter from the URL', async () => {
     window.history.replaceState(null, '', '/attack-surface/technologies?version=unknown')
-    wrap(<EASMTechnologies />)
+    await wrap(<EASMTechnologies />)
     await screen.findByText('nginx')
     await waitFor(() =>
       expect(api.get.mock.calls.some(([u]) => String(u).includes('version_known=false'))).toBe(true)
@@ -128,7 +138,7 @@ describe('EASMTechnologies', () => {
 
   it('fetches nothing without assets:read', async () => {
     perms.read = false
-    wrap(<EASMTechnologies />)
+    await wrap(<EASMTechnologies />)
     expect(await screen.findByText('Access denied')).toBeInTheDocument()
     expect(api.get).not.toHaveBeenCalled()
   })

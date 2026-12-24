@@ -177,13 +177,14 @@ func Join(scopes []Scope) string {
 }
 
 // Permissions returns the permissions the scopes stand for, sorted and
-// without duplicates. Unknown scopes contribute nothing.
+// without duplicates. Unknown scopes contribute nothing, and what a connection
+// may never carry (NeverOverMCP) is left out whatever a scope lists.
 func Permissions(scopes []Scope) []string {
 	seen := map[string]bool{}
 	out := []string{}
 	for _, s := range scopes {
 		for _, p := range catalog[s].perms {
-			if !seen[string(p)] {
+			if !seen[string(p)] && !NeverOverMCP(string(p)) {
 				seen[string(p)] = true
 				out = append(out, string(p))
 			}

@@ -22,6 +22,11 @@ import { requestAccountToken } from '@/features/auth/lib/account-session'
 import { devLog } from '@/lib/logger'
 import { csrfRejection } from '@/lib/server-auth-cookies'
 import { refreshSessionOnce } from '@/lib/server-refresh'
+import {
+  organizationMismatch,
+  renewalMismatchResponse,
+  statedOrganization,
+} from '@/lib/api/page-organization-check'
 import { sessionSummaryFromToken } from '@/lib/auth/session-claims'
 
 // Frontend cookie names (from env config)
@@ -71,6 +76,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       } catch {
         devLog.error('[Refresh] Failed to parse tenant cookie')
       }
+    }
+
+    // The page states another organization than the cookies: another tab
+    // switched. Nothing is renewed for a page that is about to be reset.
+    if (organizationMismatch(statedOrganization(request), tenantId)) {
+      return renewalMismatchResponse()
     }
 
     if (!tenantId) {

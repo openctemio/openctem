@@ -42,8 +42,10 @@ func seedApprovedExclusion(t *testing.T, db *sql.DB, tenant shared.ID, typ, patt
 
 func scopeService(db *sql.DB) *scopesvc.Service {
 	pg := &postgres.DB{DB: db}
-	return scopesvc.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg),
+	s := scopesvc.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg),
 		postgres.NewAssetRepository(pg), logger.NewNop())
+	s.SetRecordedAddresses(postgres.NewAttributionRepository(pg))
+	return s
 }
 
 func TestIngest_ExcludedAssetsAreNotAdded(t *testing.T) {
