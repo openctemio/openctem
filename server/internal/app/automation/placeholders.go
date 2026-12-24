@@ -24,25 +24,45 @@ import (
 // placeholderRE matches {{.name}} and {{ .name }}.
 var placeholderRE = regexp.MustCompile(`\{\{\s*\.([a-z_]+(?:\.[a-z_]+){0,2})\s*\}\}`)
 
-// triggerValues are the single values of an event a message may name.
-var triggerValues = []string{
-	"event_type",
-	// AI triage
-	"triage_id", "finding_id", "severity_assessment", "severity_justification", "risk_score",
-	"exploitability", "exploitability_details", "business_impact", "priority_rank",
-	"false_positive_likelihood", "false_positive_reason", "summary", "needs_review",
-	"validation_warnings", "error_message",
-	// asset_discovered
-	"asset_count", "internet_facing", "internet_facing_count", "truncated",
-}
+// Names a message may use besides those of the event.
+const (
+	nameTenant   = "tenant_id"
+	nameRun      = "run_id"
+	nameWorkflow = "workflow_id"
+	nameNode     = "node_key"
+	// keyAssets is the list of assets of an event; a message gets their names.
+	keyAssets = "assets"
+	// keyLink is the text of the step that holds its link.
+	keyLink = "url"
+)
+
+// triggerValues are the single values of an event a message may name: of any
+// event, of an AI triage and of discovered assets.
+var triggerValues = strings.Fields(`
+	event_type
+	triage_id finding_id severity_assessment severity_justification risk_score
+	exploitability exploitability_details business_impact priority_rank
+	false_positive_likelihood false_positive_reason summary needs_review
+	validation_warnings error_message
+	asset_count internet_facing internet_facing_count truncated`)
 
 // triggerObjects are the objects of an event a message may name, with their
 // fields in the order they are written.
-var triggerObjects = map[string][]string{
-	"finding": {"id", "title", "severity", "status", "source", "tool_name", "asset_id"},
-	"asset":   {"id", "name", "type", "exposure", "internet_facing", "criticality", "discovery_source", "discovery_tool"},
-	"scan":    {"run_id", "scan_workflow_id", "scan_id", "status", "trigger_type", "total_findings", "completed_at"},
-	"changes": {"old_status", "new_status"},
+var triggerObjects = objectFields(`
+	finding: id title severity status source tool_name asset_id
+	asset: id name type exposure internet_facing criticality discovery_source discovery_tool
+	scan: run_id scan_workflow_id scan_id status trigger_type total_findings completed_at
+	changes: old_status new_status`)
+
+// objectFields reads lines of "object: field field".
+func objectFields(lines string) map[string][]string {
+	out := map[string][]string{}
+	for line := range strings.Lines(lines) {
+		if object, fields, ok := strings.Cut(strings.TrimSpace(line), ":"); ok {
+			out[object] = strings.Fields(fields)
+		}
+	}
+	return out
 }
 
 const (
@@ -53,7 +73,7 @@ const (
 )
 
 // noticeRunes are the caps of the step's short texts.
-var noticeRunes = map[string]int{"title": 300, "severity": 50, "url": 2000}
+var noticeRunes = map[string]int{"title": 300, "severity": 50, keyLink: 2000}
 
 // resolveString is the text config holds under key with its placeholders
 // filled in. Secrets are masked in each value before it is cut, and again in
@@ -69,7 +89,7 @@ func (h *DefaultNotificationHandler) resolveString(config map[string]any, key st
 	if !ok {
 		limit = maxNoticeRunes
 	}
-	link := key == "url"
+	link := key == keyLink
 	// Twice the cap: masking can shorten the text.
 	out := fillPlaceholders(text, 2*limit, func(name string) (string, bool) {
 		v, ok := placeholderValue(name, input)
@@ -117,13 +137,13 @@ func fillPlaceholders(text string, maxRunes int, value func(name string) (string
 // such placeholder or the event does not have it.
 func placeholderValue(name string, in *NotificationInput) (string, bool) {
 	switch name {
-	case "tenant_id":
+	case nameTenant:
 		return in.TenantID.String(), true
-	case "run_id":
+	case nameRun:
 		return in.RunID.String(), true
-	case "workflow_id":
+	case nameWorkflow:
 		return in.WorkflowID.String(), true
-	case "node_key":
+	case nameNode:
 		return sanitizeForLogging(in.NodeKey), true
 	}
 	path, ok := strings.CutPrefix(name, "trigger.")
@@ -151,7 +171,7 @@ func placeholderValue(name string, in *NotificationInput) (string, bool) {
 	switch {
 	case nested:
 		return "", false
-	case key == "assets":
+	case key == keyAssets:
 		return assetNames(v)
 	case slices.Contains(triggerValues, key):
 		return valueText(v)
@@ -165,7 +185,7 @@ var bracesRE = regexp.MustCompile(`\{\{[^{}]*\}\}`)
 // placeholderKnown reports whether some event has the placeholder.
 func placeholderKnown(name string) bool {
 	switch name {
-	case "tenant_id", "run_id", "workflow_id", "node_key", "trigger.assets":
+	case nameTenant, nameRun, nameWorkflow, nameNode, "trigger." + keyAssets:
 		return true
 	}
 	path, ok := strings.CutPrefix(name, "trigger.")
@@ -199,7 +219,7 @@ func placeholderWarnings(n *automationdom.Node) []Problem {
 		return nil
 	}
 	texts := make([]string, 0, 4)
-	for _, key := range []string{"title", "body", "severity", "url"} {
+	for _, key := range []string{"title", "body", "severity", keyLink} {
 		s, _ := n.Config.NotificationConfig[key].(string)
 		texts = append(texts, s)
 	}
