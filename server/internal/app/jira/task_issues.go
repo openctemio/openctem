@@ -55,6 +55,9 @@ func (s *SyncService) SetTaskSources(access TaskAccess, reader TaskReader) {
 // SetWebBaseURL sets the console's base URL for links back to OpenCTEM.
 func (s *SyncService) SetWebBaseURL(u string) { s.webBase = strings.TrimRight(u, "/") }
 
+// SetDataFlows adds the data flow of a code finding to its ticket (optional).
+func (s *SyncService) SetDataFlows(d *ticketing.DataFlows) { s.dataFlows = d }
+
 // ErrTaskHasIssue: the task already has its issue (one issue per task).
 var ErrTaskHasIssue = fmt.Errorf("%w: the task already has an issue", shared.ErrConflict)
 

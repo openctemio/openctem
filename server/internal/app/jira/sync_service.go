@@ -39,7 +39,7 @@ import (
 // values are escaped, the description goes into a {noformat} block, and URLs
 // are defanged, so the text cannot add links, mentions, images or macros to
 // the ticket (RFC-040 §5.4).
-func ticketDescription(f *vulnerability.Finding) string {
+func ticketDescription(f *vulnerability.Finding, _ ticketing.DataFlowSection) string {
 	inline := func(s string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(s), safetext.MaxInlineRunes)
 	}
@@ -260,6 +260,8 @@ type SyncService struct {
 	taskAccess TaskAccess
 	taskReader TaskReader
 	webBase    string
+	// dataFlows gives the ticket the data flow of a code finding.
+	dataFlows *ticketing.DataFlows
 
 	// profiles renders published ticket mapping profiles (nil → built-in
 	// fields and status sync only).
@@ -993,7 +995,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		result, err = jiraClient.CreateIssue(ctx, CreateIssueInput{
 			ProjectKey:  projectKey,
 			Summary:     ticketSummary(finding, s.findingAssetName(ctx, tenantID, finding)),
-			Description: ticketDescription(finding),
+			Description: ticketDescription(finding, ticketing.DataFlowSection{}),
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,

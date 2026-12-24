@@ -94,7 +94,13 @@ type GitHubTicketService struct {
 	// assetNames names a finding's asset for the issue title's target;
 	// nil leaves the asset out of the title.
 	assetNames AssetNameReader
+
+	// dataFlows gives the issue the data flow of a code finding.
+	dataFlows *DataFlows
 }
+
+// SetDataFlows adds the data flow of a code finding to its issue (optional).
+func (s *GitHubTicketService) SetDataFlows(d *DataFlows) { s.dataFlows = d }
 
 // AssetNameReader names an asset, read in the given tenant.
 type AssetNameReader interface {
@@ -216,7 +222,7 @@ func (s *GitHubTicketService) CreateTicketFromFinding(ctx context.Context, in Gi
 	}
 	if number == 0 {
 		title := issueTitle(finding, s.findingAssetName(ctx, tenantID, finding))
-		body := buildIssueBody(finding) + "\n\n" + bodyMarker + "\n"
+		body := buildIssueBody(finding, DataFlowSection{}) + "\n\n" + bodyMarker + "\n"
 		labels := []string{"openctem", "security", string(finding.Severity())}
 		number, htmlURL, err = client.CreateIssue(ctx, owner, repo, title, body, labels)
 		if err != nil {
@@ -429,7 +435,7 @@ func issueTitle(finding *vulnerability.Finding, assetName string) string {
 // path, a sensor report). One-line values go into code spans and the
 // description into a fenced code block, inside which GitHub renders no links,
 // images, HTML, @mentions or #references (RFC-040 §5.4).
-func buildIssueBody(finding *vulnerability.Finding) string {
+func buildIssueBody(finding *vulnerability.Finding, _ DataFlowSection) string {
 	var b strings.Builder
 
 	// Severity and status are domain enums, not scanner text.
