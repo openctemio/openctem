@@ -356,7 +356,7 @@ describe('what the AI cannot call a false positive', () => {
     patch.mockImplementation(async () => aiCheck(now))
     post.mockImplementation(async () => {
       now = ready([none('code', 'data_level', 9_200)])
-      throw new ApiClientError('The AI settings have changed.', 'CONFLICT', 409)
+      throw new ApiClientError('The AI settings have changed.', 'AI_CHECK_SETTINGS_CHANGED', 409)
     })
     serve({ [base]: () => aiCheck(now) })
     show(<AICheckPage id="c1" />)
@@ -368,6 +368,16 @@ describe('what the AI cannot call a false positive', () => {
     post.mockResolvedValue(aiCheck({ state: 'trial' }))
     await userEvent.click(button('Try 50 findings first'))
     await waitFor(() => expect(screen.queryByTestId('ai-check-remade')).toBeNull())
+  })
+
+  it('another refusal of the start is not blamed on the settings', async () => {
+    patch.mockImplementation(async () => aiCheck(ready([])))
+    post.mockRejectedValue(new ApiClientError('Set a limit first', 'CONFLICT', 409))
+    page(ready([]))
+    await userEvent.click(await screen.findByRole('button', { name: 'Try 50 findings first' }))
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    await waitFor(() => expect(button('Try 50 findings first')).toBeEnabled())
+    expect(screen.queryByTestId('ai-check-remade')).toBeNull()
   })
 })
 
