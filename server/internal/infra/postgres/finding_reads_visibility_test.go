@@ -338,6 +338,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingIssueLinkRepository.aliasCandidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.rekeyAlias":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingMaterialChangeRepository.FlagDecision":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingEvidenceRepository.forAIFacts":                     "by-id read of what is recorded for findings the caller loaded; the AI services check the person's access to each one first",
 	"FindingMaterialChangeRepository.ListStandingDecisions":    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingMaterialChangeRepository.revokeFalsePositive":      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRekeyRepository.Holders":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

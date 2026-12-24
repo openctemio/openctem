@@ -18,9 +18,13 @@ Element.prototype.releasePointerCapture ??= () => {}
 const update = vi.fn()
 const testProvider = vi.fn()
 const toastError = vi.fn()
+const toastSuccess = vi.fn()
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
+  toast: {
+    success: (...a: unknown[]) => toastSuccess(...a),
+    error: (...a: unknown[]) => toastError(...a),
+  },
 }))
 vi.mock('../../api/use-ai-settings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/use-ai-settings')>()),
@@ -132,6 +136,18 @@ describe('AI source', () => {
     await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(expect.objectContaining({ max_parallel: 0 }))
+    )
+  })
+
+  it('says after a save that the permissions of the old connection are off', async () => {
+    update.mockResolvedValue({ ...gateway, model: 'llama4', permissions_ended: ['evidence'] })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Model'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('AI source saved', {
+        description: 'Real data and scanner evidence are off for the changed connection.',
+      })
     )
   })
 

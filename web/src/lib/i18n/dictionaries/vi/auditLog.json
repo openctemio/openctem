@@ -27,6 +27,8 @@
   "auditLog.action.ai_knowledge.source_rejected": "Đã từ chối nguồn tri thức cho AI",
   "auditLog.action.ai_knowledge.source_updated": "Đã cập nhật nguồn tri thức cho AI",
   "auditLog.action.ai_settings.auto_triage_updated": "Đã đổi cài đặt AI tự phân loại",
+  "auditLog.action.ai_settings.evidence_allowed": "Đã cho mô hình AI nhận dữ liệu máy quét ghi lại",
+  "auditLog.action.ai_settings.evidence_stopped": "Đã ngừng gửi dữ liệu máy quét ghi lại cho mô hình AI",
   "auditLog.action.ai_settings.masking_previewed": "Đã xem thử cách AI che dữ liệu",
   "auditLog.action.ai_settings.masking_updated": "Đã đổi cách AI che dữ liệu",
   "auditLog.action.ai_settings.opt_in_migrated": "Đã chuyển lựa chọn dùng AI sang cách mới",

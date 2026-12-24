@@ -549,6 +549,8 @@
   "serverText.settings.ai_autonomy.unlimited": "unlimited",
   "serverText.settings.ai_autonomy_widened.body": "{who} changed AI agent limits: {changes}.",
   "serverText.settings.ai_autonomy_widened.title": "AI agents may change more without a person",
+  "serverText.settings.ai_evidence_allowed.body": "{who} let requests, answers, scanner output and package versions go to {address}. Login data is removed first.",
+  "serverText.settings.ai_evidence_allowed.title": "The AI model gets scanner data",
   "serverText.settings.ai_real_data_allowed.body": "{who} let real host names, addresses, people and code from findings go to {address}.",
   "serverText.settings.ai_real_data_allowed.title": "The AI model gets real data",
   "serverText.settings.ai_real_secrets_allowed.body": "{who} let passwords, keys and tokens in the title or description of findings go to {address}.",

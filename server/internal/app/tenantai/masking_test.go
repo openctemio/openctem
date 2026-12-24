@@ -25,7 +25,7 @@ func (f *fakeMaskingRepo) GetMasking(_ context.Context, id shared.ID) (tenant.AI
 }
 
 func (f *fakeMaskingRepo) SaveMasking(_ context.Context, id shared.ID, p tenant.AIMaskingPolicy) error {
-	p.Connections = f.byTenant[id].Connections // as the repository does
+	p.Connections, p.Evidence = f.byTenant[id].Connections, f.byTenant[id].Evidence // as the repository does
 	f.byTenant[id] = p
 	return nil
 }

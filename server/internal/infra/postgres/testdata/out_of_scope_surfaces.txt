@@ -160,6 +160,7 @@ internal/infra/postgres/finding_duplicate_candidates.go:FindingRepository.Duplic
 internal/infra/postgres/finding_evidence_manual.go:FindingEvidenceRepository.InsertManual	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_manual.go:lockLegacyRequestResponses	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingExists	reads findings somebody already named by id
+internal/infra/postgres/finding_evidence_for_ai.go:forAIFactsSQL	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingSource	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.InsertForFinding	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.State	reads findings somebody already named by id

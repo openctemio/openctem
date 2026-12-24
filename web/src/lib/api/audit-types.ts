@@ -345,6 +345,8 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
+  'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
