@@ -123,7 +123,7 @@ a rebaseline re-signs each row in its own version.
 ## Recorded changes
 
 An event can carry the values before and after (`changes`). The console, the list and the export show them to everyone
-with `audit:read`. `auditapp.MaskChanges` is the one rule for what they may show. It runs when an event is recorded and
+with `audit:read` and full data access. `auditapp.MaskChanges` is the one rule for what they may show. It runs when an event is recorded and
 again when it is read, so a row from an earlier version is covered too. Reading never changes the stored row or its hash.
 
 It hides a value whose name marks it as a secret (`IsSecretField`), also inside objects, lists and pairs of name and

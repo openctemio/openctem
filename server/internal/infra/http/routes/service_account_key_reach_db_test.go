@@ -11,6 +11,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	"github.com/openctemio/openctem/server/internal/app/apikey"
+	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
@@ -18,6 +19,38 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
+
+// Who may make a key of a service account may ask what it would read, nobody
+// else: one of the two permissions is not enough.
+func TestServiceAccountKeyReach_NeedsBothPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		perms []string
+		want  int
+	}{
+		{"both", []string{"service_accounts:manage", "integrations:api_keys:write"}, http.StatusServiceUnavailable}, // the handler has no key service here
+		{"only the accounts", []string{"service_accounts:manage", "integrations:api_keys:read"}, http.StatusForbidden},
+		{"only the keys", []string{"integrations:api_keys:write", "team:members:read"}, http.StatusForbidden},
+		{"none", nil, http.StatusForbidden},
+	} {
+		auth := func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c := context.WithValue(r.Context(), middleware.TenantIDKey, shared.NewID().String())
+				c = context.WithValue(c, middleware.UserIDKey, shared.NewID().String())
+				c = context.WithValue(c, middleware.PermissionsKey, tc.perms)
+				next.ServeHTTP(w, r.WithContext(c))
+			})
+		}
+		router := infrahttp.NewChiRouter()
+		registerServiceAccountRoutes(router, &handler.ServiceAccountHandler{}, auth, nil)
+		rec := httptest.NewRecorder()
+		router.(interface{ Handler() http.Handler }).Handler().ServeHTTP(rec,
+			httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/service-accounts/"+shared.NewID().String()+"/api-keys/reach", nil))
+		if rec.Code != tc.want {
+			t.Errorf("%s: %d %s, want %d", tc.name, rec.Code, rec.Body, tc.want)
+		}
+	}
+}
 
 // The question asked before a key of a service account is made: the number is
 // the account's, not the caller's, and nothing is said about a person or about
