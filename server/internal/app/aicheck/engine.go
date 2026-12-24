@@ -57,6 +57,12 @@ type Places interface {
 	Place(ctx context.Context, tenant shared.ID) (Place, error)
 }
 
+// Prober asks the connection a small question without finding data. known is
+// false when it could not be asked now.
+type Prober interface {
+	Answers(ctx context.Context, tenant shared.ID) (yes, known bool, err error)
+}
+
 // What people are told about a check.
 const (
 	StandsStill = "stands_still"
@@ -86,6 +92,8 @@ type Engine struct {
 	log      *logger.Logger
 	teller   Teller
 	groups   aicheckdom.Groups
+	prober   Prober
+	probed   map[shared.ID]probe
 	now      func() time.Time
 	wake     chan struct{}
 	stop     context.CancelFunc
@@ -94,7 +102,7 @@ type Engine struct {
 
 // NewEngine returns the engine of one replica.
 func NewEngine(store aicheckdom.Store, rights Rights, describe Describer, places Places, log *logger.Logger) *Engine {
-	return &Engine{store: store, rights: rights, describe: describe, places: places, log: log.With("component", "ai-check"), now: time.Now, wake: make(chan struct{}, 1)}
+	return &Engine{store: store, rights: rights, describe: describe, places: places, log: log.With("component", "ai-check"), probed: map[shared.ID]probe{}, now: time.Now, wake: make(chan struct{}, 1)}
 }
 
 // SetNews wires who is told.
@@ -102,6 +110,10 @@ func (e *Engine) SetNews(t Teller) { e.teller = t }
 
 // SetGroups wires what waits for people; without it a check never slows down.
 func (e *Engine) SetGroups(g aicheckdom.Groups) { e.groups = g }
+
+// SetProber wires the small question. Without it a question nobody can compare
+// with another one stands for the connection.
+func (e *Engine) SetProber(p Prober) { e.prober = p }
 
 // SetClock replaces the clock.
 func (e *Engine) SetClock(now func() time.Time) { e.now = now }
@@ -231,9 +243,22 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 	return err
 }
 
-// pace gives how many questions may wait at once: one while hundreds of groups
-// wait for people, who would not get to them.
+// pace gives how many questions may wait at once: few while hundreds of groups
+// wait for people, who would not get to them, and while the model is not steady.
 func (e *Engine) pace(ctx context.Context, s *aicheckdom.Stored) (int, error) {
+	most, err := e.paceForPeople(ctx, s)
+	switch {
+	case err != nil:
+		return 0, err
+	case s.Unsteady && aicheckdom.Steady(s.LastEnds):
+		return most, e.store.SetCareful(ctx, s.Tenant, s.ID, false)
+	case s.Careful:
+		return min(most, aicheckdom.FewPortion), nil
+	}
+	return most, nil
+}
+
+func (e *Engine) paceForPeople(ctx context.Context, s *aicheckdom.Stored) (int, error) {
 	if e.groups == nil || s.State != aicheckdom.StateRunning {
 		return aicheckdom.Portion, nil
 	}
@@ -356,6 +381,8 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 		return "", err
 	}
 	model := s.Model
+	var doubts []doubt
+	answered := false
 	for _, q := range ended {
 		out := aicheckdom.Settled{Question: q}
 		switch {
@@ -371,8 +398,13 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 			if model == "" {
 				model = q.Model
 			}
+			answered = true
 		default:
 			end := EndOf(q.Code)
+			if end.Doubt {
+				doubts = append(doubts, doubt{q, end})
+				continue
+			}
 			out.Outcome = end.Outcome
 			if why == "" {
 				why = end.Held
@@ -385,7 +417,14 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 			return "", err
 		}
 	}
-	return why, nil
+	if len(doubts) == 0 {
+		return why, nil
+	}
+	because, err := e.judge(ctx, s, doubts, answered)
+	if why == "" {
+		why = because
+	}
+	return why, err
 }
 
 // answer decides, for each finding of a question, whether the answer is its
@@ -477,11 +516,14 @@ func (e *Engine) hold(ctx context.Context, s *aicheckdom.Stored, why aicheckdom.
 	if s.State != aicheckdom.StateTrial && s.State != aicheckdom.StateRunning {
 		return nil
 	}
-	return e.change(ctx, s, News{What: StandsStill, Why: why}, func(c *aicheckdom.Check) (bool, error) {
+	if err := e.change(ctx, s, News{What: StandsStill, Why: why}, func(c *aicheckdom.Check) (bool, error) {
 		was := c.Held
 		err := c.Hold(why)
 		return was == "" || c.Held != was, err
-	})
+	}); err != nil || why != aicheckdom.HeldAway {
+		return err
+	}
+	return e.store.SetCareful(ctx, s.Tenant, s.ID, true)
 }
 
 // finished ends the trial or the check when every question of it has ended.
@@ -513,7 +555,8 @@ func (e *Engine) change(ctx context.Context, s *aicheckdom.Stored, n News, step 
 	}); err != nil {
 		return err
 	}
-	if tell && e.teller != nil {
+	// Tried again every few minutes, and told once.
+	if tell && e.teller != nil && (n.Why != aicheckdom.HeldAway || !s.Unsteady) {
 		e.teller.Tell(ctx, s.Tenant, s.ID, n)
 	}
 	return nil
@@ -526,6 +569,9 @@ type End struct {
 	Held aicheckdom.Held
 	// LeftOut: the finding of the run is not asked again.
 	LeftOut string
+	// Doubt: it can be the connection or this one question. Outcome and Held hold
+	// when it is the connection.
+	Doubt bool
 }
 
 // EndOf reads the failure code of a run. An unknown code is a failure: the
@@ -534,14 +580,18 @@ func EndOf(code string) End {
 	switch code {
 	case aitriage.FailCanceled, aitriage.FailJoinedOther, aitriage.FailEnqueue, "":
 		return End{Outcome: aicheckdom.NotAsked}
-	case aitriage.FailWaitedTooLong, aitriage.FailUnavailable, aitriage.FailRateLimited:
+	case aitriage.FailWaitedTooLong, aitriage.FailRateLimited:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway}
+	case aitriage.FailUnavailable, aitriage.FailTimeout:
+		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway, Doubt: true}
+	case aitriage.FailNotSupported, aitriage.FailAccessDenied: // a filter in front of the model can refuse one text
+		return End{Outcome: aicheckdom.Refused, Doubt: true}
 	case aitriage.FailBudgetExhausted, aitriage.FailTokenLimit, aitriage.FailBudgetUnavailable:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldBudget}
 	case aitriage.FailAIDisabled, aitriage.FailUseCaseOff, aitriage.FailNotConfigured:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldNotAllowed}
 	case aitriage.FailAuth, aitriage.FailQuota, aitriage.FailModelNotAvailable, aitriage.FailPlatformModelNotAvailable,
-		aitriage.FailAccessDenied, aitriage.FailWrongAddress, aitriage.FailNotAnAIAnswer, aitriage.FailCertificate, aitriage.FailNotSupported:
+		aitriage.FailWrongAddress, aitriage.FailNotAnAIAnswer, aitriage.FailCertificate:
 		return End{Outcome: aicheckdom.Refused}
 	case aitriage.FailRequesterGone:
 		return End{Outcome: aicheckdom.NotAsked, LeftOut: aicheckdom.LeftOutNoAccess}

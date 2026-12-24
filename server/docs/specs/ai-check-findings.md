@@ -45,7 +45,8 @@ and can decide a group of equal findings in one step.
   new is asked. Each of them can be sent twice.
 - **R7.** A check stands still by itself, and says why: the budget is used up, or its own limit
   (R30); the model does not answer; many answers fail; AI is off, or not allowed any more; the connection refuses the
-  sign-in, the address, the certificate, the request or the quota 3 times in a row; the connection, its model or
+  sign-in, the address, the certificate, the request or the quota 3 times in a row (R49 says when it is one question
+  instead); the connection, its model or
   what may be sent to it is another one than in the trial. A new trial is offered for the last.
   When there is budget again, or the model answers again, it goes on by itself; for the others a
   person continues it.
@@ -59,6 +60,16 @@ and can decide a group of equal findings in one step.
 - **R37.** The most dangerous findings are asked first: known exploited, then by severity, then the oldest.
   Nobody chooses easier ones.
 - **R38.** A finding whose question failed twice goes to a person and is not asked again by the check.
+- **R49.** One bad question does not hold the others. A question that ends with an error, without an answer in time, or
+  refused (400, 403, 422; a filter in front of the model answers 403 for one text), while others are answered, is asked again after 1 minute and after 10 minutes. After
+  the third time it has failed and goes to a person, with the reason. Nobody is told that the model is away. When nothing
+  else was answered since, a small question with no finding in it is asked, at most once a minute: answered, the fault is the
+  question's; not answered, it is the connection. It uses the budget like every question. A refused sign-in, address or
+  quota (401, 404, 429) is never the fault of a question.
+- **R50.** When at least 10 of the last 20 ends were such ends, it is the connection, whatever was answered in between: nothing is
+  counted against a question, the check waits, goes on by itself with 5 questions at once, and tells the people once. It is
+  back at full speed when fewer than 5 of the last 20 are, or after 2 hours. A question that still gets no answer 12 hours after its
+  first such end counts like one of R49, so that a check always ends.
 - **R39.** When more than 500 groups of results wait for a person, the check asks one question at a time and says
   so. Under 400 it goes on at full speed.
 - **R42.** After the first 500 findings of the rest the check stands still once. It shows for each kind how many Likely
@@ -298,6 +309,11 @@ replicas on one database.
     model does not answer, and goes on by itself. An address that may not be used stops it until a person continues.
 54. **Hard-coded passwords** (R48): the same rule at the same line in 40 places, some with an example value and some with a
     live one. All 40 are Cannot tell with the reason that the value is hidden, one by one, and no question is asked.
+55. **One bad question** (R49): one question always gets 500, one always 400, one always 403, one never an answer in time, each among 19 good ones.
+    The 19 are answered, the one is with a person after its third try, with its reason, and the check is done. With 3 bad ones
+    among 20 the same.
+56. **Half of them fail** (R50): 12 of 20 get 500 or no answer in time. Nobody gets one of them, the check waits and says so once,
+    and all are answered once the model is well. The whole model away, or every text refused with 403: nothing is counted against any question.
 
 ## What is sent for each source
 

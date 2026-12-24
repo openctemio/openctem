@@ -2,6 +2,7 @@ package aicheck
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -11,6 +12,11 @@ const (
 	FirstPart = 500
 	// Portion is how many questions of a check wait in the queue at once.
 	Portion = 20
+	// FewPortion is how many while it goes carefully.
+	FewPortion = 5
+	// Strikes is how often a question may end without an answer of the model,
+	// while the model answers others, before it goes to a person.
+	Strikes = 3
 
 	slowAbove = 500 // groups that wait for a person
 	fastBelow = 400
@@ -133,17 +139,54 @@ const (
 	Refused Outcome = "refused"
 	// NotAsked: the run ended before the model was called. It says nothing.
 	NotAsked Outcome = "not_asked"
+	// OwnFault: the server of the model gave an error or no answer in time for this
+	// question, and answered others.
+	OwnFault Outcome = "own_fault"
 )
+
+// lastEnds are the newest ends that say something.
+func lastEnds(newest []Outcome) []Outcome {
+	ends := make([]Outcome, 0, failWindow)
+	for _, o := range newest {
+		if o != NotAsked && len(ends) < failWindow {
+			ends = append(ends, o)
+		}
+	}
+	return ends
+}
+
+// MostlyAway tells from the newest outcomes, the newest first, whether so many
+// questions got no answer that it is the connection, whoever was answered in
+// between.
+func MostlyAway(newest []Outcome) bool {
+	bad := 0
+	for _, o := range lastEnds(newest) {
+		if o == OwnFault || o == Refused {
+			bad++
+		}
+	}
+	return bad*2 >= failWindow
+}
+
+// The letters of Stored.LastEnds.
+const (
+	EndAnswered = "a"
+	EndUnusable = "f"
+	EndNone     = "x" // no answer, whoever's fault it was
+)
+
+// Steady reports from the last ends that the model answers well enough to go at
+// full speed again: fewer than 5 of 20 got none. Half would let it swing between
+// fast and few. It reads the ends, not the questions: one that was tried again and
+// answered would hide how often it was not.
+func Steady(ends string) bool {
+	return len(ends) >= failWindow && strings.Count(ends, EndNone)*4 < failWindow
+}
 
 // HoldAfter tells from the newest outcomes, the newest first, whether the check
 // has to stand still.
 func HoldAfter(newest []Outcome) Held {
-	asked := make([]Outcome, 0, failWindow)
-	for _, o := range newest {
-		if o != NotAsked && len(asked) < failWindow {
-			asked = append(asked, o)
-		}
-	}
+	asked := lastEnds(newest)
 	row, bad := 0, 0
 	for i, o := range asked {
 		if o == Refused && row == i {

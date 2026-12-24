@@ -79,8 +79,15 @@ type Stored struct {
 	Connection        string // a fingerprint; what the trial was made with
 	PreparedWith      string // the fingerprint the questions and the estimate go by
 	// Model gave the answers so far.
-	Model       string
-	Slow        bool
+	Model string
+	Slow  bool
+	// Careful: the model answered too few questions a while ago, so few are asked
+	// at once until it is steady again, or for two hours. Unsteady: it has not been
+	// steady since then, and people know. LastEnds are the last 20 ends, a letter
+	// each, the oldest first.
+	Careful     bool
+	Unsteady    bool
+	LastEnds    string
 	LimitTokens int64
 	UsedTokens  int64
 	HeldSince   *time.Time
@@ -104,6 +111,14 @@ type Question struct {
 	// Verdict the platform kept for the run; empty: none was stored.
 	Decided
 	Quote string // of its first reason
+	// Others: the model answered another question of the check since this one was
+	// asked.
+	Others bool
+	// Strikes is how often it ended by its own fault. Alone: its end says nothing
+	// about the connection any more, for it ended so before. Excused: it was the
+	// connection's fault for so long that the question answers for itself now.
+	Strikes        int
+	Alone, Excused bool
 }
 
 // Member is a finding of a question.
@@ -116,6 +131,10 @@ type Member struct {
 type Settled struct {
 	Question Question
 	Outcome  Outcome
+	// Later is how long it is not asked again. Strike: the end is held against it.
+	// Unanswered: it was asked and got no answer, whoever's fault that was.
+	Later              time.Duration
+	Strike, Unanswered bool
 	// Reason is the ReasonKey of the answer's first quote.
 	Reason string
 	// Answered get the answer. Apart have changed: each is asked by itself, under
@@ -192,6 +211,11 @@ type Store interface {
 	Seen(ctx context.Context, tenant, check shared.ID) error
 	// SetSlow notes that it asks one question at a time, or no longer does.
 	SetSlow(ctx context.Context, tenant, check shared.ID, slow bool) error
+	// SetCareful notes that few questions are asked at once from now on, or no longer.
+	SetCareful(ctx context.Context, tenant, check shared.ID, careful bool) error
+	// Excuse takes back what was held against questions since a person or the
+	// check itself last continued, and against these: it was the connection.
+	Excuse(ctx context.Context, tenant, check shared.ID, questions []shared.ID) error
 	// SetConnection stores what the trial is made with.
 	SetConnection(ctx context.Context, tenant, check shared.ID, fingerprint string) error
 	// Working lists the checks of every organization a worker has to look at.

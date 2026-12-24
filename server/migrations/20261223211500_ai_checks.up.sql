@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS ai_checks (
     last_try_at   timestamptz NULL,
     continued_at  timestamptz NULL,
     slow_since    timestamptz NULL,
+    careful_since timestamptz NULL,
+    last_ends     text        NOT NULL DEFAULT '',
     away_since    timestamptz NULL,
     seen_at       timestamptz NOT NULL DEFAULT now(),
     level         text        NOT NULL DEFAULT 'advise' CHECK (level IN ('advise', 'prepare')),
@@ -38,6 +40,8 @@ COMMENT ON COLUMN ai_checks.held IS 'Why it stands still; NULL = it does not.';
 COMMENT ON COLUMN ai_checks.continued_at IS 'When a person last continued it; what ended before does not make it stand still.';
 COMMENT ON COLUMN ai_checks.away_since IS 'Since when the model has not answered, also over the tries in between.';
 COMMENT ON COLUMN ai_checks.seen_at IS 'When somebody who may run it last opened its page or acted on it; a page that reads by itself does not count.';
+COMMENT ON COLUMN ai_checks.careful_since IS 'When the model last answered too few questions; few are asked at once until it is steady, or for two hours.';
+COMMENT ON COLUMN ai_checks.last_ends IS 'How the last 20 questions that were asked ended, the oldest first: a answered, f not usable, x no answer.';
 COMMENT ON COLUMN ai_checks.again IS 'Ask also for findings whose last answer still holds.';
 COMMENT ON COLUMN ai_checks.first_seen IS 'A person has continued after the first part of the rest.';
 COMMENT ON COLUMN ai_checks.sends IS 'What may be sent to the connection, as it was in the trial.';
@@ -60,6 +64,9 @@ CREATE TABLE IF NOT EXISTS ai_check_questions (
     run_id    uuid        NULL REFERENCES ai_triage_results (id) ON DELETE SET NULL,
     failures  smallint    NOT NULL DEFAULT 0,
     refused   smallint    NOT NULL DEFAULT 0,
+    strikes   smallint    NOT NULL DEFAULT 0,
+    ask_from  timestamptz NULL,
+    excused_since timestamptz NULL,
     tokens    integer     NOT NULL DEFAULT 0,
     outcome   text        NULL,
     ended_at  timestamptz NULL,
@@ -68,6 +75,9 @@ CREATE TABLE IF NOT EXISTS ai_check_questions (
 COMMENT ON COLUMN ai_check_questions.failures IS 'Failed answers; a run that never reached the model is not one.';
 COMMENT ON COLUMN ai_check_questions.tokens IS 'Estimated before it is asked, the second question included.';
 COMMENT ON COLUMN ai_check_questions.refused IS 'How often in a row the connection refused it.';
+COMMENT ON COLUMN ai_check_questions.strikes IS 'How often it got an error or no answer in time while others were answered.';
+COMMENT ON COLUMN ai_check_questions.ask_from IS 'Not asked again before this; NULL = at its place.';
+COMMENT ON COLUMN ai_check_questions.excused_since IS 'Since when its ends are the fault of the connection; NULL = they never were.';
 CREATE INDEX IF NOT EXISTS idx_ai_check_questions_next ON ai_check_questions (check_id, in_trial DESC, place) WHERE state = 'waiting';
 CREATE INDEX IF NOT EXISTS idx_ai_check_questions_ended ON ai_check_questions (check_id, ended_at DESC) WHERE ended_at IS NOT NULL;
 -- Two checks can wait for the same run of a finding.

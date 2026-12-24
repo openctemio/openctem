@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiquestion"
@@ -399,6 +400,49 @@ func (s *AITriageService) PlaceForCheck(ctx context.Context, tenantID shared.ID)
 	at, err := s.queue.PausedSince(ctx, a.connection, aitriagedom.PauseOrg(tenantID))
 	p.Paused = at != nil
 	return p, err
+}
+
+// probeTime is how long the small question of AnswersForCheck may take, and
+// probeWait how long it waits for a place at the model.
+const (
+	probeTime = 20 * time.Second
+	probeWait = 2 * time.Second
+	// probeTokens is about what it takes.
+	probeTokens = 50
+)
+
+// AnswersForCheck asks the organization's connection the small question of a
+// connection test. It holds no finding data, takes a place at the model like
+// work nobody watches, and counts for the budget. known is false when nothing
+// could be asked now.
+func (s *AITriageService) AnswersForCheck(ctx context.Context, tenantID shared.ID) (yes, known bool, err error) {
+	a, err := s.readyToAsk(ctx, tenantID)
+	if err != nil {
+		return false, false, err
+	}
+	if s.budget != nil {
+		if err := s.budget.Check(ctx, tenantID, probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
+			return false, false, nil
+		} else if err != nil {
+			return false, false, err
+		}
+	}
+	provider, err := s.llmFactory.CreateProviderForTenant(tenantID.String(), a.settings)
+	if err != nil {
+		return false, !errors.Is(err, llm.ErrConnectionChanged), nil //nolint:nilerr // the check itself says what is wrong with it
+	}
+	ctx, done := context.WithTimeout(llm.Background(ctx, probeWait), probeTime)
+	defer done()
+	res, err := provider.Complete(ctx, llm.TestRequest())
+	s.recordTokens(ctx, tenantID, res)
+	var wait *llm.WaitError
+	switch {
+	case err == nil, errors.Is(err, llm.ErrInvalidResponse): // whatever it wrote, it was there
+		return true, true, nil
+	case errors.As(err, &wait), errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrConnectionChanged):
+		return false, false, nil
+	}
+	return false, true, nil
 }
 
 // Month is what the organization can still use of its month; nil without a limit.

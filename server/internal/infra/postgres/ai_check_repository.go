@@ -32,8 +32,17 @@ var _ aicheck.Store = (*AIChecks)(nil)
 // aiCheckAlone is how long a check goes on while nobody who may run it opens it.
 const aiCheckAlone = `interval '72 hours'`
 
+// aiCheckCareful is how long few questions are asked at once after the model
+// answered too few, unless it is steady before.
+const aiCheckCareful = `interval '2 hours'`
+
 // aiQuestionTries: a question that failed so often goes to a person.
 const aiQuestionTries = 2
+
+// aiQuestionExcused is how long ends of a question count for the connection once
+// it was the connection. After that the question answers for itself, or a check
+// with many bad ones would never end.
+const aiQuestionExcused = `interval '12 hours'`
 
 func closedForAICheck() any {
 	closed := vulnerability.ClosedFindingStatuses()
@@ -352,7 +361,7 @@ func loadAICheck(ctx context.Context, db aiCheckReader, tenant, check shared.ID)
 	)
 	err := db.QueryRowContext(ctx, `
 		SELECT k.state, k.held, k.held_since, k.seen_at < now() - `+aiCheckAlone+`, k.started_by::text, COALESCE(k.taken_over_by, k.started_by)::text, k.first_seen,
-		       k.hours_from, k.hours_to, k.hours_zone, k.kinds, k.again, k.level = 'prepare', k.connection, k.model, k.prepared_with, k.slow_since IS NOT NULL,
+		       k.hours_from, k.hours_to, k.hours_zone, k.kinds, k.again, k.level = 'prepare', k.connection, k.model, k.prepared_with, k.slow_since IS NOT NULL, COALESCE(k.careful_since > now() - `+aiCheckCareful+`, false), k.careful_since IS NOT NULL, k.last_ends,
 		       k.limit_tokens, k.used_tokens,
 		       (SELECT count(*) FROM ai_check_findings c WHERE c.tenant_id = k.tenant_id AND c.check_id = k.id AND c.in_trial AND c.left_out IS NULL AND c.verdict IS NOT NULL
 		          AND NOT EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id)),
@@ -360,7 +369,7 @@ func loadAICheck(ctx context.Context, db aiCheckReader, tenant, check shared.ID)
 		         WHERE k.state IN ('running', 'done') AND c.tenant_id = k.tenant_id AND c.check_id = k.id AND NOT c.in_trial AND c.left_out IS NULL)
 		FROM ai_checks k WHERE k.tenant_id = $1 AND k.id = $2`+lock, tenant.String(), check.String()).
 		Scan(&s.State, &held, &heldSince, &s.NotOpened, &by, &runner, &s.FirstSeen, &from, &to, &zone, pq.Array(&s.Kinds), &s.Again, &s.Prepare,
-			&connection, &model, &preparedWith, &s.Slow, &s.LimitTokens, &s.UsedTokens, &s.TrialLeft, &s.AskedAfterTrial)
+			&connection, &model, &preparedWith, &s.Slow, &s.Careful, &s.Unsteady, &s.LastEnds, &s.LimitTokens, &s.UsedTokens, &s.TrialLeft, &s.AskedAfterTrial)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
 	}
@@ -734,7 +743,7 @@ func (r *AIChecks) Ask(ctx context.Context, tenant, check shared.ID, connection 
 func nextAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored) (question, finding string, members int, err error) {
 	err = tx.QueryRowContext(ctx, `
 		SELECT q.id::text FROM ai_check_questions q
-		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting' AND (q.in_trial OR NOT $3)
+		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting' AND (q.in_trial OR NOT $3) AND (q.ask_from IS NULL OR q.ask_from <= now())
 		ORDER BY q.in_trial DESC, q.place, q.id LIMIT 1`, s.Tenant.String(), s.ID.String(), s.State == aicheck.StateTrial).Scan(&question)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", 0, nil
@@ -786,7 +795,10 @@ func askAIQuestion(ctx context.Context, tx *sql.Tx, s *aicheck.Stored, question,
 func (r *AIChecks) Ended(ctx context.Context, tenant, check shared.ID) (out []aicheck.Question, err error) {
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT q.id::text, COALESCE(r.id::text, ''), COALESCE(r.finding_id::text, ''), q.in_trial, COALESCE(r.status = 'completed', false), COALESCE(r.error_message, ''),
-		       COALESCE(r.prompt_tokens + r.completion_tokens, 0), COALESCE(r.llm_model, ''), COALESCE(v.verdict, ''), COALESCE(v.why, ''), COALESCE(v.reasons->0->>'quote', '')
+		       COALESCE(r.prompt_tokens + r.completion_tokens, 0), COALESCE(r.llm_model, ''), COALESCE(v.verdict, ''), COALESCE(v.why, ''), COALESCE(v.reasons->0->>'quote', ''),
+		       q.strikes, COALESCE(q.excused_since < now() - `+aiQuestionExcused+`, false),
+		       COALESCE(r.status = 'failed', false) AND EXISTS (SELECT 1 FROM ai_check_questions o
+		         WHERE o.tenant_id = q.tenant_id AND o.check_id = q.check_id AND o.outcome = 'answered' AND o.ended_at > r.requested_at)
 		FROM ai_check_questions q
 		LEFT JOIN ai_triage_results r ON r.tenant_id = q.tenant_id AND r.id = q.run_id
 		LEFT JOIN ai_triage_verdicts v ON v.tenant_id = q.tenant_id AND v.run_id = q.run_id
@@ -799,9 +811,10 @@ func (r *AIChecks) Ended(ctx context.Context, tenant, check shared.ID) (out []ai
 	for rows.Next() {
 		var q aicheck.Question
 		var id, run, finding string
-		if err := rows.Scan(&id, &run, &finding, &q.InTrial, &q.Done, &q.Code, &q.Tokens, &q.Model, &q.Verdict, &q.Why, &q.Quote); err != nil {
+		if err := rows.Scan(&id, &run, &finding, &q.InTrial, &q.Done, &q.Code, &q.Tokens, &q.Model, &q.Verdict, &q.Why, &q.Quote, &q.Strikes, &q.Excused, &q.Others); err != nil {
 			return nil, err
 		}
+		q.Alone = q.Excused || q.Strikes > 0
 		if q.ID, err = shared.IDFromString(id); err != nil {
 			return nil, err
 		}
@@ -846,20 +859,32 @@ func (r *AIChecks) Settle(ctx context.Context, tenant, check shared.ID, s aichec
 	return r.locked(ctx, tenant, func(tx *sql.Tx) error {
 		q := s.Question
 		res, err := tx.ExecContext(ctx, `
-			UPDATE ai_check_questions SET outcome = $5, ended_at = clock_timestamp(),
+			UPDATE ai_check_questions SET outcome = $5,
+			       ended_at = CASE WHEN $9 AND strikes > 0 THEN ended_at ELSE clock_timestamp() END,
+			       strikes = strikes + CASE WHEN $9 THEN 1 ELSE 0 END,
+			       ask_from = clock_timestamp() + make_interval(secs => NULLIF($7::float8, 0)),
 			       failures = failures + CASE WHEN $5 = 'failed' THEN 1 ELSE 0 END,
 			       refused = CASE $5 WHEN 'refused' THEN refused + 1 WHEN 'not_asked' THEN refused ELSE 0 END,
-			       state = CASE WHEN $5 = 'answered' THEN 'answered' WHEN $5 = 'failed' AND failures + 1 >= $6 THEN 'failed' ELSE 'waiting' END
+			       state = CASE WHEN $5 = 'answered' THEN 'answered' WHEN $5 = 'failed' AND failures + 1 >= $6 OR $9 AND strikes + 1 >= $8 THEN 'failed' ELSE 'waiting' END
 			WHERE tenant_id = $1 AND check_id = $2 AND id = $3 AND state = 'asked' AND ($4::uuid IS NULL AND NOT EXISTS (SELECT 1 FROM ai_triage_results r WHERE r.tenant_id = $1 AND r.id = run_id) OR run_id = $4)`,
-			tenant.String(), check.String(), q.ID.String(), nullIDValue(q.Run), string(s.Outcome), aiQuestionTries)
+			tenant.String(), check.String(), q.ID.String(), nullIDValue(q.Run), string(s.Outcome), aiQuestionTries, s.Later.Seconds(), aicheck.Strikes, s.Strike)
 		if err != nil {
 			return err
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE ai_checks SET used_tokens = used_tokens + $3, away_since = CASE WHEN $5 = 'answered' THEN NULL ELSE away_since END, model = COALESCE(model, CASE WHEN $5 = 'answered' THEN NULLIF($4, '') END) WHERE tenant_id = $1 AND id = $2`,
-			tenant.String(), check.String(), q.Tokens, q.Model, string(s.Outcome)); err != nil {
+		end := ""
+		switch {
+		case s.Unanswered || s.Outcome == aicheck.Refused:
+			end = aicheck.EndNone
+		case s.Outcome == aicheck.Answered:
+			end = aicheck.EndAnswered
+		case s.Outcome == aicheck.Failed:
+			end = aicheck.EndUnusable
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_checks SET used_tokens = used_tokens + $3, last_ends = right(last_ends || $6, 20), away_since = CASE WHEN $5 = 'answered' THEN NULL ELSE away_since END, model = COALESCE(model, CASE WHEN $5 = 'answered' THEN NULLIF($4, '') END) WHERE tenant_id = $1 AND id = $2`,
+			tenant.String(), check.String(), q.Tokens, q.Model, string(s.Outcome), end); err != nil {
 			return err
 		}
 		for f, why := range s.LeftOut {
@@ -946,12 +971,30 @@ func (r *AIChecks) SetSlow(ctx context.Context, tenant, check shared.ID, slow bo
 	return err
 }
 
+// SetCareful implements aicheck.Store.
+func (r *AIChecks) SetCareful(ctx context.Context, tenant, check shared.ID, careful bool) error {
+	_, err := r.q.db.ExecContext(ctx, `UPDATE ai_checks SET careful_since = CASE WHEN $3 THEN now() END WHERE tenant_id = $1 AND id = $2`, tenant.String(), check.String(), careful)
+	return err
+}
+
+// Excuse implements aicheck.Store. One that went to a person stays there.
+func (r *AIChecks) Excuse(ctx context.Context, tenant, check shared.ID, questions []shared.ID) error {
+	return r.locked(ctx, tenant, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			UPDATE ai_check_questions q SET outcome = 'not_asked', strikes = 0, ask_from = NULL, excused_since = COALESCE(q.excused_since, now())
+			FROM ai_checks k WHERE k.tenant_id = $1 AND k.id = $2 AND q.tenant_id = $1 AND q.check_id = $2 AND q.state = 'waiting'
+			  AND (q.id = ANY($3::uuid[]) OR q.outcome = 'own_fault' AND q.ended_at > COALESCE(k.continued_at, '-infinity'))`,
+			tenant.String(), check.String(), checkIDs(questions))
+		return err
+	})
+}
+
 // Newest implements aicheck.Store. A question the connection refused several
 // times counts as often.
 func (r *AIChecks) Newest(ctx context.Context, tenant, check shared.ID) (out []aicheck.Outcome, err error) {
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT COALESCE(q.outcome, ''), GREATEST(q.refused, 1) FROM ai_check_questions q JOIN ai_checks k ON k.tenant_id = q.tenant_id AND k.id = q.check_id
-		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.ended_at > COALESCE(k.continued_at, '-infinity') AND q.outcome IN ('answered', 'failed', 'refused')
+		WHERE q.tenant_id = $1 AND q.check_id = $2 AND q.ended_at > COALESCE(k.continued_at, '-infinity') AND q.outcome IN ('answered', 'failed', 'refused', 'own_fault')
 		ORDER BY q.ended_at DESC, q.id LIMIT 20`, tenant.String(), check.String())
 	if err != nil {
 		return nil, fmt.Errorf("AI check: %w", err)

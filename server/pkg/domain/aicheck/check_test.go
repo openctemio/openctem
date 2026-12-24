@@ -2,6 +2,7 @@ package aicheck
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -111,6 +112,36 @@ func TestHoldAfter(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, HoldAfter(tc.newest)) })
 	}
+}
+
+// At least 10 of the last 20 without an answer: the connection, whoever was
+// answered in between.
+func TestMostlyAway(t *testing.T) {
+	rep := func(n int, o Outcome) (out []Outcome) {
+		for range n {
+			out = append(out, o)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		newest []Outcome
+		want   bool
+	}{
+		"3 of 20":                 {append(rep(3, OwnFault), rep(17, Answered)...), false},
+		"9 of 20":                 {append(rep(9, OwnFault), rep(11, Answered)...), false},
+		"10 of 20":                {append(rep(10, OwnFault), rep(10, Answered)...), true},
+		"both kinds":              {append(append(rep(5, Refused), rep(5, OwnFault)...), rep(10, Answered)...), true},
+		"5 of 5 is too few":       {rep(5, OwnFault), false},
+		"older ones do not count": {append(rep(15, Answered), rep(20, OwnFault)...), false},
+		"unusable answers do not": {rep(20, Failed), false},
+		"not asked does not":      {append(rep(20, NotAsked), rep(10, OwnFault)...), true},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, MostlyAway(tc.newest)) })
+	}
+	a, x := strings.Repeat(EndAnswered, 15), strings.Repeat(EndNone, 4)
+	require.False(t, Steady(a+x+EndNone))
+	require.True(t, Steady(a+x+EndUnusable))
+	require.False(t, Steady(a+x), "too early to say")
 }
 
 func TestPace(t *testing.T) {

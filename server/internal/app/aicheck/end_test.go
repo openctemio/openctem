@@ -12,10 +12,21 @@ import (
 func TestEndOf_AConnectionThatIsNotRight(t *testing.T) {
 	for _, code := range []string{
 		aitriage.FailAuth, aitriage.FailQuota, aitriage.FailModelNotAvailable, aitriage.FailPlatformModelNotAvailable,
-		aitriage.FailAccessDenied, aitriage.FailWrongAddress, aitriage.FailNotAnAIAnswer, aitriage.FailCertificate, aitriage.FailNotSupported,
+		aitriage.FailWrongAddress, aitriage.FailNotAnAIAnswer, aitriage.FailCertificate,
 	} {
-		if got := EndOf(code); got.Outcome != aicheckdom.Refused {
+		if got := EndOf(code); got != (End{Outcome: aicheckdom.Refused}) {
 			t.Errorf("%s: %+v, want refused", code, got)
+		}
+	}
+	// These can be the fault of one question; a rate limit cannot.
+	for _, code := range []string{aitriage.FailUnavailable, aitriage.FailTimeout, aitriage.FailNotSupported, aitriage.FailAccessDenied} {
+		if !EndOf(code).Doubt {
+			t.Errorf("%s: no doubt", code)
+		}
+	}
+	for _, code := range []string{aitriage.FailRateLimited, aitriage.FailWaitedTooLong} {
+		if got := EndOf(code); got != (End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway}) {
+			t.Errorf("%s: %+v", code, got)
 		}
 	}
 	// One finding is too large: it is named with that reason, not asked again,

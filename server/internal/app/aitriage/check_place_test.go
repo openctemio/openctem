@@ -150,3 +150,45 @@ func TestProcessTriage_TheAddressDoesNotResolve(t *testing.T) {
 	require.False(t, errors.As(ask(), &waits))
 	require.Equal(t, aitriagedom.TriageStatusFailed, r.triage.rows[r.row.ID()].Status())
 }
+
+// The small question of a check: whether anything answers at the connection. It
+// holds no finding data and counts for the budget.
+func TestAnswersForCheck(t *testing.T) {
+	budget := func(row *BudgetRow) *budgetRepoMock { return &budgetRepoMock{row: row} }
+	for name, c := range map[string]struct {
+		model      *scripted
+		row        *BudgetRow
+		yes, known bool
+		asked      int
+	}{
+		"it answers":                {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, BlockThresholdPct: 100}, true, true, 1},
+		"it answers nonsense":       {&scripted{err: llm.ErrInvalidResponse}, nil, true, true, 1},
+		"it is away":                {&scripted{err: llm.ErrUnavailable}, nil, false, true, 1},
+		"it refuses everything":     {&scripted{err: llm.ErrAccessDenied}, nil, false, true, 1},
+		"too many requests":         {&scripted{err: llm.ErrRateLimited}, nil, false, false, 1},
+		"no place became free":      {&scripted{err: fmt.Errorf("places: %w", &llm.WaitError{})}, nil, false, false, 1},
+		"the budget is used up":     {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 1000, BlockThresholdPct: 100}, false, false, 0},
+		"the small question itself": {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 980, BlockThresholdPct: 100}, false, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newQuestionRig(t, vulnerability.SeverityLow, c.model, webEvidence(true))
+			repo := budget(c.row)
+			r.svc.SetBudgetService(NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog()))
+			yes, known, err := r.svc.AnswersForCheck(t.Context(), r.tenantID)
+			require.NoError(t, err)
+			require.Equal(t, []bool{c.yes, c.known}, []bool{yes, known})
+			require.Len(t, c.model.got, c.asked)
+			for _, q := range c.model.got {
+				require.NotContains(t, q.SystemPrompt+q.UserPrompt, "Backup file")
+			}
+			if len(c.model.says) > 0 && c.asked > 0 {
+				require.Equal(t, int64(40), repo.incrementDelta, "its tokens count")
+			}
+		})
+	}
+	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{}, webEvidence(true))
+	r.svc.SetBudgetService(NewBudgetService(&budgetRepoMock{getErr: errors.New("database away")}, BudgetServiceConfig{Enabled: true}, nopLog()))
+	yes, known, _ := r.svc.AnswersForCheck(t.Context(), r.tenantID)
+	require.False(t, yes || known)
+	require.Empty(t, r.model.got, "a budget that cannot be read asks nothing")
+}

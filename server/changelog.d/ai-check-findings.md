@@ -9,6 +9,7 @@
 - Before the start the estimate says by how many tokens the month's budget is short, that a platform administrator can raise it, and when the next month begins. After the trial it goes by what was measured.
 - Before the start the estimate names, for each kind, the findings the AI cannot call a false positive and why: no evidence for this connection, the data level, or nothing recorded. When the AI settings change before the start, the estimate is made again.
 - A finding about a hard-coded password, key or token goes to a person when its value is hidden: the AI cannot tell an example from a live one, so it is not asked. The results can be filtered to these.
+- One question that always fails goes to a person after three tries, and the others go on. Only when at least half of the last questions fail is it the connection: then the check waits and goes on by itself.
 - When the name of an AI server does not resolve for a while, AI triage and AI checks wait and go on by themselves.
 - The answers can be exported as CSV with their reasons, without quotes, by people who may export findings.
 - Passwords, keys and tokens in lines of code go to no AI model, also with "Secret values too" on. That choice is about the title and description of a finding; names, addresses and the rest of the code still go out with real data on.

@@ -33,6 +33,11 @@ func (q checkQuestions) Place(ctx context.Context, tenant shared.ID) (aicheck.Pl
 	return q.svc.PlaceForCheck(ctx, tenant)
 }
 
+// Answers asks the connection the small question of a connection test.
+func (q checkQuestions) Answers(ctx context.Context, tenant shared.ID) (yes, known bool, err error) {
+	return q.svc.AnswersForCheck(ctx, tenant)
+}
+
 // checkEvidence reads what may be said about a finding with evidence.
 type checkEvidence struct {
 	allowed interface {
