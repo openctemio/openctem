@@ -279,9 +279,14 @@ func (m *Masker) token(c Class, prefix, value string) string {
 // value is not kept anywhere, unless the policy sends secrets: then it is
 // returned as it is and kept in memory, so that it can be taken out of the
 // answer (Unmasker.Unmask).
-func (m *Masker) secretToken(kind, value string) string {
+func (m *Masker) secretToken(kind, value string, found ...string) string {
 	if m.policy.Real && m.policy.RealSecrets {
 		m.sent = append(m.sent, secretParts(kind, value)...)
+		for _, v := range found {
+			if v != value {
+				m.sent = append(m.sent, secretParts(kind, v)...)
+			}
+		}
 		return value
 	}
 	m.secrets = append(m.secrets, secretInfo{kind: kind, length: len(value)})

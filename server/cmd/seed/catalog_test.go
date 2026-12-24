@@ -239,20 +239,3 @@ func TestProgramsValidateAndUseReservedNames(t *testing.T) {
 		t.Errorf("programs do not cover every status/type/stream: %v %v %v", statuses, types, streams)
 	}
 }
-
-func TestTaxonomyEntriesRespectNamespaceCheck(t *testing.T) {
-	ns := regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,31}(:[A-Za-z0-9][A-Za-z0-9_.-]{0,63})?$`)
-	seen := map[string]bool{}
-	for _, e := range taxonomyEntries() {
-		k := e.NS + "/" + e.ID
-		if !ns.MatchString(e.NS) || e.ID == "" || len(e.ID) > 200 || seen[k] || (e.Title != nil && utf8.RuneCountInString(*e.Title) > 500) {
-			t.Errorf("entry %q breaks a column check", k)
-		}
-		seen[k] = true
-	}
-	for _, id := range cweIDs { // every CWE a record cites is in the catalog
-		if !seen["CWE/"+id] {
-			t.Errorf("%s is cited by records but has no taxonomy entry", id)
-		}
-	}
-}

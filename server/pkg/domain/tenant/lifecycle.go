@@ -34,8 +34,10 @@ var ErrNoOtherOwner = fmt.Errorf("%w: the organization would be left without an 
 var ErrInvalidReassignTarget = fmt.Errorf("%w: the new owner must be another active member of the organization", shared.ErrValidation)
 
 // ErrEraseNotAllowed is returned when personal data cannot be erased: the
-// member is not offboarded here, or still belongs to another organization.
-var ErrEraseNotAllowed = fmt.Errorf("%w: personal data can be erased only after offboarding, and only when the person belongs to no other organization", shared.ErrConflict)
+// member is not offboarded here, or another organization has, had or waits
+// for the person. One sentence for every reason, so that an owner does not
+// learn which one it is.
+var ErrEraseNotAllowed = fmt.Errorf("%w: personal data can be erased only after offboarding, and only when no other organization has, had or invited this account", shared.ErrConflict)
 
 // LifecycleRef names one thing a member holds or owns.
 type LifecycleRef struct {
@@ -229,7 +231,8 @@ type LifecycleRepository interface {
 	Rejoin(ctx context.Context, m *Membership) error
 	// ErasePersonalData anonymises the user's name and email and clears
 	// their credentials. Allowed only when the membership in tenantID is
-	// offboarded and the user has no other non-offboarded membership.
+	// offboarded and no other organization has, had or waits for the user
+	// (membership of any status, open invitation or request).
 	ErasePersonalData(ctx context.Context, tenantID, userID shared.ID, label string) error
 	// ActiveAdminIDs returns the active owners and administrators of the tenant.
 	ActiveAdminIDs(ctx context.Context, tenantID shared.ID) ([]shared.ID, error)

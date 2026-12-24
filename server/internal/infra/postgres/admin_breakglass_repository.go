@@ -79,12 +79,13 @@ func (r *AdminRepository) GuardedUpdate(ctx context.Context, a *admin.AdminUser)
 		if n, _ := res.RowsAffected(); n == 0 {
 			return admin.ErrAdminNotFound
 		}
-		if !a.IsActive() {
-			// In the same transaction, so a deactivated administrator has no
-			// open session left to list or to use after a later activation.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM admin_sessions WHERE admin_id = $1`, a.ID().String()); err != nil {
-				return fmt.Errorf("end sessions of a deactivated admin: %w", err)
-			}
+		if a.IsActive() {
+			return nil
+		}
+		// A deactivated administrator is signed out in the same act: a session
+		// left behind would work again once they are activated.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM admin_sessions WHERE admin_id = $1`, a.ID().String()); err != nil {
+			return fmt.Errorf("end the sessions of a deactivated administrator: %w", err)
 		}
 		return nil
 	})
