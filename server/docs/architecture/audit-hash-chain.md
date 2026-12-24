@@ -129,6 +129,11 @@ again when it is read, so a row from an earlier version is covered too. Reading 
 It hides a value whose name marks it as a secret (`IsSecretField`), also inside objects, lists and pairs of name and
 value; credentials recognizable by their form; the user info and query of an address; and the path of an incoming webhook.
 A hidden value that changed reads `[changed]`, one that did not, or part of a larger value, `[hidden]`.
+A credential or address inside a text leaves `[hidden]` or `[REDACTED]` in its place.
+
+The check of the chain hashes the stored row, never what a reader gets, so an old row with a secret stays intact. An
+export carries no hashes and not every hashed column, so nobody can check the file against the chain, and a mark in it
+is no sign of tampering. The retention archive holds the rows as stored, with their hashes.
 
 | Writer | What it records |
 |---|---|
