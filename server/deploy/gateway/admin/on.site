@@ -104,4 +104,6 @@
 	import console_site
 }
 
-import {$OPENCTEM_ADMIN_NAMES_FILE:off}.names
+# off.site (nothing) unless the console has a TLS port of its own. That file is
+# in every copy of this directory (the kits' files in smoke-test.sh).
+import {$OPENCTEM_ADMIN_NAMES_FILE:off.site}

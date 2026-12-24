@@ -279,11 +279,23 @@ describe('Platform AI provider', () => {
     render(<PlatformAIForm settings={compat} canEdit onSaved={() => {}} />)
     expect(screen.getByRole('switch', { name: /Allow private addresses/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('switch', { name: /Offer platform AI/ }))
+    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
+    expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Model'), 'llama3')
-    expect(screen.getByText(/Choose a model and a base URL/)).toBeInTheDocument()
+    expect(screen.queryByText('Choose a model.')).toBeNull()
+    expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Base URL'), 'http://10.0.0.5:11434/v1')
+    expect(screen.queryByText('Enter the base URL.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('has the save bar, and its room on a phone, after everything else on the page', async () => {
+    const { container } = render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
+    expect(container.querySelector('[data-slot="settings-save-bar-space"]')).toBe(
+      container.lastElementChild
+    )
   })
 
   it('asks for the key again when the address, the sign-in or the authority changes', async () => {

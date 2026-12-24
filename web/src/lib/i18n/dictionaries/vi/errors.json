@@ -56,6 +56,7 @@
   "errors.INVALID_INCLUDE": "Tham số include không hợp lệ.",
   "errors.INVALID_QUERY": "Truy vấn không hợp lệ.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "Bạn vẫn đang phụ trách công việc trong tổ chức này. Hãy nhờ quản trị viên cho bạn rời đi và giao lại công việc đó.",
+  "errors.MEMBER_ERASE_NOT_ALLOWED": "Tổ chức của bạn không thể xóa tài khoản này. Cần cho người đó thôi việc trước, và tài khoản không thuộc, chưa từng thuộc và không được mời vào tổ chức nào khác. Người đó có thể tự xóa tài khoản trong phần cài đặt tài khoản.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Tổ chức của bạn yêu cầu xác thực hai lớp. Đăng nhập lại để thiết lập.",
   "errors.MFA_REQUIRED_BY_POLICY": "Tài khoản của bạn bắt buộc phải dùng xác thực hai lớp nên không thể tắt. Hãy thay ứng dụng xác thực để chuyển sang thiết bị mới.",
   "errors.MODULE_NOT_ENABLED": "Mô-đun này chưa được bật cho tổ chức của bạn.",
