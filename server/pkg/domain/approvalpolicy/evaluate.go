@@ -32,11 +32,14 @@ const (
 	// ReasonAutomationCannotSelf: an automation made the request; a person
 	// always decides it, whatever the organization's approval level.
 	ReasonAutomationCannotSelf = "automation_cannot_decide"
-	ReasonGroupDecision        = "group_decision"
-	ReasonPoolFallback         = "security_pool_fallback"
-	ReasonNoEligibleApprover   = "no_eligible_approver"
-	ReasonNotEnoughApprovers   = "not_enough_eligible_approvers"
-	ReasonActorExtraSignoff    = "actor_request_extra_signoff"
+	// ReasonChangedByAnother: somebody other than the requester changed what
+	// the rule matches, so the requester does not decide it alone.
+	ReasonChangedByAnother   = "changed_by_another_person"
+	ReasonGroupDecision      = "group_decision"
+	ReasonPoolFallback       = "security_pool_fallback"
+	ReasonNoEligibleApprover = "no_eligible_approver"
+	ReasonNotEnoughApprovers = "not_enough_eligible_approvers"
+	ReasonActorExtraSignoff  = "actor_request_extra_signoff"
 )
 
 // ExcludeReason says why a member may not approve a request.
@@ -46,6 +49,8 @@ const (
 	ExcludedRequester  ExcludeReason = "requester"
 	ExcludedAssetOwner ExcludeReason = "asset_owner"
 	ExcludedAssignee   ExcludeReason = "assignee"
+	// ExcludedEditor: the person changed what a waiting rule matches.
+	ExcludedEditor ExcludeReason = "editor"
 )
 
 // Candidate is one member of the approver pool: they hold the kind's approve
@@ -87,6 +92,9 @@ type Request struct {
 	AssetOwners []shared.ID
 	// AssigneeID is the finding's assignee, if any.
 	AssigneeID *shared.ID
+	// Editors are the people who changed what a waiting rule matches (rule
+	// id, tool or path) since it was made. None of them signs off.
+	Editors []shared.ID
 	// Approvers is the approver pool.
 	Approvers []Candidate
 	// SecurityPoolConfigured: the organization named a security pool group.
@@ -219,6 +227,9 @@ func Evaluate(p Policy, r Request) Result {
 			// A person never hides a risk on an asset they own alone.
 			tier = TierPeer
 			res.Reasons = append(res.Reasons, ReasonRequesterOwnsAsset)
+		case changedByAnother(r):
+			tier = TierPeer
+			res.Reasons = append(res.Reasons, ReasonChangedByAnother)
 		}
 	}
 	res.Tier = tier
@@ -238,6 +249,27 @@ func Evaluate(p Policy, r Request) Result {
 	return res
 }
 
+// changedByAnother reports whether somebody other than the requester changed
+// what the rule matches.
+func changedByAnother(r Request) bool {
+	for _, id := range r.Editors {
+		if id != r.RequesterID {
+			return true
+		}
+	}
+	return false
+}
+
+// ByAnotherPerson is the evaluation of a waiting request that somebody other
+// than its requester decides: a tier that would let the requester decide
+// alone asks for one approval instead (nobody signs off a single tier).
+func (r Result) ByAnotherPerson() Result {
+	if r.Tier == TierSingle {
+		r.Tier, r.Required = TierPeer, TierPeer.RequiredApprovals()
+	}
+	return r
+}
+
 // fillPools computes who may sign off.
 func (res *Result) fillPools(p Policy, r Request, isOwner func(shared.ID) bool) {
 	res.Excluded = map[shared.ID]ExcludeReason{}
@@ -245,6 +277,8 @@ func (res *Result) fillPools(p Policy, r Request, isOwner func(shared.ID) bool) 
 		switch {
 		case !r.RequesterID.IsZero() && c.UserID == r.RequesterID:
 			res.Excluded[c.UserID] = ExcludedRequester
+		case containsID(r.Editors, c.UserID):
+			res.Excluded[c.UserID] = ExcludedEditor
 		case isOwner(c.UserID):
 			res.Excluded[c.UserID] = ExcludedAssetOwner
 		case p.ExcludeAssignee && r.AssigneeID != nil && c.UserID == *r.AssigneeID:
@@ -521,6 +555,8 @@ func excludedMessage(why ExcludeReason) string {
 		return "you cannot approve your own request"
 	case ExcludedAssetOwner:
 		return "you own the asset of this finding; another person must approve"
+	case ExcludedEditor:
+		return "you changed what this exception matches; another person must approve it"
 	case ExcludedAssignee:
 		return "you are assigned to this finding; another person must approve"
 	}

@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,9 @@ type SignoffRecord struct {
 // (*postgres.SuppressionRepository).
 type signoffRepository interface {
 	RuleSignoffs(ctx context.Context, tenantID, ruleID shared.ID) ([]approvalpolicy.Signoff, error)
+	// RuleEditors are the people who changed what the rule matches (its rule
+	// id, tool or path) since it was made, from the rule's own trail.
+	RuleEditors(ctx context.Context, tenantID, ruleID shared.ID) ([]shared.ID, error)
 	// ApproveWithSignoff locks the rule (pending, the reviewed version),
 	// judges the signer with decide against the sign-offs in, records the
 	// sign-off and, when it completes the rule, calls finish (which approves
@@ -121,6 +125,7 @@ func (s *Service) approveUnderPolicy(ctx context.Context, rule *Rule, input Appr
 	if err != nil {
 		return nil, err
 	}
+	res = res.ByAnotherPerson()
 	// An accepted-risk or won't-fix rule ends no later than the cap of the
 	// worst finding it matches now.
 	if res.MaxAcceptance > 0 && rule.ExpiresAt() != nil && rule.ExpiresAt().After(time.Now().Add(res.MaxAcceptance)) {
@@ -227,9 +232,13 @@ func (s *Service) trySign(ctx context.Context, rule *Rule, viewer shared.ID) err
 	if !ok {
 		return shared.ErrNotImplemented
 	}
-	if !rule.RequestedBy().IsZero() && rule.RequestedBy() == viewer {
-		// The sole active owner may approve their own rule (with a reason
-		// and a code); anyone else is judged by the policy below.
+	own, err := s.wroteRule(ctx, rule, viewer)
+	if err != nil {
+		return err
+	}
+	if own {
+		// The sole active owner may approve a rule they made or changed (with
+		// a reason and a code); anyone else is judged by the policy below.
 		sole, err := s.isSoleActiveOwner(ctx, rule.TenantID(), viewer)
 		if err != nil || sole {
 			return err
@@ -243,6 +252,26 @@ func (s *Service) trySign(ctx context.Context, rule *Rule, viewer shared.ID) err
 	if err != nil {
 		return err
 	}
-	_, err = res.Sign(viewer, prior)
+	_, err = res.ByAnotherPerson().Sign(viewer, prior)
 	return err
+}
+
+// wroteRule reports whether the person requested the rule or changed what it
+// matches: neither is a second pair of eyes on it.
+func (s *Service) wroteRule(ctx context.Context, rule *Rule, by shared.ID) (bool, error) {
+	if by.IsZero() {
+		return false, nil
+	}
+	if rule.RequestedBy() == by {
+		return true, nil
+	}
+	repo, ok := s.repo.(signoffRepository)
+	if !ok {
+		return false, nil
+	}
+	editors, err := repo.RuleEditors(ctx, rule.TenantID(), rule.ID())
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(editors, by), nil
 }

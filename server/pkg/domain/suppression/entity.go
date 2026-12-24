@@ -101,6 +101,9 @@ type Rule struct {
 	reviewFlaggedAt *time.Time
 	reviewReason    string
 
+	// newEditor: see NewEditor (never stored).
+	newEditor shared.ID
+
 	// Approval policy (RFC-111): the structured reason, the tier and the
 	// number of approvers; collected sign-offs (read only).
 	reasonCode         string
@@ -248,6 +251,17 @@ func (r *Rule) ClearReview() {
 	r.reviewFlaggedAt = nil
 	r.reviewReason = ""
 }
+
+// criteria are the fields that say what the rule matches and that an edit can
+// change.
+type criteria struct{ ruleID, toolName, pathPattern string }
+
+func (r *Rule) criteria() criteria { return criteria{r.ruleID, r.toolName, r.pathPattern} }
+
+// NewEditor is the person whose change of what the rule matches is not in the
+// rule's trail yet (zero: none). The approval policy counts them with the
+// editors of the trail.
+func (r *Rule) NewEditor() shared.ID { return r.newEditor }
 
 // Setters for criteria
 

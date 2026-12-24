@@ -37,6 +37,23 @@ func (r *SuppressionRepository) RuleSignoffs(ctx context.Context, tenantID, rule
 	return listSignoffsSince(ctx, r.db, tenantID, signoffSubjectRule, ruleID, updatedAt)
 }
 
+// RuleEditors lists the people who changed the rule id, the tool or the path
+// of the rule since it was made (see suppression.signoffRepository). The rows
+// are written in the same transaction as the change.
+func (r *SuppressionRepository) RuleEditors(ctx context.Context, tenantID, ruleID shared.ID) ([]shared.ID, error) {
+	ids, err := r.uuidColumn(ctx, `
+		SELECT DISTINCT a.actor_id::text
+		FROM suppression_rule_audit a
+		JOIN suppression_rules sr ON sr.id = a.suppression_rule_id
+		WHERE sr.tenant_id = $1 AND sr.id = $2
+		  AND a.action = 'updated' AND a.actor_id IS NOT NULL
+		  AND a.details ?| ARRAY['rule_id', 'tool_name', 'path_pattern']`, tenantID.String(), ruleID.String())
+	if err != nil {
+		return nil, fmt.Errorf("read who changed the suppression rule: %w", err)
+	}
+	return ids, nil
+}
+
 // ApproveWithSignoff records one approval of a pending rule and approves the
 // rule when it completes it (see suppression.signoffRepository).
 func (r *SuppressionRepository) ApproveWithSignoff(ctx context.Context, rule *suppression.Rule, reviewedUpdatedAt time.Time,

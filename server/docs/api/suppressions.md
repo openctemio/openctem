@@ -253,6 +253,12 @@ with a single eligible approver, that person may approve their own rule only if
 they are the owner; the approval is recorded in the audit log as
 `suppression_rule.self_approved` at Critical severity.
 
+A person who changed what a waiting rule matches (`rule_id`, `tool_name` or
+`path_pattern`) does not approve it either: `403 APPROVER_NOT_ELIGIBLE` with
+`details.reason: "editor"`. This holds for every person who changed one of
+these fields, also when the change was later undone. A change of the name, the
+description or the end date does not count.
+
 ### Response
 
 Returns the updated rule with `status: "approved"`, `approved_by`, and `approved_at` fields populated.

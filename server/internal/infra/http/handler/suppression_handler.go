@@ -411,7 +411,7 @@ func (h *SuppressionHandler) GetRule(w http.ResponseWriter, r *http.Request) {
 
 // SuppressionApprovalRefusal is why the caller cannot approve a pending rule
 // now: an approval policy code (APPROVER_NOT_ELIGIBLE, NO_ELIGIBLE_APPROVER)
-// and its reason (requester, asset_owner, already_signed, ...).
+// and its reason (requester, editor, asset_owner, already_signed, ...).
 type SuppressionApprovalRefusal struct {
 	Code   string `json:"code"`
 	Reason string `json:"reason"`
@@ -634,7 +634,7 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 	}
 	if result.SelfApproved {
 		action = auditdom.ActionSuppressionRuleSelfApproved
-		msg = "Suppression rule approved by its own requester (the owner, the only eligible approver) with a fresh authenticator code"
+		msg = "Suppression rule approved by the person who requested or changed it (the owner, the only eligible approver) with a fresh authenticator code"
 	}
 	actx := auditapp.AuditContext{
 		TenantID:   middleware.GetTenantID(r.Context()),

@@ -407,15 +407,18 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 	}
 
 	selfApproved := false
-	selfRequest := !rule.RequestedBy().IsZero() && rule.RequestedBy() == input.ApprovedBy
+	selfRequest, err := s.wroteRule(ctx, rule, input.ApprovedBy)
+	if err != nil {
+		return nil, err
+	}
 	if s.policy != nil && !selfRequest {
 		return s.approveUnderPolicy(ctx, rule, input)
 	}
 	if selfRequest {
 		// The only one-person path is the sole active person of the
 		// organization (an owner, with a reason and a fresh code). Anyone
-		// else approving their own rule is judged by the policy, which
-		// excludes the requester.
+		// else approving a rule they made or changed is judged by the policy,
+		// which excludes the requester and the editors.
 		sole, err := s.isSoleActiveOwner(ctx, input.TenantID, input.ApprovedBy)
 		if err != nil {
 			return nil, err
@@ -566,27 +569,40 @@ func (s *Service) UpdateRule(ctx context.Context, input UpdateRuleInput) (*Rule,
 		return nil, ErrRuleNotPending
 	}
 
+	// The trail names only the fields that really changed: whoever changed
+	// what the rule matches does not approve it (RuleEditors), and a form
+	// that sends every field back must not make its sender an editor.
 	changes := make(map[string]any)
+	matched := rule.criteria()
 
-	if input.Name != nil {
+	if input.Name != nil && *input.Name != rule.Name() {
 		rule.SetName(*input.Name)
 		changes["name"] = *input.Name
 	}
-	if input.Description != nil {
+	if input.Description != nil && *input.Description != rule.Description() {
 		rule.SetDescription(*input.Description)
 		changes["description"] = *input.Description
 	}
 	if input.RuleIDPat != nil {
 		rule.SetRuleIDPattern(*input.RuleIDPat)
-		changes["rule_id"] = *input.RuleIDPat
 	}
 	if input.ToolName != nil {
 		rule.SetToolName(*input.ToolName)
-		changes["tool_name"] = *input.ToolName
 	}
 	if input.PathPattern != nil {
 		rule.SetPathPattern(*input.PathPattern)
-		changes["path_pattern"] = *input.PathPattern
+	}
+	if now := rule.criteria(); now != matched {
+		if now.ruleID != matched.ruleID {
+			changes["rule_id"] = now.ruleID
+		}
+		if now.toolName != matched.toolName {
+			changes["tool_name"] = now.toolName
+		}
+		if now.pathPattern != matched.pathPattern {
+			changes["path_pattern"] = now.pathPattern
+		}
+		rule.newEditor = input.UpdatedBy
 	}
 	if input.ExpiresAt != nil {
 		if *input.ExpiresAt == "" {
@@ -625,6 +641,13 @@ func (s *Service) UpdateRule(ctx context.Context, input UpdateRuleInput) (*Rule,
 	// Save the rule and its audit entry atomically.
 	if err := s.repo.SaveWithAudit(ctx, rule, "updated", &input.UpdatedBy, changes); err != nil {
 		return nil, err
+	}
+	// The change left a rule one person decides, and its requester made it:
+	// it is decided as at creation.
+	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil && rule.RequestedBy() == input.UpdatedBy {
+		if err := s.approveAlone(ctx, rule); err != nil {
+			return nil, err
+		}
 	}
 
 	return rule, nil

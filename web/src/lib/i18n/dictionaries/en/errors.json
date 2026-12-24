@@ -4,6 +4,7 @@
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "You already approved this request. Another person must approve it too.",
   "errors.APPROVER_NOT_ELIGIBLE.asset_owner": "You own the asset this request is about, so another person must approve it.",
   "errors.APPROVER_NOT_ELIGIBLE.assignee": "This is assigned to you, and your organization does not let the assignee approve. Another person must.",
+  "errors.APPROVER_NOT_ELIGIBLE.editor": "You changed what this exception matches, so another person must approve it.",
   "errors.APPROVER_NOT_ELIGIBLE.not_an_approver": "You are not an eligible approver for this request.",
   "errors.APPROVER_NOT_ELIGIBLE.not_in_security_pool": "This request needs an approver from the security reviewer group.",
   "errors.APPROVER_NOT_ELIGIBLE.requester": "You asked for this, so another person must approve it.",

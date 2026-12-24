@@ -46,8 +46,9 @@ Rules follow the organization's approval policy (RFC-111,
   transaction, the rule's audit records it with `decided_alone`). An
   organization cell above the platform default still applies.
 - **Who approves:** members with `findings:suppressions:approve` (owners and
-  admins included), never the requester (except the lone-owner path above) and
-  never an owner of the asset of a matched finding or of the rule's asset.
+  admins included), never the requester or a person who changed what the
+  waiting rule matches (its rule id, tool or path; both except the lone-owner
+  path above) and never an owner of the asset of a matched finding or of the rule's asset.
   The security pool and its fallback work as for finding requests.
 - **Sign-offs:** each approval is a row in `approval_signoffs`
   (`subject_type = suppression_rule`); the last required one approves the rule
