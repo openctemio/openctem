@@ -854,6 +854,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h := handler.NewBranchHandler(svc.Branch, v, log)
 			// S-2: wire AssetService so branch handler can verify repo ownership.
 			h.SetAssetService(svc.Asset)
+			if repos.CIRun != nil {
+				h.SetBranchScans(repos.CIRun)
+			}
 			return h
 		}(),
 
