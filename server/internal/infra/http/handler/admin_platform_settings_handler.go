@@ -1204,7 +1204,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		typed := req.input()
 		in = &typed
 	}
-	extendWriteTime(w)
+	extendWriteTime(w, llm.MaxCheckTime)
 	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
 	failed := (*platformai.TestError)(nil)
 	switch {
