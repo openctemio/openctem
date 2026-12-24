@@ -177,10 +177,10 @@ two API replicas on one database.
     first late answers no more than 2 or 3 calls run at once, and all 30 are
     answered.
 21. **A day passes** (R14): a run that waited 24 hours ends with that reason.
-22. **Several connections** (R22): two connections with 60 waiting runs and 100 places
+24. **Several connections** (R22): two connections with 60 waiting runs and 100 places
     each keep every worker busy, half each. A run on a third one starts with the
     first worker that gets free.
-23. **No turn is lost** (R22): of four connections one is paused and one has no free
+25. **No turn is lost** (R22): of four connections one is paused and one has no free
     place. The other two take turns without a gap. When the one served last has no
     work any more, the next one follows.
 
