@@ -67,6 +67,20 @@ export function whyLabel(t: T, why: string | undefined): string {
   return t(`aiWork.why.${known}`, WHY[known])
 }
 
+/** Why the AI can never call a finding a false positive. */
+const NO_GROUND: Record<string, string> = {
+  evidence_off: 'the AI gets nothing the scanner recorded.',
+  data_level: 'the data level holds back the part that would show it.',
+  not_recorded: 'the scanner recorded nothing that would show it.',
+  never: 'leaked secrets, findings a person wrote and texts that give orders need a person.',
+  other: 'another reason.',
+}
+
+export function groundLabel(t: T, reason: string): string {
+  const known = Object.hasOwn(NO_GROUND, reason) ? reason : 'other'
+  return t(`aiWork.noGround.${known}`, NO_GROUND[known])
+}
+
 /** The texts of a finding the AI may get, by the server's name for them. */
 const SENT: Record<string, { key: string; text: string }> = {
   'finding.title': { key: 'title', text: 'the title' },

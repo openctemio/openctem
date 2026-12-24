@@ -10,11 +10,13 @@ import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { formatNumber } from '@/lib/app-locale'
+import { useCanMutate } from '@/lib/permissions'
 import { leftOutLabel } from '../lib/kinds'
 import { roughTime, timeDetail } from '../lib/time-left'
 import type { AICheck, CheckLevel } from '../types'
 import { FactRow, Facts } from './facts'
 import { LevelChoice } from './level-choice'
+import { NoFalsePositiveNote } from './no-false-positive'
 import { TokenShortage } from './token-shortage'
 
 /** Room above the estimate, in round thousands. */
@@ -32,6 +34,7 @@ export function ReadyScreen({
   onStart: (settings: { level: CheckLevel; limit_tokens: number }) => void
 }) {
   const { t } = useTranslation()
+  const canChange = useCanMutate('PUT /api/v1/organization/settings/ai')
   const { counts, estimate } = check
   const [level, setLevel] = useState<CheckLevel>(check.level)
   const [typed, setTyped] = useState<string | null>(null)
@@ -97,11 +100,16 @@ export function ReadyScreen({
             'The text and the evidence of each finding, as far as your AI settings allow.'
           )}
         >
-          <Link href="/settings/ai" className="underline">
-            {t('aiWork.ready.settings', 'AI settings')}
-          </Link>
+          {canChange ? (
+            <Link href="/settings/ai" className="underline">
+              {t('aiWork.ready.settings', 'AI settings')}
+            </Link>
+          ) : (
+            t('aiWork.ready.settings', 'AI settings')
+          )}
         </FactRow>
       </Facts>
+      <NoFalsePositiveNote check={check} />
       {/* The limit is set right below, so only the month is said here. */}
       <TokenShortage estimate={estimate && { ...estimate, limit_short: 0 }} />
       {may && (

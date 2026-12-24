@@ -14,9 +14,11 @@ import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { get } from '@/lib/api/client'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { toDisplayText } from '@/lib/untrusted-text'
 import {
+  aiCheckUrl,
   changeAICheck,
   enlargeTrial,
   runCheck,
@@ -25,7 +27,7 @@ import {
 } from '../api/use-ai-checks'
 import { useVisit } from '../api/use-visit'
 import { checkNotice, checkScreen, type NoticeAction } from '../lib/check-view'
-import type { AICheck } from '../types'
+import type { AICheck, CheckLevel } from '../types'
 import { CheckNoticeBand } from './check-notice-band'
 import { FirstPart } from './first-part'
 import { ProgressScreen } from './progress-screen'
@@ -46,11 +48,13 @@ export function checkTitle(
 export function AICheckPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const { data: check, error, mutate } = useAICheck(id)
-  useVisit(check)
+  useVisit(check, () => void mutate())
   const [busy, setBusy] = useState(false)
   const [comparing, setComparing] = useState(false)
   const [ending, setEnding] = useState(false)
   const [raising, setRaising] = useState(false)
+  /** The server refused to start with an estimate made under older AI settings. */
+  const [remade, setRemade] = useState(false)
   const title = check ? checkTitle(t, check) : t('aiWork.check.short', 'AI work')
   useBreadcrumbTitle(title)
 
@@ -66,6 +70,24 @@ export function AICheckPage({ id }: { id: string }) {
       setBusy(false)
     }
   }
+
+  const start = (settings: { level: CheckLevel; limit_tokens: number }, before: AICheck) =>
+    act(async () => {
+      if (settings.level !== before.level || settings.limit_tokens !== before.limit_tokens)
+        await changeAICheck(id, settings)
+      try {
+        const started = await sendCheckCommand(id, 'start')
+        setRemade(false)
+        return started
+      } catch (err) {
+        if (!(err instanceof ApiClientError) || err.statusCode !== 409) throw err
+        // Somebody else may have started it meanwhile: then the refusal is shown as it is.
+        const now = await get<AICheck>(aiCheckUrl(id))
+        if (now.state !== 'ready' && now.state !== 'preparing') throw err
+        setRemade(true)
+        return now
+      }
+    })
 
   if (error && !check) {
     return (
@@ -184,6 +206,14 @@ export function AICheckPage({ id }: { id: string }) {
         </PageHeader>
         {notice && <CheckNoticeBand notice={notice} />}
 
+        {remade && (shown === 'preparing' || shown === 'assign') && (
+          <p className="text-sm font-medium" role="alert" data-testid="ai-check-remade">
+            {t(
+              'aiWork.ready.remade',
+              'The AI settings have changed. The estimate is made again; look at it before you start.'
+            )}
+          </p>
+        )}
         {shown === 'preparing' && (
           <p className="text-muted-foreground text-sm" role="status">
             {t('aiWork.check.preparing', 'Finding out which findings are the same. A moment.')}
@@ -204,13 +234,7 @@ export function AICheckPage({ id }: { id: string }) {
           <ReadyScreen
             check={check}
             busy={busy}
-            onStart={(settings) =>
-              void act(async () => {
-                if (settings.level !== check.level || settings.limit_tokens !== check.limit_tokens)
-                  await changeAICheck(id, settings)
-                return sendCheckCommand(id, 'start')
-              })
-            }
+            onStart={(settings) => void start(settings, check)}
           />
         )}
         {trialOpen && (
