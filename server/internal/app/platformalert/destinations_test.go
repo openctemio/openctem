@@ -478,3 +478,45 @@ func TestSendTest_IsAudited(t *testing.T) {
 		t.Fatalf("no address in the audit log: %s", log)
 	}
 }
+
+// The server clock ran 60 days ahead and was set back: what was stored
+// meanwhile neither hides a broken destination nor the question.
+func TestDestinations_AfterTheClockWasSetBack(t *testing.T) {
+	const lead = 60 * 24 * time.Hour
+	ctx := context.Background()
+	t.Run("failing since a time in the future", func(t *testing.T) {
+		b := newDestBench(t)
+		_ = b.d.DeliverAdmins(ctx, "a", "b")
+		b.hook.err = errors.New("reset")
+		b.now = b.now.Add(lead)
+		_ = b.d.DeliverAdmins(ctx, "a", "b")
+		b.now = b.now.Add(-lead)
+		b.state(StateBroken, "nobody knows for how long it fails")
+		if _, _, w := b.view(); w.BrokenSince == nil || w.BrokenSince.After(b.now) {
+			t.Fatalf("broken since %v, which is in the future", w.BrokenSince)
+		}
+		_ = b.d.DeliverAdmins(ctx, "a", "b")
+		b.state(StateUnconfirmed, "the hour is counted from the next failure")
+		b.now = b.now.Add(time.Hour)
+		b.state(StateBroken, "an hour without success")
+	})
+	t.Run("answered in the future", func(t *testing.T) {
+		b := newDestBench(t)
+		b.now = b.now.Add(lead)
+		b.test()
+		if err := b.answer(true); err != nil {
+			t.Fatal(err)
+		}
+		b.now = b.now.Add(-lead)
+		if d := b.test(); !d.AskSeen {
+			t.Fatalf("a new test asks again: %+v", d)
+		}
+		if err := b.answer(false); err != nil {
+			t.Fatal(err)
+		}
+		b.state(StateBroken, "nobody saw it")
+		if _, _, w := b.view(); w.BrokenSince == nil || w.BrokenSince.After(b.now) {
+			t.Fatalf("broken since %v", w.BrokenSince)
+		}
+	})
+}
