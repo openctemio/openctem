@@ -38,15 +38,35 @@ export function AdminApprovalPrompt() {
   }, [])
 
   if (!needed) return null
-  return <ApprovalDialog needed={needed} onClose={() => setNeeded(null)} />
+  return (
+    <ApprovalDialog
+      // Another action starts anew, whatever the dialog said about the last one.
+      key={`${needed.action} ${needed.target}`}
+      needed={needed}
+      onClose={() => setNeeded(null)}
+    />
+  )
 }
 
-/** The owners who can approve: every active one but the asker and the emergency accounts. */
+/**
+ * The owners who can approve now, by e-mail: active, have opened the console
+ * with a password of their own, and neither the asker nor an emergency account.
+ * Empty when that is not known, or when the list has more pages than the one read.
+ */
 function useOtherOwners(enabled: boolean): string[] {
   const me = useAdminOrNull()
   const { data } = useAdminUsers(1, enabled)
-  return (data?.data ?? [])
-    .filter((a) => a.is_active && a.role === 'super_admin' && !a.is_break_glass && a.id !== me?.id)
+  if (!data || data.total_pages > 1) return []
+  return data.data
+    .filter(
+      (a) =>
+        a.is_active &&
+        a.role === 'super_admin' &&
+        !a.is_break_glass &&
+        !!a.last_used_at &&
+        !a.password_change_required &&
+        a.id !== me?.id
+    )
     .map((a) => a.email)
 }
 
@@ -64,6 +84,7 @@ function ApprovalDialog({ needed, onClose }: { needed: AdminApprovalNeeded; onCl
       onSent={() => {
         sentNow.current = true
         setSent(true)
+        needed.onSent?.()
       }}
       onClose={() => {
         if (!sentNow.current) onClose()
@@ -113,7 +134,7 @@ function WaitingDialog({
                     })
                   : t(
                       'admin.approvals.prompt.sentToOwners',
-                      'Your request went to every other platform owner.'
+                      'Your request went to the other platform owners.'
                     )}{' '}
                 {mailed
                   ? t(
@@ -136,9 +157,13 @@ function WaitingDialog({
           <Button variant="outline" onClick={onClose}>
             {t('admin.approvals.close', 'Close')}
           </Button>
-          <Button asChild onClick={onClose}>
-            <Link href={APPROVALS_PATH}>{t('admin.approvals.prompt.open', 'Open approvals')}</Link>
-          </Button>
+          {!needed.keepPage && (
+            <Button asChild onClick={onClose}>
+              <Link href={APPROVALS_PATH}>
+                {t('admin.approvals.prompt.open', 'Open approvals')}
+              </Link>
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

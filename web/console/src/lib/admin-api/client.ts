@@ -145,6 +145,17 @@ export interface AdminApprovalNeeded {
   pending_approval_id?: string
   /** The reason typed for the refused action: the request starts with it. */
   reason?: string
+  /** See AdminApprovalContext. */
+  keepPage?: boolean
+  onSent?: () => void
+}
+
+/** What the page that starts an action needs from the approval dialog. */
+export interface AdminApprovalContext {
+  /** The page shows something it cannot show again: offer no link away from it. */
+  keepPage?: boolean
+  /** Called when the approval was asked for (not when the dialog is closed). */
+  onSent?: () => void
 }
 
 let approvalPrompt: ((needed: AdminApprovalNeeded) => void) | null = null
@@ -197,6 +208,8 @@ export interface AdminFetchInit {
   body?: unknown
   /** A code the caller already asked for (sent as the step-up header). */
   stepUpCode?: string
+  /** For the approval dialog, should the action need one; never sent. */
+  approval?: AdminApprovalContext
 }
 
 /**
@@ -293,7 +306,7 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
       const needed = approvalNeeded(err)
       if (needed) {
         const reason = typedReason(request.body)
-        approvalPrompt?.(reason ? { ...needed, reason } : needed)
+        approvalPrompt?.({ ...needed, ...(reason ? { reason } : {}), ...request.approval })
         throw err
       }
       const prompt = stepUpPrompt

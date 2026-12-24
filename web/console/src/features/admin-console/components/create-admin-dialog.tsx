@@ -65,7 +65,8 @@ export const ADMIN_ROLE_OPTIONS: {
 /** What became of the additional role that was chosen with the invitation. */
 interface RoleGift {
   key: string
-  result: 'giving' | 'given' | 'asked' | 'not_given'
+  /** not_asked: it needs a second approval, and none was asked for (yet). */
+  result: 'giving' | 'given' | 'asked' | 'not_asked' | 'not_given'
 }
 
 /**
@@ -142,6 +143,13 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setPromoted(null)
   }
 
+  // The approval dialog takes over: nothing went wrong here. What was typed
+  // stays for the repeat after the approval.
+  const makeWay = () => {
+    setOpen(false)
+    setError(null)
+  }
+
   const promote = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!reason.trim()) {
@@ -163,7 +171,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
       onCreated()
     } catch (err) {
       if (isSecondApprovalNeeded(err)) {
-        close()
+        makeWay()
         return
       }
       setError(
@@ -178,14 +186,17 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
 
   // The invitation and its one-time link are on screen by now: whatever comes
   // of the role is said there, and never hides them.
-  const giveRole = async (adminId: string, key: string) => {
+  const giveRole = async (adminId: string, key: string, linkOnScreen: boolean) => {
     setRoleGift({ key, result: 'giving' })
     try {
-      await assignPlatformRole(adminId, key, reason.trim())
+      await assignPlatformRole(adminId, key, reason.trim(), {
+        keepPage: linkOnScreen,
+        onSent: () => setRoleGift({ key, result: 'asked' }),
+      })
       setRoleGift({ key, result: 'given' })
       onCreated()
     } catch (err) {
-      setRoleGift({ key, result: isSecondApprovalNeeded(err) ? 'asked' : 'not_given' })
+      setRoleGift({ key, result: isSecondApprovalNeeded(err) ? 'not_asked' : 'not_given' })
     }
   }
 
@@ -198,6 +209,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     }
     setBusy(true)
     setError(null)
+    setRoleGift(null)
     try {
       const res = await provisionAdministrator({
         email: email.trim(),
@@ -213,11 +225,10 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
         failed: !!res.invitation_failed,
       })
       onCreated()
-      if (extraRole) await giveRole(res.admin.id, extraRole.key)
+      if (extraRole) await giveRole(res.admin.id, extraRole.key, !!res.invitation_url)
     } catch (err) {
       if (isSecondApprovalNeeded(err)) {
-        // The approval dialog takes over: nothing went wrong here.
-        close()
+        makeWay()
         return
       }
       if (err instanceof AdminApiError && err.code === 'EMAIL_HAS_ACCOUNT' && !breakGlass) {
@@ -235,7 +246,14 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpen(true)
+        // The answer about the role must land on this administrator.
+        else if (roleGift?.result !== 'giving') close()
+      }}
+    >
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="me-2 size-4" />
@@ -464,7 +482,9 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               </dl>
             </DialogBody>
             <DialogFooter>
-              <Button onClick={close}>{t('admin.createAdminDialog.done', 'Done')}</Button>
+              <Button onClick={close} disabled={roleGift?.result === 'giving'}>
+                {t('admin.createAdminDialog.done', 'Done')}
+              </Button>
             </DialogFooter>
           </>
         ) : (
