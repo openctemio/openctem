@@ -229,7 +229,7 @@ rc="$(bk "$d" backup)"
 b="$(newest_of "$d")"
 yes_if "after off: unencrypted, and the encrypted one still opens" bash -c "[ '$rc' = 0 ] && [ -s '$b/openctem.dump' ] && [ ! -e '$b/KEY' ] && [ '$(bk "$d" verify "$enc" --passphrase-file "$d/p1")' = 0 ]"
 yes_if "no passphrase on a command line or in an output" bash -c "! grep -qF -e 'passphrase of enough' -e 'also long' '$d/dlog' '$d/compose.log' '$d/bkout' '$d/beout'"
-yes_if "the key helper has no network, mount or container log" bash -c "grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -v -e '--network none.*--log-driver none' | wc -l | grep -qx 0 && ! grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -q -e ' -v ' -e --volume -e --mount"
+yes_if "the key helper has no network, mount or container log" bash -c "grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -v -e '--network none.*--log-driver none' | wc -l | grep -x 0 >/dev/null && ! grep 'entrypoint /app/recovery-kit' '$d/dlog' | grep -e ' -v ' -e --volume -e --mount >/dev/null"
 d="$(fixture)"
 (umask 000 && run_backup "$d" >/dev/null)
 yes_if "an unencrypted backup is 0700 and 0600 under a loose umask" bash -c "[ \$(stat -c %a '$d/backups') = 700 ] && [ -z \"\$(find '$d/backups' -type f ! -perm 600)\" ] && [ -z \"\$(find '$d/backups' -mindepth 1 -type d ! -perm 700)\" ]"

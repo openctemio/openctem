@@ -63,7 +63,7 @@ and the certificate authorities. A database backup cannot be restored without it
 Recovery passphrase (at least 12 characters; keep it apart from the kit):
 The same passphrase again:
 File for the recovery kit (keep it off this server) [/root/openctem-recovery-kit-ctem.example.com-20261208.age]:
-Encrypt backups with this passphrase? Without it they cannot be restored. y/N
+Encrypt backups with this passphrase? If it is lost, they cannot be restored. y/N
 ```
 
 The last question is about the backups `./backup.sh` makes, not the kit: Enter

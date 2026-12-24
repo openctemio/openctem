@@ -20,7 +20,7 @@ be_file() { printf '%s' "$be_dir/backup_encryption"; }
 be_is_on() { [ -e "$(be_file)" ]; }
 
 # be_recipient <key file>: its public key, empty when there is none.
-be_recipient() { sed -n 's/^# recipient: \(age1[0-9a-z]\{1,\}\)$/\1/p' "$1" 2>/dev/null | head -n 1; }
+be_recipient() { sed -n 's/^# recipient: \(age1[0-9a-z]\{1,\}\)$/\1/p' "$1" 2>/dev/null | sed -n 1p; }
 
 # be_run <args...>: the recovery-kit command of this release's API image, with
 # no network, no mount, no capability and no container log.
@@ -32,7 +32,7 @@ be_run() {
 # be_find_image: sets be_image to the image the recovery-kit service uses.
 be_find_image() {
 	[ -z "$be_image" ] || return 0
-	be_image="$(COMPOSE_PROFILES=tools dc config --images recovery-kit 2>/dev/null | head -n 1)" || true
+	be_image="$(COMPOSE_PROFILES=tools dc config --images recovery-kit 2>/dev/null | sed -n 1p)" || true
 	[ -n "$be_image" ] || die "could not read the API image from the compose files (docker compose config)"
 }
 

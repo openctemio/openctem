@@ -471,7 +471,7 @@ if [[ -n "$interactive" ]]; then
 		# shellcheck disable=SC2088 # a typed "~/" is expanded here, by hand
 		[[ "$kit_out" != "~/"* ]] || kit_out="$HOME/${kit_out#"~/"}"
 		if [[ -z "$encrypt" ]]; then
-			case "$(ask "Encrypt backups with this passphrase? Without it they cannot be restored. y/N" n)" in
+			case "$(ask "Encrypt backups with this passphrase? If it is lost, they cannot be restored. y/N" n)" in
 			y | Y | yes) encrypt=yes ;; *) encrypt=no ;;
 			esac
 		fi

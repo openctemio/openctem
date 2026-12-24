@@ -124,7 +124,7 @@ have_file() { [ -s "$1" ] || [ -s "$1.age" ]; }
 # early when it does not open.
 open_backup() {
 	local first
-	first="$(find "$1" -maxdepth 1 -name '*.age' -size +0 | sort | head -n 1)"
+	first="$(find "$1" -maxdepth 1 -name '*.age' -size +0 | sort | sed -n 1p)"
 	[ -n "$first" ] || return 0
 	if [ -n "${BACKUP_AGE_IDENTITY:-}" ] || [ ! -f "$1/KEY" ]; then
 		[ -n "${BACKUP_AGE_IDENTITY:-}" ] && [ -f "$BACKUP_AGE_IDENTITY" ] || die "$1 is encrypted with your own age key: set BACKUP_AGE_IDENTITY to your age identity file"

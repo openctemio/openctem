@@ -89,7 +89,7 @@ install, or one command later, encrypts new backups, and a restore needs only th
 
 ## Interface
 
-- Installer, after the recovery kit questions: "Encrypt backups with this passphrase? Without it they cannot be
+- Installer, after the recovery kit questions: "Encrypt backups with this passphrase? If it is lost, they cannot be
   restored. y/N"
 - Option `--encrypt-backups` (`OPENCTEM_INSTALL_ENCRYPT_BACKUPS=yes`).
 - Summary, one of: "Backups: not encrypted, keep them in a protected place. To encrypt new ones: ./openctem
