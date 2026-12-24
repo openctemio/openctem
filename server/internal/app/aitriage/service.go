@@ -1577,6 +1577,12 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		return ok
 	}
 
+	// allowID is allow for the identifiers sent unmasked: one that carries a
+	// secret is left out, as in an AI agent's bundle (aibundle.Builder.Build).
+	allowID := func(fld aipolicy.Field, v string) bool {
+		return len(safetext.FindSecrets(v)) == 0 && allow(fld)
+	}
+
 	fenced := func(v string, mask bool) string {
 		clean := san.SanitizeForPrompt(v)
 		if strings.Contains(clean, filteredMarker) && !strings.Contains(v, filteredMarker) {
@@ -1622,7 +1628,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	// Source / ToolName / CVE / CWE / OWASP / ComplianceImpact are all
 	// adapter-controlled strings: a malicious or compromised scanner adapter
 	// can put prompt-injection payloads into any of them, so each is fenced.
-	if allow(aipolicy.FieldFindingSource) && allow(aipolicy.FieldFindingTool) {
+	if allowID(aipolicy.FieldFindingSource, string(f.Source())) && allowID(aipolicy.FieldFindingTool, f.ToolName()) {
 		fmt.Fprintf(&b, "- **Source**: %s (%s)\n", field(string(f.Source())), field(f.ToolName()))
 	}
 
@@ -1643,14 +1649,14 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	}
 
 	b.WriteString("\n## Context\n")
-	if f.CVEID() != "" && allow(aipolicy.FieldFindingCVE) {
+	if f.CVEID() != "" && allowID(aipolicy.FieldFindingCVE, f.CVEID()) {
 		fmt.Fprintf(&b, "- **CVE**: %s\n", field(f.CVEID()))
 	}
-	if len(f.CWEIDs()) > 0 && allow(aipolicy.FieldFindingCWE) {
-		fmt.Fprintf(&b, "- **CWE**: %s\n", field(strings.Join(f.CWEIDs(), ", ")))
+	if v := strings.Join(f.CWEIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingCWE, v) {
+		fmt.Fprintf(&b, "- **CWE**: %s\n", field(v))
 	}
-	if len(f.OWASPIDs()) > 0 && allow(aipolicy.FieldFindingOWASP) {
-		fmt.Fprintf(&b, "- **OWASP**: %s\n", field(strings.Join(f.OWASPIDs(), ", ")))
+	if v := strings.Join(f.OWASPIDs(), ", "); v != "" && allowID(aipolicy.FieldFindingOWASP, v) {
+		fmt.Fprintf(&b, "- **OWASP**: %s\n", field(v))
 	}
 	if allow(aipolicy.FieldFindingExposure) {
 		fmt.Fprintf(&b, "- **Internet Accessible**: %t\n", f.IsInternetAccessible())
@@ -1659,8 +1665,8 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		fmt.Fprintf(&b, "- **Data Exposure Risk**: %s\n", f.DataExposureRisk())
 	}
 
-	if len(f.ComplianceImpact()) > 0 && allow(aipolicy.FieldFindingCompliance) {
-		fmt.Fprintf(&b, "- **Compliance Frameworks**: %s\n", field(strings.Join(f.ComplianceImpact(), ", ")))
+	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
+		fmt.Fprintf(&b, "- **Compliance Frameworks**: %s\n", field(v))
 	}
 
 	// Placeholders and the trusted facts about them (which masked address
