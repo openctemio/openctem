@@ -267,6 +267,13 @@ if [ "$admin_site" != off ] && [ "$mode" = http ]; then
 	*) admin_names="${admin_names:+$admin_names }$public" ;;
 	esac
 fi
+# An install behind a proxy may have set neither name: checking them would lock
+# its administrators out, so it answers every name, as it did before.
+admin_any_name="$no_peer"
+if [ "$admin_site" != off ] && [ -z "$admin_names" ]; then
+	admin_any_name="0.0.0.0/0 ::/0"
+	echo "openctem-gateway: WARNING: the platform console answers every host name. Set OPENCTEM_ADMIN_PUBLIC_URL to the console's address (scheme://host[:port]), so that it answers that name only." >&2
+fi
 if [ "$admin_site" = port ]; then
 	case " $admin_names " in
 	*" localhost "*) local_is_own=1 ;;
@@ -279,6 +286,7 @@ if [ "$admin_site" = port ]; then
 fi
 export OPENCTEM_ADMIN_NAMES="$admin_names"
 export OPENCTEM_ADMIN_NAMES_FILE="$admin_names_file"
+export OPENCTEM_ADMIN_ANY_NAME_PEERS="$admin_any_name"
 export OPENCTEM_ADMIN_LOCAL_ADDRESS="$admin_local"
 if [ -n "$admin_names" ]; then
 	OPENCTEM_ADMIN_NAMES_REGEXP="(?i)^($(printf '%s' "$admin_names" | sed -e 's/\./[.]/g' -e 's/ /|/g'))(:[0-9]+)?\$"

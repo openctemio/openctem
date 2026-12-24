@@ -178,6 +178,32 @@ class Helpers(unittest.TestCase):
         srv.close()
         self.assertIn(b"console.example.test", hello[0])  # the TLS name of the URL
 
+    def test_a_console_change_needs_its_origin_and_token(self):
+        class Console:
+            base = "https://localhost:8443"
+            checks_origin = True
+
+            def call(self, method, path, body, headers):
+                if "X-CSRF-Token" in headers and not headers["X-CSRF-Token"]:
+                    raise firstday.HTTPError(method, path, 403, '{"error":{"code":"CSRF_INVALID"}}')
+                if "Origin" in headers and self.checks_origin:
+                    raise firstday.HTTPError(method, path, 403, '{"error":{"code":"CSRF_INVALID"}}')
+
+        class Checks:
+            def __init__(self):
+                self.got = []
+
+            def check(self, name, ok, value=None):
+                self.got.append(ok)
+
+        j = Checks()
+        firstday.refused_changes(j, Console(), {})
+        self.assertEqual(j.got, [True, True])
+        j, c = Checks(), Console()
+        c.checks_origin = False
+        firstday.refused_changes(j, c, {})
+        self.assertEqual(j.got, [True, False])
+
     def test_one_line_command(self):
         ok = ("docker run --rm ghcr.io/openctemio/sensor:v0.45.0@sha256:" + "a" * 64 +
               " install https://192.0.2.10 --join acme.AbC | sh")

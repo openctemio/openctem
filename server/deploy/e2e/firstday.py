@@ -406,11 +406,25 @@ def first_admin(j: Journey) -> Browser:
     return c
 
 
+def refused_changes(j: Journey, c: Browser, body: dict):
+    """The console refuses the change below without its token, and when another
+    site sends it. Both stop before the API, so nothing is created."""
+    for name, headers in (("without its CSRF token", {"X-CSRF-Token": ""}),
+                          ("from another origin", {"Origin": "https://other.example.com"})):
+        try:
+            c.call("POST", "/api/v1/admin/tenants", body, headers=headers)
+            got = "accepted"
+        except HTTPError as e:
+            got = "%s %s" % (e.status, e.code())
+        j.check("a signed-in change at %s %s is refused" % (c.base, name), got == "403 CSRF_INVALID", got)
+
+
 def first_organization(j: Journey, c: Browser) -> tuple[str, str]:
     """Creates the organization with its owner; returns (owner e-mail, set-password token)."""
     rnd = secrets.token_hex(3)
     owner = "owner-%s@example.com" % rnd
     body = {"name": "Example Org %s" % rnd, "slug": "example-%s" % rnd, "owner_email": owner, "owner_name": "First Owner"}
+    refused_changes(j, c, body)
     try:
         r = c.call("POST", "/api/v1/admin/tenants", body)
     except HTTPError as e:
@@ -426,6 +440,7 @@ def first_organization(j: Journey, c: Browser) -> tuple[str, str]:
         raise RuntimeError("creating the organization returned no set-password link for its owner: %s" % sorted(r))
     mask(token)
     j.org_slug = body["slug"]
+    j.check("a signed-in change at %s works" % c.base, True, "organization created")
     j.step("organization_created")
     return owner, token
 

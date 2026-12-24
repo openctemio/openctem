@@ -22,7 +22,7 @@ certs="$run-certs"
 fail=0
 
 cleanup() {
-	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-gwf" "$run-gwp" "$run-gwq" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
+	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-gwf" "$run-gwp" "$run-gwq" "$run-gwnone" "$run-gwhost" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 	if [ -z "${GATEWAY_L4_IMAGE:-}" ]; then docker rmi "$run-l4" >/dev/null 2>&1 || true; fi
 	docker volume rm "$cfg" "$certs" >/dev/null 2>&1 || true
@@ -345,6 +345,19 @@ docker run -d --name "$run-gwq" --network "$net" \
 	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
 	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_ADMIN_RELAY_DENY=none \
 	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+# No name set at all: an install from before the names were checked.
+docker run -d --name "$run-gwnone" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=port -e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+# Behind a proxy with a host name for each site.
+docker run -d --name "$run-gwhost" --network "$net" \
+	-e OPENCTEM_TLS_MODE=http -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME=gateway.test \
+	-e OPENCTEM_API_UPSTREAM=api:8000 -e OPENCTEM_WEB_UPSTREAM=web:8000 -e OPENCTEM_CONSOLE_UPSTREAM=console:8000 \
+	-e OPENCTEM_ADMIN_SITE=host -e OPENCTEM_ADMIN_HOST=admin.example.test -e OPENCTEM_ADMIN_PUBLIC_URL=https://admin.example.test \
+	-e OPENCTEM_ADMIN_ALLOWED_CIDRS="$subnet" -e OPENCTEM_TRUSTED_PROXIES="$subnet" \
+	-v "$cfg:/etc/caddy:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
 sleep 5
 if have_cert; then
 	expect "files: the console's own name" "console *200" "$(at "$run-gwf" https://gateway.test:8443/)"
@@ -364,6 +377,18 @@ expect "plain http: another forwarded host is refused" "*421" \
 	"$(at "$run-gwp" http://gateway.test:8443/ -H 'Host: 10.0.0.5' -H 'X-Forwarded-Host: consoleXexample.test')"
 expect "plain http: an untrusted client cannot name the host" "*421" \
 	"$(at "$run-gwq" http://gateway.test:8443/ -H 'Host: rebind.example.test' -H 'X-Forwarded-Host: gateway.test')"
+
+for h in 10.0.0.5:8443 whatever.example.test; do
+	expect "plain http with no name set: Host $h still serves the console" "console *200" \
+		"$(at "$run-gwnone" http://gateway.test:8443/ -H "Host: $h")"
+done
+expect "plain http with no name set: the log names the setting" "*WARNING*OPENCTEM_ADMIN_PUBLIC_URL*" \
+	"$(docker logs "$run-gwnone" 2>&1 | grep 'every host name')"
+expect "plain http, a console host name: it serves the console" "console *200" "$(at "$run-gwhost" http://admin.example.test:80/)"
+expect "plain http, a console host name: the console API" "console *200" \
+	"$(at "$run-gwhost" http://admin.example.test:80/api/v1/admin/auth/login -X POST)"
+expect "plain http, a console host name: the main name stays the main site" "web *200" "$(at "$run-gwhost" http://gateway.test:80/login)"
+expect "plain http, a console host name: another name never reaches the console" "web *200" "$(at "$run-gwhost" http://rebind.example.test:80/login)"
 
 echo "== The console refuses relays on its own network and untrusted forwarders"
 # Default allow-list (172.16.0.0/12 includes the test network), no trusted
