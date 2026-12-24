@@ -22,7 +22,7 @@ const SCREENS: Record<AICheck['state'], CheckScreen> = {
 const ended = (check: AICheck) => check.state === 'done' || check.state === 'stopped'
 
 export function checkScreen(check: AICheck): CheckScreen {
-  if (!ended(check) && check.held?.reason === 'first_500') return 'first_500'
+  if (!ended(check) && check.held === 'first_500') return 'first_500'
   return SCREENS[check.state]
 }
 
@@ -31,8 +31,7 @@ export type NoticeAction =
 
 export interface CheckNotice {
   reason: HeldReason | 'too_many_waiting' | 'unknown'
-  since: string
-  lastTry: string | null
+  since: string | null
   /** It goes on by itself; nobody has to do anything. */
   waits: boolean
   action: NoticeAction | null
@@ -40,7 +39,7 @@ export interface CheckNotice {
 
 /** For each stop: what to press, and what the server has to allow for it. */
 const HELD: Record<HeldReason, { waits?: true; action?: NoticeAction; needs?: CheckAction }> = {
-  person: { action: 'continue', needs: 'continue' },
+  person: { action: 'continue', needs: 'reactivate' },
   budget: { waits: true },
   model_away: { waits: true },
   limit: { action: 'raise_limit', needs: 'change' },
@@ -48,33 +47,31 @@ const HELD: Record<HeldReason, { waits?: true; action?: NoticeAction; needs?: Ch
   // stays beside it for when the connection works again.
   provider: { action: 'open_connection' },
   answers_fail: { action: 'open_connection' },
-  not_allowed: { action: 'continue', needs: 'continue' },
-  no_access: { action: 'takeover', needs: 'takeover' },
-  connection_changed: { action: 'new_trial', needs: 'continue' },
-  first_500: { action: 'continue', needs: 'continue' },
+  not_allowed: { action: 'continue', needs: 'reactivate' },
+  no_access: { action: 'takeover', needs: 'claim' },
+  connection_changed: { action: 'new_trial', needs: 'reactivate' },
+  first_500: { action: 'continue', needs: 'reactivate' },
 }
 
 /** Why the check stands still or is slow; null while it just works or has ended. */
 export function checkNotice(check: AICheck): CheckNotice | null {
   if (ended(check)) return null
-  const { held, slow, actions } = check
+  const { held, slow, actions = [] } = check
   if (held) {
-    const known = Object.hasOwn(HELD, held.reason)
-    const rule = known ? HELD[held.reason] : HELD.person
+    const known = Object.hasOwn(HELD, held)
+    const rule = known ? HELD[held] : HELD.person
     const allowed = !rule.needs || actions.includes(rule.needs)
     return {
-      reason: known ? held.reason : 'unknown',
-      since: held.since,
-      lastTry: held.last_try,
+      reason: known ? held : 'unknown',
+      since: check.held_since ?? null,
       waits: Boolean(rule.waits),
       action: allowed ? (rule.action ?? null) : null,
     }
   }
   if (slow) {
     return {
-      reason: slow.reason,
-      since: slow.since,
-      lastTry: null,
+      reason: 'too_many_waiting',
+      since: null,
       waits: true,
       action: 'review',
     }

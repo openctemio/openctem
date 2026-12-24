@@ -1,40 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { AICheck, CheckAction, HeldReason } from '../../types'
+import { aiCheck } from '../../__tests__/fixtures'
+import type { CheckAction, HeldReason } from '../../types'
 import { checkNotice, checkScreen, pollEvery } from '../check-view'
 
-function check(over: Partial<AICheck> = {}): AICheck {
-  return {
-    id: 'c1',
-    state: 'running',
-    started_by: { id: 'u1', name: 'An' },
-    connection: 'Internal model',
-    data_sent: [],
-    level: 'prepare',
-    hours: null,
-    limit_tokens: 8_300_000,
-    used_tokens: 0,
-    position: null,
-    held: null,
-    slow: null,
-    now: [],
-    counts: { total: 0, questions: 0, answered: 0, failed: 0, waiting: 0, left_out: 0 },
-    left_out: [],
-    progress: {
-      done: 0,
-      for_people: { real: 0, likely_false_positive: 0 },
-      stuck: { information_missing: 0, no_answer: 0 },
-    },
-    estimate: null,
-    budget: { limit: 0, used: 0, left: 0 },
-    trial: { size: 50, judged: 0 },
-    ends_about: null,
-    actions: [],
-    ...over,
-  }
-}
+const check = aiCheck
 const held = (reason: HeldReason, actions: CheckAction[] = []) =>
-  check({ held: { reason, since: '2026-12-24T02:03:00Z', last_try: null }, actions })
+  check({ held: reason, held_since: '2026-12-24T02:03:00Z', actions })
 
 describe('checkScreen', () => {
   it.each([
@@ -55,7 +27,7 @@ describe('checkScreen', () => {
   })
 
   it('a check stopped during the trial keeps its report, not the blind trial', () => {
-    expect(checkScreen(check({ state: 'stopped', trial: { size: 50, judged: 3 } }))).toBe('report')
+    expect(checkScreen(check({ state: 'stopped', trial_left: 47 }))).toBe('report')
   })
 })
 
@@ -66,7 +38,7 @@ describe('checkNotice', () => {
 
   it.each(['budget', 'model_away'] as const)('%s ends by itself: nothing to press', (reason) => {
     // Whatever the server allows.
-    expect(checkNotice(held(reason, ['continue', 'stop']))).toMatchObject({
+    expect(checkNotice(held(reason, ['reactivate', 'cancel']))).toMatchObject({
       reason,
       waits: true,
       action: null,
@@ -80,20 +52,24 @@ describe('checkNotice', () => {
     ['connection_changed', 'new_trial'],
     ['person', 'continue'],
   ] as const)('%s leads to %s', (reason, action) => {
-    const n = checkNotice(held(reason, ['continue', 'change']))
+    const n = checkNotice(held(reason, ['reactivate', 'change']))
     expect(n).toMatchObject({ reason, waits: false, action })
   })
 
   it('offers only what the server allows this reader', () => {
     expect(checkNotice(held('limit', []))?.action).toBeNull()
-    expect(checkNotice(held('person', []))?.action).toBeNull()
+    expect(checkNotice(held('person'))?.action).toBeNull()
     expect(checkNotice(held('connection_changed', []))?.action).toBeNull()
-    expect(checkNotice(held('no_access', ['continue']))?.action).toBeNull()
-    expect(checkNotice(held('no_access', ['takeover']))?.action).toBe('takeover')
+    expect(checkNotice(held('no_access', ['reactivate']))?.action).toBeNull()
+    expect(checkNotice(held('no_access', ['claim']))?.action).toBe('takeover')
+  })
+
+  it('offers nothing when the server sends no list of actions', () => {
+    expect(checkNotice(check({ held: 'person' }))?.action).toBeNull()
   })
 
   it('a reason this version does not know still says that the work stands still', () => {
-    expect(checkNotice(held('something_new' as HeldReason, ['continue']))).toMatchObject({
+    expect(checkNotice(held('something_new' as HeldReason, ['reactivate']))).toMatchObject({
       reason: 'unknown',
       waits: false,
       action: 'continue',
@@ -101,21 +77,19 @@ describe('checkNotice', () => {
   })
 
   it('slow is not a stop, and leads to the finished work', () => {
-    const n = checkNotice(
-      check({ slow: { reason: 'too_many_waiting', since: '2026-12-24T02:03:00Z' } })
-    )
+    const n = checkNotice(check({ slow: true }))
     expect(n).toMatchObject({ reason: 'too_many_waiting', waits: true, action: 'review' })
   })
 
   it('a stop is said before slow', () => {
-    const c = held('provider', ['continue'])
-    c.slow = { reason: 'too_many_waiting', since: '2026-12-24T02:03:00Z' }
+    const c = held('provider', ['reactivate'])
+    c.slow = true
     expect(checkNotice(c)?.reason).toBe('provider')
   })
 
   it('a finished check has no notice, even with an old reason left on it', () => {
-    expect(checkNotice({ ...held('provider', ['continue']), state: 'done' })).toBeNull()
-    expect(checkNotice({ ...held('provider', ['continue']), state: 'stopped' })).toBeNull()
+    expect(checkNotice({ ...held('provider', ['reactivate']), state: 'done' })).toBeNull()
+    expect(checkNotice({ ...held('provider', ['reactivate']), state: 'stopped' })).toBeNull()
   })
 })
 

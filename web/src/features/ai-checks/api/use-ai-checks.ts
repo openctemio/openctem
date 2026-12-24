@@ -8,10 +8,24 @@ import useSWR from 'swr'
 
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { useTenant } from '@/context/tenant-provider'
-import { get, post } from '@/lib/api/client'
+import { get, patch, post } from '@/lib/api/client'
 import { Permission } from '@/lib/permissions/constants'
 import { pollEvery } from '../lib/check-view'
-import type { AICheck, Judgement, TrialItem, TrialSummary } from '../types'
+import type {
+  AICheck,
+  CheckAnswer,
+  CheckHours,
+  CheckLevel,
+  CheckList,
+  Decision,
+  DecisionPreview,
+  DecisionRequest,
+  GroupPage,
+  GroupView,
+  TrialItem,
+  TrialSummary,
+  Verdict,
+} from '../types'
 
 export const AI_CHECKS_URL = '/api/v1/findings/ai-checks'
 
@@ -27,44 +41,104 @@ function useCheckKey(url: string | null): [string, string] | null {
   return url && currentTenant && mayRead ? [url, currentTenant.id] : null
 }
 
-export function useAICheck(id: string | null) {
-  return useSWR<AICheck>(
-    useCheckKey(id && aiCheckUrl(id)),
-    ([url]: [string]) => get<AICheck>(url),
-    {
-      refreshInterval: (latest) => pollEvery(latest),
-    }
+const read = <T>([url]: [string, string]) => get<T>(url)
+
+export function useAIChecks(page: number, perPage: number) {
+  return useSWR<CheckList>(
+    useCheckKey(`${AI_CHECKS_URL}?page=${page}&per_page=${perPage}`),
+    read<CheckList>,
+    { refreshInterval: 30_000, keepPreviousData: true }
   )
+}
+
+export function useAICheck(id: string | null) {
+  return useSWR<AICheck>(useCheckKey(id && aiCheckUrl(id)), read<AICheck>, {
+    refreshInterval: (latest) => pollEvery(latest),
+  })
 }
 
 /** The trial is blind: an answer is kept only for a finding that has been judged. */
 function blind(item: TrialItem): TrialItem {
-  return item.judged ? item : { ...item, answer: null }
+  return item.judgement ? item : { ...item, answer: undefined }
 }
 
 export function useTrial(id: string | null) {
-  return useSWR<{ items: TrialItem[] }>(
-    useCheckKey(id && aiCheckUrl(id, 'trial')),
-    async ([url]: [string]) => {
-      const page = await get<{ items: TrialItem[] | null }>(url)
-      return { items: (page.items ?? []).map(blind) }
-    }
+  return useSWR<TrialItem[]>(useCheckKey(id && aiCheckUrl(id, 'trial')), async (key) =>
+    ((await read<TrialItem[] | null>(key as [string, string])) ?? []).map(blind)
   )
 }
 
 export function useTrialSummary(id: string | null) {
   return useSWR<TrialSummary>(
     useCheckKey(id && aiCheckUrl(id, 'trial', 'summary')),
-    ([url]: [string]) => get<TrialSummary>(url)
+    read<TrialSummary>
   )
 }
 
-/** Stores the person's own judgement; the reply holds the AI's answer. It cannot be changed. */
-export function judgeTrialItem(id: string, findingId: string, judgement: Judgement) {
-  return post<TrialItem>(aiCheckUrl(id, 'trial', findingId), { judgement })
+export function useCheckGroups(id: string, verdict: Verdict, page: number, perPage: number) {
+  const query = new URLSearchParams({ verdict, page: String(page), per_page: String(perPage) })
+  return useSWR<GroupPage>(useCheckKey(`${aiCheckUrl(id, 'groups')}?${query}`), read<GroupPage>, {
+    keepPreviousData: true,
+  })
 }
 
-export type CheckCommand = 'start' | 'pause' | 'continue' | 'stop' | 'takeover'
+/** A group, or one reason of it, or only what has to be decided one by one. */
+export function useCheckGroup(
+  id: string,
+  group: string | null,
+  { reason = '', oneByOne = false }: { reason?: string; oneByOne?: boolean } = {}
+) {
+  const query = new URLSearchParams({ per_page: '100' })
+  if (reason) query.set('reason', reason)
+  if (oneByOne) query.set('one_by_one', 'true')
+  return useSWR<GroupView>(
+    useCheckKey(group && `${aiCheckUrl(id, 'groups', group)}?${query}`),
+    read<GroupView>
+  )
+}
+
+/**
+ * The AI's answer to a finding. Reading it counts as "opened by this person",
+ * which a decision needs: ask only for the finding that is on the screen.
+ */
+export function useCheckAnswer(id: string, findingId: string | null) {
+  return useSWR<CheckAnswer>(
+    useCheckKey(findingId && aiCheckUrl(id, 'findings', findingId)),
+    read<CheckAnswer>,
+    { revalidateOnFocus: false }
+  )
+}
+
+export interface NewCheck {
+  finding_ids?: string[]
+  filter?: Record<string, string>
+  level: CheckLevel
+  hours?: CheckHours
+  again?: boolean
+}
+
+export function createAICheck(body: NewCheck) {
+  return post<{ id: string; not_found: number }>(AI_CHECKS_URL, body)
+}
+
+export function changeAICheck(
+  id: string,
+  change: { level?: CheckLevel; hours?: CheckHours; limit_tokens?: number }
+) {
+  return patch<AICheck>(aiCheckUrl(id), change)
+}
+
+/** Stores the person's own judgement; the reply holds the AI's answer. It cannot be changed. */
+export function judgeTrialItem(id: string, findingId: string, judgement: Verdict) {
+  return post<CheckAnswer>(aiCheckUrl(id, 'judgements', findingId), { judgement })
+}
+
+/** Asks a few more findings of a kind the trial says too little about. */
+export function enlargeTrial(id: string, kind: string) {
+  return post<AICheck>(aiCheckUrl(id, 'trial', 'additions'), { kind })
+}
+
+export type CheckCommand = 'start' | 'suspend' | 'reactivate' | 'cancel' | 'claim'
 
 /** Each command can be sent twice without harm. */
 export function sendCheckCommand(id: string, command: CheckCommand) {
@@ -73,4 +147,13 @@ export function sendCheckCommand(id: string, command: CheckCommand) {
 
 export function runCheck(id: string, kinds: string[]) {
   return post<AICheck>(aiCheckUrl(id, 'run'), { kinds })
+}
+
+export function previewDecision(id: string, group: string, body: DecisionRequest) {
+  return post<DecisionPreview>(aiCheckUrl(id, 'groups', group, 'preview'), body)
+}
+
+/** Carries out exactly what the preview of the token showed. */
+export function applyDecision(id: string, group: string, body: DecisionRequest) {
+  return post<Decision>(aiCheckUrl(id, 'groups', group, 'apply'), body)
 }

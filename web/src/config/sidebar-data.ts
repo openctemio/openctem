@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Workflow,
   FileWarning,
+  Sparkles,
   Bug,
   FileText,
   Crosshair,
@@ -152,6 +153,14 @@ const coreSidebarData: SidebarData = {
           icon: ListChecks,
           permission: Permission.FindingsRead,
           module: 'findings',
+        },
+        {
+          // Findings given to the AI to look at: people decide on its answers.
+          title: 'AI work',
+          url: '/ai-work',
+          icon: Sparkles,
+          permission: Permission.AITriageRead,
+          module: 'ai_triage',
         },
         {
           // Campaigns of every kind (Test and Fix) in one list. Each kind has

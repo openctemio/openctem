@@ -1,0 +1,348 @@
+'use client'
+
+/**
+ * One group of answers: the person opens the sample with its evidence, then
+ * decides the group, or one reason of it when it has too many reasons.
+ */
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
+import { toast } from 'sonner'
+
+import { Main } from '@/components/layout'
+import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useTranslation } from '@/context/i18n-provider'
+import { runDismissUndo } from '@/features/findings/components/bulk-dismiss-result'
+import { AIBadge } from '@/features/shared/components/ai-badge'
+import { ErrorState } from '@/features/shared/components/error-state'
+import { PageHeader } from '@/features/shared/components/page-header'
+import { PageStack } from '@/features/shared/components/page-stack'
+import { useListParams } from '@/hooks/use-list-params'
+import { formatNumber } from '@/lib/app-locale'
+import { toDisplayText } from '@/lib/untrusted-text'
+import { cn } from '@/lib/utils'
+import { useAICheck, useCheckGroup } from '../api/use-ai-checks'
+import { decisionBlock, type DecisionBlock } from '../lib/decide'
+import { verdictLabel, whyLabel } from '../lib/kinds'
+import { decisionSentence } from '../lib/outcome'
+import { parameterLabel } from '../lib/parameter'
+import type { Choice, Decision, GroupItem, GroupView } from '../types'
+import { checkTitle } from './check-page'
+import { DecisionDialog, type DecisionTarget } from './decision-dialog'
+import { Example } from './example'
+import { OneByOne } from './one-by-one'
+import { Severities } from './results-page'
+
+export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
+  const { t } = useTranslation()
+  const list = useListParams({ filters: { reason: '', one: '' } })
+  const reason = list.filters.reason
+  const { data: check } = useAICheck(id)
+  const whole = useCheckGroup(id, groupKey)
+  const part = useCheckGroup(id, reason ? groupKey : null, { reason })
+  const mayOneByOne = whole.data?.verdict === 'likely_false_positive'
+  const serious = useCheckGroup(id, mayOneByOne ? groupKey : null, { oneByOne: true })
+  const group = reason ? part.data : whole.data
+  const error = whole.error ?? (reason ? part.error : undefined)
+  const [target, setTarget] = useState<DecisionTarget | null>(null)
+  const [openedHere, setOpenedHere] = useState<ReadonlySet<string>>(new Set())
+
+  const results = `/ai-work/${encodeURIComponent(id)}/results`
+  const name = whole.data
+    ? toDisplayText(whole.data.check_name, 200) || t('aiWork.group.noName', 'No check name')
+    : t('aiWork.results.group', 'Group')
+  useBreadcrumbTitle(name)
+  useBreadcrumbTitle(check ? checkTitle(t, check) : undefined, results.replace(/\/results$/, ''))
+
+  const reload = () => {
+    void whole.mutate()
+    if (reason) void part.mutate()
+    if (mayOneByOne) void serious.mutate()
+  }
+  const decided = (d: Decision) => {
+    setTarget(null)
+    const { ok, text } = decisionSentence(t, d)
+    const bulk = d.bulk_id
+    if (!ok) toast.warning(text)
+    else
+      toast.success(
+        text,
+        bulk
+          ? {
+              duration: 15_000,
+              action: {
+                label: t('findings.bulkDismiss.undo.action', 'Undo'),
+                onClick: () => void runDismissUndo(t, bulk, reload),
+              },
+            }
+          : undefined
+      )
+    reload()
+  }
+
+  if (error && !group) {
+    return (
+      <Main>
+        <ErrorState
+          title={t('aiWork.results.group', 'Group')}
+          error={error}
+          onRetry={reload}
+          back={{ href: results, label: t('aiWork.results.title', 'Answers of the AI') }}
+        />
+      </Main>
+    )
+  }
+  if (!whole.data || !group || !check) {
+    return (
+      <Main>
+        <PageStack>
+          <PageHeader title={name} />
+          <Skeleton className="h-64 w-full rounded-lg" />
+        </PageStack>
+      </Main>
+    )
+  }
+
+  const all = whole.data
+  const mayDecide = check.actions?.includes('decide') ?? false
+  const block = decisionBlock(group, check.level, { reason, openedHere })
+  const canPress = mayDecide && !block
+  const decide = (choice: Choice) =>
+    setTarget({ checkId: id, groupKey, choice, ...(reason ? { reason } : {}) })
+  const detail = [
+    parameterLabel(t, all.parameter),
+    toDisplayText(all.tool, 60),
+    t('aiWork.group.count', '{count, plural, one {# finding} other {# findings}}', {
+      count: group.findings,
+    }),
+  ].filter(Boolean)
+
+  if (list.filters.one && serious.data && mayDecide && check.level === 'prepare') {
+    return (
+      <Main>
+        <OneByOne
+          checkId={id}
+          groupKey={groupKey}
+          title={name}
+          items={serious.data.items}
+          onDone={() => {
+            list.setFilter('one', '')
+            reload()
+          }}
+        />
+      </Main>
+    )
+  }
+
+  const isFalse = all.verdict === 'likely_false_positive'
+  return (
+    <Main>
+      <PageStack>
+        <PageHeader
+          title={name}
+          description={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <AIBadge source="ai_builtin" />
+              <span className="font-medium">{verdictLabel(t, all.verdict)}</span>
+              <span dir="auto">{detail.join(', ')}</span>
+              <Severities counts={group.severities} />
+            </span>
+          }
+        >
+          {mayDecide && isFalse && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canPress}
+              onClick={() => decide('real')}
+            >
+              {t('aiWork.group.areReal', 'They are real')}
+            </Button>
+          )}
+          {mayDecide && all.verdict !== 'cannot_tell' && (
+            <Button
+              type="button"
+              disabled={!canPress}
+              aria-describedby={block ? 'ai-check-block' : undefined}
+              onClick={() => decide(isFalse ? 'false_positive' : 'real')}
+            >
+              {isFalse
+                ? t('aiWork.decide.falseTitle', 'Mark as false positive')
+                : t('aiWork.decide.realTitle', 'Confirm as real')}
+            </Button>
+          )}
+        </PageHeader>
+
+        {block && (
+          <p id="ai-check-block" className="text-sm" role="status">
+            <BlockText block={block} group={all} />
+          </p>
+        )}
+        {all.seen_by && (
+          <p className="text-muted-foreground text-sm">
+            {t('aiWork.group.seenBy', '{name} is looking', {
+              name: toDisplayText(all.seen_by.name, 60),
+            })}
+          </p>
+        )}
+        {(serious.data?.total ?? 0) > 0 && mayDecide && check.level === 'prepare' && (
+          <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+            <p className="text-sm">
+              {t(
+                'aiWork.group.serious',
+                '{count} Critical, High or known exploited findings here are decided one by one.',
+                { count: formatNumber(serious.data?.total ?? 0) }
+              )}
+            </p>
+            <Button type="button" variant="outline" onClick={() => list.setFilter('one', '1')}>
+              {t('aiWork.group.oneByOne', 'Decide them one by one')}
+            </Button>
+          </div>
+        )}
+        <div
+          className={cn(
+            'grid gap-page',
+            (all.reasons?.length ?? 0) > 1 && 'lg:grid-cols-[18rem_minmax(0,1fr)]'
+          )}
+        >
+          {(all.reasons?.length ?? 0) > 1 && (
+            <Reasons group={all} value={reason} onChange={(key) => list.setFilter('reason', key)} />
+          )}
+          {group.per_reason && !reason ? null : (
+            <Sample
+              key={reason}
+              checkId={id}
+              items={group.sample.length > 0 ? group.sample : group.items}
+              onOpened={(f) => setOpenedHere((s) => (s.has(f) ? s : new Set(s).add(f)))}
+            />
+          )}
+        </div>
+      </PageStack>
+      {target && (
+        <DecisionDialog target={target} onClose={() => setTarget(null)} onDecided={decided} />
+      )}
+    </Main>
+  )
+}
+
+function BlockText({ block, group }: { block: DecisionBlock; group: GroupView }) {
+  const { t } = useTranslation()
+  switch (block.kind) {
+    case 'advise_only':
+      return t(
+        'aiWork.block.advise',
+        'This work only gives advice. Decide each finding on its own page.'
+      )
+    case 'decided':
+      return t('aiWork.block.decided', 'Nothing waits here any more.')
+    case 'cannot_tell':
+      return whyLabel(t, group.why)
+    case 'per_reason':
+      return t(
+        'aiWork.block.perReason',
+        'This group has many different reasons. Choose one and decide it.'
+      )
+    case 'open_sample':
+      return t(
+        'aiWork.block.sample',
+        '{count, plural, one {Look at # more example before you decide.} other {Look at # more examples before you decide.}}',
+        { count: block.left }
+      )
+  }
+}
+
+function Reasons({
+  group,
+  value,
+  onChange,
+}: {
+  group: GroupView
+  value: string
+  onChange: (key: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('aiWork.group.reasons', 'Reasons')} className="min-w-0">
+      <ul className="bg-card max-h-[32rem] divide-y overflow-y-auto rounded-lg border">
+        {(group.reasons ?? []).map((r) => (
+          <li key={r.key}>
+            <button
+              type="button"
+              aria-current={r.key === value || undefined}
+              onClick={() => onChange(r.key === value ? '' : r.key)}
+              className="hover:bg-muted aria-[current=true]:bg-muted flex w-full items-center gap-2 px-3 py-2 text-start text-sm"
+            >
+              <span dir="ltr" className="line-clamp-2 min-w-0 flex-1 font-mono text-xs break-all">
+                {toDisplayText(r.quote, 160) || t('aiWork.group.noQuote', 'Without a quote')}
+              </span>
+              {r.waiting === 0 && (
+                <CircleCheck
+                  className="text-success size-4 shrink-0"
+                  aria-label={t('aiWork.group.decided', 'Decided')}
+                />
+              )}
+              <span className="text-muted-foreground tabular-nums">{formatNumber(r.findings)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** The examples, one at a time, each with the finding and what the AI quotes. */
+function Sample({
+  checkId,
+  items,
+  onOpened,
+}: {
+  checkId: string
+  items: GroupItem[]
+  onOpened: (findingId: string) => void
+}) {
+  const { t } = useTranslation()
+  const [at, setAt] = useState(0)
+  const item = items[Math.min(at, items.length - 1)]
+  if (!item) return null
+  return (
+    <section
+      className="min-w-0 space-y-4"
+      aria-label={t('aiWork.sample.label', 'Examples to look at')}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-section">
+          {t('aiWork.sample.at', 'Example {n} of {total}', { n: at + 1, total: items.length })}
+        </h2>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            disabled={at === 0}
+            onClick={() => setAt(at - 1)}
+            aria-label={t('aiWork.sample.previous', 'Previous example')}
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            disabled={at >= items.length - 1}
+            onClick={() => setAt(at + 1)}
+            aria-label={t('aiWork.sample.next', 'Next example')}
+          >
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      </div>
+      <Example
+        key={item.finding_id}
+        checkId={checkId}
+        findingId={item.finding_id}
+        onOpened={onOpened}
+      />
+    </section>
+  )
+}

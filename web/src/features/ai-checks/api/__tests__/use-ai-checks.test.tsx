@@ -47,23 +47,20 @@ describe('AI check hooks', () => {
 
   it('drop an answer that arrives with a finding nobody has judged yet', async () => {
     // The trial is blind. A server that sends the answer too early must not make the page show it.
-    const answer = { verdict: 'real', reasons: [], missing: [] }
-    get.mockResolvedValue({
-      items: [
-        { finding: { id: 'f1' }, judged: false, judgement: null, answer },
-        { finding: { id: 'f2' }, judged: true, judgement: 'real', answer },
-      ],
-    })
+    get.mockResolvedValue([
+      { finding_id: 'f1', ready: true, answer: 'real' },
+      { finding_id: 'f2', ready: true, judgement: 'cannot_tell', answer: 'real' },
+    ])
     const { result } = renderHook(() => useTrial('c1'), { wrapper })
     await waitFor(() => expect(result.current.data).toBeDefined())
-    expect(result.current.data?.items[0].answer).toBeNull()
-    expect(result.current.data?.items[1].answer).toEqual(answer)
+    expect(result.current.data?.[0].answer).toBeUndefined()
+    expect(result.current.data?.[1].answer).toBe('real')
   })
 
   it('send only the judgement', async () => {
     post.mockResolvedValue({})
     await act(() => judgeTrialItem('c1', 'f1', 'cannot_tell'))
-    expect(post).toHaveBeenCalledWith('/api/v1/findings/ai-checks/c1/trial/f1', {
+    expect(post).toHaveBeenCalledWith('/api/v1/findings/ai-checks/c1/judgements/f1', {
       judgement: 'cannot_tell',
     })
   })

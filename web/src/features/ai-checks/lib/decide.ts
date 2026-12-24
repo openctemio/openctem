@@ -1,4 +1,4 @@
-import type { CheckGroup, CheckLevel, TrialKind } from '../types'
+import type { CheckLevel, GroupItem, GroupView, TrialKind } from '../types'
 
 export type DecisionBlock =
   | { kind: 'advise_only' }
@@ -7,21 +7,29 @@ export type DecisionBlock =
   | { kind: 'per_reason' }
   | { kind: 'open_sample'; left: number }
 
+/** The findings of the sample this reader has not opened, in the server's order. */
+export function unopened(
+  group: Pick<GroupView, 'sample'>,
+  openedHere: ReadonlySet<string> = new Set()
+): GroupItem[] {
+  return group.sample.filter((f) => !f.opened && !openedHere.has(f.finding_id))
+}
+
 /**
- * Why this group cannot be decided yet, or null. The server refuses the same
- * cases; the page says it before the person presses.
+ * Why this group, or the reason of it that `group` holds, cannot be decided
+ * yet, or null. The server refuses the same cases; the page says it before
+ * the person presses.
  */
 export function decisionBlock(
-  group: CheckGroup,
+  group: GroupView,
   level: CheckLevel,
-  reasonKey?: string
+  { reason = '', openedHere }: { reason?: string; openedHere?: ReadonlySet<string> } = {}
 ): DecisionBlock | null {
   if (level === 'advise') return { kind: 'advise_only' }
-  if (group.decided) return { kind: 'decided' }
+  if (group.waiting === 0) return { kind: 'decided' }
   if (group.verdict === 'cannot_tell') return { kind: 'cannot_tell' }
-  if (group.per_reason && !reasonKey) return { kind: 'per_reason' }
-  const opened = new Set(group.opened)
-  const left = group.sample.filter((id) => !opened.has(id)).length
+  if (group.per_reason && !reason) return { kind: 'per_reason' }
+  const left = unopened(group, openedHere).length
   if (left > 0) return { kind: 'open_sample', left }
   // Nothing to look at is not the same as having looked.
   if (group.sample.length === 0) return { kind: 'open_sample', left: 1 }
@@ -38,7 +46,8 @@ export function runnableKinds(
   chosen: string[]
 ): { kinds: string[]; findings: number } {
   const go = kinds.filter(
-    (k) => k.left > 0 && (k.says === 'good' || (k.says === 'too_little' && chosen.includes(k.kind)))
+    (k) =>
+      k.left !== 0 && (k.says === 'good' || (k.says === 'too_little' && chosen.includes(k.kind)))
   )
-  return { kinds: go.map((k) => k.kind), findings: go.reduce((sum, k) => sum + k.left, 0) }
+  return { kinds: go.map((k) => k.kind), findings: go.reduce((sum, k) => sum + (k.left ?? 0), 0) }
 }

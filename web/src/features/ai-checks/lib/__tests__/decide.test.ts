@@ -1,28 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CheckGroup } from '../../types'
+import { groupView, item } from '../../__tests__/fixtures'
+import type { GroupView } from '../../types'
 import { decisionBlock, runnableKinds } from '../decide'
 
-const group = (over: Partial<CheckGroup> = {}): CheckGroup => ({
-  key: 'g1',
-  tool: 'semgrep',
-  check_name: 'SQL query built from a string',
-  verdict: 'likely_false_positive',
-  parameter: '',
-  findings: 40,
-  answers: 4,
-  severities: { medium: 40 },
-  kev: 0,
-  missing: [],
-  viewer: null,
-  decided: null,
-  other_answers: {},
-  reasons: [],
-  per_reason: false,
-  sample: ['a', 'b', 'c'],
-  opened: ['a', 'b', 'c'],
-  ...over,
-})
+const three = [
+  item('a', { opened: true }),
+  item('b', { opened: true }),
+  item('c', { opened: true }),
+]
+const group = (over: Partial<GroupView> = {}) => groupView({ sample: three, ...over })
 
 describe('decisionBlock', () => {
   it('lets a person decide after the whole sample', () => {
@@ -30,20 +17,29 @@ describe('decisionBlock', () => {
   })
 
   it('counts only opened findings that are in the sample', () => {
-    expect(decisionBlock(group({ opened: ['a', 'x', 'y', 'z'] }), 'prepare')).toEqual({
-      kind: 'open_sample',
-      left: 2,
+    const g = group({
+      sample: [item('a', { opened: true }), item('b'), item('c')],
+      items: [item('x', { opened: true }), item('y', { opened: true })],
     })
+    expect(decisionBlock(g, 'prepare')).toEqual({ kind: 'open_sample', left: 2 })
+  })
+
+  it('counts what was opened on this page before the group is read again', () => {
+    const g = group({ sample: [item('a'), item('b')] })
+    expect(decisionBlock(g, 'prepare', { openedHere: new Set(['a']) })).toEqual({
+      kind: 'open_sample',
+      left: 1,
+    })
+    expect(decisionBlock(g, 'prepare', { openedHere: new Set(['a', 'b']) })).toBeNull()
   })
 
   it('asks for a decision per reason when the server says so', () => {
     expect(decisionBlock(group({ per_reason: true }), 'prepare')).toEqual({ kind: 'per_reason' })
-    expect(decisionBlock(group({ per_reason: true }), 'prepare', 'r1')).toBeNull()
+    expect(decisionBlock(group({ per_reason: true }), 'prepare', { reason: 'r1' })).toBeNull()
   })
 
   it('a decided group and a check that only advises take no decision', () => {
-    const decided = { by: 'Lan', at: '2026-12-24T02:00:00Z', counts: {} }
-    expect(decisionBlock(group({ decided }), 'prepare')).toEqual({ kind: 'decided' })
+    expect(decisionBlock(group({ waiting: 0 }), 'prepare')).toEqual({ kind: 'decided' })
     expect(decisionBlock(group(), 'advise')).toEqual({ kind: 'advise_only' })
   })
 
@@ -54,7 +50,7 @@ describe('decisionBlock', () => {
   })
 
   it('an empty sample is not "seen"', () => {
-    expect(decisionBlock(group({ sample: [], opened: [] }), 'prepare')).toEqual({
+    expect(decisionBlock(group({ sample: [] }), 'prepare')).toEqual({
       kind: 'open_sample',
       left: 1,
     })

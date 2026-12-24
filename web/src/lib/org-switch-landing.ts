@@ -20,6 +20,9 @@ import { PATHS_WITHOUT_PAGE, isIdSegment } from '@/components/layout/breadcrumb-
 
 /** Page routes in src/app with a dynamic segment (route groups removed, `[x]` written as `[id]`). */
 export const DYNAMIC_PAGE_ROUTES: readonly string[] = [
+  '/ai-work/[id]',
+  '/ai-work/[id]/results',
+  '/ai-work/[id]/results/[id]',
   '/assets/[id]',
   '/assets/groups/[id]',
   '/campaigns/[id]',
