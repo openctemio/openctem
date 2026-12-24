@@ -65,7 +65,7 @@ func (s *Services) initAlertDestinations(cfg *config.Config, repos *Repositories
 		return
 	}
 	var channels []platformalert.Channel
-	if repos.Admin != nil && s.Email != nil {
+	if repos.Admin != nil && s.Email != nil && s.PlatformEmail != nil {
 		channels = append(channels, systemMailer{admins: repos.Admin, email: s.Email, settings: s.PlatformEmail,
 			appName: cfg.Brand.DisplayName()})
 	}

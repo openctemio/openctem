@@ -20,9 +20,9 @@ import (
 //	/admin/settings/feed-freshness any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
 //	/admin/settings/alerts         any admin   PUT: super_admin + fresh step-up + reason
-//	/admin/alert-destinations      any admin   test and seen: super_admin
 //	                                           (critical audit, admins told);
 //	                                           test: super_admin
+//	/admin/alert-destinations      any admin   test and seen: super_admin
 //	/admin/settings/auth-mfa       any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
 //	/admin/settings/email-relay    any admin   PUT: super_admin + fresh step-up + reason
