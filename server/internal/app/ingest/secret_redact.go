@@ -9,6 +9,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
+const (
+	// maxSecretLines is the largest text of lines around one secret, in bytes.
+	maxSecretLines = 8 << 10
+	// maxSecretLinesPerReport bounds the work on one report: past it the
+	// lines are left out, never kept unread.
+	maxSecretLinesPerReport = 4 << 20
+)
+
 // keyRawSecrets runs before redactReportSecrets. It drops every
 // partial-fingerprint key only the server writes (composite/*, sensor/*,
 // server/*) from each finding, and, for a secret whose masked_value is not
