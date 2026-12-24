@@ -21,17 +21,18 @@ export const OWNED_ASSETS_HREF = '/assets?owned_by=me'
 
 /**
  * The number of assets the person owns, or undefined while it loads, when it
- * is 0, when the read fails and without assets:read (no read is made then).
+ * is 0, when the read fails and without assets:read. No read is made without
+ * assets:read, nor before `enabled` (the page's own content has arrived).
  */
-export function useOwnedAssetCount(): number | undefined {
+export function useOwnedAssetCount(enabled = true): number | undefined {
   const { hasPermission } = usePermissions()
   const canRead = hasPermission(Permission.AssetsRead)
   const { total, isLoading, isError, hasLoaded } = useAssets({
     ...toSearchFilters({ ownedBy: 'me' }),
     pageSize: 1,
-    skip: !canRead,
+    skip: !canRead || !enabled,
   })
-  if (!canRead || isLoading || isError || !hasLoaded || total <= 0) return undefined
+  if (!canRead || !enabled || isLoading || isError || !hasLoaded || total <= 0) return undefined
   return total
 }
 

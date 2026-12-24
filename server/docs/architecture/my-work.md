@@ -138,7 +138,8 @@ Key files: `internal/app/inbox/service.go`,
 - The header links to "Assets I own" with a count: the asset list with the
   Mine view on (`owned_by=me`, [spec](../specs/assets-i-own.md)). The count is
   the total of the list's own read with one row per page, so the two agree.
-  It loads after the page; it is left out at 0, on a failed read and without
+  Its read starts only after the page's own content (the counts and the open
+  queue's rows) has arrived; it is left out at 0, on a failed read and without
   `assets:read` (no read is made then).
 - A hard load sends at most seven API requests (the session bootstrap, the
   support-access banner, the quick views, one approval queue page, the task

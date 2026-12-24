@@ -7,7 +7,7 @@
  * endpoint, and its count is the total of the list it opens.
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, CheckCircle2, Info, ListChecks, MoreHorizontal, Timer } from 'lucide-react'
 import Link from '@/components/link'
@@ -81,8 +81,6 @@ export function MyWorkPage() {
   const canSeeTasks = hasPermission(Permission.RemediationRead)
   const canTriage = hasPermission(Permission.FindingsStatus)
   const canSeeApprovalRules = hasPermission(Permission.SettingsRead)
-  // Loads on its own after the page; left out until there is a count.
-  const ownedCount = useOwnedAssetCount()
 
   const available = useMemo(
     () =>
@@ -125,6 +123,15 @@ export function MyWorkPage() {
   const approvalTab = isApprovalQueueTab(tab) ? tab : 'requested'
   const approvals = useApprovalQueue(approvalTab, isApprovalQueueTab(tab) ? APPROVAL_PAGE : 1)
   const taskCount = useMyTaskCount(canSeeTasks)
+  // "Assets I own" reads its count only after the page's own content (the
+  // counts and the open queue's rows) has arrived, and stays on after that.
+  const pageSettled =
+    (views.data !== undefined || views.error !== undefined) &&
+    (approvals.data !== undefined || approvals.error !== undefined) &&
+    (!isFindingQueueTab(tab) || findingRows.data !== undefined || findingRows.error !== undefined)
+  const [ownedReady, setOwnedReady] = useState(false)
+  if (pageSettled && !ownedReady) setOwnedReady(true)
+  const ownedCount = useOwnedAssetCount(ownedReady)
 
   const count = (key: string) => viewOf(viewList, key)?.count
   const counts: Record<MyWorkTab, number | undefined> = {
