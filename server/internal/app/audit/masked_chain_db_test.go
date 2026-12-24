@@ -91,7 +91,7 @@ func TestDBChain_MaskedValuesStayIntact(t *testing.T) {
 	if err != nil || !res.OK || res.Verified < 2 {
 		t.Fatalf("verify: ok=%v verified=%d breaks=%+v err=%v", res != nil && res.OK, verified(res), breaks(res), err)
 	}
-	if body := read("verify", "/api/v1/audit-logs/verify", hd.VerifyChain); !strings.Contains(body, `"ok":true`) {
+	if body := read("verify", "/api/v1/audit-logs/verify", hd.VerifyChain); !strings.Contains(body, `"OK":true`) {
 		t.Errorf("the check says %s", body)
 	}
 }
