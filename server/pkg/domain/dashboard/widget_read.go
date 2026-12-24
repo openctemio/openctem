@@ -76,6 +76,13 @@ const (
 	RankSLADue  RankKind = "sla_due"
 )
 
+// OutOfScopeCounts is the open findings of out-of-scope assets: hidden from
+// every figure, so the dashboard says how many there are.
+type OutOfScopeCounts struct {
+	Open     int64
+	Critical int64
+}
+
 // FactReader reads the dashboard fact tables for one scope. Every method
 // filters on scope.TenantID first and applies the asset scope and the
 // campaign rule; filter dimensions the table does not carry are ignored by
@@ -86,6 +93,9 @@ type FactReader interface {
 	FactsBuiltAt(ctx context.Context, tenantID shared.ID) (*time.Time, error)
 	// CountOpen counts open findings (F1) grouped by groupBy.
 	CountOpen(ctx context.Context, scope ReadScope, f WidgetFilter, groupBy []Dimension) ([]CountRow, error)
+	// OutOfScopeOpen counts the open findings on out-of-scope assets, which
+	// no other figure includes (F1).
+	OutOfScopeOpen(ctx context.Context, scope ReadScope) (OutOfScopeCounts, error)
 	// SLAWithin returns open findings with an SLA not breached (num) and
 	// open findings with an SLA (den) (F1).
 	SLAWithin(ctx context.Context, scope ReadScope, f WidgetFilter) (num, den int64, err error)

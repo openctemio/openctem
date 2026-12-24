@@ -212,6 +212,23 @@ func (r *DashboardWidgetRepository) CountOpen(ctx context.Context, scope dashboa
 	return out, rows.Err()
 }
 
+// OutOfScopeOpen implements dashboard.FactReader.
+func (r *DashboardWidgetRepository) OutOfScopeOpen(ctx context.Context, scope dashboard.ReadScope) (dashboard.OutOfScopeCounts, error) {
+	b := baseWhere("s", tableState, scope)
+	b.add("s.lens = 'out_of_scope'")
+	//nolint:gosec // G202: fixed SQL, values bound
+	q := `SELECT COALESCE(SUM(s.finding_count), 0),
+		COALESCE(SUM(s.finding_count) FILTER (WHERE s.severity = 'critical'), 0)
+		FROM dash_asset_state s WHERE ` + b.sql()
+	qctx, cancel := context.WithTimeout(ctx, widgetQueryTimeout)
+	defer cancel()
+	var out dashboard.OutOfScopeCounts
+	if err := r.db.QueryRowContext(qctx, q, b.args...).Scan(&out.Open, &out.Critical); err != nil {
+		return out, fmt.Errorf("count out-of-scope findings: %w", err)
+	}
+	return out, nil
+}
+
 // SLAWithin implements dashboard.FactReader.
 func (r *DashboardWidgetRepository) SLAWithin(ctx context.Context, scope dashboard.ReadScope, f dashboard.WidgetFilter) (int64, int64, error) {
 	b := baseWhere("s", tableState, scope)
@@ -350,7 +367,7 @@ func (r *DashboardWidgetRepository) Rank(ctx context.Context, scope dashboard.Re
 		       COALESCE(k.severity, ''), COALESCE(k.priority_class, ''), f.asset_id, COALESCE(a.name, ''), k.sort_at, f.sla_deadline,
 		       COALESCE(f.is_in_kev, false), k.is_pentest, k.pentest_campaign_id, f.epss_score
 		FROM ranked k
-		JOIN findings f ON f.tenant_id = $1 AND f.id = k.finding_id AND ` + openFindingStatusClause + `
+		JOIN findings f ON f.tenant_id = $1 AND f.id = k.finding_id AND NOT f.asset_out_of_scope AND ` + openFindingStatusClause + `
 		LEFT JOIN assets a ON a.tenant_id = $1 AND a.id = f.asset_id
 		ORDER BY k.pos LIMIT ` + lim
 	rows, cancel, err := r.query(ctx, q, b.args)

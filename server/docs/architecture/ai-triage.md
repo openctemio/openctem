@@ -74,7 +74,11 @@ platform administrator sets up a provider in the console) or
 - Monthly budget per organization for platform AI (`ai_triage_budgets`), on
   by default: 2,000,000 tokens per month (`AI_TRIAGE_BUDGET_ENABLED`,
   `AI_TRIAGE_BUDGET_DEFAULT_TOKENS`, set on the month's row when it is
-  created). A triage that would pass it fails with `budget_exhausted`. The
+  created). A triage that would pass it fails with `budget_exhausted`. When
+  the counter cannot be read, work nobody waits for is refused, also when a rule
+  started it in a person's name
+  (`budget_unavailable`; a queued triage is tried again) and a person's request
+  goes on, unless `AI_TRIAGE_BUDGET_STRICT` is on. The
   cap counts every organization's tokens, with the platform key or its own.
   This is deliberate: an organization on its own provider is also stopped at
   the cap, so an administrator can use it as a spend limit on the organization's
@@ -83,9 +87,10 @@ platform administrator sets up a provider in the console) or
   organization's own bucket in front of the platform key's
   (`AI_RATE_LIMIT_TENANT_RPM`, default 20), so one organization cannot starve
   the others.
-- HTTP rate limit: 10 triage requests per minute per organization and
-  replica; a bulk request spends one unit per finding and is refused (429)
-  past the allowance.
+- Requests that may wait: 100 per person and 1,000 per organization (see The
+  queue); past that a request is refused with the numbers (429).
+  A request the provider fails on (a server error, or overload) waits and is tried again
+  behind the others.
 
 ## Flow
 
@@ -95,8 +100,9 @@ between them in this area).
 Entry points: `POST /api/v1/findings/{id}/ai-triage` (the button;
 `ai_triage:trigger` + `findings:write`), the workflow action
 `trigger_ai_triage`, auto-triage of new findings (organization setting) and
-`POST /api/v1/findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also
-`findings:bulk_update`). Every route under `/api/v1/findings/{id}` passes the
+`POST /api/v1/findings/ai-triage` for up to 100 findings (also
+`findings:bulk_update`; the older `/ai-triage/bulk` is deprecated, sunset
+2027-01-15). Every route under `/api/v1/findings/{id}` passes the
 data-scope guard (`middleware/data_scope_guard.go`: `AssertFinding` and
 `AssertFindingCampaign`), so an out-of-scope finding is 404 before the
 handler.
@@ -108,27 +114,27 @@ sequenceDiagram
   participant H as AITriageHandler
   participant S as aitriage.AITriageService
   participant DB as ai_triage_results
-  participant Q as asynq queue ai_triage
-  participant W as Worker (ProcessTriage)
+  participant W as QueueWorker (one per replica)
   box Outside the platform
     participant M as LLM provider (pkg/httpsec client)
   end
   U->>H: POST /api/v1/findings/{id}/ai-triage
-  H->>H: module gate ai_triage, AITriageRateLimiter (10 per minute per tenant and replica),<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
+  H->>H: module gate ai_triage,<br/>RequireAll(findings:write, ai_triage:trigger), data-scope guard
   H->>S: RequestTriage
   S->>S: loadAISettings: EffectiveMode not disabled, ownProviderBlocked,<br/>platformReady, requireTriageOn (use case not off)
   S->>S: findingRepo.GetByID(tenant, id), checkEgress (aipolicy),<br/>refuseUnrequested (bug bounty needs a person)
-  S->>DB: HasPendingOrProcessing (409 when true), Create pending row
-  S->>Q: EnqueueAITriage (3 retries, Timeout 6 min)
-  S-->>H: 202 job id, WebSocket triage_pending, activity, audit
-  W->>W: llm.Reserve: a place at the model, else back to the queue as it is
-  W->>DB: AcquireTriageSlot: row FOR UPDATE, pending to processing, token limit
+  S->>DB: nothing changed since the last result: 200 with it, end
+  S->>DB: join the finding's live run, or add a waiting row (429 past the limits)
+  S-->>H: 202 run id, place in line, WebSocket triage_pending, activity, audit
+  W->>W: llm.Reserve: a place at the model, else nothing is claimed
+  W->>DB: Claim: the run whose turn it is, FOR UPDATE SKIP LOCKED
+  W->>W: rights of everybody who asked; nobody left: requester_gone
   W->>W: settings and use case again, ceiling, GetByID, checkEgress,<br/>refuseUnrequested, CreateProviderForTenant
   W->>W: buildTriagePromptSafe: fields under the ceiling, nonce fence,<br/>masked under the organization's policy (aimask)
   W->>W: BudgetService.Check (estimate)
   W->>M: provider.Complete (JSON mode)
   alt transient failure with retries left
-    W->>DB: releaseForRetry: back to pending, queue retries
+    W->>DB: PutBack: waits again, later
   else other failure
     W->>DB: failTriage with a fixed code
   end
@@ -139,8 +145,9 @@ sequenceDiagram
 
 Key files: `internal/app/aitriage/service.go` (request, worker, auto-triage),
 `internal/app/aitriage/errors.go` (failure codes), `internal/app/aipolicy`
-(AI data-egress policy), `internal/infra/jobs/ai_triage_tasks.go` (queue
-task), `internal/infra/llm` (providers, rate limit),
+(AI data-egress policy), `queue_requests.go` and `queue_worker.go` next to it
+(asking, running), `internal/infra/postgres/ai_work_queue_repository.go` (the
+queue), `internal/infra/llm` (providers, places, rate limit),
 `internal/infra/http/handler/ai_triage_handler.go`.
 
 ## AI data-egress policy
@@ -202,7 +209,8 @@ permission" when the reason is that AI is not available:
 | `AI_OWN_PROVIDER_NOT_ALLOWED` | 403 | the organization uses (or tries to use) its own provider and the platform policy forbids it | platform administrator (console) or organization administrator (switch to Platform AI) |
 | `AI_USE_CASE_OFF` | 403 | the triage use case is off (Settings > AI > Use cases) | organization administrator |
 | `AI_POLICY_RESTRICTED` | 403 | the AI data policy keeps this finding on the platform, or a bug-bounty finding was requested without a person | campaign lead or organization administrator |
-| (conflict) | 409 | a triage of this finding is pending or processing | wait |
+| `AI_QUEUE_FULL_PERSON`, `AI_QUEUE_FULL_ORG` | 429 | as many requests wait as one person, or the organization, may have (`waiting`, `limit` in the details) | wait, or cancel some |
+| `AI_RUN_STARTED` | 409 | a cancel came after the run started | wait for the result |
 
 A failed triage stores a fixed failure code in `error_message`; the API
 returns it as `error_code`, and the web UI translates it. Raw error text
@@ -215,8 +223,12 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 `provider_timeout`, `provider_unavailable`, `content_blocked`,
 `input_too_large`, `invalid_response`, `empty_response`, `budget_exhausted`,
 `budget_unavailable`, `token_limit_exceeded`, `enqueue_failed`,
-`stuck_timeout`, `waited_too_long`, `finding_not_available`, `answer_cut`,
-`model_not_available`, `platform_model_not_available`.
+`stuck_timeout`, `waited_too_long`, `requester_gone`, `canceled`,
+`joined_other_run`, `finding_not_available`, `answer_cut`,
+`model_not_available`, `platform_model_not_available`, `access_denied`,
+`wrong_address`, `not_an_ai_answer`, `certificate`, `request_not_supported`.
+The last five say that the connection itself is not right: nothing is tried again
+until somebody changes it.
 
 An answer that stopped at the token limit (`answer_cut`) or that the provider
 declined (`content_blocked`) is no verdict: nothing of its text is stored or
@@ -237,7 +249,7 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
 - The number is set per connection: "Requests at the same time" in Settings > AI
   for an organization's own provider, in the console for the platform's
   (`AI_PLATFORM_MAX_PARALLEL` when the environment sets the provider). 1 to 100.
-  Left empty it is 5 for a cloud provider and 2 for an OpenAI-compatible server.
+  Left empty, the connection finds it (below).
 - It holds over all API replicas and for everything that uses the connection:
   triage, the assistant, the AI agents, the connection test excepted. The
   platform's connection is one, whatever organization asks.
@@ -251,37 +263,104 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
 - Places are leases in Redis (`ai:places:<connection>`): 30 seconds, renewed
   every 10 while the call runs. A process that dies gives its place back by
   itself. Losing them in a Redis restart costs a moment with a few calls too
-  many, never a request: the waiting work is in the job queue and its rows in
-  Postgres. When Redis cannot be read, no call goes out.
+  many, never a request: what waits is a row in Postgres. When Redis cannot be read, no call goes out.
 - A provider that is away or overloaded (no connection, 429, 502, 503, 504, 529)
   is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
   Then one call tries; its answer opens the connection again for all.
 
-A triage run asks for its place before anything else. Without one it goes back to
-the queue as it is: the row stays `pending`, nothing is read or built, no worker
-is held and no attempt is used up. AI triage has a worker pool of its own, so
-nothing else in the job queue waits behind it.
+A number somebody entered is the most the connection gets. After an answer that came
+too late, or a refusal for overload, half of it is used, at least one. After 20
+answers in a row without either it is one more, up to the number. The one call that
+tries a held connection halves nothing when it fails: it was alone.
 
-One call gets `AI_TIMEOUT_SECONDS` (60), and at least 120 seconds on an
-OpenAI-compatible server.
+**Without a number** ([requirements](../specs/ai-speed-adjusts-itself.md)) a connection
+starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
+16 while calls wait. It times 20 answers before and after: when the extra places bring
+less than half of what they could, it goes back and tries again after 10 minutes. After a
+late answer or a refusal for overload it also tries again after 10 minutes, and twice as
+late each time that try ends the same way, up to 2 hours. What it found is in Redis
+(`ai:pace:<connection>`), for all API processes, for a day after the last call
+(`internal/infra/llm/pace.go`).
+
+One call gets `AI_TIMEOUT_SECONDS` (60), and at least 120 seconds on a server at
+an own address. "Time for an answer" (10 to 600 seconds) sets it for one
+connection. Every limit on the way follows it: the request, the run that waits
+for it, and a question to the assistant, which may take two such answers.
+
+"Requests a minute" (1 to 6,000) is how many calls the connection gets. Left
+empty it is `AI_RATE_LIMIT_RPM`; the console has a second number, the share of one
+organization (else `AI_RATE_LIMIT_TENANT_RPM`). At an own address the two defaults (60 and
+20) do not hold back the queue: its organizations take turns, and the places protect the
+model. Everything else keeps them. A number in the form or in the environment holds for
+all calls. Each API process counts for
+itself, so three processes together can send three times the number. A change
+applies to the next call.
+
+`Retry-After` is followed, in seconds or as a date, between 5 seconds and 5 minutes
+at a time, and for all API processes.
+
+## The queue
+
+Spec: [ai-work-queue.md](../specs/ai-work-queue.md). The waiting rows of
+`ai_triage_results` are the queue; no other store holds a request. Every replica
+runs a worker (`QueueWorker`). It takes a place at the model first and only then
+claims a run, so nothing is claimed that cannot be sent.
+
+- **Order**: one press, then several chosen at once, then automatic. Every fifth
+  run of a connection comes from the lower lane that has waited longest. Inside a
+  lane the organizations that share the connection take turns, then the people,
+  then the oldest first. The assistant and explanations have no row: a person
+  looks at the screen, so they have the first claim on a place.
+- **One finding, one run**: who asks for a finding that already waits or runs
+  joins that run. When nothing that is sent has changed since the last result
+  (the fields, the masking, the data class, the model, the prompt), that result
+  answers the request and no call is made; `again: true` always asks.
+- **Limits**: 100 waiting per person, 1,000 per organization. A selection is
+  queued whole or not at all. An automatic finding without room is marked
+  (`ai_triage_marks`) and queued when there is room, highest severity first. The
+  mark ends only when it is queued or automatic triage no longer covers it.
+- **Checked right before the call**: every person who asked, as in "What the
+  verdict changes" below. Who may not see the finding any more is taken off the
+  run; with nobody left it ends with `requester_gone` and nothing is sent.
+- **A replica that dies**: its runs go back after 2 minutes without a sign of
+  life, up to 3 times, then they end with `stuck_timeout`.
+- **Waiting**: a used-up budget, a pause and a provider that is away are reasons
+  to wait, told to the person. After 24 hours a run ends with `waited_too_long`.
+- **What a person sees** (`GET /findings/{id}/ai-triage`, `waiting`): whether they
+  wait for it, how many runs of their own organization go before it (left out
+  when none does), a rough time once five answers are known, or why it stands
+  still. On the platform's connection the time comes in steps. Counts and places
+  in use of that connection are for the platform administrator only: they would
+  show what other organizations do.
+- **The claim** goes from one organization of a lane to the next in
+  `idx_ai_triage_queue` before it locks the connection's row, so its cost
+  follows the number of organizations, not of waiting runs. Under the lock it
+  reads the turns, the pauses and the chosen organization's runs again: a run
+  canceled or paused meanwhile is not taken.
+- **Cancel**: `DELETE /findings/{id}/ai-triage/request` (own request),
+  `DELETE /findings/ai-triage/requests` (all of one's own),
+  `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
+  A run that started is not canceled. A run others joined goes on for them.
+- **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
+  waits and runs by lane, the longest wait, the places and the marked findings,
+  and pause or continue the organization's AI work. A pause also tells people who
+  ask the assistant.
+- **Audit**: `ai_triage.requested`, `.canceled`, `.queue_paused`,
+  `.queue_continued`. **Monitoring**: `openctem_ai_queue_runs` and others, see
+  [monitoring](../operations/monitoring.md).
+- **Upgrade**: rows that waited before the queue are taken up once. A task the
+  older version left in the job queue only wakes the worker; the row decides.
 
 ## Retries
 
-The queue runs up to four attempts (three retries, six minutes each, longer
-than one provider call with its own second try). An attempt that only waited is
-none of them.
+A run is tried up to three times. A try that only waited is none of them.
 
 - No answer in time (`provider_timeout`): one more try, later. A model that was
   too slow is not helped by the same question again at once.
 - The provider is away or overloaded: the run waits, see Capacity.
 - Another transient failure (`provider_unavailable`, `budget_unavailable`,
-  `internal_error` before the call) puts the row back to `pending` and the queue
-  retries it.
-- A row that cannot be read or taken is tried five more times, about 10 minutes.
-  Then the row ends with `internal_error`, and the job with it. A job that cannot
-  be read ends at once.
-- The last attempt, or any other failure, marks the row `failed` and the
-  queue does not retry it.
+  `internal_error` before the call) puts the run back, for longer each time.
+- The last try, or any other failure, marks the row `failed`.
 - A save failure after a successful call is final: the tokens are spent, and
   a retry would pay for the same analysis again.
 - The recovery job (`AI_TRIAGE_RECOVERY_*`) fails runs that started and did not
@@ -308,23 +387,102 @@ be read, nothing is filed: the result stays a suggestion and the card says why
 gets such a request (`pentest`): it is decided in its campaign. An automatic run
 has no person to check.
 
+What an administrator can turn off is read again at the same moment, because the
+model takes its time: AI of the organization, the module, the use case and its
+mode, the platform's AI, the pause of the AI work. Turned off or paused, the answer
+is kept as a suggestion (`ai_off`, `paused`), files nothing and starts no
+automation; its tokens are counted. While only changes without a person are held
+([ai-autonomy.md](ai-autonomy.md)) nothing is filed either, and automations get the
+result with `needs_review: true`, which skips every rule with an action. What cannot
+be read counts as turned off (`switches_not_checked`). When the model is asked a
+second time (below), all of this and the person's rights are read once more after
+that answer, and only the last read counts.
+
 The
 verdict never changes the priority class. A result with validation warnings
 (coerced output, prompt-injection markers in the finding, a proposed
 severity change) is flagged `needs_review`, audited, and side-effect
 workflows skip it.
 
+Before it is filed, the opinion must quote the code location
+(`aibundle.SupportsLowering`), and the model is asked a second time without the
+finding's own text (`internal/app/aisecond`): known tool, CWE and CVE, the kind of
+place in the code, the code without comments and long names, and platform facts.
+Both answers must agree; otherwise the result needs review and the timeline says
+why. A person decides every request.
+
 AI agents (service accounts that triage like a person, with accountable
 owners) are described in [AI agents](ai-analysis.md).
 
 ## Providers
 
-`claude`, `openai`, `gemini` and `openai_compatible`. The last one speaks
-the OpenAI chat-completions API at a base URL (`<base>/chat/completions`)
-and a model name the administrator sets, so one adapter covers Azure
-OpenAI's v1 endpoint, vLLM, Ollama, LM Studio, LiteLLM, OpenRouter and cloud
-gateways. The API key is optional for it (a server inside the network may
-not need one). The former `azure_openai` and `agent` modes are removed.
+`claude`, `openai`, `gemini`, and kinds with an address of your own, for a
+gateway or a model server ([requirements](../specs/ai-api-standards.md)):
+
+| Provider | Format | Calls | Key by default in |
+|---|---|---|---|
+| `openai_compatible` | OpenAI chat completions | `<base>/chat/completions` | `Authorization: Bearer` |
+| `anthropic_compatible` | Anthropic Messages | `<base>/v1/messages` | `x-api-key` |
+| `openai_responses` | OpenAI Responses | `<base>/responses` | `Authorization: Bearer` |
+| `gemini_compatible` | Google Gemini | `<base>/v1beta/models/<model>:generateContent` | `x-goog-api-key` |
+
+The first covers Azure OpenAI's v1 endpoint, vLLM, Ollama, LM Studio, LiteLLM,
+OpenRouter and cloud gateways. For the second the address is the same with and
+without `/v1`. All need a model name; it may hold `@`, `/` and
+`:`, as gateways and model servers use them.
+
+For `gemini_compatible` an address that holds another version, such as `/v1` or
+`/v1/publishers/google`, keeps it. The model is one escaped part of the path, so its name never reaches another route.
+
+`openai_responses` is for OpenAI itself (`https://api.openai.com/v1`) and the servers
+that speak its newer format. Every request says `store: false`, because the provider
+keeps it otherwise; a server that refuses that gets no question.
+
+**By name.** Both forms also list providers that work through one of these kinds
+([requirements](../specs/ai-provider-choices.md)). A choice fills in the fields; it is not
+stored, so an administrator can type the same:
+
+| Name | Kind | Base URL |
+|---|---|---|
+| Azure OpenAI | `openai_compatible`, sign-in `api-key` | `https://<resource>.openai.azure.com/openai/v1` |
+| Amazon Bedrock | `openai_compatible` | `https://bedrock-runtime.<region>.amazonaws.com/openai/v1` |
+| Claude on Amazon Bedrock | `anthropic_compatible` | `https://bedrock-mantle.<region>.api.aws/anthropic` |
+| Vertex AI | `gemini_compatible` | `https://aiplatform.googleapis.com/v1/publishers/google` |
+| Mistral | `openai_compatible` | `https://api.mistral.ai/v1` |
+| Cohere | `openai_compatible` | `https://api.cohere.ai/compatibility/v1` |
+| DeepSeek | `openai_compatible` | `https://api.deepseek.com` |
+| Groq | `openai_compatible` | `https://api.groq.com/openai/v1` |
+| OpenRouter | `openai_compatible` | `https://openrouter.ai/api/v1` |
+
+For Azure the model is the name of the deployment. Amazon Bedrock and Vertex AI take an
+API key only; signing requests with an AWS key, a Google service account and Microsoft
+Entra ID are not supported yet. Such a key can expire: runs then stop with
+`auth_failed` until a new one is saved.
+
+- **Sign-in** (`sign_in`): empty for the way of the format, `bearer`, `none` (no
+  key is kept or sent), or the name of the header that holds the key. Names that
+  steer a request (`Host`, `Cookie`, `X-Forwarded-*`, `Content-*` and others) are
+  refused.
+- **What a server does not take.** When it refuses the JSON option, the question
+  is sent once more without it, and later ones leave it out. Our instructions
+  and the masking are never left out.
+- **Models that think first** ([ai-local-model.md](../specs/ai-local-model.md)). The
+  thinking is never part of the answer and counts toward the monthly limit. After the first
+  such answer the model gets 6,000 tokens more for each. When it is not clear where the
+  thinking ends, there is no answer.
+- **JSON in a code fence** is read when the fence is the whole answer.
+- **Tokens not reported** are estimated from what was sent and received, so the
+  monthly limit still holds.
+- **An answer counts only whole.** An error inside a 200, a finish reason we do not
+  know and a body that breaks off are not answers.
+- **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates
+  of authorities, at most 20 and 64 KB, trusted for this connection only,
+  beside the system's. The name, dates and chain of the server's certificate
+  are checked as always, the check cannot be turned off, and it opens no
+  address. A private key is refused. The pages show each authority's name and
+  the day it expires (`authorities`). Text that no longer reads stops the call.
+
+The former `azure_openai` and `agent` modes are removed.
 
 Every provider call uses the SSRF-safe HTTP client (`pkg/httpsec`): the host
 is resolved once, every answer is vetted and the connection goes to the
@@ -339,19 +497,63 @@ status).
   blocked, toggle or not. Changing the toggle is part of the audited change
   (`previous_allow_private`, `allow_private`). With the toggle off, a private
   address is refused when the setting is saved and again at every connection.
-- **Organization's own provider** (`openai_compatible` base URL): public
+- **Organization's own provider** (its base URL): public
   addresses and https only, never the toggle, so an organization cannot reach
   the platform's network. The URL is vetted when the provider is built and at
   every connection.
 - **Model allow-list** (console): when set, the platform model must be one
   of the listed models.
 
+### What a test finds out
+
+The connection test of both pages ([requirements](../specs/ai-model-list-and-window.md)) also
+
+- reads **which models the server has**, from the list of its format (`/models` beside the address of the questions),
+  and offers the names for "Model". A server at an own address can be tested without a model: its only model is taken,
+  of several the person chooses. The name can always be typed; Azure has no list, because it would not hold the names of
+  the deployments. The list is read like a question is sent: same address rules, sign-in and certificate authority, no
+  redirect. Only names that could be saved are kept, at most 500.
+- checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
+  servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
+  `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also
+  needs room for its answer (`AI_MAX_TOKENS`): plan with a window of at least 16,000 tokens.
+- finds **the format of a server** at an own address ([requirements](../specs/ai-format-search.md)): when something answers,
+  but not in the format chosen, the same question goes to the same address in the other three, at most 10 seconds each.
+  The test still fails and `format` names the provider that answered; the form selects it, and the person tests again.
+  A test that uses a stored key or stored extra headers does not search, because they belong to the provider they were
+  entered for.
+- says that a model **is still loading**, when the server says so. A test at an own address waits up to 50 seconds.
+
+### Extra headers
+
+A server at your own address can get up to 10 extra headers with every request,
+for a gateway that wants a key of its own beside the provider's, or that chooses
+the model's owner by a header.
+
+- `headers` in a PUT is an object of name and value. Left out, the stored ones
+  stay; any other value replaces them all, and `{}` removes them. A GET returns
+  `header_names` only.
+- The values are encrypted like the key and never returned, logged or audited;
+  the audit row names the headers before and after.
+- The names of headers that belong to the connection itself or to a proxy
+  (`host`, `content-type`, `cookie`, `authorization`, `x-forwarded-*` and the like)
+  are refused, and so is the header that holds the key.
+- They belong to the destination, like the key: another provider, address or
+  sign-in needs them again, and other headers need the key again. Changing them
+  ends the choice to send real data and the mark as an internal model, and in the
+  console it needs the approval of a second super admin.
+- Headers that cannot be decrypted stop the call; it is never made without them.
+- Nothing about a finding, a person or an organization is put in a header.
+
+A server version from before this setting calls the same address without the extra
+headers. Before going back to one, remove them or turn the connection off.
+
 ## Own provider (bring your own)
 
 Settings > AI has a **Source**: Platform AI, Own provider or Off. Off and
-Platform need no more; Own provider takes a kind (`claude`, `openai`,
-`gemini`, `openai_compatible`), a base URL and model (`openai_compatible`
-only needs the URL; the model is required there), and an API key. The
+Platform need no more; Own provider takes a kind (see
+Providers), an API key, and for a server at your own address a base URL and a
+model. The
 whole thing is one table, `tenant_ai_settings` (one row per organization:
 consent, source, provider, base URL, model, encrypted key, key last four
 characters, who and when, the auto-triage policy as JSON). It replaces the
@@ -364,9 +566,10 @@ it).
   updated_by}`; the key is never returned. Needs owner or administrator and
   `settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
-  omit to keep, `""` to remove; `max_parallel` 0 for the default). Needs owner or administrator,
+  omit to keep, `""` to remove; `sign_in`; `headers`, see Extra headers; `max_parallel`,
+  `calls_per_minute` and `answer_seconds`, 0 for the default). Needs owner or administrator,
   `settings:write` and re-verification when the organization requires it; audited as critical
-  `ai_settings.updated` with before and after of everything except the key.
+  `ai_settings.updated` with before and after of everything except the key and the values of extra headers.
 - `GET/PUT .../auto-triage` is the automatic triage policy: `{enabled,
   severities, delay_seconds}` (severities `critical` to `info`, delay 0 to
   3600 seconds). New findings of those severities are queued for triage
@@ -382,21 +585,40 @@ it).
   the delay apply at once without step-up, so it can be stopped in one click.
   Saving the policy never turns AI triage on (consent stays a separate,
   critical-audited step).
-- POST `/test` calls the provider from the server with one tiny prompt ("Reply
-  with OK."; no finding data), with the form's values over the stored ones, and
-  answers `{ok, code}` with a fixed code (`ok`, `invalid_url`,
+- POST `/test` calls the provider from the server with a short question (fixed
+  text, no finding data), with the form's values over the stored ones, and
+  answers `{ok, code, json_refused, usage_missing, models, model, window, format}` (see
+  What a test finds out) with a fixed code (`ok`, `choose_model`, `invalid_url`,
   `blocked_address`, `key_required`, `not_configured`, `auth_failed`,
-  `rate_limited`, `timeout`, `unreachable`, `provider_error`), never the
-  provider's text. Three tests in a burst, then one every five seconds per
-  organization; audited as `ai_settings.tested` (low).
+  `access_denied`, `quota_exceeded`, `rate_limited`, `timeout`,
+  `not_working`, `model_loading`, `wrong_address`, `missing_v1`, `not_an_ai_answer`,
+  `invalid_answer`, `certificate`, `model_not_available`,
+  `request_not_supported`, `provider_error`), never the provider's text. An
+  address the platform does not connect to reads the same whatever the reason:
+  `blocked_address` here, `AI_ADDRESS_REFUSED` on save; the reason is in the API log.
+  Three tests in a burst, then one every five seconds, for each person and each
+  organization; a save that looks an address up is limited the same way for each
+  person. Audited as `ai_settings.tested` (low). The console's test names the exact
+  problem in `details.problem`, and the format found in `details.format`.
 
 Rules that keep it safe:
 
 - The key is encrypted with `APP_ENCRYPTION_KEY` (`tenant_ai_settings.key_enc`,
   in the rekey registry), write-only, and never in the audit log.
 - A stored key is sent only to the endpoint it was entered for: changing the
-  provider or the base URL drops it, and a test with another provider or URL
-  needs the key entered again.
+  provider, the base URL, the sign-in, the certificate authority or the extra headers needs it entered
+  again, to save and to test. The console does the same, there also for the
+  private-network switch.
+- Both pages test the values that are typed, before anything is saved: the same
+  checks as saving, the saved key only for the destination it was entered for,
+  three tests at once and then one every five seconds for each person, one audit
+  row each without a secret. In the console
+  (`POST /api/v1/admin/settings/ai/test`) a test can reach a private address, so
+  it needs the confirmation of protected actions; tests in its window do not
+  ask again.
+- Another provider, address, sign-in, certificate authority, set of extra headers or model ends the choice to send real data,
+  and in the console the mark as internal model: behind one address a gateway can
+  send each model somewhere else.
 - The base URL is public https only (see Providers); the platform's private-address
   toggle never applies to an organization.
 - The platform policy "allow organizations to use their own provider"
@@ -413,8 +635,8 @@ Rules that keep it safe:
 ## Keys
 
 The console's platform provider key (`platform_settings` key `ai.platform`,
-`key_encrypted`) and an organization's own key (`tenant_ai_settings.key_enc`)
-are in the rekey registry, so rotating `APP_ENCRYPTION_KEY` with `rekey`
+`key_encrypted`), an organization's own key (`tenant_ai_settings.key_enc`) and
+their extra headers (`headers_encrypted`, `headers_enc`) are in the rekey registry, so rotating `APP_ENCRYPTION_KEY` with `rekey`
 carries them over.
 
 ## Threat model
@@ -439,8 +661,8 @@ carries them over.
 
 Context enrichment and redaction with a "what was sent"
 record, a structured result schema, the result card with apply actions and
-history, "Triage selected" bulk on a fair-share queue with a result cache,
-an atomic de-duplication index, and an evaluation set (RFC-119).
+history, "Triage selected", the place in line and Cancel on the screen, the console's view
+of the platform's connection, a unique index for one live run per finding, and an evaluation set (RFC-119).
 
 ### Secret findings and the model provider
 

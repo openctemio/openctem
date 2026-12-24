@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
 // Replicas drain the asset work queues side by side (queue_lock.go): batches
@@ -18,7 +20,9 @@ import (
 // Postgres aborting batches as deadlocks (40P01). Now no batch fails and the
 // rows come out complete.
 func TestAssetQueues_ConcurrentBatchesTakeRowsInOneOrder_DB(t *testing.T) {
-	db := openSensorDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := testdb.PrivateDatabase(t, "queue_order", "../../../migrations")
 	ctx := context.Background()
 	ports := NewAssetPortRepository(&DB{DB: db})
 	domains := NewAssetDomainMembershipRepository(&DB{DB: db})

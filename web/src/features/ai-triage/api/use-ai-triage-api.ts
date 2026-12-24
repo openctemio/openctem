@@ -82,6 +82,7 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     completedAt: api.completed_at,
     errorCode: api.error_code,
     notFiled: api.not_filed,
+    waitSeconds: api.waiting?.about_seconds,
   }
 }
 
@@ -92,6 +93,7 @@ function transformRequestTriageResponse(api: ApiRequestTriageResponse): RequestT
   return {
     jobId: api.job_id,
     status: api.status as TriageStatus,
+    unchanged: Boolean(api.result),
   }
 }
 
@@ -158,6 +160,7 @@ async function postTriage(
 ): Promise<RequestTriageResponse> {
   const input: ApiRequestTriageInput = {
     mode: arg.mode,
+    again: arg.again,
   }
   const response = await post<ApiRequestTriageResponse>(url, input)
   return transformRequestTriageResponse(response)

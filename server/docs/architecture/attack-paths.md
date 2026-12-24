@@ -21,6 +21,9 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
+- An asset that is not ours, retired or archived ([out-of-scope.md](out-of-scope.md)) is not a node. A path that needs one
+  ends there; it is never joined across. An asset that only must not be scanned is a node like any other: it still
+  exists, and an attacker does not respect our exclusion.
 
 ## Figures
 
@@ -162,6 +165,21 @@ narrowing works on the caller's copy.
 - `finding_count` on a scored asset counts open findings only (the open status
   set), so resolved, closed and dispositioned findings do not raise the score.
   Branch-only findings are still left out.
+
+## Pentest findings
+
+A pentest finding is visible to the members of its campaign only, and so are the
+counts it adds.
+
+- The cached results keep each count in two parts: with and without pentest
+  findings. Every request adds the pentest findings that the person may see,
+  read for that person and never cached. Scores and ranks follow.
+- A chain whose target has nothing else is not shown to people outside the
+  campaign.
+- Administrators see every count.
+- Results stored once for everybody (threat models, the "reachable" signal of a
+  finding's priority) leave out paths that exist only because of a pentest
+  finding. The priority of a pentest finding itself uses every path.
 
 ## Proof
 

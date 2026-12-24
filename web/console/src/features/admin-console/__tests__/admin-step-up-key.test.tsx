@@ -121,6 +121,45 @@ describe('step-up with a security key', () => {
     await result
   })
 
+  it('confirms with the key exactly the action the refusal names', async () => {
+    const user = userEvent.setup()
+    renderPrompt()
+    protectedAnswers.push(
+      new Response(
+        JSON.stringify({
+          code: 'ADMIN_STEP_UP_REQUIRED',
+          message: 'Confirm',
+          details: { action: 'platform_idp.delete' },
+        }),
+        { status: 401 }
+      ),
+      new Response(null, { status: 204 })
+    )
+    credGet.mockResolvedValueOnce({ toJSON: () => ({ id: 'k1' }) })
+    const result = adminFetch('/platform-idp', { method: 'DELETE' })
+    const key = await screen.findByRole('button', { name: 'Use security key or passkey' })
+    // It covers this action only, so the dialog must not promise five minutes.
+    expect(screen.queryByText(/next five minutes/)).not.toBeInTheDocument()
+    await user.click(key)
+    await result
+    const options = calls.find((c) => c.url.endsWith('/auth/step-up/webauthn/options'))
+    expect(options?.body).toBe(JSON.stringify({ action: 'platform_idp.delete' }))
+  })
+
+  it('asks for the five-minute window when the refusal names no action', async () => {
+    const user = userEvent.setup()
+    renderPrompt()
+    protectedAnswers.push(stepUpRequired(), new Response(null, { status: 204 }))
+    credGet.mockResolvedValueOnce({ toJSON: () => ({ id: 'k1' }) })
+    const result = adminFetch('/administrators/x', { method: 'DELETE' })
+    const key = await screen.findByRole('button', { name: 'Use security key or passkey' })
+    expect(screen.getByText(/next five minutes/)).toBeInTheDocument()
+    await user.click(key)
+    await result
+    const options = calls.find((c) => c.url.endsWith('/auth/step-up/webauthn/options'))
+    expect(options?.body).toBeUndefined()
+  })
+
   it('keeps the authenticator code as the fallback', async () => {
     const user = userEvent.setup()
     renderPrompt()

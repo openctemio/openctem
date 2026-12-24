@@ -71,7 +71,9 @@ func RequireAdminStepUp(c AdminStepUpConfirmer, purpose string) func(http.Handle
 // RequireAdminFreshStepUp gates an action that adds or replaces a sign-in
 // factor, or turns the factor policy: it never rides the session's step-up
 // window. It accepts a fresh authenticator code, or a security-key
-// confirmation given within admin.FreshStepUpWindow that this action spends.
+// confirmation given for this very action within admin.FreshStepUpWindow,
+// which it spends. The refusal names the action (details.action), so the
+// console can ask the key for exactly this one.
 func RequireAdminFreshStepUp(c AdminStepUpConfirmer, purpose string) func(http.Handler) http.Handler {
 	return requireStepUp(c, purpose, stepUpFresh)
 }
@@ -86,9 +88,12 @@ func RequireAdminFreshStepUpOpensWindow(c AdminStepUpConfirmer, purpose string) 
 
 // AdminStepUpDetails tells the console what its dialog may promise.
 type AdminStepUpDetails struct {
+	// Action is the one action a security key has to confirm. The refusal has
+	// no details when the session's step-up window applies.
+	Action string `json:"action"`
 	// EveryTime: the action asks each time and its confirmation covers no
-	// other action. Absent when the session's step-up window applies.
-	EveryTime bool `json:"every_time"`
+	// other action.
+	EveryTime bool `json:"every_time,omitempty"`
 }
 
 type stepUpMode int
@@ -120,9 +125,10 @@ func requireStepUp(c AdminStepUpConfirmer, purpose string, mode stepUpMode) func
 			case stepUpFreshOpensWindow:
 				ctx = admin.WithFreshStepUpOpensWindow(ctx)
 			}
-			deny := func(e *apierror.Error) {
-				if mode == stepUpFresh {
-					e = e.WithDetails(AdminStepUpDetails{EveryTime: true})
+			refuse := func(status int, code apierror.Code, message string) {
+				e := apierror.New(status, code, message)
+				if mode != stepUpWindow {
+					e = e.WithDetails(AdminStepUpDetails{Action: purpose, EveryTime: mode == stepUpFresh})
 				}
 				e.WriteJSON(w)
 			}
@@ -131,17 +137,17 @@ func requireStepUp(c AdminStepUpConfirmer, purpose string, mode stepUpMode) func
 			case err == nil:
 				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), adminSteppedUpKey, true)))
 			case errors.Is(err, admin.ErrStepUpRequired):
-				deny(apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
-					"Confirm this action with a fresh code from your authenticator"))
+				refuse(http.StatusUnauthorized, CodeAdminStepUpRequired,
+					"Confirm this action with a fresh code from your authenticator")
 			case errors.Is(err, admin.ErrStepUpUnavailable):
-				apierror.New(http.StatusForbidden, CodeAdminStepUpUnavailable,
-					"Enroll the console authenticator (sign in with your password and TOTP) to confirm this action").WriteJSON(w)
+				refuse(http.StatusForbidden, CodeAdminStepUpUnavailable,
+					"Enroll the console authenticator (sign in with your password and TOTP) to confirm this action")
 			case errors.Is(err, admin.ErrWebAuthnRequired):
-				deny(apierror.New(http.StatusForbidden, CodeAdminStepUpWebAuthn,
-					"Confirm this action with your security key or passkey"))
+				refuse(http.StatusForbidden, CodeAdminStepUpWebAuthn,
+					"Confirm this action with your security key or passkey")
 			case errors.Is(err, admin.ErrInvalidMFACode):
-				deny(apierror.New(http.StatusUnauthorized, CodeAdminStepUpRequired,
-					"Invalid or already used code; wait for your authenticator to show a new one"))
+				refuse(http.StatusUnauthorized, CodeAdminStepUpRequired,
+					"Invalid or already used code; wait for your authenticator to show a new one")
 			default:
 				// The confirmer logs the cause; the caller learns nothing more.
 				apierror.InternalServerError("could not verify the code").WriteJSON(w)

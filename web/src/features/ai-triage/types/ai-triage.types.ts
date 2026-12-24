@@ -63,6 +63,8 @@ export interface AITriageResult {
   errorCode?: string
   /** Why no request was filed from the result; the UI translates it. */
   notFiled?: string
+  /** Rough seconds until the answer of a waiting run, once they are known. */
+  waitSeconds?: number
 }
 
 /**
@@ -100,6 +102,8 @@ export const EFFORT_CONFIG: Record<RemediationEffort, { label: string; level: 0 
  */
 export interface RequestTriageInput {
   mode?: 'quick' | 'detailed'
+  /** Ask the model even when nothing changed since the last analysis. */
+  again?: boolean
 }
 
 /**
@@ -108,6 +112,8 @@ export interface RequestTriageInput {
 export interface RequestTriageResponse {
   jobId: string
   status: TriageStatus
+  /** Nothing changed since the last analysis: its result answers the request. */
+  unchanged: boolean
 }
 
 /**

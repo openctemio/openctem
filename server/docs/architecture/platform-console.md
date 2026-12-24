@@ -56,7 +56,10 @@ Elevation lives in the header row on every page: "Read-only" with an Elevate
 button, or the acting role and its end time with "End now". The elevate dialog
 asks for the role, the duration, the reason and the authenticator code in one
 form; the code goes in the step-up header of `POST /admin/auth/elevate`, which
-always needs a fresh proof (it never rides another action's step-up window). A
+always needs a fresh proof: a new code, or a security-key answer given for this
+action. The refusal of such an action names it (`details.action`); the console
+sends the name with the security-key request, and the answer is recorded for
+that action only, apart from the step-up window, for one use within a minute. A
 refused code is shown under the code field. An administrator with a usable
 security key may leave the code empty, and a console that accepts only
 security keys shows no code field: the shared step-up dialog then asks for the
@@ -374,6 +377,31 @@ break-glass account. Design and threat model:
   `alert=admin_roster_change`.
 - Four-eyes approvals (see the section below): the actions that hand over or
   loosen control of the platform need a second super admin.
+- Names: the console's site answers its own name and, on a port of its own,
+  `localhost` (an SSH tunnel). Both come from the installation's settings
+  (`gateway/entrypoint.sh`), never from a request; every other `Host` gets 421
+  and never reaches the console (`gateway/admin/*.names`, `modes/http.admin`).
+  TLS mode `http` in port mode with neither `OPENCTEM_HOSTNAME` nor
+  `OPENCTEM_ADMIN_PUBLIC_URL` set has no name to check: it answers every name
+  and the entrypoint warns. The console's cookies carry no `Domain` and the
+  main site is not on `localhost`: port 443 answers that name with 421, unless
+  the platform itself is installed as `localhost`. No HSTS on `localhost`: a
+  browser would apply it to every port. WebAuthn stays bound to `ADMIN_PUBLIC_URL`.
+- Known limit of `localhost`: a browser keeps cookies per host name, not per
+  port. After a sign-in through the tunnel, every other service the
+  administrator opens on `localhost` receives the console's session cookie when
+  its request path is under `/api/v1/admin`, and a page of such a service can
+  cause that request. The cookie is a bearer secret: the session is not bound
+  to a browser, a device or an address, and whoever holds it can read the
+  session's CSRF token from the API. What limits it: `HttpOnly` (a page script
+  cannot read it, the service can) and that path; the session ends after 15
+  minutes without use and after 8 hours at most, and on sign-out; it reads only
+  until the administrator elevates (unless `ADMIN_ELEVATION=off`); a protected
+  action asks for a code or a security key, but a confirmation covers the
+  session's other protected actions for 5 minutes, except those that need a
+  fresh one; and the holder must reach the console from an allowed network. So
+  the tunnel is for the first set-up, in a private window; daily work uses the
+  console's own name.
 - Network: private client networks by default at the gateway and the API.
   The Compose console port binds to loopback by default (`OPENCTEM_ADMIN_BIND`
   to publish it on one private or VPN address). A peer on the deployment's own
@@ -426,6 +454,15 @@ How it works for the administrators:
 3. A repeats the action within 24 hours of asking. The approval is bound to
    A, the action and its exact target (the e-mail address, administrator or
    organization), and works once.
+   An approval counts only while both A and B are active platform owners at
+   the moment it is spent (not deactivated, demoted or an emergency access
+   account). If one of them is not, the answer is "approval required" again and
+   the approval is not spent; it works again if that person is restored within
+   the 24 hours. This applies to every protected change.
+
+The `bootstrap-admin` commands on the server need shell access, are not held
+for a second approval, and are recorded in the audit log and announced to the
+other administrators (by e-mail, when platform e-mail is set up).
 
 **Optional second approval of private networks and platform roles.** Opening a
 private network range and giving a platform role need a second owner only

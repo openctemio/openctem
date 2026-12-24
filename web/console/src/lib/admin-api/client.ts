@@ -65,6 +65,11 @@ export interface AdminStepUpRequest {
   formCode: boolean
   /** The action asks each time: a confirmation covers it and nothing else. */
   everyTime?: true
+  /**
+   * The one action a security key has to confirm, named by the API's refusal
+   * (details.action). Without it the key opens the five-minute window.
+   */
+  action?: string
   /** The API's refusal of the previous code, if any. */
   problem?: string
 }
@@ -251,17 +256,20 @@ function stepUpRequest(
   if (!(err instanceof AdminApiError)) return null
   const everyTime =
     (err.details as { every_time?: unknown } | undefined)?.every_time === true || undefined
+  const named = (err.details as { action?: unknown } | null | undefined)?.action
+  const action = typeof named === 'string' ? named : undefined
   if (err.code === ADMIN_STEP_UP_REQUIRED) {
     if (codeOwner === 'caller') return null
     return {
       keyOnly: false,
       formCode: false,
       everyTime,
+      action,
       problem: codeOwner === 'dialog' ? err.message : undefined,
     }
   }
   if (err.code === WEBAUTHN_REQUIRED && err.status === 403)
-    return { keyOnly: true, formCode: false, everyTime }
+    return { keyOnly: true, formCode: false, action, everyTime }
   if (err.code === ADMIN_FORM_STEP_UP_REQUIRED && err.status === 401 && codeOwner === 'none')
     return { keyOnly: true, formCode: true, everyTime }
   return null
@@ -297,8 +305,8 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
         code = answer.code
         codeOwner = 'dialog'
       } else {
-        // The key opened this session's step-up window: the same request,
-        // without any code, now passes.
+        // The key confirmed this action, or opened this session's step-up
+        // window: the same request, without any code, now passes.
         code = undefined
         codeOwner = 'none'
         request = { ...request, stepUpCode: undefined, body: withoutBodyCode(request.body) }

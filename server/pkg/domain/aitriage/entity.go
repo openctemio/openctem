@@ -353,17 +353,36 @@ const (
 	NotFiledUnchecked = "rights_not_checked"
 	// NotFiledPentest: a pentest finding is decided in its campaign.
 	NotFiledPentest = "pentest"
+	// NotFiledAIOff: AI, its module or its use case was turned off while the
+	// model answered.
+	NotFiledAIOff = "ai_off"
+	// NotFiledPaused: the AI work, or changes without a person, were paused.
+	NotFiledPaused = "paused"
+	// NotFiledUnread: whether something was turned off could not be read.
+	NotFiledUnread = "switches_not_checked"
 
 	notFiledKey = "not_filed"
+	inputKey    = "input_hash"
 )
 
-// KeepAsSuggestion notes why nothing was filed from the result.
-func (r *TriageResult) KeepAsSuggestion(reason string) {
+func (r *TriageResult) note(key, value string) {
 	if r.metadata == nil {
 		r.metadata = map[string]any{}
 	}
-	r.metadata[notFiledKey] = reason
+	r.metadata[key] = value
 }
+
+// SetInput notes what identifies the content that was sent and the model.
+func (r *TriageResult) SetInput(hash string) { r.note(inputKey, hash) }
+
+// Input is what SetInput noted ("" for a result from before it was kept).
+func (r *TriageResult) Input() string {
+	s, _ := r.metadata[inputKey].(string)
+	return s
+}
+
+// KeepAsSuggestion notes why nothing was filed from the result.
+func (r *TriageResult) KeepAsSuggestion(reason string) { r.note(notFiledKey, reason) }
 
 // NotFiled is what KeepAsSuggestion noted.
 func (r *TriageResult) NotFiled() string {

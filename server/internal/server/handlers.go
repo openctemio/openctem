@@ -212,6 +212,26 @@ func newScanWorkflowHandler(svc *scanrun.Service, logs *commandlog.Service, plac
 	return h
 }
 
+// readerNames limits the target names of scans and runs to the reader's data
+// scope.
+func readerNames(scope *datascope.Enforcer, repos *Repositories) *handler.ReaderNames {
+	if scope == nil {
+		return nil
+	}
+	return handler.NewReaderNames(scope, repos.DataScope)
+}
+
+func newScanZoneHandler(svc *Services, repos *Repositories, log *logger.Logger) *handler.ScanZoneHandler {
+	h := handler.NewScanZoneHandler(svc.ScanZone, svc.Scan, log)
+	h.SetReaderNames(readerNames(svc.DataScope, repos))
+	return h
+}
+
+func withReaderNames(h *handler.ScanWorkflowHandler, n *handler.ReaderNames) *handler.ScanWorkflowHandler {
+	h.SetReaderNames(n)
+	return h
+}
+
 // withScopeSnapshots gives the workflow handler the run scope snapshot route.
 func withScopeSnapshots(h *handler.ScanWorkflowHandler, snaps *postgres.ScopeSnapshotRepository) *handler.ScanWorkflowHandler {
 	if snaps != nil {
@@ -854,7 +874,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		PlatformCA:       handler.NewPlatformCAHandler(platformCA, log),
 		SensorContent:    handler.NewSensorContentHandler(svc.SensorContent, sensorHandler, log),
 		SensorResults:    handler.NewSensorResultHandler(svc.Ingest, sensorHandler, log),
-		ScanZone:         handler.NewScanZoneHandler(svc.ScanZone, svc.Scan, log),
+		ScanZone:         newScanZoneHandler(svc, repos, log),
 		ProxyPool:        handler.NewProxyPoolHandler(svc.ProxyPool, log),
 		ToolSource:       handler.NewToolSourceHandler(svc.ToolSource, log),
 		TaskSecrets:      svc.TaskSecrets,
@@ -904,11 +924,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Tool:         handler.NewToolHandler(svc.Tool, v, log),
 		ToolCategory: handler.NewToolCategoryHandler(svc.ToolCategory, v, log),
 		Capability:   handler.NewCapabilityHandler(svc.Capability, v, log),
-		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetViaLabels(repos.ViaLabel).SetIdempotencyStore(repos.IdempotencyKey),
+		Scan:         handler.NewScanHandler(svc.Scan, repos.User, repos.ScanCoverage, v, log).SetDataScope(svc.DataScope).SetReaderNames(readerNames(svc.DataScope, repos)).SetViaLabels(repos.ViaLabel).SetIdempotencyStore(repos.IdempotencyKey),
 		CIAdmin:      ciAdmin,
 		CIRunner:     ciRunner,
 		SCMApps:      withSCMAppDeliveryGuard(newSCMAppHandler(cfg, repos, svc, deps.RedisClient, log), deps.RedisClient),
-		ScanWorkflow: withRunLabels(withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs), repos.ViaLabel),
+		ScanWorkflow: withReaderNames(withRunLabels(withRunLog(withScopeSnapshots(withReadiness(newScanWorkflowHandler(svc.ScanRun, commandLogs, svc.Command, repos.CommandEvent, svc.DataScope, repos.User, v, log), svc.Scan), svc.ScopeSnapshots), runLogs), repos.ViaLabel), readerNames(svc.DataScope, repos)),
 
 		// Workflows
 		Workflow: handler.NewWorkflowHandler(svc.Workflow, v, log),
@@ -1322,6 +1342,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if handlers.Scan != nil {
 			approvals := handler.NewScanApprovalHandler(svc.ScanGovernance, log)
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
+			approvals.SetReaderNames(readerNames(svc.DataScope, repos))
 			approvals.SetViaLabels(repos.ViaLabel)
 			handlers.Scan.SetApprovals(approvals)
 		}

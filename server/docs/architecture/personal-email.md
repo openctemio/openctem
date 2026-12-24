@@ -51,7 +51,10 @@ in 24 hours from one organization. An event that waited 72 hours is deleted. An 
    announced all the same.
 4. Both steps mark each finding in `work_email_due_sent`, once per person and SLA clock. They leave
    out people who cannot get email now (not active, no address, switched off) and findings that are
-   held, only on a branch, already marked as fixed or without a running deadline.
+   held, hidden as out of scope, only on a branch, already marked as fixed or without a running
+   deadline. Hidden is the stored state of [out of scope](out-of-scope.md), checked again when the
+   email is sent: "do not scan" hides nothing, so those findings are mailed. What was left out is not
+   sent later when the asset comes back.
 5. The `work-email` controller runs every minute, for up to 200 people, the longest waiting first. It
    asks once per organization whether there is a mail server and selects only people of those that have
    one. A server that fails 3 times in a row (connection, sign-in, sender) is left alone for that run

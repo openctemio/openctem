@@ -29,6 +29,8 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
   flight.
 - A held change is written as the AI agent's comment for a person, with the reason
   (`autonomy_paused`, `limit_reached`) in the run's action log; the run's outcome is `proposed`.
+- AI triage asks too (`AutomaticChangesPaused`, no count): while changes are paused, or a limit is 0,
+  its verdict files no false-positive request and stays a suggestion.
 - Each allowed change is counted in `ai_auto_change_counts` (organization, clock hour). The count and
   the check run under a transaction-scoped advisory lock on the organization, so concurrent runs
   cannot both take the last slot. Counts older than two days are dropped as new ones are written.

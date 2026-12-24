@@ -42,6 +42,9 @@ type AssetRiskResponse struct {
 	Breakdown    asset.RiskBreakdown            `json:"breakdown"`
 	Contributors []AssetRiskContributorResponse `json:"contributors"`
 	RiskLevels   AssetRiskLevelsResponse        `json:"risk_levels"`
+	// CountsHiddenFindings: the score also counts findings the caller may not
+	// open, so it is higher than the breakdown explains.
+	CountsHiddenFindings bool `json:"counts_hidden_findings"`
 }
 
 // GetRisk handles GET /api/v1/assets/{id}/risk
@@ -81,6 +84,7 @@ func (h *AssetHandler) GetRisk(w http.ResponseWriter, r *http.Request) {
 			CriticalMin: ex.RiskLevels.CriticalMin, HighMin: ex.RiskLevels.HighMin,
 			MediumMin: ex.RiskLevels.MediumMin, LowMin: ex.RiskLevels.LowMin,
 		},
+		CountsHiddenFindings: ex.CountsHiddenFindings,
 	}
 	for _, c := range ex.Contributors {
 		resp.Contributors = append(resp.Contributors, AssetRiskContributorResponse{

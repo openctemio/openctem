@@ -99,6 +99,16 @@ type RunLogResponse struct {
 	// UnrecordedTasks counts the run's tasks that contact targets and have
 	// no full run log (an older sensor, a task still running or failed).
 	UnrecordedTasks int `json:"unrecorded_tasks"`
+	// NamesHidden counts the host rows of this page left out because the host
+	// is outside the reader's data scope (hosts_total counts them).
+	NamesHidden int `json:"names_hidden,omitempty"`
+}
+
+// runLogHosts are the hosts of a run log page.
+type runLogHosts struct{ *RunLogResponse }
+
+func (h runLogHosts) walkNames(keep func(string) bool) {
+	h.Hosts = keepIf(h.Hosts, func(x *RunLogHost) string { return x.Host }, keep)
 }
 
 // RunLogMatch is one task that matches a lookup.
@@ -131,7 +141,8 @@ type RunLogLookupResponse struct {
 	// UnknownSourceTasks of them do not say which address they left from
 	// (counted for a lookup by address).
 	UnknownSourceTasks int `json:"unknown_source_tasks"`
-	// Limited: tasks about findings are left out for this caller.
+	// Limited: the caller may not see every task: tasks about findings are
+	// left out, or the host is outside their data scope (then not_recorded).
 	Limited bool `json:"limited"`
 }
 
@@ -202,13 +213,25 @@ func (h *ScanWorkflowHandler) GetRunLog(w http.ResponseWriter, r *http.Request) 
 			resp.Hosts = append(resp.Hosts, toRunLogHost(hr.CommandID, hr.Host))
 		}
 		resp.HostsTotal, resp.UnrecordedTasks = page.HostsTotal, page.Unrecorded
+		reader, err := h.readerNames.limited(r.Context(), tenantID.String())
+		if err == nil && reader != nil {
+			var hidden []int
+			if hidden, err = reader.filterNames(r.Context(), runLogHosts{&resp}); err == nil {
+				resp.NamesHidden = hidden[0]
+			}
+		}
+		if err != nil {
+			h.logger.Error("failed to limit the run log to the reader's data scope", "error", err)
+			apierror.InternalServerError("failed to read the run log").WriteJSON(w)
+			return
+		}
 	}
 	writeRunLogJSON(w, resp)
 }
 
 // LookupRunLog handles GET /api/v1/scan-runs/lookup
 // @Summary      Was this us?
-// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. The answer is yes, no, or not_recorded: never no when a task that ran in the window has no full run log. Tasks about a finding are left out for a caller who may not list runs about findings; the answer is then never no.
+// @Description  The scan tasks of the organization that sent requests to one host or IP address, or whose traffic left from that address, in a time window (default the last 7 days, at most 90). At most 100 matches of each kind, newest first. The answer is yes, no, or not_recorded: never no when a task that ran in the window has no full run log. Tasks about a finding are left out for a caller who may not list runs about findings; the answer is then never no. A caller with a limited data scope is answered only for hosts in their scope, otherwise not_recorded.
 // @Tags         Scan workflows
 // @Produce      json
 // @Param        q     query  string  true   "One host name or IP address"
@@ -249,9 +272,33 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 			apierror.InternalServerError("failed to search the run log").WriteJSON(w)
 			return
 		}
+		// A reader with a limited data scope is answered only for a host in
+		// it; every other subject gets the same answer.
+		reader, err := h.readerNames.limited(ctx, tenantID.String())
+		inScope := func(string) bool { return true }
+		if err == nil && reader != nil {
+			names := []string{in.Subject}
+			for _, m := range res.Matches {
+				names = append(names, m.Host)
+			}
+			inScope, err = reader.visible(ctx, names)
+		}
+		if err != nil {
+			h.logger.Error("failed to check the looked up host", "error", err)
+			apierror.InternalServerError("failed to search the run log").WriteJSON(w)
+			return
+		}
+		if !inScope(in.Subject) {
+			resp.From, resp.To, resp.Limited = res.From, res.To, true
+			writeRunLogJSON(w, resp)
+			return
+		}
 		resp.Answer, resp.From, resp.To = res.Answer, res.From, res.To
 		resp.Tasks, resp.UnrecordedTasks, resp.UnknownSourceTasks, resp.Limited = res.Tasks, res.Unrecorded, res.UnknownSource, res.Limited
 		for _, m := range res.Matches {
+			if m.Host != "" && !inScope(m.Host) {
+				m.Host = "" // another host at a looked-up address
+			}
 			resp.Matches = append(resp.Matches, RunLogMatch{Match: m.Kind, Task: toRunLogTask(m.Task), Host: m.Host,
 				Requests: m.Requests, Hosts: m.Hosts, FirstAt: m.FirstAt, LastAt: m.LastAt})
 		}

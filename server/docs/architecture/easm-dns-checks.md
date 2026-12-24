@@ -50,6 +50,14 @@ they only ask about names that are the tenant's (research/84 F9):
   against third parties;
 - a `rejected` name is never checked.
 
+**Exclusions.** An exclusion means "do not test this system". A lookup through the platform's resolver
+does not touch the system, so an inventory name is still looked up when it is excluded. Nothing excluded
+is asked **directly**, which only the lame delegation check does (below): not about an excluded name,
+and no name server that is excluded by its own name, by an alias, or by the address that would be
+dialled. When the exclusions cannot be read, no name server is asked directly. The delegation is then
+not judged: the outcome is `excluded` (`unknown` when the exclusions could not be read), the asset's
+Coverage says "Not checked", an open exposure stays open and none is raised.
+
 The filter is one tenant-scoped query (`DueTargets` in
 `easm_dns_repository.go`), matched the same way as the scope coverage count.
 A name that leaves the scope simply stops being due; its open exposures stay
@@ -145,6 +153,15 @@ space, or no record). A missing target that now answers from a third party
 keeps `dangling_cname` open and raises a suspected `subdomain_takeover`; a
 takeover template match on a name whose CNAME chain ends at a listed provider
 is confirmed without an earlier DNS-only record (`provider_unclaimed_page`).
+
+**Addresses in a takeover exposure.** It names the public addresses the name
+answers from and says "a private address" for others. The rule is
+`contract/addrscope`, for IPv4 and IPv6. Rows stored earlier keep their values
+and are read the same way (`pkg/domain/exposure/shown.go`), a search included;
+the next check writes them the new way. The names of the alias chain and its
+target stay as DNS gave them: they are what makes a takeover understandable. The
+scan preview follows the same rule for addresses, and still says which zone a
+target goes to, because that is its purpose.
 Flow diagram and response classes: [easm.md](easm.md#4p-dangling-dns-lifecycle-built).
 
 ```mermaid
@@ -237,7 +254,8 @@ address is not judged at all, so a private name server is never called lame.
 When that leaves nothing to judge (also when the parent zone's own servers are
 private, as in a split zone), the outcome is `private_name_server`: the asset's
 Coverage says "Not checked", names the server (never its address), and an open
-exposure stays open.
+exposure stays open. When a name server is left out because of an exclusion, the
+delegation is not judged at all, also when other servers could be asked.
 
 ## Scale and politeness
 

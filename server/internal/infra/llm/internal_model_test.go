@@ -22,12 +22,8 @@ type internalSource struct {
 	err      error
 }
 
-func (s *internalSource) PlatformAIParallel(context.Context) int { return s.parallel }
-func (s *internalSource) PlatformAI(context.Context) (string, string, string, bool) {
-	return s.spec.Provider, s.spec.Model, s.spec.APIKey, true
-}
-func (s *internalSource) PlatformAIEndpoint(context.Context) (string, bool) {
-	return s.spec.BaseURL, s.spec.AllowPrivate
+func (s *internalSource) PlatformConnection(context.Context) (Connection, bool) {
+	return Connection{Spec: s.spec, Parallel: s.parallel}, true
 }
 func (s *internalSource) InternalPlatform(_ context.Context, mark string) (Spec, error) {
 	if s.err != nil {
@@ -46,7 +42,7 @@ const internalModelURL = "http://10.0.0.5:11434/v1"
 func TestInternalModel_CheckedBeforeEveryCall(t *testing.T) {
 	src := &internalSource{mark: "m1", spec: Spec{BaseURL: internalModelURL}}
 	inner := &countingProvider{}
-	p := &internalModelProvider{Provider: inner, source: src, mark: "m1", baseURL: internalModelURL}
+	p := &internalModelProvider{Provider: inner, source: src, mark: "m1", spec: Spec{BaseURL: internalModelURL}}
 	ask := func() error {
 		_, err := p.Complete(context.Background(), CompletionRequest{UserPrompt: "web01.example.com"})
 		return err
@@ -198,7 +194,7 @@ type outcomes struct {
 }
 
 func (o *outcomes) Up(context.Context, string, time.Duration) error { o.up++; return nil }
-func (o *outcomes) Down(context.Context, string, time.Duration) (time.Duration, error) {
+func (o *outcomes) Down(context.Context, string, time.Duration, time.Duration) (time.Duration, error) {
 	o.down++
 	return HoldMin, nil
 }
@@ -215,13 +211,83 @@ func TestInternalModel_ACallNotSentSaysNothingAboutTheModel(t *testing.T) {
 		"mark in force":   {&internalSource{mark: "m1", spec: Spec{BaseURL: internalModelURL}}, nil, 1, 1},
 		"mark ended":      {&internalSource{mark: "m2"}, ErrConnectionChanged, 0, 0},
 		"another address": {&internalSource{mark: "m1", spec: Spec{BaseURL: "http://10.0.0.6:11434/v1"}}, ErrConnectionChanged, 0, 0},
+		"another model":   {&internalSource{mark: "m1", spec: Spec{BaseURL: internalModelURL, Model: "n"}}, ErrConnectionChanged, 0, 0},
 		"not readable":    {&internalSource{err: unread}, unread, 0, 0},
 	} {
 		inner, store := &countingProvider{}, &outcomes{PlaceStore: NewMemoryPlaces()}
-		p := WithPlaces(&internalModelProvider{Provider: inner, source: tc.src, mark: "m1", baseURL: internalModelURL}, store, "platform", 1)
+		p := WithPlaces(&internalModelProvider{Provider: inner, source: tc.src, mark: "m1", spec: Spec{BaseURL: internalModelURL}}, store, "platform", 1)
 		_, err := p.Complete(context.Background(), CompletionRequest{UserPrompt: "x"})
 		if !errors.Is(err, tc.want) || store.up != tc.up || store.down != 0 || inner.count() != tc.sent {
 			t.Errorf("%s: %v, up %d, down %d, sent %d", name, err, store.up, store.down, inner.count())
 		}
+	}
+}
+
+// An organization's pause holds its calls whichever model they go to, the
+// platform's internal one too, and no other organization's.
+func TestFactory_APauseHoldsEveryModel(t *testing.T) {
+	now := time.Now()
+	for name, mark := range map[string]string{"platform": "", "internal": "m1"} {
+		t.Run(name, func(t *testing.T) {
+			f := NewFactory(config.AITriageConfig{TimeoutSeconds: 1, RateLimitRPM: 60})
+			f.SetPlatformSource(&internalSource{mark: "m1", parallel: 2,
+				spec: Spec{Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true}})
+			f.SetPlaces(NewMemoryPlaces())
+			f.SetPause(func(_ context.Context, _, tenantID string) (bool, error) { return tenantID == "paused", nil })
+			set := tenant.AISettings{Mode: tenant.AIModePlatform, EnabledAt: &now, Internal: tenant.AIInternalModel{Mark: mark}}
+			for _, tenantID := range []string{"paused", "other"} {
+				p, err := f.CreateProviderForTenant(tenantID, set)
+				if err != nil {
+					t.Fatal(err)
+				}
+				inner := &countingProvider{}
+				p.(*placedProvider).Provider = inner // no network
+				_, err = p.Complete(context.Background(), CompletionRequest{UserPrompt: "x"})
+				var wait *WaitError
+				if held := errors.As(err, &wait) && wait.Paused; held != (tenantID == "paused") || (inner.count() == 0) != held {
+					t.Errorf("%s: %v, %d calls", tenantID, err, inner.count())
+				}
+			}
+		})
+	}
+}
+
+// The mark was given for the receiver the extra headers choose: they go with
+// every request, and when they cannot be read nothing goes.
+func TestInternalModel_TheExtraHeadersArrive(t *testing.T) {
+	src := &internalSource{mark: "m1", spec: Spec{Provider: ProviderOpenAICompatible, Model: "m", BaseURL: internalModelURL, AllowPrivate: true,
+		Headers: map[string]string{"x-route": "inside"}}}
+	f := newFactory()
+	f.SetPlatformSource(src)
+	p, err := f.createInternalProvider("platform", "t1", "m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := p
+	for wrapped := true; wrapped; {
+		switch w := inner.(type) {
+		case *placedProvider:
+			inner = w.Provider
+		case *rateLimitedProvider:
+			inner = w.Provider
+		case *internalModelProvider:
+			inner = w.Provider
+		default:
+			wrapped = false
+		}
+	}
+	g := answerWith(t, inner, answer{status: 200, body: formats["openai"].ok})
+	if _, err := p.Complete(t.Context(), question); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.got) != 1 || g.got[0].Header.Get("x-route") != "inside" {
+		t.Fatalf("sent: %+v", g.got)
+	}
+	src.err = errors.New("the extra headers do not decrypt")
+	if _, err := p.Complete(t.Context(), question); err == nil || len(g.got) != 1 {
+		t.Errorf("sent without them: %v, %d sent", err, len(g.got))
+	}
+	if _, err := f.createInternalProvider("platform", "t1", "m1"); err == nil {
+		t.Error("a provider is built without them")
 	}
 }

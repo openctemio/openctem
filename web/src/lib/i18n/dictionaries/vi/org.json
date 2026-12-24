@@ -585,6 +585,8 @@
   "org.membershipEnd.requiredError": "Đây là nhóm bên ngoài: hãy chọn ngày thành viên kết thúc.",
   "org.membershipEnd.stays": "{name} ở lại nhóm, không có ngày kết thúc",
   "org.membershipEnd.title": "Đổi ngày kết thúc",
+  "org.mismatch.message": "Một thẻ khác đã đổi tổ chức nên chưa gửi gì. Hãy kiểm tra lại trang rồi thử lại.",
+  "org.mismatch.title": "Chưa lưu",
   "org.noMatch": "Không có tổ chức phù hợp",
   "org.onboarding.accept": "Chấp nhận",
   "org.onboarding.adminCreatesDesc": "Trên hệ thống này chỉ quản trị viên nền tảng tạo tổ chức, chủ sở hữu tổ chức không tạo được. Hãy nhờ người vận hành hệ thống tạo tổ chức bạn cần.",

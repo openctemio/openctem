@@ -2,12 +2,45 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+// claimAllDecorations claims until nothing is waiting and returns the claimed
+// runs of the given tenants. The queue holds every tenant's runs, oldest first,
+// so on a shared database one claim may hold only runs other tests left there.
+// A run claimed twice fails the test.
+func claimAllDecorations(t *testing.T, repo *CIRunRepository, tenants ...shared.ID) []cirun.Run {
+	t.Helper()
+	const limit, maxClaims = 200, 500
+	seen := map[shared.ID]bool{}
+	own := []cirun.Run{}
+	for range maxClaims {
+		claimed, err := repo.ClaimDecorations(context.Background(), limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(claimed) == 0 {
+			return own
+		}
+		for _, r := range claimed {
+			if !slices.Contains(tenants, r.TenantID) {
+				continue
+			}
+			if seen[r.ID] {
+				t.Fatalf("run %s was claimed twice", r.ID)
+			}
+			seen[r.ID] = true
+			own = append(own, r)
+		}
+	}
+	t.Fatalf("runs are still waiting after %d claims", maxClaims)
+	return nil
+}
 
 // The decoration queue: only evaluated GitHub runs are queued; a claim takes
 // each run once (until it goes stale); retries stop after the cap; writes
@@ -60,37 +93,20 @@ func TestCIDecorationQueue(t *testing.T) {
 	if s, n := state(gh.ID); s != cirun.DecorationPending || n != 0 {
 		t.Fatalf("github run not queued by its verdict: %q %d", s, n)
 	}
-	claimed, err := repo.ClaimDecorations(ctx, 50)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := 0
-	for _, r := range claimed {
-		if r.ID == gh.ID {
-			found++
-		}
-	}
-	if found != 1 {
-		t.Fatalf("claimed the github run %d times", found)
-	}
-	again, _ := repo.ClaimDecorations(ctx, 50)
-	for _, r := range again {
-		if r.ID == gh.ID {
-			t.Fatal("a claimed run was claimed again")
-		}
-	}
 	claims := func() int {
-		got, err := repo.ClaimDecorations(ctx, 50)
-		if err != nil {
-			t.Fatal(err)
-		}
 		n := 0
-		for _, r := range got {
+		for _, r := range claimAllDecorations(t, repo, tenant, other) {
 			if r.ID == gh.ID {
 				n++
 			}
 		}
 		return n
+	}
+	if n := claims(); n != 1 {
+		t.Fatalf("claimed the github run %d times", n)
+	}
+	if n := claims(); n != 0 {
+		t.Fatal("a claimed run was claimed again")
 	}
 	// Retry until the cap, then failed. A retried run waits its backoff
 	// (30 s doubling): not claimed at once, claimed once the wait passed.

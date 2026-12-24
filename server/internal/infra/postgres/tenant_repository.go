@@ -2240,7 +2240,8 @@ func (r *TenantRepository) AllowedRecipients(ctx context.Context, tenantID share
 	}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT LOWER(u.email) FROM tenant_members m JOIN users u ON u.id = m.user_id
-		 WHERE m.tenant_id = $1 AND m.status = 'active' AND LOWER(u.email) = ANY($2)`,
+		 WHERE m.tenant_id = $1 AND m.status = 'active' AND u.status = 'active'
+		   AND (m.expires_at IS NULL OR m.expires_at > now()) AND LOWER(u.email) = ANY($2)`,
 		tenantID.String(), pq.Array(emails))
 	if err != nil {
 		return nil, fmt.Errorf("list member recipients: %w", err)

@@ -1,16 +1,17 @@
 # Out of scope means out of sight, never lost
 
 - Status: Agreed
-- Delivered so far: the stored state and the findings list with its counts, groups and exports. The inventory, dashboards,
-  exposures, approval queues and deadlines follow.
+- Delivered so far: the stored state, the findings list, dashboards, the inventory and asset figures. Exposures,
+  approval queues and deadlines follow.
 - Design: [RFC-054 §23](../rfcs/RFC-054-scope-model.md)
 
 ## Problem
 
 People mark an asset out of scope and expect its findings to leave their work. Today only a permanent "not ours" or
-"retired" exclusion does that, by closing them. With "do not scan", a temporary exclusion or an archived asset, the
-findings stay in every list, figure, deadline and alert. It is solved when out-of-scope work is in no default view or
-figure, every page says how much is hidden, and one click or the asset's return brings all of it back.
+"retired" exclusion does that, by closing them. With a temporary exclusion or an archived asset, the findings stay in
+every list, figure, deadline and alert. It is solved when that work is in no default view or figure, every page says how
+much is hidden, and one click or the asset's return brings all of it back. "Do not scan" is different: the asset is the
+organization's own and its findings are real work, so they stay, with a label.
 
 ## Requirements
 
@@ -18,35 +19,43 @@ figure, every page says how much is hidden, and one click or the asset's return 
 
 - **R1.** An asset is out of scope while an active, approved, unexpired exclusion of any kind matches it, the
   organization marked it not its own, or it is archived. Path, finding type and scanner exclusions never count. The
-  answer equals the inventory's scope status.
+  answer equals the inventory's scope status. The reason decides what follows, by one rule for assets, findings,
+  exposures, counts and dashboards: **not ours, retired and archived hide; do not scan does not.** Of several reasons
+  one that hides counts before do not scan. "Hidden" below means out of scope for a reason that hides.
+- **R21. Do not scan is normal work.** Its assets, findings and exposures are listed and counted, with the label "Do not
+  scan". Deadlines run, findings are assigned, announced, reported and ticketed. A finding there is never closed because a
+  scan did not see it: nothing scans the asset.
 - **R2.** The asset stores the reason and the start. Its findings and exposures, later ones included, carry the state. A
   change made by a person is applied within two minutes for up to 10,000 assets with 100,000 findings; an end date that
-  passes, within five minutes more. Until then the page says the change is being applied. If a pass fails, the flag keeps its last value, the page says so, and
-  operators see a failed controller run in the metrics and the log.
+  passes, within five minutes more. Until then, and after an upgrade until the first pass has finished, the page says
+  the change is being applied. If a pass fails, the flag keeps its last value, the page says so, and operators see a
+  failed controller run in the metrics and the log.
 - **R3. Nothing is lost.** Hiding deletes nothing, changes no finding's status and drops no result. When the reason
   ends, everything is back as it was.
 - **R4. The flag never authorizes a scan.** Scans are decided by the scope entries and exclusions themselves, whatever
   the flag says. A failed update leaves the flag as it was.
 - **R5.** Every asset that goes out of scope or comes back writes one audit entry with its cause and the open and
-  critical findings concerned; high severity when a critical-tier finding is hidden.
+  critical findings concerned, and whether it is hidden; high severity when a critical-tier finding is hidden.
 
 **Views**
 
-- **R6.** Findings lists, counts, groups, quick views, export and queries leave out-of-scope findings out by default, and
-  show them on request. The page says how many are hidden. The REST list, the assistant, MCP tools, saved views, scheduled
-  reports and webhooks follow the same default. The changelog tells API users how to get the old result
-  (`out_of_scope=include`).
+- **R6.** Findings lists, counts, groups, quick views, export and queries leave hidden findings out by default, and show
+  them on request. The page says how many are hidden and for which reasons ("15 archived, 4 retired"), and a shown
+  finding says why. The REST list, the assistant, MCP tools, saved views, scheduled reports and webhooks follow the same
+  default. The changelog tells API users how to get the old result (`out_of_scope=include`).
 - **R7. Hidden counts stay inside the viewer's data scope.** Every number or row of hidden work is computed with the
   viewer's organization, data scope and campaign membership.
-- **R20.** The asset inventory leaves out-of-scope assets out by default, and its counts follow, computed inside the
-  viewer's data scope. It shows "Out of scope hidden (N)" with Show, the same control as on findings. A search that
-  matches a hidden asset says so and offers Show. Pickers and forms that add an exclusion, change scope or unarchive still
-  find hidden assets.
+- **R20.** The asset inventory leaves hidden assets out by default, and its counts follow, computed inside the viewer's
+  data scope. It shows how many are hidden, split by reason inside that data scope, with Show, the same control as on
+  findings; a shown asset says its reason. A search that matches a hidden asset says so and offers Show. Pickers and
+  forms that add an exclusion, change scope or unarchive still find hidden assets.
 - **R8.** The asset page, and a finding opened by its link, always show the findings, with a note.
 - **R9.** No figure counts them. Dashboards and the executive summary print one line: how many are open and critical,
   with the list.
 - **R10.** Fixed means a fix: a finding that went away without one is in Closed and All, not in Fixed.
-- **R11.** Exposures, services, technologies, certificates, relationships and attack paths are hidden the same way.
+- **R11.** Exposures, services, technologies, certificates, relationships and attack paths follow the same rule: hidden
+  for not ours, retired and archived, listed and counted with the label for do not scan. An attack path ends at a hidden
+  asset; one that must not be scanned is a step like any other.
 
 **Work**
 
@@ -60,7 +69,7 @@ figure, every page says how much is hidden, and one click or the asset's return 
 - **R15.** Exports and reports leave them out unless asked; asking is audited. A pipeline gate on an out-of-scope
   repository ends neutral and says why, never passed.
 - **R16.** Results for a new asset that is out of scope are stored hidden and counted on the receipt.
-- **R17.** An exclusion of any kind that hides a critical-tier finding asks for the existing confirmation of exclusions that
+- **R17.** An exclusion of a kind that hides a critical-tier finding asks for the existing confirmation of exclusions that
   close one: 409 `EXCLUSION_CLOSES_CRITICAL_FINDINGS` with the count, until the request carries `confirm_critical`. It is
   the same dialog and the same field, not a new blocking step.
 - **R19.** An operator can switch hiding off for the whole installation. Everything hidden comes back, with no loss.
@@ -70,7 +79,7 @@ figure, every page says how much is hidden, and one click or the asset's return 
 
 1. **Hide** (R1, R2, R5, R6)
    - Given an asset with one open critical finding
-   - When a "do not scan" exclusion for it is approved
+   - When a temporary "retired" exclusion for it is approved
    - Then the finding leaves the list, "Out of scope hidden (1)" shows, and one high audit entry names the exclusion
 2. **Nothing is lost** (R3)
    - Given scenario 1
@@ -136,7 +145,7 @@ figure, every page says how much is hidden, and one click or the asset's return 
     - Then each has the visible one only; the REST list with `out_of_scope=include` has both
 17. **Confirmation** (R17)
     - Given an asset with an open critical finding
-    - When a "do not scan" exclusion for it is sent without `confirm_critical`
+    - When a temporary "not ours" exclusion for it is sent without `confirm_critical`
     - Then the answer is 409 with the count and nothing is written; with it, the exclusion is saved
 18. **Switched off** (R19)
     - Given hidden findings
@@ -156,6 +165,24 @@ figure, every page says how much is hidden, and one click or the asset's return 
     - When a person adds an exclusion, changes scope or unarchives, and looks for it in that form
     - Then the form finds it, marked out of scope; a member without it in their data scope does not find it
 
+22. **Do not scan** (R1, R21)
+    - Given an asset with one open critical finding, a deadline and an owner
+    - When a "do not scan" exclusion for it is approved
+    - Then the finding is still in the list and every count, labeled "Do not scan"; nothing is said to be hidden; its
+      deadline warns and is overdue on time; it can be assigned, announced, reported and ticketed
+23. **A scan that did not see it** (R21)
+    - Given a finding on a "do not scan" asset
+    - When a clean run that also mentions the asset ends without the finding
+    - Then the finding stays open; after the exclusion ends, the next such run closes it
+24. **Two reasons** (R1)
+    - Given an archived asset with a "do not scan" exclusion
+    - When the pass runs
+    - Then it stays hidden, as archived; when it is unarchived it is visible, as "do not scan"
+25. **After an upgrade** (R2)
+    - Given an organization with exclusions and no finished pass
+    - When a person opens the findings
+    - Then the page says the change is being applied until the pass that leaves nothing to do
+
 ## Permissions and isolation
 
 - Who may do it: whoever may manage exclusions, decide ownership or archive assets today. No new permission.
@@ -172,6 +199,8 @@ figure, every page says how much is hidden, and one click or the asset's return 
   three partial indexes, one small table with the progress of each
   organization's last change, and the findings roll-up index rebuilt with the new column, without blocking writes. Later:
   pause columns on findings, and two more states in the dashboard facts.
+- The rule itself is one database function, `out_of_scope_hides(kind)`, asked by the triggers, the passes and every
+  query of assets. Changing it is one migration; the next pass corrects the stored copies.
 - Existing data: **the upgrade changes what every organization sees, so the owner approves it before production.** No
   migration backfills, but the first background passes after the upgrade set the flag on what is already out of scope, at
   most 1,000 assets or 2,000 rows per transaction, skipping rows somebody is editing. Only the flag and the pause change: no status, and
@@ -186,11 +215,14 @@ figure, every page says how much is hidden, and one click or the asset's return 
 
 ## Interface
 
-- Findings page: "Out of scope hidden (N)" with Show; shown rows are dimmed and
-  carry an "Out of scope" badge.
+- Findings page: "Out of scope hidden: 15 archived, 4 retired" with Show; shown rows are dimmed and carry an "Out of
+  scope" badge with the reason.
+- Label "Do not scan" on the visible, undimmed row and on the finding's page.
 - Inventory: the same control as findings; a search says "1 match is out of scope".
 - Dashboard line: "Out of scope: 28 open findings (3 critical)".
-- API: `out_of_scope=exclude|only|include`, `exclude` by default; `asset_out_of_scope` on a finding.
+- API: `out_of_scope=exclude|only|include`, `exclude` by default; `asset_out_of_scope` on a hidden finding,
+  `asset.out_of_scope_kind` with the reason of any out-of-scope asset; `out_of_scope_reasons`, the count per reason,
+  beside the rows of a list with `only`.
 - Installation switch `SCOPE_HIDE_OUT_OF_SCOPE`, on by default, for operators. No organization setting.
 - Findings and Scope pages: "Applying your scope change" while R2 is at work.
 - Nothing new blocks people: R17 reuses the existing confirmation.
@@ -205,6 +237,7 @@ figure, every page says how much is hidden, and one click or the asset's return 
 | Question | Answer |
 |---|---|
 | Do archived assets hide their findings too? | Yes |
+| Does "do not scan" hide? | No: a visible row with a label (R21) |
 | Is the filter named `out_of_scope`? `scope` already means internal or external on assets. | Yes |
 
 ## Tests
@@ -212,15 +245,17 @@ figure, every page says how much is hidden, and one click or the asset's return 
 | Requirement | Test |
 |---|---|
 | R1, R2 | `postgres`: `TestScopeFlags`, `TestScopeFlagMatchesInventory`, `TestScopeFlagsBatches` |
-| R2 (time, progress) | `scope`: `TestEffectsKickFinishesLargeChange`; `postgres`: `TestScopeEffectState`; the page: to write |
+| R1 (the rule) | `postgres`: `TestOutOfScopeRuleHasOnePlace`, `TestOutOfScopeRuleIsLive_DB`, `TestOutOfScopeRule_StoredFlagsAreCorrected_DB`, `TestOutOfScopeRule_AReasonThatHidesWins_DB` |
+| R21 | `routes`: `TestDoNotScanStaysNormalWork`; `controller`: `TestSLAEscalation_DoNotScanKeepsRunning_DB`; `postgres`: `TestCoverageStale_UnscannedAssetNeverCloses_DB` |
+| R2 (time, progress) | `scope`: `TestEffectsKickFinishesLargeChange`; `postgres`: `TestScopeEffectState`, `TestScopeEffectState_ScheduledPassIsRecorded`; the page: to write |
 | R3 | `TestScopeFlags`; assignee, comments and import: to write |
 | R4 | `scope`: `TestEffectsFlagFailureKeepsClosing`, `TestEffectsReconcileAll`; scan gate with a stale flag: to write |
 | R5 | `TestScopeFlagsAudit` |
-| R6, R7 | `routes`: `TestFindingsListLeavesOutOfScopeOut` |
+| R6, R7 | `routes`: `TestFindingsListLeavesOutOfScopeOut` (the split by reason included); web: `out-of-scope-chip.test.tsx` |
 | R7, R9 | `TestDashboardFacts_OutOfScope_DB`, `widgets`: `TestOutOfScopeLine` |
 | R8 | to write |
 | R10 | `TestFindingsFixedLeavesObsoleteOut`, `TestDashboardFactLens_ObsoleteMatchesGo_DB` |
 | R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
-| R20 | to write with the inventory pull request |
-| R18 | `TestFindingReadsDeclareOutOfScope` |
+| R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
+| R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

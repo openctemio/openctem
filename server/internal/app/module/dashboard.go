@@ -392,6 +392,10 @@ type ExecutiveSummary struct {
 	// (P0Open..P3Open), over the same population as FindingsTotal.
 	P2Open int `json:"p2_open"`
 	P3Open int `json:"p3_open"`
+	// OutOfScopeOpen and OutOfScopeCritical are the open findings on
+	// out-of-scope assets, which no other figure of the summary includes.
+	OutOfScopeOpen     int `json:"out_of_scope_open"`
+	OutOfScopeCritical int `json:"out_of_scope_critical"`
 	// Scoped is true when the figures are counted over the viewer's data
 	// scope rather than the whole organization. The stored trend history is
 	// organization-wide, so a scoped viewer has no trend to compare with.

@@ -447,6 +447,7 @@ func (m *mockRunRepo) ListPendingRetries(_ context.Context, _ int) ([]scanrundom
 func (m *mockRunRepo) ReleaseFailedRetryDispatch(_ context.Context, _, _ shared.ID) error {
 	return nil
 }
+func (m *mockRunRepo) ReleaseRetryClaim(_ context.Context, _, _ shared.ID) error { return nil }
 
 // =============================================================================
 // Mock: scanrun.StepRepository

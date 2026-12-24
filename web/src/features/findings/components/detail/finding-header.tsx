@@ -220,7 +220,7 @@ export function FindingHeader({
             )}
             <Tag icon={TypeIcon} label={findingTypeText(t, finding.findingType)} />
             {finding.branchOnly && <BranchOnlyBadge />}
-            {finding.assetOutOfScope && <OutOfScopeBadge />}
+            <OutOfScopeBadge hidden={finding.assetOutOfScope} kind={finding.assetOutOfScopeKind} />
             {finding.cve && (
               <Badge variant="outline">
                 <CveLink id={finding.cve} />

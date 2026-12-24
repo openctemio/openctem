@@ -256,6 +256,8 @@ export interface ApiFinding {
     is_internet_accessible?: boolean
     /** Crown jewel (list rows and the single finding). */
     is_crown_jewel?: boolean
+    /** Why the asset is out of scope; do_not_scan hides nothing. Absent in scope. */
+    out_of_scope_kind?: string
   }
   branch_id?: string
   component_id?: string
@@ -469,7 +471,7 @@ export interface ApiFinding {
   has_data_flow?: boolean // Lightweight flag for list views
   /** Seen only on a branch that does not count as exposure (feature / MR branch). */
   branch_only?: boolean
-  /** The finding's asset is out of scope: left out of lists and counts by default. */
+  /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
   asset_out_of_scope?: boolean
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
@@ -644,6 +646,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
+  /** With out_of_scope=only: how many findings each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /** practice_counts of GET /findings: the list's filter without its practice condition, per practice. */

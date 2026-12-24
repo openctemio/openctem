@@ -117,8 +117,8 @@ import {
 } from '../../lib/inventory-facets'
 import {
   parseInventoryFilters,
+  asksForOutOfScope,
   attributionQuery,
-  statusQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
   countActiveFilters,
@@ -133,68 +133,20 @@ import { InventoryFacetPanel } from './inventory-facet-panel'
 import { InventoryTable } from './inventory-table'
 import { InventoryHealthLine } from './inventory-health-line'
 import { InventoryHiddenChip } from './inventory-hidden-chip'
+import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
+import type { OutOfScopeView } from '@/features/shared/lib/out-of-scope'
 import { InventoryAddFilter, InventoryFilterBar } from './inventory-filter-bar'
 import { InventoryProviderChip } from './inventory-provider-chip'
 import { inventoryChips } from '../../lib/inventory-chips'
 import { propertyLabel as attributeLabel } from '@/features/asset-types/lib/property-schema'
 import { activeLens, inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
 import { InventoryLensSelect } from './inventory-lens-select'
+import { toSearchFilters } from '../../lib/inventory-search-filters'
+import { MineEmptyState, showsMineEmpty } from './inventory-mine-empty'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
-/** Translate the inventory filter model into the useAssets query shape. */
-export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
-  return {
-    search: f.search,
-    types: f.types,
-    lenses: f.lens ? [f.lens] : undefined,
-    subType: f.subType,
-    minRiskScore: f.minRiskScore,
-    propertiesFilter: f.propertiesFilter,
-    criticalities: f.criticalities,
-    statuses: statusQuery(f),
-    scopes: f.scopes,
-    exposures: f.exposures,
-    tags: f.tags,
-    tagsMode: f.tagsMode,
-    excludeTags: f.excludeTags,
-    dataClassifications: f.dataClassifications,
-    environments: f.environments,
-    providers: f.providers,
-    businessUnitIds: f.businessUnitIds,
-    hasOwner: f.hasOwner,
-    isControlPlane: f.isControlPlane,
-    isInternetFacing: f.isInternetFacing,
-    isCrownJewel: f.isCrownJewel,
-    isPrimary: f.isPrimary,
-    programAssets: f.programAssets,
-    freshness: f.freshness,
-    resolution: f.resolution,
-    coverage: f.coverage,
-    coverageCause: f.coverageCause,
-    technologies: f.technologies,
-    technologyCategories: f.technologyCategories,
-    technologyVersion: f.technologyVersion,
-    hasFindings: f.hasFindings,
-    lastSeenBefore: f.lastSeenBefore,
-    lastSeenAfter: f.lastSeenAfter,
-    expiresAfter: f.expiresAfter,
-    expiresBefore: f.expiresBefore,
-    extra: f.extra,
-    advanced: f.advanced,
-    attribution: attributionQuery(f),
-    scopeStatus: f.scopeStatus,
-    monitoringState: f.monitoringState,
-    liveness: f.liveness,
-    discoveredBy: f.discoveredBy,
-    firstSeenAfter: f.firstSeenAfter,
-    firstSeenBefore: f.firstSeenBefore,
-    // Each row's attribution and the scan gate's answer (the scope badge).
-    withTriage: true,
-    sort: f.sort,
-    page: f.page ?? 1,
-    pageSize: f.pageSize ?? DEFAULT_PAGE_SIZE,
-  }
-}
+// The list's query shape lives in lib so other pages can make the same read.
+export { toSearchFilters }
 
 /**
  * useAssets without flicker: while the next page / filter loads, keep showing
@@ -374,6 +326,24 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     [searchFilters, runFilters.attribution]
   )
   const { total: providerCount, hasLoaded: providerLoaded } = useAssets(providerOnly)
+  // What the list leaves out because it is out of scope: the same request, only
+  // those. Not asked for a filter that already decides it.
+  const scopeView: OutOfScopeView = filters.outOfScope ?? 'exclude'
+  const outOfScopeOnly = useMemo(
+    () => ({
+      ...toSearchFilters({ ...runFilters, outOfScope: 'only' }),
+      withTriage: false,
+      page: 1,
+      pageSize: 1,
+      skip: scopeView !== 'exclude' || asksForOutOfScope(runFilters),
+    }),
+    [runFilters, scopeView]
+  )
+  const {
+    total: outOfScopeCount,
+    hasLoaded: outOfScopeLoaded,
+    outOfScopeReasons,
+  } = useAssets(outOfScopeOnly)
   // The counts follow the list's attribution (approved unless a filter is set), so
   // the default request is the one the sidebar's quick views already sent.
   const statsAttribution = attributionQuery(runFilters)
@@ -381,13 +351,14 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     stats,
     isLoading: statsLoading,
     mutate: statsMutate,
-  } = useAssetStats({ attribution: statsAttribution })
+  } = useAssetStats({ attribution: statsAttribution, outOfScope: filters.outOfScope })
   // The External surface lens's own counts, for its type tabs (the same request
   // as the tenant-wide stats above everywhere else).
   const inTabsLens = filters.lens === TABS_LENS
   const { stats: lensStats, mutate: lensStatsMutate } = useAssetStats({
     lenses: inTabsLens ? [TABS_LENS] : undefined,
     attribution: statsAttribution,
+    outOfScope: filters.outOfScope,
   })
   const tabTotals = useMemo(
     () => (inTabsLens ? tabCounts(lensStats.byTypeSubType) : undefined),
@@ -438,6 +409,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     subType: typeView?.subType,
     countBy: facetKeys.length > 0 ? facetKeys : undefined,
     attribution: statsAttribution,
+    outOfScope: filters.outOfScope,
   })
   const scopeLabel = typeView?.plural ?? lensLabel
   // Type counts for the Type facet: the open lens's types, or every type,
@@ -873,6 +845,11 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     setFilters({ ...filters, attribution: ['provider_address'], page: 1 })
   const showAllAttributions = () =>
     setFilters({ ...filters, attribution: [...ATTRIBUTION_FILTER_VALUES], page: 1 })
+  // "Mine" with nothing owned: say how a person becomes an owner. It comes
+  // before the other empty states, which would point at the wrong cause.
+  const mineEmpty = showsMineEmpty(filters, total, isLoading) ? (
+    <MineEmptyState onShowAll={() => setFilters({ ...filters, ownedBy: undefined, page: 1 })} />
+  ) : undefined
   // An empty list while the default hide is on is not "nothing yet": say what
   // is left out and offer to show it.
   const hiddenEmpty =
@@ -898,6 +875,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     total === 0 &&
     viewTotal === 0 &&
     onlyDefaults &&
+    !(outOfScopeCount > 0) &&
     !isLoading &&
     !statsLoading &&
     !typeStatsLoading ? (
@@ -948,7 +926,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   // says so with Hide, and no second chip repeats that filter.
   const providerShown =
     filters.attribution?.length === 1 && filters.attribution[0] === 'provider_address'
-  const lockedChips = providerShown ? (
+  const providerOrHiddenChips = providerShown ? (
     <InventoryProviderChip
       shown
       onShow={showProviderAddresses}
@@ -960,6 +938,23 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
       <InventoryProviderChip count={providerHidden} onShow={showProviderAddresses} />
     </>
   ) : undefined
+  const outOfScopeHidden = outOfScopeLoaded ? outOfScopeCount : 0
+  const lockedChips = (providerOrHiddenChips ||
+    scopeView !== 'exclude' ||
+    outOfScopeHidden > 0) && (
+    <>
+      {providerOrHiddenChips}
+      <OutOfScopeChip
+        view={scopeView}
+        hiddenCount={outOfScopeHidden}
+        reasons={outOfScopeReasons}
+        searching={Boolean(filters.search)}
+        onChange={(view) =>
+          setFilters({ ...filters, outOfScope: view === 'exclude' ? undefined : view, page: 1 })
+        }
+      />
+    </>
+  )
   const titleStart = titleModified ? (
     // The shared view state: Modified, then Save view and Reset. On
     // a phone the two actions are in the row's More; the lozenge stays.
@@ -1080,7 +1075,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                     />
                   ) : undefined
                 }
-                emptyState={hiddenEmpty ?? noneEmpty}
+                emptyState={mineEmpty ?? hiddenEmpty ?? noneEmpty}
                 onFilterNetwork={filterNetwork}
                 totalCapped={totalCapped}
                 onAssetUpdated={() => void mutate()}

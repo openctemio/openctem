@@ -19,6 +19,7 @@ import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { markSwitchTeamCompleted } from '@/lib/api/switch-cooldown'
 import { devLog } from '@/lib/logger'
 import { csrfRejection, rotatedRefreshToken } from '@/lib/server-auth-cookies'
+import { noteRefreshTokenSpent } from '@/lib/server-refresh'
 
 const ACCESS_TOKEN_COOKIE = env.auth.cookieName
 const REFRESH_TOKEN_COOKIE = env.auth.refreshCookieName
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const data: TokenExchangeResponse = await response.json()
+    noteRefreshTokenSpent(refreshToken)
     devLog.log('[SwitchTeam] Token exchange successful for tenant:', data.tenant_slug)
 
     // Build success response

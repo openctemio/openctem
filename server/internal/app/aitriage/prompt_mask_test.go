@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -61,6 +62,8 @@ type fakeMaskingInputs struct {
 	err     error
 	tenants []shared.ID
 	conns   []tenant.AIConnection
+	// then changes the setting after it was read.
+	then func(*fakeMaskingInputs)
 }
 
 func (f *fakeMaskingInputs) BundleInput(_ context.Context, tenantID shared.ID, fd *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
@@ -69,7 +72,11 @@ func (f *fakeMaskingInputs) BundleInput(_ context.Context, tenantID shared.ID, f
 	if f.err != nil {
 		return aibundle.Input{}, f.err
 	}
-	return aibundle.Input{TenantID: tenantID, Finding: fd, Ceiling: ceiling, Policy: f.policy, RunKey: key, OrgNames: []string{f.org}}, nil
+	in := aibundle.Input{TenantID: tenantID, Finding: fd, Ceiling: ceiling, Policy: f.policy, RunKey: key, OrgNames: []string{f.org}}
+	if f.then != nil {
+		f.then(f)
+	}
+	return in, nil
 }
 
 const (
@@ -103,7 +110,8 @@ func TestAITriage_PromptMaskedAndAnswerUnmasked(t *testing.T) {
 
 	require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
 	require.Equal(t, 1, e.calls)
-	require.Equal(t, []shared.ID{h.tenantID}, mi.tenants, "the policy is read for the finding's own organization")
+	// Once for the prompt, once for the mark that tells whether anything changed.
+	require.Equal(t, []shared.ID{h.tenantID, h.tenantID}, mi.tenants, "the policy is read for the finding's own organization")
 
 	for _, raw := range []string{maskHost, "example.com", maskIP, maskEmail, maskOrg, "12345", "session=abc"} {
 		require.NotContains(t, e.prompt, raw, "the provider must not see %q", raw)
@@ -176,7 +184,7 @@ func TestAITriage_MasksForTheConnectionInUse(t *testing.T) {
 	h, _, f, row := maskHarness(t, mi)
 	h.ai.s.Mode, h.ai.s.Provider, h.ai.s.BaseURL = tenant.AIModeBYOK, tenant.LLMProviderOpenAICompatible, "https://llm.example.com/v1"
 	require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
-	require.Equal(t, []tenant.AIConnection{h.ai.s.Connection()}, mi.conns)
+	require.Equal(t, []tenant.AIConnection{h.ai.s.Connection(), h.ai.s.Connection()}, mi.conns)
 	require.Equal(t, tenant.AIConnectionOwn, mi.conns[0].ID)
 }
 
@@ -246,6 +254,45 @@ func TestAITriage_UnreadableRealAnswerIsNotLogged(t *testing.T) {
 			for _, kept := range []string{"failed to validate LLM response", "content_length", "finish_reason"} {
 				require.Contains(t, logs, kept)
 			}
+		})
+	}
+}
+
+// docs/specs/ai-masking-per-connection.md, R8: real data turned off holds for
+// the next call to the model, the second question included. A setting that
+// cannot be read then asks and files nothing.
+func TestAITriage_SecondQuestionMaskedByTheSettingOfThatMoment(t *testing.T) {
+	for name, c := range map[string]struct {
+		then         func(*fakeMaskingInputs)
+		calls, filed int
+		host         bool
+	}{
+		"real data stays on":   {nil, 2, 1, true},
+		"turned off meanwhile": {func(f *fakeMaskingInputs) { f.policy = aimask.FullPolicy() }, 2, 1, false},
+		"not readable":         {func(f *fakeMaskingInputs) { f.err = errors.New("away") }, 1, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newEgressHarness(t)
+			mi := &fakeMaskingInputs{policy: aimask.RealPolicy(false), org: maskOrg, then: c.then}
+			h.svc.SetMaskingInputs(mi)
+			set := autoApply()
+			set.Ceiling = aidom.DataClassRestricted // code is sent
+			h.svc.SetUseCases(fakeUseCases{set: set})
+			p := &countingProposer{}
+			h.svc.SetFalsePositiveProposer(p)
+			h.llm.resp, h.llm.second = fpTriageAs(vulnerability.SeverityMedium), `{"false_positive":true,"severity":"info"}`
+			f := h.finding(t, vulnerability.FindingSourceSAST, nil)
+			require.NoError(t, f.UpdateSeverity(vulnerability.SeverityMedium))
+			f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0)
+			f.SetSnippet("connect(\"" + maskHost + "\")")
+			row := h.pendingRow(t, f)
+
+			require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
+			require.Equal(t, c.calls, h.llm.calls)
+			require.Equal(t, c.filed, p.n)
+			require.Equal(t, c.filed == 0, row.NeedsReview())
+			require.Contains(t, h.llm.last.UserPrompt, "connect(")
+			require.Equal(t, c.host, strings.Contains(h.llm.last.UserPrompt, maskHost), h.llm.last.UserPrompt)
 		})
 	}
 }

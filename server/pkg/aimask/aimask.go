@@ -140,6 +140,11 @@ type Masker struct {
 	sent  []string
 	cidrs map[string]netip.Prefix // token -> prefix (for membership facts)
 	ips   map[string]netip.Addr   // token -> address
+	// checked are the names looked up for MaskCode: true for the organization's own.
+	checked map[string]bool
+	// code and versions hold for the text at hand only (MaskCode, MaskPackage).
+	code     []bool
+	versions [][]int
 }
 
 // New returns a masker for one run. runKey is 32 random bytes made for the

@@ -29,10 +29,11 @@ var (
 	// suffix), used to find tokens in model output.
 	issuedTokenRE = regexp.MustCompile(`\b(?:(?:` + tokenPrefixAlt + `)_[A-Z2-7]{6,}[0-9]*|SECRET_[0-9]+)\b`)
 
-	urlRE   = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.\-]{1,15}://[^\s<>"'\x60]+`)
-	emailRE = regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,63}\b`)
-	cidr4RE = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b`)
-	ipv4RE  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	urlRE        = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.\-]{1,15}://[^\s<>"'\x60]+`)
+	emailRE      = regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,63}\b`)
+	emailLocalRE = regexp.MustCompile(`[A-Za-z0-9._%+\-]`)
+	cidr4RE      = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b`)
+	ipv4RE       = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	// ipv6CandRE is loose; netip validates and the boundary check rejects
 	// "std::map"-like text.
 	ipv6CandRE = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:/\d{1,3})?`)
@@ -54,7 +55,7 @@ var fileExtTLDs = map[string]bool{
 	"py": true, "sh": true, "md": true, "rs": true, "pl": true, "pm": true,
 	"ps": true, "cc": true, "so": true, "cs": true, "ts": true,
 	"zip": true, "mov": true,
-	"in": true,
+	"in": true, "java": true,
 }
 
 // publicIDPrefixes are identifier schemes in KEY-123 shape that are public
@@ -171,7 +172,11 @@ func (m *Masker) MaskText(text string) string {
 	// 4. The other secrets.
 	sort.SliceStable(secrets, func(i, j int) bool { return secrets[i].Start < secrets[j].Start })
 	for _, sp := range secrets {
-		if sp.Kind != kindPrivateKey && s.free(sp.Start, sp.End) {
+		if sp.Kind != kindPrivateKey && s.free(sp.Start, sp.End) && !inRemoved(text, sp.Start, sp.End) {
+			if sp.Kind == "cookie" {
+				m.addCookies(text, s, sp.Start, sp.End)
+				continue
+			}
 			s.add(sp.Start, sp.End, func() string { return m.secretToken(sp.Kind, text[sp.Start:sp.End]) })
 		}
 	}
@@ -211,13 +216,15 @@ func overlapsSecret(secrets []safetext.SecretSpan, a, b int) bool {
 func (m *Masker) addHosts(text string, s *spanSet) {
 	for _, ix := range hostRE.FindAllStringIndex(text, -1) {
 		a, b := ix[0], ix[1]
-		if a > 0 && (text[a-1] == '@' || text[a-1] == '.' || text[a-1] == '-' || text[a-1] == '_') {
+		// An address of a person that the policy leaves readable. A name after a
+		// lone "@", "*." or "_dmarc." is a host like any other.
+		if a > 1 && text[a-1] == '@' && !m.enabled(ClassEmail) && emailLocalRE.MatchString(text[a-2:a-1]) {
 			continue
 		}
 		if b < len(text) && (text[b] == '-' || text[b] == '_') {
 			continue
 		}
-		if !s.free(a, b) {
+		if !s.free(a, b) || m.identifier(text, a, b) {
 			continue
 		}
 		if repl, ok := m.maskHostFree(text[a:b]); ok {
@@ -229,7 +236,7 @@ func (m *Masker) addHosts(text string, s *spanSet) {
 func (m *Masker) addTickets(text string, s *spanSet) {
 	for _, mm := range ticketRE.FindAllStringSubmatchIndex(text, -1) {
 		prefix := text[mm[2]:mm[3]]
-		if publicIDPrefixes[prefix] || strings.HasPrefix(prefix, "MS") && len(prefix) > 2 && hasDigit.MatchString(prefix[2:3]) {
+		if publicIDPrefixes[prefix] || protocolVersion(prefix, text[mm[1]:]) || strings.HasPrefix(prefix, "MS") && len(prefix) > 2 && hasDigit.MatchString(prefix[2:3]) {
 			continue
 		}
 		s.add(mm[0], mm[1], func() string { return m.token(ClassTicket, string(ClassTicket), text[mm[0]:mm[1]]) })
@@ -358,7 +365,7 @@ func (m *Masker) addAddresses(text string, s *spanSet) {
 		}
 	}
 	for _, ix := range ipv4RE.FindAllStringIndex(text, -1) {
-		if a, err := netip.ParseAddr(text[ix[0]:ix[1]]); err == nil && addrBoundary(text, ix[0], ix[1]) {
+		if a, err := netip.ParseAddr(text[ix[0]:ix[1]]); err == nil && addrBoundary(text, ix[0], ix[1]) && !m.isVersion(ix[0], ix[1]) {
 			s.add(ix[0], ix[1], func() string { return m.ipToken(a) })
 		}
 	}
@@ -582,7 +589,7 @@ func (m *Masker) maskQuery(q string) string {
 	parts := strings.Split(q, "&")
 	for i, p := range parts {
 		k, v, ok := strings.Cut(p, "=")
-		if !ok || v == "" {
+		if !ok || v == "" || v == "[removed:" { // the first word of a mark of the cleaner
 			continue
 		}
 		if secretQueryKeys[strings.ToLower(k)] {

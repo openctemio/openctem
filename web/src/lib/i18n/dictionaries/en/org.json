@@ -585,6 +585,8 @@
   "org.membershipEnd.requiredError": "This is an external team: choose when the membership ends.",
   "org.membershipEnd.stays": "{name} stays in the team with no end date",
   "org.membershipEnd.title": "Change end date",
+  "org.mismatch.message": "Another tab had changed the organization, so nothing was sent. Check the page and try again.",
+  "org.mismatch.title": "Not saved",
   "org.noMatch": "No organization matches",
   "org.onboarding.accept": "Accept",
   "org.onboarding.adminCreatesDesc": "On this installation only the platform administrator creates organizations, not organization owners. Ask the person who runs this installation to create the one you need.",

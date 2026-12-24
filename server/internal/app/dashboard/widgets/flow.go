@@ -16,6 +16,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // Intake reasons and health states.
@@ -296,7 +297,7 @@ func (s *Service) exposureFlow(ctx context.Context, v *WidgetValue, win Window, 
 		return err
 	}
 	out.InProgress = FlowFigure{Value: oc.InProgress, Drill: drillStatus("in_progress", nil)}
-	out.Fixed = FlowFigure{Value: oc.Fixed, Drill: drillStatus("resolved", &since)}
+	out.Fixed = FlowFigure{Value: oc.Fixed, Drill: drillFixed(since)}
 	out.Accepted = FlowFigure{Value: oc.Accepted, Drill: drillStatus("accepted", &since)}
 	out.FalsePositive = FlowFigure{Value: oc.FalsePositive, Drill: drillStatus("false_positive", &since)}
 
@@ -459,6 +460,8 @@ func noiseOf(t IntakeSource) IntakeNoise {
 		case ingestreceipt.OutcomeSplit:
 			n.Outcomes[code] = v
 			n.Unaccounted += v
+		case ingestreceipt.OutcomeAddressShortened, ingestreceipt.OutcomeValueShortened, ingestreceipt.OutcomeCompleteNotKept:
+			n.Outcomes[code] = v // a note on findings counted elsewhere
 		default:
 			n.Outcomes[code] = v
 			n.Unaccounted -= v
@@ -475,6 +478,12 @@ func drillStatus(status string, since *time.Time) string {
 	if since != nil {
 		q.Set("resolved_at_gte", since.UTC().Format(time.RFC3339))
 	}
+	return "/findings?" + q.Encode()
+}
+
+// drillFixed is the findings list of the fixes made since a time.
+func drillFixed(since time.Time) string {
+	q := url.Values{"state": {vulnerability.FindingLensFixed}, "resolved_at_gte": {since.UTC().Format(time.RFC3339)}}
 	return "/findings?" + q.Encode()
 }
 

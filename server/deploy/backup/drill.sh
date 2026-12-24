@@ -94,7 +94,7 @@ psql() { docker exec -i $p-pg psql -qAtX -U drill -d drill "$@"; }
 pgb() { docker exec $p-bk gosu postgres pgbackrest --stanza=openctem "$@"; }
 t0=$(now)
 for _ in $(seq 120); do
-	docker exec $p-bk gosu postgres pgbackrest --stanza=openctem info 2> /dev/null | grep -q 'full backup:' && break
+	docker exec $p-bk gosu postgres pgbackrest --stanza=openctem info 2> /dev/null | grep 'full backup:' > /dev/null && break
 	sleep 2
 done
 log "first full backup present after $(printf '%.0f' "$(echo "$(now) - $t0" | bc)") s"

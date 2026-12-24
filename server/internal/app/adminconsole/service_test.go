@@ -118,6 +118,7 @@ func (f *fakeAdmins) ResetFailedLogins(_ context.Context, id shared.ID) error {
 }
 
 type fakeConsole struct {
+	fresh    map[shared.ID]freshMark
 	mu       sync.Mutex
 	creds    map[string]*admin.Credentials
 	sessions map[string]*admin.Session // by token hash
@@ -209,12 +210,33 @@ func (f *fakeConsole) MarkSessionStepUp(_ context.Context, id shared.ID, at time
 	return admin.ErrSessionNotFound
 }
 
-func (f *fakeConsole) ConsumeSessionStepUp(_ context.Context, id shared.ID, notBefore time.Time) (bool, error) {
+func (f *fakeConsole) MarkSessionFreshStepUp(_ context.Context, id shared.ID, action string, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
-		if s.ID == id && s.MFAVerified && s.StepUpAt != nil && !s.StepUpAt.Before(notBefore) {
-			s.StepUpAt = nil
+		if s.ID == id && s.MFAVerified {
+			if f.fresh == nil {
+				f.fresh = map[shared.ID]freshMark{}
+			}
+			f.fresh[id] = freshMark{action, at}
+			return nil
+		}
+	}
+	return admin.ErrSessionNotFound
+}
+
+type freshMark struct {
+	action string
+	at     time.Time
+}
+
+func (f *fakeConsole) ConsumeSessionFreshStepUp(_ context.Context, id shared.ID, action string, notBefore time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, s := range f.sessions {
+		m, ok := f.fresh[id]
+		if s.ID == id && s.MFAVerified && ok && m.action == action && !m.at.Before(notBefore) {
+			delete(f.fresh, id)
 			return true, nil
 		}
 	}

@@ -34,7 +34,7 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 				next.ServeHTTP(w, r.WithContext(c))
 			})
 		}
-		registerAITriageRoutes(router, handler.NewAITriageHandler(nil, logger.NewNop()), as, nil, nil,
+		registerAITriageRoutes(router, handler.NewAITriageHandler(nil, logger.NewNop()), as, nil,
 			gate.RequireModule("ai_triage"))
 		rec := httptest.NewRecorder()
 		router.(interface{ Handler() http.Handler }).Handler().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
@@ -48,6 +48,11 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 		{http.MethodGet, finding + "/history"},
 		{http.MethodGet, "/api/v1/findings/ai-triage/config"},
 		{http.MethodPost, "/api/v1/findings/ai-triage/bulk"},
+		{http.MethodPost, "/api/v1/findings/ai-triage"},
+		{http.MethodDelete, "/api/v1/findings/ai-triage/requests"},
+		{http.MethodDelete, finding + "/request"},
+		{http.MethodDelete, finding + "/waiting"},
+		{http.MethodGet, "/api/v1/organization/settings/ai/queue"},
 	}
 	for _, rt := range routes {
 		code, body := serve(off, rt.method, rt.path)

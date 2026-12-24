@@ -63,6 +63,22 @@ const (
 	FailPlatformModelNotAvailable = "platform_model_not_available"
 	// FailWaitedTooLong: no place at the model came free within MaxWait.
 	FailWaitedTooLong = "waited_too_long"
+	// The connection is not right. Asking again does not help until somebody
+	// changes it: the key may not use this or a gateway's rule blocked it, nothing
+	// answers in this format at the address, something else answered (a sign-in
+	// page, a proxy), the certificate is not trusted, or the server does not take
+	// the request.
+	FailAccessDenied  = "access_denied"
+	FailWrongAddress  = "wrong_address"
+	FailNotAnAIAnswer = "not_an_ai_answer"
+	FailCertificate   = "certificate"
+	FailNotSupported  = "request_not_supported"
+	// FailRequesterGone: nobody who asked may see the finding any more.
+	FailRequesterGone = "requester_gone"
+	// FailCanceled: everybody who asked took it back.
+	FailCanceled = "canceled"
+	// FailJoinedOther: another run of the same finding answers it.
+	FailJoinedOther = "joined_other_run"
 )
 
 var failureCodes = map[string]bool{
@@ -72,7 +88,8 @@ var failureCodes = map[string]bool{
 	FailBudgetUnavailable: true, FailTokenLimit: true, FailEnqueue: true, FailStuck: true,
 	FailFindingNotAvailable: true, FailUseCaseOff: true, FailNothingToSend: true,
 	FailAnswerCut: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,
-	FailWaitedTooLong: true,
+	FailWaitedTooLong: true, FailRequesterGone: true, FailCanceled: true, FailJoinedOther: true,
+	FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true, FailCertificate: true, FailNotSupported: true,
 }
 
 // transientFailures are retried by the job queue while attempts are left;
@@ -92,6 +109,27 @@ func PublicFailureCode(stored string) string {
 		return stored
 	}
 	return FailInternal
+}
+
+// typedFailures are the errors of the AI client, the first that fits.
+var typedFailures = []struct {
+	is   error
+	code string
+}{
+	{llm.ErrModelNotAvailable, FailModelNotAvailable},
+	{llm.ErrRefused, FailContentBlocked},
+	{llm.ErrQuota, FailQuota},
+	{llm.ErrAuthFailed, FailAuth},
+	{llm.ErrAccessDenied, FailAccessDenied},
+	{llm.ErrWrongAddress, FailWrongAddress},
+	{llm.ErrNotAnAIAnswer, FailNotAnAIAnswer},
+	{llm.ErrInputTooLarge, FailInputTooLarge},
+	{llm.ErrCertificate, FailCertificate},
+	{llm.ErrNotSupported, FailNotSupported},
+	{llm.ErrTimeout, FailTimeout},
+	{llm.ErrUnavailable, FailUnavailable},
+	{llm.ErrRateLimited, FailRateLimited},
+	{llm.ErrInvalidResponse, FailInvalidResponse},
 }
 
 // categorizeError maps a provider error to a failure code. The error itself
@@ -117,17 +155,14 @@ func FailureCode(err error) string {
 		}
 		return false
 	}
-	switch {
 	// Typed errors first: their text may hold any of the words below.
-	case errors.Is(err, llm.ErrModelNotAvailable):
-		return FailModelNotAvailable
-	case errors.Is(err, llm.ErrRefused):
-		return FailContentBlocked
-	case errors.Is(err, llm.ErrTimeout):
-		return FailTimeout
-	case errors.Is(err, llm.ErrUnavailable):
-		return FailUnavailable
-	case errors.Is(err, llm.ErrRateLimited) || has("rate limit", "429"):
+	for _, c := range typedFailures {
+		if errors.Is(err, c.is) {
+			return c.code
+		}
+	}
+	switch {
+	case has("rate limit", "429"):
 		return FailRateLimited
 	case has("unauthorized", "401", "invalid api key", "authentication"):
 		return FailAuth
@@ -144,7 +179,7 @@ func FailureCode(err error) string {
 		return FailInputTooLarge
 	case has("500", "502", "503", "server error"):
 		return FailUnavailable
-	case errors.Is(err, llm.ErrInvalidResponse) || has("parse", "invalid response"):
+	case has("parse", "invalid response"):
 		return FailInvalidResponse
 	case errors.Is(err, llm.ErrProviderNotConfigured) || has("not configured"):
 		return FailNotConfigured

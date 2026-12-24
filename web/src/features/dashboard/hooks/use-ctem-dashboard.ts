@@ -101,6 +101,9 @@ export interface ExecutiveSummary {
   findings_new_period?: number
   regression_count?: number
   regression_rate_pct?: number
+  /** Open findings on out-of-scope assets: in no other figure of the summary. */
+  out_of_scope_open?: number
+  out_of_scope_critical?: number
   top_risks: ExecTopRisk[]
 }
 

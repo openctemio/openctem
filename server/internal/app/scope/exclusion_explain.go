@@ -58,7 +58,7 @@ func (s *Service) ExclusionsMatching(ctx context.Context, tenantID string, targe
 		for _, f := range exclusionMatchForms(t) {
 			for _, x := range excl {
 				if x != nil && x.Matches(f) {
-					out[t] = []scopedom.RuleRef{ref(x)}
+					out[t] = []scopedom.RuleRef{x.RefFor(f)}
 					break match
 				}
 			}

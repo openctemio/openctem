@@ -190,7 +190,7 @@ func TestHeldFindingOutOfAssetRisk_DB(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `UPDATE findings SET severity = 'critical' WHERE id = $1`, f.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, crit, err := repo.KEVCriticalCountsByAsset(ctx, tenant); err != nil || crit[host.String()] != 0 {
+	if crit, err := repo.KEVCriticalCountsByAsset(ctx, tenant); err != nil || crit[host.String()].Critical != 0 {
 		t.Fatalf("held finding in critical counts: %v (%v)", crit, err)
 	}
 	if _, err := db.ExecContext(ctx, `UPDATE findings SET verification_state = 'unchecked', hold_reasons = '{}' WHERE id = $1`, f.ID().String()); err != nil {
@@ -288,7 +288,7 @@ func TestReleaseRunFindings_EnrichPath_DB(t *testing.T) {
 		}
 	}
 	// Back in the risk inputs, and the asset is queued for a rescore.
-	if _, crit, err := repo.KEVCriticalCountsByAsset(ctx, f.tenant); err != nil || crit[f.host.String()] != 1 {
+	if crit, err := repo.KEVCriticalCountsByAsset(ctx, f.tenant); err != nil || crit[f.host.String()].Critical != 1 {
 		t.Fatalf("released critical not counted: %v (%v)", crit, err)
 	}
 	if !queued() {

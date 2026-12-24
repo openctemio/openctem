@@ -2,6 +2,7 @@
 
 import useSWR from 'swr'
 import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
+import type { AITestFindings } from '@/lib/ai-connection'
 import type {
   AlertWebhookSettings,
   CaptchaSettings,
@@ -231,18 +232,26 @@ export function sendTestAlert() {
 }
 
 /** Omit `api_key` to keep the stored key; "" removes it. */
-export function savePlatformAI(input: {
-  enabled: boolean
+export interface PlatformAIConnection {
   provider: string
   model: string
   base_url: string
   allow_private: boolean
   allowed_models: string[]
   max_parallel: number
+  sign_in: string
+  /** Replaces every extra header; {} removes them, left out they stay. */
+  headers?: Record<string, string>
+  calls_per_minute: number
+  tenant_calls_per_minute: number
+  answer_seconds: number
+  ca_pem: string
   api_key?: string
-  reason: string
-  version: number
-}) {
+}
+
+export function savePlatformAI(
+  input: PlatformAIConnection & { enabled: boolean; reason: string; version: number }
+) {
   return adminFetch<PlatformAISettings>(AI, { method: 'PUT', body: input })
 }
 
@@ -272,8 +281,12 @@ export function saveOrgAIPolicy(input: {
   })
 }
 
-export function testPlatformAI() {
-  return adminFetch<void>(`${AI}/test`, { method: 'POST' })
+/** Tests the values of the page; nothing is saved. */
+export function testPlatformAI(input: PlatformAIConnection) {
+  return adminFetch<AITestFindings & { choose_model?: boolean }>(`${AI}/test`, {
+    method: 'POST',
+    body: input,
+  })
 }
 
 /** Omit `secret` to keep the stored one; "" removes it. Empty `scopes` use the defaults. */
