@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/tenantai"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -212,6 +213,66 @@ func TestAIRealDataRoutes_DB(t *testing.T) {
 	}
 	has("after refusals", get(), true, true)
 	h.expect(writer, http.MethodPut, settings, `{"sign_in":"none"}`, http.StatusForbidden)
+}
+
+// A permission from before models counted names none. It stays when another
+// setting is saved; the first saved change of the model ends it for good.
+func TestAIRealData_PermissionWithoutAModel_DB(t *testing.T) {
+	const (
+		settings = "/api/v1/organization/settings/ai"
+		url      = "https://1.1.1.1/v1"
+		mail     = "ops@example.org"
+	)
+	h := newRealDataRouteHarness(t)
+	org := h.tenant()
+	h.t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenant_ai_settings WHERE tenant_id = $1`, org)
+	})
+	h.exec(`INSERT INTO tenant_ai_settings (tenant_id, source, provider, base_url, model, enabled_at, enabled_by, masking)
+		VALUES ($1, 'own', 'openai_compatible', $2, 'local', now(), 'admin',
+		        jsonb_build_object('connections', jsonb_build_object('own', jsonb_build_object('provider', 'openai_compatible', 'base_url', $2::text))))`, org, url)
+	admin := h.member(org, "admin")
+	repo := postgres.NewTenantAISettingsRepository(&postgres.DB{DB: h.db})
+	// sent is the text the model would get with the settings and the policy as stored now.
+	sent := func() string {
+		t.Helper()
+		ctx, id := context.Background(), shared.MustIDFromString(org)
+		set, err := repo.Get(ctx, id, tenant.AISettings{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := repo.GetMasking(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := aimask.New(make([]byte, aimask.KeySize), p.MaskerPolicyFor(set.Connection()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.MaskText("owner " + mail)
+	}
+	for _, c := range []struct {
+		save string
+		real bool
+	}{
+		{`{"max_parallel":4}`, true},
+		{`{"calls_per_minute":30,"answer_seconds":300}`, true},
+		{`{"model":"local"}`, true}, // the same model is no change
+		{`{"model":"local-2"}`, false},
+		{`{"model":"local"}`, false}, // the first model does not bring it back
+	} {
+		if c.real && !strings.Contains(sent(), mail) {
+			t.Fatalf("before %s: the stored permission does not count: %q", c.save, sent())
+		}
+		h.expect(admin, http.MethodPut, settings, c.save, http.StatusOK)
+		if got := sent(); strings.Contains(got, mail) != c.real {
+			t.Errorf("after %s the model gets %q, real data: want %v", c.save, got, c.real)
+		}
+		var stored bool
+		if err := h.db.QueryRowContext(context.Background(), `SELECT masking ? 'connections' FROM tenant_ai_settings WHERE tenant_id = $1`, org).Scan(&stored); err != nil || stored != c.real {
+			t.Errorf("after %s the permission is stored: %v, want %v (%v)", c.save, stored, c.real, err)
+		}
+	}
 }
 
 // shownVersion is the version of the connection in an answer of the masking routes.
