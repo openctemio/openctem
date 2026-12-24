@@ -234,6 +234,9 @@ func TestURLExclusions_ProbeFollowsNoRedirect(t *testing.T) {
 	// A tool without the setting: the run says it.
 	shot := seedLifecycleTenant(context.Background(), t, db)
 	seedPathExclusion(t, db, shot, urlHost, "/admin")
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO tools (tenant_id, name, display_name, install_method, is_builtin) VALUES ($1, 'webshot', 'Screenshots', 'binary', false)`, shot.String()); err != nil {
+		t.Fatal(err)
+	}
 	run, err := quickScan(t, db, shot, "webshot", "http://"+urlHost)
 	if err != nil {
 		t.Fatal(err)

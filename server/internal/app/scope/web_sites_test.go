@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -16,13 +17,9 @@ func urlService(t *testing.T, patterns ...string) (*Service, shared.ID) {
 	tenant := shared.NewID()
 	repo := &fakeExclusionRepo{}
 	for _, p := range patterns {
-		e, err := scopedom.NewExclusion(tenant, scopedom.ExclusionTypeURL, p, "test", nil, "requester")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := e.Approve("approver"); err != nil {
-			t.Fatal(err)
-		}
+		// As stored: older entries may have a "*" in the host.
+		now := time.Now()
+		e := scopedom.ReconstituteExclusion(shared.NewID(), tenant, scopedom.ExclusionTypeURL, p, "test", scopedom.StatusActive, nil, "approver", &now, "requester", now, now)
 		repo.active = append(repo.active, e)
 	}
 	return newFilterService(repo), tenant
