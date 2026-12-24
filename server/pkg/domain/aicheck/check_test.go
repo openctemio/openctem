@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -56,8 +57,8 @@ func TestCheck_PauseContinueStopCanBeSentTwice(t *testing.T) {
 // again.
 func TestCheck_WhatContinuesByItself(t *testing.T) {
 	for held, itself := range map[Held]bool{
-		HeldBudget: true, HeldAway: true, HeldFirst: false, HeldPerson: false, HeldLimit: false, HeldAnswersFail: false,
-		HeldProvider: false, HeldNotAllowed: false, HeldNoAccess: false, HeldChanged: false, HeldNotOpened: false,
+		HeldBudget: true, HeldAway: true, HeldProvider: true, HeldFirst: false, HeldPerson: false, HeldLimit: false, HeldAnswersFail: false,
+		HeldNotAllowed: false, HeldNoAccess: false, HeldChanged: false, HeldNotOpened: false,
 	} {
 		c := Check{State: StateRunning, Held: held}
 		require.Equal(t, itself, c.ContinuesByItself(), held)
@@ -66,10 +67,12 @@ func TestCheck_WhatContinuesByItself(t *testing.T) {
 	require.NoError(t, c.Hold(HeldBudget))
 	require.Equal(t, HeldPerson, c.Held)
 	// Paused while it would have gone on by itself: now it waits for the person.
-	for _, h := range []Held{HeldBudget, HeldAway} {
-		for _, why := range []Held{HeldPerson, HeldNotOpened} {
+	for _, h := range []Held{HeldBudget, HeldAway, HeldProvider} {
+		for _, why := range []Held{HeldPerson, HeldNotOpened, HeldNotAllowed, HeldNoAccess, HeldChanged} {
 			c = Check{State: StateRunning, Held: h}
 			require.NoError(t, c.Hold(why))
+			require.Equal(t, why, c.Held)
+			require.ErrorIs(t, c.GoOn(), ErrNotNow, "a person continues it")
 			require.Equal(t, why, c.Held)
 		}
 	}
@@ -79,6 +82,36 @@ func TestCheck_WhatContinuesByItself(t *testing.T) {
 	c = Check{State: StateRunning, Held: HeldChanged}
 	require.NoError(t, c.Hold(HeldPerson))
 	require.Equal(t, HeldChanged, c.Held, "it still needs a new trial")
+}
+
+// People hear once that the connection refuses. An answer ends that, and a person
+// who continues: what they did may have been wrong.
+func TestCheck_Refusing(t *testing.T) {
+	c := Check{State: StateRunning}
+	require.NoError(t, c.Hold(HeldProvider))
+	require.True(t, c.Refusing)
+	require.NoError(t, c.GoOn())
+	require.Equal(t, Check{State: StateRunning, Refusing: true}, c)
+	require.ErrorIs(t, c.GoOn(), ErrNotNow, "it does not stand still")
+	require.NoError(t, c.Hold(HeldProvider))
+	require.NoError(t, c.Continue())
+	require.Equal(t, Check{State: StateRunning}, c)
+}
+
+// When it tries again, and that nobody waits for it where a person has to act.
+func TestStored_NextTry(t *testing.T) {
+	since := time.Date(2026, 3, 1, 2, 0, 0, 0, time.UTC)
+	later := since.Add(KeyRetry)
+	for held, want := range map[Held]time.Time{HeldAway: since.Add(10 * time.Minute), HeldProvider: since.Add(30 * time.Minute)} {
+		s := Stored{Check: Check{Held: held}, HeldSince: &since}
+		require.Equal(t, want, *s.NextTry(), held)
+	}
+	s := Stored{Check: Check{Held: HeldProvider}, HeldSince: &since, TryAt: &later}
+	require.Equal(t, later, *s.NextTry())
+	for _, held := range []Held{"", HeldPerson, HeldBudget, HeldAnswersFail, HeldFirst, HeldNotOpened, HeldChanged} {
+		s := Stored{Check: Check{Held: held}, HeldSince: &since, TryAt: &later}
+		require.Nil(t, s.NextTry(), held)
+	}
 }
 
 // Another model or connection than in the trial needs a new trial: a person's
@@ -108,7 +141,11 @@ func TestHoldAfter(t *testing.T) {
 		"every second answer fails":         {rep(10, Failed, Answered), HeldAnswersFail},
 		"the same, too few to say":          {rep(9, Failed, Answered), ""},
 		"9 of 20 fail":                      {append(rep(9, Failed, Answered), Answered, Answered), ""},
-		"old failures are over":             {append(rep(20, Answered), rep(20, Failed)...), ""},
+		// Errors and unusable answers together: another model would not help.
+		"errors and unusable answers": {append(rep(4, Failed, Answered, OwnFault), rep(4, OwnFault, Answered)...), HeldAway},
+		"errors alone":                {rep(10, OwnFault, Answered), HeldAway},
+		"unusable ones among errors":  {rep(10, Failed, OwnFault), HeldAnswersFail},
+		"old failures are over":       {append(rep(20, Answered), rep(20, Failed)...), ""},
 	} {
 		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, HoldAfter(tc.newest)) })
 	}

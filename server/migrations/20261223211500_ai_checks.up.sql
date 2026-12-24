@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS ai_checks (
         CHECK (state IN ('preparing', 'ready', 'in_line', 'trial', 'review', 'running', 'done', 'stopped')),
     held          text        NULL,
     held_since    timestamptz NULL,
-    last_try_at   timestamptz NULL,
+    try_at        timestamptz NULL,
+    refusing_since timestamptz NULL,
     continued_at  timestamptz NULL,
     slow_since    timestamptz NULL,
     careful_since timestamptz NULL,
@@ -39,6 +40,8 @@ CREATE TABLE IF NOT EXISTS ai_checks (
 COMMENT ON COLUMN ai_checks.limit_tokens IS '0 = not set yet; it does not start without one.';
 COMMENT ON COLUMN ai_checks.held IS 'Why it stands still; NULL = it does not.';
 COMMENT ON COLUMN ai_checks.continued_at IS 'When a person last continued it; what ended before does not make it stand still.';
+COMMENT ON COLUMN ai_checks.try_at IS 'When the connection that refused is asked a small question again.';
+COMMENT ON COLUMN ai_checks.refusing_since IS 'Since when the connection refuses and has answered nothing, also over the tries in between.';
 COMMENT ON COLUMN ai_checks.away_since IS 'Since when the model has not answered, also over the tries in between.';
 COMMENT ON COLUMN ai_checks.seen_at IS 'When somebody who may run it last opened its page or acted on it; a page that reads by itself does not count.';
 COMMENT ON COLUMN ai_checks.careful_since IS 'When the model last answered too few questions; few are asked at once until it is steady, or for two hours.';
@@ -53,6 +56,16 @@ COMMENT ON COLUMN ai_checks.kinds IS 'The kinds of findings a person let run aft
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_checks_running
     ON ai_checks (tenant_id) WHERE state IN ('trial', 'review', 'running');
 CREATE INDEX IF NOT EXISTS idx_ai_checks_tenant ON ai_checks (tenant_id, created_at DESC);
+
+-- The small question to a connection that refused: one for all checks that use it.
+CREATE TABLE IF NOT EXISTS ai_connection_tries (
+    connection text        PRIMARY KEY,
+    tried_at   timestamptz NOT NULL,
+    answered   boolean     NULL,
+    next_at    timestamptz NOT NULL
+);
+COMMENT ON TABLE ai_connection_tries IS 'The last small question to a connection that refused an AI check. No data of an organization; the connection of the platform is shared.';
+COMMENT ON COLUMN ai_connection_tries.answered IS 'NULL = being asked.';
 
 -- A question: one call for findings that are equal for the model.
 CREATE TABLE IF NOT EXISTS ai_check_questions (

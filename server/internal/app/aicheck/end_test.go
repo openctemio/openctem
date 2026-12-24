@@ -19,7 +19,8 @@ func TestEndOf_AConnectionThatIsNotRight(t *testing.T) {
 		}
 	}
 	// These can be the fault of one question; a rate limit cannot.
-	for _, code := range []string{aitriage.FailUnavailable, aitriage.FailTimeout, aitriage.FailNotSupported, aitriage.FailAccessDenied} {
+	for _, code := range []string{aitriage.FailUnavailable, aitriage.FailTimeout, aitriage.FailNotSupported, aitriage.FailAccessDenied,
+		aitriage.FailInternal, aitriage.FailStuck} {
 		if !EndOf(code).Doubt {
 			t.Errorf("%s: no doubt", code)
 		}

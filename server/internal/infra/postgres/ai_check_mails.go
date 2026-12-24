@@ -21,7 +21,8 @@ var _ aicheck.Mails = (*AIChecks)(nil)
 // MailsDue implements aicheck.Mails. The events of all checks come from their
 // state now: after five minutes, unless the person read the notice in the
 // product, and not after three days. A used up budget counts once for each UTC
-// month, a model that is away after two hours and at most once a day. It reads every organization on purpose;
+// month, a model that is away after two hours and at most once a day,
+// a connection that refuses once until it has answered. It reads every organization on purpose;
 // each row carries its own.
 func (r *AIChecks) MailsDue(ctx context.Context, now time.Time) (out []aicheck.Mail, err error) {
 	rows, err := r.q.db.QueryContext(ctx, `
@@ -30,7 +31,7 @@ func (r *AIChecks) MailsDue(ctx context.Context, now time.Time) (out []aicheck.M
 			       CASE e.event WHEN 'budget' THEN $2 ELSE (extract(epoch FROM e.since) * 1000000)::bigint::text END AS occurrence
 			FROM ai_checks k
 			CROSS JOIN LATERAL (
-				SELECT 'stands_still' AS event, k.held_since AS since
+				SELECT 'stands_still' AS event, CASE WHEN k.held = 'provider' THEN COALESCE(k.refusing_since, k.held_since) ELSE k.held_since END AS since
 				WHERE k.state IN ('trial', 'review', 'running') AND k.held IN ('limit', 'answers_fail', 'provider', 'not_allowed', 'connection_changed', 'first_500', 'not_opened')
 				UNION ALL
 				SELECT 'budget', k.held_since WHERE k.state IN ('trial', 'review', 'running') AND k.held = 'budget'

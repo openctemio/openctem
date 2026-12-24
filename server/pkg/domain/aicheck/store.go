@@ -102,6 +102,8 @@ type Stored struct {
 	LimitTokens int64
 	UsedTokens  int64
 	HeldSince   *time.Time
+	// TryAt is when the connection that refused is asked again.
+	TryAt *time.Time
 	// NotOpened: nobody who may run it has opened it for three days, by the clock
 	// of the database.
 	NotOpened bool
@@ -129,6 +131,7 @@ type Question struct {
 	// about the connection any more, for it ended so before. Excused: it was the
 	// connection's fault for so long that the question answers for itself now.
 	Strikes        int
+	Refused        int // times the connection refused it, one after the other
 	Alone, Excused bool
 }
 
@@ -229,6 +232,15 @@ type Store interface {
 	// Excuse takes back what was held against questions since a person or the
 	// check itself last continued, and against these: it was the connection.
 	Excuse(ctx context.Context, tenant, check shared.ID, questions []shared.ID) error
+	// SetTryAt stores when a check whose connection refuses tries it again.
+	SetTryAt(ctx context.Context, tenant, check shared.ID, at time.Time) error
+	// TakeTry lets one check of all that use the connection ask it the small
+	// question. take is false when another one has asked or is asking: then answered
+	// says whether it got an answer after since, and next when the connection may
+	// be asked again.
+	TakeTry(ctx context.Context, connection string, now, since time.Time) (take, answered bool, next time.Time, err error)
+	// Tried stores what the small question said, for all checks of the connection.
+	Tried(ctx context.Context, connection string, answered bool, next time.Time) error
 	// SetConnection stores what the trial is made with.
 	SetConnection(ctx context.Context, tenant, check shared.ID, fingerprint string) error
 	// Working lists the checks of every organization a worker has to look at.

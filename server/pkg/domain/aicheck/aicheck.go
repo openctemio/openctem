@@ -40,10 +40,12 @@ const (
 	// HeldAway: the model does not answer. Nobody has to do anything.
 	HeldAway        Held = "model_away"
 	HeldAnswersFail Held = "answers_fail"
-	HeldProvider    Held = "provider"
-	HeldNotAllowed  Held = "not_allowed"
-	HeldNoAccess    Held = "no_access"
-	HeldChanged     Held = "connection_changed"
+	// HeldProvider: the connection refuses. A small question tells when it does not
+	// any more; a person can also continue.
+	HeldProvider   Held = "provider"
+	HeldNotAllowed Held = "not_allowed"
+	HeldNoAccess   Held = "no_access"
+	HeldChanged    Held = "connection_changed"
 	// HeldFirst: the first part of the rest is done, and a person looks at it.
 	HeldFirst Held = "first_500"
 	// HeldNotOpened: nobody who may run it has opened it for three days.
@@ -60,6 +62,9 @@ type Check struct {
 	AskedAfterTrial int
 	// FirstSeen: a person has continued after the first part.
 	FirstSeen bool
+	// Refusing: the connection refused, and nothing was answered since, also when
+	// the check has gone on by itself in between. People know.
+	Refusing bool
 }
 
 // ErrNotNow: the step does not fit the state of the check.

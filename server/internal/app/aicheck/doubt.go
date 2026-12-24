@@ -25,8 +25,8 @@ type doubt struct {
 }
 
 type probe struct {
-	at         time.Time
-	yes, known bool
+	at time.Time
+	aicheckdom.Tried
 }
 
 // judge settles the ends that can be either, after those that are clear. When at
@@ -101,7 +101,7 @@ func (e *Engine) answers(ctx context.Context, s *aicheckdom.Stored) (yes, known 
 	last, asked := e.probed[s.ID]
 	if !asked || e.now().Sub(last.at) >= probeAgain {
 		last = probe{at: e.now()}
-		if last.yes, last.known, err = e.prober.Answers(ctx, s.Tenant); err != nil {
+		if last.Tried, err = e.prober.Answers(ctx, s.Tenant); err != nil {
 			return false, false, err
 		}
 		if len(e.probed) > 100 { // of checks that ended long ago
@@ -109,5 +109,5 @@ func (e *Engine) answers(ctx context.Context, s *aicheckdom.Stored) (yes, known 
 		}
 		e.probed[s.ID] = last
 	}
-	return last.yes, last.known, nil
+	return last.Answered, last.Known, nil
 }

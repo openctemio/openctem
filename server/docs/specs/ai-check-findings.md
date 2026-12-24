@@ -45,13 +45,20 @@ and can decide a group of equal findings in one step.
   person is told before the rest is paid for.
 - **R6.** Pause, continue and stop work at any time. A run that has started ends; nothing
   new is asked. Each of them can be sent twice.
-- **R7.** A check stands still by itself, and says why: the budget is used up, or its own limit
-  (R30); the model does not answer; half of the last 20 answers could not be used, and then the text says that another model is needed; AI is off, or not allowed any more; the connection refuses the
-  sign-in, the address, the certificate, the request or the quota 3 times in a row (R49 says when it is one question
-  instead); the connection, its model or
-  what may be sent to it is another one than in the trial. A new trial is offered for the last.
-  When there is budget again, or the model answers again, it goes on by itself; for the others a
-  person continues it.
+- **R7.** A check stands still by itself, and says why. A person continues it when: the first 500 are done (R42); its own limit
+  is reached (R30); half of the last 20 answers could not be used, and then the text says that another model is needed; the
+  connection, its model or what may be sent to it is another one than in the trial, for which a new trial is offered; AI is off or
+  not allowed any more; the person has lost the rights (R14); nobody has opened it for 3 days (R46); or a person paused it. It goes on
+  by itself when: there is budget again; the model answers again (R50); or the connection takes requests again. That one refused 3
+  times in a row (R49 says when it is one question instead) for the sign-in, the address, the certificate, the model, a page in place
+  of an answer, or because the credit is used up (R55). "Too many requests" (429) is never a refusal: the check waits 10 minutes and asks again.
+- **R55.** While it stands still because the connection refuses, the connection gets a small question with no finding in it: after 30 minutes,
+  then every 30 minutes; after a refused sign-in (401, 403) every 2 hours. It is asked once for a connection, whatever the number of
+  checks and servers, and only while the check may run: rights, AI switch, budget, limit, hours, presence (R46), and the same
+  connection, model and trial are read before it, and a pause of a person or an administrator holds. When it is answered, the check goes on with 5 questions at once,
+  as in R50. When the findings are refused all the same, the next try is after 2 hours. People are told once when it stops and once when
+  a question about a finding was answered again, not at every try. The page says when the next try is (`tries_again_at`), and a person can continue
+  at any time. An error of the platform itself and an answer that breaks off count like an error of the provider's server (R49, R50), never as an unusable answer.
 - **R8.** A restart of a server or of the whole installation loses no finding and asks no
   question twice. The only exception is a call whose answer was on its way when
   the server died; it is asked again, as in the queue. A run that ended without an answer because
@@ -68,7 +75,7 @@ and can decide a group of equal findings in one step.
   error of the provider's server ends at once: it does not wait at the head of the line and hold up those behind it. Nobody is told that the model is away. When nothing
   else was answered since, a small question with no finding in it is asked, at most once a minute: answered, the fault is the
   question's; not answered, it is the connection. It uses the budget like every question. A refused sign-in, address or
-  quota (401, 404, 429) is never the fault of a question.
+  used-up credit (401, 402, 404) is never the fault of a question, nor is "too many requests" (429). A page in place of an answer is the question's only when it comes for the same one again while others are answered.
 - **R50.** When at least 10 of the last 20 ends were such ends, it is the connection, whatever was answered in between: nothing is
   counted against a question, the check waits, goes on by itself with 5 questions at once, and tells the people once. It is
   back at full speed when fewer than 5 of the last 20 are, or after 2 hours. A question that still gets no answer 12 hours after its
@@ -262,7 +269,7 @@ replicas on one database.
    administrator raises it, a person continues, all are answered.
 10. **Broken connection** (R7, R8, R35): at 02:00 the provider refuses the key. The check stands still after 3
     refusals, the person and the administrators are told, and no finding counts as answered or failed. With a new key and
-    "Continue" all are answered. With every second answer unusable it stands still after 20.
+    "Continue", or by itself, all are answered. With every second answer unusable it stands still after 20.
 11. **Equal** (R16): 400 findings of one check with the same response on 400 hosts are one question; each says it
     was answered with 399 others. One of them has another status line: two questions.
 12. **Not equal** (R16, R17): the same text in two organizations, with two severities, from two versions of a
@@ -346,6 +353,10 @@ replicas on one database.
 60. **No code stored** (R52, R53): 49 code findings with only a path and a line. The estimate says so, no question is asked, they are in the
     list of findings without an answer. The person has them asked: 49 questions more. After the start that is a 409.
 61. **No AI** (R54): AI triage is off. A new check is a 409 `AI_CHECK_NOT_AVAILABLE`.
+62. **The connection refuses for a night** (R7, R55): a sign-in page in place of answers, a renewed certificate, used-up credit. The small question goes out
+    every 30 minutes and no finding does; when it is answered, 5 questions go out, the people are told once, and all are answered. A refused key: tried after 30 minutes, then every 2 hours.
+    The small question answered and the findings refused: told once, tried every 2 hours. Paused, AI off, no budget, another connection, no rights, not opened for 3 days: no small question.
+63. **Errors and unusable answers together** (R7, R50): 12 of the last 20, 4 of them unusable: the check waits and goes on by itself. An answer that breaks off for one text each time goes to a person after 3 tries.
 
 ## What is sent for each source
 

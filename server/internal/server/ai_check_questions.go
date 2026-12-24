@@ -34,7 +34,7 @@ func (q checkQuestions) Place(ctx context.Context, tenant shared.ID) (aicheck.Pl
 }
 
 // Answers asks the connection the small question of a connection test.
-func (q checkQuestions) Answers(ctx context.Context, tenant shared.ID) (yes, known bool, err error) {
+func (q checkQuestions) Answers(ctx context.Context, tenant shared.ID) (aicheck.Tried, error) {
 	return q.svc.AnswersForCheck(ctx, tenant)
 }
 

@@ -156,27 +156,29 @@ func TestProcessTriage_TheAddressDoesNotResolve(t *testing.T) {
 func TestAnswersForCheck(t *testing.T) {
 	budget := func(row *BudgetRow) *budgetRepoMock { return &budgetRepoMock{row: row} }
 	for name, c := range map[string]struct {
-		model      *scripted
-		row        *BudgetRow
-		yes, known bool
-		asked      int
+		model *scripted
+		row   *BudgetRow
+		want  aicheck.Tried
+		asked int
 	}{
-		"it answers":                {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, BlockThresholdPct: 100}, true, true, 1},
-		"it answers nonsense":       {&scripted{err: llm.ErrInvalidResponse}, nil, true, true, 1},
-		"it is away":                {&scripted{err: llm.ErrUnavailable}, nil, false, true, 1},
-		"it refuses everything":     {&scripted{err: llm.ErrAccessDenied}, nil, false, true, 1},
-		"too many requests":         {&scripted{err: llm.ErrRateLimited}, nil, false, false, 1},
-		"no place became free":      {&scripted{err: fmt.Errorf("places: %w", &llm.WaitError{})}, nil, false, false, 1},
-		"the budget is used up":     {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 1000, BlockThresholdPct: 100}, false, false, 0},
-		"the small question itself": {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 980, BlockThresholdPct: 100}, false, false, 0},
+		"it answers":                {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, BlockThresholdPct: 100}, aicheck.Tried{Answered: true, Known: true}, 1},
+		"it answers nonsense":       {&scripted{err: llm.ErrInvalidResponse}, nil, aicheck.Tried{Answered: true, Known: true}, 1},
+		"it is away":                {&scripted{err: llm.ErrUnavailable}, nil, aicheck.Tried{Known: true}, 1},
+		"it refuses everything":     {&scripted{err: llm.ErrAccessDenied}, nil, aicheck.Tried{Known: true, KeyRefused: true}, 1},
+		"it refuses the key":        {&scripted{err: llm.ErrAuthFailed}, nil, aicheck.Tried{Known: true, KeyRefused: true}, 1},
+		"a sign-in page":            {&scripted{err: llm.ErrNotAnAIAnswer}, nil, aicheck.Tried{Known: true}, 1},
+		"too many requests":         {&scripted{err: llm.ErrRateLimited}, nil, aicheck.Tried{}, 1},
+		"no place became free":      {&scripted{err: fmt.Errorf("places: %w", &llm.WaitError{})}, nil, aicheck.Tried{}, 1},
+		"the budget is used up":     {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 1000, BlockThresholdPct: 100}, aicheck.Tried{}, 0},
+		"the small question itself": {&scripted{says: []string{"ok"}}, &BudgetRow{TokenLimit: 1000, TokensUsed: 980, BlockThresholdPct: 100}, aicheck.Tried{}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newQuestionRig(t, vulnerability.SeverityLow, c.model, webEvidence(true))
 			repo := budget(c.row)
 			r.svc.SetBudgetService(NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog()))
-			yes, known, err := r.svc.AnswersForCheck(t.Context(), r.tenantID)
+			got, err := r.svc.AnswersForCheck(t.Context(), r.tenantID)
 			require.NoError(t, err)
-			require.Equal(t, []bool{c.yes, c.known}, []bool{yes, known})
+			require.Equal(t, c.want, got)
 			require.Len(t, c.model.got, c.asked)
 			for _, q := range c.model.got {
 				require.NotContains(t, q.SystemPrompt+q.UserPrompt, "Backup file")
@@ -188,7 +190,7 @@ func TestAnswersForCheck(t *testing.T) {
 	}
 	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{}, webEvidence(true))
 	r.svc.SetBudgetService(NewBudgetService(&budgetRepoMock{getErr: errors.New("database away")}, BudgetServiceConfig{Enabled: true}, nopLog()))
-	yes, known, _ := r.svc.AnswersForCheck(t.Context(), r.tenantID)
-	require.False(t, yes || known)
+	got, _ := r.svc.AnswersForCheck(t.Context(), r.tenantID)
+	require.Zero(t, got)
 	require.Empty(t, r.model.got, "a budget that cannot be read asks nothing")
 }

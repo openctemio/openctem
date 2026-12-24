@@ -125,10 +125,13 @@ type AICheckItem struct {
 
 // AICheckView is a check with the numbers of the findings the reader may open.
 type AICheckView struct {
-	ID              string        `json:"id"`
-	State           string        `json:"state"`
-	Held            string        `json:"held,omitempty"`
-	HeldSince       *time.Time    `json:"held_since,omitempty"`
+	ID        string     `json:"id"`
+	State     string     `json:"state"`
+	Held      string     `json:"held,omitempty"`
+	HeldSince *time.Time `json:"held_since,omitempty"`
+	// TriesAgainAt is given while it stands still for model_away or provider: when
+	// it asks the model again by itself. A person can also continue it.
+	TriesAgainAt    *time.Time    `json:"tries_again_at,omitempty"`
 	Slow            bool          `json:"slow"`
 	Level           string        `json:"level"`
 	AskWithoutProof bool          `json:"ask_without_proof"`
@@ -702,7 +705,7 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		level = aiCheckPrepare
 	}
 	v := AICheckView{
-		ID: id.String(), State: string(s.State), Held: string(s.Held), HeldSince: s.HeldSince, Slow: s.Slow, Level: level, Hours: aiCheckHours(s.Hours),
+		ID: id.String(), State: string(s.State), Held: string(s.Held), HeldSince: s.HeldSince, TriesAgainAt: s.NextTry(), Slow: s.Slow, Level: level, Hours: aiCheckHours(s.Hours),
 		Kinds: append([]string{}, s.Kinds...), StartedBy: optionalID(s.StartedBy), RunsFor: optionalID(s.Runner), Model: s.Model,
 		LimitTokens: s.LimitTokens, UsedTokens: s.UsedTokens, TrialLeft: s.TrialLeft,
 		Counts: AICheckCounts{Total: n.Total, Answered: n.Answered, Failed: n.Failed, InQueue: n.InQueue, Waiting: n.Waiting, LeftOut: n.LeftOut,

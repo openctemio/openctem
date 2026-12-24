@@ -32,7 +32,7 @@ const (
 	// one goes into waiting for its reads.
 	prepareTogether = 8
 	// awayRetry is when a check asks again after the model did not answer.
-	awayRetry = 10 * time.Minute
+	awayRetry = aicheckdom.AwayRetry
 	// look is how often a check moves on.
 	look = 5 * time.Second
 )
@@ -57,15 +57,15 @@ type Places interface {
 	Place(ctx context.Context, tenant shared.ID) (Place, error)
 }
 
-// Prober asks the connection a small question without finding data. known is
-// false when it could not be asked now.
+// Prober asks the connection a small question without finding data.
 type Prober interface {
-	Answers(ctx context.Context, tenant shared.ID) (yes, known bool, err error)
+	Answers(ctx context.Context, tenant shared.ID) (aicheckdom.Tried, error)
 }
 
 // What people are told about a check.
 const (
 	StandsStill = "stands_still"
+	GoesOn      = "goes_on" // after the connection refused
 	TrialWaits  = "trial_waits"
 	Finished    = "finished"
 	SlowNow     = "slow"
@@ -220,10 +220,11 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 		return e.hold(ctx, s, why)
 	}
 	if s.Held != "" {
-		if !s.ContinuesByItself() || s.Held == aicheckdom.HeldAway && s.HeldSince != nil && e.now().Sub(*s.HeldSince) < awayRetry {
-			return nil
+		went, err := e.goOn(ctx, s, place)
+		if err != nil || !went {
+			return err
 		}
-		if s, err = e.store.Change(ctx, s.Tenant, s.ID, (*aicheckdom.Check).Continue); err != nil {
+		if s, err = e.store.Get(ctx, s.Tenant, s.ID); err != nil {
 			return err
 		}
 	}
@@ -241,6 +242,53 @@ func (e *Engine) Step(ctx context.Context, w aicheckdom.Working) error {
 	}
 	_, err = e.store.Ask(ctx, s.Tenant, s.ID, place.Connection, most)
 	return err
+}
+
+// goOn continues a check that can go on without a person, when it is time.
+func (e *Engine) goOn(ctx context.Context, s *aicheckdom.Stored, place Place) (bool, error) {
+	if next := s.NextTry(); !s.ContinuesByItself() || next != nil && e.now().Before(*next) {
+		return false, nil
+	}
+	refused := s.Held == aicheckdom.HeldProvider
+	if refused {
+		if place.Paused || !s.Hours.Open(e.now()) {
+			return false, nil
+		}
+		if again, err := e.answersAgain(ctx, s, place); err != nil || !again {
+			return false, err
+		}
+		if err := e.store.SetCareful(ctx, s.Tenant, s.ID, true); err != nil {
+			return false, err
+		}
+	}
+	if _, err := e.store.Change(ctx, s.Tenant, s.ID, (*aicheckdom.Check).GoOn); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// answersAgain asks a connection that refused the small question, once for all
+// checks that use it. SECURITY: only after everything that may stop the check was
+// read: the rights, the AI switch, the budget, the connection of the trial.
+func (e *Engine) answersAgain(ctx context.Context, s *aicheckdom.Stored, place Place) (bool, error) {
+	if e.prober == nil || s.HeldSince == nil {
+		return false, nil
+	}
+	take, answered, next, err := e.store.TakeTry(ctx, place.Connection, e.now(), *s.HeldSince)
+	if err != nil || answered {
+		return answered, err
+	}
+	if take {
+		tried, err := e.prober.Answers(ctx, s.Tenant)
+		if err != nil { // the next check that is due asks, after a minute
+			return false, err
+		}
+		next = e.now().Add(tried.Again())
+		if err := e.store.Tried(ctx, place.Connection, tried.Answered, next); err != nil || tried.Answered {
+			return tried.Answered, err
+		}
+	}
+	return false, e.store.SetTryAt(ctx, s.Tenant, s.ID, next)
 }
 
 // pace gives how many questions may wait at once: few while hundreds of groups
@@ -411,7 +459,9 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 			answered = true
 		default:
 			end := EndOf(q.Code)
-			if end.Doubt {
+			// A page in place of an answer, to one text and not to others: a filter.
+			page := q.Code == aitriage.FailNotAnAIAnswer && q.Refused+q.Strikes > 0
+			if end.Doubt || page {
 				doubts = append(doubts, doubt{q, end})
 				continue
 			}
@@ -424,6 +474,15 @@ func (e *Engine) settle(ctx context.Context, s *aicheckdom.Stored) (why aicheckd
 			}
 		}
 		if err := e.store.Settle(ctx, s.Tenant, s.ID, out); err != nil {
+			return "", err
+		}
+	}
+	if answered && s.Refusing && s.Held == "" {
+		if err := e.change(ctx, s, News{What: GoesOn}, func(c *aicheckdom.Check) (bool, error) {
+			was := c.Refusing
+			c.Refusing = false
+			return was, nil
+		}); err != nil {
 			return "", err
 		}
 	}
@@ -513,6 +572,8 @@ func (e *Engine) standsStill(ctx context.Context, s *aicheckdom.Stored, place Pl
 		return aicheckdom.HeldLimit, nil
 	case s.FirstPartDone():
 		return aicheckdom.HeldFirst, nil
+	case s.Held != "": // it is known why
+		return "", nil
 	}
 	newest, err := e.store.Newest(ctx, s.Tenant, s.ID)
 	if err != nil {
@@ -526,14 +587,28 @@ func (e *Engine) hold(ctx context.Context, s *aicheckdom.Stored, why aicheckdom.
 	if s.State != aicheckdom.StateTrial && s.State != aicheckdom.StateRunning {
 		return nil
 	}
+	stood, refusing := false, false
 	if err := e.change(ctx, s, News{What: StandsStill, Why: why}, func(c *aicheckdom.Check) (bool, error) {
 		was := c.Held
+		refusing = c.Refusing
 		err := c.Hold(why)
-		return was == "" || c.Held != was, err
-	}); err != nil || why != aicheckdom.HeldAway {
+		stood = c.Held != was
+		// People heard that the connection refuses, and it has answered nothing since.
+		return stood && !(why == aicheckdom.HeldProvider && refusing), err
+	}); err != nil || !stood {
 		return err
 	}
-	return e.store.SetCareful(ctx, s.Tenant, s.ID, true)
+	switch why {
+	case aicheckdom.HeldAway:
+		return e.store.SetCareful(ctx, s.Tenant, s.ID, true)
+	case aicheckdom.HeldProvider:
+		wait := aicheckdom.RefusedRetry
+		if refusing { // it takes the small question and none of the findings
+			wait = aicheckdom.KeyRetry
+		}
+		return e.store.SetTryAt(ctx, s.Tenant, s.ID, e.now().Add(wait))
+	}
+	return nil
 }
 
 // finished ends the trial or the check when every question of it has ended.
@@ -592,7 +667,9 @@ func EndOf(code string) End {
 		return End{Outcome: aicheckdom.NotAsked}
 	case aitriage.FailWaitedTooLong, aitriage.FailRateLimited:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway}
-	case aitriage.FailUnavailable, aitriage.FailTimeout:
+	// The last two are faults of the platform itself, and say nothing about the
+	// answers of the model.
+	case aitriage.FailUnavailable, aitriage.FailTimeout, aitriage.FailInternal, aitriage.FailStuck:
 		return End{Outcome: aicheckdom.NotAsked, Held: aicheckdom.HeldAway, Doubt: true}
 	case aitriage.FailNotSupported, aitriage.FailAccessDenied: // a filter in front of the model can refuse one text
 		return End{Outcome: aicheckdom.Refused, Doubt: true}

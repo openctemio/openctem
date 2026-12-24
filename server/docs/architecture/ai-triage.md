@@ -484,6 +484,14 @@ When a question ends without an answer, `internal/app/aicheck/doubt.go` decides 
 other questions are answered it is the question's own: it is asked three times in all and then goes to a person. When half of the
 last 20 ends were like that, or a small question without a finding gets no answer either, it is the connection: the check
 waits, and nothing counts against a question. An answer that cannot be read is a failed one, never Cannot tell.
+
+When the connection refuses three times in a row (sign-in, address, certificate, model, used-up credit, a page in place of
+an answer), the check stands still and tries again by itself: one small question without finding data for a connection,
+whatever the number of checks (`ai_connection_tries`), after 30 minutes and then every 30 minutes, after a refused sign-in
+every 2 hours. It is asked only while everything else lets the check run. When it is answered, the check goes on with
+few questions at once. Too many requests (429) is no refusal: the check asks again after 10 minutes. A person has to
+continue it after the first 500, at its own limit, when half of the answers cannot be used, after a change of the connection or the model,
+when AI is off, when the rights are lost, after 3 days without a visit, and after a pause.
 `GET .../{id}/unanswered` lists the findings without an answer and why.
 
 While a check is prepared, each finding also gets the reason why its answer

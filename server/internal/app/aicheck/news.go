@@ -81,6 +81,8 @@ func wordsFor(n News) (words, bool) {
 		return words{notification.Msg("ai_check.finished"), "The AI check is done", "Look at the groups and decide.", notification.SeverityInfo}, true
 	case TrialWaits:
 		return words{notification.Msg("ai_check.trial_waits"), "The AI trial waits for you", "Judge its findings. Then you can start the rest.", notification.SeverityInfo}, true
+	case GoesOn:
+		return words{notification.Msg("ai_check.goes_on"), "The AI check goes on", "The connection to the model works again.", notification.SeverityInfo}, true
 	case SlowNow:
 		return words{notification.Msg("ai_check.slow"), "The AI check goes slowly", "Many groups wait for a decision. It speeds up when fewer wait.", notification.SeverityInfo}, true
 	}
@@ -94,7 +96,7 @@ func wordsFor(n News) (words, bool) {
 	case aicheckdom.HeldAnswersFail:
 		return words{notification.Msg("ai_check.held.answers_fail"), still, "The model often leaves out parts of its answers or writes what cannot be read. Choose another model, then continue.", medium}, true
 	case aicheckdom.HeldProvider:
-		return words{notification.Msg("ai_check.held.provider"), still, "The AI provider refused several requests. Check the connection in the AI settings.", medium}, true
+		return words{notification.Msg("ai_check.held.provider"), still, "The AI provider refused several requests. Check the connection in the AI settings. The check tries again from time to time and goes on by itself.", medium}, true
 	case aicheckdom.HeldNotAllowed:
 		return words{notification.Msg("ai_check.held.not_allowed"), still, "AI is turned off, or may not be used for this any more.", medium}, true
 	case aicheckdom.HeldNoAccess:

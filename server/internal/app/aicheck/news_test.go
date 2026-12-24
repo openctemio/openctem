@@ -46,7 +46,7 @@ func TestBell_WhoIsTold(t *testing.T) {
 		NewBell(oneCheck{s: aicheckdom.Stored{StartedBy: person, Runner: person}}, b, admins{admin, person}, logger.NewNop()).Tell(t.Context(), tenant, check, n)
 		return b.got
 	}
-	for _, n := range []News{{What: Finished}, {What: SlowNow}, {What: StandsStill, Why: aicheckdom.HeldBudget}, {What: StandsStill, Why: aicheckdom.HeldNoAccess}} {
+	for _, n := range []News{{What: Finished}, {What: SlowNow}, {What: GoesOn}, {What: StandsStill, Why: aicheckdom.HeldBudget}, {What: StandsStill, Why: aicheckdom.HeldNoAccess}} {
 		got := tell(n)
 		require.Len(t, got, 2, n)
 		for _, p := range got {

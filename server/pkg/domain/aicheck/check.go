@@ -2,6 +2,7 @@ package aicheck
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -67,15 +68,28 @@ func (c *Check) Run() error {
 	return nil
 }
 
-// Hold makes the check stand still. The first reason stays, but a person's pause
-// and a check nobody opens hold where it would have gone on by itself.
+// Hold makes the check stand still. The first reason stays, but what needs a
+// person holds where it would have gone on by itself.
 func (c *Check) Hold(why Held) error {
 	if c.over() || why == "" {
 		return ErrNotNow
 	}
-	if c.Held == "" || (why == HeldPerson || why == HeldNotOpened) && c.ContinuesByItself() {
+	if c.Held == "" || c.ContinuesByItself() && slices.Contains(needsAPerson, why) {
 		c.Held = why
+		c.Refusing = c.Refusing || why == HeldProvider
 	}
+	return nil
+}
+
+var needsAPerson = []Held{HeldPerson, HeldNotOpened, HeldNotAllowed, HeldNoAccess, HeldChanged}
+
+// GoOn continues without a person. SECURITY: never what a person has to continue,
+// also when they paused it a moment ago.
+func (c *Check) GoOn() error {
+	if c.over() || !c.ContinuesByItself() {
+		return ErrNotNow
+	}
+	c.Held = ""
 	return nil
 }
 
@@ -91,7 +105,7 @@ func (c *Check) Continue() error {
 	case HeldFirst:
 		c.FirstSeen = true
 	}
-	c.Held = ""
+	c.Held, c.Refusing = "", false
 	return nil
 }
 
@@ -118,9 +132,11 @@ func (c *Check) Asks() bool {
 	return c.Held == "" && (c.State == StateTrial || c.State == StateRunning)
 }
 
-// ContinuesByItself: a used-up month and a model that does not answer end
-// without a person.
-func (c *Check) ContinuesByItself() bool { return c.Held == HeldBudget || c.Held == HeldAway }
+// ContinuesByItself: a used-up month, a model that does not answer and a
+// connection that refuses can end without a person.
+func (c *Check) ContinuesByItself() bool {
+	return c.Held == HeldBudget || c.Held == HeldAway || c.Held == HeldProvider
+}
 
 // FirstPartDone reports whether the check has to stand still for a person's
 // look at the first part.
@@ -184,10 +200,11 @@ func Steady(ends string) bool {
 }
 
 // HoldAfter tells from the newest outcomes, the newest first, whether the check
-// has to stand still.
+// has to stand still. Another model is needed only when half of the answers
+// cannot be used; together with errors it is the connection.
 func HoldAfter(newest []Outcome) Held {
 	asked := lastEnds(newest)
-	row, bad := 0, 0
+	row, bad, unusable := 0, 0, 0
 	for i, o := range asked {
 		if o == Refused && row == i {
 			row++
@@ -195,12 +212,17 @@ func HoldAfter(newest []Outcome) Held {
 		if o != Answered {
 			bad++
 		}
+		if o == Failed {
+			unusable++
+		}
 	}
 	switch {
 	case row >= refusalsInARow:
 		return HeldProvider
-	case len(asked) == failWindow && bad*2 >= failWindow:
+	case len(asked) == failWindow && unusable*2 >= failWindow:
 		return HeldAnswersFail
+	case len(asked) == failWindow && bad*2 >= failWindow:
+		return HeldAway
 	}
 	return ""
 }

@@ -1,6 +1,8 @@
 {
   "serverText.ai_check.finished.body": "Xem các nhóm kết quả và quyết định.",
   "serverText.ai_check.finished.title": "AI đã kiểm tra xong",
+  "serverText.ai_check.goes_on.body": "Kết nối tới mô hình đã hoạt động trở lại.",
+  "serverText.ai_check.goes_on.title": "Lượt AI kiểm tra đã chạy tiếp",
   "serverText.ai_check.held.answers_fail.body": "Mô hình thường trả lời thiếu phần hoặc viết nội dung không đọc được. Hãy chọn mô hình khác rồi chạy tiếp.",
   "serverText.ai_check.held.answers_fail.title": "Lượt AI kiểm tra đang dừng",
   "serverText.ai_check.held.budget.body": "Ngân sách AI của tháng này đã hết. AI chạy tiếp khi có ngân sách.",
@@ -19,7 +21,7 @@
   "serverText.ai_check.held.not_allowed.title": "Lượt AI kiểm tra đang dừng",
   "serverText.ai_check.held.not_opened.body": "Đã 3 ngày không ai mở lượt kiểm tra này. AI chỉ chạy tiếp khi có người cho chạy tiếp.",
   "serverText.ai_check.held.not_opened.title": "Lượt AI kiểm tra đang dừng",
-  "serverText.ai_check.held.provider.body": "Nhà cung cấp AI đã từ chối nhiều yêu cầu. Kiểm tra kết nối trong cài đặt AI.",
+  "serverText.ai_check.held.provider.body": "Nhà cung cấp AI đã từ chối nhiều yêu cầu. Kiểm tra kết nối trong cài đặt AI. Lượt kiểm tra thỉnh thoảng thử lại và tự chạy tiếp.",
   "serverText.ai_check.held.provider.title": "Lượt AI kiểm tra đang dừng",
   "serverText.ai_check.slow.body": "Nhiều nhóm đang chờ quyết định. Khi còn ít nhóm chờ, AI sẽ chạy nhanh lại.",
   "serverText.ai_check.slow.title": "AI kiểm tra đang chạy chậm lại",

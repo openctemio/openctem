@@ -7,3 +7,4 @@ DROP TABLE IF EXISTS ai_check_findings;
 DROP TABLE IF EXISTS ai_check_decisions;
 DROP TABLE IF EXISTS ai_check_questions;
 DROP TABLE IF EXISTS ai_checks;
+DROP TABLE IF EXISTS ai_connection_tries;

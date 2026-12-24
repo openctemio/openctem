@@ -1,6 +1,8 @@
 {
   "serverText.ai_check.finished.body": "Look at the groups and decide.",
   "serverText.ai_check.finished.title": "The AI check is done",
+  "serverText.ai_check.goes_on.body": "The connection to the model works again.",
+  "serverText.ai_check.goes_on.title": "The AI check goes on",
   "serverText.ai_check.held.answers_fail.body": "The model often leaves out parts of its answers or writes what cannot be read. Choose another model, then continue.",
   "serverText.ai_check.held.answers_fail.title": "The AI check stands still",
   "serverText.ai_check.held.budget.body": "The AI budget of this month is used up. It goes on when there is budget again.",
@@ -19,7 +21,7 @@
   "serverText.ai_check.held.not_allowed.title": "The AI check stands still",
   "serverText.ai_check.held.not_opened.body": "Nobody has opened this check for 3 days. It goes on when a person continues it.",
   "serverText.ai_check.held.not_opened.title": "The AI check stands still",
-  "serverText.ai_check.held.provider.body": "The AI provider refused several requests. Check the connection in the AI settings.",
+  "serverText.ai_check.held.provider.body": "The AI provider refused several requests. Check the connection in the AI settings. The check tries again from time to time and goes on by itself.",
   "serverText.ai_check.held.provider.title": "The AI check stands still",
   "serverText.ai_check.slow.body": "Many groups wait for a decision. It speeds up when fewer wait.",
   "serverText.ai_check.slow.title": "The AI check goes slowly",

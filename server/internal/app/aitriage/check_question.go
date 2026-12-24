@@ -422,23 +422,22 @@ const (
 
 // AnswersForCheck asks the organization's connection the small question of a
 // connection test. It holds no finding data, takes a place at the model like
-// work nobody watches, and counts for the budget. known is false when nothing
-// could be asked now.
-func (s *AITriageService) AnswersForCheck(ctx context.Context, tenantID shared.ID) (yes, known bool, err error) {
+// work nobody watches, and counts for the budget.
+func (s *AITriageService) AnswersForCheck(ctx context.Context, tenantID shared.ID) (aicheck.Tried, error) {
 	a, err := s.readyToAsk(ctx, tenantID)
 	if err != nil {
-		return false, false, err
+		return aicheck.Tried{}, err
 	}
 	if s.budget != nil {
 		if err := s.budget.Check(ctx, tenantID, probeTokens, false); errors.Is(err, ErrBudgetExceeded) {
-			return false, false, nil
+			return aicheck.Tried{}, nil
 		} else if err != nil {
-			return false, false, err
+			return aicheck.Tried{}, err
 		}
 	}
 	provider, err := s.llmFactory.CreateProviderForTenant(tenantID.String(), a.settings)
 	if err != nil {
-		return false, !errors.Is(err, llm.ErrConnectionChanged), nil //nolint:nilerr // the check itself says what is wrong with it
+		return aicheck.Tried{Known: !errors.Is(err, llm.ErrConnectionChanged)}, nil //nolint:nilerr // the check itself says what is wrong with it
 	}
 	ctx, done := context.WithTimeout(llm.Background(ctx, probeWait), probeTime)
 	defer done()
@@ -447,11 +446,11 @@ func (s *AITriageService) AnswersForCheck(ctx context.Context, tenantID shared.I
 	var wait *llm.WaitError
 	switch {
 	case err == nil, errors.Is(err, llm.ErrInvalidResponse): // whatever it wrote, it was there
-		return true, true, nil
+		return aicheck.Tried{Answered: true, Known: true}, nil
 	case errors.As(err, &wait), errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrConnectionChanged):
-		return false, false, nil
+		return aicheck.Tried{}, nil
 	}
-	return false, true, nil
+	return aicheck.Tried{Known: true, KeyRefused: errors.Is(err, llm.ErrAuthFailed) || errors.Is(err, llm.ErrAccessDenied)}, nil
 }
 
 // Month is what the organization can still use of its month; nil without a limit.
