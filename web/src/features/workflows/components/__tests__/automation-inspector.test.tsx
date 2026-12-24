@@ -282,7 +282,7 @@ describe('inspector parsers', () => {
       />
     )
     expect(screen.queryByLabelText('Settings (JSON)')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: /Choose a person/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Assign to/ }))
     await userEvent.click(await screen.findByText('Bo Tran'))
     const sent = onChange.mock.calls.at(-1)![0]
     expect(sent.config.action_config).toEqual({ user_id: 'u-bo' })
@@ -297,7 +297,7 @@ describe('inspector parsers', () => {
         onDelete={() => {}}
       />
     )
-    expect(screen.getByRole('button', { name: /Ana Pham/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Assign to/ })).toHaveTextContent('Ana Pham')
   })
 
   it('sets up a Jira ticket with fields, not JSON', () => {
