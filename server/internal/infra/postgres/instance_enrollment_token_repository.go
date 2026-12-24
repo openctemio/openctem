@@ -148,7 +148,7 @@ func repeatInstanceStart(ctx context.Context, tx *sql.Tx, t *sensordom.InstanceE
 	if _, err := tx.ExecContext(ctx, `UPDATE sensor_pairings
 		SET id = $2, commitment = $3, platform_nonce = $4, sensor_nonce = NULL, sas = NULL,
 		    host_facts = $5, source_ip = $6::inet, repeats = repeats + 1
-		WHERE id = $1`, old.id.String(), p.ID.String(), p.Commitment, p.PlatformNonce, facts, heartbeatIP(p.SourceIP)); err != nil {
+		WHERE id = $1 AND tenant_id IS NULL`, old.id.String(), p.ID.String(), p.Commitment, p.PlatformNonce, facts, heartbeatIP(p.SourceIP)); err != nil {
 		return sensordom.EnrollmentUnknown, fmt.Errorf("replace instance pairing: %w", err)
 	}
 	old.replacedBy(p)
