@@ -408,6 +408,15 @@ How it works for the administrators:
 3. A repeats the action within 24 hours of asking. The approval is bound to
    A, the action and its exact target (the e-mail address, administrator or
    organization), and works once.
+   An approval counts only while both A and B are active platform owners at
+   the moment it is spent (not deactivated, demoted or an emergency access
+   account). If one of them is not, the answer is "approval required" again and
+   the approval is not spent; it works again if that person is restored within
+   the 24 hours. This applies to every protected change.
+
+The `bootstrap-admin` commands on the server need shell access, are not held
+for a second approval, and are recorded in the audit log and announced to the
+other administrators (by e-mail, when platform e-mail is set up).
 
 **Optional second approval of private networks and platform roles.** Opening a
 private network range and giving a platform role need a second owner only
