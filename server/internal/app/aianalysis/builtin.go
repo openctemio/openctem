@@ -472,14 +472,8 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, refused(RunErrNotConfigured)
 	}
 	run.Provider, run.Model = provider.Name(), provider.Model()
-	// A run nobody asked for leaves the last free place at the model to people,
-	// and can wait for one longer.
-	callCtx, wait := ctx, time.Duration(0)
-	if run.Trigger != aidom.TriggerOnDemand {
-		wait = scheduledPlaceWait
-		callCtx = llm.Background(ctx, wait)
-	}
-	callCtx, cancel := context.WithTimeout(callCtx, e.callTime(provider)+wait)
+	callCtx, limit := e.asking(ctx, run.Trigger, provider)
+	callCtx, cancel := context.WithTimeout(callCtx, limit)
 	defer cancel()
 	resp, err := provider.Complete(callCtx, llm.CompletionRequest{
 		SystemPrompt: tpl.Text, UserPrompt: bundle.Text, MaxTokens: e.cfg.MaxTokens,
@@ -502,7 +496,8 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 			if err != nil {
 				e.logger.Error("AI second question: masking unavailable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 			}
-			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: e.cfg.Timeout},
+			ctx, limit := e.asking(ctx, run.Trigger, provider)
+			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: limit},
 				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
 					FalsePositive: falsePositive, Severity: severity})
 			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
@@ -526,6 +521,15 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 // connection has for an answer when that is longer, with room for the way there.
 func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
 	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
+}
+
+// asking is how a run asks the model, every question alike: a run nobody asked for
+// leaves the last free place at the model to people, and can wait for one longer.
+func (e *BuiltinExecutor) asking(ctx context.Context, trigger aidom.Trigger, p llm.Provider) (context.Context, time.Duration) {
+	if trigger == aidom.TriggerOnDemand {
+		return ctx, e.callTime(p)
+	}
+	return llm.Background(ctx, scheduledPlaceWait), e.callTime(p) + scheduledPlaceWait
 }
 
 // maskerNow is a masker by the setting as it is now, for a second question to
