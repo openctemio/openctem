@@ -2,8 +2,9 @@ package llm
 
 import (
 	"context"
+	"crypto/x509"
+	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -17,7 +18,38 @@ import (
 // base URL and the model.
 const ProviderOpenAICompatible = "openai_compatible"
 
-// OpenAICompatibleConfig configures an OpenAI-compatible provider.
+// ProviderAnthropicCompatible is the kind for a server or gateway that speaks the
+// Anthropic Messages API at an address of one's own.
+const ProviderAnthropicCompatible = "anthropic_compatible"
+
+// ProviderOpenAIResponses is the kind for a server that speaks the OpenAI
+// Responses API at an address the administrator enters, OpenAI's own included.
+const ProviderOpenAIResponses = "openai_responses"
+
+// ProviderGeminiCompatible is the kind for a server or gateway that speaks the
+// Google Gemini API (generateContent) at an address of one's own.
+const ProviderGeminiCompatible = "gemini_compatible"
+
+// Ways to sign in at an address of one's own. Any other value is the name of the
+// header that holds the key.
+const (
+	// SignInDefault is the way of the format: a bearer key for the OpenAI format,
+	// x-api-key for the Anthropic format, x-goog-api-key for the Gemini format.
+	SignInDefault = ""
+	SignInBearer  = "bearer"
+	SignInNone    = "none"
+)
+
+// OwnAddress reports a kind whose address the administrator enters.
+func OwnAddress(provider string) bool {
+	switch provider {
+	case ProviderOpenAICompatible, ProviderAnthropicCompatible, ProviderOpenAIResponses, ProviderGeminiCompatible:
+		return true
+	}
+	return false
+}
+
+// OpenAICompatibleConfig configures a provider with an address of one's own.
 type OpenAICompatibleConfig struct {
 	// BaseURL is the API root, for example https://llm.example.com/v1. The
 	// chat-completions path is appended.
@@ -29,9 +61,18 @@ type OpenAICompatibleConfig struct {
 	// and use plain http. Only a platform administrator may set it; an
 	// organization's URL is always public-only (https).
 	AllowPrivate bool
-	Timeout      time.Duration
-	MaxRetries   int
+	// SignIn is where the key goes (ValidateSignIn).
+	SignIn string
+	// Headers are sent beside the key (ValidateHeaders).
+	Headers map[string]string
+	// Roots, when set, are the only certificate authorities trusted.
+	Roots      *x509.CertPool
+	Timeout    time.Duration
+	MaxRetries int
 }
+
+// ErrAddressNotAllowed: the platform does not connect to the host of a base URL.
+var ErrAddressNotAllowed = errors.New("base URL host is not allowed")
 
 // ValidateBaseURL checks an OpenAI-compatible base URL and returns it
 // normalized (no trailing slash). It rejects a missing or non-http(s) scheme,
@@ -45,7 +86,7 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("%w: base URL is not a valid URL", ErrInvalidProvider)
+		return "", fmt.Errorf("%w: base URL must be a full address, for example https://llm.example.com/v1", ErrInvalidProvider)
 	}
 	switch {
 	case u.Scheme == "https":
@@ -61,7 +102,7 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 		check = httpsec.ValidateHostAllowPrivate
 	}
 	if err := check(ctx, u.Host); err != nil {
-		return "", fmt.Errorf("%w: base URL host is not allowed: %v", ErrInvalidProvider, err)
+		return "", fmt.Errorf("%w: %w: %w", ErrInvalidProvider, ErrAddressNotAllowed, err)
 	}
 	return strings.TrimRight(u.String(), "/"), nil
 }
@@ -70,35 +111,13 @@ func ValidateBaseURL(ctx context.Context, raw string, allowPrivate bool) (string
 // server. Every call goes through an SSRF-guarded client; the base URL is
 // not resolved here.
 func NewOpenAICompatibleProvider(cfg OpenAICompatibleConfig) (*OpenAIProvider, error) {
-	if cfg.Model == "" {
-		return nil, fmt.Errorf("%w: model is required", ErrProviderNotConfigured)
+	cfg.setDefaults()
+	own, err := newOwnAddress(ProviderOpenAICompatible, cfg, func(base string) string {
+		return strings.TrimSuffix(base, "/chat/completions") + "/chat/completions"
+	})
+	if err != nil {
+		return nil, err
 	}
-	u, err := url.Parse(strings.TrimSpace(cfg.BaseURL))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && cfg.AllowPrivate)) || u.User != nil {
-		return nil, fmt.Errorf("%w: base URL is required (https)", ErrProviderNotConfigured)
-	}
-	timeout := cfg.Timeout
-	if timeout == 0 {
-		timeout = 30 * time.Second
-	}
-	maxRetries := cfg.MaxRetries
-	if maxRetries == 0 {
-		maxRetries = 3
-	}
-	var client *http.Client
-	if cfg.AllowPrivate {
-		client = httpsec.PrivateAllowedHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI), httpsec.PlatformChosen())
-	} else {
-		client = httpsec.SafeHTTPClient(timeout, httpsec.ForClass(httpsec.ClassAI))
-	}
-	// A redirect could move the request (and the key) to another host.
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &OpenAIProvider{
-		name:       ProviderOpenAICompatible,
-		endpoint:   strings.TrimRight(u.String(), "/") + "/chat/completions",
-		apiKey:     cfg.APIKey,
-		model:      cfg.Model,
-		httpClient: client,
-		maxRetries: maxRetries,
-	}, nil
+	return &OpenAIProvider{name: ProviderOpenAICompatible, endpoint: own.endpoint, signIn: own.signIn, extra: own.extra, apiKey: cfg.APIKey,
+		model: cfg.Model, httpClient: own.client, maxRetries: cfg.MaxRetries}, nil
 }

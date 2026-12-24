@@ -420,6 +420,16 @@ export const QUICK_PRESETS: QuickPreset[] = [
     isActive: (f) => f.hasOwner === false,
   },
   {
+    // The signed-in person's own assets (primary or secondary owner by name).
+    // It stores only owned_by=me, so a saved or shared view means whoever
+    // opens it.
+    id: 'mine',
+    labelKey: 'assets.views.mine',
+    label: 'Mine',
+    apply: { ownedBy: 'me' },
+    isActive: (f) => f.ownedBy === 'me',
+  },
+  {
     id: 'control-planes',
     labelKey: 'assets.views.controlPlanes',
     label: 'Control planes',

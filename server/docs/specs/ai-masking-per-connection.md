@@ -27,7 +27,10 @@ let one connection have the real data, and every other connection keeps masking.
   after a step-up that no organization policy turns off (critical tier, like
   revealing a stored secret). The confirmation says in one sentence what
   leaves and to which address, and the request names that address: when the saved
-  one differs by then, it is refused.
+  one differs by then, it is refused. The request also sends the version of the
+  settings that was shown. It changes with every change of them, also of the
+  sign-in, the extra headers or the authority. Another version, or none, is refused with
+  "The connection has changed. Look at it again."
 - **R5.** With it on, names, addresses, e-mail addresses and code without its
   credentials go out as they are, within the data class and TLP limits, which do not change.
 - **R6.** Secrets (keys, passwords, tokens, cookies, session ids) stay masked
@@ -47,9 +50,9 @@ let one connection have the real data, and every other connection keeps masking.
   with real data on, no text of an answer is logged.
 - **R12.** Text shaped like one of our placeholders is escaped in every setting,
   so imported text cannot pass for one.
-- **R7.** The permission belongs to one provider and address. Changing the
-  source, the provider or the address ends both choices, and changing back does not bring
-  it back. Changing the model name or the key does not end it.
+- **R7.** The permission belongs to one provider, address and model. Changing the
+  source, the provider, the address or the model ends both choices, and changing back does not bring
+  it back ([ai-api-standards.md](ai-api-standards.md), R13 and R17). Changing the key does not end it.
 - **R8.** Turning either off takes one click and no step-up; turning real
   data off also turns secret values off. It holds for the next call to the
   model, also inside an answer that is being written: such an answer ends.
@@ -103,6 +106,13 @@ let one connection have the real data, and every other connection keeps masking.
 19. **Turned off while another saves** (R8). Given real data is on, when one
     administrator turns it off while another turns secret values on, then the
     second gets 409 and both stay off.
+20. **Changed while another confirms** (R4, R7). When the sign-in, the extra
+    headers, the authority or the model changes between the check of a
+    confirmation and its write, then it gets 409 and nothing is stored, for real
+    data and for secret values.
+21. **Changed after the page was shown** (R4, R7). When any of these changes and a person then
+    confirms on a page from before, then it gets 409, the page reads the
+    settings again and nothing is stored. The same without a version.
 
 ## Permissions and isolation
 
@@ -126,7 +136,9 @@ let one connection have the real data, and every other connection keeps masking.
 - `GET /api/v1/organization/settings/ai/masking` also returns the connection in
   use, whether it can have real data and whether it does.
 - `POST` and `DELETE /api/v1/organization/settings/ai/masking/real-data`, and the
-  same under `/real-data/secrets`. `POST` names the provider and address shown.
+  same under `/real-data/secrets`. `POST` names the provider and address shown
+  and sends `version`, from `connection.version` of the `GET`. A request without it gets
+  409 (`AI_CONNECTION_CHANGED`).
 - Settings > AI > Data masking: switch "Send real data to this model", shown
   only where R3 allows it. Confirmation: "Real host names, addresses, people and
   code from findings go to {address}." with the box "This model runs under our
