@@ -1,3 +1,4 @@
+import type { CheckAnswer } from '@/features/ai-checks/types'
 import type { Severity } from '@/features/shared/types'
 import type { HealthState } from '@/lib/health-colors'
 
@@ -63,6 +64,8 @@ export interface AITriageResult {
   errorCode?: string
   /** Why no request was filed from the result; the UI translates it. */
   notFiled?: string
+  /** One of three answers with its quotes; absent for older results. */
+  answer?: CheckAnswer
   /** Rough seconds until the answer of a waiting run, once they are known. */
   waitSeconds?: number
   /** The last completed analysis while this one, the latest, is not completed. */

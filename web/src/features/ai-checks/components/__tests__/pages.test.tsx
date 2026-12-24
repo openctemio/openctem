@@ -265,12 +265,20 @@ describe('how long it takes', () => {
   })
 
   it.each([undefined, { seconds_left: null, basis: null }])(
-    'does not guess before the start (%j)',
+    'before the start says that the trial measures it (%j)',
     async (time) => {
       page({ ...ready, time })
-      expect(await screen.findByText('Not known yet')).toBeInTheDocument()
+      expect(await screen.findByText('The trial measures it')).toBeInTheDocument()
     }
   )
+
+  it('names the findings that are too large for the model', async () => {
+    page({
+      ...ready,
+      counts: { ...aiCheck().counts, left_out: 12, left_out_reasons: { too_large: 12 } },
+    })
+    expect(await screen.findByText('Left out: 12 too large for the model')).toBeInTheDocument()
+  })
 
   it('says it while the AI works, and that hours of the day are not counted in', async () => {
     page({
