@@ -15,6 +15,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { useAdminOverview } from '@console/features/admin-console/api/use-admin-overview'
 import { useAdminAuditLogs } from '@console/features/admin-console/api/use-admin-audit'
+import { useFeedFreshness } from '@console/features/admin-console/components/feed-freshness-banner'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { AdminActivityTable } from '@console/features/admin-console/components/admin-activity-table'
 import { AttentionQueue } from '@console/features/admin-console/components/attention-queue'
@@ -23,6 +24,7 @@ import { buildHealthTiles } from '@console/features/admin-console/lib/installati
 import { useAdminSystem } from '@console/features/admin-console/api/use-admin-system'
 import {
   buildAttention,
+  buildFeedAttention,
   buildSystemAttention,
   mergeAttention,
 } from '@console/features/admin-console/lib/attention'
@@ -35,12 +37,18 @@ export default function AdminOverviewPage() {
   // The installation's own state (disk, backup, certificates, services,
   // updates) belongs in the attention queue too.
   const system = useAdminSystem()
+  const freshness = useFeedFreshness()
   const o = overview.data
   const sys = system.data
 
   const attention = useMemo(
-    () => mergeAttention(o ? buildAttention(o, admin) : [], sys ? buildSystemAttention(sys) : []),
-    [o, sys, admin]
+    () =>
+      mergeAttention(
+        o ? buildAttention(o, admin) : [],
+        sys ? buildSystemAttention(sys) : [],
+        buildFeedAttention(freshness.data)
+      ),
+    [o, sys, admin, freshness.data]
   )
 
   const health = useMemo(() => (o && sys ? buildHealthTiles(o, sys) : []), [o, sys])

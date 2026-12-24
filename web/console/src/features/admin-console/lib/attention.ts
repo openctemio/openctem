@@ -268,6 +268,24 @@ export function buildAttention(
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
 }
 
+/** The platform's vulnerability data is out of date: one line, one link. */
+export function buildFeedAttention(freshness: { stale: boolean } | undefined): AttentionItem[] {
+  if (!freshness?.stale) return []
+  return [
+    {
+      id: 'feeds-stale',
+      severity: 'warning',
+      titleKey: 'admin.attention.feedsStale.title',
+      title: 'Vulnerability data is out of date',
+      detailKey: 'admin.attention.feedsStale.detail',
+      detail: 'Users may not see new vulnerabilities.',
+      href: '/system/threat-intel',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
 /** Volume, backup and certificate levels: 1 warning, 2 critical. */
 function levelSeverity(level: number): AttentionSeverity {
   return level >= 2 ? 'critical' : 'warning'
