@@ -552,11 +552,11 @@ type Path struct {
 
 // Effective is the pool a sensor's scan jobs use now, and which target
 // addresses it carries; a Path without a pool when the sensor scans
-// directly. A sensor's own assignment wins over the organization default; the default carries
-// public targets only. A disabled default is off (its sensors scan
-// directly: that is the organization's "use proxies" switch). A disabled
-// pool a sensor is assigned to is still its path, with no endpoint: its
-// jobs fail closed and never go direct, until the pool is enabled or the
+// directly. A sensor's own assignment wins over the organization default;
+// the default carries public targets only. A disabled default is off (its
+// sensors scan directly: that is the organization's "use proxies" switch).
+// A disabled pool a sensor is assigned to is still its path, with no
+// endpoint: its jobs fail closed and never go direct, until the pool is enabled or the
 // sensor gets another path (Direct is chosen explicitly).
 func (s *Service) Effective(ctx context.Context, tenantID, sensorID shared.ID) (Path, error) {
 	a, err := s.repo.GetAssignment(ctx, tenantID, sensorID)
