@@ -59,8 +59,14 @@ const WHY: Record<string, string> = {
   no_evidence: 'The finding has too little evidence.',
   text_gives_orders: 'The text of the finding tries to give the AI orders. A person has to look.',
   two_answers: 'Asked twice, the AI gave two different answers.',
-  value_hidden: 'The value is hidden, so the AI cannot tell an example from a live one.',
+  value_hidden:
+    'The AI was not asked: the value is hidden, so an example and a live password look the same. A person looks at each one.',
   other: 'The AI cannot tell.',
+}
+
+/** The value of a password, key or token is hidden: the server gave this answer, not the AI. */
+export function notAsked(answer: { why?: string }): boolean {
+  return answer.why === 'value_hidden'
 }
 
 export function whyLabel(t: T, why: string | undefined): string {
@@ -74,7 +80,8 @@ const NO_GROUND: Record<string, string> = {
   data_level: 'the data level holds back the part that would show it.',
   not_recorded: 'the scanner recorded nothing that would show it.',
   never: 'leaked secrets, findings a person wrote and texts that give orders need a person.',
-  value_hidden: 'the value is hidden, so the AI cannot tell an example from a live one.',
+  value_hidden:
+    'the AI is not asked: the value is hidden, so an example and a live password look the same.',
   other: 'another reason.',
 }
 

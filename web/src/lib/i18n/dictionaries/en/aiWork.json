@@ -113,7 +113,7 @@
   "aiWork.noGround.never": "leaked secrets, findings a person wrote and texts that give orders need a person.",
   "aiWork.noGround.not_recorded": "the scanner recorded nothing that would show it.",
   "aiWork.noGround.other": "another reason.",
-  "aiWork.noGround.value_hidden": "the value is hidden, so the AI cannot tell an example from a live one.",
+  "aiWork.noGround.value_hidden": "the AI is not asked: the value is hidden, so an example and a live password look the same.",
   "aiWork.notice.answers_fail.text": "They do not count as results. Test the AI connection, then continue to ask them again.",
   "aiWork.notice.answers_fail.title": "Stopped: too many answers could not be used",
   "aiWork.notice.budget.text": "It continues by itself next month, or sooner when the platform administrator raises the limit.",
@@ -199,6 +199,7 @@
   "aiWork.results.findings": "Findings",
   "aiWork.results.group": "Group",
   "aiWork.results.lens": "Answer",
+  "aiWork.results.onlyNotAsked": "Only not asked",
   "aiWork.results.severity": "Severity",
   "aiWork.results.state": "State",
   "aiWork.results.title": "Answers of the AI",
@@ -270,5 +271,5 @@
   "aiWork.why.quote_not_sent": "The AI quoted something that is not in the finding.",
   "aiWork.why.text_gives_orders": "The text of the finding tries to give the AI orders. A person has to look.",
   "aiWork.why.two_answers": "Asked twice, the AI gave two different answers.",
-  "aiWork.why.value_hidden": "The value is hidden, so the AI cannot tell an example from a live one."
+  "aiWork.why.value_hidden": "The AI was not asked: the value is hidden, so an example and a live password look the same. A person looks at each one."
 }

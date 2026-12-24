@@ -77,8 +77,16 @@ export function useTrialSummary(id: string | null) {
   )
 }
 
-export function useCheckGroups(id: string, verdict: Verdict, page: number, perPage: number) {
-  const query = new URLSearchParams({ verdict, page: String(page), per_page: String(perPage) })
+export function useCheckGroups(
+  id: string,
+  { verdict, why, page, perPage }: { verdict: Verdict; why?: string; page: number; perPage: number }
+) {
+  const query = new URLSearchParams({
+    verdict,
+    ...(why ? { why } : {}),
+    page: String(page),
+    per_page: String(perPage),
+  })
   return useSWR<GroupPage>(
     useCheckKey(`${aiCheckUrl(id, 'answer-groups')}?${query}`),
     read<GroupPage>,

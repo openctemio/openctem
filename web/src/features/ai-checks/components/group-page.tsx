@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils'
 import { useAICheck, useCheckGroup } from '../api/use-ai-checks'
 import { useVisit } from '../api/use-visit'
 import { decisionBlock, type DecisionBlock } from '../lib/decide'
-import { verdictLabel, whyLabel } from '../lib/kinds'
+import { notAsked, verdictLabel, whyLabel } from '../lib/kinds'
 import { decisionSentence } from '../lib/outcome'
 import { parameterLabel } from '../lib/parameter'
 import type { Choice, Decision, GroupItem, GroupView } from '../types'
@@ -129,7 +129,7 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
           title={name}
           description={
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <AIBadge source="ai_builtin" />
+              {!notAsked(all) && <AIBadge source="ai_builtin" />}
               <span className="font-medium">{verdictLabel(t, all.verdict)}</span>
               <span dir="auto">{detail.join(', ')}</span>
               <Severities counts={group.severities} />
@@ -160,7 +160,8 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
           )}
         </PageHeader>
 
-        {block && (
+        {notAsked(all) && <p className="text-sm font-medium">{whyLabel(t, all.why)}</p>}
+        {block && !(notAsked(all) && block.kind === 'cannot_tell') && (
           <p id="ai-check-block" className="text-sm" role="status">
             <BlockText block={block} group={all} />
           </p>

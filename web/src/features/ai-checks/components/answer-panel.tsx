@@ -8,7 +8,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { sentTextLabel, verdictLabel, whyLabel } from '../lib/kinds'
+import { notAsked, sentTextLabel, verdictLabel, whyLabel } from '../lib/kinds'
 import type { CheckAnswer } from '../types'
 
 export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
@@ -36,7 +36,7 @@ export function AnswerBody({ answer, badge = false }: { answer: CheckAnswer; bad
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {badge && <AIBadge source="ai_builtin" />}
+        {badge && !notAsked(answer) && <AIBadge source="ai_builtin" />}
         <span className="text-sm font-semibold">{verdictLabel(t, answer.verdict)}</span>
       </div>
       {answer.changed && (

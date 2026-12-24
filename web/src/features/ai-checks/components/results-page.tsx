@@ -24,7 +24,7 @@ import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAICheck, useCheckGroups } from '../api/use-ai-checks'
 import { useVisit } from '../api/use-visit'
-import { verdictLabel, whyLabel } from '../lib/kinds'
+import { notAsked, verdictLabel, whyLabel } from '../lib/kinds'
 import { parameterLabel } from '../lib/parameter'
 import type { CheckGroup, Verdict } from '../types'
 import { checkTitle } from './check-page'
@@ -102,16 +102,24 @@ function GroupState({ group }: { group: CheckGroup }) {
 
 export function ResultsPage({ id }: { id: string }) {
   const { t } = useTranslation()
-  const list = useListParams({ filters: { verdict: '' } })
+  const list = useListParams({ filters: { verdict: '', why: '' } })
   const verdict = VERDICTS.find((v) => v === list.filters.verdict) ?? VERDICTS[0]
+  const onlyHidden = verdict === 'cannot_tell' && list.filters.why === 'value_hidden'
   const { data: check, error: checkError, mutate: reload } = useAICheck(id)
   useVisit(check)
-  const { data, error, isLoading, isValidating, mutate } = useCheckGroups(
-    id,
+  const { data, error, isLoading, isValidating, mutate } = useCheckGroups(id, {
     verdict,
-    list.page,
-    list.perPage
-  )
+    why: onlyHidden ? 'value_hidden' : undefined,
+    page: list.page,
+    perPage: list.perPage,
+  })
+  const hasHidden =
+    onlyHidden ||
+    (verdict === 'cannot_tell' &&
+      ((data?.data ?? []).some(notAsked) ||
+        (check?.estimate?.no_false_positive ?? []).some(
+          (r) => r.reason === 'value_hidden' && r.findings > 0
+        )))
   const title = t('aiWork.results.title', 'Answers of the AI')
   useBreadcrumbTitle(title)
   useBreadcrumbTitle(check ? checkTitle(t, check) : undefined, `/ai-work/${encodeURIComponent(id)}`)
@@ -200,20 +208,34 @@ export function ResultsPage({ id }: { id: string }) {
           showSearch={false}
           showColumnToggle={false}
           toolbarStart={
-            <SegmentedLens
-              size="toolbar"
-              label={t('aiWork.results.lens', 'Answer')}
-              value={verdict}
-              onChange={(v) => list.setFilter('verdict', v === VERDICTS[0] ? '' : v)}
-              countNoun={t('aiWork.results.findings', 'Findings')}
-              options={VERDICTS.map((v) => ({
-                value: v,
-                label: verdictLabel(t, v),
-                count: check?.counts.verdicts?.[v],
-              }))}
-            />
+            <>
+              <SegmentedLens
+                size="toolbar"
+                label={t('aiWork.results.lens', 'Answer')}
+                value={verdict}
+                onChange={(v) => list.setFilter('verdict', v === VERDICTS[0] ? '' : v)}
+                countNoun={t('aiWork.results.findings', 'Findings')}
+                options={VERDICTS.map((v) => ({
+                  value: v,
+                  label: verdictLabel(t, v),
+                  count: check?.counts.verdicts?.[v],
+                }))}
+              />
+              {hasHidden && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={onlyHidden ? 'secondary' : 'outline'}
+                  aria-pressed={onlyHidden}
+                  className="shrink-0"
+                  onClick={() => list.setFilter('why', onlyHidden ? '' : 'value_hidden')}
+                >
+                  {t('aiWork.results.onlyNotAsked', 'Only not asked')}
+                </Button>
+              )}
+            </>
           }
-          toolbarEnd={<AIBadge source="ai_builtin" />}
+          toolbarEnd={onlyHidden ? undefined : <AIBadge source="ai_builtin" />}
           pageCount={data ? data.page + (data.has_more ? 1 : 0) : 0}
           pagination={list.pagination}
           onPaginationChange={list.setPagination}

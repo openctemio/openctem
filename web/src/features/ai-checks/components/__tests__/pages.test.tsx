@@ -991,6 +991,7 @@ describe('findings whose value is hidden', () => {
     expect(only).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(only)
     await waitFor(() => expect(screen.queryByText('Old cipher')).toBeNull())
+    expect(screen.queryByText('Suggested by AI triage')).toBeNull()
     expect(screen.getAllByText('Password in code').length).toBeGreaterThan(0)
     await userEvent.click(button('Only not asked'))
     expect((await screen.findAllByText('Old cipher')).length).toBeGreaterThan(0)
