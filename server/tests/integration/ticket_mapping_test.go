@@ -119,6 +119,11 @@ func (o *tmObjects) TaskMembers(_ context.Context, _, id shared.ID, _ int) ([]*v
 	return m, int64(len(m)), nil
 }
 
+// TaskTextMembers is every finding of the task, whoever asks.
+func (o *tmObjects) TaskTextMembers(_ context.Context, _, id shared.ID) ([]*vulnerability.Finding, error) {
+	return o.members[id], nil
+}
+
 func tmMeta() *ticketmap.ProjectMeta {
 	return &ticketmap.ProjectMeta{ProjectKey: "SEC", IssueTypeID: "10001", IssueType: "Bug",
 		Fields: []ticketmap.FieldMeta{
