@@ -109,11 +109,12 @@ func NewFactoryWithEncryption(cfg config.AITriageConfig, encryptor crypto.Encryp
 // rateLimited wraps p with the shared limiter for the given budget scope.
 // AI_RATE_LIMIT_RPM <= 0 disables the cap and returns p unchanged.
 //
-// chosen is the number of the connection itself; it goes before the environment.
+// chosen is the number of the connection itself; it goes before the environment. The
+// default does not hold back the queue at a server of one's own (queueFree).
 //
 // Without this, AI_RATE_LIMIT_RPM was parsed and never read: an operator could
 // set it to bound LLM spend and nothing enforced it.
-func (f *Factory) rateLimited(p Provider, err error, scope string, chosen int) (Provider, error) {
+func (f *Factory) rateLimited(p Provider, err error, scope string, chosen int, provider string) (Provider, error) {
 	if err != nil || p == nil {
 		return p, err
 	}
@@ -125,7 +126,16 @@ func (f *Factory) rateLimited(p Provider, err error, scope string, chosen int) (
 		// Factory built as a zero value (tests); still enforce, just unshared.
 		f.limiters = newLimiterRegistry()
 	}
-	return newRateLimitedProvider(p, f.limiters.get(scope, rpm), rpm, DefaultRateLimitMaxWait), nil
+	return queueFree(newRateLimitedProvider(p, f.limiters.get(scope, rpm), rpm, DefaultRateLimitMaxWait),
+		OwnAddress(provider) && chosen <= 0 && !f.platformConfig.RateLimitSet), nil
+}
+
+// queueFree marks a limit that does not hold back the queue.
+func queueFree(p Provider, free bool) Provider {
+	if l, ok := p.(*rateLimitedProvider); ok {
+		l.queueFree = free
+	}
+	return p
 }
 
 // decryptAPIKey decrypts an organization's stored key (the ciphertext in
@@ -208,8 +218,8 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 			return nil, fmt.Errorf("%w: platform AI is not turned on", ErrProviderNotConfigured)
 		}
 		p, err := f.BuildPlatformProvider(c.Spec)
-		p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
-		return f.placed(p, err, scope, tenantID, PlacesFor(c.Parallel, c.Provider))
+		p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute, c.Provider))(tenantID, c)
+		return f.placed(p, err, scope, tenantID, placesArg(c.Parallel, c.Provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -226,8 +236,8 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		return nil, fmt.Errorf("%w: %s not configured", ErrProviderNotConfigured, envName)
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
-	p, err = f.tenantShare(f.rateLimited(p, err, scope, 0))(tenantID, Connection{})
-	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
+	p, err = f.tenantShare(f.rateLimited(p, err, scope, 0, f.platformConfig.PlatformProvider))(tenantID, Connection{})
+	return f.placed(p, err, scope, tenantID, placesArg(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
 }
 
 // createInternalProvider is the platform's provider for a request that may
@@ -250,9 +260,9 @@ func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider
 		p = &internalModelProvider{Provider: p, source: src, mark: mark, spec: spec}
 	}
 	c, _ := f.platformSource.PlatformConnection(ctx)
-	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute))(tenantID, c)
+	p, err = f.tenantShare(f.rateLimited(p, err, scope, c.PerMinute, spec.Provider))(tenantID, c)
 	// The same connection as the platform's provider without a mark: one count.
-	return f.placed(p, err, scope, tenantID, PlacesFor(c.Parallel, spec.Provider))
+	return f.placed(p, err, scope, tenantID, placesArg(c.Parallel, spec.Provider))
 }
 
 // internalModelProvider asks before every call whether the mark is still in
@@ -289,7 +299,8 @@ func (f *Factory) tenantShare(p Provider, err error) func(tenantID string, c Con
 		if f.limiters == nil {
 			f.limiters = newLimiterRegistry()
 		}
-		return newRateLimitedProvider(p, f.limiters.get(platformTenantScopePrefix+tenantID, rpm), rpm, DefaultRateLimitMaxWait), nil
+		return queueFree(newRateLimitedProvider(p, f.limiters.get(platformTenantScopePrefix+tenantID, rpm), rpm, DefaultRateLimitMaxWait),
+			OwnAddress(c.Provider) && c.TenantPerMinute <= 0 && !f.platformConfig.RateLimitTenantSet), nil
 	}
 }
 
@@ -306,12 +317,15 @@ func (f *Factory) tenantRPM(c Connection) int {
 // Limits are how fast an organization's connection may be asked, and by whose
 // choice. Whoever may see them may see the address no more than before.
 type Limits struct {
-	// PerMinute is calls a minute from this API process (0: no limit), Places calls
-	// at the same time over all of them.
+	// PerMinute is calls a minute from this API process (0: no limit) outside the
+	// queue, Places calls at the same time over all of them.
 	PerMinute, Places int
 	// PlacesChosen and MinuteChosen: an administrator chose the number for this
-	// connection. Without, it is the start value, low for a server of one's own.
+	// connection. Without, Places is where it starts to find its number, up to
+	// MaxFoundPlaces.
 	PlacesChosen, MinuteChosen bool
+	// QueueFree: PerMinute does not hold back the queue.
+	QueueFree bool
 	// OwnServer: an address an administrator entered, not a hosted provider.
 	OwnServer bool
 	// Platform: the platform's administrator changes them, not the organization's.
@@ -323,7 +337,8 @@ func (f *Factory) Limits(ctx context.Context, s tenant.AISettings) Limits {
 	all := max(f.platformConfig.RateLimitRPM, 0)
 	if s.Mode == tenant.AIModeBYOK {
 		return Limits{PerMinute: cmp.Or(s.PerMinute, all), Places: PlacesFor(s.MaxParallel, string(s.Provider)),
-			PlacesChosen: s.MaxParallel > 0, MinuteChosen: s.PerMinute > 0, OwnServer: OwnAddress(string(s.Provider))}
+			PlacesChosen: s.MaxParallel > 0, MinuteChosen: s.PerMinute > 0, OwnServer: OwnAddress(string(s.Provider)),
+			QueueFree: OwnAddress(string(s.Provider)) && s.PerMinute <= 0 && !f.platformConfig.RateLimitSet}
 	}
 	if f.platformConfig.IsConfigured() || f.platformSource == nil {
 		return Limits{PerMinute: cmp.Or(f.tenantRPM(Connection{}), all), Places: PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider),
@@ -333,6 +348,7 @@ func (f *Factory) Limits(ctx context.Context, s tenant.AISettings) Limits {
 	l := Limits{PerMinute: cmp.Or(f.tenantRPM(c), c.PerMinute, all), Places: PlacesFor(c.Parallel, c.Provider),
 		PlacesChosen: c.Parallel > 0, OwnServer: OwnAddress(c.Provider), Platform: true}
 	// The smaller of the two numbers counts.
+	l.QueueFree = l.OwnServer && c.PerMinute <= 0 && c.TenantPerMinute <= 0 && !f.platformConfig.RateLimitSet && !f.platformConfig.RateLimitTenantSet
 	l.MinuteChosen = l.PerMinute > 0 && (l.PerMinute == c.TenantPerMinute || l.PerMinute == c.PerMinute)
 	return l
 }
@@ -473,8 +489,8 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID
 	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL,
 		SignIn: settings.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(settings.AnswerSeconds) * time.Second})
-	p, err = f.rateLimited(p, err, scope, settings.PerMinute)
-	return f.placed(p, err, scope, tenantID, PlacesFor(settings.MaxParallel, provider))
+	p, err = f.rateLimited(p, err, scope, settings.PerMinute, provider)
+	return f.placed(p, err, scope, tenantID, placesArg(settings.MaxParallel, provider))
 }
 
 func defaultModel(provider string) string {

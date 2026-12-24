@@ -1,0 +1,130 @@
+package llm
+
+import "time"
+
+// A connection whose administrator chose no number of places finds it: it starts
+// low, tries more while work waits, and keeps what brings more answers in the same
+// time (docs/specs/ai-speed-adjusts-itself.md).
+
+const (
+	// MaxFoundPlaces is the most a connection finds by itself.
+	MaxFoundPlaces = 16
+	// DemandFor is how long a call that found no place counts as work that waits.
+	DemandFor = 3 * PlaceRetry
+	// RestAfterNoGain and RestAfterCut are when more is tried again.
+	RestAfterNoGain = 10 * time.Minute
+	RestAfterCut    = 2 * time.Hour
+)
+
+// PlaceSteps are the numbers that are tried.
+var PlaceSteps = []int{2, 4, 6, 10, MaxFoundPlaces}
+
+// Found is the places argument of a PlaceStore for a connection that finds its
+// number, beginning with start. Any positive argument is a chosen number.
+func Found(start int) int { return -start }
+
+// PlaceRange reads that argument: where it starts and the most it can become.
+func PlaceRange(places int) (start, most int) {
+	if places < 0 {
+		return min(-places, MaxFoundPlaces), MaxFoundPlaces
+	}
+	return places, places
+}
+
+// placesArg is the argument for a connection.
+func placesArg(chosen int, provider string) int {
+	n := PlacesFor(chosen, provider)
+	if chosen > 0 {
+		return n
+	}
+	return Found(n)
+}
+
+// nextStep is the next number worth a try: it lets clearly more background calls
+// run than n, or there is no difference to measure. n when there is none.
+func nextStep(n int) int {
+	for _, s := range PlaceSteps {
+		if 10*BackgroundPlaces(s) >= 14*BackgroundPlaces(n) {
+			return s
+		}
+	}
+	return n
+}
+
+// pace is what a connection learned about its number. The store in Redis
+// (redis.AIPlaces) does the same in one script.
+type pace struct {
+	now   int       // places it gets; 0: the start
+	good  int       // answers since a cut, below the start
+	cut   time.Time // the last cut
+	asked time.Time // the last call that found no place
+	count int       // answers of this round; below 0 calls from before it still end
+	began time.Time
+	from  int           // while more is tried: the number before
+	took  time.Duration // and how long a round took with it
+	rest  time.Time     // no try before
+}
+
+func (p *pace) places(start int) int {
+	if p.now > 0 {
+		return min(p.now, MaxFoundPlaces)
+	}
+	return start
+}
+
+func (p *pace) set(n int) { p.now, p.count = n, -n }
+
+// waits notes a call that found no place. After a time without one a round begins
+// anew: its time would hold the pause.
+func (p *pace) waits(start int, now time.Time) {
+	if now.Sub(p.asked) > DemandFor {
+		p.count = -p.places(start)
+	}
+	p.asked = now
+}
+
+// late halves the places. A call that began before the last cut does not cut again.
+func (p *pace) late(start int, began, now time.Time) {
+	if !p.cut.IsZero() && !began.After(p.cut) {
+		return
+	}
+	p.set(max(1, p.places(start)/2))
+	p.good, p.cut, p.from, p.rest = 0, now, 0, now.Add(RestAfterCut)
+}
+
+// answer notes an answer and decides after a round of them.
+func (p *pace) answer(start int, now time.Time) {
+	n := p.places(start)
+	if n < start {
+		if p.good++; p.good >= AnswersForOneMore {
+			p.good = 0
+			p.set(n + 1)
+		}
+		return
+	}
+	if p.now == 0 || now.Sub(p.asked) > DemandFor {
+		// Without work that waits the time says nothing about the model.
+		p.set(n)
+		return
+	}
+	switch p.count++; {
+	case p.count == 0:
+		p.began = now
+		return
+	case p.count < AnswersForOneMore:
+		return
+	}
+	took := now.Sub(p.began)
+	was, is := BackgroundPlaces(p.from), BackgroundPlaces(n)
+	if p.from > 0 && 2*int64(was)*int64(p.took) < int64(was+is)*int64(took) {
+		p.set(p.from)
+		p.from, p.rest = 0, now.Add(RestAfterNoGain)
+		return
+	}
+	p.from = 0
+	if next := nextStep(n); next > n && !now.Before(p.rest) {
+		p.from, p.took = n, took
+		n = next
+	}
+	p.set(n)
+}

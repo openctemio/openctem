@@ -243,7 +243,7 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
 - The number is set per connection: "Requests at the same time" in Settings > AI
   for an organization's own provider, in the console for the platform's
   (`AI_PLATFORM_MAX_PARALLEL` when the environment sets the provider). 1 to 100.
-  Left empty it is 5 for a cloud provider and 2 for a server at an own address.
+  Left empty, the connection finds it (below).
 - It holds over all API replicas and for everything that uses the connection:
   triage, the assistant, the AI agents, the connection test excepted. The
   platform's connection is one, whatever organization asks.
@@ -262,9 +262,17 @@ number of **places**, and a call needs one (`internal/infra/llm/places.go`):
   is left alone: 5 seconds at first, twice as long each time, 5 minutes at most.
   Then one call tries; its answer opens the connection again for all.
 
-The number is the most a connection gets. After an answer that came too late, or a
-refusal for overload, half of it is used, at least one. After 20 answers in a row
-without either it is one more, up to the number.
+A number somebody entered is the most the connection gets. After an answer that came
+too late, or a refusal for overload, half of it is used, at least one. After 20
+answers in a row without either it is one more, up to the number.
+
+**Without a number** ([requirements](../specs/ai-speed-adjusts-itself.md)) a connection
+starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
+16 while calls wait. It times 20 answers before and after: when the extra places bring
+less than half of what they could, it goes back and tries again after 10 minutes, after a
+late answer or a refusal for overload in 2 hours. What it found is in Redis
+(`ai:pace:<connection>`), for all API processes, for a day after the last call
+(`internal/infra/llm/pace.go`).
 
 One call gets `AI_TIMEOUT_SECONDS` (60), and at least 120 seconds on a server at
 an own address. "Time for an answer" (10 to 600 seconds) sets it for one
@@ -273,7 +281,10 @@ for it, and a question to the assistant, which may take two such answers.
 
 "Requests a minute" (1 to 6,000) is how many calls the connection gets. Left
 empty it is `AI_RATE_LIMIT_RPM`; the console has a second number, the share of one
-organization (else `AI_RATE_LIMIT_TENANT_RPM`). Each API process counts for
+organization (else `AI_RATE_LIMIT_TENANT_RPM`). At an own address the two defaults (60 and
+20) do not hold back the queue: its organizations take turns, and the places protect the
+model. Everything else keeps them. A number in the form or in the environment holds for
+all calls. Each API process counts for
 itself, so three processes together can send three times the number. A change
 applies to the next call.
 
@@ -479,7 +490,7 @@ The connection test of both pages ([requirements](../specs/ai-model-list-and-win
 - checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
   servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
   `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also
-  needs room for its answer (`AI_MAX_TOKENS`), so a window of 8,192 tokens is the least to plan with.
+  needs room for its answer (`AI_MAX_TOKENS`): plan with a window of at least 16,000 tokens.
 - says that a model **is still loading**, when the server says so. A test at an own address waits up to 50 seconds.
 
 ### Extra headers

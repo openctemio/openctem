@@ -193,24 +193,33 @@ export function AIConnectionAdvanced({
             'parallel',
             t('settings.ai.source.parallel', 'Requests at the same time'),
             platform
-              ? t('settings.aiConnection.parallelAll', 'For all organizations together.')
+              ? t(
+                  'settings.aiConnection.parallelAll',
+                  'For all organizations together; empty finds the best number.'
+                )
               : t(
                   'settings.ai.source.parallelHelp',
-                  'Questions the model gets at the same time, 1 to 100.'
+                  'Questions the model gets at the same time; empty finds the best number.'
                 ),
             [1, MAX_AI_PARALLEL],
             validParallel(value.parallel),
-            String(own ? 2 : 5)
+            t('settings.aiConnection.automatic', 'Automatic')
           )}
           {number(
             'perMinute',
             t('settings.aiConnection.perMinute', 'Requests a minute'),
-            t(
-              'settings.aiConnection.perMinuteHint',
-              'For each API server; empty takes the server’s limit.'
-            ),
+            own
+              ? t(
+                  'settings.aiConnection.perMinuteOwnHint',
+                  'For each API server; empty is as fast as the model answers.'
+                )
+              : t(
+                  'settings.aiConnection.perMinuteHint',
+                  'For each API server; empty takes the server’s limit.'
+                ),
             [1, MAX_AI_CALLS_PER_MINUTE],
-            validPerMinute(value.perMinute)
+            validPerMinute(value.perMinute),
+            own ? t('settings.aiConnection.automatic', 'Automatic') : undefined
           )}
           {platform &&
             number(

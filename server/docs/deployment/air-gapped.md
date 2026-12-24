@@ -239,10 +239,10 @@ up in the console:
 4. For https with a certificate of a private authority, paste the authority's certificate
    under Advanced. It is trusted for this connection only.
 5. Press "Test". It says what is wrong, and changes nothing.
-6. Under Advanced, raise "Requests at the same time" (2 when empty) to what the server answers
-   in parallel, and the requests a minute, also the share of one organization
-   (`AI_RATE_LIMIT_TENANT_RPM`, 20). At 20 a minute, 13,000 findings take at least 11
-   hours however fast the model is. Set "Time for an answer" above the slowest answer; empty means 2 minutes.
+6. Leave the limits under Advanced empty: the number of requests at the same time is found
+   while work waits, from 2 up to 16. Enter a number when the server is shared with something else, or when it
+   can do more than 16. Set `AI_RATE_LIMIT_RPM` and `AI_RATE_LIMIT_TENANT_RPM` only to hold the
+   queue back. Set "Time for an answer" above the slowest answer; empty means 2 minutes.
 7. Where the outbound proxy must not see this traffic, add the address to `OPENCTEM_EGRESS_NO_PROXY`.
 
 The model gets placeholders for names and addresses. To send real data, mark the model as internal in the console;

@@ -19,7 +19,7 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
   provider) and tries more while work waits: 4, 6, 10, at most **16**. That ceiling holds for all API processes and all
   organizations together.
 - **R3.** More is kept only when it brings more: 20 answers with work waiting are timed before and after. When the time
-  gained is less than half of what the extra requests could bring, the number goes back, and is tried again after 30
+  gained is less than half of what the extra requests could bring, the number goes back, and is tried again after 10
   minutes. A server that queues questions inside itself is so not asked for more than it does at once.
 - **R4.** An answer that is too late, or a refusal for overload, halves the number at once, as before. The next try for
   more comes 2 hours later; up to the starting number it grows back one by one, as before.
@@ -36,7 +36,7 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
 1. **Chosen** (R1). 3 places chosen, always work waiting, fast answers: never more than 3. A chosen minute limit, from
    the form or the environment, holds the queue back at a server of one's own.
 2. **Grows** (R2, R3). A server that does more at once gets 4, 6, 10, then 16, and never more.
-3. **Does not help** (R3). A server with two slots: 4 is tried, the number goes back to 2, not tried again before 30
+3. **Does not help** (R3). A server with two slots: 4 is tried, the number goes back to 2, not tried again before 10
    minutes.
 4. **No work waiting** (R3). Nothing is tried, however many answers come.
 5. **Too late** (R4). At 10 an answer comes too late: 5, and no try for 2 hours.
