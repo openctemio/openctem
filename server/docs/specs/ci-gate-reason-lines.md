@@ -97,7 +97,7 @@ It is solved when one library takes one line and nothing is left out silently.
 | R4, R5 | `TestReasonLinesCapSaysWhatIsMissing` |
 | R5, R8 | `TestSummaryMarkdownSaysHowManyAreNotShown`, `TestSummaryMarkdownOldVerdict` |
 | R7, R8 | `TestDecidedReadsEveryBlockingFinding` |
-| R9 | `TestPublicVerdictLibraryLine` |
+| R9 | `TestPublicVerdictLibraryLine`, `TestPublicVerdictTellsNothingMoreAboutOldFindings`, `TestPublicVerdictCountsNewFindingsNotShown` |
 | R11, R12 | `TestKnownFixes`, `TestCIGateFixableOnly_ThroughIngest`, `TestBuildFinding_OlderVersionIsNoFix` |
 | R11 | `TestOnlyOneReaderOfFixAvailable` |
 | R13 | `TestCIGateFixableOnly_ThroughIngest` |
