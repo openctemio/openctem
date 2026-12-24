@@ -50,6 +50,8 @@ function closeAutoFocus(handler?: (event: Event) => void) {
     if (event.defaultPrevented) return
     const opener = lastOpener
     setTimeout(() => {
+      // The page may be gone by now (a closed window, a finished test).
+      if (typeof document === 'undefined') return
       const active = document.activeElement
       if ((!active || active === document.body) && opener?.isConnected) {
         opener.focus({ preventScroll: true })

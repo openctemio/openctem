@@ -241,7 +241,7 @@
   "validation.overview.waiting.ready.reason": "Các lần đóng chờ người xác minh, và các lần đóng gần đây do nền tảng thực hiện.",
   "validation.overview.waiting.ready.title": "Sẵn sàng đóng",
   "validation.overview.waiting.retests.action": "Mở hàng đợi kiểm tra lại",
-  "validation.overview.waiting.retests.reason": "Đang sửa hoặc đã sửa, chờ kiểm tra lại, trên mọi chiến dịch.",
+  "validation.overview.waiting.retests.reason": "Các bản sửa đang chờ kiểm tra lại, trên mọi chiến dịch.",
   "validation.overview.waiting.retests.title": "Kiểm tra lại pentest đến hạn",
   "validation.overview.waiting.title": "Đang chờ bạn",
   "validation.retests.description": "Các phát hiện đã được sửa và cần xác minh lại, trên mọi chiến dịch.",

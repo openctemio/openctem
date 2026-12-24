@@ -241,7 +241,7 @@
   "validation.overview.waiting.ready.reason": "Closes waiting for a verifier, and recent closes made by the platform.",
   "validation.overview.waiting.ready.title": "Ready to close",
   "validation.overview.waiting.retests.action": "Open retest queue",
-  "validation.overview.waiting.retests.reason": "Being fixed or fixed, waiting for a retest, across campaigns.",
+  "validation.overview.waiting.retests.reason": "Fixes waiting for a retest, across campaigns.",
   "validation.overview.waiting.retests.title": "Pentest retests due",
   "validation.overview.waiting.title": "Waiting for you",
   "validation.retests.description": "Findings that were fixed and need re-verification, across campaigns.",
