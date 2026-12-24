@@ -127,6 +127,6 @@ All in `internal/infra/postgres/growing_stats_db_test.go`.
 | R1, R8 | `TestImportAfterADeleteReadsTheSamePerBatch_DB`, `TestGrowingStatsRecordedAsEmpty_DB` |
 | R1, R4 | `TestGrowingStatsLargeTableRecordedAsEmpty_DB`, `TestGrowingStatsFindsOneRowInALargeTable_DB` |
 | R3 | `TestGrowingStatsRecordedAsEmpty_DB`, `TestGrowingStatsAskAgainAfter5000Rows_DB` |
-| R2, R6 | `TestGrowingStatsDashboardQueue_DB` |
+| R2, R6 | `TestGrowingStatsDashboardQueue_DB`, `TestGrowingStatsDashboardQueueWhileFindingsIsHeld_DB` |
 | R5 | `TestGrowingStatsNeverInAWritingTransaction_DB` |
 | R7 | `TestGrowingStatsNeverFailTheImport_DB` (exists) |

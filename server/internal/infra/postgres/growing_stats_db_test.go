@@ -13,13 +13,14 @@ import (
 )
 
 // growingStatsDB is an installation nobody has used: one organization, one
-// asset, no finding. Autovacuum stays off findings, so what a test sees is
-// what the import itself did.
+// asset, no finding. Autovacuum stays off the import's two tables, so what a
+// test sees is what the import itself did.
 func growingStatsDB(t *testing.T) (*sql.DB, *FindingRepository, func(batch int)) {
 	t.Helper()
 	db := testdb.PrivateDatabase(t, "growing_stats", "../../../migrations")
 	tenant, asset := shared.NewID(), shared.NewID()
 	mustExec(t, db, `ALTER TABLE findings SET (autovacuum_enabled = false)`)
+	mustExec(t, db, `ALTER TABLE dash_dirty_assets SET (autovacuum_enabled = false)`)
 	mustExec(t, db, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'first', 'first')`, tenant.String())
 	mustExec(t, db, `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'a', 'host')`, asset.String(), tenant.String())
 	repo := NewFindingRepository(&DB{DB: db})
@@ -164,11 +165,13 @@ func TestDueForGrowingStats(t *testing.T) {
 	}
 }
 
-// emptiedFindings leaves findings as it is after most of an installation's
-// findings were deleted: recorded as 0 rows, the file at its old size, and the
-// last ANALYZE long ago.
-func emptiedFindings(t *testing.T, db *sql.DB, rows, width int) {
+// emptiedGrowingStatsDB is growingStatsDB with findings as it is after most of
+// an installation's findings were deleted: recorded as 0 rows, the file at its
+// old size, and the last ANALYZE long ago. It opens the private database
+// itself: switching triggers off needs its owner's connection.
+func emptiedGrowingStatsDB(t *testing.T, rows, width int) (*sql.DB, *FindingRepository, func(batch int)) {
 	t.Helper()
+	db, repo, store := growingStatsDB(t)
 	// Without triggers and cascades: only the table's state matters here.
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
@@ -198,6 +201,7 @@ func emptiedFindings(t *testing.T, db *sql.DB, rows, width int) {
 	if tuples, _ := recordedStats(t, db, "findings"); tuples != 0 {
 		t.Fatalf("findings is recorded with %v rows, want 0", tuples)
 	}
+	return db, repo, store
 }
 
 // longAgoAnalyzed forgets when the table was last analyzed. The statistics
@@ -219,9 +223,8 @@ func recordedStats(t *testing.T, db *sql.DB, table string) (tuples float64, mega
 // An import after most findings were deleted does not read all findings for
 // each one it stores (docs/specs/import-statistics-empty-table.md, scenario 1).
 func TestImportAfterADeleteReadsTheSamePerBatch_DB(t *testing.T) {
-	db, _, store := growingStatsDB(t)
+	db, _, store := emptiedGrowingStatsDB(t, 9000, 1)
 	db.SetMaxOpenConns(1)
-	emptiedFindings(t, db, 9000, 1)
 	read := func() (n int64) {
 		t.Helper()
 		mustExec(t, db, `SELECT pg_stat_force_next_flush()`)
@@ -249,8 +252,7 @@ func TestImportAfterADeleteReadsTheSamePerBatch_DB(t *testing.T) {
 // while the table really is empty (scenario 3). Good statistics are left alone
 // (scenario 7).
 func TestGrowingStatsRecordedAsEmpty_DB(t *testing.T) {
-	db, repo, store := growingStatsDB(t)
-	emptiedFindings(t, db, 9000, 1)
+	db, repo, store := emptiedGrowingStatsDB(t, 9000, 1)
 	growingStatsOutcome(t, repo, "refreshed")
 	growingStatsOutcome(t, repo, "not_needed")
 
@@ -265,8 +267,7 @@ func TestGrowingStatsRecordedAsEmpty_DB(t *testing.T) {
 
 // The upper size limit does not apply to a table recorded as empty (scenario 2).
 func TestGrowingStatsLargeTableRecordedAsEmpty_DB(t *testing.T) {
-	db, repo, store := growingStatsDB(t)
-	emptiedFindings(t, db, 40000, 32) // 1 KB a row
+	db, repo, store := emptiedGrowingStatsDB(t, 40000, 32) // 1 KB a row
 	if _, mb := recordedStats(t, db, "findings"); mb <= 32 {
 		t.Fatalf("findings has %d MB, the test needs more than 32", mb)
 	}
@@ -281,9 +282,8 @@ func TestGrowingStatsLargeTableRecordedAsEmpty_DB(t *testing.T) {
 // Within the minute after a look that saw no rows the next one waits for 5,000
 // written rows (scenario 3).
 func TestGrowingStatsAskAgainAfter5000Rows_DB(t *testing.T) {
-	db, repo, _ := growingStatsDB(t)
+	db, repo, _ := emptiedGrowingStatsDB(t, 9000, 1)
 	db.SetMaxOpenConns(1)
-	emptiedFindings(t, db, 9000, 1)
 	growingStatsOutcome(t, repo, "refreshed")
 	write := func(from, to int) {
 		t.Helper()
@@ -304,8 +304,7 @@ func TestGrowingStatsAskAgainAfter5000Rows_DB(t *testing.T) {
 // A small sample misses a single row in a large table every second time; it is
 // found all the same (scenario 2).
 func TestGrowingStatsFindsOneRowInALargeTable_DB(t *testing.T) {
-	db, repo, _ := growingStatsDB(t)
-	emptiedFindings(t, db, 40000, 32)
+	db, repo, _ := emptiedGrowingStatsDB(t, 40000, 32)
 	for round := range 8 {
 		mustExec(t, db, `DELETE FROM findings`)
 		mustExec(t, db, `ANALYZE findings`)
@@ -319,28 +318,32 @@ func TestGrowingStatsFindsOneRowInALargeTable_DB(t *testing.T) {
 	}
 }
 
-// The dashboard's queue is looked at too, also while someone holds findings
-// (scenarios 4 and 6).
+// refillDashboardQueue leaves the dashboard's queue as an import finds it:
+// analyzed while empty, and full now.
+func refillDashboardQueue(t *testing.T, db *sql.DB) {
+	t.Helper()
+	mustExec(t, db, `INSERT INTO assets (tenant_id, name, asset_type) SELECT id, 'h' || g, 'host' FROM tenants, generate_series(1, 9000) g WHERE slug = 'first'`)
+	mustExec(t, db, `DELETE FROM dash_dirty_assets`)
+	mustExec(t, db, `VACUUM ANALYZE dash_dirty_assets`)
+	longAgoAnalyzed(t, db, "dash_dirty_assets")
+	mustExec(t, db, `INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons) SELECT tenant_id, id, 1 FROM assets`)
+}
+
+// The dashboard's queue is looked at too (scenario 4).
 func TestGrowingStatsDashboardQueue_DB(t *testing.T) {
 	db, repo, _ := growingStatsDB(t)
-	mustExec(t, db, `ALTER TABLE dash_dirty_assets SET (autovacuum_enabled = false)`)
-	mustExec(t, db, `INSERT INTO assets (tenant_id, name, asset_type) SELECT id, 'h' || g, 'host' FROM tenants, generate_series(1, 9000) g WHERE slug = 'first'`)
-	refill := func() {
-		t.Helper()
-		mustExec(t, db, `DELETE FROM dash_dirty_assets`)
-		mustExec(t, db, `VACUUM ANALYZE dash_dirty_assets`)
-		longAgoAnalyzed(t, db, "dash_dirty_assets")
-		mustExec(t, db, `INSERT INTO dash_dirty_assets (tenant_id, asset_id, reasons) SELECT tenant_id, id, 1 FROM assets`)
-	}
-	refill()
+	refillDashboardQueue(t, db)
 	growingStatsOutcome(t, repo, "refreshed")
 	if tuples, _ := recordedStats(t, db, "dash_dirty_assets"); tuples < 9000 {
 		t.Errorf("the queue is recorded with %v rows, want 9001", tuples)
 	}
 	growingStatsOutcome(t, repo, "not_needed")
+}
 
-	emptiedFindings(t, db, 9000, 1)
-	refill()
+// The queue is refreshed also while someone holds findings (scenario 6).
+func TestGrowingStatsDashboardQueueWhileFindingsIsHeld_DB(t *testing.T) {
+	db, repo, _ := emptiedGrowingStatsDB(t, 9000, 1)
+	refillDashboardQueue(t, db)
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -359,9 +362,8 @@ func TestGrowingStatsDashboardQueue_DB(t *testing.T) {
 // one that has written something: an import never holds it over a batch
 // (scenario 5).
 func TestGrowingStatsNeverInAWritingTransaction_DB(t *testing.T) {
-	db, _, _ := growingStatsDB(t)
+	db, _, _ := emptiedGrowingStatsDB(t, 9000, 1)
 	ctx := context.Background()
-	emptiedFindings(t, db, 9000, 1)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
