@@ -384,7 +384,10 @@ func (r rig) finds() {
 		if b.Now() != 5 {
 			t.Errorf("%d after a late answer", b.Now())
 		}
-		if got := b.Round(each / 4); got != 5 {
+		if got := b.Round(each / 4); got != 6 {
+			t.Errorf("%d: want 6, what it had before the try with 10", got)
+		}
+		if got := b.Round(each / 5); got != 6 {
 			t.Errorf("%d: more is tried right after a late answer", got)
 		}
 	})
@@ -465,12 +468,64 @@ func (r rig) probes() {
 	}
 }
 
+// ComesBack checks how a connection that found its number gets back to it after a
+// refusal: one more after each 20 answers, without the rest of 10 minutes, which
+// is for more than it had. The next refusal within 20 minutes does not: there the
+// number was too high.
+func ComesBack(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later func(conn string, d time.Duration)) {
+	b := Busy{T: t, S: s, Pass: pass, Conn: name()}
+	n := 2
+	for _, want := range []int{4, 6, 10, 16, 16} {
+		if got := b.Round(24 * time.Millisecond / time.Duration(llm.BackgroundPlaces(n))); got != want {
+			t.Fatalf("%d after %d, want %d", got, n, want)
+		}
+		n = want
+	}
+	refused := func(want int) {
+		t.Helper()
+		pass(20 * time.Millisecond)
+		if err := s.Adapt(context.Background(), b.Conn, llm.Found(2), false, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Now(); got != want {
+			t.Fatalf("%d after a refusal, want %d", got, want)
+		}
+	}
+	for hour := range 3 {
+		refused(8)
+		for want := 9; want <= 16; want++ {
+			b.Wait()
+			b.Answers(llm.AnswersForOneMore, time.Millisecond)
+			if got := b.Now(); got != want {
+				t.Fatalf("hour %d: %d, want %d", hour, got, want)
+			}
+		}
+		later(b.Conn, time.Hour)
+	}
+	refused(8)
+	b.Answers(8*llm.AnswersForOneMore, time.Millisecond)
+	later(b.Conn, 15*time.Minute)
+	refused(8)
+	b.Wait()
+	b.Answers(3*llm.AnswersForOneMore, time.Millisecond)
+	if got := b.Now(); got != 8 {
+		t.Errorf("%d: the second refusal within 20 minutes says 16 is too many", got)
+	}
+}
+
 // RestsLonger checks when more is tried after a late answer or a refusal: after 10
 // minutes, and twice as late after each such try that ends the same way, up to two
 // hours. A try that helps begins anew. later lets a long time go by for a connection.
 func RestsLonger(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later func(conn string, d time.Duration)) {
 	b := Busy{T: t, S: s, Pass: pass, Conn: name()}
 	const slow, fast = 20 * time.Millisecond, time.Millisecond
+	backTo := func(want int) {
+		t.Helper()
+		b.Answers(2*llm.AnswersForOneMore, fast)
+		if got := b.Now(); got != want {
+			t.Fatalf("%d, want what worked before the try, %d", got, want)
+		}
+	}
 	late := func(want int) {
 		t.Helper()
 		pass(20 * time.Millisecond)
@@ -497,17 +552,23 @@ func RestsLonger(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later
 		t.Fatalf("%d, want a try with 6", b.Now())
 	}
 	late(3)
-	triesAfter(10*time.Minute, 4)
-	for _, rest := range []time.Duration{20 * time.Minute, 40 * time.Minute, 80 * time.Minute, 2 * time.Hour, 2 * time.Hour} {
-		late(2)
-		triesAfter(rest, 4)
-	}
-	// 4 helps this time and is kept; a late answer to the next try is a first one.
-	if got := b.Round(fast); got != 6 {
-		t.Fatalf("%d, want 4 kept and a try with 6", got)
-	}
+	backTo(4)
+	triesAfter(10*time.Minute, 6)
 	late(3)
+	backTo(4)
+	triesAfter(20*time.Minute, 6)
+	for _, rest := range []time.Duration{40 * time.Minute, 80 * time.Minute, 2 * time.Hour, 2 * time.Hour} {
+		late(3)
+		backTo(4)
+		triesAfter(rest, 6)
+	}
+	// 6 helps this time and is kept; a late answer to the next try is a first one.
+	if got := b.Round(fast); got != 10 {
+		t.Fatalf("%d, want 6 kept and a try with 10", got)
+	}
+	late(5)
 	// Another one before anything was tried makes the rest no longer.
+	late(2)
 	late(1)
 	b.Answers(llm.AnswersForOneMore, fast) // back to the start, one by one
 	triesAfter(10*time.Minute, 4)
