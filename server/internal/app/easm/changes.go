@@ -122,9 +122,11 @@ func (j *DigestJob) RunTenant(ctx context.Context, tenantID shared.ID) (bool, er
 		return false, nil
 	}
 	slot, from := easmchange.DigestSlot(j.now(), easmchange.Weekday(es.DigestWeekday))
-	// The digest is the organization's: counts cover every asset. Names
-	// reach only administrators (in-app) and the channels they configured.
-	counts, total, err := j.store.CountChanges(ctx, tenantID, nil, from, slot)
+	// One digest for every channel and administrator, so names and counts are
+	// those of a reader in no program: every asset but the ones only private
+	// programs list. Their members do not find them here either.
+	everyone := &shared.DataScope{TenantID: tenantID, Unrestricted: true}
+	counts, total, err := j.store.CountChanges(ctx, tenantID, everyone, from, slot)
 	if err != nil {
 		return false, err
 	}
@@ -132,7 +134,7 @@ func (j *DigestJob) RunTenant(ctx context.Context, tenantID shared.ID) (bool, er
 	if err != nil || !claimed || total == 0 {
 		return false, err
 	}
-	page, err := j.store.ListChanges(ctx, tenantID, nil, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed})
+	page, err := j.store.ListChanges(ctx, tenantID, everyone, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed})
 	if err != nil {
 		j.release(ctx, tenantID, slot)
 		return false, err
