@@ -46,6 +46,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
@@ -67,6 +68,10 @@ var (
 	// errStageDeferred: a predecessor's report is still being ingested; the
 	// step stays pending and is planned when the ingest commits.
 	errStageDeferred = errors.New("stage waits for its predecessors' results to be ingested")
+	// errStageScopeWait: what the exclusions leave out could not be read now.
+	// The step stays pending, nothing is sent, and the stall repair queues it
+	// again within minutes.
+	errStageScopeWait = errors.New("stage waits for its scope check")
 	// errStageAlreadyPlanned: another planner planned this stage of the run.
 	errStageAlreadyPlanned = errors.New("stage already planned")
 	// errStreamWaiting: a streamed stage's first wave had nothing to
@@ -582,6 +587,9 @@ func (s *Service) gateCandidates(ctx context.Context, run *scanrun.Run, st stage
 	}
 	d, err := s.targetGate.ResolveDispatchTargets(ctx, in)
 	if err != nil {
+		if errors.Is(err, scope.ErrDerivedUnavailable) {
+			return nil, nil, fmt.Errorf("%w: %w", errStageScopeWait, err)
+		}
 		return nil, nil, fmt.Errorf("gate derived targets: %w", err)
 	}
 	lookup := func(t string) (hopCandidate, bool) {
@@ -626,7 +634,7 @@ func (s *Service) gateCandidates(ctx context.Context, run *scanrun.Run, st stage
 		}
 		refused = append(refused, c)
 	}
-	return planned, refused, nil
+	return s.refuseExcludedSites(ctx, run.TenantID, st, planned, refused)
 }
 
 // sameZone reports whether a derived target routes to the run's zone (both

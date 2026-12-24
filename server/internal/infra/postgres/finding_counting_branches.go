@@ -58,7 +58,8 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 		  AND o.last_seen_scan_id IS DISTINCT FROM $4
 		RETURNING o.finding_id::text
 	`
-	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
+	// WriteRows: an API key's upload carries a label.
+	rows, err := r.db.WriteRows(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to auto-resolve stale branch occurrences: %w", err)
 	}

@@ -307,8 +307,11 @@ func (s *Service) checkDanglingTarget(ctx context.Context, q Querier, tenantID s
 	if err != nil || d.Outcome == OutcomeUnknown {
 		return OutcomeUnknown, nil, nil, err
 	}
-	if d.Outcome == OutcomePrivateServer {
-		return d.Outcome, nil, nil, errors.New(d.Reason)
+	if d.Outcome == OutcomePrivateServer || d.Outcome == OutcomeExcluded {
+		if d.Reason != "" { // the name servers it is about
+			err = errors.New(d.Reason)
+		}
+		return d.Outcome, nil, nil, err
 	}
 	if d.Outcome == OutcomeDanglingCNAME {
 		d.ResponseClass = ClassNXDomainTarget

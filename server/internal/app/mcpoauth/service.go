@@ -207,6 +207,10 @@ func (s *Service) StartAuthorization(ctx context.Context, q url.Values) (shared.
 	fail := func(code, desc string) (shared.ID, *AuthorizeError) {
 		return shared.ID{}, &AuthorizeError{OAuthError: *oauthErr(code, desc), Redirect: true, RedirectURI: redirectURI, State: state}
 	}
+	// Checked when access is asked for, so existing connections keep working.
+	if s.nameRefused(client) {
+		return fail("unauthorized_client", "the application's name is reserved for the platform")
+	}
 	if len(state) > maxStateLen {
 		return fail("invalid_request", "state too long")
 	}

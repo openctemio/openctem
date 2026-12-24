@@ -28,7 +28,10 @@ the rule on, nobody is blocked by the upgrade, and the other administrators alwa
   or the person and role) and the reason.
 - **R8.** If the setting cannot be read, it counts as on. With only one platform owner the single-owner rule applies
   there too, so an unreadable setting never locks an installation out.
-- **R9.** Every action that needs an approval today still needs one, as before.
+- **R9.** Every action that needs an approval today still needs one. The only change to them is R10, which is stricter.
+- **R10.** An approval counts only while both the requester and the approver are active platform owners at the moment it is
+  spent. As today it is valid for 24 hours from the request and for one use. This applies to every protected action and is
+  stricter than before.
 
 ## Acceptance scenarios
 
@@ -53,19 +56,29 @@ the rule on, nobody is blocked by the upgrade, and the other administrators alwa
 6. **Moving between roles** (R3)
    - Given a person holds role A, when an owner gives role B that allows something A does not, then 428
    - Given role B allows strictly less than what the person holds, when it is given, then it works at once
-7. **Spent, or approved by the requester** (R2, R3)
+7. **Lapsed approval** (R10)
+   - Given an approved request, when 24 hours pass, or the requester or the approver stops being an active platform
+     owner, then the action answers 428 again
+8. **Removed and restored** (R10)
+   - Given an approved request whose approver is deactivated, when the action is tried, then 428 and the approval stays
+     unspent
+   - Given another owner reactivates that person within the 24 hours, which is a protected action itself and needed its
+     own approval, when the action is tried again, then the first approval works, once
+   - Given only the requester is left as owner, then the single-owner rule applies to restoring the approver and to the
+     action itself, so restoring somebody gives the requester nothing extra
+9. **Spent, or approved by the requester** (R2, R3)
    - A used approval does not work again, and nobody approves their own request
-8. **Closing** (R4)
+10. **Closing** (R4)
    - Given the setting is on, when an owner closes a range or takes a role away, then it works at once
-9. **Turning on alone** (R5)
+11. **Turning on alone** (R5)
    - Given one owner (emergency access accounts do not count), when they turn it on, then 409 with the reason
-10. **Turning off** (R6)
+12. **Turning off** (R6)
    - Given it is on and two owners, when one turns it off, then 428 until the other approves
    - Given only one owner is left, when they turn it off, then it works, is audited and announced
-11. **Unreadable setting** (R8)
+13. **Unreadable setting** (R8)
    - Given the setting cannot be read and two owners, when one opens a range, then the approval is asked for
    - Given the setting cannot be read and one owner, when they open a range, then it works, is audited and announced
-12. **Refusals**
+14. **Refusals**
    - A read-only administrator gets 403 on the change; an organization's token gets 401; no reason gets 400 before any
      approval is asked
 
@@ -114,3 +127,4 @@ the rule on, nobody is blocked by the upgrade, and the other administrators alwa
 | R7 | `TestSecondApproval_OffByDefault_DB`, `TestUpdate_NoticeNamesTheRanges` (privatedestinations), `TestRecorderNoticeLines` (consolesetting), `TestAssignRules` (platformrole) |
 | R8 | `TestSecondApproval_Unreadable_DB` (two owners, one owner), `TestUnreadableAsks`, `TestRequiredIgnoresCache` (secondapprovalpolicy) |
 | R9 | `TestFourEyesApprovals_DB` and the other existing approval tests, unchanged; `TestSecondApproval_OffByDefault_DB` (no gate ran) |
+| R10 | `TestApprovalLapsesWhenAnOwnerIsGone_DB` (adminapproval); `TestApproval_RemovedAndRestored_DB` (routes) |

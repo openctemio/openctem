@@ -109,9 +109,10 @@ type VerificationPlan struct {
 	Tier string `json:"tier"`
 	// Requirement is what a person's resolve needs at this tier.
 	Requirement string `json:"requirement"`
-	// SecondPersonRequired: critical tier without a fresh confirmed-fixed
-	// retest — the checklist must be completed by someone other than the
-	// person who resolves.
+	// SecondPersonRequired: a critical finding without a fresh retest that
+	// confirmed the fix (someone other than the person who resolves completes
+	// the checklist), or the caller marked the fix applied and the
+	// organization's proof level asks for someone else.
 	SecondPersonRequired bool `json:"second_person_required"`
 	// ProofPresent: the tier's evidence is recorded and fresh (for the
 	// second-person rule, someone other than the completer may resolve).
@@ -150,6 +151,8 @@ func (s *VulnerabilityService) SetClosureSettings(r ClosureSettingsReader) { s.c
 
 // verificationPlanInput is everything the plan is computed from.
 type verificationPlanInput struct {
+	// Fixer: who marked the fix applied, and whether someone else can verify.
+	Fixer         Fixer
 	Status        vulnerability.FindingStatus
 	Source        vulnerability.FindingSource
 	FindingType   vulnerability.FindingType
@@ -203,6 +206,14 @@ func buildVerificationPlan(in verificationPlanInput) VerificationPlan {
 	default:
 		p.Requirement = VerifyRequireNote
 		p.ProofPresent = true
+	}
+
+	if vulnerability.FixerClosesAlone(personActor(in.CallerID, TransitionPermissions{Verify: true}), vulnerability.TransitionFacts{
+		Severity: in.Severity, PriorityClass: in.PriorityClass, IsKEV: in.IsKEV, ProofToClose: in.ProofToClose,
+		Fixer: in.Fixer.UserID, OtherVerifier: in.Fixer.OtherVerifier, RetestConfirmedFixed: retestProof,
+		ChecklistComplete: checklistProof, ChecklistCompletedBy: ev.ChecklistCompletedBy,
+	}) {
+		p.SecondPersonRequired, p.ProofPresent = true, false
 	}
 
 	p.Evidence = planEvidence(ev, in.CallerID)
@@ -404,6 +415,13 @@ func (s *VulnerabilityService) GetVerificationPlan(ctx context.Context, tenantID
 			return nil, err
 		}
 		in.Evidence = ev
+	}
+	if !in.CallerID.IsZero() {
+		fixers, err := s.Fixers(ctx, tid, in.CallerID, []shared.ID{fid})
+		if err != nil {
+			return nil, err
+		}
+		in.Fixer = fixers[fid]
 	}
 	plan := buildVerificationPlan(in)
 	plan.FindingID = fid.String()

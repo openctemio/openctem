@@ -4,9 +4,9 @@ export type ClosingMode = 'auto' | 'review' | 'off'
 export const CLOSING_MODES: ClosingMode[] = ['auto', 'review', 'off']
 
 /** How much proof a person needs to close a finding by hand. */
-export type ProofToClose = 'none' | 'critical' | 'high'
+export type ProofToClose = 'none' | 'critical' | 'high' | 'every'
 
-export const PROOF_LEVELS: ProofToClose[] = ['none', 'critical', 'high']
+export const PROOF_LEVELS: ProofToClose[] = ['none', 'critical', 'high', 'every']
 
 /** The proof level in force (never saved reads as none). */
 export function effectiveProof(s: Pick<ClosureSettings, 'proof_to_close'>): ProofToClose {

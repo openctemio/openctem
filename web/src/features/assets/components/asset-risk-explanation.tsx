@@ -60,6 +60,12 @@ export function AssetRiskExplanation({ assetId }: AssetRiskExplanationProps) {
         </p>
       )}
 
+      {data.counts_hidden_findings && (
+        <p className="text-muted-foreground">
+          {t('riskScore.why.hiddenFindings', 'The score also counts findings you may not open')}
+        </p>
+      )}
+
       {b.model === LIKELIHOOD_IMPACT ? (
         <p className="font-medium tabular-nums">
           {b.control_reduction > 0
@@ -125,9 +131,11 @@ export function AssetRiskExplanation({ assetId }: AssetRiskExplanationProps) {
       </ul>
 
       {openTiers.length === 0 ? (
-        <p className="text-muted-foreground">
-          {t('riskScore.why.noFindings', 'No open findings: nothing adds risk to this asset.')}
-        </p>
+        !data.counts_hidden_findings && (
+          <p className="text-muted-foreground">
+            {t('riskScore.why.noFindings', 'No open findings: nothing adds risk to this asset.')}
+          </p>
+        )
       ) : (
         <div className="space-y-1">
           <p className="text-xs font-medium text-muted-foreground">

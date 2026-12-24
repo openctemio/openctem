@@ -37,6 +37,9 @@ affected by the key store. A refused trigger releases its key, so a retry
 after fixing the cause runs (`handler/idempotent_start.go`, the durable key
 store of the finding import).
 
+What the answer names is decided each time it is given out, for the data
+scope the caller has then (scan-run-names.md).
+
 A repeat is answered only while the caller may still start the run. The
 route's permission gate (`scans:write` and `scans:execute`) runs before the
 handler, so a caller who has lost either gets the 403, not the stored answer.
@@ -110,6 +113,7 @@ start goes through `TriggerScan` and all its gates.
 | Outcome | What is stored |
 |---|---|
 | Started, failed or refused | The run (a refusal is a blocked run with its code), then the next occurrence |
+| The scope check could not be made | The blocked run says why, and the next run moves to 5 minutes later, or stays at the next occurrence when that comes first |
 | Previous run still active | Audit entry, then the next occurrence |
 | Scan windows closed | The opening as the next run, then the audit entry |
 | Missed | The missed note and the next occurrence in one write, then the notification |
@@ -124,7 +128,7 @@ run. The lease gives the same guarantee:
 |---|---|
 | Before the claim is committed | Nothing changed, the scan is due |
 | After the claim, before the run exists | The lease runs out and another replica starts the occurrence |
-| After the run exists, before the schedule moves | The next claim sees the run and only moves the schedule |
+| After the run exists, before the schedule moves | The next claim sees the run and only moves the schedule. After a scope check that could not be made, the scan then waits for its next occurrence instead of 5 minutes |
 | Around a skip, miss or deferral | Each is one write: done, or the occurrence is taken again. An overlap may be audited twice; a miss whose notification was not queued yet still shows on the scan |
 | Every time, because of this scan | Attempts are counted by the claim: after 5 the blocked run is stored without another start |
 | During a planned stop | The starts in progress get 5 seconds, are then canceled, and their occurrences are given back at once |

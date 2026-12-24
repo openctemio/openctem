@@ -137,6 +137,13 @@ func (s *Service) Preview(ctx context.Context, sc *scan.Scan, userID string) (sc
 	if s.scans == nil {
 		return scangov.Evaluation{}, fmt.Errorf("%w: scans not wired", shared.ErrInternal)
 	}
+	m, _, _, err := s.modes.EffectiveMode(ctx, sc.TenantID)
+	if err != nil {
+		return scangov.Evaluation{}, fmt.Errorf("read scan approval mode: %w", err)
+	}
+	if m == scangov.ModeOff { // the facts are not read for nothing
+		return scangov.Evaluate(m, nil, scangov.Facts{}), nil
+	}
 	_, f, err := s.scans.GovernanceSubjectOf(ctx, sc)
 	if err != nil {
 		return scangov.Evaluation{}, err

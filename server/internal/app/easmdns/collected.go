@@ -97,6 +97,12 @@ func answerOf(a dnsposture.Answer) (dnsprobe.Answer, error) {
 	case a.State == dnsposture.StateAnswered:
 	case a.Reason == dnsposture.ReasonPrivateAddress:
 		return dnsprobe.Answer{}, dnsprobe.ErrServerNotAllowed
+	case a.Reason == reasonNameExcluded:
+		return dnsprobe.Answer{}, errNameExcluded
+	case a.Reason == reasonServerExcluded:
+		return dnsprobe.Answer{}, errServerExcluded
+	case a.Reason == reasonExclusionsUnread:
+		return dnsprobe.Answer{}, errExclusionsUnread
 	case a.Reason == dnsposture.ReasonTimeout, a.Reason == dnsposture.ReasonServerSilent:
 		return dnsprobe.Answer{}, dnsprobe.ErrTimeout
 	default:

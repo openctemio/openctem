@@ -25,6 +25,8 @@ import (
 // reader; owners and administrators are covered by HeldPermissions).
 type fullRoles map[string]bool
 
+func (fullRoles) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (f fullRoles) HasFullDataRole(_ context.Context, tenantID, userID shared.ID) (bool, error) {
 	return f[tenantID.String()+"/"+userID.String()], nil
 }

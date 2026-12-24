@@ -368,9 +368,10 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 	query := `
 		SELECT tm.user_id
 		FROM tenant_members tm
+		JOIN users pu ON pu.id = tm.user_id AND pu.status = 'active'
 		LEFT JOIN notification_preferences np ON np.tenant_id = tm.tenant_id AND np.user_id = tm.user_id
 		WHERE tm.tenant_id = $1
-		  AND tm.status = 'active'
+		  AND tm.status = 'active' AND (tm.expires_at IS NULL OR tm.expires_at > now())
 		  AND (
 			$2::text = 'all'
 			OR ($2::text = 'user' AND tm.user_id = $3::uuid)

@@ -11,15 +11,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/assetdomain"
+	"github.com/openctemio/openctem/server/pkg/domain/lookalike"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/scannertemplate"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 )
@@ -35,8 +41,11 @@ type ApprovalGate interface {
 // GovernanceAssets reads the inventory facts of a scan's targets
 // (*postgres.ScanApprovalRepository). Tenant-scoped.
 type GovernanceAssets interface {
-	TargetAssetFacts(ctx context.Context, tenantID shared.ID, names []string, groupIDs []shared.ID, wildcardRoots []string) (scangov.AssetFacts, error)
-	// SelectedAssetFacts reads the same facts of the assets a rule matched.
+	// TargetAssetFacts reads the assets reached by any of the ways, each one
+	// once.
+	TargetAssetFacts(ctx context.Context, tenantID shared.ID, refs scangov.TargetRefs) (scangov.AssetFacts, error)
+	// SelectedAssetFacts reads the same facts of the assets a rule matched, for
+	// a scan with nothing else to scan.
 	SelectedAssetFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error)
 	// GroupRuleDigests returns, for each of the tenant's listed groups that
 	// has a rule, the digest of the rule and its editor.
@@ -50,9 +59,17 @@ func (s *Service) SetApprovalGate(g ApprovalGate, assets GovernanceAssets) {
 	s.approvalGate, s.governanceAssets = g, assets
 }
 
-// requireApproval runs the approval gate for sc.
+// requireApproval runs the approval gate for sc. With approvals off nothing
+// about the scan's targets is read; a mode that cannot be read refuses the run.
 func (s *Service) requireApproval(ctx context.Context, sc *scan.Scan, actor string) error {
 	if s.approvalGate == nil {
+		return nil
+	}
+	governed, err := s.approvalGate.GovernsRuns(ctx, sc.TenantID)
+	if err != nil {
+		return fmt.Errorf("scan approval could not be checked, run refused: %w", err)
+	}
+	if !governed {
 		return nil
 	}
 	def, facts, err := s.GovernanceSubjectOf(ctx, sc)
@@ -62,11 +79,24 @@ func (s *Service) requireApproval(ctx context.Context, sc *scan.Scan, actor stri
 	return s.approvalGate.CheckRun(ctx, sc, def, facts, actor)
 }
 
-// GovernanceSubject loads the tenant's scan and its definition and facts.
+// GovernanceSubject loads the tenant's scan and its definition and facts. With
+// approvals off both are empty: nothing reads them then. If the mode is
+// switched on between the two reads, a request would carry the digest of an
+// empty definition, which authorizes no real run, so it fails closed. The empty
+// definition must not be used for anything.
 func (s *Service) GovernanceSubject(ctx context.Context, tenantID, scanID shared.ID) (*scan.Scan, scangov.Definition, scangov.Facts, error) {
 	sc, err := s.scanRepo.GetByTenantAndID(ctx, tenantID, scanID)
 	if err != nil {
 		return nil, scangov.Definition{}, scangov.Facts{}, err
+	}
+	if s.approvalGate != nil {
+		governed, err := s.approvalGate.GovernsRuns(ctx, tenantID)
+		if err != nil {
+			return nil, scangov.Definition{}, scangov.Facts{}, err
+		}
+		if !governed {
+			return sc, scangov.Definition{}, scangov.Facts{}, nil
+		}
 	}
 	def, facts, err := s.GovernanceSubjectOf(ctx, sc)
 	return sc, def, facts, err
@@ -161,7 +191,7 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 		SensorPlacement:  placement(sc),
 		ZoneID:           def.ScanZoneID,
 	}
-	var names, roots []string
+	refs := scangov.TargetRefs{GroupIDs: groups}
 	for _, t := range sc.Targets {
 		t = strings.ToLower(strings.TrimSpace(t))
 		switch {
@@ -169,64 +199,107 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 			continue
 		case strings.HasPrefix(t, "*."):
 			facts.DynamicSelectors = true
-			roots = append(roots, strings.TrimPrefix(t, "*."))
+			refs.WildcardRoots = append(refs.WildcardRoots, hostSpellings(strings.TrimPrefix(t, "*."))...)
 		default:
 			if p, err := netip.ParsePrefix(t); err == nil && p.Bits() < p.Addr().BitLen() {
 				facts.DynamicSelectors = true
 				if facts.WidestCIDRPrefix < 0 || p.Bits() < facts.WidestCIDRPrefix {
 					facts.WidestCIDRPrefix = p.Bits()
 				}
+				if r, ok := ipset.PrefixRange(p); ok {
+					refs.Ranges = append(refs.Ranges, r)
+					refs.Hosts = append(refs.Hosts, t, p.Masked().String()) // a network asset of that name
+				}
 				continue
 			}
-			names = append(names, t)
+			if r, ok := rangeTarget(t); ok {
+				refs.Ranges = append(refs.Ranges, r)
+			}
+			names, hosts := namesOfTarget(t)
+			names = slices.Compact(names) // the name as typed is often the stored one
+			refs.Names, refs.Hosts = append(refs.Names, names...), append(refs.Hosts, hosts...)
+			if len(hosts) == 0 {
+				refs.SiteHosts = append(refs.SiteHosts, names...)
+			}
 		}
 		facts.TargetCount++
 	}
-	if s.governanceAssets != nil && (len(names) > 0 || len(groups) > 0 || len(roots) > 0) {
-		af, err := s.governanceAssets.TargetAssetFacts(ctx, sc.TenantID, names, groups, roots)
+	others := len(refs.Names) > 0 || len(refs.Ranges) > 0 || len(groups) > 0 || len(refs.WildcardRoots) > 0
+	if s.governanceAssets != nil && (others || len(selected) > 0) {
+		refs.AssetIDs = make([]shared.ID, len(selected))
+		for i, m := range selected {
+			refs.AssetIDs[i] = m.ID
+		}
+		var af scangov.AssetFacts
+		if others {
+			af, err = s.governanceAssets.TargetAssetFacts(ctx, sc.TenantID, refs)
+		} else {
+			af, err = s.governanceAssets.SelectedAssetFacts(ctx, sc.TenantID, refs.AssetIDs)
+		}
 		if err != nil {
 			return scangov.Definition{}, scangov.Facts{}, err
 		}
 		facts.TargetCount += af.Expanded
 		facts.AssetTags, facts.MaxCriticality, facts.CrownJewel = af.Tags, af.MaxCriticality, af.CrownJewel
 	}
-	if err := s.addSelectionFacts(ctx, sc.TenantID, selected, names, &facts); err != nil {
-		return scangov.Definition{}, scangov.Facts{}, err
-	}
 	return def, facts, nil
 }
 
-// addSelectionFacts adds the assets a rule matched to the facts, without the
-// ones the scan also names (lower case): those are counted and read already.
-func (s *Service) addSelectionFacts(ctx context.Context, tenantID shared.ID, selected []groupScanMember, names []string, facts *scangov.Facts) error {
-	named := make(map[string]bool, len(names))
-	for _, n := range names {
-		named[n] = true
-	}
-	ids := make([]shared.ID, 0, len(selected))
-	for _, m := range selected {
-		if !named[strings.ToLower(m.Name)] {
-			ids = append(ids, m.ID)
+// namesOfTarget returns the names a direct target can be stored under (as typed
+// and normalized), and the host and the service it is on when those are other
+// assets.
+func namesOfTarget(target string) (names, hosts []string) {
+	host := hostSpellings(asset.NormalizeName(asset.HostOf(target), asset.AssetTypeHost, ""))
+	names = []string{target}
+	switch _, _, _, service := asset.SplitServiceName(target); {
+	case strings.Contains(target, "://"):
+		site := asset.NormalizeName(target, asset.AssetTypeApplication, "")
+		for _, h := range host {
+			names = append(names, strings.Replace(site, host[0], h, 1))
 		}
+		return names, append(host, servicesOf(target, host)...)
+	case service:
+		names = append(names, asset.NormalizeName(target, asset.AssetTypeService, "open_port"))
+	default:
+		return append(names, host...), nil
 	}
-	if s.governanceAssets == nil || len(ids) == 0 {
+	return names, host
+}
+
+// servicesOf is the service a URL is on, under each of the names of its host.
+func servicesOf(target string, hosts []string) []string {
+	u, err := url.Parse(target)
+	if err != nil {
 		return nil
 	}
-	af, err := s.governanceAssets.SelectedAssetFacts(ctx, tenantID, ids)
-	if err != nil {
-		return err
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	facts.TargetCount += af.Expanded
-	for _, t := range af.Tags {
-		if !slices.Contains(facts.AssetTags, t) {
-			facts.AssetTags = append(facts.AssetTags, t)
+	if port == "" {
+		return nil
+	}
+	out := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		out = append(out, asset.NormalizeName(net.JoinHostPort(h, port), asset.AssetTypeService, "open_port"))
+	}
+	return out
+}
+
+// hostSpellings is a host name as given, in ASCII and in Unicode: the
+// inventory keeps the spelling a name arrived in.
+func hostSpellings(host string) []string {
+	ascii, ok := assetdomain.NormalizeDNSName(host)
+	if !ok {
+		return []string{host}
+	}
+	out := []string{host}
+	for _, h := range []string{ascii, lookalike.Display(ascii)} {
+		if !slices.Contains(out, h) {
+			out = append(out, h)
 		}
 	}
-	if scangov.CriticalityRank(af.MaxCriticality) > scangov.CriticalityRank(facts.MaxCriticality) {
-		facts.MaxCriticality = af.MaxCriticality
-	}
-	facts.CrownJewel = facts.CrownJewel || af.CrownJewel
-	return nil
+	return out
 }
 
 // governanceSelection adds the scan's rule and the person it is resolved as to

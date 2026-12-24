@@ -38,13 +38,18 @@ import (
 	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
 
-// aiSwitchSettings is the organization's AI settings with AI on or off.
+// aiSwitchSettings is the organization's AI settings with AI on or off, or
+// (err) not readable.
 type aiSwitchSettings struct {
 	tenant.AISettingsRepository
 	off *bool
+	err *error
 }
 
 func (s aiSwitchSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+	if *s.err != nil {
+		return tenant.AISettings{}, *s.err
+	}
 	d.SetOptIn(!*s.off, "admin", time.Now())
 	d.Mode = tenant.AIModePlatform
 	return d, nil
@@ -81,6 +86,7 @@ type aiWorkerHarness struct {
 	worker *aianalysis.WorkerExecutor
 	cmds   *command.Service
 	aiOff  bool
+	aiErr  error
 }
 
 func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
@@ -111,7 +117,7 @@ func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	h.wexec = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: base.svc},
-		aiSwitchSettings{off: &h.aiOff}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
+		aiSwitchSettings{off: &h.aiOff, err: &h.aiErr}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, log)
 	h.wexec.SetAIAgents(h.svc)
 	h.wexec.SetUseCases(tenantai.NewService(base.useCases, nil, nil, nil, nil, nil))

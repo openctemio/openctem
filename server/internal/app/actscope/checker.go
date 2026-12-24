@@ -70,12 +70,21 @@ type Input struct {
 	// RequireActor refuses the check when it has neither a user in the
 	// context, a FallbackUser nor System, instead of acting as the system.
 	RequireActor bool
+	// AsPerson asks what the signed-in person may act on, whatever credential
+	// the request came with. An API key's reads stay on its user's own scope
+	// rows; for this check a key of an administrator, or of a person with a
+	// full-data role, counts as that person.
+	AsPerson bool
 }
 
 // Decision lists what the actor may not scan, with the reason.
 type Decision struct {
 	RefusedTargets map[string]string // target as given -> reason
 	RefusedAssets  map[shared.ID]bool
+	// Unrestricted: the actor may act on every asset of the tenant.
+	Unrestricted bool
+	// Caller is the signed-in user the check acted as, "" for none.
+	Caller string
 }
 
 // Refused reports whether anything was refused.
@@ -187,11 +196,15 @@ func (c *Checker) Check(ctx context.Context, in Input) (*Decision, error) {
 	}
 	canAct, unrestricted := func(shared.ID) bool { return true }, true
 	if !in.System {
-		if canAct, unrestricted, err = c.enforcer.CanActOnAssets(ctx, in.TenantID, in.FallbackUser, ids); err != nil {
+		if canAct, unrestricted, err = c.canAct(ctx, in, ids); err != nil {
 			return nil, err
 		}
 	}
 
+	out.Unrestricted = unrestricted
+	if u, ok := c.enforcer.(ActingUser); ok {
+		out.Caller = u.CallerUserID(ctx)
+	}
 	for _, id := range in.AssetIDs {
 		if !canAct(id) {
 			out.RefusedAssets[id] = true
@@ -246,6 +259,32 @@ func (c *Checker) Check(ctx context.Context, in Input) (*Decision, error) {
 		}
 	}
 	return out, nil
+}
+
+// personScopes resolves a person's own data scope (*datascope.Enforcer).
+type personScopes interface {
+	ActingUser
+	ForUser(ctx context.Context, tenantID, userID shared.ID) (*shared.DataScope, error)
+	Filter(ctx context.Context, scope *shared.DataScope, assetIDs []shared.ID) (func(shared.ID) bool, error)
+}
+
+// canAct is the enforcer's answer for the actor, or for the person behind the
+// request (Input.AsPerson).
+func (c *Checker) canAct(ctx context.Context, in Input, ids []shared.ID) (func(shared.ID) bool, bool, error) {
+	if p, ok := c.enforcer.(personScopes); ok && in.AsPerson {
+		if user, err := shared.IDFromString(p.CallerUserID(ctx)); err == nil && !user.IsZero() {
+			scope, err := p.ForUser(ctx, in.TenantID, user)
+			if err != nil {
+				return nil, false, fmt.Errorf("resolve act scope: %w", err)
+			}
+			if !scope.Restricted() {
+				return func(shared.ID) bool { return true }, true, nil
+			}
+			pred, err := p.Filter(ctx, scope, ids)
+			return pred, false, err
+		}
+	}
+	return c.enforcer.CanActOnAssets(ctx, in.TenantID, in.FallbackUser, ids)
 }
 
 // resolveAssets maps each free-text target that names one of the tenant's

@@ -558,7 +558,9 @@ func Register(
 
 	// Initialize per-user read endpoint rate limiter to prevent enumeration and scraping.
 	// Applied to all GET requests on authenticated tenant-scoped routes via
-	// buildTokenTenantMiddlewares (package-level variable).
+	// buildTokenTenantMiddlewares (package-level variable). Reset on every
+	// Register so a previous router's limiter cannot leak into this one.
+	readRateLimitMiddleware = nil
 	if cfg.RateLimit.Enabled {
 		rl := middleware.NewReadEndpointRateLimiter(
 			middleware.ReadEndpointRateLimitConfigFrom(cfg.RateLimit), log)

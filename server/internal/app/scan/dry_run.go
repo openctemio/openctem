@@ -68,6 +68,9 @@ type DryRunResult struct {
 	// SensorID is the tenant's own zone sensor a zone_sensor_new or
 	// zone_sensor_no_private fix acts on.
 	SensorID string
+	// Rule is the exclusion of a name that leaves the address out (nil when
+	// another rule does; the caller explains that one).
+	Rule *scopedom.RuleRef
 }
 
 // DryRunOutcome is the dry run's answer per target and where the job would
@@ -288,6 +291,9 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	for _, t := range res.Excluded {
 		set(t, func(r *DryRunResult) {
 			r.Code, r.Reason = scopedom.RefusalExcluded, scopedom.RefusalMessages[scopedom.RefusalExcluded]
+			if refs := res.Derived[t]; len(refs) > 0 {
+				r.Rule = &refs[0]
+			}
 		})
 	}
 	for _, rt := range res.Refused {

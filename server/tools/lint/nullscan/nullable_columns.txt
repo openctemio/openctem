@@ -29,6 +29,8 @@ admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until
 admin_sessions.elevation_reason
+admin_sessions.fresh_step_up_action
+admin_sessions.fresh_step_up_at
 admin_sessions.ip
 admin_sessions.pending_idp_issuer
 admin_sessions.pending_idp_subject
