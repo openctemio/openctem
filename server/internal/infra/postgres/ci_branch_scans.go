@@ -18,8 +18,8 @@ const maxBranchScanRuns = 5000
 
 // BranchScans returns the last run that reported on each branch of the
 // tenant's repository, by the branch its findings are recorded on
-// (cirun.Run.ReportBranch). names are the branches the caller
-// shows: only of them it asks whether something other than CI scanned them.
+// (cirun.Run.ReportBranch). names are the branches the caller shows: only of
+// them it asks whether something other than CI scanned them.
 func (r *CIRunRepository) BranchScans(ctx context.Context, tenantID, repositoryID shared.ID, names []string) (map[string]*cirun.BranchScan, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH recent AS (
