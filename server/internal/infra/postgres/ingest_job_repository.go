@@ -380,8 +380,21 @@ func (r *IngestJobRepository) OldestClaimableByLane(ctx context.Context) (map[in
 
 // ReleaseStale resets jobs stuck in processing past the lease back to
 // pending; a job with no attempts left (its lease expiry was its last
-// attempt) is marked dead with apply_failed and returned in dead.
+// attempt) is marked dead with apply_failed and returned in dead. Times stored
+// while the server clock ran ahead are corrected first.
 func (r *IngestJobRepository) ReleaseStale(ctx context.Context, olderThan time.Duration) (int, []*ingestjob.Job, error) {
+	// A waiting job written in the future is due now. A running one keeps its
+	// worker, which may be alive: its lease starts again now.
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE ingest_jobs SET available_at = NOW(), updated_at = NOW()
+		WHERE status = 'pending' AND `+stampedInFutureSQL("available_at")+` AND `+stampedInFutureSQL("updated_at")); err != nil {
+		return 0, nil, fmt.Errorf("correct waiting ingest jobs: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE ingest_jobs SET locked_at = NOW()
+		WHERE status = 'processing' AND `+stampedInFutureSQL("locked_at")); err != nil {
+		return 0, nil, fmt.Errorf("correct ingest job leases: %w", err)
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		UPDATE ingest_jobs j
 		SET status = CASE WHEN j.attempts >= j.max_attempts THEN 'dead' ELSE 'pending' END,
