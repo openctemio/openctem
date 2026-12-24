@@ -288,6 +288,7 @@ jobs:
           bash .github/scripts/check-migration-versions.test.sh >/dev/null
           bash .github/scripts/pr-base-commit.test.sh >/dev/null
           bash .github/scripts/pr-migration-renumber.test.sh >/dev/null
+          bash server/scripts/check-migrations.test.sh >/dev/null
           bash server/scripts/released-migrations.test.sh >/dev/null
           bash server/scripts/released-migrations.sh --check
           bash server/scripts/dev-tools.test.sh >/dev/null
