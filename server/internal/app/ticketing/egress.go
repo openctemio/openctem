@@ -268,7 +268,47 @@ func OutboundTarget(f *vulnerability.Finding, assetName string) string {
 	if FindingContent(f) == ContentFull {
 		loc = f.FilePath()
 	}
-	return vulnerability.FindingTarget(assetName, f.Network().Port, loc)
+	return vulnerability.FindingTarget(OutboundAssetName(f, assetName), f.Network().Port, loc)
+}
+
+// OutboundAssetName is the name of a finding's asset, as a tracker may
+// receive it: an asset can be named by a URL or an address, so the name of a
+// secret or a data exposure finding's asset follows the rule of the location.
+func OutboundAssetName(f *vulnerability.Finding, name string) string {
+	if FindingContent(f) == ContentFull {
+		return name
+	}
+	return safetext.MaskEmails(placeOnly(strings.TrimSpace(name)))
+}
+
+// OutboundTags are the tags a tracker may receive. Scanners write them, so
+// they are free text: a data exposure finding sends none, and a secret one
+// has the addresses in them masked (the renderer removes the secrets).
+func OutboundTags(f *vulnerability.Finding) []string {
+	switch FindingContent(f) {
+	case ContentPersonalData:
+		return nil
+	case ContentSecret:
+		return maskAll(f.Tags())
+	case ContentFull:
+	}
+	return f.Tags()
+}
+
+// OutboundAssetTags are the asset's tags the derived attributes may read.
+func OutboundAssetTags(f *vulnerability.Finding, tags []string) []string {
+	if FindingContent(f) == ContentFull {
+		return tags
+	}
+	return maskAll(tags)
+}
+
+func maskAll(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		out = append(out, safetext.MaskEmails(s))
+	}
+	return out
 }
 
 // OutboundDisplayTitle is OutboundTitle with the target: "<title> on
@@ -297,6 +337,12 @@ func OutboundLocation(f *vulnerability.Finding) string {
 	if FindingContent(f) == ContentFull {
 		return vulnerability.DisplayPath(loc)
 	}
+	return safetext.MaskEmails(vulnerability.DisplayPath(placeOnly(loc)))
+}
+
+// placeOnly keeps the place of a location (see OutboundLocation); addresses in
+// it are masked by the caller.
+func placeOnly(loc string) string {
 	// Cut by hand, not with url.Parse: a location that does not parse must
 	// lose the same parts.
 	loc, _, _ = strings.Cut(loc, "?")
@@ -314,5 +360,5 @@ func OutboundLocation(f *vulnerability.Finding) string {
 	} else if place, fragment, ok := strings.Cut(loc, "#"); ok && strings.Contains(fragment, "=") {
 		loc = place // "C#/app.json" is a directory, "#token=..." is a value
 	}
-	return safetext.MaskEmails(vulnerability.DisplayPath(loc))
+	return loc
 }

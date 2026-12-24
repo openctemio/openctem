@@ -380,6 +380,9 @@ alike:
     exposure finding sends the place only: no query, fragment, path parameters
     or user part, e-mail addresses masked. Any other finding sends the path as
     the console shows it;
+  - the name of the asset (`finding.asset_name`, the target in the title)
+    follows the rule of the location. A data exposure finding sends no tags;
+    a secret one, and the tags of the asset, have e-mail addresses masked;
   - a check result comment (a fix confirmed or refused, a finding seen again)
     uses the title of the ticket, and carries the reason only for a finding
     whose full content may leave. Every comment is redacted as a whole.

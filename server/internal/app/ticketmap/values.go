@@ -44,7 +44,7 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 		"finding.source_kind":   ticketmapdom.Text(ticketmapdom.FindingSourceKind(string(f.Source()), f.Tags())),
 		"finding.tool":          ticketmapdom.Text(f.ToolName()),
 		"finding.is_kev":        ticketmapdom.Bool(f.IsInKEV()),
-		"finding.tags":          ticketmapdom.List(f.Tags()...),
+		"finding.tags":          ticketmapdom.List(ticketing.OutboundTags(f)...),
 		"finding.cwe_ids":       ticketmapdom.List(f.CWEIDs()...),
 		"finding.sla_status":    ticketmapdom.Text(string(f.SLAStatus())),
 		"finding.first_seen_at": ticketmapdom.Date(f.FirstDetectedAt()),
@@ -95,13 +95,14 @@ func FindingValues(f *vulnerability.Finding, asset *AssetInfo, assignee *UserInf
 	}
 	v["finding.display_title"] = ticketmapdom.Text(vulnerability.DisplayTitle(findingTitle(f), ticketing.OutboundTarget(f, assetName)))
 	if asset != nil {
-		v["finding.asset_name"] = ticketmapdom.Text(asset.Name)
+		v["finding.asset_name"] = ticketmapdom.Text(ticketing.OutboundAssetName(f, asset.Name))
 		v["finding.asset_type"] = ticketmapdom.Text(asset.Type)
 		v["finding.asset_criticality"] = ticketmapdom.Text(asset.Criticality)
-		if env := ticketmapdom.Environment(asset.Environment, asset.Tags); env != "" {
+		tags := ticketing.OutboundAssetTags(f, asset.Tags)
+		if env := ticketmapdom.Environment(asset.Environment, tags); env != "" {
 			v["finding.environment"] = ticketmapdom.Text(env)
 		}
-		if codes := ticketmapdom.SystemCodes(asset.Tags); len(codes) > 0 {
+		if codes := ticketmapdom.SystemCodes(tags); len(codes) > 0 {
 			v["finding.asset_systems"] = ticketmapdom.List(codes...)
 		}
 	}
