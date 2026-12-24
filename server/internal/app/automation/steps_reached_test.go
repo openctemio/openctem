@@ -277,9 +277,9 @@ func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]a
 // A step runs only when the way to it was taken, however far behind the
 // condition it stands; preview, simulate and a live run say the same.
 func TestStepsReached(t *testing.T) {
-	twoSteps := []string{"t>c1", "c1:yes>ticket", "ticket>n1"}
+	twoSteps := []string{"t>c1", "c1:yes>issue", "issue>n1"}
 	twoConditions := []string{"t>c1", "c1:yes>c2", "c2:yes>request"}
-	noLine := []string{"t>c1", "c1:no>ticket", "ticket>n1"}
+	noLine := []string{"t>c1", "c1:no>issue", "issue>n1"}
 	bothLines := []string{"t>c1", "c1:yes>a", "a>a2", "c1:no>b", "b>b2"}
 	twoWays := []string{"t>c1", "c1:yes>a", "c1:no>b", "a>end", "b>end"}
 	besides := []string{"t>c1", "c1:yes>a", "a>end", "t>b", "b>end"}
@@ -293,9 +293,9 @@ func TestStepsReached(t *testing.T) {
 		yes   []string
 		want  string
 	}{
-		{"yes line taken", twoSteps, []string{"c1"}, "n1 ticket"},
+		{"yes line taken", twoSteps, []string{"c1"}, "issue n1"},
 		{"step behind a skipped step", twoSteps, nil, ""},
-		{"no line taken", noLine, nil, "n1 ticket"},
+		{"no line taken", noLine, nil, "issue n1"},
 		{"step behind a skipped step of the no line", noLine, []string{"c1"}, ""},
 		{"both lines, yes", bothLines, []string{"c1"}, "a a2"},
 		{"both lines, no", bothLines, nil, "b b2"},
@@ -347,7 +347,7 @@ func TestStepsReached_AfterAPause(t *testing.T) {
 		skipped string // stored as skipped before the pause
 		want    string
 	}{
-		{"step behind a skipped step", []string{"t>a", "a>c1", "c1:yes>ticket", "a>c3", "c3:no>b", "ticket>x", "ticket>end", "b>end"}, "ticket", "a b end"},
+		{"step behind a skipped step", []string{"t>a", "a>c1", "c1:yes>issue", "a>c3", "c3:no>b", "issue>x", "issue>end", "b>end"}, "issue", "a b end"},
 		{"condition behind a skipped condition", []string{"t>a", "a>c1", "c1:yes>c2", "a>c3", "c3:no>b", "c2:yes>x", "c2:no>y"}, "c2", "a b"},
 	}
 	for _, tc := range cases {
@@ -374,9 +374,9 @@ func TestStepsReached_AfterAPause(t *testing.T) {
 // The step that says why: skipped with the branch as its reason, never
 // recorded as done.
 func TestStepsReached_SkippedStepSaysWhy(t *testing.T) {
-	r := newReachRun(t, reachGraph(t, "t>c1", "c1:yes>c2", "c2:yes>ticket", "ticket>n1"), automationdom.ModeLive, reachTrigger("c2")).execute(t)
+	r := newReachRun(t, reachGraph(t, "t>c1", "c1:yes>c2", "c2:yes>issue", "issue>n1"), automationdom.ModeLive, reachTrigger("c2")).execute(t)
 	for _, st := range r.store.steps {
-		if !slices.Contains([]string{"c2", "ticket", "n1"}, st.NodeKey) {
+		if !slices.Contains([]string{"c2", "issue", "n1"}, st.NodeKey) {
 			continue
 		}
 		if st.Status != automationdom.NodeRunStatusSkipped || st.InCount != 0 || !maps.Equal(st.Skipped, map[string]int{automationdom.SkipBranchNotTaken: 1}) {
