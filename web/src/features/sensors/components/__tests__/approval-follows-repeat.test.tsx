@@ -108,11 +108,14 @@ describe('an open approval follows a sensor that asked again', () => {
     expect(within(dialog).queryByRole('radio', { name: '512, tiger, violet, anchor' })).toBeNull()
     for (const r of within(dialog).getAllByRole('radio')) expect(r).not.toBeChecked()
     expect(within(dialog).getByRole('button', { name: 'Approve into Acme' })).toBeDisabled()
+    // Signing in confirms one request: it is asked again for the new one.
+    expect(dialog.querySelector('input[type="password"]')).toHaveValue('')
     // What does not depend on the code stays as typed.
     expect(within(dialog).getByDisplayValue('edge-gw')).toBeInTheDocument()
 
     api.approve.mockResolvedValue({ status: 'approved' })
     await user.click(within(dialog).getByRole('radio', { name: '640, maple, cobalt, harbor' }))
+    await user.type(dialog.querySelector('input[type="password"]')!, 'secret-1')
     await user.click(within(dialog).getByRole('button', { name: 'Approve into Acme' }))
     await waitFor(() =>
       expect(api.approve).toHaveBeenCalledWith(
@@ -162,6 +165,27 @@ describe('an open approval follows a sensor that asked again', () => {
     expect(await within(dialog).findByTestId('pairing-closed')).toBeInTheDocument()
     act(() => api.answer([repeated()]))
     expect(within(dialog).queryByRole('radio')).toBeNull()
+    expect(within(dialog).queryByText(NOTE)).toBeNull()
+  })
+
+  // The same key can also come back with a console code. That is another
+  // question (which sensor it replaces, whether it may be trusted), so it is
+  // reviewed from the start.
+  const replaces = (id: string) => ({ repair_sensor_id: id, repair_sensor_name: `sensor-${id}` })
+  it.each([
+    ['adds a sensor', 'replaces one', {}, replaces('a')],
+    ['replaces a sensor', 'replaces another', replaces('a'), replaces('b')],
+    ['replaces a sensor', 'adds one', replaces('a'), {}],
+    ['cannot be trusted here', 'can', {}, { trust_eligible: true }],
+    ['came with a token', 'came with a console code', {}, { mode: 'reverse' }],
+  ])('does not move when the first %s and the newer %s', async (_a, _b, first, newer) => {
+    act(() => api.answer([request(first)]))
+    const user = userEvent.setup()
+    render(<EnrollmentTokensPanel />)
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    const dialog = await screen.findByRole('dialog')
+    act(() => api.answer([{ ...repeated(), ...newer }]))
+    expect(within(dialog).queryByRole('radio', { name: '640, maple, cobalt, harbor' })).toBeNull()
     expect(within(dialog).queryByText(NOTE)).toBeNull()
   })
 })
