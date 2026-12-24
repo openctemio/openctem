@@ -43,7 +43,8 @@ Rules follow the organization's approval policy (RFC-111,
   matched asset), the rule is stamped `single` (0 approvals) and approved at
   once by its requester at creation (`Service.approveAlone`: the policy is
   judged again under the rule's lock, the sign-off and the approval are one
-  transaction, the rule's audit records it with `decided_alone`). An
+  transaction, the rule's audit and the organization's audit log record it
+  with `decided_alone`). An
   organization cell above the platform default still applies.
 - **Who approves:** members with `findings:suppressions:approve` (owners and
   admins included), never the requester (except the lone-owner path above) and
@@ -152,6 +153,26 @@ approved, rejected or deleted again (409), and is hidden from the default list.
 `GET /suppressions/{id}` still returns one, read only. Its `finding_suppressions`
 rows stay as the record of what it hid. The tenant audit log also gets
 `suppression_rule.deleted`.
+
+## What the audit log records
+
+Every step of a rule is one entry in the organization's audit log, on the
+resource `suppression_rule`:
+
+| Step | Action | Carries |
+|---|---|---|
+| Created by a person | `suppression_rule.created` | the rule's fields |
+| Edited while pending | `suppression_rule.updated` | the changed fields, before and after |
+| Approved | `suppression_rule.approved`, `.signed`, `.self_approved` | findings changed; `decided_alone` when approved at creation |
+| Rejected | `suppression_rule.rejected` | the reason and the requester |
+| Review flag cleared | `suppression_rule.reviewed` | the flag, before and after |
+| Reached its end | `suppression_rule.expired` | the end; the actor is `system` |
+| Deleted | `suppression_rule.deleted` | who |
+
+Requests a repository's own files make in CI are one entry per run
+(`ci_run.exceptions_requested`), not one per rule. The rule's own trail
+(`suppression_rule_audit`) is written in the transaction of each step; the audit
+log entry follows it, and a failed write is logged as a warning.
 
 ## Security
 

@@ -116,7 +116,7 @@ func (m *MockSuppressionRepository) FindMatchingRules(_ context.Context, tenantI
 	return nil, nil
 }
 
-func (m *MockSuppressionRepository) ExpireRules(_ context.Context) (int64, error) {
+func (m *MockSuppressionRepository) ExpireRules(_ context.Context) ([]suppression.ExpiredRule, error) {
 	return 0, nil
 }
 

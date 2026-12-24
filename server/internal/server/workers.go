@@ -589,7 +589,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			AuditRetentionDisabled: !cfg.AuditRetention.Enabled,
 			Logger:                 log.With("controller", "data-expiration"),
 		},
-	).SetScopeTargetExpirer(repos.ScopeTarget))
+	).SetScopeTargetExpirer(repos.ScopeTarget).SetAuditLog(svc.Audit))
 
 	// Asset change timeline (RFC-069): partitions, retention, TTL expiry.
 	w.ControllerManager.Register(controller.NewAssetChangeTimelineController(

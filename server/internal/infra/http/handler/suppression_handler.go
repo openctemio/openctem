@@ -238,6 +238,7 @@ func (h *SuppressionHandler) CreateRule(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.auditRuleCreated(r, rule)
 	h.logger.Info("suppression rule created",
 		"rule_id", rule.ID().String(),
 		"user_id", userID,
@@ -350,12 +351,13 @@ func (h *SuppressionHandler) UpdateRule(w http.ResponseWriter, r *http.Request) 
 		UpdatedBy:   userUUID,
 	}
 
-	rule, err := h.service.UpdateRule(r.Context(), input)
+	rule, before, err := h.service.UpdateRuleWithBefore(r.Context(), input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
+	h.auditRuleUpdated(r, rule, before)
 	h.logger.Info("suppression rule updated",
 		"rule_id", ruleID,
 		"updated_by", userID,
@@ -657,6 +659,72 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 	}
 }
 
+// auditRuleCreated records who asked for a rule and what it hides. When the
+// organization's level let the requester decide alone, the rule applies
+// already: that approval is an entry of its own.
+func (h *SuppressionHandler) auditRuleCreated(r *http.Request, rule *suppression.Rule) {
+	changes := auditdom.NewChanges()
+	for k, v := range rule.AuditFields() {
+		changes.SetAfter(k, v)
+	}
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleCreated, "Suppression rule requested", changes, nil)
+	if rule.Status() == suppression.RuleStatusApproved {
+		h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleApproved,
+			"Suppression rule approved at creation by its requester: the organization's approval level lets them decide alone",
+			nil, map[string]any{"decided_alone": true, "tier": rule.Tier(), "requested_by": rule.RequestedBy().StringOrEmpty(),
+				"suppression_type": string(rule.SuppressionType())})
+	}
+}
+
+// auditRuleUpdated records the fields an edit changed, before and after. An
+// edit that changed nothing is not recorded.
+func (h *SuppressionHandler) auditRuleUpdated(r *http.Request, rule *suppression.Rule, before map[string]any) {
+	changes, after := auditdom.NewChanges(), rule.AuditFields()
+	for k, v := range after {
+		if before[k] != v {
+			changes.Set(k, before[k], v)
+		}
+	}
+	for k, v := range before {
+		if _, kept := after[k]; !kept {
+			changes.Set(k, v, nil)
+		}
+	}
+	if changes.IsEmpty() {
+		return
+	}
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleUpdated, "Suppression rule edited", changes, nil)
+}
+
+// auditRuleEvent writes one entry about a rule to the organization's audit
+// log. The fail-closed row is the rule's own trail, written in the
+// transaction of the change; this is the copy the organization can read.
+func (h *SuppressionHandler) auditRuleEvent(r *http.Request, rule *suppression.Rule, action auditdom.Action, msg string,
+	changes *auditdom.Changes, metadata map[string]any) {
+	if h.auditService == nil {
+		return
+	}
+	actx := auditapp.AuditContext{
+		TenantID:   middleware.GetTenantID(r.Context()),
+		ActorID:    middleware.GetUserID(r.Context()),
+		ActorEmail: auditActorEmail(r.Context()),
+		ActorIP:    getClientIP(r),
+		UserAgent:  r.UserAgent(),
+		RequestID:  middleware.GetRequestID(r.Context()),
+	}
+	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, rule.ID().String()).
+		WithResourceName(rule.Name()).
+		WithMessage(msg).
+		WithSeverity(auditdom.SeverityForAction(action))
+	if changes != nil {
+		event = event.WithChanges(changes)
+	}
+	for k, v := range metadata {
+		event = event.WithMetadata(k, v)
+	}
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, actx, event)
+}
+
 // auditRuleDeleted records the deletion in the tenant audit log. The
 // fail-closed row (who deleted it) is the rule's own audit trail, written in
 // the delete's transaction; this is the tenant-visible copy of it.
@@ -828,6 +896,8 @@ func (h *SuppressionHandler) RejectRule(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleRejected, "Suppression rule rejected", nil,
+		map[string]any{"reason": req.Reason, "requested_by": rule.RequestedBy().StringOrEmpty()})
 	h.logger.Info("suppression rule rejected",
 		"rule_id", ruleID,
 		"rejected_by", userID,
