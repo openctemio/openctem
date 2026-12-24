@@ -375,7 +375,13 @@ func (m assetOwnerMatcher) FindUserIDByEmail(ctx context.Context, tenantID share
 // tracker issues (no caller scope: the background sync and the inbound
 // webhook act for the organization).
 type taskIssueReader struct {
-	repo *postgres.RemediationTaskRepository
+	repo taskMemberRepo
+}
+
+// taskMemberRepo is the part of the task repository taskIssueReader reads.
+type taskMemberRepo interface {
+	GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error)
+	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediationdom.MemberFilter, page pagination.Pagination) (pagination.Result[remediationdom.TaskMember], error)
 }
 
 func (r taskIssueReader) GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error) {
