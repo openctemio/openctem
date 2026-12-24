@@ -150,7 +150,7 @@ Proof of fix                                         Found by   SCA, npm-audit
   | Fix applied, and a retest can run  | Retest now        | `findings:verify` and the server's `can_retest` (the Proof of fix section) |
   | In progress                        | Mark fix applied  | status permission, not a people-written finding, the lifecycle's move      |
   | Resolved, accepted, false positive | none              | (Add to task stays in More)                                                |
-  | Any other state                    | Add to task       | task write permission and the remediation module                           |
+  | Any other state                    | Add to task       | task write permission, the remediation module, not a pentest finding       |
 
   Mark fix applied asks the lifecycle for the move when clicked (as the status menu does) and then takes the
   status menu's path: the note dialog, the organization's move fields, approvals and Undo are unchanged.

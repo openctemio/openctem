@@ -43,6 +43,7 @@ import {
   type FindingStatus,
   type FindingUser,
 } from '../types'
+import { TriageLockedNote } from './triage-locked-note'
 import { AssigneeSelect } from './assignee-select'
 import { CreateTicketDialog } from './create-ticket-dialog'
 import { useCanCreateTicket } from '../hooks/use-can-create-ticket'
@@ -358,6 +359,7 @@ export function FindingDetailDrawer({
                   disabled={locked || !canAssign}
                 />
                 {listNav && !taskNav && <DrawerListNav nav={listNav} />}
+                {locked && <TriageLockedNote className="basis-full" />}
               </>
             }
           />
