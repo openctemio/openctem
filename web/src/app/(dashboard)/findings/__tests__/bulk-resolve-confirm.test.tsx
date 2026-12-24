@@ -116,6 +116,8 @@ let denied = new Set<string>()
 vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: (p: string) => !denied.has(p) }),
 }))
+let mayUseAI = true
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => mayUseAI }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
@@ -444,4 +446,11 @@ describe('Give to AI', () => {
       expect(screen.queryByRole('button', { name: 'Give to AI' })).toBeNull()
     }
   )
+
+  it('is not offered while the organization cannot use AI', () => {
+    mayUseAI = false
+    render(<FindingsPage />)
+    expect(screen.queryByRole('button', { name: 'Give to AI' })).toBeNull()
+    mayUseAI = true
+  })
 })

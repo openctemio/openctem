@@ -36,18 +36,21 @@ export function decisionBlock(
   return null
 }
 
+/** The trial neither passed nor failed it: the person may let the AI go on. */
+export const mayInclude = (k: Pick<TrialKind, 'says'>) =>
+  k.says === 'too_little' || k.says === 'none_false'
+
 /**
  * The kinds of finding the check goes on with: those that passed the trial,
- * and those it says too little about when the person chose them. One that did
- * not pass never goes on.
+ * and those it could not say enough about when the person chose them. One that
+ * did not pass never goes on.
  */
 export function runnableKinds(
   kinds: TrialKind[],
   chosen: string[]
 ): { kinds: string[]; findings: number } {
   const go = kinds.filter(
-    (k) =>
-      k.left !== 0 && (k.says === 'good' || (k.says === 'too_little' && chosen.includes(k.kind)))
+    (k) => k.left !== 0 && (k.says === 'good' || (mayInclude(k) && chosen.includes(k.kind)))
   )
   return { kinds: go.map((k) => k.kind), findings: go.reduce((sum, k) => sum + (k.left ?? 0), 0) }
 }

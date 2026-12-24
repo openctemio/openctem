@@ -24,6 +24,7 @@ import { FindingSelfApproveDialog } from '@/features/findings/components/finding
 import { approvalBatchApi, type ApprovalBatch } from '@/features/findings/api/use-approval-batches'
 import type { DismissSelection } from '@/features/findings/lib/bulk-dismiss'
 import { StartCheckDialog, type CheckSelection } from '@/features/ai-checks'
+import { useAIUsable } from '@/features/ai-checks/api/use-ai-usable'
 import { SuppressionFormDialog } from '@/features/exceptions/components/suppression-form-dialog'
 import { buildFindingsQuery } from '@/features/findings/api/findings-query'
 import {
@@ -879,7 +880,7 @@ function FindingsContent() {
   // hits the remediation module. Hide + skip-fetch when disabled (fail-open on
   // OSS where no modules are reported).
   const remediationEnabled = useModuleEnabled('remediation')
-  const aiEnabled = useModuleEnabled('ai_triage')
+  const aiUsable = useAIUsable()
   // Findings to give to the AI. Non-null = dialog open.
   const [aiSelection, setAISelection] = useState<CheckSelection | null>(null)
   // "Create task from these filters": the list filter becomes query text on
@@ -1370,7 +1371,7 @@ function FindingsContent() {
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
   // The API asks for the same three, and for ai_triage:read to see the answers.
   const canGiveToAI =
-    aiEnabled &&
+    aiUsable &&
     canBulkDismiss &&
     hasPermission(Permission.AITriageTrigger) &&
     hasPermission(Permission.AITriageRead)

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { aiCheck } from '../../__tests__/fixtures'
-import type { CheckAction, HeldReason } from '../../types'
-import { checkNotice, checkScreen, pollEvery } from '../check-view'
+import type { CheckAction, HeldReason, NoFalsePositive } from '../../types'
+import { checkNotice, checkScreen, noFalsePositive, pollEvery } from '../check-view'
 
 const check = aiCheck
 const held = (reason: HeldReason, actions: CheckAction[] = []) =>
@@ -113,4 +113,47 @@ describe('pollEvery', () => {
     expect(pollEvery(check({ state: 'stopped' }))).toBe(0)
     expect(pollEvery(undefined)).toBe(0)
   })
+})
+
+describe('what no trial can show yet', () => {
+  const at = (rows: [string, NoFalsePositive['reason'], number][], answered = 0) =>
+    noFalsePositive(
+      aiCheck({
+        counts: { ...aiCheck().counts, total: 100, left_out: 10, answered },
+        estimate: {
+          ...{ questions: 1, tokens: 1, measured: false, fits: true },
+          no_false_positive: rows.map(([kind, reason, findings]) => ({
+            ...{ kind, reason, findings, of: findings },
+          })),
+        },
+      })
+    )
+
+  it.each([
+    ['every finding left, by a setting', [['code', 'data_level', 90]], 0, true],
+    ['one finding could still be told', [['code', 'data_level', 89]], 0, false],
+    ['every finding, but no setting helps', [['code', 'not_recorded', 90]], 0, false],
+    // Hidden values have their answer already: they neither count nor help.
+    [
+      'the rest is hidden values',
+      [
+        ['code', 'data_level', 60],
+        ['code', 'value_hidden', 30],
+      ],
+      30,
+      true,
+    ],
+    [
+      'hidden values do not fill the gap',
+      [
+        ['code', 'data_level', 30],
+        ['code', 'value_hidden', 30],
+      ],
+      30,
+      false,
+    ],
+  ] as [string, [string, NoFalsePositive['reason'], number][], number, boolean][])(
+    '%s',
+    (_, rows, answered, want) => expect(at(rows, answered).blocked).toBe(want)
+  )
 })

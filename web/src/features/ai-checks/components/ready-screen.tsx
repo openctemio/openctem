@@ -4,6 +4,7 @@
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import Link from '@/components/link'
@@ -11,6 +12,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { formatNumber } from '@/lib/app-locale'
 import { useCanMutate } from '@/lib/permissions'
+import { noFalsePositive } from '../lib/check-view'
 import { leftOutLabel } from '../lib/kinds'
 import { roughTime, timeDetail } from '../lib/time-left'
 import type { AICheck, CheckLevel } from '../types'
@@ -28,10 +30,13 @@ export function ReadyScreen({
   check,
   busy,
   onStart,
+  onAskAll,
 }: {
   check: AICheck
   busy: boolean
   onStart: (settings: { level: CheckLevel; limit_tokens: number }) => void
+  /** Also ask findings without proof, or leave them out again. */
+  onAskAll: (on: boolean) => void
 }) {
   const { t } = useTranslation()
   const canChange = useCanMutate('PUT /api/v1/organization/settings/ai')
@@ -44,6 +49,8 @@ export function ReadyScreen({
       : Number(typed.replace(/[^0-9]/g, ''))
   const reasons = Object.entries(counts.left_out_reasons ?? {}).filter(([, n]) => n > 0)
   const asked = counts.total - counts.left_out
+  const noProof =
+    (counts.left_out_reasons?.no_code ?? 0) + (counts.left_out_reasons?.nothing_recorded ?? 0)
   const may = check.actions?.includes('start') ?? false
 
   return (
@@ -114,6 +121,28 @@ export function ReadyScreen({
       <TokenShortage estimate={estimate && { ...estimate, limit_short: 0 }} />
       {may && (
         <div className="max-w-xl space-y-4">
+          {(noProof > 0 || check.ask_without_proof) && (
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="ai-check-no-proof"
+                  aria-describedby="ai-check-no-proof-hint"
+                  checked={check.ask_without_proof === true}
+                  disabled={busy}
+                  onCheckedChange={(v) => onAskAll(v === true)}
+                />
+                <Label htmlFor="ai-check-no-proof" className="font-normal">
+                  {t('aiWork.ready.askAll', 'Also ask about findings without code or proof')}
+                </Label>
+              </div>
+              <p id="ai-check-no-proof-hint" className="text-muted-foreground text-sm">
+                {t(
+                  'aiWork.ready.askAllHint',
+                  'The AI can only answer Real or Cannot tell for them.'
+                )}
+              </p>
+            </div>
+          )}
           <LevelChoice value={level} onChange={setLevel} />
           <div className="space-y-2">
             <Label htmlFor="ai-check-limit">
@@ -129,6 +158,8 @@ export function ReadyScreen({
           </div>
           <Button
             type="button"
+            // While the settings rule out a result, they come first.
+            variant={noFalsePositive(check).blocked ? 'outline' : 'default'}
             disabled={busy || limit <= 0 || asked === 0}
             onClick={() => onStart({ level, limit_tokens: limit })}
           >

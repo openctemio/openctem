@@ -25,6 +25,7 @@ import type {
   SeriousPage,
   TrialItem,
   TrialSummary,
+  UnansweredPage,
   Verdict,
 } from '../types'
 
@@ -57,6 +58,17 @@ export function useAICheck(id: string | null) {
   return useSWR<AICheck>(useCheckKey(id && aiCheckUrl(id)), read<AICheck>, {
     refreshInterval: pollEvery,
   })
+}
+
+/** The findings of a check without an answer, for one reason or for all. */
+export function useUnanswered(id: string, q: { reason?: string; page: number; perPage: number }) {
+  const params = new URLSearchParams({ page: String(q.page), per_page: String(q.perPage) })
+  if (q.reason) params.set('reason', q.reason)
+  return useSWR<UnansweredPage>(
+    useCheckKey(`${aiCheckUrl(id, 'unanswered')}?${params}`),
+    read<UnansweredPage>,
+    { keepPreviousData: true }
+  )
 }
 
 /** The trial is blind: an answer is kept only for a finding that has been judged. */
@@ -147,7 +159,12 @@ export function createAICheck(body: NewCheck) {
 
 export function changeAICheck(
   id: string,
-  change: { level?: CheckLevel; hours?: CheckHours; limit_tokens?: number }
+  change: {
+    level?: CheckLevel
+    hours?: CheckHours
+    limit_tokens?: number
+    ask_without_proof?: boolean
+  }
 ) {
   return patch<AICheck>(aiCheckUrl(id), change)
 }

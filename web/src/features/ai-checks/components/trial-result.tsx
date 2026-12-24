@@ -10,20 +10,20 @@ import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { PageStack } from '@/features/shared/components/page-stack'
-import { TonePill } from '@/features/shared/components/tone-pill'
+import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useTrial, useTrialSummary } from '../api/use-ai-checks'
-import { runnableKinds } from '../lib/decide'
+import { mayInclude, runnableKinds } from '../lib/decide'
 import { kindLabel, verdictLabel } from '../lib/kinds'
 import type { AICheck, TrialKind } from '../types'
 import { TokenShortage } from './token-shortage'
 
-const SAYS = {
+const SAYS: Record<string, { tone: PillTone; key: string; text: string }> = {
   good: { tone: 'success', key: 'aiWork.result.good', text: 'Passed' },
   bad: { tone: 'warning', key: 'aiWork.result.bad', text: 'Not passed, the AI leaves it out' },
   too_little: { tone: 'muted', key: 'aiWork.result.tooLittle', text: 'Too few to say' },
-} as const
+}
 
 export function TrialResult({
   check,
@@ -79,16 +79,32 @@ export function TrialResult({
             <p className="text-sm tabular-nums">
               {t('aiWork.result.agree', 'Same answer {agree} of {judged}', {
                 agree: formatNumber(k.agree),
-                judged: formatNumber(k.judged),
+                judged: formatNumber(k.compared),
               })}
+              {k.cannot_tell > 0 && (
+                <span className="text-muted-foreground block text-xs">
+                  {t('aiWork.result.cannotTell', '{count} the AI cannot tell', {
+                    count: formatNumber(k.cannot_tell),
+                  })}
+                </span>
+              )}
             </p>
             <p className="text-sm tabular-nums">
               {t('aiWork.result.butReal', 'Real ones called false: {count}', {
                 count: formatNumber(k.but_real),
               })}
             </p>
-            <TonePill tone={SAYS[k.says].tone} label={t(SAYS[k.says].key, SAYS[k.says].text)} />
-            {k.says === 'too_little' && k.left !== 0 && actions.includes('run') && (
+            {k.says === 'none_false' ? (
+              <p className="text-sm">
+                {t(
+                  'aiWork.result.calledNothingFalse',
+                  'The AI called none of these a false positive'
+                )}
+              </p>
+            ) : (
+              <TonePill tone={SAYS[k.says].tone} label={t(SAYS[k.says].key, SAYS[k.says].text)} />
+            )}
+            {mayInclude(k) && k.left !== 0 && actions.includes('run') && (
               <div className="flex basis-full flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
@@ -97,7 +113,7 @@ export function TrialResult({
                   />
                   {t('aiWork.result.include', 'Let the AI do them anyway')}
                 </label>
-                {actions.includes('enlarge') && (
+                {k.says === 'too_little' && actions.includes('enlarge') && (
                   <Button
                     type="button"
                     variant="outline"
@@ -113,6 +129,12 @@ export function TrialResult({
           </li>
         ))}
       </ul>
+      <p className="text-muted-foreground text-sm">
+        {t(
+          'aiWork.result.rule',
+          'A kind passes when at least 90% are the same and the AI calls no real Critical or High finding false.'
+        )}
+      </p>
       {summary.mostly_cannot_tell && (
         <p className="text-sm">
           {t(

@@ -68,6 +68,7 @@ const { AICheckPage } = await import('../check-page')
 const { GroupPage } = await import('../group-page')
 const { OneByOnePage } = await import('../one-by-one')
 const { ResultsPage } = await import('../results-page')
+const { UnansweredPage } = await import('../unanswered-page')
 const { StartCheckDialog } = await import('../start-check-dialog')
 
 const base = '/api/v1/findings/ai-checks/c1'
@@ -307,17 +308,38 @@ describe('what the AI cannot call a false positive', () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       'Source code, all 9,200: the data level holds back the part that would show it.',
       'Servers and network, 300 of 800: the scanner recorded nothing that would show it.',
+      'Most sensitive data sent: Restricted (tab Use cases)',
     ])
     expect(note).not.toHaveTextContent(all)
     expect(button('Try 50 findings first')).toBeEnabled()
   })
 
-  it('says first and once when it is every finding', async () => {
-    page(ready([none('code', 'evidence_off', 9_200), none('secrets', 'never', 800)]))
+  it('a trial will not help while the settings rule it out for every finding', async () => {
+    page(ready([none('code', 'data_level', 9_200), none('web', 'evidence_off', 800)]))
     const note = await screen.findByTestId('ai-check-no-false-positive')
-    expect(note.textContent?.startsWith(all)).toBe(true)
-    expect(note.textContent?.split(all)).toHaveLength(2)
+    expect(note.textContent?.startsWith('A trial will not help yet.')).toBe(true)
+    expect(note).toHaveTextContent('the AI cannot call any of them a false positive')
+    // The settings that are missing, each by its name and its tab.
+    expect(
+      within(note)
+        .getAllByRole('link')
+        .map((l) => [l.textContent, l.getAttribute('href')])
+    ).toEqual([
+      ['Most sensitive data sent: Restricted', '/settings/ai?tab=use-cases'],
+      ['Send what scanners recorded', '/settings/ai?tab=limits'],
+    ])
+    expect(note).toHaveTextContent('Use cases')
+    expect(note).toHaveTextContent('Limits and data')
+    // It may still start, but that is not the main thing to do.
     expect(button('Try 50 findings first')).toBeEnabled()
+    expect(button('Try 50 findings first')).toHaveAttribute('data-variant', 'outline')
+  })
+
+  it('with some affected the trial stays the main thing', async () => {
+    page(ready([none('code', 'data_level', 100, 9_200)]))
+    const note = await screen.findByTestId('ai-check-no-false-positive')
+    expect(note).toHaveTextContent('The AI cannot call 100 findings a false positive')
+    expect(button('Try 50 findings first')).toHaveAttribute('data-variant', 'default')
   })
 
   it('does not blame the settings when no setting helps', async () => {
@@ -343,7 +365,7 @@ describe('what the AI cannot call a false positive', () => {
   it('who may change the settings gets the way there', async () => {
     page(ready([none('code', 'data_level', 9_200)]))
     const note = await screen.findByTestId('ai-check-no-false-positive')
-    expect(within(note).getByRole('link')).toHaveAttribute('href', '/settings/ai')
+    expect(within(note).getByRole('link')).toHaveAttribute('href', '/settings/ai?tab=use-cases')
     expect(note).not.toHaveTextContent('administrator')
   })
 
@@ -352,6 +374,7 @@ describe('what the AI cannot call a false positive', () => {
     page(ready([none('code', 'data_level', 9_200)]))
     const note = await screen.findByTestId('ai-check-no-false-positive')
     expect(note).toHaveTextContent('An administrator of the organization can change this')
+    expect(note).toHaveTextContent('Most sensitive data sent: Restricted')
     expect(screen.queryByRole('link', { name: /settings/i })).toBeNull()
   })
 
@@ -363,6 +386,28 @@ describe('what the AI cannot call a false positive', () => {
       expect(screen.queryByTestId('ai-check-no-false-positive')).toBeNull()
     }
   )
+
+  it('findings without proof are left out, and asked only when the person says so', async () => {
+    const counts = {
+      ...aiCheck().counts,
+      left_out: 300,
+      left_out_reasons: { no_code: 250, nothing_recorded: 50 },
+    }
+    patch.mockResolvedValue(aiCheck({ ...ready([]), state: 'preparing', ask_without_proof: true }))
+    page({ ...ready([]), counts })
+    expect(await screen.findByText(/250 without stored code/)).toBeInTheDocument()
+    const box = screen.getByRole('checkbox', { name: /findings without code or proof/ })
+    expect(box).not.toBeChecked()
+    await userEvent.click(box)
+    expect(patch).toHaveBeenCalledWith(base, { ask_without_proof: true })
+    expect(await screen.findByText(/Finding out which findings are the same/)).toBeInTheDocument()
+  })
+
+  it('no such choice when nothing was left out for it', async () => {
+    page(ready([]))
+    await screen.findByText('Findings to look at')
+    expect(screen.queryByRole('checkbox', { name: /without code or proof/ })).toBeNull()
+  })
 
   it('opening the page reads the check again after it was told, for a new estimate', async () => {
     let told = false
@@ -751,10 +796,44 @@ describe('the trial', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it('says when the AI called none of a kind a false positive, and what it takes to pass', async () => {
+    const kind = (k: string, judged: number, says: string, false_positives = 0) => ({
+      ...{ kind: k, judged, compared: judged - 3, cannot_tell: 3, agree: judged - 3 },
+      ...{ false_positives, but_real: 0, left: 100, says },
+    })
+    serve({
+      [base]: aiCheck({ state: 'review', trial_left: 0, actions: ['run', 'enlarge'] }),
+      [`${base}/trial`]: [],
+      [`${base}/trial/summary`]: {
+        kinds: [kind('code', 20, 'none_false'), kind('web', 7, 'too_little')],
+        mostly_cannot_tell: false,
+      },
+    })
+    show(<AICheckPage id="c1" />)
+    const [code, web] = (await screen.findAllByRole('listitem')).filter((l) =>
+      l.textContent?.includes('Same answer')
+    )
+    expect(code).toHaveTextContent('The AI called none of these a false positive')
+    expect(code).not.toHaveTextContent('Too few to say')
+    expect(code).toHaveTextContent('Same answer 17 of 17')
+    expect(code).toHaveTextContent('3 the AI cannot tell')
+    // It may go on, but ten more would not change what the AI says.
+    expect(within(code).getByRole('checkbox')).toBeInTheDocument()
+    expect(within(code).queryByRole('button', { name: 'Try 10 more' })).toBeNull()
+    expect(web).toHaveTextContent('Too few to say')
+    expect(
+      screen.getByText(
+        /at least 90% are the same and the AI calls no real Critical or High finding false/
+      )
+    ).toBeInTheDocument()
+  })
+
   it('the result runs only the kinds that passed, or that the person added', async () => {
     const kind = (k: string, says: string) => ({
       kind: k,
       judged: 10,
+      compared: 10,
+      cannot_tell: 0,
       agree: 9,
       false_positives: 3,
       but_real: 0,
@@ -1065,5 +1144,42 @@ describe('findings whose value is hidden', () => {
     show(<GroupPage id="c1" groupKey="g1" />)
     await waitFor(() => expect(screen.getAllByText(said)).toHaveLength(2))
     expect(screen.queryByText('Suggested by AI triage')).toBeNull()
+  })
+})
+
+describe('the findings without an answer', () => {
+  const one = {
+    ...{ finding_id: 'a/b', title: 'SQL query', severity: 'high', known_exploited: false },
+    ...{ kind: 'code', location: 'src/a.go:3' },
+  }
+
+  it('says for each why, and opens the finding', async () => {
+    serve({
+      [base]: aiCheck(),
+      [`${base}/unanswered?page=1&per_page=25`]: {
+        data: [
+          { ...one, outcome: 'left_out', reason: 'no_code' },
+          { ...one, finding_id: 'c', outcome: 'failed', reason: 'invalid_response' },
+          { ...one, finding_id: 'd', outcome: 'left_out', reason: 'a_newer_reason' },
+        ],
+        ...{ total: 3, page: 1, per_page: 25 },
+      },
+    })
+    show(<UnansweredPage id="c1" />)
+    expect((await screen.findAllByText('Not asked: without stored code')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/answer that could not be read/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Not asked: another reason').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'SQL query' })[0]).toHaveAttribute(
+      'href',
+      '/findings/a%2Fb'
+    )
+  })
+
+  it('is reached from the numbers of the work', async () => {
+    serve({ [base]: aiCheck() })
+    show(<AICheckPage id="c1" />)
+    expect(
+      await screen.findByRole('link', { name: 'Show those without an answer' })
+    ).toHaveAttribute('href', '/ai-work/c1/unanswered')
   })
 })

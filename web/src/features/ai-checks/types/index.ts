@@ -77,9 +77,11 @@ export interface AICheck {
   state: CheckState
   held?: HeldReason
   held_since?: string
-  /** Much finished work waits for people, so little is asked. Not a stop. */
+  /** Much finished work waits for people, so fewer are asked at once. Not a stop. */
   slow: boolean
   level: CheckLevel
+  /** Also asks findings without stored code or proof; false: they are left out. */
+  ask_without_proof?: boolean
   /** Absent: day and night. */
   hours?: CheckHours
   kinds: string[]
@@ -103,6 +105,8 @@ export interface AICheck {
     waiting: number
     left_out: number
     left_out_reasons: Record<string, number> | null
+    /** How many were asked without an answer to use, per failure code. */
+    failed_reasons?: Record<string, number> | null
     /** Without the answers of the trial that nobody has judged. */
     verdicts: Partial<Record<Verdict, number>> | null
     /** The AI was not asked: the value of a password, key or token is hidden. */
@@ -136,7 +140,8 @@ export interface AICheck {
 export interface NoFalsePositive {
   kind: string
   /** evidence_off and data_level are AI settings; the other two no setting changes. */
-  reason: 'evidence_off' | 'data_level' | 'not_recorded' | 'never' | 'value_hidden'
+  reason:
+    'evidence_off' | 'data_level' | 'not_recorded' | 'never' | 'value_hidden' | 'too_few_lines'
   findings: number
   of: number
 }
@@ -184,18 +189,44 @@ export interface TrialItem {
 export interface TrialKind {
   kind: string
   judged: number
+  /** Those where the AI said real or likely false positive. */
+  compared: number
+  /** Out of `compared`. */
   agree: number
+  /** Those where the AI cannot tell. */
+  cannot_tell: number
   false_positives: number
   /** The AI called them a likely false positive, the person called them real. */
   but_real: number
   /** Findings of the kind still to ask. */
   left?: number
-  says: 'good' | 'bad' | 'too_little'
+  /** none_false: enough agree, but the AI called none of them a false positive. */
+  says: 'good' | 'bad' | 'too_little' | 'none_false'
 }
 
 export interface TrialSummary {
   kinds: TrialKind[]
   mostly_cannot_tell: boolean
+}
+
+/** A finding of a check without an answer of the AI. */
+export interface UnansweredItem {
+  finding_id: string
+  title: string
+  severity: string
+  known_exploited: boolean
+  kind: string
+  location?: string
+  outcome: 'failed' | 'left_out'
+  /** A failure code, or why it was left out. */
+  reason: string
+}
+
+export interface UnansweredPage {
+  data: UnansweredItem[]
+  total: number
+  page: number
+  per_page: number
 }
 
 export interface PersonAt {

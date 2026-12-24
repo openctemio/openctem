@@ -241,6 +241,7 @@ export function AICheckPage({ id }: { id: string }) {
             check={check}
             busy={busy}
             onStart={(settings) => void start(settings, check)}
+            onAskAll={(on) => void act(() => changeAICheck(id, { ask_without_proof: on }))}
           />
         )}
         {trialOpen && (

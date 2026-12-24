@@ -22,6 +22,7 @@ import { PATHS_WITHOUT_PAGE, isIdSegment } from '@/components/layout/breadcrumb-
 export const DYNAMIC_PAGE_ROUTES: readonly string[] = [
   '/ai-work/[id]',
   '/ai-work/[id]/one-by-one',
+  '/ai-work/[id]/unanswered',
   '/ai-work/[id]/results',
   '/ai-work/[id]/results/[id]',
   '/assets/[id]',

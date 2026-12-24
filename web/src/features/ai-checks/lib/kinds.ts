@@ -42,6 +42,8 @@ const LEFT_OUT: Record<string, string> = {
   not_allowed_for_ai: 'your AI settings do not allow them',
   nothing_to_send: 'nothing in them to look at',
   too_large: 'too large for the model',
+  no_code: 'without stored code',
+  nothing_recorded: 'without anything recorded by the scanner',
   other: 'another reason',
 }
 
@@ -61,6 +63,7 @@ const WHY: Record<string, string> = {
   two_answers: 'Asked twice, the AI gave two different answers.',
   value_hidden:
     'The AI was not asked: the value is hidden, so an example and a live password look the same. A person looks at each one.',
+  too_few_lines: 'Too few lines of code are stored to call it a false positive.',
   other: 'The AI cannot tell.',
 }
 
@@ -82,6 +85,7 @@ const NO_GROUND: Record<string, string> = {
   never: 'leaked secrets, findings a person wrote and texts that give orders need a person.',
   value_hidden:
     'the AI is not asked: the value is hidden, so an example and a live password look the same.',
+  too_few_lines: 'too few lines of code are stored to show it.',
   other: 'another reason.',
 }
 
@@ -98,6 +102,7 @@ const SENT: Record<string, { key: string; text: string }> = {
   'finding.fix_advice': { key: 'fixAdvice', text: 'the advice for a fix' },
   'finding.package': { key: 'package', text: 'the package' },
   'finding.snippet': { key: 'code', text: 'the code' },
+  'finding.context_snippet': { key: 'codeAround', text: 'the code around the line' },
   'finding.http_request': { key: 'request', text: 'the request' },
   'finding.http_response': { key: 'response', text: 'the response' },
   'finding.scanner_output': { key: 'output', text: 'the output of the tool' },

@@ -58,9 +58,11 @@ describe('decisionBlock', () => {
 })
 
 describe('runnableKinds', () => {
-  const kind = (k: string, says: 'good' | 'bad' | 'too_little', left: number) => ({
+  const kind = (k: string, says: 'good' | 'bad' | 'too_little' | 'none_false', left: number) => ({
     kind: k,
     judged: 10,
+    compared: 10,
+    cannot_tell: 0,
     agree: 10,
     false_positives: 4,
     but_real: 0,
@@ -73,9 +75,11 @@ describe('runnableKinds', () => {
       kind('dast', 'good', 5120),
       kind('va', 'bad', 4764),
       kind('iac', 'too_little', 20),
+      kind('cloud', 'none_false', 7),
     ]
     expect(runnableKinds(kinds, [])).toEqual({ kinds: ['dast'], findings: 5120 })
     expect(runnableKinds(kinds, ['iac', 'va'])).toEqual({ kinds: ['dast', 'iac'], findings: 5140 })
+    expect(runnableKinds(kinds, ['cloud'])).toEqual({ kinds: ['dast', 'cloud'], findings: 5127 })
   })
 
   it('leaves out a kind with nothing left', () => {

@@ -86,6 +86,26 @@ export function checkNotice(check: AICheck): CheckNotice | null {
   return null
 }
 
+/** What an AI setting can change about "the AI can never call it a false positive". */
+export type MissingSetting = 'data_level' | 'evidence_off'
+
+/**
+ * The findings the AI can never call a false positive. `blocked`: that is every
+ * finding still to ask, and a setting is why, so a trial tells nothing yet.
+ */
+export function noFalsePositive(check: AICheck) {
+  const rows = (check.estimate?.no_false_positive ?? []).filter((r) => r.findings > 0)
+  const { total, left_out, answered } = check.counts
+  // The ones whose value is hidden have their answer before the start.
+  const toAsk = rows.filter((r) => r.reason !== 'value_hidden')
+  const every =
+    toAsk.length > 0 && toAsk.reduce((sum, r) => sum + r.findings, 0) >= total - left_out - answered
+  const missing = (['data_level', 'evidence_off'] as MissingSetting[]).filter((s) =>
+    rows.some((r) => r.reason === s)
+  )
+  return { rows, every, missing, blocked: rows.length > 0 && every && missing.length > 0 }
+}
+
 /** Milliseconds until the next read; 0: no more reads. */
 export function pollEvery(check: AICheck | undefined): number {
   if (!check || ended(check)) return 0
