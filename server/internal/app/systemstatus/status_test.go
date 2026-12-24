@@ -165,9 +165,17 @@ func TestParseNamed(t *testing.T) {
 	}
 }
 
-type fakeNotifier struct{ subjects []string }
+type fakeNotifier struct {
+	subjects []string
+	tries    int
+	err      error
+}
 
 func (f *fakeNotifier) NotifyAdmins(_ context.Context, subject, _ string) error {
+	f.tries++
+	if f.err != nil {
+		return f.err
+	}
 	f.subjects = append(f.subjects, subject)
 	return nil
 }
