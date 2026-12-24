@@ -391,6 +391,8 @@ func TestKeys_DASTPointIsSchemeFreeOnDefaultPortsOnly(t *testing.T) {
 		"other host":   dast("x", "r", "GET", "https://www.example.com/p", "id"),
 		"other path":   dast("x", "r", "GET", "https://shop.example.com/q", "id"),
 		"other params": dast("x", "r", "GET", "https://shop.example.com/p", "id,q"),
+		"weak parameter": {ID: "x", AssetID: "asset-1", Kind: "dast", Rule: "r", Method: "GET", URL: "https://shop.example.com/p", Params: "id",
+			Parameter: "query:id"},
 	} {
 		if k, _ := dastPoint(t, f); k.Key == bk.Key {
 			t.Errorf("%s must be part of the dast_point key", name)

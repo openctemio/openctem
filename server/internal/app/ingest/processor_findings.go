@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/severity"
@@ -319,6 +320,8 @@ func (p *FindingProcessor) processBatch(
 		// had before its advisory ids were replaced by the CVE the feed
 		// aliases them to.
 		aliasFormer []string
+		// pos is the position among the candidates.
+		pos int
 	}
 
 	// Helper to create FailedFinding from findingMeta
@@ -433,6 +436,7 @@ func (p *FindingProcessor) processBatch(
 
 			candidates = append(candidates, findingMeta{
 				index:       i,
+				pos:         len(candidates),
 				finding:     ctisFinding,
 				assetID:     targetAssetID,
 				branchID:    branchID,
@@ -489,6 +493,14 @@ func (p *FindingProcessor) processBatch(
 		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
 	}
 
+	// Which results may be another problem than the stored finding a former
+	// key of theirs leads to (sast_line_decision.go).
+	lineCandidates := make([]lineCandidate, len(candidates))
+	for i := range candidates {
+		lineCandidates[i] = lineCandidate{identity: candidates[i].identity}
+	}
+	rule := newLineRule(p, tenantID, lineCandidates)
+
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
 	// in this batch that reports it, so its triage carries over before the
@@ -502,7 +514,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 1b': a finding still keyed by its version-1 key takes its
 	// version-2 key on this sighting; the old key stays its alias (RFC-043 §6).
 	adoptV1KeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{from: fm.v1, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 	// A finding the old ingest keyed on the report's own fingerprint is taken
 	// over only by the same issue (asset, rule, tool, location), never on
@@ -510,12 +522,12 @@ func (p *FindingProcessor) processBatch(
 	adoptLegacyClientKeysOf(ctx, p, tenantID, candidates,
 		func(fm findingMeta) (string, string, *vulnerability.IdentityKey, vulnerability.AdoptGuard) {
 			return fm.legacy, fm.fingerprint, fm.identity, adoptGuardOf(fm.assetID, &fm.finding, report)
-		})
+		}, rule, func(fm findingMeta) int { return fm.pos })
 	// A SAST finding stored under its line-anchored key takes its
 	// code-anchored key once a report carries the code (a producer that
 	// started sending the snippet or its hash), keeping its triage.
 	adoptFormerKeysOf(ctx, p, tenantID, candidates, func(fm findingMeta) adoptKeys {
-		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report)}
+		return adoptKeys{froms: fm.formers, identity: fm.identity, guard: adoptGuardOf(fm.assetID, &fm.finding, report), rule: rule, item: fm.pos}
 	})
 
 	// Step 1c: a key a finding gave up (an asset merge, a duplicate folded
@@ -523,6 +535,16 @@ func (p *FindingProcessor) processBatch(
 	// carries it now (RFC-043 §6). Look the keys up so the re-sighting lands
 	// on that finding instead of creating a new one.
 	aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, candidates, func(fm findingMeta) string { return fm.fingerprint })
+	keyOf := func(item int) string { return candidates[item].fingerprint }
+	rule.dropAliases(ctx, aliases, keyOf)
+	if err := rule.failed(); err != nil {
+		// Nothing of the findings is stored and the report runs again.
+		if output.retryErr == nil {
+			output.retryErr = err
+		}
+		return fmt.Errorf("check stored findings: %w", err)
+	}
+	apartFrom := rule.apartByKey(keyOf)
 
 	var mitigations []vulnerability.SourceMitigation
 	repoOf := sourceRepositoryLookup(report)
@@ -843,6 +865,7 @@ func (p *FindingProcessor) processBatch(
 			}
 
 			recordChecks()
+			p.linkSeparateFindings(ctx, tenantID, createdFindings, apartFrom)
 			if len(createdFindings) > 0 {
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
@@ -1194,7 +1217,11 @@ func (p *FindingProcessor) knownFingerprints(
 				unknown = append(unknown, fp)
 			}
 		}
-		for alias, current := range resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp }) {
+		aliases := resolveFingerprintAliasesOf(ctx, p, tenantID, unknown, func(fp string) string { return fp })
+		if err := p.withoutDecidedLineKeys(ctx, tenantID, aliases); err != nil {
+			return nil, err
+		}
+		for alias, current := range aliases {
 			known[alias] = current
 		}
 	}
@@ -1317,7 +1344,7 @@ func adoptGuardOf(assetID shared.ID, f *ctis.Finding, report *ctis.Report) vulne
 		g.Tool = report.Tool.Name
 	}
 	if f.Location != nil {
-		g.Path = f.Location.Path
+		g.Path = vulnerability.StoredPath(f.Location.Path)
 	}
 	return g
 }
@@ -1473,6 +1500,9 @@ func (p *FindingProcessor) buildFinding(
 
 	// Set basic fields
 	p.setFindingBasicFields(f, ctisFinding)
+	if r := f.Remediation(); r != nil {
+		r.FromRule = adviceFromRule(report, ctisFinding)
+	}
 
 	// Set location and branch info
 	p.setFindingLocationFields(f, ctisFinding, report)
@@ -1582,7 +1612,7 @@ func (p *FindingProcessor) setFindingLocationFields(f *vulnerability.Finding, ct
 	// Set location
 	if ctisFinding.Location != nil && ctisFinding.Location.Path != "" {
 		f.SetLocation(
-			ctisFinding.Location.Path,
+			vulnerability.StoredPath(ctisFinding.Location.Path),
 			ctisFinding.Location.StartLine,
 			ctisFinding.Location.EndLine,
 			ctisFinding.Location.StartColumn,
@@ -1633,7 +1663,9 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 			score := *s.Value
 			cvssScore = &score
 		}
-		cvssVector = s.Vector
+		if utf8.RuneCountInString(s.Vector) <= maxCVSSVectorLen {
+			cvssVector = s.Vector // a cut vector is a wrong one; scores[] keeps it
+		}
 	}
 
 	// Collect CWE IDs
@@ -1658,10 +1690,10 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// framework owasp_asvs).
 	if c := ctisFinding.Compliance; c != nil && c.Framework == ctis.ComplianceFramework("owasp_asvs") {
 		if c.ControlID != "" {
-			f.SetASVSControlID(c.ControlID)
+			f.SetASVSControlID(vulnerability.ShortenHashed(c.ControlID, maxASVSControlIDLen))
 		}
 		if c.ControlName != "" {
-			f.SetASVSSection(c.ControlName)
+			f.SetASVSSection((&textCapper{}).str(c.ControlName, maxASVSSectionLen))
 		}
 	}
 

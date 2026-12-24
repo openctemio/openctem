@@ -208,6 +208,8 @@ const (
 	// it, is enrolled at instance scope and confirms its key.
 	AuditActionInstanceTokenCreate   = "sensor.instance_enrollment_token.create"
 	AuditActionInstanceTokenRedeem   = "sensor.instance_enrollment_token.redeem"
+	AuditActionInstanceTokenRepeat   = "sensor.instance_enrollment_token.repeat"
+	AuditActionInstanceTokenRefused  = "sensor.instance_enrollment_token.refused"
 	AuditActionSharedSensorEnrolled  = "sensor.shared_enrolled"
 	AuditActionSharedSensorConfirmed = "sensor.shared_pairing_completed"
 
