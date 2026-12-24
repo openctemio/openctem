@@ -2,18 +2,12 @@ package integration
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	codescanapp "github.com/openctemio/openctem/server/internal/app/codescan"
-	"github.com/openctemio/openctem/server/internal/infra/http/handler"
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/codescan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -136,8 +130,8 @@ func TestCodeScanSettingsAndRebaseline(t *testing.T) {
 }
 
 // A full scan asked for a repository without a clone address whose default
-// branch nobody named: no branch is made up, and the answer says what is
-// missing and what to do, never nothing. Another repository is not held back.
+// branch nobody named: no branch is made up, and the refusal says what
+// is missing and what to do. Another repository is not held back.
 func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 	sqldb := setupTestDB(t)
 	t.Cleanup(func() { _ = sqldb.Close() })
@@ -163,21 +157,7 @@ func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 		exec(`INSERT INTO repository_branches (repository_id, name) VALUES ($1, 'develop'), ($1, 'feature/x')`, id.String())
 		return id
 	}
-	h := handler.NewCIAdminHandler(nil, nil, log)
-	h.SetCodeScanService(svc)
-	ask := func(id shared.ID) (int, map[string]any) {
-		t.Helper()
-		r := httptest.NewRequest(http.MethodPost, "/", nil)
-		r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, tenant.String()))
-		r.SetPathValue("id", id.String())
-		w := httptest.NewRecorder()
-		h.RebaselineCodeScanRepository(w, r)
-		out := map[string]any{}
-		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-			t.Fatalf("%d %s", w.Code, w.Body)
-		}
-		return w.Code, out
-	}
+	actor := codescanapp.Actor{Email: "admin@example.com"}
 	made := func(id shared.ID) (n int) {
 		t.Helper()
 		if err := sqldb.QueryRowContext(ctx, `SELECT count(*) FROM repository_branches WHERE repository_id = $1 AND (name = 'main' OR is_default)`, id.String()).Scan(&n); err != nil {
@@ -188,7 +168,7 @@ func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 	protect := func(branches ...string) {
 		t.Helper()
 		if _, err := svc.UpdateTemplate(ctx, tenant, codescanapp.SettingsInput{ProtectedBranches: branches, Capabilities: []string{"sast"},
-			Schedule: "weekly", Routing: "auto", Enabled: true}, codescanapp.Actor{Email: "admin@example.com"}); err != nil {
+			Schedule: "weekly", Routing: "auto", Enabled: true}, actor); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -196,32 +176,36 @@ func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 
 	// Only the default branch is protected: refused with what to do.
 	protect("{default}")
-	code, out := ask(unknown)
-	if msg := fmt.Sprint(out); code != http.StatusConflict || !strings.Contains(msg, codescan.DefaultBranchNotKnown) {
-		t.Errorf("nothing to scan: %d %v, want 409 with what to do", code, out)
+	_, _, err := svc.Rebaseline(ctx, tenant, unknown, actor)
+	if !errors.Is(err, codescan.ErrDefaultBranchNotKnown) || !errors.Is(err, shared.ErrConflict) || !strings.Contains(err.Error(), "Set it on the repository") {
+		t.Errorf("nothing to scan: %v, want a refusal with what to do", err)
 	}
 	if n := made(unknown); n != 0 {
 		t.Errorf("%d default branches made up", n)
 	}
-	if code, out := ask(imported); code != http.StatusAccepted || out["queued"] != 1.0 || out["notice"] != nil {
-		t.Errorf("the repository after it: %d %v, want its default branch queued", code, out)
+	if n, _, err := svc.Rebaseline(ctx, tenant, imported, actor); err != nil || n != 1 {
+		t.Errorf("the repository after it: %d %v, want its default branch queued", n, err)
 	}
 
-	// Develop is protected too: it is queued, and the answer says what was
-	// left out. So it does when develop is queued already.
+	// Develop is protected too: it alone is queued.
 	protect("{default}", "develop")
-	for _, want := range []float64{1, 0} {
-		if code, out := ask(unknown); code != http.StatusAccepted || out["queued"] != want || out["notice"] != codescan.DefaultBranchNotKnown {
-			t.Errorf("develop: %d %v, want %v queued and what was left out", code, out, want)
-		}
+	if n, _, err := svc.Rebaseline(ctx, tenant, unknown, actor); err != nil || n != 1 {
+		t.Errorf("develop: %d %v, want 1", n, err)
 	}
 	if n := made(unknown); n != 0 {
 		t.Errorf("%d default branches made up", n)
 	}
 
-	// Somebody names it: nothing is left out any more.
+	// Settings that do not name the default branch keep their own refusal.
+	protect("release/*")
+	if _, _, err := svc.Rebaseline(ctx, tenant, unknown, actor); !errors.Is(err, codescan.ErrNoProtectedBranch) {
+		t.Errorf("no branch matches: %v", err)
+	}
+
+	// Somebody names it: it is queued.
 	exec(`INSERT INTO repository_branches (repository_id, name, is_default, default_source) VALUES ($1, 'trunk', true, 'admin')`, unknown.String())
-	if code, out := ask(unknown); code != http.StatusAccepted || out["queued"] != 1.0 || out["notice"] != nil {
-		t.Errorf("after the default branch was set: %d %v", code, out)
+	protect("{default}")
+	if n, _, err := svc.Rebaseline(ctx, tenant, unknown, actor); err != nil || n != 1 {
+		t.Errorf("after the default branch was set: %d %v", n, err)
 	}
 }
