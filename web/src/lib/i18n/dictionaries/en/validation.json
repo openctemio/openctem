@@ -111,6 +111,8 @@
   "validation.controlTesting.recordTitle": "Record test result",
   "validation.controlTesting.recorded": "Test result recorded",
   "validation.controlTesting.recording": "Recording…",
+  "validation.controlTesting.resultPlaceholder": "Choose a result",
+  "validation.controlTesting.resultRequired": "Choose a result.",
   "validation.controlTesting.risk.critical": "Critical",
   "validation.controlTesting.risk.high": "High",
   "validation.controlTesting.risk.low": "Low",
