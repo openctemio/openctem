@@ -163,7 +163,8 @@ settings forms, graphs, wizards and editors, the member's own account pages,
 the personal pages every member opens (`/my-work`, `/notifications`: a view
 is gated by the read permission of its page's list, and they have none),
 and the fixed presets of the Needs attention list (they share the views of
-`assets.attention`). Detail and edit pages (a route with an id) need no entry.
+`assets.attention`), and lists without filter, sort or search (`/ai-work`: a
+view would hold nothing). Detail and edit pages (a route with an id) need no entry.
 
 The **Campaigns** list (`/campaigns`) has no views either: it merges Test and Fix
 campaigns, which are read with different permissions, and a view is gated by
