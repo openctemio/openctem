@@ -551,7 +551,7 @@
   "serverText.settings.ai_autonomy_widened.title": "AI agents may change more without a person",
   "serverText.settings.ai_real_data_allowed.body": "{who} let real host names, addresses, people and code from findings go to {address}.",
   "serverText.settings.ai_real_data_allowed.title": "The AI model gets real data",
-  "serverText.settings.ai_real_secrets_allowed.body": "{who} let passwords, keys and tokens found in findings go to {address}.",
+  "serverText.settings.ai_real_secrets_allowed.body": "{who} let passwords, keys and tokens in the title or description of findings go to {address}.",
   "serverText.settings.ai_real_secrets_allowed.title": "The AI model gets secret values",
   "serverText.settings.ai_use_case.auto_apply_on": "results now apply without a person when they only add information",
   "serverText.settings.ai_use_case.ceiling_raised": "data up to {ceiling} is now sent to the AI provider",

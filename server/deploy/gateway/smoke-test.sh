@@ -22,7 +22,7 @@ certs="$run-certs"
 fail=0
 
 cleanup() {
-	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-gwf" "$run-gwp" "$run-gwq" "$run-gwnone" "$run-gwhost" "$run-api" "$run-web" "$run-mtls" >/dev/null 2>&1 || true
+	docker rm -f "$run-cfgfill" "$run-gw" "$run-gwr" "$run-gwt" "$run-gwn" "$run-gwh" "$run-gwc" "$run-gwu" "$run-gwl4" "$run-gwa" "$run-gwb" "$run-gwf" "$run-gwp" "$run-gwq" "$run-gwnone" "$run-gwhost" "$run-gwports" "$run-api" "$run-web" "$run-console" "$run-mtls" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 	if [ -z "${GATEWAY_L4_IMAGE:-}" ]; then docker rmi "$run-l4" >/dev/null 2>&1 || true; fi
 	docker volume rm "$cfg" "$certs" >/dev/null 2>&1 || true
@@ -81,9 +81,16 @@ done
 echo "== The configuration the entrypoint makes validates, in every TLS mode and console mode"
 for mode in internal acme files http; do
 	if [ "$mode" = files ] && ! have_cert; then continue; fi
-	for h in "203.0.113.10 port" "ctem.example.test port" "localhost port" "ctem.example.test host" "ctem.example.test off"; do
-		if docker run --rm -e OPENCTEM_TLS_MODE="$mode" -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME="${h% *}" \
-			-e ACME_EMAIL=ops@example.com -e OPENCTEM_ADMIN_SITE="${h#* }" -e OPENCTEM_ADMIN_HOST=admin.example.test \
+	# <own name> <console mode> <the main site's published port>. Two sites with
+	# one address stop Caddy, and localhost has an address of its own only when
+	# it is not the platform's name.
+	for h in "203.0.113.10 port 443" "ctem.example.test port 443" "ctem.example.test port 9443" \
+		"localhost port 443" "LocalHost port 443" "localhost port 9443" \
+		"ctem.example.test host 443" "localhost host 443" "ctem.example.test off 443" "localhost off 443"; do
+		read -r name site published <<<"$h"
+		if docker run --rm -e OPENCTEM_TLS_MODE="$mode" -e OPENCTEM_ALLOW_PLAIN_HTTP=true -e OPENCTEM_HOSTNAME="$name" \
+			-e ACME_EMAIL=ops@example.com -e OPENCTEM_ADMIN_SITE="$site" -e OPENCTEM_ADMIN_HOST=admin.example.test \
+			-e GATEWAY_HTTPS_PORT="$published" \
 			-v "$cfg:/etc/caddy:ro" -v "$certs:/certs:ro" --entrypoint sh "$image" /etc/caddy/entrypoint.sh \
 			caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
 			ok "$mode, $h"
@@ -321,7 +328,7 @@ expect "a forwarded host does not make another name good" "*421" \
 # The main site does not answer on localhost, so a console cookie of
 # localhost has no main site to go to; on the shared name the console's
 # path (the cookie's path) ends at the gateway.
-expect "the main site does not answer on localhost" " 000" "$(at "$run-gwa" https://localhost:443/login -H 'Cookie: admin_session=abc')"
+expect "the main site does not answer on localhost" "Not found here.* 421" "$(at "$run-gwa" https://localhost:443/login -H 'Cookie: admin_session=abc')"
 expect "the console's cookie path ends at the gateway on the main site" " 404" \
 	"$(at "$run-gwa" https://gateway.test:443/api/v1/admin/tenants -H 'Cookie: admin_session=abc')"
 
@@ -575,6 +582,33 @@ for path in /login /api/v1/agent/heartbeat; do
 	got="$(docker run --rm --network "$net" curlimages/curl:latest -s -m 5 -o /dev/null \
 		--resolve "gateway.test:80:$gwip" -w '%{http_code} %{redirect_url}' "http://gateway.test$path" 2>/dev/null || true)"
 	if [ "$got" = "308 https://gateway.test$path" ]; then ok "http $path -> $got"; else bad "http $path -> '$got', want 308 https://gateway.test$path"; fi
+done
+
+# The console's answer for localhost adds no port, and no redirect a name
+# without a site does not get as well. Mode http has no HTTPS port at all.
+echo "== localhost opens no port and no redirect of its own, in every TLS mode"
+for mode in internal files http acme; do
+	if [ "$mode" = files ] && ! have_cert; then continue; fi
+	docker rm -f "$run-gwports" >/dev/null 2>&1 || true
+	docker run -d --name "$run-gwports" -e OPENCTEM_TLS_MODE="$mode" -e OPENCTEM_ALLOW_PLAIN_HTTP=true \
+		-e OPENCTEM_HOSTNAME=gateway.test -e ACME_EMAIL=ops@example.com -e ACME_CA=https://127.0.0.1:1/directory \
+		-e OPENCTEM_ADMIN_SITE=port -v "$cfg:/etc/caddy:ro" -v "$certs:/certs:ro" \
+		--entrypoint sh "$image" /etc/caddy/entrypoint.sh >/dev/null
+	want="80 443 2019 2020 8443"
+	if [ "$mode" = http ]; then want="80 2019 2020 8443"; fi
+	for _ in $(seq 1 15); do
+		got="$(docker exec "$run-gwports" netstat -ltn 2>/dev/null | awk '/LISTEN/ { n = split($4, a, ":"); print a[n] }' | sort -un | xargs || true)"
+		if [ "$got" = "$want" ]; then break; fi
+		sleep 1
+	done
+	if [ "$got" = "$want" ]; then ok "$mode listens on $got"; else bad "$mode listens on '$got', want '$want'"; fi
+	plain() { # plain <host>: what port 80 answers for this name, the name itself written as HOST
+		docker run --rm --network "container:$run-gwports" curlimages/curl:latest -s -m 5 -o /dev/null \
+			--resolve "$1:80:127.0.0.1" -w '%{http_code} %{redirect_url}' "http://$1/login" 2>/dev/null | sed "s/$1/HOST/" || true
+	}
+	other="$(plain other.example.test)"
+	got="$(plain localhost)"
+	if [ -n "$got" ] && [ "$got" = "$other" ]; then ok "$mode: port 80 treats localhost as any other name ($got)"; else bad "$mode: port 80 answers localhost with '$got', another name with '$other'"; fi
 done
 
 echo "== Internal CA created"

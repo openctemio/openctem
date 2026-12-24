@@ -96,10 +96,8 @@ id="$(date -u +%H%M%S)-$$"
 net="oce2e-$id-net" A="oce2e-$id-a" B="oce2e-$id-b" C="oce2e-$id-c"
 work="$(mktemp -d "${TMPDIR:-/tmp}/oce2e.XXXXXX")"
 chmod 700 "$work"
-srv_pid=""
 finish() {
 	local rc=$?
-	[[ -n "$srv_pid" ]] && kill "$srv_pid" 2>/dev/null
 	if [[ $rc -ne 0 ]]; then
 		for h in "$A" "$B" "$C"; do
 			docker exec "$h" true 2>/dev/null || continue
@@ -137,7 +135,6 @@ for h in "$A" "$B" "$C"; do docker exec "$h" bash /usr/local/bin/host-prep.sh & 
 for p in "${pids[@]}"; do wait "$p" || die "host preparation failed"; done
 ipA="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$A")"
 ipB="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$B")"
-gw="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "$net")"
 T_HOSTS=$(now)
 log "host A $ipA, host B $ipB ($((T_HOSTS - T0))s)"
 
@@ -154,9 +151,10 @@ if [[ "$mode" == local ]]; then
 	cp "$dist/openctem-compose-$version.tar.gz" "$pub/"
 	(cd "$pub" && sha256sum -- *.tar.gz >checksums-sha256.txt)
 	port=$((20000 + RANDOM % 20000))
-	python3 -m http.server "$port" --bind "$gw" --directory "$pub" >"$work/http.log" 2>&1 &
-	srv_pid=$!
-	base="http://$gw:$port"
+	# From host B: this machine's own firewall may refuse the hosts' network.
+	docker cp "$pub" "$B:/srv/release" >/dev/null
+	docker exec -d "$B" python3 -m http.server "$port" --bind "$ipB" --directory /srv/release
+	base="http://$ipB:$port"
 elif [[ -z "$snippets" ]]; then
 	u="https://github.com/openctemio/openctem/releases/download/$version"
 	(cd "$work" && curl -fsSLO "$u/docs-snippets-$version.tar.gz" -fsSLO "$u/checksums-sha256.txt" &&
@@ -174,10 +172,10 @@ rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 admin_email="admin-$rnd@example.com"
 # The console stays on host A's loopback, as the docs install it. The gateway
 # configuration comes with the bundle: a tree's own has the console on
-# localhost, a release's since v0.36.2; an earlier release publishes the port
+# localhost, a release's since v0.36.3; an earlier release publishes the port
 # on host A's address instead (--set works with every release's installer).
 console="https://localhost:8443" console_via="$ipA:18443" console_set=""
-if [[ "$mode" == release && "$(printf '%s\n' v0.36.1 "$version" | sort -V | tail -n 1)" == v0.36.1 ]]; then
+if [[ "$mode" == release && "$(printf '%s\n' v0.36.2 "$version" | sort -V | tail -n 1)" == v0.36.2 ]]; then
 	log "$version has no console on localhost: the console port is published"
 	console="https://$ipA:8443" console_via="" console_set=" --set OPENCTEM_ADMIN_BIND=$ipA"
 fi

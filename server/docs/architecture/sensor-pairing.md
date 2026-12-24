@@ -234,17 +234,33 @@ Rules:
   the transaction that inserts the request, so concurrent starts never
   exceed the cap, and a sensor that asks again with the same key (its
   request expired while waiting) spends nothing.
+- **The first step can be repeated.** When the answer to a start got lost,
+  the sensor starts again with the same token and key (the key is on disk
+  before the first start, so a restarted container counts too as long as its
+  volume is kept). While its request is open and no sensor was created, the
+  repeat replaces the request: a fresh signed answer, a new fingerprint, no
+  second use, the same end (never later than 10 minutes after the first
+  start), at most 10 times (`sensor_pairings.repeats`; the start budget
+  usually stops it earlier). The replaced request is closed; approving or
+  denying it answers `409 PAIRING_REPLACED`, "The sensor asked again. Check
+  the new code." The same rule holds for a shared sensor's single-use token.
+  Another key with a used token is refused as before.
 - **Refused uniformly.** Unknown, expired, used up, revoked, outside the
   allowed source CIDRs, or created by someone who is no longer an active
   member: the sensor gets the same `401` as for a bad instance token; the
   reason is logged and, for a known token, audited in its organization
-  (`sensor.enrollment_refused`).
+  (`sensor.enrollment_refused`), or for an instance token in the console log
+  (`sensor.instance_enrollment_token.refused`). Per token and 10 minutes
+  there is one entry for each of the first 10 keys and one for all others;
+  further tries are counted in one closing entry each, written at the next
+  start of any sensor. With several API processes the limit is per process.
 - **Checked again at approval.** A request already started is approved only
   while its token still authorizes it: the approval transaction share-locks
   the token row and refuses a token that has been revoked or has expired
   since, and an automatic approval (made in the creator's name) whose
   creator is no longer an active member or whose account is no longer
-  active. Such a request leaves the pending
+  active. Revoking also closes the requests the token opened that nobody
+  approved, so the sensor stops waiting at once. Such a request leaves the pending
   list, an administrator's approval of it answers `404`, and the sensor's
   reveal gets the uniform refusal.
 - **Tenant from the token only.** The request's tenant comes from the token

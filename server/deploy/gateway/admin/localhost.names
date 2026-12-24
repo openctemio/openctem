@@ -12,4 +12,11 @@
 	import console_site
 }
 
+# The certificate above also completes a TLS session for localhost on the main
+# site's port. No site has that name there: say so, instead of an empty page.
+https://localhost {
+	tls internal
+	respond "Not found here. Open OpenCTEM by its own name." 421
+}
+
 import others.names

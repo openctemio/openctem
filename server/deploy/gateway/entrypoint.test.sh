@@ -114,6 +114,19 @@ expect "port mode: localhost follows OPENCTEM_ADMIN_PORT" "localhost|https://loc
 	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_PORT=9443)"
 expect "a platform installed as localhost has one site for it" "others|https://localhost:8443|localhost" \
 	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=LocalHost)"
+expect "the main site published on another port changes nothing" "localhost|https://localhost:8443|gateway.test localhost" \
+	"$(names OPENCTEM_TLS_MODE=internal GATEWAY_HTTPS_PORT=9443)"
+expect "host mode on a platform installed as localhost: no second site for it" "off||admin.test" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=localhost OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
+expect "no console site: nothing for localhost" "off||" \
+	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_HOSTNAME=localhost OPENCTEM_ADMIN_SITE=off)"
+for port in 443 80 9443; do
+	if names OPENCTEM_TLS_MODE=internal GATEWAY_HTTPS_PORT=9443 OPENCTEM_ADMIN_PORT="$port" >/dev/null; then
+		bad "the console on port $port, a port of the main site, was accepted"
+	else
+		ok "the console on port $port, a port of the main site, is refused"
+	fi
+done
 expect "host mode: the console's own name only" "off||admin.test" \
 	"$(names OPENCTEM_TLS_MODE=internal OPENCTEM_ADMIN_SITE=host OPENCTEM_ADMIN_HOST=admin.test)"
 expect "plain http: the names are checked in the one site" "off||gateway.test localhost" \

@@ -353,6 +353,13 @@ const (
 	NotFiledUnchecked = "rights_not_checked"
 	// NotFiledPentest: a pentest finding is decided in its campaign.
 	NotFiledPentest = "pentest"
+	// NotFiledAIOff: AI, its module or its use case was turned off while the
+	// model answered.
+	NotFiledAIOff = "ai_off"
+	// NotFiledPaused: the AI work, or changes without a person, were paused.
+	NotFiledPaused = "paused"
+	// NotFiledUnread: whether something was turned off could not be read.
+	NotFiledUnread = "switches_not_checked"
 
 	notFiledKey = "not_filed"
 	inputKey    = "input_hash"

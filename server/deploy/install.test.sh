@@ -156,6 +156,15 @@ run_install() {
 		bash "$d/deploy/install.sh" "$@" </dev/null >"$d/out" 2>&1) && echo 0 || echo $?
 }
 
+# A reader that stops early (grep -q, head, sed q, awk exit) breaks the pipe of
+# a writer that is not done, and pipefail turns that into a failure: read to
+# the end (grep >/dev/null, sed -n 1p), or end the line with || true. Checked:
+# scripts that set pipefail, and the bash libraries they source.
+early="$(find "$src/../../deploy" "$src" \( -name '*.sh' -o -name openctem \) -type f ! -name '*test.sh' -print0 |
+	xargs -0 grep -lE 'pipefail|^# shellcheck shell=bash' | xargs grep -nE "\|[[:space:]]*(grep -[a-zA-Z]*[qm]|head( |\$)|sed [^|]*/q[;'}]|awk [^|]*exit[;} ])" | grep -v '|| true' || true)"
+check "no deploy script has a reader that stops early" [ -z "$early" ]
+[ -z "$early" ] || echo "$early"
+
 # A match early in a long output is still a match (the reader must not close
 # the pipe on the writer: pipefail would turn that into "no match").
 d="$(fixture)"

@@ -204,6 +204,13 @@ class Helpers(unittest.TestCase):
         firstday.refused_changes(j, c, {})
         self.assertEqual(j.got, [True, False])
 
+    def test_code_approval_sends_the_code(self):
+        fp = "880 · carpet · quill · reef"
+        view = {"id": "p1", "organization_id": "o1", "fingerprint_choices": [fp]}
+        body = firstday.code_approval(view, "VFDS-7NYN", fp, "one-line-classic", "t1")
+        self.assertEqual((body["code"], body["organization_id"]), ("VFDS-7NYN", "o1"))
+        self.assertEqual(firstday.code_approval({"id": "p1"}, "VFDS-7NYN", fp, "n", "t1")["organization_id"], "t1")
+
     def test_one_line_command(self):
         ok = ("docker run --rm ghcr.io/openctemio/sensor:v0.45.0@sha256:" + "a" * 64 +
               " install https://192.0.2.10 --join acme.AbC | sh")
