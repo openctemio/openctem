@@ -53,7 +53,9 @@ func seedQueuedOrganization(ctx context.Context, t *testing.T, db *sql.DB, n int
 // queue rows: Postgres aborted one of them (40P01). Now neither fails, nothing
 // of the organization is left, and the other organization's queue is drained.
 func TestOrganizationDelete_WhileTheQueuesAreProcessed_DB(t *testing.T) {
-	db := openSensorDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := testdb.PrivateDatabase(t, "queue_delete", "../../../migrations")
 	ctx := context.Background()
 	d := &DB{DB: db}
 	tenants, facts := NewTenantRepository(d), NewDashboardFactsRepository(d)
