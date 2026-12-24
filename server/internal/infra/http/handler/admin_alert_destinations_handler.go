@@ -95,7 +95,7 @@ func (h *AdminPlatformSettingsHandler) ListAlertDestinations(w http.ResponseWrit
 
 // TestAlertDestination sends a test message.
 // @Summary      Send a test message to an alert destination
-// @Description  Sends a test the same way as a real alert (for e-mail: to every active administrator) and returns the destination with the result as last_test. A test that was not accepted is a result, not an error. Super admin.
+// @Description  Sends a test the same way as a real alert (for e-mail: to every active administrator) and returns the destination with the result as last_test. A test that was not accepted is a result, not an error. Audited. Super admin.
 // @Tags         Admin System
 // @Produce      json
 // @Param        id   path      string  true  "email or webhook"
@@ -110,7 +110,7 @@ func (h *AdminPlatformSettingsHandler) TestAlertDestination(w http.ResponseWrite
 	if actor == nil {
 		return
 	}
-	d, err := h.AlertDestinations.Test(r.Context(), actor, r.PathValue("id"))
+	d, err := h.AlertDestinations.Test(r.Context(), actor, r.PathValue("id"), middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		h.writeDestinationError(w, err)
 		return

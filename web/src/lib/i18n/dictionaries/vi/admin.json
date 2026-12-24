@@ -529,6 +529,8 @@
   "admin.auditAction.organization.user_create": "Đã tạo người dùng của tổ chức",
   "admin.auditAction.organization.users_view": "Đã xem người dùng của tổ chức",
   "admin.auditAction.organization.view": "Đã xem tổ chức",
+  "admin.auditAction.platform.alert_destination_answered": "Nơi nhận cảnh báo: đã trả lời về tin thử",
+  "admin.auditAction.platform.alert_destination_tested": "Nơi nhận cảnh báo: đã gửi tin thử",
   "admin.auditAction.platform.feed_delivery_changed": "Đã đổi cách nhận nguồn dữ liệu",
   "admin.auditAction.platform.feed_relay_sensor_designated": "Đã chọn sensor chuyển tiếp khi nó đăng ký",
   "admin.auditAction.platform.feed_relay_token_issued": "Đã cấp mã sensor chuyển tiếp trên máy chủ",

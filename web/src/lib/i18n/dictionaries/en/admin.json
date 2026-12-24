@@ -529,6 +529,8 @@
   "admin.auditAction.organization.user_create": "Organization user created",
   "admin.auditAction.organization.users_view": "Organization users viewed",
   "admin.auditAction.organization.view": "Organization viewed",
+  "admin.auditAction.platform.alert_destination_answered": "Alert destination: test message answered",
+  "admin.auditAction.platform.alert_destination_tested": "Alert destination: test message sent",
   "admin.auditAction.platform.feed_delivery_changed": "Feed delivery changed",
   "admin.auditAction.platform.feed_relay_sensor_designated": "Relay sensor chosen when it enrolled",
   "admin.auditAction.platform.feed_relay_token_issued": "Relay sensor token issued on the server",

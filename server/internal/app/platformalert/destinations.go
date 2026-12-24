@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
@@ -20,6 +22,9 @@ const DestinationsKey = "alerts.destinations"
 // ActionSeen is the admin audit action of the answer to "Did you see the test
 // message?".
 const ActionSeen = "platform.alert_destination_answered"
+
+// ActionTested is the admin audit action of a test message.
+const ActionTested = "platform.alert_destination_tested"
 
 // The destinations of an installation.
 const (
@@ -168,12 +173,15 @@ type Destinations struct {
 	recorder *consolesetting.Recorder
 	now      func() time.Time
 	log      *logger.Logger
+	// pending are the deliveries in the background.
+	pending *sync.WaitGroup
 }
 
 // NewDestinations creates the destinations, in the order they are shown.
 func NewDestinations(repo platformsetting.Repository, recorder *consolesetting.Recorder, log *logger.Logger, channels ...Channel) *Destinations {
 	return &Destinations{channels: channels, store: consolesetting.NewStore[map[string]record](repo, DestinationsKey),
-		recorder: recorder, now: time.Now, log: log.With("service", "alert_destinations")}
+		recorder: recorder, now: time.Now, log: log.With("service", "alert_destinations"),
+		pending: &sync.WaitGroup{}}
 }
 
 // Only is the destinations with one of these ids, with the same results.
@@ -247,9 +255,36 @@ func (d *Destinations) DeliverAdmins(ctx context.Context, subject, htmlBody stri
 // delivers in the background.
 func (d *Destinations) NotifyAdmins(ctx context.Context, subject, htmlBody string) error {
 	for _, c := range d.channels {
-		go func() { _ = recorded{d, c}.DeliverAdmins(context.WithoutCancel(ctx), subject, htmlBody) }()
+		d.pending.Go(func() {
+			defer func() {
+				if recover() != nil {
+					d.logPanic(c.ID())
+				}
+			}()
+			_ = recorded{d, c}.DeliverAdmins(context.WithoutCancel(ctx), subject, htmlBody)
+		})
 	}
 	return nil
+}
+
+// wait returns when no delivery runs in the background any more.
+func (d *Destinations) wait() { d.pending.Wait() }
+
+// logPanic writes where a sender failed. What it said stays out: it can hold
+// the address.
+func (d *Destinations) logPanic(id string) {
+	d.log.Error("alert sender failed", "alert", "alert_sender_panic", "destination", id, "stack", string(debug.Stack()))
+}
+
+// trySend is c.Send; a panic in a mail or HTTP library is a failed delivery.
+func (d *Destinations) trySend(ctx context.Context, c Channel, subject, htmlBody string) (err error) {
+	defer func() {
+		if recover() != nil {
+			d.logPanic(c.ID())
+			err = &adminnotice.DeliveryError{Code: adminnotice.CodeFailed}
+		}
+	}()
+	return c.Send(ctx, subject, htmlBody)
 }
 
 // recorded is a channel whose outcomes are kept.
@@ -271,7 +306,7 @@ func (r recorded) DeliverAdmins(ctx context.Context, subject, htmlBody string) e
 
 // send delivers and keeps the outcome.
 func (d *Destinations) send(ctx context.Context, c Channel, address, subject, htmlBody string, test bool) error {
-	sendErr := c.Send(ctx, subject, htmlBody)
+	sendErr := d.trySend(ctx, c, subject, htmlBody)
 	code, status := adminnotice.Outcome(sendErr)
 	if sendErr != nil {
 		d.log.Warn("alert not delivered", "alert", "alert_not_delivered", "destination", c.ID(), "reason", code, "status", status)
@@ -328,13 +363,21 @@ const (
 )
 
 // Test sends a test message the way a real alert goes and returns the
-// destination with the result.
-func (d *Destinations) Test(ctx context.Context, actor *admin.AdminUser, id string) (Destination, error) {
+// destination with the result. The audit log says who sent it.
+func (d *Destinations) Test(ctx context.Context, actor *admin.AdminUser, id, ip, userAgent string) (Destination, error) {
 	c, st, err := d.pick(ctx, actor, id)
 	if err != nil {
 		return Destination{}, err
 	}
-	_ = d.send(ctx, c, st.Address, testSubject, testBody, true) // the result is in the record
+	code, status := adminnotice.Outcome(d.send(ctx, c, st.Address, testSubject, testBody, true))
+	details := map[string]any{"destination": id, "result": code}
+	if status != 0 {
+		details["status"] = status
+	}
+	d.recorder.RecordUse(ctx, actor, consolesetting.Change{
+		Action: ActionTested, Key: DestinationsKey, Title: "Alert destination",
+		Method: "POST", Path: "/api/v1/admin/alert-destinations/" + id + "/test", Details: details,
+	}, ip, userAgent)
 	return d.one(ctx, c)
 }
 

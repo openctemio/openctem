@@ -150,7 +150,7 @@ var adminWriteInventory = map[string]struct {
 	"POST /api/v1/admin/settings/vulnfeed-sources/test":                      {routine, "fetches and verifies the feed's signed pointer; imports nothing, changes nothing"},
 	"PUT /api/v1/admin/settings/alerts/":                                     {stepUpRoute, "where administrator alerts go (fresh)"},
 	"POST /api/v1/admin/settings/alerts/test":                                {routine, "sends a test alert to the stored webhook; changes nothing"},
-	"POST /api/v1/admin/alert-destinations/{id}/test":                        {routine, "sends a test message to a stored destination; changes nothing but its last result"},
+	"POST /api/v1/admin/alert-destinations/{id}/test":                        {routine, "sends a test message to a stored destination; changes nothing but its last result; audited"},
 	"POST /api/v1/admin/alert-destinations/{id}/seen":                        {routine, "says whether a test message was seen; changes no address and stops no alert; audited"},
 	"PUT /api/v1/admin/settings/ai/":                                         {stepUpRoute, "platform AI provider and key: cost and subprocessor (fresh)"},
 	"PUT /api/v1/admin/settings/social-login-providers/{provider}":           {stepUpRoute, "who can start a sign-in: social login client and secret (fresh)"},

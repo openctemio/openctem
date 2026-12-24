@@ -849,7 +849,7 @@ func (h *AdminPlatformSettingsHandler) TestAlertWebhook(w http.ResponseWriter, r
 	if actor == nil {
 		return
 	}
-	d, err := h.AlertDestinations.Test(r.Context(), actor, platformalert.DestinationWebhook)
+	d, err := h.AlertDestinations.Test(r.Context(), actor, platformalert.DestinationWebhook, middleware.ClientIP(r), r.UserAgent())
 	switch {
 	case errors.Is(err, platformalert.ErrNotConfigured):
 		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "No webhook address is set").WriteJSON(w)

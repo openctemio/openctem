@@ -107,6 +107,16 @@ Audit log and extensions:
 - **R31.** An extension can add rules and records. It cannot remove, change or delay a rule of the default build, its
   level, its destinations or its reminders.
 
+Personal data in the audit log:
+
+- **R32.** In a new entry the name and e-mail address of a person stand outside the hashed text, also in the message, the
+  object's name and the changes. The hash covers a fingerprint of them made with a random salt that is kept beside them. A
+  changed name is found; once value and salt are erased, the entry still verifies and nothing leads back to the person.
+- **R33.** A legal hold comes before an erasure. The erasure waits and is not lost.
+- **R34.** Existing entries are not rewritten. Entries of hash version 2 hold names inside the hashed text and stay as
+  they are until their retention ends. Entries of version 1 do not hash the message, but the database refuses every
+  change to them; an erase function for them would weaken that refusal and needs a specification of its own first.
+
 ## Acceptance scenarios
 
 1. **First visit** (R1): given no webhook and no mail server, when an administrator opens the console, then the banner
@@ -156,6 +166,11 @@ Audit log and extensions:
 32. **Extension rule** (R31): given an extension that names a rule of the default build, then the server refuses it at
     start.
 
+33. **Erased person** (R32): given an entry that names a person, when their name and salt are erased, then the chain
+    verifies and no column holds the name. Given the name was changed instead, then the check finds the entry.
+34. **Erasure under a hold** (R33): then nothing is erased until the hold ends, then it is.
+35. **Upgrade of the audit log** (R34): given entries of versions 1 and 2, then no stored entry or hash changes.
+
 ## Permissions and isolation
 
 - Who: reading destinations needs `platform.settings.read`, changing them `platform.settings.general.write` with a fresh
@@ -203,6 +218,7 @@ Audit log and extensions:
 | 10 | Message without a database, guide for a second machine | R25 |
 | 11 | Own sign-ins, export of the administrators' log, the sentence and its test | R26 to R28 |
 | 12 | Extension points, each with its first user | R29 to R31 |
+| 13 | Names outside the hashed text of new audit entries (hash version 3, a migration that rewrites no row) | R32 to R34 |
 
 Number 1 is useful alone: an administrator can set up alerts, see that they arrive, and is told when nobody is reached.
 It keeps the state of the two destinations in one platform setting; number 2 moves it to the table. Numbers 1 to 5, 9, 11
@@ -229,7 +245,7 @@ Planned names; each is written before its code.
 
 | Requirement | Test |
 |---|---|
-| R1 to R3 | `internal/app/platformalert`: `TestDelivery_StateAndLastResult`, `TestSendTest_OutcomeInWords`, `TestSeen_NoMeansBroken`; console: `alert-destinations.test.tsx` (banner, question) |
+| R1 to R3 | `internal/app/platformalert`: `TestDelivery_StateAndLastResult`, `TestSendTest_OutcomeInWords`, `TestSeen_NoMeansBroken`, `TestDelivery_PanicIsAFailure`, `TestSendTest_IsAudited`; console: `alert-destinations.test.tsx` (banner, question) |
 | R4 | `TestDestinations_NeverReadBack_DB`, `TestDestinations_WebhookMovedOnce_DB`, `TestDestinations_GuardedAddress` |
 | R5, R6, R8 | `TestRouting_SafetyGoesEverywhere`, `TestRouting_EmptyKindRefused`, `TestBroken_NeverThroughItself`, `TestLimit_CountsTheRest` |
 | R7 | `TestMessages_HoldNoNames` (every rule) |
@@ -246,3 +262,4 @@ Planned names; each is written before its code.
 | R27 | `TestOwnSignIns_OnlyOwn_DB`, `TestAdminAuditExport_DB` |
 | R28 | none: wording |
 | R29 to R31 | `pkg/extension/extensiontest`: contract tests with the example extension; `TestUnknownKind_ListSearchExport_DB`, `TestHold_WithoutExtension_DB`, `TestExtension_CannotTouchDefaultRules` |
+| R32 to R34 | `TestAuditNames_ErasedStillVerifies_DB`, `TestAuditNames_ChangedIsFound_DB`, `TestAuditNames_HoldWins_DB`, `TestAuditNames_OldRowsUntouched_DB` |
