@@ -128,7 +128,9 @@ the list opens the page. Below: the lines (R1), then the projects (R8). The butt
 
 | Line | Button | When |
 |---|---|---|
-| Login | Update API token | the login was refused, or the token is missing or unreadable |
+| Login | Update API token | the login was refused |
+| | Add API token | there is no token |
+| | Enter API token | the stored token cannot be read |
 | Rights | Choose project | there is no default project |
 | Finding moves, ticket follows | Change | it is off |
 | Ticket moves, finding follows | Turn on, after the same question as in the list | it is off |
@@ -139,6 +141,8 @@ the list opens the page. Below: the lines (R1), then the projects (R8). The butt
 
 - A line without a button says what to do and who can do it. A missing right is named, then: "Ask a Jira
   administrator to give this account the right."
+- A question mark is only for what is not known. "None", "None yet", a solved problem and what is off have the
+  neutral sign.
 - Check now is in the header only, so that it is always at the same place. It is not shown for a connection
   that is disconnected.
 - The check by itself (R10) is for a login that is old or was never checked, and only for a person who may press

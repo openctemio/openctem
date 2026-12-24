@@ -318,6 +318,56 @@ describe('the lines (R1)', () => {
   })
 })
 
+describe('the sign of a line', () => {
+  const sign = (name: string) => line(name).getByRole('img').getAttribute('data-health')
+
+  it('has a question mark only for what is not known', () => {
+    show(
+      status(
+        { state: 'needs_attention' },
+        { id: 'rights', result: 'neutral', code: 'old' },
+        { id: 'to_jira', result: 'waiting', code: 'after_login' },
+        { id: 'from_jira', result: 'neutral', code: 'off_ignored', at: ago(3) },
+        { id: 'last_ticket', result: 'neutral', code: 'none' }
+      )
+    )
+    expect(NAMES.slice(1).map(sign)).toEqual(['unknown', 'unknown', 'off', 'off', 'off'])
+  })
+
+  it('is neutral for a solved problem', () => {
+    show(
+      status(
+        {},
+        {
+          id: 'last_problem',
+          result: 'neutral',
+          code: 'solved',
+          kind: 'finding',
+          issue_type: 'Bug',
+          fields: ['Severity'],
+        }
+      )
+    )
+    expect(sign('Last problem')).toBe('off')
+  })
+})
+
+describe('the button of a login without a usable token', () => {
+  it.each([
+    ['INTEGRATION_NO_CREDENTIALS', 'Add API token'],
+    ['INTEGRATION_CREDENTIALS_UNREADABLE', 'Enter API token'],
+    ['INTEGRATION_AUTH_FAILED', 'Update API token'],
+  ])('%s: %s', (status_code, label) => {
+    show(
+      status(
+        { state: 'not_working' },
+        { id: 'login', result: 'problem', code: 'failed', status_code }
+      )
+    )
+    expect(buttons('Login').map((b) => b.textContent)).toEqual([label])
+  })
+})
+
 describe('Check now (R5, R10)', () => {
   it('is busy while it runs, and a second press does nothing', async () => {
     let done: (v: unknown) => void = () => {}
