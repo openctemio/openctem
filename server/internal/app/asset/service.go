@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/scope"
@@ -767,7 +768,8 @@ func PromoteKnownProperties(input CreateAssetInput) CreateAssetInput {
 
 // camelToSnakeCase converts a camelCase or PascalCase string to snake_case.
 // Examples: "cpuCores" → "cpu_cores", "memoryGB" → "memory_gb", "apiType" → "api_type"
-// Already snake_case or lowercase strings pass through unchanged.
+// Already snake_case or lowercase strings pass through unchanged, and so does
+// every letter outside A to Z.
 func camelToSnakeCase(s string) string {
 	if s == "" {
 		return s
@@ -789,7 +791,7 @@ func camelToSnakeCase(s string) string {
 			}
 			result = append(result, byte(r-'A'+'a'))
 		} else {
-			result = append(result, byte(r))
+			result = utf8.AppendRune(result, r)
 		}
 	}
 	return string(result)
