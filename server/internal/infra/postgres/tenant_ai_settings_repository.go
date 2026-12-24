@@ -342,11 +342,23 @@ func (r *TenantAISettingsRepository) AllowEvidence(ctx context.Context, tenantID
 	return nil
 }
 
-// StopEvidence removes the permission.
-func (r *TenantAISettingsRepository) StopEvidence(ctx context.Context, tenantID shared.ID) error {
-	if _, err := r.db.ExecContext(ctx, `UPDATE tenant_ai_settings SET masking = masking - 'evidence' WHERE tenant_id = $1`,
-		tenantID.String()); err != nil {
-		return fmt.Errorf("remove AI evidence permission: %w", err)
+// StopEvidence removes the permission. What it returns is what this statement
+// removed, also when it was given a moment before.
+func (r *TenantAISettingsRepository) StopEvidence(ctx context.Context, tenantID shared.ID) (map[tenant.AIConnectionID]tenant.AIEvidenceGrant, error) {
+	var raw []byte
+	err := r.db.QueryRowContext(ctx, `
+		WITH was AS (SELECT s.tenant_id, s.masking->'evidence' AS evidence FROM tenant_ai_settings s WHERE s.tenant_id = $1 FOR UPDATE)
+		UPDATE tenant_ai_settings t SET masking = t.masking - 'evidence' FROM was WHERE t.tenant_id = $1 AND t.tenant_id = was.tenant_id
+		RETURNING COALESCE(was.evidence, '{}'::jsonb)`, tenantID.String()).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return nil
+	if err != nil {
+		return nil, fmt.Errorf("remove AI evidence permission: %w", err)
+	}
+	var out map[tenant.AIConnectionID]tenant.AIEvidenceGrant
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("read the removed AI evidence permission: %w", err)
+	}
+	return out, nil
 }

@@ -12,6 +12,7 @@ var whyMissing = map[Reason]string{
 	ReasonLogin:        "its body is a sign-in and was removed",
 	ReasonMatchRemoved: "the text the check matched is login data and was removed",
 	ReasonTooLong:      "it is too long",
+	ReasonCut:          "it was cut, and it is not known which place the check matched. What is not in it may be in the part you do not see",
 }
 
 // Notes are the platform's own sentences for the model about what is cut,

@@ -39,6 +39,9 @@ type edit struct {
 	// expiry is when a token ends, in Unix seconds; 0: not known. It is never
 	// written: dated says only on which side of the recording it lies.
 	expiry int64
+	// guess: taken from a sentence ("the password is wrong"). What stands there
+	// may be any word, so it is not searched for elsewhere.
+	guess bool
 }
 
 // dated completes the marks of tokens for a text recorded at that time. The time
@@ -331,10 +334,14 @@ func textEditsAt(s string, depth int) []edit {
 			out = append(out, edit{start: m[4], end: m[5], mark: loginMark})
 		}
 	})
+	spoken := len(out)
 	group(spokenRE, 1, loginMark, func(m []int) bool {
 		return !strings.HasSuffix(s[:m[0]], "/etc/") // "/etc/passwd was found"
 	})
 	group(spoken2RE, 1, loginMark, nil)
+	for i := range out[spoken:] {
+		out[spoken+i].guess = true
+	}
 	group(schemeRE, 1, loginMark, func(m []int) bool { return random(s[m[2]:m[3]]) })
 	for _, m := range urlRE.FindAllStringIndex(s, -1) {
 		out = append(out, urlEdits(s[m[0]:m[1]], m[0], depth)...)

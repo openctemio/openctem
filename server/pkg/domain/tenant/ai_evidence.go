@@ -40,5 +40,6 @@ type AIEvidenceRepository interface {
 	// caller read (read is their UpdatedAt); otherwise ErrAIConnectionChanged.
 	AllowEvidence(ctx context.Context, tenantID shared.ID, id AIConnectionID, g AIEvidenceGrant, read *time.Time) error
 	// StopEvidence ends it, whatever the connection.
-	StopEvidence(ctx context.Context, tenantID shared.ID) error
+	// StopEvidence removes every permission and returns what it removed.
+	StopEvidence(ctx context.Context, tenantID shared.ID) (map[AIConnectionID]AIEvidenceGrant, error)
 }
