@@ -148,7 +148,15 @@ Parallel to Jira, intentionally:
   cannot diverge. It removes whole private key blocks (header, base64 body and
   footer, also when the footer is cut off), JWTs, AWS access key ids
   (`AKIA`/`ASIA`/...), GitHub, Slack and Google tokens, `Authorization`/`Bearer`
-  values and `password=`/`api_key:`-style assignments. The mobilization brief
+  values and `password=`/`api_key:`-style assignments (a quoted value up to its
+  closing quote, spaces included). Of a `Cookie:` or `Set-Cookie:` header,
+  anywhere in a line, the cookie names and the attributes (`Path`, `Domain`,
+  `Max-Age`, ...) stay and the values go; a header line without `name=value`
+  pairs loses its whole value. Characters a reader does not see (zero-width,
+  joiners, soft hyphens, bidi controls) do not hide a secret.
+  `safetext.FindSecrets` returns the same places for the AI masker and the
+  support bundle, and one list of samples
+  (`pkg/safetext/testdata/secrets.json`) tests them all. The mobilization brief
   and the campaign epic description are written by people, but they get the
   same redaction, a length cap (`safetext.MaxBriefRunes`) and the same block
   encoding as finding text, so they cannot add links or mentions either. Secret

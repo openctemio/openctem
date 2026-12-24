@@ -32,7 +32,7 @@ type budget struct {
 	used int
 }
 
-func (b *budget) Check(context.Context, shared.ID, int) error { return b.err }
+func (b *budget) Check(context.Context, shared.ID, int, bool) error { return b.err }
 func (b *budget) Record(_ context.Context, _ shared.ID, n int) error {
 	b.used += n
 	return nil
