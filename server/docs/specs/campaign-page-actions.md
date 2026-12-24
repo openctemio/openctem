@@ -32,6 +32,7 @@ same people as before.
   progress is held back. A Test campaign without findings says "No findings yet".
 - **R7.** The Findings tab reaches every finding. Search and filters run over the
   whole campaign, not over the first 100 rows, and the table gives the full count.
+  The reader keeps the choice of 25, 50 or 100 rows a page.
 
 ## Acceptance scenarios
 
@@ -75,6 +76,7 @@ same people as before.
       searches
     - Then the request carries the page or the filter, and the table gives the
       full count. A new filter starts at the first page.
+    - And the table opens at 25 rows and offers 50 and 100.
 
 ## Permissions and isolation
 
