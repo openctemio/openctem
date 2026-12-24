@@ -1498,15 +1498,17 @@ func (h *AICheckHandler) Decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, err := h.results.Decide(ctx, c, id, chi.URLParam(r, "key"), o, token)
-	if err != nil {
-		h.failDecision(w, err)
-		return
-	}
-	if d.Now {
-		if d.Dismissal != nil && !d.Dismissal.Replay && h.findings != nil {
+	// Before the error: findings that are decided are in the audit log, also
+	// when the check could not write its own record.
+	if d != nil && d.Now {
+		if d.Dismissal != nil && h.findings != nil {
 			h.findings.auditBulkDismiss(r.WithContext(context.WithoutCancel(r.Context())), d.Dismissal)
 		}
 		h.record(r, auditdom.ActionAICheckDecided, id, map[string]any{"choice": string(d.Choice), "decision_id": d.ID.String(), "bulk_id": optionalID(d.Bulk), "counts": d.Counts, "ai_model": d.Model})
+	}
+	if err != nil {
+		h.failDecision(w, err)
+		return
 	}
 	writeJSONOK(w, AICheckDecision{Choice: string(d.Choice), Counts: d.Counts, BulkID: optionalID(d.Bulk)})
 }

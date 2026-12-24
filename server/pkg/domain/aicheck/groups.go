@@ -110,6 +110,9 @@ type Decision struct {
 	// Token is what the person confirmed.
 	Token    string
 	Findings []shared.ID
+	// Moved are those of an unfinished "real" that have that status by now: a
+	// finding is new when it is claimed.
+	Moved []shared.ID
 	// Finished: it was carried out. A decision that was cut off is repeated.
 	Finished bool
 	Bulk     shared.ID

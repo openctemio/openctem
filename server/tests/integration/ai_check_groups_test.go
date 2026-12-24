@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -21,6 +22,8 @@ type fakeDecider struct {
 	skip     map[shared.ID]bool
 	bulk     shared.ID
 	fail     error
+	moves    func([]shared.ID)
+	replay   *finding.BulkDismissResult // from the second call on
 }
 
 func (d *fakeDecider) Try(_ context.Context, _ aicheckapp.Caller, o aicheckapp.Order) (aicheckapp.Came, error) {
@@ -33,7 +36,13 @@ func (d *fakeDecider) Carry(_ context.Context, _ aicheckapp.Caller, o aicheckapp
 	if d.fail != nil {
 		return aicheckapp.Came{}, d.fail
 	}
+	if d.moves != nil {
+		d.moves(o.Findings)
+	}
 	c := aicheckapp.Came{Bulk: d.bulk, Skipped: map[shared.ID]string{}}
+	if len(d.calls) > 1 {
+		c.Dismissal = d.replay
+	}
 	for _, f := range o.Findings {
 		if d.skip[f] {
 			c.Skipped[f] = "cannot_move"
@@ -339,6 +348,51 @@ func TestAICheckGroups_CutOffAndUndone(t *testing.T) {
 	g.exec(`INSERT INTO finding_bulk_dismissals (id, tenant_id, created_by, request_hash, requested_status, closure_reason, status, undone_at, undone_by)
 		VALUES ($1, $2, $3, 'h', 'false_positive', 'detection_error', 'undone', now(), $3)`, g.decider.bulk.String(), g.tenant.String(), g.who.String())
 	require.Equal(t, 3, g.groups(check, g.who)[0].Waiting)
+}
+
+// The findings are decided and only the record fails: nothing is given back, and
+// the same token writes the record with the same numbers.
+func TestAICheckGroups_RecordFails(t *testing.T) {
+	for _, choice := range []aicheck.Choice{aicheck.ChoiceFalsePositive, aicheck.ChoiceReal} {
+		t.Run(string(choice), func(t *testing.T) {
+			g := newGroupRig(t)
+			f := g.lows(3)
+			verdict := aicheck.LikelyFalsePositive
+			if choice == aicheck.ChoiceReal {
+				verdict = aicheck.Real
+			}
+			check := g.answered(verdict, same, f...)
+			key, me, order := g.groups(check, g.who)[0].Key, g.caller(g.who), aicheckapp.Order{Choice: choice}
+			g.open(check, g.who, f...)
+			g.decider.moves = func(ids []shared.ID) {
+				for _, id := range ids {
+					g.exec(`UPDATE findings SET status = $2 WHERE id = $1`, id.String(), map[aicheck.Choice]string{aicheck.ChoiceReal: "confirmed", aicheck.ChoiceFalsePositive: "false_positive"}[choice])
+				}
+			}
+			p, err := g.results.Preview(g.ctx, me, check, key, order)
+			require.NoError(t, err)
+			g.exec(`ALTER TABLE ai_check_decisions ADD CONSTRAINT zz_no_record CHECK (finished_at IS NULL OR check_id <> '` + check.String() + `') NOT VALID`)
+			d, err := g.results.Decide(g.ctx, me, check, key, order, p.Token)
+			g.exec(`ALTER TABLE ai_check_decisions DROP CONSTRAINT zz_no_record`)
+			require.Error(t, err)
+			require.NotNil(t, d, "the caller has to hear what was done")
+			require.True(t, d.Now)
+			require.Equal(t, map[string]int{"done": 3}, d.Counts)
+			require.Equal(t, "1", g.one(`SELECT count(*) FROM ai_check_decisions WHERE check_id = $1 AND finished_at IS NULL`, check.String()))
+
+			g.decider.replay = &finding.BulkDismissResult{Replay: true}
+			again, err := g.results.Decide(g.ctx, me, check, key, order, p.Token)
+			require.NoError(t, err)
+			require.Equal(t, d.Counts, again.Counts)
+			require.False(t, again.Now, "the first call has said so")
+			if choice == aicheck.ChoiceReal {
+				require.Len(t, g.decider.calls, 1, "a status is not changed twice")
+			}
+			left := g.groups(check, g.who)[0]
+			require.Zero(t, left.Waiting)
+			require.Equal(t, g.who, left.DecidedBy.Person)
+		})
+	}
 }
 
 // More than 500 groups wait for people: one question at a time, and it says so

@@ -256,6 +256,12 @@ func (r *AIChecks) Decision(ctx context.Context, tenant, id shared.ID) (*aicheck
 	}
 	d.Findings, err = scanCheckIDs(r.q.db.QueryContext(ctx, `
 		SELECT c.finding_id::text FROM ai_check_findings c WHERE c.tenant_id = $1 AND c.decision_id = $2 ORDER BY c.finding_id`, tenant.String(), id.String()))
+	if err != nil || d.Finished || d.Choice != aicheck.ChoiceReal {
+		return &d, err
+	}
+	d.Moved, err = scanCheckIDs(r.q.db.QueryContext(ctx, `
+		SELECT c.finding_id::text FROM ai_check_findings c JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id
+		WHERE c.tenant_id = $1 AND c.decision_id = $2 AND f.status = 'confirmed' ORDER BY c.finding_id`, tenant.String(), id.String()))
 	return &d, err
 }
 

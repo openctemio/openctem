@@ -316,7 +316,9 @@ func (r *Results) unchanged(ctx context.Context, tenant shared.ID, rows []aichec
 }
 
 // Decide carries out what the person saw in the preview, for exactly that set.
-// The same token again gives the same reply.
+// The same token again gives the same reply. With an error and a decision, the
+// findings are decided and only its record is not written: the same token writes
+// it. Now says that this call decided them.
 func (r *Results) Decide(ctx context.Context, c Caller, check shared.ID, key string, o Order, token string) (*Decided, error) {
 	// Before the token: whoever may not read the check learns nothing of it.
 	if _, err := readable(ctx, r.checks, c, check); err != nil {
@@ -338,7 +340,7 @@ func (r *Results) Decide(ctx context.Context, c Caller, check shared.ID, key str
 		case d.Finished:
 			return &Decided{Decision: *d}, nil
 		}
-		return r.carry(ctx, c, *d, o)
+		return r.finish(ctx, c, *d, o)
 	}
 	if !errors.Is(err, shared.ErrNotFound) {
 		return nil, err
@@ -354,15 +356,30 @@ func (r *Results) Decide(ctx context.Context, c Caller, check shared.ID, key str
 	if err := r.groups.Claim(ctx, c.Tenant, next); err != nil {
 		return nil, err
 	}
-	done, err := r.carry(ctx, c, next, o)
-	if err != nil {
+	done, err := r.carry(ctx, c, next, o, true)
+	if err != nil && done == nil {
 		// Refused, or it cannot be done now: the findings wait again.
 		return nil, errors.Join(err, r.groups.Drop(context.WithoutCancel(ctx), c.Tenant, id))
 	}
-	return done, nil
+	return done, err
 }
 
-func (r *Results) carry(ctx context.Context, c Caller, d aicheckdom.Decision, o Order) (*Decided, error) {
+// finish goes on with a decision that was cut off, or whose record failed. The
+// dismissal knows its key and gives its first result again. A change of status
+// has none, so what moved already is not asked for again.
+func (r *Results) finish(ctx context.Context, c Caller, d aicheckdom.Decision, o Order) (*Decided, error) {
+	if o.Choice != aicheckdom.ChoiceReal || len(d.Moved) == 0 {
+		return r.carry(ctx, c, d, o, false)
+	}
+	rest := slices.DeleteFunc(slices.Clone(d.Findings), func(f shared.ID) bool { return slices.Contains(d.Moved, f) })
+	if len(rest) > 0 {
+		d.Findings = rest
+		return r.carry(ctx, c, d, o, false)
+	}
+	return r.record(ctx, c, d, Came{})
+}
+
+func (r *Results) carry(ctx context.Context, c Caller, d aicheckdom.Decision, o Order, first bool) (*Decided, error) {
 	s, err := r.checks.Get(ctx, c.Tenant, d.Check)
 	if err != nil {
 		return nil, err
@@ -373,24 +390,29 @@ func (r *Results) carry(ctx context.Context, c Caller, d aicheckdom.Decision, o 
 	if err != nil {
 		return nil, err
 	}
+	out, err := r.record(ctx, c, d, came)
+	out.Model = o.Model
+	// A later call that decided nothing itself: the one that did has said so.
+	out.Now = first || len(came.Done)+came.Approval > 0 && (came.Dismissal == nil || !came.Dismissal.Replay)
+	return out, err
+}
+
+// record writes what came of a decision. The findings are decided by now, so an
+// error comes with the decision, and nothing is given back.
+func (r *Results) record(ctx context.Context, c Caller, d aicheckdom.Decision, came Came) (*Decided, error) {
 	d.Finished, d.Bulk, d.Counts = true, came.Bulk, map[string]int{}
 	notDone := make([]shared.ID, 0, len(came.Skipped))
 	for f, why := range came.Skipped {
 		notDone = append(notDone, f)
 		d.Counts[why]++
 	}
-	if len(came.Done) > 0 {
-		d.Counts["done"] = len(came.Done)
+	if n := len(came.Done) + len(d.Moved); n > 0 {
+		d.Counts["done"] = n
 	}
 	if came.Approval > 0 {
 		d.Counts["approval"] = came.Approval
 	}
-	// The findings are decided. When only this record fails, it is no reason to
-	// give them back: the same token writes it again.
-	if err := r.groups.FinishDecision(context.WithoutCancel(ctx), c.Tenant, d, notDone); err != nil {
-		return nil, err
-	}
-	return &Decided{Decision: d, Dismissal: came.Dismissal, Now: true, Model: o.Model}, nil
+	return &Decided{Decision: d, Dismissal: came.Dismissal}, r.groups.FinishDecision(context.WithoutCancel(ctx), c.Tenant, d, notDone)
 }
 
 func orderHash(c Caller, check shared.ID, key string, o Order) string {

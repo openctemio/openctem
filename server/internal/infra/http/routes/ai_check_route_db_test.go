@@ -451,6 +451,41 @@ func TestAICheckRoutes_DecideForReal_DB(t *testing.T) {
 	h.expect(admin, http.MethodPost, group+"/apply", order("false_positive", p.Token), http.StatusOK)
 	all(ids, "false_positive")
 
+	// The record of the decision fails once: one dismissal, and each audit entry once.
+	audits := func(action string) int {
+		return h.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = $2`, org, action)
+	}
+	recordFails := func(group, body string) {
+		t.Helper()
+		h.exec(`ALTER TABLE ai_check_decisions ADD CONSTRAINT zz_no_record CHECK (finished_at IS NULL OR tenant_id <> '` + org + `') NOT VALID`)
+		h.expect(admin, http.MethodPost, group+"/apply", body, http.StatusInternalServerError)
+		h.exec(`ALTER TABLE ai_check_decisions DROP CONSTRAINT zz_no_record`)
+	}
+	ids = b.findings(org, "low", 2)
+	group, p = show(ids, "likely_false_positive", "false_positive")
+	bulk, decided := audits("finding.bulk_dismissed"), audits("ai_check.decided")
+	dismissals := h.count(`SELECT count(*) FROM finding_bulk_dismissals WHERE tenant_id = $1`, org)
+	recordFails(group, order("false_positive", p.Token))
+	all(ids, "false_positive")
+	h.into(h.expect(admin, http.MethodPost, group+"/apply", order("false_positive", p.Token), http.StatusOK), &out)
+	if out.Counts["done"] != 2 || out.Bulk == "" || audits("finding.bulk_dismissed") != bulk+1 || audits("ai_check.decided") != decided+1 ||
+		h.count(`SELECT count(*) FROM finding_bulk_dismissals WHERE tenant_id = $1`, org) != dismissals+1 {
+		t.Fatalf("%+v, %d and %d audit entries more", out, audits("finding.bulk_dismissed")-bulk, audits("ai_check.decided")-decided)
+	}
+
+	ids = b.findings(org, "critical", 2)
+	for _, f := range ids {
+		h.exec(`UPDATE findings SET status = 'new' WHERE id = $1`, f)
+	}
+	group, p = show(ids, "real", "real")
+	decided = audits("ai_check.decided")
+	recordFails(group, order("real", p.Token))
+	all(ids, "confirmed")
+	h.into(h.expect(admin, http.MethodPost, group+"/apply", order("real", p.Token), http.StatusOK), &out)
+	if out.Counts["done"] != 2 || len(out.Counts) != 1 || audits("ai_check.decided") != decided+1 {
+		t.Fatalf("%+v, %d audit entries more", out, audits("ai_check.decided")-decided)
+	}
+
 	// Real.
 	ids = b.findings(org, "critical", 2)
 	for _, f := range ids {
@@ -500,6 +535,9 @@ func TestAICheckRoutes_Unanswered_DB(t *testing.T) {
 	got, total := list(starter, "")
 	if total != 2 || got[f1] != (row{f1, "left_out", "no_code"}) || got[f2] != (row{f2, "failed", "invalid_response"}) {
 		t.Fatalf("%d %+v", total, got)
+	}
+	if got, total = list(starter, "?page=9"); total != 2 || len(got) != 0 {
+		t.Fatalf("beyond the end: %d %+v", total, got)
 	}
 	if got, total = list(admin, "?reason=no_code"); total != 1 || got[f1].Reason != "no_code" {
 		t.Fatalf("%d %+v", total, got)

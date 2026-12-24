@@ -196,7 +196,12 @@ func (r *AIChecks) Unanswered(ctx context.Context, tenant, check shared.ID, scop
 		}
 		list = append(list, u)
 	}
-	return list, total, rows.Err()
+	if err := rows.Err(); err != nil || len(list) > 0 || offset == 0 {
+		return list, total, err
+	}
+	// Beyond the end no row carries the number.
+	_, total, err = r.Unanswered(ctx, tenant, check, scope, reason, 1, 0)
+	return nil, total, err
 }
 
 // Set implements aicheck.Reads.

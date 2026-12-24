@@ -196,6 +196,12 @@ and can decide a group of equal findings in one step.
 - **R27.** Each finding is checked again at that moment, and goes the way of a dismissal of
   several findings: the same rights, limits, approvals, sign-in check and undo.
   A finding that has changed since the answer is left out.
+  A decision that is refused gives the findings back. When the findings are decided and only the check's own record of it
+  cannot be written, nothing is given back: the audit log has the decision, and the same confirmation sent again writes the
+  record, with the same numbers and no second audit entry. Nobody else can decide these findings for ten minutes. After
+  that, those that were dismissed or confirmed do not wait, because their status says so, without the name of who decided in the
+  group; those that were not moved wait again; those with an open approval request wait, and a second dismissal leaves
+  them out as already requested.
 - **R28.** Every answer, and every decision that rests on one, is marked as AI and names the model.
 
 - **R31.** Several people can decide the groups of a check. Each sees who is at a group and which ones are
@@ -270,7 +276,8 @@ replicas on one database.
     not hold the first answer.
 18. **Nothing by itself** (R12): 1,000 answers "Likely false positive". No request, no workflow, no status changed.
 19. **Decide** (R26, R27): a group of 700. 500 at most; 200 remain. One got a new severity after the preview: it is
-    left out, the others are decided. The same confirmation sent twice changes nothing more.
+    left out, the others are decided. The same confirmation sent twice changes nothing more. When the record of the
+    decision cannot be written the first time, the second time writes it: same numbers, one dismissal, each audit entry once.
 20. **A set of somebody else** (R26): the confirmation of A is used by B, or for another group: refused.
 21. **Isolation** (R15): organization B gets 404 for every route of A's check. A member with a narrower scope sees
     neither the findings nor their number.
