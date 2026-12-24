@@ -73,7 +73,7 @@ The offer follows every kind of sign-in, not only a password:
 
 Both pages read `deletion_due_at` of `GET /users/me/tenants`. Only an owner with
 an open membership gets that field; other members see the organization as
-suspended, as before.
+suspended and are told to ask one of its owners.
 
 ### The organization's sign-in rules
 

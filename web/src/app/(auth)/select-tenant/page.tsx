@@ -237,7 +237,7 @@ export default function SelectTenantPage() {
           const isLast = tenant.id === lastId && !suspended
           const suspendedHint = t(
             'auth.selectTenant.suspendedHint',
-            'This organization is suspended and cannot be opened. Contact support.'
+            'This organization is suspended and cannot be opened. Ask one of its owners; if you own it, contact support.'
           )
 
           // Closed until it is deleted: its owner can cancel that here. The

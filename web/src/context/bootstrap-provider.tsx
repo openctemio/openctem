@@ -349,7 +349,7 @@ export function OrganizationSuspendedScreen() {
         <p className="text-muted-foreground max-w-sm text-sm">
           {t(
             'auth.organizationSuspended.message',
-            'This organization is suspended. Contact support.'
+            'This organization is suspended. Ask one of its owners; if you own it, contact support.'
           )}
         </p>
       </div>

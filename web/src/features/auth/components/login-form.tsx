@@ -335,7 +335,10 @@ export function LoginForm({
       hardNavigate(safeRedirectTo, t('auth.login.success', 'Signed in'))
     } else if (result.code === 'ORGANIZATION_SUSPENDED') {
       setFailure(
-        t('auth.organizationSuspended.message', 'This organization is suspended. Contact support.')
+        t(
+          'auth.organizationSuspended.message',
+          'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+        )
       )
     } else if (result.code === 'EMAIL_NOT_VERIFIED') {
       // The password was right but the address is not verified: say so and

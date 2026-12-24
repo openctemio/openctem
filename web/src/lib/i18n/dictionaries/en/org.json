@@ -598,7 +598,7 @@
   "org.onboarding.waitingHint": "The organization's administrators have your request. You will get an email when they decide.",
   "org.onboarding.yourCompany": "Your company on {product}",
   "org.onboarding.yourCompanyDesc": "This organization verified your email domain and lets colleagues join.",
-  "org.organizationSuspended": "Suspended. Contact support.",
+  "org.organizationSuspended": "Suspended. Ask one of its owners; if you own it, contact support.",
   "org.ownership.aMember": "the member",
   "org.ownership.action": "Transfer ownership...",
   "org.ownership.banner.accept": "Accept ownership",

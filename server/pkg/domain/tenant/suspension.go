@@ -61,8 +61,10 @@ func (s OrganizationStatus) IsActive() bool { return s == OrganizationActive }
 const CodeOrganizationSuspended = "ORGANIZATION_SUSPENDED"
 
 // MessageOrganizationSuspended is the text members see. It says nothing about
-// why: the reason is for platform administrators only.
-const MessageOrganizationSuspended = "This organization is suspended; contact support"
+// why: the reason is for platform administrators only. An organization that
+// waits for its deletion answers the same, and that is its owners' decision,
+// so the text names them first.
+const MessageOrganizationSuspended = "This organization is suspended; ask one of its owners, or contact support if you own it"
 
 // ErrOrganizationSuspended is returned when a credential tries to reach a
 // suspended organization.

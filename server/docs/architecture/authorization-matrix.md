@@ -207,8 +207,8 @@ organization comes from the caller's own token.
 Every credential that reaches an organization asks one access gate
 (`tenant.AccessGate`, `internal/app/suspension.Gate`) once it knows the
 organization; a suspended organization answers **403
-`ORGANIZATION_SUSPENDED`** ("This organization is suspended — contact
-support"; the administrator's reason is never shown). The gate reads
+`ORGANIZATION_SUSPENDED`** (the message names an owner to ask, and support for
+owners; the administrator's reason is never shown). The gate reads
 `tenants.status` through a shared Redis cache that the console overwrites on
 every change, and fails closed (an unreadable status refuses the request).
 
