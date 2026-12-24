@@ -13,7 +13,7 @@ func TestNotComparableReason(t *testing.T) {
 	}{
 		"same tools, all stored":        {full("trivy", "opengrep"), full("opengrep", "trivy"), ""},
 		"default never scanned":         {nil, full("trivy"), NotComparableDefaultNotScanned},
-		"default's results missing":     {&BranchScan{ResultsMissing: true}, full(), NotComparableDefaultNotScanned},
+		"default's results missing":     {&BranchScan{ResultsMissing: true}, full(), NotComparableDefaultIncomplete},
 		"branch never scanned":          {full("trivy"), nil, NotComparableNeverScanned},
 		"merge request":                 {full("trivy"), &BranchScan{ChangeOnly: true, Tools: []string{"trivy"}}, NotComparablePartial},
 		"dependency upload not stored":  {full("trivy"), &BranchScan{ResultsMissing: true, Tools: []string{"trivy"}}, NotComparableUploadRefused},

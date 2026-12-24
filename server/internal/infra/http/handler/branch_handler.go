@@ -170,7 +170,8 @@ type BranchResponse struct {
 	// In the list only; absent for the default branch.
 	Comparable *bool `json:"comparable,omitempty"`
 	// NotComparableReason, when not comparable: partial, upload_refused,
-	// never_scanned, different_tools or default_not_scanned.
+	// never_scanned, different_tools, default_not_scanned or
+	// default_incomplete.
 	NotComparableReason string `json:"not_comparable_reason,omitempty"`
 }
 

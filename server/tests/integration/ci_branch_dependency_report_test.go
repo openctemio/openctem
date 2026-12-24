@@ -113,3 +113,72 @@ func TestCIBranchDependencyReportIsStored(t *testing.T) {
 		})
 	}
 }
+
+// The everyday case: the default branch is scanned first, then a branch and
+// a merge request of the same repository send the same graph. Nothing is
+// stored twice and nothing known is new; a package a branch adds is the only
+// new one.
+func TestCIBranchDependencyReportKnownFindings(t *testing.T) {
+	r := newCIRig(t)
+	repo := strings.ToLower(strings.TrimPrefix(r.idp.url, "https://")) + "/acme/api"
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
+	mr := map[string]any{"pipeline_source": "merge_request_event"}
+	added := func() ctis.Report {
+		rep := ciGraphReport(t, repo)
+		const id, purl = "minimist@1.2.0", "pkg:npm/minimist@1.2.0"
+		rep.Dependencies = append(rep.Dependencies, ctis.Dependency{ID: id, Name: "minimist", Version: "1.2.0", PURL: purl,
+			Relationship: rep.Dependencies[0].Relationship})
+		f := rep.Findings[0]
+		v := *f.Vulnerability
+		v.PURL, v.PackageName, v.InstalledVersion, v.FixedVersions, v.DependencyPath = purl, "minimist", "1.2.0", []string{"1.2.6"}, []string{id}
+		v.IDs = append(v.IDs[:0:0], v.IDs...)
+		v.IDs[0].ID = "CVE-2021-44906"
+		f.Vulnerability, f.DependencyRef, f.RuleID = &v, id, "CVE-2021-44906"
+		f.Title, f.Fingerprint = "minimist: prototype pollution", strings.Repeat("ab", 32)
+		rep.Findings = append(rep.Findings, f)
+		return rep
+	}
+	for i, c := range []struct {
+		name, ref   string
+		over        map[string]any
+		rep         ctis.Report
+		isNew, rows int
+	}{
+		{"default branch", "main", nil, ciGraphReport(t, repo), -1, 3},
+		{"branch", "release/2.4", nil, ciGraphReport(t, repo), 0, 3},
+		{"merge request", "fix/qs", mr, ciGraphReport(t, repo), 0, 3},
+		{"branch that adds a package", "feature/args", nil, added(), 1, 4},
+		{"its merge request", "feature/args", mr, added(), 1, 4},
+		{"default branch again", "main", nil, ciGraphReport(t, repo), 0, 4},
+	} {
+		sha := strings.Repeat(string(rune('1'+i)), 40)
+		claims := map[string]any{"pipeline_id": sha[:6]}
+		for k, v := range c.over {
+			claims[k] = v
+		}
+		code, ex := r.exchange(r.tenant, r.idp.token(t, cfg.Audience, "acme/api", c.ref, sha, claims))
+		if code != http.StatusCreated {
+			t.Fatalf("%s: exchange: %d %v", c.name, code, ex)
+		}
+		run, tok := ex["run_id"].(string), ex["token"].(string)
+		if resp, out := r.upload(run, tok, c.rep); resp.StatusCode != http.StatusAccepted || out["status"] != "applied" {
+			t.Fatalf("%s: upload: %d %v", c.name, resp.StatusCode, out)
+		}
+		resp, v := r.post("/api/v1/ci/runs/"+run+"/evaluate", tok, nil)
+		sum, _ := v["summary"].(map[string]any)
+		if resp.StatusCode != http.StatusOK || sum == nil {
+			t.Fatalf("%s: verdict: %d %v", c.name, resp.StatusCode, v)
+		}
+		if c.isNew >= 0 && sum["new"].(float64) != float64(c.isNew) {
+			t.Errorf("%s: %v new, want %d (%v)", c.name, sum["new"], c.isNew, sum)
+		}
+		if got := packageFacts(t, r, r.tenant); len(got) != c.rows {
+			t.Errorf("%s: %d dependency findings by rule, want %d", c.name, len(got), c.rows)
+		}
+		var rows int
+		if err := r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM findings WHERE tenant_id = $1 AND rule_id LIKE 'CVE-%'`,
+			r.tenant.String()).Scan(&rows); err != nil || rows != c.rows {
+			t.Errorf("%s: %d dependency findings stored, want %d (%v)", c.name, rows, c.rows, err)
+		}
+	}
+}

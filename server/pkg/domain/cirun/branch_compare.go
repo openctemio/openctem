@@ -8,6 +8,7 @@ const (
 	NotComparableNeverScanned      = "never_scanned"
 	NotComparableDifferentTools    = "different_tools"
 	NotComparableDefaultNotScanned = "default_not_scanned"
+	NotComparableDefaultIncomplete = "default_incomplete"
 )
 
 // BranchScan is the last CI run that reported on a branch.
@@ -26,8 +27,10 @@ type BranchScan struct {
 // the same tools and everything was stored. nil: no run reported on it.
 func NotComparableReason(def, b *BranchScan) string {
 	switch {
-	case def == nil || def.ResultsMissing:
+	case def == nil:
 		return NotComparableDefaultNotScanned
+	case def.ResultsMissing:
+		return NotComparableDefaultIncomplete
 	case b == nil:
 		return NotComparableNeverScanned
 	case b.ChangeOnly:

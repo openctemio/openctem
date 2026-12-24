@@ -1,6 +1,8 @@
 package cirun
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -112,5 +114,27 @@ func TestScopeReport_DroppedAssetsTakeTheirReferences(t *testing.T) {
 	}
 	if rep.Findings[0].Web.EndpointRef != "e1" || rep.Findings[0].DependencyRef != "dep-qs" {
 		t.Fatalf("a reference to something that stayed was cleared: %+v", rep.Findings[0])
+	}
+}
+
+// A reference that leads nowhere in the document a job sends is the
+// producer's mistake: the document is refused as it arrives, before anything
+// is cut out of it (DecodeReport runs before ScopeReport at the upload and
+// again in the worker).
+func TestDecodeReport_RefusesTheProducersDanglingReference(t *testing.T) {
+	rep := graphReport()
+	body, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeReport(body); err != nil {
+		t.Fatalf("the report itself: %v", err)
+	}
+	rep.Findings[0].DependencyRef = "ghost@1.0.0"
+	if body, err = json.Marshal(rep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeReport(body); !errors.Is(err, ErrInvalidReport) {
+		t.Fatalf("a dangling dependency_ref of the job: %v, want ErrInvalidReport", err)
 	}
 }
