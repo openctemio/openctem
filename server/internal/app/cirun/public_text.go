@@ -49,7 +49,7 @@ func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 	out := *v
 	out.withheldWhy = withheldWhy(now, run.Visibility)
 	out.Reasons = make([]cirun.GateReason, len(v.Reasons))
-	out.withheld = make([]bool, len(v.Reasons))
+	out.withheld = make([]int, len(v.Reasons))
 	// Only a pull request adds problems, and only a comparison with its
 	// target branch tells which.
 	comparable := (run.PullRequest != "" || gitlabMergeRequestEvent(run)) && v.Baseline.Known
@@ -64,7 +64,7 @@ func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 		case !findingReason(r):
 			// About the run itself: a failed scan, no baseline.
 		case !comparable || r.PreExisting || r.Code == cirun.ReasonSecretPreExisting:
-			out.withheld[i] = true
+			out.withheld[i] = r.Findings()
 			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: "details are in the console: " + out.withheldWhy}
 		case r.Code == cirun.ReasonSecret:
 			r.Title, r.Fingerprint = "Secret", ""
@@ -96,13 +96,11 @@ func findingReason(r cirun.GateReason) bool {
 	return isBlockingCode(r.Code) || r.Code == cirun.ReasonSecretPreExisting || r.FindingID != "" || r.File != "" || r.Title != ""
 }
 
-// withheldCount is how many reasons' details are withheld.
+// withheldCount is how many findings' details are withheld.
 func (v *Verdict) withheldCount() int {
 	n := 0
 	for _, w := range v.withheld {
-		if w {
-			n++
-		}
+		n += w
 	}
 	return n
 }

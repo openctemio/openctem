@@ -192,6 +192,19 @@ sequenceDiagram
   D->>D: GitHub check run OpenCTEM gate + comment, or GitLab commit status
 ```
 
+**What a verdict lists** ([spec](../specs/ci-gate-reason-lines.md),
+`cirun.listFindings`). Reasons about the run itself (a scan that failed, results
+that did not arrive) are always listed. Findings take at most 50 lines. A
+library at one installed version is one line (`count`, `package`,
+`package_version`, `fixed_version`). New findings come before old ones, blocking
+before not blocking, then secret, known exploited, code, infrastructure,
+library, then severity. The summary counts findings, never lines, and
+`not_shown` says how many no line shows; a reason with the code `not_shown`
+says it in words, with the link to the list, for the runners in use. The merge
+request comment shows 20 lines and counts what it leaves out the same way. Code
+that needs every finding that blocked reads the run's snapshot
+(`JudgeSnapshot.Blocked`), never the reasons.
+
 The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
 on `INGEST_PENDING` within `OPENCTEM_GATE_WAIT` (default 10 minutes).
