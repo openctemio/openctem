@@ -81,6 +81,21 @@ func TestAPIKeyReach_DB(t *testing.T) {
 		}
 	}
 
+	// A member gets only their own keys, so never how much another person sees.
+	list.Data = nil
+	if code := get(hd.List, h.member, false, &list); code != http.StatusOK || len(list.Data) != 3 {
+		t.Fatalf("a member's list = %d, %d keys, want their own 3", code, len(list.Data))
+	}
+	for _, k := range list.Data {
+		if k.Name == "admin-key" {
+			t.Error("a member got another person's key")
+		}
+	}
+	list.Data = nil
+	if code := get(hd.List, h.lead, false, &list); code != http.StatusOK || len(list.Data) != 0 {
+		t.Errorf("a member without a key = %d, %d keys, want none", code, len(list.Data))
+	}
+
 	for user, n := range map[shared.ID]int{h.admin: 0, h.member: 2} {
 		var one struct {
 			VisibleAssets *int `json:"visible_assets"`
