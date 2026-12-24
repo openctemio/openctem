@@ -47,6 +47,45 @@ func (r *DataScopeRepository) HasFullDataRole(ctx context.Context, tenantID, use
 	return full, nil
 }
 
+// CountKeyAssets counts, per user, the live assets an API key of that user
+// reads: the user's scope rows without the assets hidden from them, which is
+// ScopeSQL for a restricted caller. A user without any has no entry.
+func (r *DataScopeRepository) CountKeyAssets(ctx context.Context, tenantID shared.ID, userIDs []shared.ID) (map[shared.ID]int, error) {
+	out := make(map[shared.ID]int, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(userIDs))
+	for i, u := range userIDs {
+		ids[i] = u.String()
+	}
+	//nolint:gosec // G202: fixed SQL, values bound
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT uaa.user_id, count(*)
+		FROM user_accessible_assets uaa
+		JOIN assets a ON a.id = uaa.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL
+		WHERE uaa.tenant_id = $1 AND uaa.user_id = ANY($2::uuid[])
+		  AND NOT EXISTS (SELECT 1 FROM assets ph WHERE ph.id = uaa.asset_id AND `+filterspec.HiddenAssetWhereExpr("uaa.user_id", "$1")+`)
+		GROUP BY uaa.user_id`, tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("count key assets: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("scan key assets: %w", err)
+		}
+		uid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, fmt.Errorf("scan key assets: %w", err)
+		}
+		out[uid] = n
+	}
+	return out, rows.Err()
+}
+
 // MayReadAssets reports whether the user is an active member with an active
 // account, before the end of their membership, and holds a role of the tenant
 // (directly or through a team) with the permission assets:read.

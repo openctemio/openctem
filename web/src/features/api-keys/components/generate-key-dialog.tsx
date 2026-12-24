@@ -36,6 +36,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionLabel } from '@/lib/use-permission-label'
 import { useApiKeyPolicy } from '../api/use-api-keys'
+import { KeyReachNote } from './key-reach-note'
 import { expiryOptionsFor } from '../lib/expiry'
 import type { CreateAPIKeyRequest } from '../types/api-key.types'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -59,6 +60,7 @@ export function GenerateKeyDialog({
   description,
   namePlaceholder,
   allowImport = false,
+  ownKey = false,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -74,6 +76,8 @@ export function GenerateKeyDialog({
    * reports). The API decides; only owners and administrators can mint one.
    */
   allowImport?: boolean
+  /** The key belongs to the signed-in person: say how many assets it will see. */
+  ownKey?: boolean
 }) {
   const { t } = useTranslation()
   const permissionLabel = usePermissionLabel()
@@ -271,6 +275,7 @@ export function GenerateKeyDialog({
                 </div>
               </div>
             )}
+            {ownKey && <KeyReachNote />}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
