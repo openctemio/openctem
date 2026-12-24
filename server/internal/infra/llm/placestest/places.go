@@ -4,6 +4,7 @@ package placestest
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"testing"
 	"time"
 
@@ -39,6 +40,8 @@ func Run(t *testing.T, s llm.PlaceStore, pass func(time.Duration)) {
 	t.Run("who gets a place", func(t *testing.T) { rig{t, s, pass}.whoGetsAPlace() })
 	t.Run("how a place ends", func(t *testing.T) { rig{t, s, pass}.howAPlaceEnds() })
 	t.Run("fewer places for a slow model", func(t *testing.T) { rig{t, s, pass}.adapts() })
+	t.Run("one call alone does not cut", func(t *testing.T) { rig{t, s, pass}.probes() })
+	t.Run("more places where they help", func(t *testing.T) { rig{t, s, pass}.finds() })
 }
 
 // More places than the model can answer: halved until it keeps up, one back
@@ -180,7 +183,7 @@ func (r rig) howAPlaceEnds() {
 	})
 	t.Run("a provider that is away is left alone, then tried once", func(t *testing.T) {
 		c := name()
-		first, err := s.Down(ctx, c, 0)
+		first, err := s.Down(ctx, c, 0, 0)
 		must(err)
 		if first != llm.HoldMin {
 			t.Errorf("held for %s", first)
@@ -189,7 +192,7 @@ func (r rig) howAPlaceEnds() {
 			t.Error("a call goes out while the connection is held")
 		}
 		// A call that began before the hold teaches nothing, either way.
-		again, err := s.Down(ctx, c, time.Minute)
+		again, err := s.Down(ctx, c, time.Minute, 0)
 		must(err)
 		if again > llm.HoldMin {
 			t.Errorf("one outage counted twice: %s", again)
@@ -199,4 +202,263 @@ func (r rig) howAPlaceEnds() {
 			t.Error("an old answer ended the hold")
 		}
 	})
+	t.Run("a provider that names a time is left alone that long", func(t *testing.T) {
+		c := name()
+		hold, err := s.Down(ctx, c, 0, 40*time.Second)
+		must(err)
+		if hold != 40*time.Second {
+			t.Errorf("held for %s", hold)
+		}
+		// Two calls at the same time: the longer time counts, also from the one
+		// that began before the hold.
+		hold, err = s.Down(ctx, c, time.Minute, 2*time.Minute)
+		must(err)
+		if hold < 110*time.Second || hold > 2*time.Minute {
+			t.Errorf("then for %s", hold)
+		}
+		hold, err = s.Down(ctx, c, time.Minute, 10*time.Second)
+		must(err)
+		if hold < 100*time.Second {
+			t.Errorf("a shorter time ends a longer hold: %s", hold)
+		}
+		c = name()
+		if hold, err = s.Down(ctx, c, 0, 24*time.Hour); err != nil || hold != llm.HoldMax {
+			t.Errorf("a day: %s %v", hold, err)
+		}
+	})
+}
+
+// Busy is a connection that finds its number, with work that waits (Found(2)).
+type Busy struct {
+	T    *testing.T
+	S    llm.PlaceStore
+	Pass func(time.Duration)
+	Conn string
+}
+
+// Now is how many places it gets.
+func (b Busy) Now() int {
+	b.T.Helper()
+	_, n, err := b.S.Used(context.Background(), b.Conn, llm.Found(2))
+	if err != nil {
+		b.T.Fatal(err)
+	}
+	return n
+}
+
+// Wait takes every place and asks for one more.
+func (b Busy) Wait() {
+	b.T.Helper()
+	ctx := context.Background()
+	var taken []string
+	defer func() {
+		for _, token := range taken {
+			_ = b.S.Leave(ctx, b.Conn, token)
+		}
+	}()
+	for i := range llm.MaxFoundPlaces + 1 {
+		token := fmt.Sprint("w", i)
+		after, _, err := b.S.Enter(ctx, b.Conn, token, llm.Found(2), false, time.Minute)
+		if err != nil {
+			b.T.Fatal(err)
+		}
+		taken = append(taken, token)
+		if after > 0 {
+			return
+		}
+	}
+	b.T.Fatal("there is always a place")
+}
+
+// Answers lets n answers come, one every d.
+func (b Busy) Answers(n int, d time.Duration) {
+	b.T.Helper()
+	for range n {
+		b.Pass(d)
+		if err := b.S.Adapt(context.Background(), b.Conn, llm.Found(2), true, 0); err != nil {
+			b.T.Fatal(err)
+		}
+	}
+}
+
+// Round is work that waits and enough answers for one decision.
+func (b Busy) Round(d time.Duration) int {
+	b.T.Helper()
+	b.Wait()
+	b.Answers(b.Now()+llm.AnswersForOneMore+1, d)
+	return b.Now()
+}
+
+func (r rig) finds() {
+	const each = 240 * time.Millisecond // of one call; more at once make answers come faster
+	start := func(t *testing.T) Busy { t.Helper(); return Busy{T: t, S: r.s, Pass: r.pass, Conn: name()} }
+	grown := func(t *testing.T, steps ...int) Busy {
+		t.Helper()
+		b, n := start(t), 2
+		for _, want := range steps {
+			if got := b.Round(each / time.Duration(llm.BackgroundPlaces(n))); got != want {
+				t.Fatalf("%d after %d, want %d", got, n, want)
+			}
+			n = want
+		}
+		return b
+	}
+	r.t.Run("a model that does more at once", func(t *testing.T) {
+		b := grown(t, 4, 6, 10, 16, 16)
+		// A number somebody enters now counts, whatever was found.
+		if _, n, err := b.S.Used(context.Background(), b.Conn, 3); err != nil || n != 3 {
+			t.Errorf("chosen 3: %d (%v)", n, err)
+		}
+		if _, n, err := b.S.Used(context.Background(), b.Conn, 30); err != nil || n != 30 {
+			t.Errorf("chosen 30: %d (%v)", n, err)
+		}
+	})
+	r.t.Run("a model that does not", func(t *testing.T) {
+		b := grown(t, 4)
+		if got := b.Round(each / 2); got != 2 {
+			t.Errorf("%d kept without a gain", got)
+		}
+		if got := b.Round(each / 2); got != 2 {
+			t.Errorf("%d tried again at once", got)
+		}
+	})
+	r.t.Run("without work that waits", func(t *testing.T) {
+		b := start(t)
+		if b.Answers(100, 0); b.Now() != 2 {
+			t.Errorf("%d", b.Now())
+		}
+	})
+	r.t.Run("too late", func(t *testing.T) {
+		b := grown(t, 4, 6, 10)
+		r.must(b.S.Adapt(context.Background(), b.Conn, llm.Found(2), false, 0))
+		if b.Now() != 5 {
+			t.Errorf("%d after a late answer", b.Now())
+		}
+		if got := b.Round(each / 4); got != 5 {
+			t.Errorf("%d: more is tried right after a late answer", got)
+		}
+	})
+	r.t.Run("one stays free for people", func(t *testing.T) {
+		b := grown(t, 4)
+		for i, want := range []bool{true, true, true, false} {
+			if in, _ := r.enter(b.Conn, fmt.Sprint("b", i), llm.Found(2), false); in != want {
+				t.Errorf("queue call %d: %v", i, in)
+			}
+		}
+		if in, _ := r.enter(b.Conn, "p", llm.Found(2), true); !in {
+			t.Error("no place for a person")
+		}
+	})
+	r.t.Run("a chosen number is never passed", func(t *testing.T) {
+		c := name()
+		for range 50 {
+			for _, token := range []string{"1", "2", "3", "4"} {
+				if in, _ := r.enter(c, token, 3, true); in == (token == "4") {
+					t.Fatalf("place %s: %v", token, in)
+				}
+			}
+			r.must(r.s.Adapt(context.Background(), c, 3, true, 0))
+			for _, token := range []string{"1", "2", "3"} {
+				r.must(r.s.Leave(context.Background(), c, token))
+			}
+		}
+	})
+}
+
+// While the connection is held one call runs. That it fails too says nothing about
+// how many at once are too many, for a chosen number and for one that is found.
+func (r rig) probes() {
+	ctx := context.Background()
+	for kind, places := range map[string]int{"chosen": 16, "found": llm.Found(16)} {
+		r.t.Run(kind, func(t *testing.T) {
+			c := name()
+			now := func(want int, when string) {
+				t.Helper()
+				if _, n, err := r.s.Used(ctx, c, places); err != nil || n != want {
+					t.Errorf("%s: %d places, want %d (%v)", when, n, want, err)
+				}
+			}
+			// A call that began ago is refused.
+			refused := func(ago time.Duration) {
+				t.Helper()
+				r.must(r.s.Adapt(ctx, c, places, false, ago))
+				_, err := r.s.Down(ctx, c, ago, 0)
+				r.must(err)
+			}
+			refused(0)
+			now(8, "the first refusal")
+			for range 4 {
+				r.pass(20 * time.Millisecond)
+				refused(5 * time.Millisecond)
+			}
+			now(8, "four calls alone")
+			r.pass(20 * time.Millisecond)
+			r.must(r.s.Adapt(ctx, c, places, false, 5*time.Millisecond))
+			now(8, "a late answer to a call alone")
+
+			r.pass(20 * time.Millisecond)
+			r.must(r.s.Up(ctx, c, 0))
+			r.must(r.s.Adapt(ctx, c, places, true, 0))
+			now(8, "an answer")
+			r.pass(20 * time.Millisecond)
+			refused(0)
+			now(4, "a refusal with all at work")
+
+			// It was away, not overloaded; a call from before that comes too late.
+			c = name()
+			r.pass(20 * time.Millisecond)
+			_, err := r.s.Down(ctx, c, 0, 0)
+			r.must(err)
+			r.must(r.s.Adapt(ctx, c, places, false, time.Minute))
+			now(8, "a late answer to a call from before the hold")
+		})
+	}
+}
+
+// RestsLonger checks when more is tried after a late answer or a refusal: after 10
+// minutes, and twice as late after each such try that ends the same way, up to two
+// hours. A try that helps begins anew. later lets a long time go by for a connection.
+func RestsLonger(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later func(conn string, d time.Duration)) {
+	b := Busy{T: t, S: s, Pass: pass, Conn: name()}
+	const slow, fast = 20 * time.Millisecond, time.Millisecond
+	late := func(want int) {
+		t.Helper()
+		pass(20 * time.Millisecond)
+		if err := s.Adapt(context.Background(), b.Conn, llm.Found(2), false, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Now(); got != want {
+			t.Fatalf("%d after a late answer, want %d", got, want)
+		}
+	}
+	triesAfter := func(rest time.Duration, next int) {
+		t.Helper()
+		n := b.Now()
+		later(b.Conn, rest-time.Minute)
+		if got := b.Round(fast); got != n {
+			t.Fatalf("%d a minute before %s are over, want %d", got, rest, n)
+		}
+		later(b.Conn, time.Minute)
+		if got := b.Round(slow); got != next {
+			t.Fatalf("%d after %s, want a try with %d", got, rest, next)
+		}
+	}
+	if b.Round(slow) != 4 || b.Round(fast) != 6 {
+		t.Fatalf("%d, want a try with 6", b.Now())
+	}
+	late(3)
+	triesAfter(10*time.Minute, 4)
+	for _, rest := range []time.Duration{20 * time.Minute, 40 * time.Minute, 80 * time.Minute, 2 * time.Hour, 2 * time.Hour} {
+		late(2)
+		triesAfter(rest, 4)
+	}
+	// 4 helps this time and is kept; a late answer to the next try is a first one.
+	if got := b.Round(fast); got != 6 {
+		t.Fatalf("%d, want 4 kept and a try with 6", got)
+	}
+	late(3)
+	// Another one before anything was tried makes the rest no longer.
+	late(1)
+	b.Answers(llm.AnswersForOneMore, fast) // back to the start, one by one
+	triesAfter(10*time.Minute, 4)
 }

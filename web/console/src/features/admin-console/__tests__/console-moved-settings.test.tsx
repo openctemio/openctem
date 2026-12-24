@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { AdminApiError } from '@console/lib/admin-api/client'
 import {
   saveAlertWebhook,
   saveCaptcha,
   saveOrgAIPolicy,
   savePlatformAI,
   setRegion,
+  testPlatformAI,
   useRegionSettings,
 } from '../api/use-platform-settings'
 import { CaptchaSettingsForm } from '../components/captcha-settings-form'
@@ -40,6 +42,14 @@ const captcha: CaptchaSettings = {
   changed_at: '2026-10-18T09:00:00Z',
   changed_by: 'root@example.test',
 }
+
+// Radix Select measures itself and scrolls; jsdom does neither.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
+Element.prototype.scrollIntoView ??= () => {}
 
 beforeEach(() => {
   vi.mocked(saveCaptcha).mockReset().mockResolvedValue(captcha)
@@ -173,6 +183,7 @@ describe('Platform AI provider', () => {
 
   it('takes a whole number from 1 to 100 as requests at the same time, or none', async () => {
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
     const field = screen.getByLabelText('Requests at the same time')
     const save = () => screen.getByRole('button', { name: 'Save changes' })
     for (const [value, valid] of [
@@ -199,6 +210,198 @@ describe('Platform AI provider', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Base URL'), 'http://10.0.0.5:11434/v1')
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('asks for the key again when the address, the sign-in or the authority changes', async () => {
+    const saved = {
+      ...ai,
+      enabled: true,
+      provider: 'anthropic_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    await userEvent.type(screen.getByLabelText('Requests a minute'), '10')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    const share = screen.getByLabelText('Requests a minute for each organization')
+    await userEvent.type(share, '11')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    await userEvent.clear(share)
+    await userEvent.type(screen.getByLabelText('Certificate authority'), 'PEM')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  })
+
+  it('asks for the key again for other extra headers, and for them at another address', async () => {
+    const saved = {
+      ...ai,
+      enabled: true,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+      header_names: ['x-gateway-key'],
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    await userEvent.type(screen.getByLabelText('Value 1'), 'pk-fake')
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep the saved ones' }))
+    expect(screen.queryByText('Enter the key again.')).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  })
+
+  it.each([
+    ['missing_v1', /has no \/v1/],
+    ['certificate', /Certificate authority, under Advanced/],
+    ['connection_refused', /Check the port/],
+    ['blocked_address', /turn on Allow private addresses/],
+    ['something_newer', /said by the server/],
+  ])('a failed test says what to do: %s', async (problem, text) => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', { problem })
+    )
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('tests what is typed before it is saved, and says what the server does not do', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({ json_refused: true, usage_missing: true })
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: true,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('Base URL'), '/x')
+    // The saved key belongs to the other address.
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/does not take the JSON option/)).toBeInTheDocument()
+    expect(screen.getByText(/does not report tokens/)).toBeInTheDocument()
+    expect(testPlatformAI).toHaveBeenCalledWith(
+      expect.objectContaining({
+        base_url: 'https://llm.example.com/v1/x',
+        api_key: 'sk-fake-0123456789',
+      })
+    )
+    expect(savePlatformAI).not.toHaveBeenCalled()
+  })
+
+  it('tests a server without a model and offers what it has', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({
+      json_refused: false,
+      usage_missing: false,
+      choose_model: true,
+      models: ['a', 'b'],
+    })
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: '',
+      base_url: 'https://llm.example.com/v1',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/The address works/)).toBeInTheDocument()
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a', 'b'])
+  })
+
+  it('offers the models when the one typed is not there', async () => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', {
+        problem: 'model_not_available',
+        models: ['a', 7],
+      })
+    )
+    const saved = {
+      ...ai,
+      provider: 'openai_compatible',
+      model: 'gone',
+      base_url: 'https://llm.example.com/v1',
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not have this model/)
+    const field = screen.getByLabelText('Model') as HTMLInputElement
+    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a'])
+  })
+
+  it('takes the format the server speaks', async () => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', {
+        problem: 'wrong_address',
+        models: [],
+        format: 'anthropic_compatible',
+      })
+    )
+    const saved = {
+      ...ai,
+      providers: ['openai_compatible', 'anthropic_compatible'],
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'https://llm.example.com/v1',
+      key_set: false,
+    }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(await screen.findByText(/It is now selected/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent(
+      'Anthropic-compatible server'
+    )
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-fake-0123456789')
+    expect(savePlatformAI).not.toHaveBeenCalled()
+  })
+
+  it('a ready-made provider takes nothing along from a private server', async () => {
+    const saved = {
+      ...ai,
+      providers: ['claude', 'openai_compatible'],
+      provider: 'openai_compatible',
+      model: 'm',
+      base_url: 'http://10.0.0.5:8000/v1',
+      allow_private: true,
+      sign_in: 'none',
+      ca_pem: 'PEM',
+      key_set: false,
+    }
+    vi.mocked(testPlatformAI).mockResolvedValue({ json_refused: false, usage_missing: false })
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Azure OpenAI' }))
+    await userEvent.type(screen.getByLabelText('Azure resource name'), 'team-1')
+    await userEvent.type(screen.getByLabelText('API key'), 'az-fake-0123456789')
+    expect(screen.getByRole('switch', { name: /Allow private addresses/ })).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(testPlatformAI).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai_compatible',
+        base_url: 'https://team-1.openai.azure.com/openai/v1',
+        allow_private: false,
+        sign_in: 'api-key',
+        ca_pem: '',
+      })
+    )
   })
 
   it("saves the policy on organizations' own providers with a reason", async () => {

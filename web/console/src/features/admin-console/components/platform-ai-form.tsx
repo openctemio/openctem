@@ -5,13 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   SettingsBlock,
@@ -22,7 +16,30 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
-import { MAX_AI_PARALLEL, parallelText, validParallel } from '@/lib/ai-parallel'
+import { AIConnectionAdvanced } from '@/features/shared/components/ai-connection-advanced'
+import {
+  AIPresetFields,
+  AIProviderOptions,
+  useAIProviderChoice,
+} from '@/features/shared/components/ai-provider-choice'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import {
+  AIFormatTaken,
+  AIModelNames,
+  AITestNotes,
+  useAIModels,
+} from '@/features/shared/components/ai-connection-test'
+import {
+  changedOptions,
+  connectionDraft,
+  connectionOptions,
+  foundFormat,
+  headersPatch,
+  isOwnAddress,
+  requestAddress,
+  validDraft,
+} from '@/lib/ai-connection'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveOrgAIPolicy, savePlatformAI, testPlatformAI } from '../api/use-platform-settings'
 import type { PlatformAISettings } from '../types'
 import {
@@ -35,12 +52,55 @@ import {
 } from './console-setting-parts'
 import { PlatformAIInternal } from './platform-ai-internal'
 
+/** Problems the console words otherwise than an organization's page: here somebody can fix them. */
+const CONSOLE_PROBLEMS = [
+  'blocked_address',
+  'connection_refused',
+  'name_not_found',
+  'no_connection_in_time',
+  'proxy',
+  'provider_error',
+  'unreachable',
+]
+
+type Translate = ReturnType<typeof useTranslation>['t']
+
+/** What is wrong with the connection: the server names it, the sentence is ours. */
+function problemText(t: Translate, e: unknown): string {
+  const general = t('admin.ai.testFailed', 'The connection test failed')
+  const said = e instanceof Error ? e.message : general
+  const problem =
+    e instanceof AdminApiError && (e.details as { problem?: unknown } | undefined)?.problem
+  if (typeof problem !== 'string') return said
+  const at = CONSOLE_PROBLEMS.includes(problem) ? 'admin.ai.problem' : 'settings.ai.source.test'
+  return t(`${at}.${problem}`, said)
+}
+
+/** The models the server has, when it lacks the one asked for. */
+function modelsOf(e: unknown): string[] {
+  const models =
+    e instanceof AdminApiError && (e.details as { models?: unknown } | undefined)?.models
+  return Array.isArray(models) ? models.filter((m): m is string => typeof m === 'string') : []
+}
+
+/** The provider that answers at the address, when the chosen one does not. */
+function formatOf(e: unknown, providers: readonly string[]): string {
+  const details = e instanceof AdminApiError ? (e.details as { format?: unknown }) : undefined
+  return foundFormat(details?.format, providers)
+}
+
 /** Provider names are product names; the catalog keeps them as they are. */
 const PROVIDER_LABEL: Record<string, [key: string, fallback: string]> = {
   claude: ['admin.ai.providerName.claude', 'Anthropic Claude'],
   openai: ['admin.ai.providerName.openai', 'OpenAI'],
   gemini: ['admin.ai.providerName.gemini', 'Google Gemini'],
   openai_compatible: ['admin.ai.providerName.openai_compatible', 'OpenAI-compatible server'],
+  anthropic_compatible: [
+    'admin.ai.providerName.anthropic_compatible',
+    'Anthropic-compatible server',
+  ],
+  openai_responses: ['admin.ai.providerName.openai_responses', 'OpenAI Responses server'],
+  gemini_compatible: ['admin.ai.providerName.gemini_compatible', 'Gemini-compatible server'],
 }
 
 export interface PlatformAIFormProps {
@@ -64,7 +124,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [model, setModel] = useState(settings.model)
   const [baseUrl, setBaseUrl] = useState(settings.base_url)
   const [allowPrivate, setAllowPrivate] = useState(settings.allow_private)
-  const [parallel, setParallel] = useState(parallelText(settings.max_parallel))
+  const [advanced, setAdvanced] = useState(connectionDraft(settings))
   const [allowedModels, setAllowedModels] = useState(settings.allowed_models.join(', '))
   const [key, setKey] = useState('')
   const [clearKey, setClearKey] = useState(false)
@@ -72,6 +132,21 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
   const [allowOrg, setAllowOrg] = useState(settings.allow_org_provider)
   const [policyConfirmOpen, setPolicyConfirmOpen] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testFailed, setTestFailed] = useState('')
+  const [format, setFormat] = useState('')
+  const [tested, setTested] = useState<Awaited<ReturnType<typeof testPlatformAI>>>()
+  const choice = useAIProviderChoice(settings, provider, baseUrl, (target) => {
+    setProvider(target.provider)
+    setBaseUrl(target.baseUrl)
+    if (target.advanced) {
+      setAdvanced((was) => ({ ...was, ...target.advanced }))
+      setKey('')
+      // The switch was for the server before.
+      setAllowPrivate(false)
+    }
+  })
+  const showSavedChoice = choice.reset
+  const serverModels = useAIModels(provider, baseUrl)
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -85,16 +160,37 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setBaseUrl(settings.base_url)
     setAllowPrivate(settings.allow_private)
     setAllowedModels(settings.allowed_models.join(', '))
-    setParallel(parallelText(settings.max_parallel))
+    setAdvanced(connectionDraft(settings))
     setAllowOrg(settings.allow_org_provider)
     setKey('')
     setClearKey(false)
-  }, [settings])
+    setTestFailed('')
+    setFormat('')
+    setTested(undefined)
+    showSavedChoice()
+  }, [settings, showSavedChoice])
   useEffect(reset, [reset])
 
-  const providerChanged = settings.provider !== '' && provider !== settings.provider
-  const compat = provider === 'openai_compatible'
-  const willHaveKey = (settings.key_set && !clearKey && !providerChanged) || key.trim() !== ''
+  const compat = isOwnAddress(provider)
+  const options = changedOptions(advanced, settings, provider)
+  // A stored key goes only where it was entered for.
+  const headers = headersPatch(advanced, provider)
+  const savedHeaders = settings.header_names ?? []
+  const elsewhere =
+    settings.provider !== '' &&
+    (provider !== settings.provider ||
+      (compat &&
+        (baseUrl.trim() !== settings.base_url ||
+          allowPrivate !== settings.allow_private ||
+          options.sign_in !== undefined ||
+          options.ca_pem !== undefined)))
+  const targetChanged =
+    elsewhere || (settings.provider !== '' && compat && headers.headers !== undefined)
+  // Extra headers belong to one destination too.
+  const headersAgain = compat && elsewhere && savedHeaders.length > 0 && !headers.headers
+  const willHaveKey = (settings.key_set && !clearKey && !targetChanged) || key.trim() !== ''
+  const noKey = connectionOptions(advanced, provider).sign_in === 'none'
+  const keyAgain = settings.key_set && targetChanged && !willHaveKey && !noKey
   const models = allowedModels
     .split(',')
     .map((m) => m.trim())
@@ -105,19 +201,56 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     model.trim() !== settings.model ||
     (compat && (baseUrl.trim() !== settings.base_url || allowPrivate !== settings.allow_private)) ||
     models.join(',') !== settings.allowed_models.join(',') ||
-    parallel.trim() !== parallelText(settings.max_parallel) ||
+    Object.keys(options).length > 0 ||
+    // A 0 reads like "not chosen", but somebody typed it and must see why it is refused.
+    !validDraft(advanced) ||
+    headers.headers !== undefined ||
     key !== '' ||
     clearKey
   const incomplete =
-    enabled && (!provider || model.trim() === '' || (compat ? baseUrl.trim() === '' : !willHaveKey))
+    enabled &&
+    (!provider ||
+      model.trim() === '' ||
+      (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey))
+
+  // What a test needs, turned on or not.
+  const untestable =
+    !provider ||
+    !validDraft(advanced) ||
+    // A server at an own address says itself which models it has.
+    (compat
+      ? baseUrl.trim() === '' || keyAgain || headersAgain
+      : model.trim() === '' || !willHaveKey)
+
+  /** The connection on the page, to save and to test. */
+  const connection = () => ({
+    provider,
+    model: model.trim(),
+    base_url: compat ? baseUrl.trim() : '',
+    allow_private: compat && allowPrivate,
+    allowed_models: models,
+    ...connectionOptions(advanced, provider),
+    ...headers,
+    api_key: secretPatch(key, clearKey),
+  })
 
   const test = async () => {
     setTesting(true)
+    setTestFailed('')
+    setFormat('')
+    setTested(undefined)
     try {
-      await testPlatformAI()
-      toast.success(t('admin.ai.testOk', 'The provider accepted the key'))
+      const res = await testPlatformAI(connection())
+      setTested(res)
+      serverModels.keep(res.models)
+      if (res.model && model.trim() === '') setModel(res.model)
+      if (!res.choose_model) toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t('admin.ai.testFailed', 'The key test failed'))
+      serverModels.keep(modelsOf(e))
+      const found = formatOf(e, settings.providers)
+      setFormat(found)
+      if (found) choice.takeFormat(found)
+      else setTestFailed(problemText(t, e))
     } finally {
       setTesting(false)
     }
@@ -127,13 +260,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     try {
       await savePlatformAI({
         enabled,
-        provider,
-        model: model.trim(),
-        base_url: compat ? baseUrl.trim() : '',
-        allow_private: compat && allowPrivate,
-        allowed_models: models,
-        max_parallel: Number(parallel.trim()),
-        api_key: secretPatch(key, clearKey),
+        ...connection(),
         reason,
         version: settings.version,
       })
@@ -212,50 +339,51 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           <SettingsFieldGrid>
             <SettingsField id={`${id}-provider`} label={t('admin.ai.provider', 'Provider')}>
               {(control) => (
-                <Select value={provider} onValueChange={setProvider} disabled={!editable}>
+                <Select value={choice.value} onValueChange={choice.pick} disabled={!editable}>
                   <SelectTrigger {...control}>
                     <SelectValue placeholder={t('admin.ai.providerPick', 'Choose a provider')} />
                   </SelectTrigger>
-                  <SelectContent>
-                    {settings.providers.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  <AIProviderOptions
+                    providers={settings.providers}
+                    label={(p) => (PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p)}
+                  />
                 </Select>
               )}
             </SettingsField>
             <SettingsField id={`${id}-model`} label={t('admin.ai.model', 'Model')}>
               {(control) => (
-                <Input
-                  {...control}
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  disabled={!editable}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
+                <>
+                  <Input
+                    {...control}
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    disabled={!editable}
+                    autoComplete="off"
+                    spellCheck={false}
+                    list={serverModels.listId}
+                  />
+                  <AIModelNames from={serverModels} />
+                </>
               )}
             </SettingsField>
             <SecretField
               label={t('admin.ai.key', 'API key')}
-              isSet={settings.key_set && !providerChanged}
+              isSet={settings.key_set && !targetChanged}
               value={key}
               onChange={setKey}
               clear={clearKey}
               onClear={setClearKey}
-              disabled={!editable}
+              disabled={!editable || noKey}
               help={
-                compat
+                settings.key_set && targetChanged
                   ? t(
-                      'admin.ai.keyOptional',
-                      'Optional for this provider: a server inside your network may not need a key.'
+                      'admin.ai.keyNewProvider',
+                      'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
                     )
-                  : providerChanged
+                  : compat
                     ? t(
-                        'admin.ai.keyNewProvider',
-                        "A key belongs to one provider: enter the new provider's key."
+                        'admin.ai.keyOptional',
+                        'Optional for this provider: a server inside your network may not need a key.'
                       )
                     : t(
                         'admin.ai.keyHelp',
@@ -263,14 +391,27 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                       )
               }
             />
-            {compat && (
+            <AIPresetFields
+              id={id}
+              choice={choice}
+              model={model}
+              disabled={!editable}
+              className="flex flex-col gap-1.5"
+            />
+            {compat && !choice.preset && (
               <SettingsField
                 id={`${id}-base-url`}
                 label={t('admin.ai.baseUrl', 'Base URL')}
-                hint={t(
-                  'admin.ai.baseUrlHelp',
-                  "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
-                )}
+                hint={
+                  requestAddress(provider, baseUrl, model)
+                    ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                        address: requestAddress(provider, baseUrl, model),
+                      })
+                    : t(
+                        'admin.ai.baseUrlHelp',
+                        "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
+                      )
+                }
               >
                 {(control) => (
                   <Input
@@ -285,29 +426,6 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 )}
               </SettingsField>
             )}
-            <SettingsField
-              id={`${id}-parallel`}
-              label={t('admin.ai.parallel', 'Requests at the same time')}
-              hint={t(
-                'admin.ai.parallelHelp',
-                'Questions the model gets at the same time for all organizations, 1 to 100.'
-              )}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={MAX_AI_PARALLEL}
-                  aria-invalid={!validParallel(parallel)}
-                  value={parallel}
-                  onChange={(e) => setParallel(e.target.value)}
-                  disabled={!editable}
-                  placeholder={String(compat ? 2 : 5)}
-                />
-              )}
-            </SettingsField>
             <SettingsField
               id={`${id}-allowed-models`}
               label={t('admin.ai.allowedModels', 'Allowed models')}
@@ -328,17 +446,33 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               )}
             </SettingsField>
           </SettingsFieldGrid>
+          <AIConnectionAdvanced
+            platform
+            provider={provider}
+            value={advanced}
+            onChange={setAdvanced}
+            disabled={!editable}
+            savedHeaders={savedHeaders}
+            authorities={settings.authorities}
+          />
           {incomplete && (
             <p className="text-dense text-destructive" role="alert">
-              {compat
-                ? t(
-                    'admin.ai.incompleteCompat',
-                    'Choose a model and a base URL to turn platform AI on with an OpenAI-compatible server.'
-                  )
-                : t(
-                    'admin.ai.incomplete',
-                    'Choose a provider and a model and set its key to turn platform AI on.'
-                  )}
+              {keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : headersAgain
+                  ? t(
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
+                    )
+                  : compat
+                    ? t(
+                        'admin.ai.incompleteCompat',
+                        'Choose a model and a base URL to turn platform AI on with a server at your own address.'
+                      )
+                    : t(
+                        'admin.ai.incomplete',
+                        'Choose a provider and a model and set its key to turn platform AI on.'
+                      )}
             </p>
           )}
         </SettingsBlock>
@@ -355,29 +489,54 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             disabled={!editable}
           />
         )}
-        {/* Shown only when there is a saved key to test and nothing unsaved. */}
-        {canEdit &&
-          !locked &&
-          !dirty &&
-          (settings.key_set || settings.provider === 'openai_compatible') && (
-            <SettingsRow
-              label={t('admin.ai.test', 'Test the key')}
-              hint={t(
-                'admin.ai.testHint',
-                'Asks the provider whether it accepts the saved key. Save your changes first.'
-              )}
-            >
-              <Button variant="outline" onClick={() => void test()} disabled={testing}>
-                {testing && <Loader2 className="animate-spin" aria-hidden />}
-                {t('admin.ai.testButton', 'Test')}
-              </Button>
-            </SettingsRow>
-          )}
+        {canEdit && !locked && (
+          <SettingsRow
+            label={t('admin.ai.test', 'Test the connection')}
+            hint={
+              // Said above already while platform AI is on.
+              keyAgain && !incomplete
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : headersAgain && !incomplete
+                  ? t(
+                      'settings.aiConnection.headersAgain',
+                      'Enter the extra headers again, or remove them, under Advanced.'
+                    )
+                  : t(
+                      'admin.ai.testHint',
+                      'Asks the provider with these values, without finding data, and saves nothing.'
+                    )
+            }
+          >
+            <Button variant="outline" onClick={() => void test()} disabled={testing || untestable}>
+              {testing && <Loader2 className="animate-spin" aria-hidden />}
+              {t('admin.ai.testButton', 'Test')}
+            </Button>
+          </SettingsRow>
+        )}
+        {tested && (
+          <SettingsBlock className="empty:hidden">
+            <AITestNotes
+              tested={tested}
+              chooseModel={tested.choose_model}
+              className="text-dense text-muted-foreground"
+            />
+          </SettingsBlock>
+        )}
+        {format && (
+          <SettingsBlock>
+            <AIFormatTaken name={t(...PROVIDER_LABEL[format])} className="text-dense" />
+          </SettingsBlock>
+        )}
+        {testFailed && (
+          <SettingsBlock>
+            <FieldError id={`${id}-test-error`} error={testFailed} />
+          </SettingsBlock>
+        )}
       </SettingsSection>
       {canEdit && !locked && (
         <SettingsSaveBar
           dirty={dirty}
-          saveDisabled={incomplete || !validParallel(parallel)}
+          saveDisabled={incomplete || !validDraft(advanced)}
           onSave={() => setConfirmOpen(true)}
           onDiscard={reset}
         />
