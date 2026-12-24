@@ -73,8 +73,9 @@ decision calls the endpoint the finding page calls, with the shown
   assignment goes back to the previous assignee, a skip is simply revisited,
   and a status moves back only where the lifecycle allows it. A decision
   with no inverse (a confirm: the lifecycle has no confirmed to new move, an
-  added task, a started retest) says so and leaves the Undo stack. Undo
-  writes on the finding's current version, read just before.
+  added task, a started retest) is not counted by Undo last; `u` names that
+  finding and what it stays as, and undoes nothing. The decision before it
+  needs another press. Undo writes on the finding's current version, read just before.
 - Exit after decisions shows the session's receipt (counts and the outcome
   of each finding) before going back to the list.
 - The finding's latest AI triage shows as an advisory card (only with the

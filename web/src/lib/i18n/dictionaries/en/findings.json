@@ -2763,7 +2763,7 @@
   "findings.triageMode.title": "Triage",
   "findings.triageMode.unassigned": "Unassigned",
   "findings.triageMode.undoFailed": "Could not undo",
-  "findings.triageMode.undoNoInverse": "This decision cannot be undone here. Open the finding to change it.",
+  "findings.triageMode.undoNoInverse": "Not undone: \"{title}\" stays {outcome}. Open the finding to change it.",
   "findings.triageMode.windowFailed": "The next findings could not be loaded.",
   "findings.typeDetails.active": "Active",
   "findings.typeDetails.affectedEndpoint": "Affected endpoint",

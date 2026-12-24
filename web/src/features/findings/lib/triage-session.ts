@@ -74,6 +74,11 @@ export interface TriageUndo {
   previousAssigneeId?: string | null
   /** The approval request a false positive or acceptance request created. */
   approvalId?: string
+  /**
+   * The lifecycle has no way back. The entry keeps its place in the order, so
+   * Undo names this finding instead of quietly undoing an older decision.
+   */
+  final?: true
 }
 
 /** Outcomes that count as a decision in the progress line. */
@@ -205,6 +210,7 @@ function isUndo(x: unknown): x is TriageUndo {
       (typeof u.previousStatus === 'string' && /^[a-z_]{1,32}$/.test(u.previousStatus))) &&
     (u.approvalId === undefined ||
       (typeof u.approvalId === 'string' && ID_RE.test(u.approvalId))) &&
+    (u.final === undefined || u.final === true) &&
     (u.previousAssigneeId === undefined ||
       u.previousAssigneeId === null ||
       (typeof u.previousAssigneeId === 'string' && ID_RE.test(u.previousAssigneeId)))
@@ -220,6 +226,21 @@ export function pushUndo(s: TriageSession, entry: TriageUndo): TriageSession {
 export function popUndo(s: TriageSession): { session: TriageSession; entry?: TriageUndo } {
   if (s.undo.length === 0) return { session: s }
   return { session: { ...s, undo: s.undo.slice(0, -1) }, entry: s.undo[s.undo.length - 1] }
+}
+
+/** Marks a decision that has no way back, wherever it is on the Undo stack. */
+export function markFinal(s: TriageSession, entry: TriageUndo): TriageSession {
+  return {
+    ...s,
+    undo: s.undo.map((u) =>
+      u.id === entry.id && u.outcome === entry.outcome ? { ...u, final: true as const } : u
+    ),
+  }
+}
+
+/** How many decisions Undo can still walk back. */
+export function undoCount(s: TriageSession): number {
+  return s.undo.filter((u) => !u.final).length
 }
 
 /** Parses a stored session; anything malformed reads as no session. */

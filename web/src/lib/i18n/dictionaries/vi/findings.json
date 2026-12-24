@@ -2763,7 +2763,7 @@
   "findings.triageMode.title": "Phân loại",
   "findings.triageMode.unassigned": "Chưa giao",
   "findings.triageMode.undoFailed": "Không hoàn tác được",
-  "findings.triageMode.undoNoInverse": "Không thể hoàn tác quyết định này tại đây. Hãy mở phát hiện để thay đổi.",
+  "findings.triageMode.undoNoInverse": "Chưa hoàn tác: \"{title}\" vẫn là {outcome}. Hãy mở phát hiện để thay đổi.",
   "findings.triageMode.windowFailed": "Không tải được các phát hiện tiếp theo.",
   "findings.typeDetails.active": "Đang hoạt động",
   "findings.typeDetails.affectedEndpoint": "Endpoint bị ảnh hưởng",

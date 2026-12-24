@@ -512,6 +512,34 @@ describe('TriageMode decisions, part 2', () => {
     expect(screen.getByRole('button', { name: /^Undo last/ })).toHaveTextContent('0 to undo')
   })
 
+  it('u names the confirmed finding it cannot undo, and leaves the decision before it alone', async () => {
+    seed(3)
+    await ready()
+    press('o')
+    await screen.findByRole('heading', { name: 'Finding 2' })
+    press('c')
+    await screen.findByRole('heading', { name: 'Finding 3' })
+    const button = screen.getByRole('button', { name: /^Undo last/ })
+    await waitFor(() => expect(button).toHaveTextContent('1 to undo'))
+    writeFindingAssignee.mockClear()
+    const { toast } = await import('sonner')
+    vi.mocked(toast.info).mockClear()
+
+    press('u')
+    await waitFor(() =>
+      expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
+        'Not undone: "Finding 2" stays Confirmed. Open the finding to change it.'
+      )
+    )
+    expect(writeFindingAssignee).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 3' })).toBeInTheDocument()
+
+    // The next press undoes the one before it.
+    press('u')
+    await screen.findByRole('heading', { name: 'Finding 1' })
+    expect(writeFindingAssignee).toHaveBeenCalledTimes(1)
+  })
+
   it('a confirm the lifecycle can reverse stays counted', async () => {
     fetchTransitions.mockResolvedValue({
       status: 'new',

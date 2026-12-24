@@ -59,6 +59,8 @@ import { useTriageSession } from '../../hooks/use-triage-session'
 import { isFindingChanged } from '../../lib/finding-conflict'
 import { isTriageLocked } from '../../lib/finding-detail'
 import { firstReason } from '../../lib/transition-reasons'
+import { hasWayBack } from '../../lib/way-back'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { triageActionFor, type TriageAction } from '../../lib/triage-keys'
 import {
   QUICK_VIEW_KEYS,
@@ -74,6 +76,7 @@ import {
   progress as progressOf,
   safeReturnPath,
   triageQuery,
+  undoCount,
   type TriageUndo,
 } from '../../lib/triage-session'
 import { FINDING_STATUS_CONFIG, requiresApproval, type FindingStatus } from '../../types'
@@ -115,6 +118,7 @@ export function TriageMode() {
     lastUndo,
     reverted,
     dropUndo,
+    keepFinal,
     retry,
   } = useTriageSession(query)
 
@@ -271,26 +275,22 @@ export function TriageMode() {
     [reloadFinding, say, t]
   )
 
-  // A status decision the lifecycle cannot walk back leaves the Undo stack
-  // as soon as that is known: the toolbar never counts it ("Undo last 1")
-  // and then refuses. Read the same way Undo reads it; an unknown answer
-  // keeps the entry (Undo then says plainly if it cannot).
-  const dropIfIrreversible = useCallback(
+  // A status decision the lifecycle cannot walk back is marked as soon as that
+  // is known: the toolbar never counts it ("1 to undo") and then refuses, and
+  // Undo says that this finding was not undone. Read the same way Undo reads
+  // it; an unknown answer keeps the entry (Undo then says if it cannot).
+  const markIfFinal = useCallback(
     async (entry: TriageUndo) => {
       const back = entry.previousStatus
       if (!back) return
       try {
         const moves = (await fetchTransitions(entry.id)).transitions
-        const wantRequest = requiresApproval(back)
-        const reversible = moves.some(
-          (m) => m.to === back && m.allowed && (wantRequest || m.mode !== 'request')
-        )
-        if (!reversible) dropUndo(entry)
+        if (!hasWayBack(moves, back)) keepFinal(entry)
       } catch {
         // Unknown: keep it.
       }
     },
-    [dropUndo]
+    [keepFinal]
   )
 
   const writeConfirm = useCallback(
@@ -315,14 +315,14 @@ export function TriageMode() {
         }
         record(shown.id, 'confirmed', entry)
         cacheFinding(updated)
-        void dropIfIrreversible(entry)
+        void markIfFinal(entry)
       } catch (error) {
         reportWriteError(error, t('findings.triage.statusFailed', 'Failed to update status'))
       } finally {
         setBusy(false)
       }
     },
-    [shown, record, cacheFinding, reportWriteError, dropIfIrreversible, t]
+    [shown, record, cacheFinding, reportWriteError, markIfFinal, t]
   )
 
   // Every status decision asks the lifecycle first (the finding page's
@@ -418,7 +418,11 @@ export function TriageMode() {
     setBusy(true)
     try {
       await requestRetest(shown.id)
-      record(shown.id, 'retest_requested')
+      record(shown.id, 'retest_requested', {
+        id: shown.id,
+        outcome: 'retest_requested',
+        final: true,
+      })
     } catch (error) {
       say(
         'error',
@@ -464,12 +468,32 @@ export function TriageMode() {
    * Walks the newest decision back through its inverse request, which the
    * server checks like any other: a request is cancelled (never deleted), an
    * assignment goes back to the previous person, a status moves back when
-   * the lifecycle allows it. A decision with no inverse says so and leaves
-   * the stack.
+   * the lifecycle allows it. A decision with no inverse says so, by the
+   * finding's name, and leaves the stack; the older decision before it needs
+   * another press, so Undo never changes a finding the person did not expect.
    */
   const undo = useCallback(async () => {
     const entry = lastUndo()
     if (!entry || busy) return
+    const sayNotUndone = () => {
+      const label = OUTCOME_LABELS[entry.outcome]
+      say(
+        'info',
+        t(
+          'findings.triageMode.undoNoInverse',
+          'Not undone: "{title}" stays {outcome}. Open the finding to change it.',
+          {
+            title: toDisplayText(titleOf(entry.id), 120),
+            outcome: t(label.key, label.fallback),
+          }
+        )
+      )
+      dropUndo(entry)
+    }
+    if (entry.final) {
+      sayNotUndone()
+      return
+    }
     try {
       switch (entry.outcome) {
         case 'skipped':
@@ -504,14 +528,7 @@ export function TriageMode() {
           // so (not a second, red one for the same thing).
           const move = await allowedMove(entry.id, entry.previousStatus, { quiet: true })
           if (!move) {
-            say(
-              'info',
-              t(
-                'findings.triageMode.undoNoInverse',
-                'This decision cannot be undone here. Open the finding to change it.'
-              )
-            )
-            dropUndo(entry)
+            sayNotUndone()
             return
           }
           if ((move.note_min_len ?? 0) > 0 || (move.fields?.length ?? 0) > 0) {
@@ -522,14 +539,7 @@ export function TriageMode() {
           return
         }
       }
-      say(
-        'info',
-        t(
-          'findings.triageMode.undoNoInverse',
-          'This decision cannot be undone here. Open the finding to change it.'
-        )
-      )
-      dropUndo(entry)
+      sayNotUndone()
     } catch (error) {
       reportWriteError(error, t('findings.triageMode.undoFailed', 'Could not undo'))
     } finally {
@@ -545,6 +555,7 @@ export function TriageMode() {
     cacheFinding,
     reportWriteError,
     say,
+    titleOf,
     t,
   ])
 
@@ -778,7 +789,7 @@ export function TriageMode() {
       <PageStack>
         <PageHeader title={t('findings.triageMode.title', 'Triage')}>
           <TriageHeaderActions
-            undoCount={session?.undo.length ?? 0}
+            undoCount={session ? undoCount(session) : 0}
             busy={busy}
             queueOpen={queueOpen}
             hasQueue={showQueue}
@@ -887,7 +898,7 @@ export function TriageMode() {
             record(shown.id, outcome, entry)
             // An applied decision is walked back by a status move: count it
             // only when the lifecycle has one (a request is cancelled instead).
-            if (alone) void dropIfIrreversible(entry)
+            if (alone) void markIfFinal(entry)
           }}
         />
       )}
@@ -922,7 +933,7 @@ export function TriageMode() {
             if (!open) setTaskOpen(false)
           }}
           findings={[{ id: shown.id, title: current?.title ?? shown.id }]}
-          onDone={() => record(shown.id, 'tasked', { id: shown.id, outcome: 'tasked' })}
+          onDone={() => record(shown.id, 'tasked', { id: shown.id, outcome: 'tasked', final: true })}
         />
       )}
       {session && (

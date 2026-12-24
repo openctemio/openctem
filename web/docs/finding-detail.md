@@ -154,6 +154,7 @@ Proof of fix                                         Found by   SCA, npm-audit
 
   Mark fix applied asks the lifecycle for the move when clicked (as the status menu does) and then takes the
   status menu's path: the note dialog, the organization's move fields, approvals and Undo are unchanged.
+  A status change offers Undo only when the lifecycle, asked again after the change, allows the way back.
 
 - **Watchers** row: the summary ("2 watching") opens the manage sheet; your own Watch toggle is an icon button
   named by its action ("Watch this finding", "Stop watching this finding"), pressed while you watch.
