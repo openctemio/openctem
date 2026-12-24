@@ -142,7 +142,7 @@ the watch's. Shipped.
 
 | State | Rule |
 |---|---|
-| `off` | scheduled sync is switched off |
+| `off` | scheduled sync is switched off (the console asks first: it stops the updates of every organization) |
 | `running` | the row says running and was updated within the hour (a longer "running" is an interrupted run) |
 | `waiting_for_publisher` | the key set or pointer answered 404 and no bundle was ever applied; turns `stale` after 12 hours |
 | `refused` | a signature, key set, sequence, expiry or size guard refused what was offered |
