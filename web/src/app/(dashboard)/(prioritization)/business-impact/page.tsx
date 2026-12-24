@@ -156,7 +156,8 @@ export default function BusinessImpactPage() {
   // The server names a part it could not read: the finding counts then count
   // as a failed read, never as zeros.
   const findingsFailure =
-    statsError ?? (isPartUnavailable(stats, 'findings') ? new Error('findings unavailable') : undefined)
+    statsError ??
+    (isPartUnavailable(stats, 'findings') ? new Error('findings unavailable') : undefined)
 
   // Derived metrics from real data
   const criticalFindings = stats.findings.bySeverity['critical'] || 0
