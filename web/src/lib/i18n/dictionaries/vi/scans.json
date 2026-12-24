@@ -1931,6 +1931,8 @@
   "scans.map.producedNothingSkipped": "{name} không tạo ra kết quả nào: {count} mục tiêu bị sensor bỏ qua.",
   "scans.map.producedNothingUnresolvable": "{name} không tạo ra kết quả nào: cả {count} mục tiêu đều bị từ chối vì tên không phân giải được.",
   "scans.map.producedNothingUnresolvableSome": "{name} không tạo ra kết quả nào: {count} trong {total} mục tiêu bị bỏ qua đã bị từ chối vì tên không phân giải được.",
+  "scans.map.reportsNotSaved": "{name}: {count} báo cáo không lưu được nên thiếu kết quả.",
+  "scans.map.reportsNotSavedOne": "{name}: 1 báo cáo không lưu được nên thiếu kết quả.",
   "scans.map.sameAsLast": "Giống lần chạy trước",
   "scans.map.state.canceled": "Đã hủy",
   "scans.map.state.failed": "Thất bại",

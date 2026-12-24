@@ -199,6 +199,16 @@ export function guardRefusedText(
     : t('scans.map.guardRefused', undefined, { name, count: compactCount(count) })
 }
 
+/** "Web scan: 1 report could not be saved, so results are missing.", or null. */
+export function reportsNotSavedText(n: RunMapNode, t: Translate = enTranslate): string | null {
+  const lost = n.reports_not_saved ?? 0
+  if (lost <= 0) return null
+  const name = n.name || n.step_key || ''
+  return lost === 1
+    ? t('scans.map.reportsNotSavedOne', undefined, { name })
+    : t('scans.map.reportsNotSaved', undefined, { name, count: compactCount(lost) })
+}
+
 /** The step outcome counts the map carries (RunMapNode.outcome). */
 type OutcomeCounts = {
   outcome?: {
@@ -242,7 +252,8 @@ export function producedNothingWhy(
  * The warnings over the map: a finished step whose targets the sensor's
  * target guard refused says how many; one whose targets the sensor's
  * network confinement refused says so (it did not "produce nothing": it
- * could not reach them); otherwise a finished step that produced nothing.
+ * could not reach them); one whose reports could not be saved says that;
+ * otherwise a finished step that produced nothing.
  */
 export function zeroOutputWarnings(
   map: RunMap | undefined,
@@ -256,11 +267,15 @@ export function zeroOutputWarnings(
     // whatever else the step did.
     const guarded = guardRefusedText(n, stepGuardRefused(tasks, key), t)
     if (guarded) out.push({ key: `${key}:guard`, text: guarded })
+    const lost = reportsNotSavedText(n, t)
+    if (lost) out.push({ key: `${key}:lost`, text: lost })
     const blocked = egressRefusedText(n, stepEgressRefused(tasks, key), t)
     if (blocked) {
       out.push({ key, text: blocked })
       continue
     }
+    // Results that were lost, not absent: never "produced nothing".
+    if (lost) continue
     if (!producedNothing(n)) continue
     const name = n.name || n.step_key || ''
     // Targets the sensor skipped say why the step has nothing: said instead

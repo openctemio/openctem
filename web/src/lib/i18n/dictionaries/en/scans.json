@@ -1931,6 +1931,8 @@
   "scans.map.producedNothingSkipped": "{name} produced nothing: {count} of its targets were skipped by the sensor.",
   "scans.map.producedNothingUnresolvable": "{name} produced nothing: all {count} of its targets were refused because the name does not resolve.",
   "scans.map.producedNothingUnresolvableSome": "{name} produced nothing: {count} of its {total, plural, one {# skipped target} other {# skipped targets}} were refused because the name does not resolve.",
+  "scans.map.reportsNotSaved": "{name}: {count, plural, one {# report} other {# reports}} could not be saved, so results are missing.",
+  "scans.map.reportsNotSavedOne": "{name}: 1 report could not be saved, so results are missing.",
   "scans.map.sameAsLast": "Same as last run",
   "scans.map.state.canceled": "Canceled",
   "scans.map.state.failed": "Failed",

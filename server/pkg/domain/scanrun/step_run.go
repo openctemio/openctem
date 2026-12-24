@@ -115,6 +115,9 @@ type StepRun struct {
 	// the sensor reported: stored + held + refused + info observations.
 	FindingsHeld    int
 	FindingsRefused int
+	// ReportsNotSaved counts the step run's reports that were accepted and
+	// could not be saved: results are missing, though the sensor did its work.
+	ReportsNotSaved int
 	Output          map[string]any
 
 	// Retry tracking

@@ -25,6 +25,7 @@ import {
   compactCount,
   egressRefusedText,
   guardRefusedText,
+  reportsNotSavedText,
   nodeStateLabel,
   outputsDeltaLabel,
   queuedWaitLines,
@@ -483,10 +484,11 @@ function StepCard({
   const { t } = useTranslation()
   const blocked = egressRefusedText(node, egress, t)
   const guarded = guardRefusedText(node, guard, t)
+  const lost = reportsNotSavedText(node, t)
   // A finished step whose targets the sensor's egress or target guard
-  // refused is not a clean "done": it is drawn as a warning (its state
-  // label stays).
-  const warned = blocked || guarded
+  // refused, or whose results could not be saved, is not a clean "done": it
+  // is drawn as a warning (its state label stays).
+  const warned = blocked || guarded || lost
   const tone = warned && flowTone(node.state) === 'done' ? 'partial' : flowTone(node.state)
   const style = warned ? { ...TONE[tone], Icon: ShieldAlert } : TONE[tone]
   const name = node.name || node.step_key || ''
@@ -588,6 +590,12 @@ function StepCard({
         <span className="mt-1 flex items-start gap-1 text-warning">
           <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
           {guarded}
+        </span>
+      ) : null}
+      {lost ? (
+        <span className="mt-1 flex items-start gap-1 text-warning">
+          <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+          {lost}
         </span>
       ) : null}
       {waits.map((line) => (

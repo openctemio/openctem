@@ -94,8 +94,11 @@ type RunMapNode struct {
 	InfoObservations int `json:"info_observations,omitempty"`
 	// FindingsHeld: reported findings held for review; FindingsRefused:
 	// reported findings not stored.
-	FindingsHeld    int           `json:"findings_held,omitempty"`
-	FindingsRefused int           `json:"findings_refused,omitempty"`
+	FindingsHeld    int `json:"findings_held,omitempty"`
+	FindingsRefused int `json:"findings_refused,omitempty"`
+	// ReportsNotSaved: reports the platform accepted and could not save, so
+	// results of the step are missing. The step's state does not change.
+	ReportsNotSaved int           `json:"reports_not_saved,omitempty"`
 	Chunks          RunMapChunks  `json:"chunks"`
 	Outputs         RunMapOutputs `json:"outputs"`
 	// Inputs and Planned: how many targets the stage considered and was
@@ -452,6 +455,7 @@ func fillNodeFromStepRun(n *RunMapNode, sr *scanrundom.StepRun, platform bool) {
 	n.InfoObservations = sr.InfoObservations
 	n.FindingsHeld = sr.FindingsHeld
 	n.FindingsRefused = sr.FindingsRefused
+	n.ReportsNotSaved = sr.ReportsNotSaved
 	n.State = mapNodeState(sr.Status, n.Chunks)
 	switch n.State {
 	case mapStateWaiting:
