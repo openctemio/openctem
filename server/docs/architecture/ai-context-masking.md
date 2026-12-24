@@ -171,7 +171,11 @@ that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
   secret, so output of such a run must go through the live unmasker. It is about
   the title, the description and other names of a finding: credentials in lines of
   code (`pkg/codesecret`), in recorded evidence and in a scanner's message or
-  advice are taken out for every model, whatever is chosen. The code of
+  advice are taken out for every model, whatever is chosen. In recorded evidence a
+  value taken out in one place is taken out of all recorded texts of the finding
+  (`internal/app/aievidence/hidden.go`). A long code that nothing names is taken out
+  when it has small and capital letters and digits; a code in hexadecimal or base32
+  stays, because a checksum looks the same. The code of
   a leaked-secret finding is still never sent.
 - The permission is stored in `tenant_ai_settings.masking` under
   `connections.own` with the provider and address it was given for, and counts for

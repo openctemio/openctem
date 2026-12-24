@@ -26,7 +26,12 @@ Solved when an organization can let a model read them, and no login data goes wi
   campaign come first.
 - **R4.** Before masking, login data is taken out: the values of headers that hold a login, key or token; such
   parameters in an address, a form, JSON, XML or a page; the whole body of a sign-in and of its answer; keys and tokens
-  known by their form; long random codes. In its place stands `[removed: login data]`, `[removed: secret value]` or
+  known by their form; long random codes (32 characters or more, with small and capital letters and digits). A code
+  of digits and small letters only, or of capitals only, stays when nothing names it: a checksum looks the same and is
+  often the evidence. A value taken out in one place is taken out of every recorded text of the finding, also where it
+  stands without its name: headers, both bodies, what the tool extracted, its output. This is for values of 4 characters or
+  more that are no switch. After a sign-in, or when the matched text or the body was removed, the extracted values are left out with the
+  reason, and so are the bare values a tool lists. In its place stands `[removed: login data]`, `[removed: secret value]` or
   `[removed: long code]`. What stands around a value stays: the scheme of a sign-in, the flags of a cookie, names of
   parameters, algorithms and dates. For a signed token the mark names a known algorithm, which standard claims there are,
   whether it is signed, and whether it was valid or expired when it was recorded, has no expiry or cannot be read;
@@ -39,6 +44,8 @@ Solved when an organization can let a model read them, and no login data goes wi
   in the result. The request line is never cut: when it is too long, the request is left out. A cut never leaves half
   a word. Where the platform cut a text when it stored it, the word beside that place is taken out as well: it can be
   a part of a token, which R4 would not know by its form.
+  When a text was cut and it is not known which place the check matched, the part counts as not whole (R9), the reason
+  is "cut", and the model is told that it does not see everything. A CVE number in the output is no matched place.
 - **R8.** What was left out is named by field and kind of reason, never by value.
 - **R9.** "Likely false positive" is possible only when everything that this kind of finding needs was sent, the
   matched text was not removed, and no text gives orders. Never for a secret, a pentest, a red team or a
@@ -74,6 +81,12 @@ Solved when an organization can let a model read them, and no login data goes wi
 14. **Each source** (R3, R9). Web, network, code, dependency, infrastructure code, container, secret, pentest, bounty,
     manual and imported: what is sent and whether "false positive" is possible is as in the table below.
 
+15. **A value without its name** (R4). Given a password that a page holds in a field "db_password", then it is in no other
+    part: not extracted, not in `["..."]` of the tool, not in a header. The same for a code of small letters and digits.
+    A cookie is taken out of its whole record when it is stored.
+16. **Cut, and no place known** (R7, R9). Given a page of 28,000 characters and no matched place, then "false positive" is not
+    possible, the reason is "cut", and equal pages still have one hash. With the matched place in it, it is possible.
+
 ## What each source needs for "likely false positive"
 
 | Source | Needs |
@@ -102,6 +115,7 @@ Solved when an organization can let a model read them, and no login data goes wi
   | A scanned page gives the model orders | One cleaner, a block with a random name, a mark that makes "false positive" impossible |
   | An attacker hides the text that proves the issue behind a long page | The text around the match is kept, a cut is marked |
   | Somebody turns it on and then changes the address | R2 |
+  | A tool repeats a login value without its name | Every value taken out is searched for in all recorded texts; what a tool extracted from a removed text is left out. When the value was taken out of a record as it was stored, and the output of the tool, which is stored apart, repeats it in a sentence, nothing shows that it is one: not solved |
   | A login is written in a way nobody foresaw | Not solved by rules alone; that is why the switch is off by default and says what leaves |
 
 - Audit: `ai_settings.evidence_allowed` (critical), `ai_settings.evidence_stopped`, with the address and the person. Owners and
@@ -137,7 +151,7 @@ Solved when an organization can let a model read them, and no login data goes wi
 
 | Requirement | Test |
 |---|---|
-| R3 to R5, R7 to R12 | `internal/app/aievidence`: `clean_test.go` (R7, stored cuts: `TestTextEdits_NoPartOfATokenWhereTheStoredTextWasCut`), `evidence_test.go` |
+| R3 to R5, R7 to R12 | `internal/app/aievidence`: `clean_test.go` (R7, stored cuts: `TestTextEdits_NoPartOfATokenWhereTheStoredTextWasCut`), `hidden_test.go` (R4, R7: scenarios 15, 16), `evidence_test.go` |
 | R1, R2 | `internal/app/tenantai/evidence_test.go`, `internal/infra/http/routes/ai_evidence_route_db_test.go` |
 | R3, R10, R12 | `internal/infra/postgres/finding_evidence_for_ai_db_test.go` |
 | R6, R9 | `internal/app/aibundle/evidence_test.go` |

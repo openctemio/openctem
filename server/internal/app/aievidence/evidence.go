@@ -53,13 +53,16 @@ const (
 	ReasonTooLong Reason = "too_long"
 	// ReasonOtherPage: the request is there, for another page than the finding's.
 	ReasonOtherPage Reason = "other_page"
+	// ReasonCut: only a part was sent, and nobody knows which place counts.
+	ReasonCut Reason = "cut"
 )
 
 // Part is one text, cleaned and not yet masked.
 type Part struct {
 	Field aipolicy.Field
 	Text  string
-	// Cut: the text is a piece of what is stored; the matched part is in it.
+	// Cut: the text is a piece of what is stored. The matched part is in it, or
+	// Missing says ReasonCut.
 	Cut bool
 }
 
@@ -262,7 +265,7 @@ func MaskPart(m *aimask.Masker, f aipolicy.Field, text string) string {
 }
 
 // whole reports that the field was sent and nothing of it is missing. A cut
-// is not missing: the matched part is kept.
+// around the matched part is not missing; one without a known part is.
 func (e Evidence) whole(f aipolicy.Field) bool {
 	return slices.ContainsFunc(e.Parts, func(p Part) bool { return p.Field == f }) &&
 		!slices.ContainsFunc(e.Missing, func(m Missing) bool { return m.Field == f })
