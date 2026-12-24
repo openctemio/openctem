@@ -4,7 +4,7 @@
  * The trial: the person says first what they think of a finding, then sees
  * the AI's answer. The AI's answer is not in this page before that.
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,8 @@ export function TrialScreen({
   const { t } = useTranslation()
   const { data: items, error, mutate } = useTrial(check.id)
   const [busy, setBusy] = useState(false)
+  // Set at once, before the buttons can show it: a second key says nothing.
+  const sending = useRef(false)
   // The finding just judged stays until the person goes on.
   const [shown, setShown] = useState<{
     id: string
@@ -49,7 +51,8 @@ export function TrialScreen({
   const current = shown?.id ?? next?.finding_id
 
   const judge = async (judgement: Verdict) => {
-    if (!next || shown || busy || !may) return
+    if (!next || shown || sending.current || !may) return
+    sending.current = true
     setBusy(true)
     try {
       const answer = await judgeTrialItem(check.id, next.finding_id, judgement)
@@ -60,6 +63,7 @@ export function TrialScreen({
       toast.error(getErrorMessage(err, t('aiWork.trial.failed', 'Your answer was not saved')))
       void mutate()
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }

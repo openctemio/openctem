@@ -65,3 +65,22 @@ export function whyLabel(t: T, why: string | undefined): string {
   const known = why && Object.hasOwn(WHY, why) ? why : 'other'
   return t(`aiWork.why.${known}`, WHY[known])
 }
+
+/** The texts of a finding the AI may get, by the server's name for them. */
+const SENT: Record<string, { key: string; text: string }> = {
+  'finding.title': { key: 'title', text: 'the title' },
+  'finding.description': { key: 'description', text: 'the description' },
+  'finding.message': { key: 'message', text: 'the message' },
+  'finding.fix_advice': { key: 'fixAdvice', text: 'the advice for a fix' },
+  'finding.package': { key: 'package', text: 'the package' },
+  'finding.snippet': { key: 'code', text: 'the code' },
+  'finding.http_request': { key: 'request', text: 'the request' },
+  'finding.http_response': { key: 'response', text: 'the response' },
+  'finding.scanner_output': { key: 'output', text: 'the output of the tool' },
+}
+
+/** One of those texts in plain words; undefined for a name this version does not know. */
+export function sentTextLabel(t: T, name: string): string | undefined {
+  if (!Object.hasOwn(SENT, name)) return undefined
+  return t(`aiWork.sent.${SENT[name].key}`, SENT[name].text)
+}

@@ -8,13 +8,18 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { verdictLabel, whyLabel } from '../lib/kinds'
+import { sentTextLabel, verdictLabel, whyLabel } from '../lib/kinds'
 import type { CheckAnswer } from '../types'
 
 export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
   const { t } = useTranslation()
   const reasons = answer.reasons ?? []
   const missing = answer.missing ?? []
+  const cut = [
+    ...new Set(
+      (answer.cut ?? []).map((c) => sentTextLabel(t, c) ?? t('aiWork.sent.other', 'other text'))
+    ),
+  ]
   return (
     <section
       className="bg-card space-y-3 rounded-lg border p-4"
@@ -50,8 +55,17 @@ export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
       {missing.length > 0 && (
         <p className="text-muted-foreground text-sm">
           {t('aiWork.answer.missing', 'Missing: {list}', {
-            list: missing.map((m) => toDisplayText(m, 60)).join(', '),
+            list: missing.map((m) => sentTextLabel(t, m) ?? toDisplayText(m, 60)).join(', '),
           })}
+        </p>
+      )}
+      {cut.length > 0 && (
+        <p className="text-muted-foreground text-sm">
+          {t(
+            'aiWork.answer.cut',
+            'Too long to send whole. The AI saw only the matching part of: {list}.',
+            { list: cut.join(', ') }
+          )}
         </p>
       )}
       {(answer.together ?? 0) > 1 && (

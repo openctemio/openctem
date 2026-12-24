@@ -5,7 +5,7 @@
  * says first what would happen; the decision then holds for exactly those
  * findings, or is refused when they have changed.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -79,6 +79,8 @@ export function DecisionDialog({
   const [preview, setPreview] = useState<DecisionPreview | null>(null)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
+  // Set at once, before the button can show it: a second Enter sends nothing.
+  const sending = useRef(false)
 
   const order = useCallback(
     () => ({
@@ -110,7 +112,8 @@ export function DecisionDialog({
   const noteNeeded = useReasonNeeded(note, least)
 
   const submit = async () => {
-    if (!preview?.token || total === 0 || noteNeeded || saving) return
+    if (!preview?.token || total === 0 || noteNeeded || sending.current) return
+    sending.current = true
     setSaving(true)
     setError(undefined)
     try {
@@ -130,6 +133,7 @@ export function DecisionDialog({
     } catch (err) {
       setError(getErrorMessage(err, t('aiWork.decide.failed', 'The decision was not saved')))
     } finally {
+      sending.current = false
       setSaving(false)
     }
   }

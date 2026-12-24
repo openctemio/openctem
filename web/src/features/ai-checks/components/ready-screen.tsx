@@ -15,6 +15,7 @@ import { roughTime, timeDetail } from '../lib/time-left'
 import type { AICheck, CheckLevel } from '../types'
 import { FactRow, Facts } from './facts'
 import { LevelChoice } from './level-choice'
+import { TokenShortage } from './token-shortage'
 
 /** Room above the estimate, in round thousands. */
 export function suggestedLimit(tokens: number): number {
@@ -81,17 +82,7 @@ export function ReadyScreen({
           {roughTime(t, check.time?.seconds_left)}
         </FactRow>
         {estimate?.budget_left !== undefined && (
-          <FactRow
-            label={t('aiWork.ready.budget', 'Left for AI this month')}
-            detail={
-              estimate.fits
-                ? undefined
-                : t(
-                    'aiWork.ready.budgetShort',
-                    'Not enough for all. The AI stops when it is used up, and goes on next month.'
-                  )
-            }
-          >
+          <FactRow label={t('aiWork.ready.budget', 'Left for AI this month')}>
             {t('aiWork.tokens', '{count, plural, one {# token} other {# tokens}}', {
               count: estimate.budget_left,
             })}
@@ -109,6 +100,8 @@ export function ReadyScreen({
           </Link>
         </FactRow>
       </Facts>
+      {/* The limit is set right below, so only the month is said here. */}
+      <TokenShortage estimate={estimate && { ...estimate, limit_short: 0 }} />
       {may && (
         <div className="max-w-xl space-y-4">
           <LevelChoice value={level} onChange={setLevel} />

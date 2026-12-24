@@ -17,6 +17,7 @@ import { useTrial, useTrialSummary } from '../api/use-ai-checks'
 import { runnableKinds } from '../lib/decide'
 import { kindLabel, verdictLabel } from '../lib/kinds'
 import type { AICheck, TrialKind } from '../types'
+import { TokenShortage } from './token-shortage'
 
 const SAYS = {
   good: { tone: 'success', key: 'aiWork.result.good', text: 'Passed' },
@@ -120,6 +121,7 @@ export function TrialResult({
           )}
         </p>
       )}
+      {actions.includes('run') && <TokenShortage estimate={check.estimate} />}
       {actions.includes('run') && (
         <div className="space-y-2">
           <Button
