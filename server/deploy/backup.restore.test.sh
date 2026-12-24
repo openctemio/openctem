@@ -4,6 +4,8 @@
 # throwaway Postgres container; every other compose call is a no-op.
 # With Go on the host, an encrypted backup is restored too, by the real
 # recovery-kit command (built from source; the API image has the same).
+# KIT_TEST_IMAGE=<API image> runs the one in that image instead, turned on with
+# ./openctem backup-encryption and with the flags a real installation uses.
 # The schema has a partitioned table with a default partition, an inherited
 # primary key, an index on the parent and a foreign key: what made
 # pg_restore --clean over the running database fail.
@@ -45,7 +47,7 @@ mkdir -p "$bdir" "$work/bin" "$work/deploy"
 docker exec "$pg" pg_dump -U openctem -d openctem -Fc --no-owner >"$bdir/openctem.dump"
 cp "$bdir/openctem.dump" "$work/whole.dump"
 cp "$src" "$work/deploy/backup.sh"
-cp -R "$(dirname "$src")/lib" "$work/deploy/"
+cp -R "$(dirname "$src")/lib" "$(dirname "$src")/openctem" "$work/deploy/"
 printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\n' >"$work/deploy/.env"
 real_docker="$(command -v docker)"
 cat >"$work/bin/docker" <<STUB
@@ -54,12 +56,13 @@ if [ "\$1" = compose ]; then
 	shift
 	case "\$1" in
 	exec) shift; [ "\$1" = -T ] && shift; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
-	config) case "\$*" in *recovery-kit) echo kit-image; exit ;; esac; [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
+	config) case "\$*" in *recovery-kit) echo "${KIT_TEST_IMAGE:-kit-image}"; exit ;; esac; [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
 	esac
 	exit 0
 fi
 case "\$*" in
 *"--entrypoint /app/recovery-kit"*)
+	[ -z "${KIT_TEST_IMAGE:-}" ] || exec "$real_docker" "\$@"
 	while [ "\$1" != kit-image ]; do shift; done
 	shift
 	OPENCTEM_TEST_AS_RECOVERY_KIT=1 exec "$work/kit" "\$@" ;;
@@ -92,12 +95,17 @@ grep -q "was not changed" "$work/out" && ok "the failure says the running databa
 [ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "a failed restore removes its staging database" || bad "staging database left after a failure"
 
 # 3. the same for an encrypted backup.
-if (cd "$(dirname "$src")/.." && GOWORK=off go test -c -o "$work/kit" ./internal/tools/recoverykit) 2>"$work/build"; then
-	kit() { OPENCTEM_TEST_AS_RECOVERY_KIT=1 "$work/kit" "$@"; }
+if [ -n "${KIT_TEST_IMAGE:-}" ] || (cd "$(dirname "$src")/.." && GOWORK=off go test -c -o "$work/kit" ./internal/tools/recoverykit) 2>"$work/build"; then
+	kit() { "$work/bin/docker" run --rm -i --network none --entrypoint /app/recovery-kit "${KIT_TEST_IMAGE:-kit-image}" "$@"; }
 	bdir="$work/backups/20260102T000000Z"
 	mkdir -p "$bdir"
 	printf 'a passphrase of enough length\n' >"$work/pass"
-	kit backup-key <"$work/pass" >"$bdir/KEY"
+	if (cd "$work/deploy" && PATH="$work/bin:$PATH" bash ./openctem backup-encryption on --passphrase-file "$work/pass") >"$work/out" 2>&1; then
+		ok "./openctem backup-encryption on"
+	else
+		bad "backup-encryption on: $(tail -5 "$work/out")"
+	fi
+	cp "$work/deploy/backup-secrets/backup_encryption" "$bdir/KEY"
 	kit seal -recipient "$(sed -n 's/^# recipient: //p' "$bdir/KEY")" <"$work/whole.dump" >"$bdir/openctem.dump.age"
 	sql -c "DELETE FROM asset_change_events"
 	if restore --passphrase-file "$work/pass"; then ok "an encrypted backup restores with its passphrase"; else bad "encrypted restore: $(tail -5 "$work/out")"; fi
