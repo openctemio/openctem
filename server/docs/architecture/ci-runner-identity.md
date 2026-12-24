@@ -311,9 +311,11 @@ audited and reversible:
     configuration stays small). A row already pending from a time the
     configuration held new projects is accepted on the project's next run,
     bound to the ids of its first sighting. At most 500 accepted projects per
-    top-level group and 2000 per configuration are recorded; past either a
-    new project is still admitted but not recorded (so not bound, not listed,
-    not in scope), and the server logs it.
+    top-level group and 2000 per configuration; past either a new project
+    waits for an administrator as under `hold`, and the list says why
+    (`accepted_full`). A project whose pipeline already ran under the
+    configuration, with the same project id, goes on. A waiting project is
+    accepted on its next run once there is room again.
   - `hold` (the opt-in, "Hold new projects until an administrator approves
     them"): the project is recorded as pending with the same verified ids and
     refused with `CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until an
@@ -580,7 +582,9 @@ to it like any other blocking reason.
   business unit) are fields no layer below may loosen, and a repository
   policy carries `reason` and an optional `expires_at`. The gate baseline
   settings (`baseline_on_first_run`, `baseline_grace_days`,
-  `baseline_secrets_block`) are policy fields too. `cirun.Resolve` builds a
+  `baseline_secrets_block`) are policy fields too, and so is `fail_on_outage`
+  ([ci-fail-on-outage.md](../specs/ci-fail-on-outage.md)), which the token
+  exchange answers when the policy blocks. `cirun.Resolve` builds a
   repository's effective policy with the source of every field; the gate
   and `GET /api/v1/ci/gate-settings/{id}` both use it.
 - `ci_gate_baselines` and `ci_gate_baseline_findings`: one gate baseline per repository (tenant, repository
@@ -816,6 +820,8 @@ choice afterwards).
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
+  A tag records on `tag:<name>` (`Run.ReportBranch`), compared with the
+  default branch; it closes nothing and never writes the package list.
   A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
   (`pipeline_source` `merge_request_event`: detached, merged results or a
   merge train) whose token names only its source branch as `ref` records on

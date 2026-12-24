@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -53,11 +54,22 @@ type CampaignsHandler struct {
 	fix     *RemediationCampaignHandler // nil: no Fix kind
 	modules moduleReadable              // nil: every module readable
 	logger  *logger.Logger
+
+	// testNames and fixNames answer GET /campaigns/{id} (campaigns_resolve.go).
+	testNames testCampaignNames
+	fixNames  fixCampaignNames
 }
 
 // NewCampaignsHandler creates the campaigns list handler. modules may be nil.
 func NewCampaignsHandler(p *PentestHandler, f *RemediationCampaignHandler, modules moduleReadable, log *logger.Logger) *CampaignsHandler {
-	return &CampaignsHandler{pentest: p, fix: f, modules: modules, logger: log}
+	h := &CampaignsHandler{pentest: p, fix: f, modules: modules, logger: log}
+	if p != nil {
+		h.testNames = pentestCampaignNames{p.service}
+	}
+	if f != nil {
+		h.fixNames = fixCampaignNamesOf{f.service}
+	}
+	return h
 }
 
 // CampaignListItem is one campaign of any kind.
@@ -190,8 +202,8 @@ func (h *CampaignsHandler) allowedKinds(r *http.Request, tenantID string) map[ca
 	ctx := r.Context()
 	readable := func(module string) bool { return h.modules == nil || h.modules.IsReadable(ctx, tenantID, module) }
 	return map[campaign.Kind]bool{
-		campaign.KindTest: h.pentest != nil && middleware.HasPermission(ctx, permission.PentestCampaignsRead.String()) && readable(moduledom.ModulePentest),
-		campaign.KindFix:  h.fix != nil && middleware.HasPermission(ctx, permission.RemediationRead.String()) && readable(moduledom.ModuleRemediation),
+		campaign.KindTest: (h.pentest != nil || h.testNames != nil) && middleware.HasPermission(ctx, permission.PentestCampaignsRead.String()) && readable(moduledom.ModulePentest),
+		campaign.KindFix:  (h.fix != nil || h.fixNames != nil) && middleware.HasPermission(ctx, permission.RemediationRead.String()) && readable(moduledom.ModuleRemediation),
 	}
 }
 
@@ -435,7 +447,44 @@ func (h *CampaignsHandler) buildItems(r *http.Request, tenantID string, rows []c
 			items = append(items, fixItems[row.id()])
 		}
 	}
+	h.nameFixLeads(r.Context(), tenantID, items)
 	return items, nil
+}
+
+// nameFixLeads fills the lead's name of the Fix campaigns on a page, as a Test
+// campaign's lead already has it. One query names every owner of the page, and
+// only current members of the caller's organization are named: an owner who
+// left, or belongs to another organization, stays unnamed (the id alone). A
+// failed lookup leaves the page unnamed instead of failing it.
+func (h *CampaignsHandler) nameFixLeads(ctx context.Context, tenantID string, items []CampaignListItem) {
+	if h.fix == nil || h.fix.memberNames == nil {
+		return
+	}
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return
+	}
+	ids := make([]string, 0, len(items))
+	seen := map[string]bool{}
+	for _, it := range items {
+		if it.Kind == string(campaign.KindFix) && it.LeadID != "" && !seen[it.LeadID] {
+			seen[it.LeadID] = true
+			ids = append(ids, it.LeadID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	names, err := h.fix.memberNames.MemberNames(ctx, tid, ids)
+	if err != nil {
+		h.logger.Warn("campaigns list: owner names", "error", logger.SanitizeError(err))
+		return
+	}
+	for i := range items {
+		if items[i].Kind == string(campaign.KindFix) {
+			items[i].LeadName = names[items[i].LeadID]
+		}
+	}
 }
 
 func testListItem(c CampaignResponse) CampaignListItem {

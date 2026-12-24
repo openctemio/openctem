@@ -46,6 +46,9 @@ type CommandRepository struct {
 	// strongTools says which tools need strong isolation (their jobs carry
 	// required_features isolation.strong@1); nil: none does.
 	strongTools command.StrongIsolationTools
+	// sweeps remembers where each sensor's reading behind commands it cannot
+	// claim now stopped (command_claim_sweep.go).
+	sweeps claimSweeps
 }
 
 // NewCommandRepository creates a new CommandRepository.
@@ -119,39 +122,6 @@ func (r *CommandRepository) GetPendingForSensor(ctx context.Context, tenantID sh
 	return r.GetPendingForSensorExcluding(ctx, tenantID, sensorID, capabilities, limit, nil)
 }
 
-// GetPendingForSensorExcluding is GetPendingForSensor without the commands
-// in exclude: the next page of a claim whose first candidates were all
-// withheld by checks that run after the query (command.PendingPager), so
-// work deeper in the queue the sensor may run is not starved by them.
-func (r *CommandRepository) GetPendingForSensorExcluding(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, capabilities []string, limit int, exclude []shared.ID) ([]*command.Command, error) {
-	where, args := pendingForSensorWhere(tenantID, sensorID, capabilities)
-	if len(exclude) > 0 {
-		where += fmt.Sprintf(" AND commands.id <> ALL($%d::uuid[])", len(args)+1)
-		args = append(args, pq.Array(commandIDStrings(exclude)))
-	}
-	query := fairPendingQuery(r.selectQuery(), where, sensorID != nil, limit)
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get pending commands: %w", err)
-	}
-	defer rows.Close()
-
-	var commands []*command.Command
-	for rows.Next() {
-		cmd, err := r.scanCommandFromRows(rows)
-		if err != nil {
-			return nil, err
-		}
-		commands = append(commands, cmd)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return commands, nil
-}
-
 // pendingForSensorWhere is the poll's predicate for sensorID in tenantID:
 // pending and due, pinned to the sensor or unpinned, the zone claim
 // predicate, the tool gate, the capability gate and the cloned-identity hold
@@ -189,11 +159,6 @@ func sensorWhere(ready string, tenantID shared.ID, sensorID *shared.ID, capabili
 // priority class (RFC-046 §11, RFC-030 §5.3: +1 class per 30 minutes).
 const claimAgingSeconds = 1800
 
-// fairCandidateWindow bounds the candidates ranked for fairness on one poll:
-// the first pending commands in (class, lane, age) order across all
-// classes, so the ranking stays cheap on a deep queue.
-const fairCandidateWindow = 1000
-
 // claimClassSQL is a command's priority class for dispatch, 1 (critical)
 // to 4 (low), raised one class per claimAgingSeconds waited. Aging never
 // lifts a command into the critical class, which stays for verification
@@ -205,48 +170,6 @@ var claimClassSQL = fmt.Sprintf(`(CASE commands.priority
 			(CASE commands.priority WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END)
 			- LEAST(2, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - commands.created_at)) / %d)::int)))
 	END)`, claimAgingSeconds)
-
-// fairPendingQuery orders the commands matching where for dispatch (RFC-046
-// §11): by priority class (with aging), short work before long work on the
-// claiming sensor while short work used no more than half of its time
-// (command_claim_lanes.go), then round-robin across runs (a run's commands
-// already held count as served, so a run with nothing running goes before
-// one that has jobs running), then age. One large run therefore no longer
-// starves a small run queued after it. selectSQL is the repository's column
-// list FROM commands; withSensor: where binds the claiming sensor as $2.
-func fairPendingQuery(selectSQL, where string, withSensor bool, limit int) string {
-	lanes := noLaneCTEs
-	if withSensor {
-		lanes = laneSensorCTE + `,
-		` + laneBusyCTE
-	}
-	return `
-		WITH ` + lanes + `,
-		lane_pref AS (SELECT short_s <= long_s AS short_first FROM lane_busy),
-		cand AS (
-			SELECT commands.id AS c_id,
-			       (CASE WHEN commands.priority <> 'critical' AND lane.short AND lane_pref.short_first THEN 2
-			             ELSE ` + claimClassSQL + ` END) AS c_cls,
-			       (lane.short IS DISTINCT FROM lane_pref.short_first) AS c_lane,
-			       commands.created_at AS c_at,
-			       COALESCE(commands.payload->>'scan_run_id', commands.id::text) AS c_run
-			FROM commands
-			CROSS JOIN lane_sensor
-			CROSS JOIN lane_pref
-			CROSS JOIN LATERAL (SELECT ` + shortJobSQL("commands") + ` AS short) lane
-			WHERE ` + where + `
-			ORDER BY c_cls, c_lane, c_at
-			LIMIT ` + fmt.Sprint(fairCandidateWindow) + `
-		), ` + runHeldCTE + `, ranked AS (
-			SELECT c_id, c_cls, c_lane, c_at,
-			       ROW_NUMBER() OVER (PARTITION BY c_cls, cand.c_run ORDER BY c_at, c_id) + COALESCE(run_held.n, 0) AS c_rn
-			FROM cand LEFT JOIN run_held ON run_held.c_run = cand.c_run
-		)
-		` + selectSQL + `
-		JOIN ranked ON ranked.c_id = commands.id
-		ORDER BY ranked.c_cls, ranked.c_lane, ranked.c_rn, ranked.c_at, commands.id
-		LIMIT ` + fmt.Sprint(limit)
-}
 
 // pendingReadyPredicate keeps a command that is waiting and due: pending, not
 // expired, not scheduled for later, queued for the organization's own
@@ -365,53 +288,25 @@ func featureClaimPredicate(sensorParam string) string {
 
 // PendingWorkForSensor is the heartbeat doorbell's read (RFC-023 §9.2a): how
 // many commands the sensor could claim right now (capped at limit), and a
-// fingerprint of its zone assignments, in one statement.
+// fingerprint of its zone assignments.
 //
 // "Could claim" is exactly what the poll (GetPendingForSensor) would offer:
 // pinned to the sensor or unpinned, ready, zone claim predicate, tool gate,
-// capability gate. The query only splits the poll's (sensor_id = $2 OR sensor_id IS NULL)
-// into two counts so each half is an index range on idx_commands_pending_poll
-// / idx_commands_pending_unassigned instead of a filter over every pending row
-// of the tenant, and pre-filters unpinned zone commands to the sensor's zones
-// once (a condition the zone claim predicate implies) instead of running that
-// predicate's subquery per row. The predicate itself is still applied as-is.
+// capability gate, through the same bounded read (pendingCount). Incomplete:
+// nothing was found and not every command was looked at.
 func (r *CommandRepository) PendingWorkForSensor(ctx context.Context, tenantID, sensorID shared.ID, capabilities []string, limit int) (sensordom.PendingWork, error) {
 	if limit <= 0 {
 		limit = 1
 	}
-	claimable := pendingReadyPredicate + `
-		AND ` + zoneClaimPredicate("$2") + `
-		AND ` + toolClaimPredicate("$2") + `
-		AND ` + refusedByPredicate("$2") + `
-		AND ` + failedOnPredicate("$2") + `
-		AND ` + featureClaimPredicate("$2") + `
-		AND ` + identityNotClonedPredicate("$2") + `
-		AND ` + capabilityClaimPredicate("$3")
 	query := `
 		SELECT
-			LEAST($4::int,
-				(SELECT count(*) FROM (
-					SELECT 1 FROM commands
-					WHERE commands.tenant_id = $1 AND commands.sensor_id = $2
-					  AND ` + claimable + `
-					LIMIT $4) pinned)
-				+
-				(SELECT count(*) FROM (
-					SELECT 1 FROM commands
-					WHERE commands.tenant_id = $1 AND commands.sensor_id IS NULL
-					  AND (commands.scan_zone_id IS NULL OR commands.scan_zone_id = ANY(ARRAY(
-						SELECT m.zone_id FROM scan_zone_sensors m
-						WHERE m.tenant_id = $1 AND m.sensor_id = $2)))
-					  AND ` + claimable + `
-					LIMIT $4) unpinned)
-			) AS pending,
 			(SELECT count(*) FROM (
 				SELECT 1 FROM commands
 				WHERE commands.tenant_id = $1 AND commands.sensor_id = $2
 				  AND commands.status = 'canceled'
 				  AND commands.acknowledged_at IS NOT NULL
-				  AND COALESCE(commands.completed_at, commands.acknowledged_at) > NOW() - make_interval(secs => $5)
-				LIMIT $4) canceled) AS recently_canceled,
+				  AND COALESCE(commands.completed_at, commands.acknowledged_at) > NOW() - make_interval(secs => $4)
+				LIMIT $3) canceled) AS recently_canceled,
 			COALESCE((
 				SELECT string_agg(z.id::text || '@' || to_char(z.updated_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS'), ',' ORDER BY z.id)
 				FROM scan_zone_sensors zs
@@ -420,11 +315,18 @@ func (r *CommandRepository) PendingWorkForSensor(ctx context.Context, tenantID, 
 			), '') AS zones`
 
 	var out sensordom.PendingWork
-	err := r.db.QueryRowContext(ctx, query, tenantID.String(), sensorID.String(), pq.Array(capabilities), limit, r.leaseSeconds()).
-		Scan(&out.Count, &out.RecentlyCanceled, &out.ZoneFingerprint)
+	err := r.db.QueryRowContext(ctx, query, tenantID.String(), sensorID.String(), limit, r.leaseSeconds()).
+		Scan(&out.RecentlyCanceled, &out.ZoneFingerprint)
 	if err != nil {
 		return sensordom.PendingWork{}, fmt.Errorf("failed to read pending work: %w", err)
 	}
+	// The count comes last: a sweep the deadline cuts short still answers.
+	where, args := pendingForSensorWhere(tenantID, &sensorID, capabilities)
+	found, err := r.pendingCount(ctx, tenantID, sensorID, where, args, limit)
+	if err != nil {
+		return sensordom.PendingWork{}, fmt.Errorf("failed to count pending work: %w", err)
+	}
+	out.Count, out.Incomplete = found.found, !found.complete
 	return out, nil
 }
 
@@ -1970,6 +1872,28 @@ func (r *CommandRepository) UnclaimForSensor(ctx context.Context, tenantID, comm
 		    sensor_id = CASE WHEN $4 THEN sensor_id ELSE NULL END,
 		    acknowledged_at = NULL, lease_expires_at = NULL,
 		    `+requeueSQL("")+`
+		WHERE id = $1 AND tenant_id = $2 AND sensor_id = $3
+		  AND status = 'acknowledged'`,
+		commandID.String(), tenantID.String(), sensorID, keepPin)
+	if err != nil {
+		return false, fmt.Errorf("failed to unclaim command: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to read rows affected: %w", err)
+	}
+	return n > 0, nil
+}
+
+// UnclaimForPlatform is UnclaimForSensor for a take-back whose cause is the
+// platform's (command.PlatformUnclaimer): requeue_count and the requeue
+// backoff are left as they are.
+func (r *CommandRepository) UnclaimForPlatform(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE commands
+		SET status = 'pending',
+		    sensor_id = CASE WHEN $4 THEN sensor_id ELSE NULL END,
+		    acknowledged_at = NULL, lease_expires_at = NULL
 		WHERE id = $1 AND tenant_id = $2 AND sensor_id = $3
 		  AND status = 'acknowledged'`,
 		commandID.String(), tenantID.String(), sensorID, keepPin)

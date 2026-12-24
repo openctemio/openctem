@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // EmailJobEnqueuer builds the durable job that sends an invitation e-mail
@@ -808,7 +809,7 @@ func (s *TenantService) ListUserTenants(ctx context.Context, userID shared.ID) (
 // AddMemberInput represents the input for adding a member.
 type AddMemberInput struct {
 	UserID shared.ID `json:"user_id" validate:"required"`
-	Role   string    `json:"role" validate:"required,oneof=admin member viewer"`
+	Role   string    `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
 }
 
 // AddMember adds a user to a tenant.
@@ -939,7 +940,12 @@ func (s *TenantService) addMember(ctx context.Context, tenantID string, input Ad
 
 // UpdateMemberRoleInput represents the input for updating a member's role.
 type UpdateMemberRoleInput struct {
-	Role string `json:"role" validate:"required,oneof=admin member viewer"`
+	Role string `json:"role" validate:"required,oneof=admin member fix_lead fixer viewer"`
+	// LeftGroup names the directory group whose removal causes this change.
+	// Only the SCIM group service sets it (never read from a request); the
+	// audit entry of the change then names the group. It comes from the
+	// identity provider, so it is cleaned and bounded before use.
+	LeftGroup string `json:"-"`
 }
 
 // UpdateMemberRole updates a member's role.
@@ -1085,10 +1091,17 @@ func (s *TenantService) UpdateMemberRole(ctx context.Context, membershipID strin
 	if revokedSAKeys > 0 {
 		event = event.WithMetadata("revoked_service_account_keys", revokedSAKeys)
 	}
+	if grp := safetext.SingleLine(input.LeftGroup, maxLeftGroupRunes); grp != "" {
+		event = event.WithMetadata("scim_group_left", grp).
+			WithMessage(fmt.Sprintf("Member role changed from %s to %s after leaving the directory group %q", oldRole, input.Role, grp))
+	}
 	s.logAudit(ctx, actx, event)
 
 	return membership, nil
 }
+
+// maxLeftGroupRunes bounds the directory group name kept in an audit entry.
+const maxLeftGroupRunes = 100
 
 // SuspendMember suspends a member's access to a tenant. The membership
 // row stays in the database (preserving audit trail, ownership
@@ -1353,7 +1366,8 @@ func (s *TenantService) SearchMembersWithUserInfo(ctx context.Context, tenantID 
 		return nil, fmt.Errorf("%w: unknown member status filter", shared.ErrValidation)
 	}
 	switch filters.Role {
-	case "", tenantdom.RoleOwner.String(), tenantdom.RoleAdmin.String(), tenantdom.RoleMember.String(), tenantdom.RoleViewer.String():
+	case "", tenantdom.RoleOwner.String(), tenantdom.RoleAdmin.String(), tenantdom.RoleMember.String(), tenantdom.RoleViewer.String(),
+		tenantdom.RoleFixer.String(), tenantdom.RoleFixLead.String():
 	default:
 		return nil, fmt.Errorf("%w: unknown member role filter", shared.ErrValidation)
 	}
@@ -3437,7 +3451,7 @@ func (s *TenantService) notifyPolicyLoosenedCode(ctx context.Context, tenantID s
 	}
 	var msg *notificationdom.Message
 	if code != "" {
-		msg = notificationdom.Msg(code, "who", actorParam(named))
+		msg = notificationdom.Msg(code, paramWho, actorParam(named))
 	}
 	s.notifyAdminsAboutMsg(ctx, tid, adminNotice{
 		Type: notificationdom.TypeSystemAlert, ResourceType: resourceTenantSettings, URL: url,

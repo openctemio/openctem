@@ -306,7 +306,7 @@ export function DataQualityView() {
             {/* Context counts: the denominators behind the rates above. */}
             <section className="space-y-3">
               <div>
-                <h2 className="text-base font-semibold">
+                <h2 className="text-section">
                   {t('insights.dataQuality.contextTitle', 'Inventory context')}
                 </h2>
                 <p className="text-sm text-muted-foreground">

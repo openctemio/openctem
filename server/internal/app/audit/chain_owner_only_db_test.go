@@ -94,6 +94,21 @@ func TestAuditChain_APIRoleCannotRewriteHistory_DB(t *testing.T) {
 		{"truncate rebaseline entries", true, []string{`TRUNCATE audit_chain_rebaseline_entries`}},
 		{"truncate retention anchors", true, []string{`TRUNCATE audit_chain_anchors`}},
 	}
+	// The triggers work per row: as the owner, a DELETE that matches nothing is
+	// not refused. These attacks get a row of the tenant first.
+	rows := map[string]string{
+		"delete rebaseline records": `INSERT INTO audit_chain_rebaselines (id, tenant_id, entries_total, entries_rewritten)
+			VALUES (gen_random_uuid(), '` + tenant.String() + `', 0, 0)`,
+		"delete rebaseline entries": `INSERT INTO audit_chain_rebaselines (id, tenant_id, entries_total, entries_rewritten)
+				VALUES ('5f0c1a52-6a0e-4b53-9d6e-0a1b2c3d4e5f', '` + tenant.String() + `', 1, 1);
+			INSERT INTO audit_chain_rebaseline_entries (rebaseline_id, tenant_id, audit_log_id, chain_position,
+				old_prev_hash, old_hash, new_prev_hash, new_hash)
+			VALUES ('5f0c1a52-6a0e-4b53-9d6e-0a1b2c3d4e5f', '` + tenant.String() + `', '` + middle + `', 1,
+				'', repeat('ab', 32), '', repeat('cd', 32))`,
+		"delete retention anchors": `INSERT INTO audit_chain_anchors (tenant_id, anchor_hash, last_chain_position, pruned_count,
+				oldest_logged_at, newest_logged_at, archive_path, archive_sha256)
+			VALUES ('` + tenant.String() + `', repeat('cd', 32), 1, 1, now(), now(), 'x', repeat('ef', 32))`,
+	}
 	for _, a := range attacks {
 		t.Run(a.name, func(t *testing.T) {
 			if owner && !a.ownerToo {
@@ -104,6 +119,11 @@ func TestAuditChain_APIRoleCannotRewriteHistory_DB(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback() }()
+			if row := rows[a.name]; owner && row != "" {
+				if _, err := tx.ExecContext(ctx, row); err != nil {
+					t.Fatalf("insert the row to delete: %v", err)
+				}
+			}
 			var last error
 			for _, q := range a.stmts {
 				var args []any

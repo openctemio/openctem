@@ -86,7 +86,7 @@ export function ReportSchedulesSection() {
         toast.error(
           err instanceof Error
             ? err.message
-            : t('reports.schedules.updateFailed', 'Failed to update schedule')
+            : t('reports.schedules.updateFailed', 'Could not update schedule')
         )
       } finally {
         setPendingToggle(null)
@@ -106,7 +106,7 @@ export function ReportSchedulesSection() {
         toast.error(
           err instanceof Error
             ? err.message
-            : t('reports.schedules.deleteFailed', 'Failed to delete schedule')
+            : t('reports.schedules.deleteFailed', 'Could not delete schedule')
         )
       } finally {
         setDeletingId(null)
@@ -251,9 +251,7 @@ export function ReportSchedulesSection() {
     <section className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold">
-            {t('reports.schedules.title', 'Scheduled reports')}
-          </h2>
+          <h2 className="text-section">{t('reports.schedules.title', 'Scheduled reports')}</h2>
           <p className="text-sm text-muted-foreground">
             {t('reports.schedulesHint', 'Finding summaries emailed to recipients on a schedule.')}
           </p>
@@ -273,7 +271,7 @@ export function ReportSchedulesSection() {
       ) : error ? (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t('reports.schedules.loadFailed', 'Failed to load schedules')}</AlertTitle>
+          <AlertTitle>{t('reports.schedules.loadFailed', 'Could not load schedules')}</AlertTitle>
           <AlertDescription>
             {error instanceof Error
               ? error.message

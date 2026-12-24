@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/command"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
+	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -144,7 +145,11 @@ func (s *Service) StartCoverage(ctx context.Context, in CoverageInput) (*Coverag
 		allowed[strings.ToLower(t)] = true
 	}
 	for _, t := range gated.Excluded {
-		res.Refused = append(res.Refused, RefusedTarget{Target: t, Code: "excluded", Reason: "excluded"})
+		reason := gated.DerivedReason(t)
+		if reason == "" {
+			reason = SkipExcluded
+		}
+		res.Refused = append(res.Refused, RefusedTarget{Target: t, Code: SkipExcluded, Reason: reason})
 	}
 	for _, t := range targets {
 		if allowed[strings.ToLower(strings.TrimSpace(t))] {
@@ -187,18 +192,7 @@ func (s *Service) StartCoverage(ctx context.Context, in CoverageInput) (*Coverag
 	if err := s.scanRepo.Update(ctx, sc); err != nil {
 		return nil, fmt.Errorf("failed to update coverage scan: %w", err)
 	}
-	run, err := s.TriggerScan(ctx, TriggerScanExecInput{
-		TenantID:      in.TenantID.String(),
-		ScanID:        sc.ID.String(),
-		SkipIfRunning: true,
-		// A refusal pauses the capability (the planner maps it to a
-		// readiness reason); it never becomes a blocked run per batch.
-		NoBlockedRun: true,
-		// The run is the coverage policy's: no person is behind it.
-		TriggerType: scanworkflow.TriggerTypeSystem,
-		TriggeredBy: PolicyTriggerPrefix + string(scan.ManagedByCoverage),
-		Context:     map[string]any{"trigger": "auto_coverage", "capability": in.Capability, "target_count": len(res.Kept)},
-	})
+	run, err := s.triggerCoverage(ctx, sc, in.Capability, len(res.Kept))
 	if err != nil {
 		if errors.Is(err, ErrScanRunInProgress) {
 			return nil, ErrCoverageBusy
@@ -207,6 +201,29 @@ func (s *Service) StartCoverage(ctx context.Context, in CoverageInput) (*Coverag
 	}
 	res.RunID = &run.ID
 	return res, nil
+}
+
+// triggerCoverage starts the coverage run of sc as this caller built it.
+// The planner, exploration and the page monitor share one coverage scan per
+// capability, each writing its own targets and then triggering: a trigger
+// that reloaded the scan by id could run another caller's targets written
+// in between, and each caller would then settle the wrong pairs. The run takes sc as given, so it runs exactly this caller's targets
+// and settings; the stored row only shows the latest batch. A second
+// caller's trigger while a run is active is ErrScanRunInProgress
+// (SkipIfRunning), which StartCoverage reports as ErrCoverageBusy.
+func (s *Service) triggerCoverage(ctx context.Context, sc *scan.Scan, capability string, kept int) (*scanrun.Run, error) {
+	return s.triggerAndRecord(ctx, sc, TriggerScanExecInput{
+		TenantID:      sc.TenantID.String(),
+		ScanID:        sc.ID.String(),
+		SkipIfRunning: true,
+		// A refusal pauses the capability (the planner maps it to a
+		// readiness reason); it never becomes a blocked run per batch.
+		NoBlockedRun: true,
+		// The run is the coverage policy's: no person is behind it.
+		TriggerType: scanworkflow.TriggerTypeSystem,
+		TriggeredBy: PolicyTriggerPrefix + string(scan.ManagedByCoverage),
+		Context:     map[string]any{contextKeyTrigger: "auto_coverage", "capability": capability, splitKeyTargets: kept},
+	})
 }
 
 // coverageDepth reads the depth a coverage run is asked for. Deep is taken

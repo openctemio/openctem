@@ -877,7 +877,7 @@ function HighlightedTextarea({
   const back = useRef<HTMLDivElement>(null)
   const tokens = useMemo(() => queryTokens(value), [value])
   const box =
-    'rounded-md border px-3 py-2 text-base break-normal whitespace-pre-wrap md:text-sm [scrollbar-gutter:stable]'
+    'rounded-md border px-3 py-2 text-body break-normal whitespace-pre-wrap [scrollbar-gutter:stable]'
   return (
     <div className="relative">
       <div
@@ -1019,6 +1019,7 @@ function QuerySyntaxHelp({ entity }: { entity: QueryEntity }) {
  * On a phone toolbar the row is a line of its own: the text wraps there, so
  * the sentence is read in full (a title is no help on a touch screen).
  */
+// i18n-ok: CSS classes
 const ROW_TEXT = 'min-w-0 truncate @max-md/toolbar:whitespace-normal @max-md/toolbar:break-words'
 /** The problem line's own row: its parts wrap onto lines on a phone toolbar. */
 const ROW_WRAPS = '@max-md/toolbar:flex-wrap @max-md/toolbar:gap-y-1'

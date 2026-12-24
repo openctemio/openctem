@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
@@ -358,7 +359,9 @@ func registerVulnerabilityRoutes(
 
 		// Write operations
 		r.POST("/", h.CreateFinding, middleware.Require(permission.FindingsWrite))
-		r.PATCH("/{id}/status", h.UpdateFindingStatus, middleware.Require(permission.FindingsStatus), requireStepUpWhenClosingOne(), handler.FindingIfMatch)
+		// findings:fix_apply alone starts and claims the caller's own fixes;
+		// the transition engine refuses every other move.
+		r.PATCH("/{id}/status", h.UpdateFindingStatus, middleware.RequireAny(permission.FindingsStatus, permission.FindingsFixApply), requireStepUpWhenClosingOne(), handler.FindingIfMatch)
 		r.POST("/{id}/reopen", h.ReopenAutoClosedNotFixed, middleware.Require(permission.FindingsStatus))
 		// The transition engine: the caller's allowed moves of one finding,
 		// and a bulk dry run. Reading them needs only findings:read; each
@@ -443,6 +446,12 @@ func registerVulnerabilityRoutes(
 		// Jira: open a ticket for a finding.
 		if jiraHandler != nil {
 			r.POST("/{id}/create-ticket", jiraHandler.CreateTicket, middleware.Require(permission.FindingsWrite))
+			// Where that ticket goes and what is sent, before it is created.
+			// The permission of the create: it names only projects tickets of
+			// this finding can go to, and no integration setting.
+			if jiraHandler.HasTicketOptions() {
+				r.GET("/{id}/ticket-options", jiraHandler.GetTicketOptions, middleware.Require(permission.FindingsWrite))
+			}
 			// Ticket links: the finding's linked issues; link an existing
 			// issue of the organization's Jira site; unlink. Linking also
 			// needs findings:fix_apply: moving a linked issue to Done is a
@@ -510,7 +519,7 @@ func registerVulnerabilityRoutes(
 	// Finding approval routes - tenant from JWT token
 	router.Group("/api/v1/findings/{id}/approvals", func(r Router) {
 		r.GET("/", h.ListFindingApprovals, middleware.Require(permission.FindingsRead))
-		r.POST("/", h.RequestApproval, middleware.Require(permission.FindingsWrite))
+		r.POST("/", h.RequestApproval, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
 		// How a false positive on this finding is decided now (the request
 		// dialog says when no second person is needed).
 		r.GET("/policy", h.GetFalsePositivePolicy, middleware.Require(permission.FindingsRead))
@@ -530,8 +539,8 @@ func registerVulnerabilityRoutes(
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))
 		r.POST("/{id}/approve", h.ApproveApproval, middleware.Require(permission.FindingsApprove), requireStepUpSensitive())
 		r.POST("/{id}/reject", h.RejectApproval, middleware.Require(permission.FindingsApprove))
-		r.POST("/{id}/cancel", h.CancelApproval, middleware.Require(permission.FindingsWrite))
-		r.POST("/{id}/remind", h.RemindApprovals, middleware.Require(permission.FindingsWrite))
+		r.POST("/{id}/cancel", h.CancelApproval, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
+		r.POST("/{id}/remind", h.RemindApprovals, middleware.RequireAny(permission.FindingsWrite, permission.FindingsRequest))
 		// The sole member's own approval: findings:approve, and the service
 		// checks owner, sole active person, fresh authenticator code, reason.
 		r.POST("/{id}/self-approve", h.SelfApproveApproval, middleware.Require(permission.FindingsApprove))
@@ -595,11 +604,17 @@ func registerFindingActivityRoutes(
 
 // registerAITriageRoutes registers AI triage endpoints.
 // AI triage is tenant-scoped (tenant from JWT token).
-// Rate limiting is applied to POST endpoints to prevent abuse of expensive LLM calls.
+// What a person and an organization may have waiting is bounded by the queue
+// (docs/specs/ai-work-queue.md), not by requests a minute.
 //
 // Endpoints:
-// - POST /api/v1/findings/{id}/ai-triage - Request AI triage for a finding (rate-limited)
-// - POST /api/v1/findings/ai-triage/bulk - Bulk triage multiple findings (rate-limited)
+// - POST /api/v1/findings/{id}/ai-triage - Request AI triage for a finding
+// - POST /api/v1/findings/ai-triage - Request AI triage for several findings, all or none
+// - POST /api/v1/findings/ai-triage/bulk - the same under its retired path
+// - DELETE /api/v1/findings/{id}/ai-triage/request - Take one's own request back
+// - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
+// - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
+// - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
 // - GET /api/v1/findings/{id}/ai-triage - Get latest triage result
 // - GET /api/v1/findings/{id}/ai-triage/history - Get triage history
 // - GET /api/v1/findings/{id}/ai-triage/{triageId} - Get specific triage result
@@ -609,21 +624,11 @@ func registerAITriageRoutes(
 	h *handler.AITriageHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
-	rateLimiter *middleware.AITriageRateLimiter,
 	moduleGate Middleware,
 ) {
 	// Build tenant middleware chain from JWT token; the ai_triage module gate
 	// runs after tenant extraction so it can read the tenant.
 	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
-
-	// Add rate limiter to POST endpoints if available
-	var postMiddlewares []Middleware
-	postMiddlewares = append(postMiddlewares, tenantMiddlewares...)
-	if rateLimiter != nil {
-		postMiddlewares = append(postMiddlewares, rateLimiter.RequestMiddleware())
-		// A bulk request spends one unit per finding, not one per request.
-		h.SetBulkAllowance(rateLimiter.AllowExtra)
-	}
 
 	// AI triage routes - tenant from JWT token
 	router.Group("/api/v1/findings/{id}/ai-triage", func(r Router) {
@@ -635,26 +640,37 @@ func registerAITriageRoutes(
 
 		// Get specific triage result by ID
 		r.GET("/{triageId}", h.GetTriageResultByID, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+
+		r.DELETE("/request", h.CancelRequest, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))
+		r.DELETE("/waiting", h.CancelRun, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, tenantMiddlewares...)
 
-	// Trigger AI triage for a finding (rate-limited)
+	with := func(checks ...Middleware) []Middleware { return append(slices.Clone(tenantMiddlewares), checks...) }
 	router.POST("/api/v1/findings/{id}/ai-triage", h.RequestTriage,
-		append(postMiddlewares, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
+	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
+		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
+		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 
-	// Bulk triage multiple findings (rate-limited; each finding counts toward
-	// the limit). Deprecated: nothing in the console or the SDK calls it, and
-	// it is documented publicly, so it carries Deprecation/Sunset headers for
-	// a release before it is removed; triage one finding at a time.
+	// The queue, for owners and administrators.
+	router.GET("/api/v1/organization/settings/ai/queue", h.GetQueue,
+		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))...)
+	router.PUT("/api/v1/organization/settings/ai/queue", h.UpdateQueue,
+		with(middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))...)
+
+	// Several findings under the retired path: documented publicly, so it
+	// carries Deprecation/Sunset headers until it is removed.
 	bulkTriageDeprecated := middleware.Deprecated(middleware.Deprecation{
 		Plane:        "user",
 		Route:        "findings_ai_triage_bulk",
-		Successor:    "/api/v1/findings/{id}/ai-triage",
+		Successor:    "/api/v1/findings/ai-triage",
 		DeprecatedAt: time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC),
 		SunsetAt:     time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC),
 	})
 	router.POST("/api/v1/findings/ai-triage/bulk", h.RequestBulkTriage,
-		append(append([]Middleware{bulkTriageDeprecated}, postMiddlewares...),
-			middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+		append([]Middleware{bulkTriageDeprecated},
+			with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)...)
 
 	// AI triage config endpoint - returns current AI mode, provider, model
 	router.GET("/api/v1/findings/ai-triage/config", h.GetConfig,

@@ -401,11 +401,20 @@ func run() int {
 		}
 	}
 
+	// The organization's other administrators are told in-app when an
+	// integration's destination changes.
+	if services.Integration != nil && services.Tenant != nil {
+		services.Integration.SetDestinationNotifier(services.Tenant)
+	}
+
 	// Owners are emailed about an SSO change that waits for their approval.
 	if services.SSOChange != nil && services.Email != nil {
 		services.SSOChange.SetMailer(services.Email)
 		if services.SAML != nil {
 			services.SAML.SetCertExpiryMailer(services.Email)
+		}
+		if services.SSO != nil {
+			services.SSO.SetSecretExpiryMailer(services.Email)
 		}
 	}
 
@@ -447,7 +456,7 @@ func run() int {
 	// Outbound ticket status sync (RFC-006): a status change of a linked
 	// finding queues a durable job in the status write's transaction; the
 	// durable-jobs controller pushes it (workers no-op unless the tenant
-	// opted in, config.ticketing.sync_enabled).
+	// opted in, the connection's switches).
 	if services.Vulnerability != nil {
 		services.Vulnerability.EnableTicketStatusSync()
 	}
@@ -490,15 +499,9 @@ func run() int {
 			accessRequestMailer{email: services.Email, appName: cfg.Brand.DisplayName(), log: log},
 			captcha, cfg.SMTP.BaseURL, log)
 		services.AccessRequest.SetUserLookup(repos.User)
+		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
 	wireSignupEvents(services, repos, redisClient, cfg, log)
-
-	// Wire AI triage job enqueuer if service is enabled
-	if services.AITriage != nil {
-		aiTriageEnqueuer := jobs.NewAITriageEnqueuerAdapter(jobClient)
-		services.AITriage.SetJobEnqueuer(aiTriageEnqueuer)
-		log.Info("AI triage job enqueuer wired")
-	}
 
 	// ==========================================================================
 	// Handlers

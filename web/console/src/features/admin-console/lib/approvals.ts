@@ -18,12 +18,26 @@ const ACTION_FALLBACK: Record<string, string> = {
   'audit_chain.rebaseline': "Re-sign an organization's audit chain",
   'organization.purge': 'Delete an organization now',
   'user.reset_mfa': "Reset a user's two-factor authentication",
+  'private_networks.open': 'Open private network ranges to every organization',
+  'platform_role.assign': 'Give an administrator a platform role',
+  'second_approval.off': 'Turn off the second approval',
   'scope_names.exception': 'Let an organization scan a government or military name',
   'scope_names.government_rule_off': 'Turn off the government and military name block',
 }
 
-/** Every act under the two-person rule, in the order the page lists them. */
-export const APPROVAL_ACTIONS: readonly string[] = Object.keys(ACTION_FALLBACK)
+/** Acts that need a second owner only while the optional setting is on. */
+export const OPTIONAL_APPROVAL_ACTIONS: readonly string[] = [
+  'private_networks.open',
+  'platform_role.assign',
+]
+
+/** Turning that setting off: protected whenever it is on, not listed apart. */
+const SETTING_ACTION = 'second_approval.off'
+
+/** Every act that always needs a second owner, in the order the page lists them. */
+export const APPROVAL_ACTIONS: readonly string[] = Object.keys(ACTION_FALLBACK).filter(
+  (a) => a !== SETTING_ACTION && !OPTIONAL_APPROVAL_ACTIONS.includes(a)
+)
 
 /** The protected action in words. */
 export function approvalActionLabel(action: string, t: Translate): string {
@@ -63,6 +77,11 @@ export function approvalTargetLabel(
   }
   const exception = scopeNameExceptionLabel(target, t)
   if (exception) return exception
+  const networks = privateNetworksLabel(target, t)
+  if (networks) return networks
+  if (a.action === 'second_approval.off') {
+    return t('admin.approvals.target.secondApprovalOff', 'Private networks and platform roles')
+  }
   if (target.startsWith('email:')) return target.slice('email:'.length)
   if (target === 'off') return t('admin.approvals.target.off', 'Security keys no longer required')
   if (IDP_TARGETS[target]) return t(`admin.approvals.target.${target}`, IDP_TARGETS[target])
@@ -80,6 +99,20 @@ export function approvalTargetLabel(
     })
   }
   return target
+}
+
+/** A private_networks.open target: the ranges it opens (the server labels the readable one). */
+function privateNetworksLabel(target: string, t: Translate): string | null {
+  if (/^sha256:[0-9a-f]{64}$/.test(target)) return null
+  if (!target.startsWith('{"open":')) return null
+  try {
+    const c = JSON.parse(target) as { open?: string[] }
+    return t('admin.approvals.target.privateNetworks', 'Ranges: {ranges}', {
+      ranges: (c.open ?? []).join(', '),
+    })
+  } catch {
+    return null
+  }
 }
 
 /** A platform_idp.change target: the new issuer, client and trusted values. */

@@ -11,6 +11,7 @@ import (
 
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 
+	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/command"
@@ -84,6 +85,7 @@ var controllerMetrics = sync.OnceValue(func() controller.Metrics {
 type Workers struct {
 	JobWorker                 *jobs.Worker
 	AITriageRecoveryJob       *jobs.AITriageRecoveryJob
+	AIQueue                   *aitriage.QueueWorker
 	ScanScheduler             *scan.ScanScheduler
 	CommandExpirationChecker  *command.ExpirationChecker
 	OutboxScheduler           *outbox.Scheduler
@@ -289,10 +291,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// tasks and never consumed them. jobs.NewWorker logs which handlers it had
 	// to skip.
 	var err error
-	w.JobWorker, err = NewJobWorker(cfg, svc.Email, svc.AITriage, log)
+	w.JobWorker, err = NewJobWorker(cfg, svc.Email, svc.AIQueueWorker, log)
 	if err != nil {
 		return nil, err
 	}
+
+	w.AIQueue = svc.AIQueueWorker
 
 	// Initialize AI triage recovery job if AI triage service is available
 	if svc.AITriage != nil && cfg.AITriage.RecoveryEnabled {
@@ -309,7 +313,6 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		repos.Scan,
 		svc.Scan, scan.ScanSchedulerConfig{
 			CheckInterval: time.Minute,
-			BatchSize:     50,
 		}, log,
 	)
 
@@ -670,6 +673,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewSAMLCertExpiryController(
 			svc.SAML, 6*time.Hour, log.With("controller", "saml-cert-expiry")))
 	}
+	// Client secrets of OIDC identity providers: the same notices.
+	if svc.SSO != nil {
+		w.ControllerManager.Register(controller.NewSSOSecretExpiryController(
+			svc.SSO, 6*time.Hour, log.With("controller", "sso-secret-expiry")))
+	}
 
 	// External members' access end dates (RFC-058): an expired membership is
 	// suspended within a minute.
@@ -746,6 +754,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.Vulnerability != nil {
 		w.ControllerManager.Register(controller.NewApprovalDigestController(svc.Vulnerability,
 			log.With("controller", "approval-digest")))
+	}
+	// E-mail about people's own work, batched and limited per person.
+	if svc.WorkMail != nil {
+		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
 	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
@@ -994,6 +1006,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		))
 	}
 
+	// Domain registrations that end soon or have ended: hourly, from stored data.
+	w.ControllerManager.Register(controller.NewDomainExpiryController(
+		svc.DomainExpiry, repos.Tenant, svc.Module, log))
+
 	// Passive lookalike-domain checks (RFC-083): hourly, bounded batches.
 	if svc.EASMLookalikes != nil {
 		w.ControllerManager.Register(controller.NewEASMLookalikeController(svc.EASMLookalikes, svc.Module, 0))
@@ -1089,6 +1105,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		// Also fan out "approaching deadline" warnings (previously the warning
 		// pass updated sla_status but notified no one).
 		slaEscalation.SetWarningPublisher(sla.NewWarningOutboxAdapter(svc.Outbox))
+	}
+	if svc != nil && svc.WorkMail != nil {
+		slaEscalation.SetOverdueMail(repos.WorkMail)
 	}
 	w.ControllerManager.Register(slaEscalation)
 
@@ -1208,6 +1227,10 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			svc.ThreatResponse, 10*time.Minute, log.With("controller", "threat-alert-responses"),
 		))
 	}
+	// Ticketing connections whose service did not answer their last test.
+	if svc != nil && svc.Integration != nil {
+		w.ControllerManager.Register(controller.NewTicketingConnectionRetryController(svc.Integration))
+	}
 	// Task issues: push each task's state to its tracker issue (move and a
 	// progress comment) when it changed since the last push.
 	if svc != nil && svc.JiraSync != nil && repos.TicketLink != nil {
@@ -1223,6 +1246,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		w.ControllerManager.Register(controller.NewTicketIssueCheckController(
 			repos.TicketLink, svc.JiraSync, time.Hour, log.With("controller", "ticket-issue-check"),
 		))
+		// Changes of linked tickets, asked from Jira.
+		if repos.JiraChanges != nil {
+			w.ControllerManager.Register(controller.NewJiraChangeReadController(
+				repos.JiraChanges, svc.JiraSync, svc.OrganizationGate, log.With("controller", "jira-change-reads"),
+			))
+		}
 	}
 	// Remediation suggestions: propose groups and tasks from the remediation
 	// keys (never create them) and send the daily digest.
@@ -1619,6 +1648,10 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 		}()
 	}
 
+	if w.AIQueue != nil {
+		w.AIQueue.Start(ctx)
+	}
+
 	// Start AI triage recovery job
 	if w.AITriageRecoveryJob != nil {
 		w.AITriageRecoveryJob.Start()
@@ -1730,6 +1763,10 @@ func (w *Workers) Stop(log *logger.Logger) {
 		log.Info("stopping job worker...")
 		w.JobWorker.Shutdown()
 		log.Info("job worker stopped")
+	}
+
+	if w.AIQueue != nil {
+		w.AIQueue.Stop()
 	}
 
 	// Stop AI triage recovery job

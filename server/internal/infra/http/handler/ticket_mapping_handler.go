@@ -18,6 +18,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketsync"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -32,6 +33,10 @@ type TicketMappingHandler struct {
 	policy *jira.PolicyGate
 	// routes serves the organization's ticket route table (nil: not served).
 	routes *jira.RouteService
+	// sync and readStates serve the connection's switches (nil: not served).
+	sync       ticketsync.Repository
+	status     *jira.StatusService
+	readStates jiraReadStates
 }
 
 // NewTicketMappingHandler builds the handler.

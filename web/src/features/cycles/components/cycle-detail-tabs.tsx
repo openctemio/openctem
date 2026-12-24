@@ -353,7 +353,7 @@ export function CycleProfilesTab({ cycle }: { cycle: CtemCycle }) {
       toast.error(
         getErrorMessage(
           err,
-          t('scoping.cycleTabs.profilesSaveFailed', 'Failed to save attacker profiles')
+          t('scoping.cycleTabs.profilesSaveFailed', 'Could not save attacker profiles')
         )
       )
     } finally {
@@ -477,7 +477,7 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
       toast.error(
         getErrorMessage(
           err,
-          t('scoping.cycleTabs.notesSaveFailed', 'Failed to save scope refinement notes')
+          t('scoping.cycleTabs.notesSaveFailed', 'Could not save scope refinement notes')
         )
       )
     } finally {

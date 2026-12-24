@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -193,7 +194,8 @@ func (r *AssetRepository) GetDisplayInfoByIDs(ctx context.Context, tenantID shar
 	}
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT a.id, a.name, a.asset_type, COALESCE(a.is_crown_jewel, false), `+asset.InternetFacingSQL("a")+`
+		`SELECT a.id, a.name, a.asset_type, COALESCE(a.is_crown_jewel, false), `+asset.InternetFacingSQL("a")+`,
+			COALESCE(a.out_of_scope_kind, ''), out_of_scope_hides(a.out_of_scope_kind)
 		 FROM assets a WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.id = ANY($2::uuid[])`,
 		tenantID.String(), pq.Array(idStrs))
 	if err != nil {
@@ -203,17 +205,17 @@ func (r *AssetRepository) GetDisplayInfoByIDs(ctx context.Context, tenantID shar
 
 	for rows.Next() {
 		var (
-			idStr, name, assetType string
-			crown, internet        bool
+			idStr, name, assetType, scopeKind string
+			crown, internet, hidden           bool
 		)
-		if err := rows.Scan(&idStr, &name, &assetType, &crown, &internet); err != nil {
+		if err := rows.Scan(&idStr, &name, &assetType, &crown, &internet, &scopeKind, &hidden); err != nil {
 			return nil, fmt.Errorf("failed to scan asset display info: %w", err)
 		}
 		id, err := shared.IDFromString(idStr)
 		if err != nil {
 			return nil, fmt.Errorf("invalid asset id %q: %w", idStr, err)
 		}
-		result[id] = asset.DisplayInfo{ID: id, Name: name, Type: asset.AssetType(assetType), CrownJewel: crown, InternetFacing: internet}
+		result[id] = asset.DisplayInfo{ID: id, Name: name, Type: asset.AssetType(assetType), CrownJewel: crown, InternetFacing: internet, OutOfScopeKind: scopeKind, OutOfScope: hidden}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to iterate asset display info: %w", err)
@@ -525,7 +527,8 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 			   a.impact_confidentiality, a.impact_integrity, a.impact_availability,
 			   a.is_crown_jewel,
 			   a.risk_scored_at,
-			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.tenant_id = a.tenant_id AND q.enqueued_at <= now()) AS risk_score_pending
+			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.tenant_id = a.tenant_id AND q.enqueued_at <= now()) AS risk_score_pending,
+			   COALESCE(a.out_of_scope_kind, '') AS out_of_scope_kind, out_of_scope_hides(a.out_of_scope_kind) AS out_of_scope
 		FROM assets a
 		-- LATERAL correlates the finding aggregate to each selected asset (and its
 		-- tenant), so it runs indexed per-row via idx_findings_tenant_asset_status
@@ -1008,6 +1011,8 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		isCrownJewel          bool
 		riskScoredAt          sql.NullTime
 		riskScorePending      bool
+		outOfScopeKind        string
+		outOfScope            bool
 	)
 
 	err := scan(
@@ -1025,6 +1030,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		&impactConfidentiality, &impactIntegrity, &impactAvailability,
 		&isCrownJewel,
 		&riskScoredAt, &riskScorePending,
+		&outOfScopeKind, &outOfScope,
 	)
 	if err != nil {
 		return nil, err
@@ -1053,6 +1059,7 @@ func (r *AssetRepository) doScan(scan func(dest ...any) error) (*asset.Asset, er
 		scoredAt = &t
 	}
 	a.SetRiskFreshness(scoredAt, riskScorePending)
+	a.SetOutOfScope(outOfScopeKind, outOfScope)
 	a.SetFindingSeverityCounts(&asset.FindingSeverityCounts{
 		Critical: findingCritical,
 		High:     findingHigh,
@@ -1266,6 +1273,10 @@ func (r *AssetRepository) buildWhereClause(filter asset.Filter) (string, []any) 
 		conditions = append(conditions, fmt.Sprintf("a.tenant_id = $%d", argIndex))
 		args = append(args, *filter.TenantID)
 		argIndex++
+	}
+
+	if filter.InScope {
+		conditions = append(conditions, "NOT out_of_scope_hides(a.out_of_scope_kind)")
 	}
 
 	// Name filter (partial match)
@@ -1897,11 +1908,22 @@ func (r *AssetRepository) UpsertBatch(ctx context.Context, assets []*asset.Asset
 	if len(assets) == 0 {
 		return 0, 0, map[string]shared.ID{}, nil
 	}
-	// Ingest over the asset limit is refused as a whole batch with the
-	// limit error (counted in openctem_limit_refusals_total), never
-	// dropped silently. Updates of assets that already exist count nothing.
-	if err := r.checkNewAssets(ctx, assets); err != nil {
+	// The asset limit refuses the new assets over it, in the order they came;
+	// assets that already exist count nothing and are always updated.
+	assets, over, err := r.splitOverAssetLimit(ctx, assets)
+	if err != nil {
 		return 0, 0, nil, err
+	}
+	if over != nil {
+		// The caller gets what was stored together with what was not.
+		defer func() {
+			if err == nil {
+				err = over
+			}
+		}()
+		if len(assets) == 0 {
+			return 0, 0, map[string]shared.ID{}, nil
+		}
 	}
 
 	// Fast path: one multi-row INSERT for the whole batch (one round-trip
@@ -1946,39 +1968,96 @@ func sortedAssetsForWrite(assets []*asset.Asset) []*asset.Asset {
 	return out
 }
 
-// checkNewAssets checks the assets of a batch that do not exist yet (by id or
-// by (tenant_id, name), the upsert's keys) against each organization's limit.
-func (r *AssetRepository) checkNewAssets(ctx context.Context, assets []*asset.Asset) error {
+// splitOverAssetLimit returns the assets of a batch that may be stored and,
+// when some may not, the refusal naming them. Only assets that do not exist
+// yet (by id or by (tenant_id, name), the upsert's keys) count; the first ones
+// are admitted up to the room left. A batch of known assets never asks for the
+// limit, and an unlimited organization's usage is not counted. A limit that
+// cannot be read refuses the whole batch with the limit error, so that the
+// caller runs it again (fail-closed).
+func (r *AssetRepository) splitOverAssetLimit(ctx context.Context, assets []*asset.Asset) ([]*asset.Asset, *asset.OverLimitError, error) {
 	if r.limits == nil {
-		return nil
+		return assets, nil, nil
 	}
 	byTenant := map[shared.ID][]*asset.Asset{}
 	for _, a := range assets {
 		byTenant[a.TenantID()] = append(byTenant[a.TenantID()], a)
 	}
+	refused := map[*asset.Asset]bool{}
+	var over *asset.OverLimitError
 	for tenantID, batch := range byTenant {
-		names := make([]string, 0, len(batch))
-		ids := make([]string, 0, len(batch))
-		for _, a := range batch {
-			names = append(names, a.Name())
-			ids = append(ids, a.ID().String())
-		}
-		var fresh int
-		err := r.db.QueryRowContext(ctx, `
-			SELECT count(DISTINCT b.name)
-			  FROM unnest($2::text[], $3::uuid[]) AS b(name, id)
-			 WHERE NOT EXISTS (
-			       SELECT 1 FROM assets a
-			        WHERE a.tenant_id = $1 AND (a.name = b.name OR a.id = b.id))`,
-			tenantID.String(), pq.Array(names), pq.Array(ids)).Scan(&fresh)
+		fresh, err := r.newAssetNames(ctx, tenantID, batch)
 		if err != nil {
-			return fmt.Errorf("count new assets: %w", err)
+			return nil, nil, err
 		}
-		if err := r.checkLimit(ctx, tenantID, limits.Assets, fresh); err != nil {
-			return err
+		if len(fresh) == 0 {
+			continue // updates only: never a limit question
+		}
+		room, err := r.headroom(ctx, tenantID, limits.Assets)
+		if err != nil {
+			return nil, nil, err
+		}
+		if room == limits.Unlimited || len(fresh) <= room {
+			continue
+		}
+		if over == nil {
+			over = &asset.OverLimitError{Names: map[string]bool{}}
+		}
+		admitted := map[string]bool{}
+		for _, a := range batch {
+			switch name := a.Name(); {
+			case !fresh[name] || admitted[name]:
+			case len(admitted) < room:
+				admitted[name] = true
+			default:
+				refused[a] = true
+				over.Names[name] = true
+			}
+		}
+		over.Limit = &limits.ErrLimitReached{Key: limits.Assets}
+		r.recordRefusals(limits.Assets, len(fresh)-len(admitted))
+	}
+	if over == nil {
+		return assets, nil, nil
+	}
+	kept := make([]*asset.Asset, 0, len(assets)-len(refused))
+	for _, a := range assets {
+		if !refused[a] {
+			kept = append(kept, a)
 		}
 	}
-	return nil
+	return kept, over, nil
+}
+
+// newAssetNames returns the names of batch the organization has no asset for,
+// by name or by id.
+func (r *AssetRepository) newAssetNames(ctx context.Context, tenantID shared.ID, batch []*asset.Asset) (map[string]bool, error) {
+	names := make([]string, 0, len(batch))
+	ids := make([]string, 0, len(batch))
+	for _, a := range batch {
+		names = append(names, a.Name())
+		ids = append(ids, a.ID().String())
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT b.name
+		  FROM unnest($2::text[], $3::uuid[]) AS b(name, id)
+		 WHERE NOT EXISTS (
+		       SELECT 1 FROM assets a
+		        WHERE a.tenant_id = $1 AND (a.name = b.name OR a.id = b.id))`,
+		tenantID.String(), pq.Array(names), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("count new assets: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan new asset: %w", err)
+		}
+		out[name] = true
+	}
+	return out, rows.Err()
 }
 
 // assetUpsertColumnCount is the number of columns in the assets upsert. It MUST
@@ -2574,11 +2653,11 @@ func attributionCond(af *attribution.StateFilter, argIndex int) (string, []any) 
 }
 
 // scopeAndAttributionSQL builds the extra WHERE terms of the overview
-// aggregates: the caller's data scope and the attribution population, so the
-// aggregates count the same assets as the stat tiles.
+// aggregates: assets in scope, the caller's data scope and the attribution
+// population, so the aggregates count the same assets as the stat tiles.
 func scopeAndAttributionSQL(tenantID shared.ID, scope *shared.DataScope, af *attribution.StateFilter) (string, []any) {
 	args := []any{tenantID.String()}
-	sqlText := ""
+	sqlText := " AND NOT out_of_scope_hides(a.out_of_scope_kind)"
 	if scope != nil {
 		cond, scopeArgs := dataScopeCondAt("a.id", scope, 2)
 		sqlText += " AND " + cond
@@ -2642,12 +2721,29 @@ func (r *AssetRepository) GetAverageRiskScore(ctx context.Context, tenantID shar
 	return avg, nil
 }
 
+// outOfScopeAssetsSQL is the asset list's out_of_scope filter on the alias
+// "a"; empty means the default, assets in scope only.
+func outOfScopeAssetsSQL(value string) (string, error) {
+	if value == "" {
+		value = scopedom.OutOfScopeExclude
+	}
+	cond, ok := scopedom.OutOfScopeFilterSQL("out_of_scope_hides(a.out_of_scope_kind)")[value]
+	if !ok {
+		return "", fmt.Errorf("%w: unknown out_of_scope filter", shared.ErrValidation)
+	}
+	return cond, nil
+}
+
 // aggregateStatsWhere builds the WHERE clause of GetAggregateStats: tenant,
 // types, lenses, tags, sub-type and the caller's data scope (the same predicate as
 // List, so a scoped user's totals and breakdowns count only the assets they
 // can list).
-func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string) (string, []any, error) {
-	filterClause := " WHERE a.deleted_at IS NULL AND a.tenant_id = $1"
+func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string) (string, []any, error) {
+	outCond, err := outOfScopeAssetsSQL(outOfScope)
+	if err != nil {
+		return "", nil, err
+	}
+	filterClause := " WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND " + outCond
 	args := []any{tenantID.String()}
 	idx := 2
 	if len(types) > 0 {
@@ -2695,7 +2791,7 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 // This version collapses everything into one query using a CTE + UNION ALL,
 // trading slightly more complex SQL for an 83% reduction in DB round-trips.
 // PostgreSQL plans a single scan of the filtered CTE for all aggregates.
-func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*asset.AggregateStats, error) {
+func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*asset.AggregateStats, error) {
 	stats := &asset.AggregateStats{
 		ByType:               make(map[string]int),
 		BySubType:            make(map[string]int),
@@ -2715,7 +2811,7 @@ func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared
 	}
 
 	// Build the WHERE clause once.
-	filterClause, args, err := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType, attributionValues)
+	filterClause, args, err := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType, attributionValues, outOfScope)
 	if err != nil {
 		return nil, err
 	}
@@ -2934,7 +3030,7 @@ const (
 // the names in the attribution review queue. The output has one row per
 // stored (type, sub_type) pair, never one per asset.
 func (r *AssetRepository) GetInventoryOverview(ctx context.Context, tenantID shared.ID, access asset.AccessScope) ([]asset.InventoryOverviewRow, error) {
-	where := "a.deleted_at IS NULL AND a.tenant_id = $1"
+	where := "a.deleted_at IS NULL AND a.tenant_id = $1 AND NOT out_of_scope_hides(a.out_of_scope_kind)"
 	args := []any{tenantID.String()}
 	if cond, scopeArgs := dataScopeCondition(access, tenantID.String(), 2); cond != "" {
 		where += " AND " + cond
@@ -3013,6 +3109,7 @@ func (r *AssetRepository) GetPropertyFacets(ctx context.Context, tenantID shared
 			SELECT a.properties
 			FROM assets a
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1
+			  AND NOT out_of_scope_hides(a.out_of_scope_kind)
 			  AND a.properties IS NOT NULL
 			  AND a.properties != '{}'::jsonb
 			  %[1]s
@@ -3206,7 +3303,8 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			a.criticality,
 			a.risk_score,
 			a.is_crown_jewel,
-			COALESCE(fc.finding_count, 0)
+			COALESCE(fc.finding_count, 0),
+			COALESCE(fc.shared_count, 0)
 		FROM assets a
 		-- Every asset of the tenant is read, so the counts come from ONE pass
 		-- over the tenant's findings (hash aggregate) joined by asset id. The
@@ -3215,13 +3313,17 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		-- Counts the OPEN findings of the asset (the OpenStatuses set): closed
 		-- and dispositioned findings must not raise an asset's attack-path score.
 		LEFT JOIN (
-			SELECT f.asset_id, COUNT(*) AS finding_count
+			SELECT f.asset_id, COUNT(*) AS finding_count,
+				COUNT(*) FILTER (WHERE f.source <> 'pentest') AS shared_count
 			FROM findings f
-			WHERE f.tenant_id = $1 AND f.asset_id IS NOT NULL AND NOT f.branch_only
+			WHERE f.tenant_id = $1 AND f.asset_id IS NOT NULL AND NOT f.branch_only AND NOT f.asset_out_of_scope
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 			GROUP BY f.asset_id
 		) fc ON fc.asset_id = a.id
 		WHERE a.deleted_at IS NULL AND a.tenant_id = $1
+			-- A path ends at a hidden asset: it is gone or not ours. One that
+			-- must not be scanned still exists and stays a step.
+			AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		ORDER BY a.created_at
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())
@@ -3235,7 +3337,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		var n asset.AssetNode
 		if scanErr := rows.Scan(
 			&n.ID, &n.Name, &n.AssetType, &n.SubType, &n.Exposure,
-			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount,
+			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount, &n.SharedFindingCount,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan node: %w", scanErr)
 		}

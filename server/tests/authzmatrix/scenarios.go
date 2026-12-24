@@ -685,13 +685,26 @@ func (s *scen) laneB(acme *tenant) {
 		})
 		s.info("B-access-widen-stepup", "member session after the access change", "works again after "+fmtWindow(d))
 	}
-	// Lowering approval levels: owner only (with step-up) once the fix lands.
-	s.expectRefused("B-fp-lower-owner-only", "false-positive approval level change is owner-only")(s.do(adm, "PATCH", "/api/v1/organization/settings/finding-approvals",
-		map[string]any{"fp_approval": "off"}))
-	s.expectRefused("B-accept-lower-owner", "risk-acceptance approval level change is owner-only")(s.do(adm, "PATCH", "/api/v1/organization/settings/finding-approvals",
-		map[string]any{"accept_approval": "off"}))
-	// Restore the default for the other checks.
-	_, _ = s.do(acme.owner, "PATCH", "/api/v1/organization/settings/finding-approvals", map[string]any{"fp_approval": "all", "accept_approval": "all"})
+	// Lowering an approval level is the owner's alone. A new organization
+	// starts at "off", where nothing is left to lower, so the owner raises
+	// both first. The administrator's session has a recent step-up and may
+	// save this page, so only the owner rule can refuse; the level must stay.
+	const approvals = "/api/v1/organization/settings/finding-approvals"
+	both := map[string]any{"fp_approval": "all", "accept_approval": "all"}
+	s.expectAllowed("B-approval-raise", "the owner raises both approval levels")(s.do(acme.owner, "PATCH", approvals, both))
+	s.expectAllowed("B-approval-admin-saves", "the administrator saves the same levels")(s.do(adm, "PATCH", approvals, both))
+	for _, c := range []struct{ id, name, field string }{
+		{"B-fp-lower-owner-only", "false-positive approval level change is owner-only", "fp_approval"},
+		{"B-accept-lower-owner", "risk-acceptance approval level change is owner-only", "accept_approval"},
+	} {
+		s.expectRefused(c.id, c.name)(s.do(adm, "PATCH", approvals, map[string]any{c.field: "off"}))
+		if r, err := s.do(acme.owner, "GET", approvals, nil); err != nil || jsonID(r, c.field) != "all" {
+			s.t.Errorf("%s: after the refusal %s is %q (%v), want all", c.id, c.field, jsonID(r, c.field), err)
+		}
+	}
+	s.expectAllowed("B-fp-lower-owner", "the owner lowers the false-positive level")(s.do(acme.owner, "PATCH", approvals, map[string]any{"fp_approval": "off"}))
+	// Back to "all" for the other checks.
+	_, _ = s.do(acme.owner, "PATCH", approvals, both)
 	// integrations:manage and integrations:scm:write become privileged:
 	// granting them needs a recent step-up.
 	ownerNS := s.noStepUp(acme.owner)

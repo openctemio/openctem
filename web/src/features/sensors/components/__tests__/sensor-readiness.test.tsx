@@ -35,6 +35,9 @@ vi.mock('@/lib/api/sensor-grant-hooks', () => ({
   updateSensorGrant: api.update,
 }))
 
+import en from '@/lib/i18n/dictionaries/en/sensors.json'
+import vi_ from '@/lib/i18n/dictionaries/vi/sensors.json'
+
 import { SensorReadinessChecklist, ZoneSensorsReadiness } from '../sensor-readiness'
 
 const readiness = (items: object[], ready = false) => ({
@@ -82,11 +85,33 @@ describe('SensorReadinessChecklist', () => {
     ])
     // Not allowed: who may fix it, no button.
     expect(screen.getByText(/sensors:grant:widen permission can fix this/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Trust this sensor' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Allow active scanning' })).toBeNull()
     // A host step: the line to copy.
     expect(screen.getByText('SENSOR_ALLOW_PRIVATE_TARGETS=1')).toBeInTheDocument()
     expect(screen.getByText('1 of its networks wait for a scope approval.')).toBeInTheDocument()
-    expect(screen.getByText('Fix these in order')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing blocks it')).toBeNull()
+  })
+
+  it('before the first report: one line, and only what this person can do now', () => {
+    const items = (allowed: boolean) => [
+      { key: 'online', state: 'waiting', fix: { action: 'show_install', allowed: true } },
+      { key: 'trusted', state: 'blocked', fix: { action: 'promote', allowed } },
+      { key: 'private_targets', state: 'waiting' },
+      { key: 'kill_switch', state: 'waiting' },
+      { key: 'networks', state: 'blocked', fix: { action: 'add_zone', allowed: true } },
+      { key: 'sandbox', state: 'unknown' },
+    ]
+    const rows = () => screen.getAllByRole('listitem').map((li) => li.getAttribute('data-testid'))
+    api.readiness = readiness(items(true))
+    const { rerender } = render(<SensorReadinessChecklist sensorId="s1" justApproved />)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Waiting for the sensor to connect$/)
+    expect(rows()).toEqual(['readiness-trusted', 'readiness-networks'])
+    // A sensor that never came: the sheet also says what to check.
+    rerender(<SensorReadinessChecklist sensorId="s1" />)
+    expect(screen.getByRole('status')).toHaveTextContent(/run the install command on the host/i)
+    api.readiness = readiness(items(false))
+    rerender(<SensorReadinessChecklist sensorId="s1" justApproved />)
+    expect(rows()).toEqual(['readiness-networks'])
   })
 
   it('adds the missing networks to scope through the scope service', async () => {
@@ -126,7 +151,7 @@ describe('SensorReadinessChecklist', () => {
     api.update.mockResolvedValue({ trust_level: 'trusted' })
     const user = userEvent.setup()
     render(<SensorReadinessChecklist sensorId="s1" />)
-    await user.click(screen.getByRole('button', { name: 'Trust this sensor' }))
+    await user.click(screen.getByRole('button', { name: 'Allow active scanning' }))
     expect(api.update).not.toHaveBeenCalled()
     await user.click(await screen.findByRole('button', { name: 'Promote' }))
     await waitFor(() =>
@@ -152,7 +177,7 @@ describe('SensorReadinessChecklist', () => {
     )
     const user = userEvent.setup()
     render(<SensorReadinessChecklist sensorId="s1" />)
-    await user.click(screen.getByRole('button', { name: 'Trust this sensor' }))
+    await user.click(screen.getByRole('button', { name: 'Allow active scanning' }))
     await user.click(await screen.findByRole('button', { name: 'Promote' }))
     await waitFor(() =>
       expect(api.toastError).toHaveBeenCalledWith(
@@ -160,6 +185,40 @@ describe('SensorReadinessChecklist', () => {
       )
     )
     expect(api.mutate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ok', 'Networks assigned', 'Host allows private networks'],
+    ['blocked', 'Assign networks', 'Allow private networks on the host'],
+    ['unknown', 'Networks', 'Private networks'],
+    ['waiting', 'Networks', 'Private networks'],
+  ])('states a finished fact as a title only when it is true (%s)', (state, networks, priv) => {
+    api.readiness = readiness([
+      { key: 'online', state: 'ok' },
+      { key: 'networks', state },
+      { key: 'private_targets', state },
+    ])
+    render(<SensorReadinessChecklist sensorId="s1" />)
+    const title = (key: string) =>
+      screen.getByTestId(`readiness-${key}`).querySelector('p')?.textContent
+    expect(title('networks')).toBe(networks)
+    expect(title('private_targets')).toBe(priv)
+  })
+
+  it.each([
+    ['en', en],
+    ['vi', vi_],
+  ])('names every item in three ways, none the same as the finished fact (%s)', (_l, dict) => {
+    const d = dict as Record<string, string>
+    const facts = Object.keys(d).filter((k) => /^sensors\.readiness\.item\.\w+\.title$/.test(k))
+    expect(facts).toHaveLength(7)
+    for (const k of facts) {
+      const item = k.replace(/title$/, '')
+      for (const other of ['todo', 'subject']) {
+        expect(d[item + other], item + other).toBeTruthy()
+        expect(d[item + other], item + other).not.toBe(d[k])
+      }
+    }
   })
 
   it('says when nothing blocks it', () => {

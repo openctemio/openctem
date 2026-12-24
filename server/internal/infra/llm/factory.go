@@ -24,6 +24,11 @@ type Factory struct {
 	// platformSource is the console's platform AI provider, used when no
 	// environment key is set (platformai.Service).
 	platformSource PlatformSource
+
+	// places bounds the calls a connection gets at the same time (places.go).
+	places PlaceStore
+	// paused: see SetPause.
+	paused func(ctx context.Context, conn, tenantID string) (bool, error)
 }
 
 // PlatformSource answers the console's platform AI configuration.
@@ -33,6 +38,17 @@ type PlatformSource interface {
 	// PlatformAIEndpoint is the OpenAI-compatible base URL and whether an
 	// administrator allowed it on a private network.
 	PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool)
+	// PlatformAIParallel is how many calls it gets at the same time (0: the
+	// default of its provider).
+	PlatformAIParallel(ctx context.Context) int
+}
+
+// InternalSource answers for the platform's model marked as internal. A
+// PlatformSource that can mark its model implements it.
+type InternalSource interface {
+	// InternalPlatform is the configuration the mark was set for, read fresh,
+	// or ErrConnectionChanged when that mark is not in force.
+	InternalPlatform(ctx context.Context, mark string) (Spec, error)
 }
 
 // Spec is a provider configuration: the platform's (environment or console)
@@ -55,7 +71,7 @@ func (f *Factory) SetPlatformSource(src PlatformSource) { f.platformSource = src
 func NewFactory(cfg config.AITriageConfig) *Factory {
 	return &Factory{
 		platformConfig: cfg,
-		encryptor:      crypto.NewNoOpEncryptor(), // Default to no-op for backward compatibility
+		encryptor:      crypto.OrRefuse(nil), // organizations' keys need NewFactoryWithEncryption
 		limiters:       newLimiterRegistry(),
 	}
 }
@@ -63,12 +79,9 @@ func NewFactory(cfg config.AITriageConfig) *Factory {
 // NewFactoryWithEncryption creates a new LLM provider factory with encryption support.
 // SECURITY: organizations' keys are stored encrypted and must decrypt with it.
 func NewFactoryWithEncryption(cfg config.AITriageConfig, encryptor crypto.Encryptor) *Factory {
-	if encryptor == nil {
-		encryptor = crypto.NewNoOpEncryptor()
-	}
 	return &Factory{
 		platformConfig: cfg,
-		encryptor:      encryptor,
+		encryptor:      crypto.OrRefuse(encryptor),
 		limiters:       newLimiterRegistry(),
 	}
 }
@@ -129,10 +142,13 @@ func (f *Factory) CreateProviderForTenant(tenantID string, aiSettings tenant.AIS
 		return nil, fmt.Errorf("%w: AI is disabled for this tenant", ErrProviderNotConfigured)
 
 	case tenant.AIModePlatform:
+		if mark := aiSettings.Internal.Mark; mark != "" {
+			return f.createInternalProvider(scope, tenantID, mark)
+		}
 		return f.createPlatformProvider(scope, tenantID)
 
 	case tenant.AIModeBYOK:
-		return f.createBYOKProvider(aiSettings, scope)
+		return f.createBYOKProvider(aiSettings, scope, tenantID)
 
 	default:
 		// Default to platform if mode is empty
@@ -157,7 +173,8 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		}
 		baseURL, allowPrivate := f.platformSource.PlatformAIEndpoint(ctx)
 		p, err := f.BuildPlatformProvider(Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL, AllowPrivate: allowPrivate})
-		return f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+		p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+		return f.placed(p, err, scope, tenantID, PlacesFor(f.platformSource.PlatformAIParallel(ctx), provider))
 	}
 	var key, envName string
 	switch f.platformConfig.PlatformProvider {
@@ -174,7 +191,53 @@ func (f *Factory) createPlatformProvider(scope, tenantID string) (Provider, erro
 		return nil, fmt.Errorf("%w: %s not configured", ErrProviderNotConfigured, envName)
 	}
 	p, err := f.BuildPlatformProvider(Spec{Provider: f.platformConfig.PlatformProvider, Model: f.platformConfig.PlatformModel, APIKey: key})
-	return f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformConfig.PlatformMaxParallel, f.platformConfig.PlatformProvider))
+}
+
+// createInternalProvider is the platform's provider for a request that may
+// hold real data, because the organization's settings were read while the mark
+// was in force. Address and mark come from one fresh read.
+func (f *Factory) createInternalProvider(scope, tenantID, mark string) (Provider, error) {
+	src, ok := f.platformSource.(InternalSource)
+	if !ok || f.platformConfig.IsConfigured() {
+		return nil, ErrConnectionChanged
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	spec, err := src.InternalPlatform(ctx, mark)
+	if err != nil {
+		return nil, err
+	}
+	p, err := f.BuildPlatformProvider(spec)
+	if err == nil {
+		// Inside the limiters: a call that waited is checked when it leaves.
+		p = &internalModelProvider{Provider: p, source: src, mark: mark, baseURL: spec.BaseURL}
+	}
+	p, err = f.tenantShare(f.rateLimited(p, err, scope))(tenantID)
+	// The same connection as the platform's provider without a mark: one count.
+	return f.placed(p, err, scope, tenantID, PlacesFor(f.platformSource.PlatformAIParallel(ctx), spec.Provider))
+}
+
+// internalModelProvider asks before every call whether the mark is still in
+// force for the address it calls.
+type internalModelProvider struct {
+	Provider
+	source  InternalSource
+	mark    string
+	baseURL string
+}
+
+// Complete implements Provider.
+func (p *internalModelProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
+	spec, err := p.source.InternalPlatform(ctx, p.mark)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errNotSent, err)
+	}
+	if spec.BaseURL != p.baseURL {
+		return nil, ErrConnectionChanged
+	}
+	return p.Provider.Complete(ctx, req)
 }
 
 // tenantShare puts the organization's share of the platform allowance
@@ -200,27 +263,37 @@ func (f *Factory) BuildPlatformProvider(spec Spec) (Provider, error) {
 	return f.build(spec)
 }
 
+const (
+	// maxRetries is how often a provider client asks again at once, after a
+	// provider that was away for a moment. Anything longer is the queue's
+	// business: a client that keeps asking adds to the load.
+	maxRetries = 1
+	// ownServerTimeout is the shortest time an OpenAI-compatible server gets for
+	// an answer: a model on one's own hardware is slower than a cloud provider.
+	ownServerTimeout = 120 * time.Second
+)
+
 // build is the one place a provider is constructed, for the platform's
 // configuration and an organization's own alike.
 func (f *Factory) build(spec Spec) (Provider, error) {
 	timeout := time.Duration(f.platformConfig.TimeoutSeconds) * time.Second
 	switch spec.Provider {
 	case "claude", "":
-		return NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewClaudeProvider(ClaudeConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case "openai":
-		return NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewOpenAIProvider(OpenAIConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case "gemini":
-		return NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: 3})
+		return NewGeminiProvider(GeminiConfig{APIKey: spec.APIKey, Model: spec.Model, Timeout: timeout, MaxRetries: maxRetries})
 	case ProviderOpenAICompatible:
 		return NewOpenAICompatibleProvider(OpenAICompatibleConfig{BaseURL: spec.BaseURL, APIKey: spec.APIKey,
-			Model: spec.Model, AllowPrivate: spec.AllowPrivate, Timeout: timeout, MaxRetries: 3})
+			Model: spec.Model, AllowPrivate: spec.AllowPrivate, Timeout: max(timeout, ownServerTimeout), MaxRetries: maxRetries})
 	default:
 		return nil, fmt.Errorf("%w: unknown provider: %s", ErrInvalidProvider, spec.Provider)
 	}
 }
 
 // createBYOKProvider creates a provider using tenant's own API key.
-func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (Provider, error) {
+func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope, tenantID string) (Provider, error) {
 	// An OpenAI-compatible server may need no key (the settings allow that);
 	// every other provider does.
 	if settings.APIKey == "" && settings.Provider != tenant.LLMProviderOpenAICompatible {
@@ -252,7 +325,8 @@ func (f *Factory) createBYOKProvider(settings tenant.AISettings, scope string) (
 		}
 	}
 	p, err := f.build(Spec{Provider: provider, Model: model, APIKey: apiKey, BaseURL: settings.BaseURL})
-	return f.rateLimited(p, err, scope)
+	p, err = f.rateLimited(p, err, scope)
+	return f.placed(p, err, scope, tenantID, PlacesFor(settings.MaxParallel, provider))
 }
 
 func defaultModel(provider string) string {

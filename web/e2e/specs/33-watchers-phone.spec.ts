@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import { touchTargetHeight } from '../helpers/touch'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * Watchers on a phone (390px), finding detail page (research/256).
@@ -20,7 +21,7 @@ const TOUCH = 43.5
 type ListedFinding = { id: string }
 
 async function firstFinding(page: import('@playwright/test').Page): Promise<string | undefined> {
-  const res = page.waitForResponse((r) => /\/api\/v1\/findings\?/.test(r.url()) && r.ok(), {
+  const res = page.waitForResponse((r) => isFindingsList(r.url()) && r.ok(), {
     timeout: 60_000,
   })
   await page.goto('/findings')

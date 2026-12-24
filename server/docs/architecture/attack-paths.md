@@ -11,7 +11,7 @@ GET /api/v1/attack-surface/attack-paths/{id}  (assets:read, module attack_surfac
 ```
 
 Key code: `server/internal/app/attack/` (`path_scoring.go`, `exposure_chains.go`,
-`path_detail.go`, `scoped.go`), the priority oracle in `server/internal/server/reachability_oracle.go`, the
+`required_steps.go`, `path_detail.go`, `scoped.go`), the priority oracle in `server/internal/server/reachability_oracle.go`, the
 threat-model consumer in `server/internal/app/threatmodel/service.go`.
 
 ## Graph
@@ -21,6 +21,20 @@ threat-model consumer in `server/internal/app/threatmodel/service.go`.
 - Edges: tenant relationships. Only the movement types listed in
   `attackPathRelationshipTypes` are walked, source to target.
 - Edges whose source or target is not a live node (deleted asset) are skipped.
+- An asset that is not ours, retired or archived ([out-of-scope.md](out-of-scope.md)) is not a node. A path that needs one
+  ends there; it is never joined across. An asset that only must not be scanned is a node like any other: it still
+  exists, and an attacker does not respect our exclusion.
+
+## Figures
+
+- `has_relationship_data` is true when at least one relationship that paths
+  follow joins two live assets. A protection link or a link to a deleted asset
+  does not count. Targets directly on the internet exist without it.
+- Exposure chains: `entry_points` is the number of different assets the reader's
+  chains start at, by the same rule for every reader. An internet-facing asset
+  that leads to no target is not counted.
+- Attack-path scores: the field of the same name counts every internet-facing
+  asset the reader may see, whether or not it leads anywhere.
 
 ## Security controls
 
@@ -77,6 +91,29 @@ earlier per-entry-point search needed 156 s on the same shape of graph. A parity
 test compares lengths and reachability with the earlier algorithm on random
 graphs.
 
+## Required steps
+
+`hops[].required` on an exposure chain says that **every** known route to the
+target passes through that asset, over the whole graph and not only on the path
+shown. Fixing such a step matters for the target; fixing any other one leaves
+another way open.
+
+- These assets are the dominators of the target, seen from one virtual start,
+  the internet, that leads to every public asset. They always lie on the
+  shortest path, so marking the hops of the chain is complete
+  (`required_steps.go`). A test compares the marks with the plain definition:
+  remove an asset, search again, and see which targets are lost.
+- The target itself is never marked. A target directly on the internet has no
+  required step.
+- Marks belong to the graph and are cached with it. A hidden step is returned
+  without its mark. An unmarked step tells a member with a limited data scope
+  that another route exists, also when they may not see it. This is accepted:
+  marking it would call it the only way, which is false. Nothing else about the
+  other route is returned.
+- Cost: about 25 to 35 ms more per computation for 50,000 assets and 100,000
+  relationships (`BenchmarkBuildExposureChains_50k` and `_50kLayered`), once per
+  cache period.
+
 ## Routes to one asset
 
 `GET /attack-surface/attack-paths/{id}` answers "how can the internet reach this
@@ -129,6 +166,21 @@ narrowing works on the caller's copy.
   set), so resolved, closed and dispositioned findings do not raise the score.
   Branch-only findings are still left out.
 
+## Pentest findings
+
+A pentest finding is visible to the members of its campaign only, and so are the
+counts it adds.
+
+- The cached results keep each count in two parts: with and without pentest
+  findings. Every request adds the pentest findings that the person may see,
+  read for that person and never cached. Scores and ranks follow.
+- A chain whose target has nothing else is not shown to people outside the
+  campaign.
+- Administrators see every count.
+- Results stored once for everybody (threat models, the "reachable" signal of a
+  finding's priority) leave out paths that exist only because of a pentest
+  finding. The priority of a pentest finding itself uses every path.
+
 ## Proof
 
 Every exposure chain and attack path is a **possible** path: it is built from
@@ -169,9 +221,11 @@ today.
 - The side cards sit beside the canvas from 1536 px; below that they go under
   it, so a three-step route is drawn at full size at 1440 px.
 - `/exposure-chains` lists the shortest chain per dangerous asset; each chain
-  links to the attack-path view of its target.
-- A failed read shows an error state with Retry; "No relationship data yet",
-  "No path reaches a dangerous asset" and "No path from the internet reaches
+  links to the attack-path view of its target. Without relationships it lists
+  the targets directly on the internet, with a note that longer paths cannot be
+  found yet.
+- A failed read shows an error state with Retry; "No relationship data yet"
+  (no relationship and no target directly on the internet), "No path reaches a dangerous asset" and "No path from the internet reaches
   this asset" appear only when the read succeeded.
 - A hidden step (see Data scope) renders as a dashed "Outside your access"
   node without a link or weight, and the route's likelihood reads "Withheld".

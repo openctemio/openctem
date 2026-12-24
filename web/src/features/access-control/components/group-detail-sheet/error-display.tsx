@@ -16,7 +16,7 @@ export function ErrorDisplay({ error: errorDetails, onClose, onRetry }: ErrorDis
     if (status === 404) return t('org.groupError.notFoundTitle', 'Group not found')
     if (status === 403) return t('org.groupError.forbiddenTitle', 'Access denied')
     if (status && status >= 500) return t('org.groupError.serverTitle', 'Server error')
-    return t('org.groupError.loadTitle', 'Failed to load group')
+    return t('org.groupError.loadTitle', 'Could not load group')
   }
 
   const getErrorDescription = () => {
@@ -31,10 +31,10 @@ export function ErrorDisplay({ error: errorDetails, onClose, onRetry }: ErrorDis
         'You do not have permission to view the details of this group.'
       )
     if (status && status >= 500)
-      return t('org.groupError.server', 'A server-side error occurred. Please try again later.')
+      return t('org.groupError.server', 'The server had a problem. Try again later.')
     return t(
       'org.groupError.load',
-      'Failed to load group details. Please check your connection and try again.'
+      'Could not load group details. Check your connection and try again.'
     )
   }
 
@@ -44,7 +44,7 @@ export function ErrorDisplay({ error: errorDetails, onClose, onRetry }: ErrorDis
         <Shield className="h-8 w-8 text-destructive" />
       </div>
       <div className="space-y-2">
-        <h3 className="font-semibold text-lg">{getErrorTitle()}</h3>
+        <h3 className="text-section">{getErrorTitle()}</h3>
         <p className="text-sm text-muted-foreground max-w-sm">{getErrorDescription()}</p>
       </div>
       <div className="flex gap-2">

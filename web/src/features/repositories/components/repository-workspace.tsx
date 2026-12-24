@@ -826,7 +826,7 @@ function OverviewTab({
             no branch has been scanned yet, so the card is never empty. */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle className="flex items-center gap-2">
               <GitBranch className="h-4 w-4" />
               {defaultBranch
                 ? t('assets.repository.overview.defaultBranch', 'Default branch')
@@ -981,7 +981,7 @@ function OverviewTab({
         {/* Activity: the shared trigger + panel (?activity=open; old ?tab=activity links open it). */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle className="flex items-center gap-2">
               <History className="h-4 w-4" />
               {t('assets.repository.overview.activity', 'Activity')}
             </CardTitle>
@@ -1001,7 +1001,7 @@ function OverviewTab({
       {/* Critical Findings */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-destructive" />
             {t('assets.repository.overview.criticalHigh', 'Critical and high severity findings')}
           </CardTitle>
@@ -1122,7 +1122,7 @@ function BranchesTab({
       )
       setComparison(data)
     } catch {
-      toast.error(t('assets.repository.branches.compareFailed', 'Failed to compare branches'))
+      toast.error(t('assets.repository.branches.compareFailed', 'Could not compare branches'))
     } finally {
       setIsComparing(false)
     }
@@ -1133,7 +1133,7 @@ function BranchesTab({
       {/* Branch comparison */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <GitMerge className="h-4 w-4" />
             {t('assets.repository.branches.compareTitle', 'Compare branches')}
           </CardTitle>
@@ -1244,7 +1244,7 @@ function BranchesTab({
       {/* Branches list */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <GitBranch className="h-4 w-4" />
             {t('assets.repository.branches.all', 'All branches')}
           </CardTitle>
@@ -1525,7 +1525,7 @@ function FindingsTab({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2 text-base shrink-0">
+            <CardTitle className="flex items-center gap-2 shrink-0">
               <Shield className="h-4 w-4" />
               {t('assets.repository.findings.title', 'Findings')}
               <Badge variant="secondary" className="ms-1">
@@ -1839,7 +1839,7 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
       {/* Scan Settings */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <Play className="h-4 w-4" />
             {t('assets.repository.settings.scanConfig', 'Scanners')}
           </CardTitle>
@@ -1875,7 +1875,7 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
       {/* Security Features */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
             {t('assets.repository.settings.securityFeatures', 'Security features')}
           </CardTitle>
@@ -2176,15 +2176,12 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
       <div className="flex h-screen items-center justify-center">
         <div className="text-center">
           <AlertTriangle className="h-12 w-12 mx-auto mb-4 text-destructive" />
-          <h2 className="text-xl font-semibold mb-2">
+          <h2 className="mb-2 text-section">
             {t('assets.repository.error.loadTitle', 'Error loading repository')}
           </h2>
           <p className="text-muted-foreground mb-4">
             {repoError.message ||
-              t(
-                'assets.repository.error.loadFailed',
-                'Failed to load repository data. Please try again.'
-              )}
+              t('assets.repository.error.loadFailed', 'Could not load repository data. Try again.')}
           </p>
           <div className="flex gap-2 justify-center">
             <Button variant="outline" onClick={() => mutateRepo()}>
@@ -2206,7 +2203,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
     return (
       <div className="flex h-screen items-center justify-center">
         <div className="text-center">
-          <h2 className="text-xl font-semibold mb-2">
+          <h2 className="mb-2 text-section">
             {t('assets.repository.notFound.title', 'Repository not found')}
           </h2>
           <p className="text-muted-foreground mb-4">

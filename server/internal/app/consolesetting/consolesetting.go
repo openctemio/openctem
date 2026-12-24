@@ -193,6 +193,9 @@ type Change struct {
 	Critical bool
 	// Notify sends the notice to every administrator.
 	Notify bool
+	// NoticeLines are extra lines of the notice (what was opened, for
+	// instance). Plain text: the notice escapes them.
+	NoticeLines []string
 }
 
 // Recorder writes the audit row and the notice of a change.
@@ -278,11 +281,15 @@ func (r *Recorder) notify(ctx context.Context, actor *admin.AdminUser, ch Change
 		if reason == "" {
 			reason = "-"
 		}
+		extra := ""
+		for _, l := range ch.NoticeLines {
+			extra += "<li>" + html.EscapeString(strings.NewReplacer("\r", "", "\n", " ").Replace(l)) + "</li>"
+		}
 		body := fmt.Sprintf(`<p><strong>%s</strong> changed the platform setting <strong>%s</strong> on %s.</p>
-<ul><li>Reason: %s</li><li>Time: %s</li><li>IP address: %s</li></ul>
+<ul>%s<li>Reason: %s</li><li>Time: %s</li><li>IP address: %s</li></ul>
 <p>If this change was not expected, review it in the admin console (Security &gt; Admin activity).</p>`,
 			html.EscapeString(who), html.EscapeString(ch.Title), html.EscapeString(name),
-			html.EscapeString(reason), html.EscapeString(time.Now().UTC().Format(time.RFC1123)), html.EscapeString(ip))
+			extra, html.EscapeString(reason), html.EscapeString(time.Now().UTC().Format(time.RFC1123)), html.EscapeString(ip))
 		nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if err := r.notifier.NotifyAdmins(nctx, subject, body); err != nil {

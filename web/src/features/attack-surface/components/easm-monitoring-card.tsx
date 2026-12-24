@@ -64,12 +64,11 @@ function inputOf(s: EASMSettings) {
   }
 }
 
-type PendingKey = 'run' | 'enrichment' | 'screenshots' | 'lookalike' | 'network'
+type PendingKey = 'run' | 'enrichment' | 'screenshots' | 'network'
 
 const PENDING_CHANGE: Record<Exclude<PendingKey, 'run'>, Partial<EASMSettingsInput>> = {
   enrichment: { enrichment_enabled: true },
   screenshots: { web_screenshots_enabled: true },
-  lookalike: { lookalike_ct_enabled: true },
   network: { network_lookups_enabled: true },
 }
 
@@ -155,14 +154,6 @@ export function EASMMonitoringCard() {
       ),
       button: t('confirm.easm.screenshotsButton', 'Keep screenshots'),
     },
-    lookalike: {
-      title: t('confirm.easm.lookalikeTitle', 'Check lookalike domains in crt.sh?'),
-      desc: t(
-        'confirm.easm.lookalikeDesc',
-        'The names of registered lookalikes of your domains are sent to crt.sh to see whether they hold certificates. You can turn it off again at any time.'
-      ),
-      button: t('confirm.easm.lookalikeButton', 'Turn on certificate checks'),
-    },
     network: {
       title: t('confirm.easm.networkTitle', 'Look up network seeds in RIPEstat?'),
       desc: t(
@@ -181,9 +172,7 @@ export function EASMMonitoringCard() {
     <Card className="lg:col-span-3">
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div>
-          <CardTitle className="text-base">
-            {t('attackSurface.monitoring.title', 'Monitoring')}
-          </CardTitle>
+          <CardTitle>{t('attackSurface.monitoring.title', 'Monitoring')}</CardTitle>
           <CardDescription>
             {t(
               'attackSurface.monitoring.description',
@@ -328,30 +317,6 @@ export function EASMMonitoringCard() {
               )}
             </p>
           )}
-        </section>
-        <section
-          className="space-y-3 md:col-span-2"
-          aria-label={t('lookalikes.ct.title', 'Certificate checks of lookalike domains')}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="easm-lookalike-ct" className="font-medium">
-              {t('lookalikes.ct.title', 'Certificate checks of lookalike domains')}
-            </Label>
-            <Switch
-              id="easm-lookalike-ct"
-              checked={!!settings.lookalike_ct_enabled}
-              disabled={!canSettings || busy || !settings.ct_available}
-              onCheckedChange={(on) =>
-                on ? setPending('lookalike') : void save({ lookalike_ct_enabled: false })
-              }
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'lookalikes.ct.description',
-              'Registered lookalikes of your domains are looked up in crt.sh to see whether they hold certificates. Turn this off to keep those names private; lookalikes are then checked through DNS only.'
-            )}
-          </p>
         </section>
         <section
           className="space-y-3 md:col-span-2"

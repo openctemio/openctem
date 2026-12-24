@@ -4,7 +4,6 @@ package attack
 import (
 	"context"
 	"fmt"
-	"sort"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -34,6 +33,14 @@ var attackPathRelationshipTypes = map[asset.RelationshipType]bool{
 var controlRelationshipTypes = map[asset.RelationshipType]bool{
 	asset.RelTypeProtectedBy: true,
 	asset.RelTypeMonitors:    true,
+}
+
+// joinsPath reports whether a path can follow e: a movement relationship between
+// two assets of the graph. Only such relationships are relationship data; a
+// protection link, or a link to a deleted asset, leads nowhere.
+func joinsPath(e asset.RelationshipEdge, nodeByID map[string]*asset.AssetNode) bool {
+	return attackPathRelationshipTypes[e.Type] && e.SourceAssetID != e.TargetAssetID &&
+		nodeByID[e.SourceAssetID] != nil && nodeByID[e.TargetAssetID] != nil
 }
 
 // AssetPathScore holds the computed attack path score for a single asset.
@@ -67,6 +74,11 @@ type AssetPathScore struct {
 	IsEntryPoint bool `json:"is_entry_point"`
 	// IsProtected is true when the asset has at least one "protected_by" or "monitors" relationship.
 	IsProtected bool `json:"is_protected"`
+
+	// graphScore is PathScore without the findings; sharedFindings is
+	// FindingCount without pentest findings (viewer.go).
+	graphScore     float64
+	sharedFindings int
 }
 
 // PathSummary holds aggregate attack path metrics for the tenant.
@@ -74,7 +86,8 @@ type PathSummary struct {
 	// TotalPaths is the total number of directed attack paths discovered
 	// (entry point → reachable asset pairs).
 	TotalPaths int `json:"total_paths"`
-	// EntryPoints is the count of public-exposure assets that act as entry points.
+	// EntryPoints is the count of public-exposure assets that act as entry points,
+	// also those that lead nowhere (the chain summary counts only the starts of chains).
 	EntryPoints int `json:"entry_points"`
 	// ReachableAssets is the count of non-public assets reachable from at least one entry point.
 	ReachableAssets int `json:"reachable_assets"`
@@ -84,7 +97,7 @@ type PathSummary struct {
 	CriticalReachable int `json:"critical_reachable"`
 	// CrownJewelsAtRisk is the count of crown-jewel assets reachable from entry points.
 	CrownJewelsAtRisk int `json:"crown_jewels_at_risk"`
-	// HasRelationshipData indicates whether the tenant has any relationship data at all.
+	// HasRelationshipData indicates whether any relationship a path can follow joins two assets.
 	HasRelationshipData bool `json:"has_relationship_data"`
 }
 
@@ -101,7 +114,7 @@ type PathScoringResult struct {
 
 // pathBasis is what PathSummary was computed from: every scored asset (not
 // just the top 50), the deepest chain reaching each asset and the assets that
-// take part in a relationship.
+// take part in a relationship a path can follow.
 type pathBasis struct {
 	all       []AssetPathScore
 	depth     map[string]int
@@ -162,6 +175,8 @@ func (s *SurfaceService) ComputeAttackPathScores(
 	adj := make(map[string][]string, len(nodes))
 	// Track which assets are "protected"
 	protected := make(map[string]bool)
+	// Assets that a relationship a path can follow joins to another one.
+	edgeNodes := make(map[string]bool)
 
 	for _, e := range edges {
 		// A relationship whose end is not a live asset (a deleted asset) is
@@ -180,8 +195,9 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			}
 			continue
 		}
-		if attackPathRelationshipTypes[e.Type] {
+		if joinsPath(e, nodeByID) {
 			adj[e.SourceAssetID] = append(adj[e.SourceAssetID], e.TargetAssetID)
+			edgeNodes[e.SourceAssetID], edgeNodes[e.TargetAssetID] = true, true
 		}
 	}
 
@@ -268,11 +284,8 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			riskScore = 5 // default mid-range when not set
 		}
 
-		pathScore := float64(rc) * float64(riskScore) * criticalityMultiplier(n.Criticality)
-		if n.FindingCount > 0 {
-			// Boost path score proportional to number of open findings
-			pathScore += float64(n.FindingCount) * 0.5
-		}
+		// The open findings are added on top (pathScore).
+		graphScore := float64(rc) * float64(riskScore) * criticalityMultiplier(n.Criticality)
 
 		scored = append(scored, AssetPathScore{
 			AssetID:       n.ID,
@@ -284,22 +297,15 @@ func (s *SurfaceService) ComputeAttackPathScores(
 			IsCrownJewel:  n.IsCrownJewel,
 			FindingCount:  n.FindingCount,
 			ReachableFrom: rc,
-			PathScore:     pathScore,
+			PathScore:     pathScore(graphScore, n.FindingCount),
 			IsEntryPoint:  isEntry,
 			IsProtected:   protected[n.ID],
+
+			graphScore: graphScore, sharedFindings: n.SharedFindingCount,
 		})
 	}
 
-	// Sort by PathScore descending, then by ReachableFrom, then by name for stability
-	sort.Slice(scored, func(i, j int) bool {
-		if scored[i].PathScore != scored[j].PathScore {
-			return scored[i].PathScore > scored[j].PathScore
-		}
-		if scored[i].ReachableFrom != scored[j].ReachableFrom {
-			return scored[i].ReachableFrom > scored[j].ReachableFrom
-		}
-		return scored[i].Name < scored[j].Name
-	})
+	rankScores(scored)
 
 	all := scored
 	if len(scored) > attackPathTopN {
@@ -313,13 +319,7 @@ func (s *SurfaceService) ComputeAttackPathScores(
 		MaxDepth:            maxDepth,
 		CriticalReachable:   criticalReachable,
 		CrownJewelsAtRisk:   crownJewelsAtRisk,
-		HasRelationshipData: len(edges) > 0,
-	}
-
-	edgeNodes := make(map[string]bool, 2*len(edges))
-	for _, e := range edges {
-		edgeNodes[e.SourceAssetID] = true
-		edgeNodes[e.TargetAssetID] = true
+		HasRelationshipData: len(edgeNodes) > 0,
 	}
 
 	return &PathScoringResult{

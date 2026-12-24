@@ -54,15 +54,25 @@ func (w *EASMExposureWriter) BulkUpsert(ctx context.Context, events []*exposure.
 	if err != nil {
 		return err
 	}
+	severities := make(map[sightingKey]exposure.Severity, len(events))
+	for _, e := range events {
+		severities[sightingKey{e.TenantID().String(), e.Fingerprint()}] = e.Severity() // the last one is stored
+	}
 	inserted := map[string][]string{}
+	dueSoon := map[string][]string{}
 	reappeared := map[string][]string{}
 	var tenants []string
 	now := w.alerts.now()
 	windows := map[string]time.Duration{}
 	for _, u := range written {
 		if !u.Inserted {
-			p, ok := prior[sightingKey{u.TenantID, u.Fingerprint}]
+			key := sightingKey{u.TenantID, u.Fingerprint}
+			p, ok := prior[key]
 			if !ok || !exposure.State(p.state).IsOpen() {
+				continue
+			}
+			if p.dueSoon(severities[key], now) {
+				dueSoon[u.TenantID] = append(dueSoon[u.TenantID], u.ID)
 				continue
 			}
 			win, ok := windows[u.TenantID]
@@ -101,6 +111,15 @@ func (w *EASMExposureWriter) BulkUpsert(ctx context.Context, events []*exposure.
 			return err
 		}
 	}
+	for t, ids := range dueSoon {
+		tenantID, err := shared.IDFromString(t)
+		if err != nil {
+			return fmt.Errorf("tenant id: %w", err)
+		}
+		if err := w.alerts.AnnounceDueSoonInTx(ctx, tx, tenantID, ids); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit exposure upsert: %w", err)
 	}
@@ -110,8 +129,23 @@ func (w *EASMExposureWriter) BulkUpsert(ctx context.Context, events []*exposure.
 type sightingKey struct{ tenantID, fingerprint string }
 
 type sighting struct {
-	lastSeen time.Time
-	state    string
+	eventType           string
+	firstSeen, lastSeen time.Time
+	state               string
+	severity, peak      string
+	// overridden: a person set the severity.
+	overridden bool
+}
+
+// dueSoon reports whether seeing the exposure again with this severity is a
+// step to announce. One that was announced at high when it was found already
+// said so.
+func (s sighting) dueSoon(now exposure.Severity, at time.Time) bool {
+	if s.overridden || !exposure.State(s.state).IsOpen() || !easmalert.DueSoon(s.eventType, s.severity, now.String()) {
+		return false
+	}
+	foundHigh := easmalert.SeverityRank(s.peak) >= easmalert.SeverityRank("high") && at.Sub(s.firstSeen) < dueSoonQuiet
+	return !foundHigh
 }
 
 // priorSightings reads, per tenant, the stored last sighting and state of
@@ -136,8 +170,9 @@ func priorSightings(ctx context.Context, tx *sql.Tx, events []*exposure.Exposure
 // AnnouncingExposureRepository is the exposure repository of the recon asset
 // bridge (port_open, service_detected, certificate and TLS exposures from
 // scans): a Create also announces the new exposure through the notification
-// outbox, in the same transaction (research/22 P0-6 with P0-7). Every other
-// method is the plain repository's.
+// outbox, and an Update an expiry that became due soon, in the same
+// transaction (research/22 P0-6 with P0-7). Every other method is the plain
+// repository's.
 type AnnouncingExposureRepository struct {
 	*ExposureRepository
 	db     *DB
@@ -165,21 +200,47 @@ func (r *AnnouncingExposureRepository) Create(ctx context.Context, event *exposu
 	return tx.Commit()
 }
 
+// Update stores the event and announces an expiry that became due soon, in one
+// transaction.
+func (r *AnnouncingExposureRepository) Update(ctx context.Context, event *exposure.ExposureEvent) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin exposure update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	prior, err := priorSightings(ctx, tx, []*exposure.ExposureEvent{event})
+	if err != nil {
+		return err
+	}
+	if err := r.updateWith(ctx, tx, event); err != nil {
+		return err
+	}
+	p, ok := prior[sightingKey{event.TenantID().String(), event.Fingerprint()}]
+	if ok && event.State().IsOpen() && p.dueSoon(event.Severity(), r.alerts.now()) {
+		if err := r.alerts.AnnounceDueSoonInTx(ctx, tx, event.TenantID(), []string{event.ID().String()}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func readPriorSightings(ctx context.Context, tx *sql.Tx, tenantID string, fingerprints []string, out map[sightingKey]sighting) error {
 	rows, err := tx.QueryContext(ctx, `
-		SELECT fingerprint, last_seen_at, state FROM exposure_events
+		SELECT fingerprint, event_type, first_seen_at, last_seen_at, state, severity, COALESCE(peak_severity, severity),
+		       severity_overridden_at IS NOT NULL
+		FROM exposure_events
 		WHERE tenant_id = $1 AND fingerprint = ANY($2) ORDER BY fingerprint FOR UPDATE`, tenantID, pq.Array(fingerprints))
 	if err != nil {
 		return fmt.Errorf("read prior exposure sightings: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var fp, state string
-		var seen time.Time
-		if err := rows.Scan(&fp, &seen, &state); err != nil {
+		var fp string
+		var s sighting
+		if err := rows.Scan(&fp, &s.eventType, &s.firstSeen, &s.lastSeen, &s.state, &s.severity, &s.peak, &s.overridden); err != nil {
 			return fmt.Errorf("scan prior exposure sighting: %w", err)
 		}
-		out[sightingKey{tenantID, fp}] = sighting{lastSeen: seen, state: state}
+		out[sightingKey{tenantID, fp}] = s
 	}
 	return rows.Err()
 }

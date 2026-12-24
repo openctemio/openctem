@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testneed"
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
@@ -304,7 +305,7 @@ func TestWebJobGuard_ValidateAndRetest(t *testing.T) {
 func TestWebJobGuard_UnboundVerifyRefused(t *testing.T) {
 	cmd := newCmd(t, commanddom.CommandTypeRetest, map[string]any{"scanner": "katana", "targets": []string{"https://app.example.com/login"}})
 	if _, ok := commanddom.WebJobOf(cmd); !ok {
-		t.Skip("katana is not a web tool in the stage catalog")
+		testneed.Skipf(t, "katana is not a web tool in the stage catalog")
 	}
 	err := NewWebJobGuard(&fakeWebScope{ws: adminScope}, fakeConfined{has: true}).GuardCreate(context.Background(), cmd)
 	var de *shared.DomainError

@@ -76,13 +76,13 @@ describe('useScanReview', () => {
       { target: 'b.example.com', allowed: false },
     ]
     const r = review(form({ name: '' }))
-    expect(r.otherBlockers).toContain('Please enter a scan name')
+    expect(r.otherBlockers).toContain('Enter a scan name')
   })
 
   it('blocks on the form problems and on a blocking workflow step', () => {
     wfData = { blocking: true, nodes: [{ blocking: { message: 'no sensor runs httpx' } }] }
     const r = review(form({ name: '', mode: 'workflow', workflowId: 'w1' }))
-    expect(r.blockers).toContain('Please enter a scan name')
+    expect(r.blockers).toContain('Enter a scan name')
     expect(r.blockers).toContain('The workflow would not start: no sensor runs httpx')
   })
 
@@ -146,6 +146,26 @@ describe('useScanReview', () => {
   // Windows decide when a scan runs, never whether it can be saved (owner
   // rule: a scan can always be created). The run is what is refused, so the
   // review warns, counts the targets, and the wizard saves without running.
+  it('says a rule is checked at every run, and speaks of groups only when there is one', () => {
+    const selection = { v: 1 as const, filter: { field: 'tag', op: 'in', value: ['e2e'] } }
+    const ruleText = 'Each run checks the scope of the assets it finds.'
+    const only = review(
+      form({ targets: { ...DEFAULT_NEW_SCAN.targets, selection } as NewScanFormData['targets'] })
+    )
+    expect(only.warnings).toEqual([ruleText])
+    const both = review(
+      form({
+        targets: {
+          ...DEFAULT_NEW_SCAN.targets,
+          assetGroupIds: ['g1'],
+          selection,
+        } as NewScanFormData['targets'],
+      })
+    )
+    expect(both.warnings).toHaveLength(2)
+    expect(both.warnings.join(' ')).toMatch(/Asset group members/)
+  })
+
   it('warns, never blocks, when targets have windows that never open (workflow and single check)', () => {
     wfData = {
       blocking: false,

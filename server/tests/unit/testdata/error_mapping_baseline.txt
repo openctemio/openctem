@@ -118,7 +118,6 @@ echo internal/infra/http/handler/role_handler.go:RoleHandler.handleServiceError 
 echo internal/infra/http/handler/saved_view_handler.go:SavedViewHandler.writeErr 2
 echo internal/infra/http/handler/scan_approval_handler.go:ScanApprovalHandler.writeErr 1
 echo internal/infra/http/handler/scan_governance_handler.go:ScanGovernanceHandler.writeErr 1
-echo internal/infra/http/handler/scan_handler.go:ScanHandler.TriggerScan 1
 echo internal/infra/http/handler/scan_handler.go:cleanErrorMessage 1
 echo internal/infra/http/handler/scan_workflow_template_update_handler.go:ScanWorkflowHandler.handleTemplateUpdateError 1
 echo internal/infra/http/handler/scanner_template_handler.go:ScannerTemplateHandler.Create 1

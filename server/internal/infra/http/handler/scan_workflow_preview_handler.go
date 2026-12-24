@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -18,7 +19,10 @@ type WorkflowPreviewRequest struct {
 	ScanWorkflowID string   `json:"scan_workflow_id" validate:"required,uuid"`
 	Targets        []string `json:"targets" validate:"max=1000,dive,max=500"`
 	AssetGroupIDs  []string `json:"asset_group_ids" validate:"max=20,dive,uuid"`
-	ScanZoneID     string   `json:"scan_zone_id" validate:"omitempty,uuid"`
+	// AssetSelection is a rule that chooses assets, as on POST /scans; it is
+	// resolved as the caller and needs assets:read.
+	AssetSelection json.RawMessage `json:"asset_selection" swaggertype:"object"`
+	ScanZoneID     string          `json:"scan_zone_id" validate:"omitempty,uuid"`
 	// Depth is the scan's depth (passive, standard or deep; default
 	// standard): skipped steps and the params each step runs with.
 	Depth string `json:"depth" validate:"omitempty,oneof=passive standard deep"`
@@ -46,12 +50,16 @@ func (h *ScanHandler) PreviewWorkflow(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid workflow preview request").WriteJSON(w)
 		return
 	}
+	if !mayUseSelection(w, r, req.AssetSelection) {
+		return
+	}
 	out, err := h.service.PreviewWorkflow(r.Context(), scansvc.WorkflowPreviewInput{
 		TenantID:       middleware.GetTenantID(r.Context()),
 		UserID:         middleware.GetUserID(r.Context()),
 		ScanWorkflowID: req.ScanWorkflowID,
 		Targets:        req.Targets,
 		AssetGroupIDs:  req.AssetGroupIDs,
+		AssetSelection: req.AssetSelection,
 		ScanZoneID:     req.ScanZoneID,
 		Depth:          req.Depth,
 	})
@@ -62,8 +70,12 @@ func (h *ScanHandler) PreviewWorkflow(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, shared.ErrNotFound):
 			apierror.NotFound("Workflow or asset group").WriteJSON(w)
 		default:
-			h.handleServiceError(w, err)
+			h.handleServiceError(w, h.readerNames.previewRefusal(r.Context(), middleware.GetTenantID(r.Context()), req.AssetGroupIDs, err))
 		}
+		return
+	}
+	if err := h.readerNames.forPreview(r.Context(), middleware.GetTenantID(r.Context()), req.Targets, req.AssetGroupIDs, out.Targets); err != nil {
+		h.handleServiceError(w, fmt.Errorf("limit the preview to the reader's data scope: %w", err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

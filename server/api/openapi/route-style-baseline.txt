@@ -389,3 +389,6 @@ R3 POST /api/v1/admin/tenants/{tenantId}/sso/saml/address
 # SAML sign-in test: the {tenantId} parameter is the whole /admin/tenants group's name.
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/saml-tests
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}
+R3 POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory
+R3 POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests
+R3 GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}

@@ -1,0 +1,188 @@
+package scope
+
+// URL exclusions for the tools that open a site by themselves (crawler,
+// template scanner, HTTP probe): a whole excluded site is not handed to them,
+// an excluded path of a site travels as a deny path of the job's web scope.
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"time"
+
+	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// WebTargets is a target list for a tool that opens web sites.
+type WebTargets struct {
+	// Targets is the list without the excluded sites, in order. A host of
+	// which one scheme is excluded is there as the URL of the other.
+	Targets []string
+	// LeftOut are the excluded sites, each with its exclusion.
+	LeftOut []WebLeftOut
+	// Shared are the path and URL exclusions whose path is denied to a whole
+	// job although they name only some of the targets.
+	Shared []WebSharedDeny
+}
+
+// WebLeftOut is a site a list does not hold. Target is as given; Whole says
+// nothing of it is left.
+type WebLeftOut struct {
+	Target string
+	Site   string
+	Whole  bool
+	Rule   scopedom.RuleRef
+	// Hint says why an exclusion that does not name the site leaves it out,
+	// and what to write instead ("" when it names the site).
+	Hint string
+}
+
+// WebSharedDeny is a path no host of a job is asked for.
+type WebSharedDeny struct {
+	Path string
+	Rule scopedom.RuleRef
+}
+
+// WebTargets applies the tenant's URL exclusions of whole sites to targets.
+// Only the scheme and port of the exclusion are left out: other ports of the
+// host stay. A failed lookup is an error: the caller does not dispatch.
+func (s *Service) WebTargets(ctx context.Context, tenantID shared.ID, targets []string) (*WebTargets, error) {
+	exclusions, err := s.effectiveExclusions(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list active scope exclusions: %w", err)
+	}
+	out := &WebTargets{Targets: make([]string, 0, len(targets))}
+	hosts := make([]scopedom.WebHost, 0, len(targets))
+	for _, t := range targets {
+		kept, left := webTarget(exclusions, t)
+		out.LeftOut = append(out.LeftOut, left...)
+		if kept == "" {
+			continue
+		}
+		out.Targets = append(out.Targets, kept)
+		if h := hostOfTarget(kept); h != "" {
+			hosts = append(hosts, scopedom.ParseWebHost(h))
+		}
+	}
+	now := time.Now()
+	for _, e := range exclusions {
+		named := 0
+		path := ""
+		for _, h := range hosts {
+			if p, ok := denyPathOn(e, h, now); ok {
+				path = p
+				named++
+			}
+		}
+		if named > 0 && named < len(hosts) {
+			out.Shared = append(out.Shared, WebSharedDeny{Path: path, Rule: exclusionRef(e)})
+		}
+	}
+	return out, nil
+}
+
+// denyPathOn is the path a path or URL exclusion denies on host.
+func denyPathOn(e *scopedom.Exclusion, host scopedom.WebHost, now time.Time) (string, bool) {
+	if web := e.Web(); e.ExclusionType() == scopedom.ExclusionTypePath && web != nil {
+		blocked := web.BlockedMethods(now)
+		reads := slices.ContainsFunc(readMethods, func(m string) bool { return slices.Contains(blocked, m) })
+		return web.PathPrefix, reads && scopedom.HostPatternMatches(e.HostPattern(), host.String())
+	}
+	return e.WebDenyPathOn(host)
+}
+
+// webTarget is t without its excluded sites ("" when none is left).
+func webTarget(exclusions []*scopedom.Exclusion, t string) (kept string, left []WebLeftOut) {
+	sites := scopedom.WebSites(t)
+	var open []scopedom.WebSite
+	for _, site := range sites {
+		by := scopedom.SiteExclusion(exclusions, site)
+		if by == nil {
+			open = append(open, site)
+			continue
+		}
+		out := WebLeftOut{Target: t, Site: site.String(), Rule: exclusionRef(by)}
+		if by.NamesNoPath(site) {
+			out.Hint = fmt.Sprintf("the exclusion %s does not say how the path starts, and web tools can only keep out of a path with a fixed start, "+
+				"so they leave out the whole site; to keep the rest of the site, write the start of the path, for example %s/files/*",
+				out.Rule.Pattern, out.Site)
+		}
+		left = append(left, out)
+	}
+	switch {
+	case len(left) == 0:
+		return t, nil
+	case len(open) == 0 || !bareHost(t):
+		// A host:port is one service: it is left out when the exclusion
+		// names it with either scheme.
+		left = left[:1]
+		left[0].Whole = true
+		return "", left
+	}
+	return open[0].String(), left
+}
+
+func bareHost(t string) bool {
+	t = strings.Trim(strings.TrimSpace(t), "[]")
+	if _, err := netip.ParseAddr(t); err == nil {
+		return true
+	}
+	return !strings.Contains(t, ":")
+}
+
+func exclusionRef(e *scopedom.Exclusion) scopedom.RuleRef {
+	return scopedom.RuleRef{Kind: scopedom.RuleExclusion, ID: e.ID().String(), Pattern: e.Pattern()}
+}
+
+// refuseExcludedSites refuses a web job that still names an excluded site: the
+// planners leave those out (WebTargets), and a web scope cannot say it.
+func refuseExcludedSites(exclusions []*scopedom.Exclusion, targets []string) error {
+	for _, t := range targets {
+		if _, left := webTarget(exclusions, t); len(left) > 0 {
+			text := fmt.Sprintf("%s is out of scope by the exclusion %q; remove it from the targets or change the exclusion", left[0].Site, left[0].Rule.Pattern)
+			if left[0].Hint != "" {
+				text = fmt.Sprintf("%s is left out: %s", left[0].Site, left[0].Hint)
+			}
+			return shared.NewDomainError(scanrundom.FailureTargetRefused, text, shared.ErrValidation)
+		}
+	}
+	return nil
+}
+
+// denyURL adds the path of a URL exclusion on one of hosts.
+func (w *WebScope) denyURL(e *scopedom.Exclusion, hosts []string) {
+	for _, h := range hosts {
+		if path, ok := e.WebDenyPath(h); ok {
+			w.addDeny(path)
+			w.addRule(e)
+			return
+		}
+	}
+}
+
+// addRule names an exclusion of the scope.
+func (w *WebScope) addRule(e *scopedom.Exclusion) {
+	if !slices.Contains(w.Rules, e.Pattern()) {
+		w.Rules = append(w.Rules, e.Pattern())
+	}
+}
+
+// ruleText names the scope's exclusions in a refusal, at most three.
+func (w *WebScope) ruleText() string {
+	if len(w.Rules) == 0 {
+		return "a web scope"
+	}
+	names := make([]string, 0, 3)
+	for _, r := range w.Rules[:min(len(w.Rules), 3)] {
+		names = append(names, fmt.Sprintf("%q", r))
+	}
+	text := "the exclusion " + strings.Join(names, ", ")
+	if n := len(w.Rules) - len(names); n > 0 {
+		text += fmt.Sprintf(" and %d more", n)
+	}
+	return text
+}

@@ -47,12 +47,22 @@ func newRateLimitedProvider(p Provider, limiter *rate.Limiter, rpm int, maxWait 
 // deadline), it returns ErrRateLimited without calling the provider — the
 // caller's cost ceiling is the point, so failing is correct.
 func (p *rateLimitedProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
+	if _, background := isBackground(ctx); background {
+		// Nobody is watching: the run goes back to the queue instead of holding
+		// a worker and a place while it waits for the minute to pass.
+		r := p.limiter.Reserve()
+		if d := r.Delay(); !r.OK() || d > 0 {
+			r.Cancel()
+			return nil, &WaitError{After: min(max(d, PlaceRetry), time.Minute)}
+		}
+		return p.Provider.Complete(ctx, req)
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, p.maxWait)
 	defer cancel()
 
 	if err := p.limiter.Wait(waitCtx); err != nil {
 		return nil, fmt.Errorf("%w: local cap of %d requests/minute (AI_RATE_LIMIT_RPM): %v",
-			ErrRateLimited, p.rpm, err)
+			errOwnLimit, p.rpm, err)
 	}
 	return p.Provider.Complete(ctx, req)
 }
@@ -96,6 +106,12 @@ func budgetScope(mode tenant.AIMode, tenantID string) string {
 		return byokBudgetScopePrefix + "unscoped"
 	}
 	return byokBudgetScopePrefix + tenantID
+}
+
+// ConnectionOf names the connection an organization's calls use: its own, or the
+// platform's, which all organizations on it share.
+func ConnectionOf(mode tenant.AIMode, tenantID string) (name string, shared bool) {
+	return budgetScope(mode, tenantID), mode != tenant.AIModeBYOK
 }
 
 // limiterRegistry hands out one limiter per budget scope.

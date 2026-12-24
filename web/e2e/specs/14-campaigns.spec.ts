@@ -25,7 +25,13 @@ test(
     ).toBeVisible()
 
     await name.click()
-    await expect(page).toHaveURL(/\/remediation\/campaigns\/[^/?]+/)
+    await expect(page).toHaveURL(/\/campaigns\/[^/?]+/)
+    expect(new URL(page.url()).pathname).not.toContain('/remediation/')
+    // The old address of a campaign still lands on its page.
+    const id = new URL(page.url()).pathname.split('/').pop()
+    await page.goto(`/remediation/campaigns/${id}`)
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${id}$`))
+    expect(new URL(page.url()).pathname).not.toContain('/remediation/')
     await expect(page.getByRole('heading', { name: 'E2E remediation campaign' })).toBeVisible()
     await expect(page.getByText('Draft').first()).toBeVisible()
     await expect(page.getByText('E2E upgrade OpenSSH on the edge hosts')).toBeVisible()
@@ -42,8 +48,11 @@ test(
     const dialog = page.getByTestId('new-campaign-dialog')
     await expect(dialog.getByText('What do you want to do?').first()).toBeVisible()
     await dialog.getByRole('radio', { name: /^Fix/ }).first().click()
-    await expect(dialog.getByRole('radio', { name: /Emergency response/ })).toBeVisible()
-    await expect(dialog.getByRole('radio', { name: /Red team/ })).toHaveCount(0)
+    // The type is a select that lists only the types of the chosen kind.
+    await dialog.getByRole('combobox', { name: 'Type' }).click()
+    await expect(page.getByRole('option', { name: /Emergency response/ })).toBeVisible()
+    await expect(page.getByRole('option', { name: /Red team/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
   }

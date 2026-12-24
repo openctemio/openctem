@@ -92,16 +92,21 @@ func TestLimitsEnforcedEndToEnd(t *testing.T) {
 		t.Fatalf("nobody may be removed: %d members", members)
 	}
 
-	// Ingest: the first new asset fits, a batch with two more is refused
-	// whole, re-ingesting the existing one still works.
+	// Ingest: the first new asset fits, a batch with two more stores the
+	// known one and refuses the new ones, re-ingesting the existing one works.
 	a1, _ := asset.NewAssetWithTenant(tid, "a1-"+s+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
 	if _, _, _, err := assets.UpsertBatch(ctx, []*asset.Asset{a1}); err != nil {
 		t.Fatalf("first asset: %v", err)
 	}
 	a2, _ := asset.NewAssetWithTenant(tid, "a2-"+s+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
 	a3, _ := asset.NewAssetWithTenant(tid, "a3-"+s+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
-	if _, _, _, err := assets.UpsertBatch(ctx, []*asset.Asset{a2, a3}); !errors.As(err, &lim) || lim.Key != limits.Assets {
-		t.Fatalf("batch over the asset limit must be refused: %v", err)
+	known, _ := asset.NewAssetWithTenant(tid, a1.Name(), asset.AssetTypeDomain, asset.CriticalityMedium)
+	created, updated, stored, err := assets.UpsertBatch(ctx, []*asset.Asset{a2, known, a3})
+	if !errors.As(err, &lim) || lim.Key != limits.Assets {
+		t.Fatalf("the new assets over the limit must be refused: %v", err)
+	}
+	if created != 0 || updated != 1 || len(stored) != 1 || stored[a1.Name()].IsZero() {
+		t.Fatalf("created %d updated %d stored %v, want only the known asset updated", created, updated, stored)
 	}
 	again, _ := asset.NewAssetWithTenant(tid, "a1-"+s+".example.test", asset.AssetTypeDomain, asset.CriticalityMedium)
 	if _, _, _, err := assets.UpsertBatch(ctx, []*asset.Asset{again}); err != nil {

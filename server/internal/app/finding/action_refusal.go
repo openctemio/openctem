@@ -41,13 +41,16 @@ const (
 	RefusalNotAllowed = "not_allowed"
 	// RefusalUnavailable: the finding's evidence could not be read; retry.
 	RefusalUnavailable = "unavailable"
+	// RefusalFixClaimer: the caller marked this fix applied; someone else
+	// verifies it.
+	RefusalFixClaimer = "fix_claimer"
 )
 
 // RefusalCodes is every refusal code, for clients and tests.
 var RefusalCodes = []string{
 	RefusalNotFound, RefusalNotFixApplied, RefusalEvidenceRequired, RefusalChecklistRequired,
 	RefusalMissingPermission, RefusalLifecycle, RefusalNoteRequired, RefusalApprovalRequired,
-	RefusalChanged, RefusalNotAllowed, RefusalUnavailable,
+	RefusalChanged, RefusalNotAllowed, RefusalUnavailable, RefusalFixClaimer,
 }
 
 // ActionRefusal is a move an action route refused for one finding: the
@@ -82,13 +85,15 @@ func refusalCodeOf(d lc.Decision, note string, err error) string {
 	case errors.As(err, &approval):
 		return RefusalApprovalRequired
 	case errors.Is(err, ErrResolveRequiresVerify), errors.Is(err, ErrFixApplyRequiresPermission),
-		errors.Is(err, ErrRevokeRequiresApprove):
+		errors.Is(err, ErrRevokeRequiresApprove), errors.Is(err, ErrStatusRequiresPermission):
 		return RefusalMissingPermission
 	case errors.Is(err, ErrNoteRequired):
 		return RefusalNoteRequired
 	}
 	for _, b := range d.Blocked {
 		switch b.Code {
+		case vulnerability.BlockFixClaimer:
+			return RefusalFixClaimer
 		case vulnerability.BlockEvidenceRequired:
 			return RefusalEvidenceRequired
 		case vulnerability.BlockChecklistRequired:

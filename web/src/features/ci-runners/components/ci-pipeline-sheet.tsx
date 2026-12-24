@@ -10,6 +10,8 @@
  * (ci-repo-settings.tsx). The open tab lives in the URL (?pipeline_tab=).
  */
 
+import { runRef } from '../lib/run-ref'
+import { RunRefLabel } from './run-ref-label'
 import { useId, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import Link from '@/components/link'
@@ -156,7 +158,7 @@ function Overview({ p }: { p: CIPipelineDetail }) {
       <DetailStatGrid aria-label={t('scans.ci.sheet.keyNumbers', 'Key numbers')}>
         <DetailStat
           label={t('scans.ci.col.lastRun', 'Last run')}
-          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-base" /> : '—'}
+          value={p.last_run_at ? <RelativeTime date={p.last_run_at} className="text-body" /> : '—'}
           caption={
             FRESHNESS_LABEL[p.freshness ?? '']
               ? statusText(p.freshness, 'label', FRESHNESS_LABEL[p.freshness ?? ''])
@@ -276,13 +278,7 @@ function Runs({ pipelineId }: { pipelineId: string }) {
         <StackedCell
           truncate
           primary={
-            <span className="inline-flex items-center gap-1">
-              <GitBranch className="size-3.5 shrink-0" aria-hidden />
-              {row.original.branch || row.original.ref}
-              {row.original.pull_request && (
-                <span className="text-muted-foreground">#{row.original.pull_request}</span>
-              )}
-            </span>
+            <RunRefLabel value={runRef(row.original)} pullRequest={row.original.pull_request} />
           }
           secondary={
             <span className="font-mono">

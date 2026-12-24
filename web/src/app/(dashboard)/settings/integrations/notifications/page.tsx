@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { Main } from '@/components/layout'
 import { RefreshButton } from '@/components/list-page-parts'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { WorkEmailSection } from '@/features/work-email/components/work-email-section'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import {
   DataTable,
@@ -145,7 +146,7 @@ export default function NotificationIntegrationsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('notificationChannels.toast.refreshFailed', 'Failed to refresh integrations')
+          t('notificationChannels.toast.refreshFailed', 'Could not refresh integrations')
         )
       )
     } finally {
@@ -195,7 +196,7 @@ export default function NotificationIntegrationsPage() {
         toast.error(
           getErrorMessage(
             err,
-            t('notificationChannels.toast.testError', 'Failed to send test notification')
+            t('notificationChannels.toast.testError', 'Could not send test notification')
           )
         )
       } finally {
@@ -222,7 +223,7 @@ export default function NotificationIntegrationsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('notificationChannels.toast.deleteFailed', 'Failed to delete integration')
+          t('notificationChannels.toast.deleteFailed', 'Could not delete integration')
         )
       )
     } finally {
@@ -552,6 +553,8 @@ export default function NotificationIntegrationsPage() {
               </Button>
             </Can>
           </NotificationSectionHeader>
+
+          <WorkEmailSection />
 
           <IntegrationList
             rows={integrations}

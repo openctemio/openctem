@@ -116,31 +116,35 @@ type SAMLChangePayload struct {
 
 // IdPCreatePayload is a proposed new OIDC identity provider.
 type IdPCreatePayload struct {
-	Provider         string   `json:"provider"`
-	DisplayName      string   `json:"display_name"`
-	ClientID         string   `json:"client_id"`
-	ClientSecretSet  bool     `json:"client_secret_set"`
-	IssuerURL        string   `json:"issuer_url,omitempty"`
-	TenantIdentifier string   `json:"tenant_identifier,omitempty"`
-	Scopes           []string `json:"scopes,omitempty"`
-	AllowedDomains   []string `json:"allowed_domains,omitempty"`
-	AutoProvision    bool     `json:"auto_provision"`
-	DefaultRole      string   `json:"default_role,omitempty"`
+	Provider              string   `json:"provider"`
+	DisplayName           string   `json:"display_name"`
+	ClientID              string   `json:"client_id"`
+	ClientSecretSet       bool     `json:"client_secret_set"`
+	IssuerURL             string   `json:"issuer_url,omitempty"`
+	TenantIdentifier      string   `json:"tenant_identifier,omitempty"`
+	DirectoryDomain       string   `json:"directory_domain,omitempty"`
+	ClientSecretExpiresOn string   `json:"client_secret_expires_on,omitempty"`
+	Scopes                []string `json:"scopes,omitempty"`
+	AllowedDomains        []string `json:"allowed_domains,omitempty"`
+	AutoProvision         bool     `json:"auto_provision"`
+	DefaultRole           string   `json:"default_role,omitempty"`
 }
 
 // IdPUpdatePayload is a proposed change to an OIDC identity provider; only the
 // set fields change.
 type IdPUpdatePayload struct {
-	DisplayName         *string  `json:"display_name,omitempty"`
-	ClientID            *string  `json:"client_id,omitempty"`
-	ClientSecretChanged bool     `json:"client_secret_changed"`
-	IssuerURL           *string  `json:"issuer_url,omitempty"`
-	TenantIdentifier    *string  `json:"tenant_identifier,omitempty"`
-	Scopes              []string `json:"scopes,omitempty"`
-	AllowedDomains      []string `json:"allowed_domains,omitempty"`
-	AutoProvision       *bool    `json:"auto_provision,omitempty"`
-	DefaultRole         *string  `json:"default_role,omitempty"`
-	IsActive            *bool    `json:"is_active,omitempty"`
+	DisplayName           *string  `json:"display_name,omitempty"`
+	ClientID              *string  `json:"client_id,omitempty"`
+	ClientSecretChanged   bool     `json:"client_secret_changed"`
+	IssuerURL             *string  `json:"issuer_url,omitempty"`
+	TenantIdentifier      *string  `json:"tenant_identifier,omitempty"`
+	DirectoryDomain       *string  `json:"directory_domain,omitempty"`
+	ClientSecretExpiresOn *string  `json:"client_secret_expires_on,omitempty"`
+	Scopes                []string `json:"scopes,omitempty"`
+	AllowedDomains        []string `json:"allowed_domains,omitempty"`
+	AutoProvision         *bool    `json:"auto_provision,omitempty"`
+	DefaultRole           *string  `json:"default_role,omitempty"`
+	IsActive              *bool    `json:"is_active,omitempty"`
 	// TargetProvider and TargetName identify the provider being changed in
 	// the change summary (read at proposal time; the name is the one the
 	// change sets when it renames the provider).
@@ -212,7 +216,7 @@ func (s *SSOChangeService) SubmitCreateProvider(ctx context.Context, in CreatePr
 	}
 	payload := IdPCreatePayload{
 		Provider: in.Provider, DisplayName: in.DisplayName, ClientID: in.ClientID,
-		ClientSecretSet: in.ClientSecret != "", IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier,
+		ClientSecretSet: in.ClientSecret != "", IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, DirectoryDomain: in.DirectoryDomain, ClientSecretExpiresOn: in.ClientSecretExpiresOn,
 		Scopes: in.Scopes, AllowedDomains: in.AllowedDomains, AutoProvision: in.AutoProvision, DefaultRole: in.DefaultRole,
 	}
 	return s.store(ctx, tenantID, ssochange.KindIdPCreate, "", payload, secret, by)
@@ -250,7 +254,7 @@ func (s *SSOChangeService) SubmitUpdateProvider(ctx context.Context, in UpdatePr
 	}
 	payload := IdPUpdatePayload{
 		DisplayName: in.DisplayName, ClientID: in.ClientID, ClientSecretChanged: secret != "",
-		IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, Scopes: in.Scopes,
+		IssuerURL: in.IssuerURL, TenantIdentifier: in.TenantIdentifier, DirectoryDomain: in.DirectoryDomain, ClientSecretExpiresOn: in.ClientSecretExpiresOn, Scopes: in.Scopes,
 		AllowedDomains: in.AllowedDomains, AutoProvision: in.AutoProvision, DefaultRole: in.DefaultRole,
 		IsActive:       in.IsActive,
 		TargetProvider: string(target.Provider()), TargetName: target.DisplayName(),
@@ -377,6 +381,7 @@ func DescribeSSOChange(c *ssochange.Change) string {
 		add(p.DisplayName != nil, "display name")
 		add(p.ClientID != nil, "client ID")
 		add(p.ClientSecretChanged, "client secret")
+		add(p.ClientSecretExpiresOn != nil, "client secret expiry date")
 		add(p.IssuerURL != nil, "issuer URL")
 		add(p.TenantIdentifier != nil, "tenant identifier")
 		add(p.Scopes != nil, "scopes")
@@ -429,6 +434,7 @@ func describeSSOChangeMessage(c *ssochange.Change) *notificationdom.Message {
 		add(p.DisplayName != nil, "display_name")
 		add(p.ClientID != nil, "client_id")
 		add(p.ClientSecretChanged, "client_secret")
+		add(p.ClientSecretExpiresOn != nil, "client_secret_expires_on")
 		add(p.IssuerURL != nil, "issuer_url")
 		add(p.TenantIdentifier != nil, "tenant_identifier")
 		add(p.Scopes != nil, "scopes")
@@ -596,7 +602,7 @@ func (s *SSOChangeService) liveWrite(ctx context.Context, c *ssochange.Change) (
 		ip, err := s.sso.BuildProvider(CreateProviderInput{
 			TenantID: c.TenantID.String(), Provider: p.Provider, DisplayName: p.DisplayName,
 			ClientID: p.ClientID, ClientSecret: secret, IssuerURL: p.IssuerURL,
-			TenantIdentifier: p.TenantIdentifier, Scopes: p.Scopes, AllowedDomains: p.AllowedDomains,
+			TenantIdentifier: p.TenantIdentifier, DirectoryDomain: p.DirectoryDomain, ClientSecretExpiresOn: p.ClientSecretExpiresOn, Scopes: p.Scopes, AllowedDomains: p.AllowedDomains,
 			AutoProvision: p.AutoProvision, DefaultRole: p.DefaultRole,
 		})
 		if err != nil {
@@ -610,7 +616,7 @@ func (s *SSOChangeService) liveWrite(ctx context.Context, c *ssochange.Change) (
 		}
 		in := UpdateProviderInput{
 			ID: c.TargetID, TenantID: c.TenantID.String(), DisplayName: p.DisplayName,
-			ClientID: p.ClientID, IssuerURL: p.IssuerURL, TenantIdentifier: p.TenantIdentifier,
+			ClientID: p.ClientID, IssuerURL: p.IssuerURL, TenantIdentifier: p.TenantIdentifier, DirectoryDomain: p.DirectoryDomain, ClientSecretExpiresOn: p.ClientSecretExpiresOn,
 			Scopes: p.Scopes, AllowedDomains: p.AllowedDomains, AutoProvision: p.AutoProvision,
 			DefaultRole: p.DefaultRole, IsActive: p.IsActive,
 		}

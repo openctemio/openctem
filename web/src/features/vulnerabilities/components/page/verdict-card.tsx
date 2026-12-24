@@ -62,9 +62,7 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
   return (
     <Card data-slot="verdict-card" data-verdict={v}>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
-          {t('vulnPage.verdict.title', 'Are we affected?')}
-        </CardTitle>
+        <CardTitle>{t('vulnPage.verdict.title', 'Are we affected?')}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="flex items-start gap-3">
@@ -78,7 +76,7 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
             aria-hidden
           />
           <div className="min-w-0">
-            <p className="text-lg font-semibold" data-slot="verdict">
+            <p className="font-semibold text-body" data-slot="verdict">
               {t(`vulnPage.verdict.${v}`, VERDICT_TEXT[v])}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -96,7 +94,7 @@ export function VerdictCard({ cve, exposure }: { cve: string; exposure: CveExpos
                 <span className="block text-xs text-muted-foreground">{b.label}</span>
                 <span
                   className={cn(
-                    'block text-xl font-semibold tabular-nums',
+                    'block text-figure tabular-nums',
                     b.count === 0 && 'text-muted-foreground'
                   )}
                 >

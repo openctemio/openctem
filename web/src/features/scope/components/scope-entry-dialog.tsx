@@ -364,7 +364,7 @@ export function ScopeEntryDialog({
     if (!text) return
     applyName(name.trim() ? `${name.trim()}\n${text}` : text)
   }
-  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!pattern)
+  const impact = useScopeEntryImpact(type, pattern, open && !multi && !!one)
 
   const validate = (): string | null => {
     if (multi) {
@@ -639,7 +639,7 @@ export function ScopeEntryDialog({
                           {one
                             ? detected
                               ? t('scope.entry.detected', 'Detected: {kind}', {
-                                  kind: SCOPE_KIND_LABEL[detected],
+                                  kind: t(`scope.kind.${detected}`, SCOPE_KIND_LABEL[detected]),
                                 })
                               : t('scope.entry.notRecognised', 'Kind not recognised')
                             : t(

@@ -49,7 +49,7 @@ organization's `Security.AllowedDomains` (if any) contains it. This is checked
 before an account is created; a refused login gets a generic 403 and leaves no
 account behind. It does not depend on the sign-up policy's mode (which still
 governs the global social sign-in buttons). JIT members get the provider's
-`default_role` (`member` or `viewer`, default **viewer**, set by the platform
+`default_role` (`viewer`, `fixer` or `member`, default **viewer**, set by the platform
 administrator; `admin` is refused); only the display name is re-synced on later logins.
 
 ### Flow
@@ -215,6 +215,87 @@ submission supersedes an older one. An organization with no active owner yet
 an identity provider, SSO enforcement and verified domains apply directly.
 Code: `internal/app/auth/sso_change.go`, `internal/infra/postgres/sso_change_repository.go`,
 `internal/infra/http/handler/sso_change_handler.go`.
+
+## Test sign-in
+
+A platform administrator proves that an identity provider's values work before
+saving them, with the connection off or a change waiting for an owner. Spec:
+[identity-provider-sign-in](../specs/identity-provider-sign-in.md).
+
+1. The console calls
+   `POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests` with the
+   values in the form (`platform.tenants.sso.write`, audited as
+   `organization.idp_test`, no step-up because nothing changes). They follow
+   the save rules. Without a client secret the stored one is used, only when the
+   directory or organization address is the stored one. The answer holds a test
+   id, a one-time token (10 minutes) and the address on the public origin to
+   post it to, `/api/v1/auth/sso-test/{provider}`.
+2. The console posts the token as the form field `token` into a popup, from its own
+   empty form page (see the SAML test in [saml-sso.md](saml-sso.md)); it never
+   goes in a URL. The gateway sends the path straight to the API, as it does for
+   SAML. The API consumes the token, keeps a browser binding in an HttpOnly
+   cookie of its own path, and redirects to the provider with the request a
+   sign-in sends: same redirect address, PKCE S256, nonce, scopes.
+3. The provider answers at the normal callback address of the app. A test's state
+   starts with `test.`, so the app sends the browser on to
+   `/api/v1/auth/sso-test/{provider}/callback` before it touches any sign-in
+   cookie. The state is single use. The answer passes the checks of a sign-in
+   (`redeemWithProvider`, shared code) and stops there: no session, user,
+   membership or identity link. The browser gets a fixed page.
+4. The console reads `GET .../identity-provider-tests/{test_id}`: `pending`,
+   `passed` with the e-mail, its domain and whether the domain is verified, or
+   `failed` with a reason from a fixed list. A refused test names nobody. Only the
+   administrator who started it, in that organization, can read it; anything else
+   is 404. Results expire after 30 minutes.
+
+| Reason | Meaning |
+|---|---|
+| `provider_refused` | The provider answered with an error; the detail is a standard OAuth code or `other` |
+| `client_refused` | Wrong client ID or client secret |
+| `exchange_failed` | The code could not be redeemed (address unreachable, or refused) |
+| `invalid_token` | A check of the id_token failed: `signature`, `issuer`, `audience`, `nonce`, `expired`, `missing` (no id_token), `malformed`, `other` |
+| `email_unverified`, `no_email` | The provider does not vouch for the e-mail (`xms_edov` for Entra ID), or sent none |
+| `profile_failed` | The userinfo endpoint refused |
+| `domain_not_allowed` | The account's domain is not admitted |
+| `other_browser` | The answer came from a browser that did not start the test |
+| `internal` | The server could not run the check |
+
+A real account signs in at the provider, so the provider's own log shows it. We know
+of no lockout at a provider that a test counts against.
+
+A sign-in state sent to the test endpoint is refused and stays usable; a test
+state sent to the sign-in callback is refused. Records live in Redis when it is
+configured, otherwise in process (single replica); the client secret in a record
+is encrypted and the token and the state are stored as hashes. Code:
+`internal/app/auth/sso_test_signin.go`,
+`internal/infra/http/handler/sso_test_handler.go`.
+
+## Entra ID directory by domain
+
+An Entra ID provider is pinned to one directory by its GUID. In the console an
+administrator may type a domain instead:
+`POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` asks Microsoft's
+public discovery document of that domain and returns the directory id, which the
+person sees before saving. Only a plain DNS name is accepted, the host is fixed,
+and the request goes through the outbound guard. A domain without one directory
+is refused.
+
+The GUID is what is saved, approved and checked at sign-in. The domain is kept
+beside it (`directory_domain`) and is refused when it belongs to another
+directory. The console looks it up again when the provider is opened and says so
+when it now names another directory; the stored GUID never changes by itself. A
+server without outbound access still takes the GUID.
+
+## Client secret expiry
+
+An OIDC provider ends a client secret on a day only it knows, so the
+administrator enters that day with the secret (`client_secret_expires_on`,
+optional). The `sso-secret-expiry` controller (every 6 h, one replica) tells the
+owners of an organization with an active provider at 30, 7 and 1 days before and
+once the day is over, in the app and by e-mail, once per level: the level sent
+is kept in `client_secret_notice_days` and is reset when the secret or the day
+changes. A new secret without a day clears the old day. The day never blocks a
+sign-in. Code: `internal/app/auth/sso_secret_expiry.go`.
 
 ## Changing an identity provider's issuer
 
@@ -775,7 +856,8 @@ used for an organization that requires 2FA (`mfa_required`) gets
 ## Default role of just-in-time members
 
 An SSO provider (OIDC or SAML) may
-only provision **member** or **viewer** (decision B18). `admin` is
+only provision **viewer** (the default), **fixer** or **member**
+(`tenant.JITRoles`, decision B18). `fix_lead` and `admin` are
 refused when the provider is saved, and a provider stored before this rule
 with `admin` provisions viewers: an IdP misconfiguration must not mint
 administrators. Admins are promoted explicitly.

@@ -1,0 +1,21 @@
+# Tests that may skip in a CI job with PostgreSQL and Redis, one per line:
+#   package test | reason
+# Every other skip fails the job (server/docs/specs/skipped-tests.md). This
+# list only gets shorter: make the test run, or give it a job of its own.
+
+# Measurements, started by hand.
+internal/app/sensor TestHeartbeatWriteCost | a measurement (OPENCTEM_HEARTBEAT_BENCH)
+internal/infra/http/routes TestBulkDismiss_Perf_DB | a measurement (BULK_DISMISS_PERF)
+internal/infra/postgres TestCreateBatch_Timing | a measurement (OPENCTEM_MEASURE)
+
+# Run by another job or need a service of their own.
+internal/infra/malware TestClamd_RealDaemon | needs a ClamAV daemon (OPENCTEM_TEST_CLAMD)
+internal/infra/storage TestS3Integration_MigrateRoundTripAndSignedGet | run by api-s3-r2-integration.yml
+internal/infra/storage TestS3Integration_StreamedRoundTripAndTenantIsolation | run by api-s3-r2-integration.yml
+tests/integration TestIngestLoad | run by api-ingest-load.yml
+tests/integration TestRLSAssetIsolation | needs a database user of its own (DATABASE_URL_RLS_TEST)
+tests/integration TestRLSTenantIsolation | needs a database user of its own (DATABASE_URL_RLS_TEST)
+
+# Not a check.
+tests/unit TestAssetRelationshipService_AllRelationshipTypes/granted_to | the asset registry has no pair for this relationship yet
+tools/lint/openapicontract TestWriteRouteManifest | writes a file (UPDATE_ROUTE_MANIFEST)

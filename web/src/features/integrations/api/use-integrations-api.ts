@@ -13,6 +13,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
 import { handleApiError } from '@/lib/api/error-handler'
+import { readAllPages } from '@/lib/read-all-pages'
 import { useTenant } from '@/context/tenant-provider'
 import { useTenantModules } from './use-tenant-modules'
 import type {
@@ -179,6 +180,32 @@ export function useIntegrationsApi(filters?: IntegrationListFilters, config?: SW
     ...defaultConfig,
     ...config,
   })
+}
+
+/**
+ * Every integration of a filter, all pages read (a list of connections is
+ * never cut at the first page). Same shape as `useIntegrationsApi`, with
+ * `data.data` holding all rows.
+ */
+export function useAllIntegrationsApi(
+  filters: Omit<IntegrationListFilters, 'page' | 'per_page'>,
+  config?: SWRConfiguration
+) {
+  const { currentTenant } = useTenant()
+  const key = currentTenant ? `${buildIntegrationsEndpoint(filters)}#all` : null
+  return useSWR<IntegrationListResponse>(
+    key,
+    async () => {
+      const rows = await readAllPages(async (page, perPage) => {
+        const res = await get<IntegrationListResponse>(
+          buildIntegrationsEndpoint({ ...filters, page, per_page: perPage })
+        )
+        return { data: res.data ?? [], total: res.total ?? 0 }
+      })
+      return { data: rows, total: rows.length, page: 1, per_page: rows.length, total_pages: 1 }
+    },
+    { ...defaultConfig, ...config }
+  )
 }
 
 /**
@@ -447,16 +474,20 @@ interface JiraProjectsResponse {
 }
 
 /**
- * Fetch the Jira projects visible to the tenant's connected ticketing
- * integration (for the default-project picker). Pass `enabled=false` to skip
- * the call (e.g. no connected Jira integration yet). Does not retry on error —
- * a 404 here just means "no connected Jira integration" and the UI falls back
- * to a manual key input.
+ * Fetch the Jira projects one connection can see. A dialog about a connection
+ * always names it: without `integrationId` the default connection answers,
+ * which is another site when the organization has several. Pass `enabled=false`
+ * to skip the call (e.g. the connection is not known yet). Does not retry on
+ * error: a 404 here just means "no connected Jira integration" and the UI
+ * falls back to a manual key input.
  */
-export function useJiraProjectsApi(enabled = true, config?: SWRConfiguration) {
+export function useJiraProjectsApi(enabled = true, integrationId?: string) {
   const { currentTenant } = useTenant()
 
-  const key = currentTenant && enabled ? `${BASE_URL}/jira/projects` : null
+  const path = integrationId
+    ? `/${encodeURIComponent(integrationId)}/jira/projects`
+    : '/jira/projects'
+  const key = currentTenant && enabled ? `${BASE_URL}${path}` : null
 
   return useSWR<JiraProjectsResponse>(key, (u: string) => get<JiraProjectsResponse>(u), {
     ...defaultConfig,
@@ -464,7 +495,6 @@ export function useJiraProjectsApi(enabled = true, config?: SWRConfiguration) {
     onError: () => {
       /* swallow — picker degrades to manual entry */
     },
-    ...config,
   })
 }
 

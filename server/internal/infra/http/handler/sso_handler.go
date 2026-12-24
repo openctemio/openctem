@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
@@ -65,6 +66,7 @@ func providerAuditEvent(action audit.Action, ip *identityprovider.IdentityProvid
 		WithMetadata("client_id", ip.ClientID()).
 		WithMetadata("issuer_url", ip.IssuerURL()).
 		WithMetadata("tenant_identifier", ip.TenantIdentifier()).
+		WithMetadata("client_secret_expires_on", formatDay(ip.ClientSecretExpiresOn())).
 		WithMetadata("allowed_domains", ip.AllowedDomains()).
 		WithMetadata("auto_provision", ip.AutoProvision()).
 		WithMetadata("default_role", ip.DefaultRole()).
@@ -294,16 +296,22 @@ func (h *SSOHandler) handlePublicError(w http.ResponseWriter, err error) {
 
 // CreateProviderRequest is the request body for creating an identity provider.
 type CreateProviderRequest struct {
-	Provider         string   `json:"provider" validate:"required,oneof=entra_id okta google_workspace"`
-	DisplayName      string   `json:"display_name" validate:"required,min=1,max=255"`
-	ClientID         string   `json:"client_id" validate:"required,max=255"`
-	ClientSecret     string   `json:"client_secret" validate:"required,max=1000"`
-	IssuerURL        string   `json:"issuer_url" validate:"omitempty,url,max=500"`
-	TenantIdentifier string   `json:"tenant_identifier" validate:"max=255"`
-	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision    bool     `json:"auto_provision"`
-	DefaultRole      string   `json:"default_role" validate:"omitempty,oneof=member viewer"`
+	Provider         string `json:"provider" validate:"required,oneof=entra_id okta google_workspace"`
+	DisplayName      string `json:"display_name" validate:"required,min=1,max=255"`
+	ClientID         string `json:"client_id" validate:"required,max=255"`
+	ClientSecret     string `json:"client_secret" validate:"required,max=1000"`
+	IssuerURL        string `json:"issuer_url" validate:"omitempty,url,max=500"`
+	TenantIdentifier string `json:"tenant_identifier" validate:"max=255"`
+	// DirectoryDomain is the domain the Entra ID directory was looked up by
+	// (optional). It must belong to tenant_identifier.
+	DirectoryDomain string `json:"directory_domain" validate:"max=253"`
+	// ClientSecretExpiresOn is the day the client secret expires at the
+	// provider (YYYY-MM-DD, optional). Owners are told before it.
+	ClientSecretExpiresOn string   `json:"client_secret_expires_on" example:"2027-01-31"`
+	Scopes                []string `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains        []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision         bool     `json:"auto_provision"`
+	DefaultRole           string   `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
 }
 
 // CreateProvider creates a new identity provider configuration.
@@ -331,19 +339,26 @@ func (h *SSOHandler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	directoryDomain, err := h.ssoService.CheckDirectoryDomain(r.Context(), req.Provider, req.TenantIdentifier, req.DirectoryDomain)
+	if err != nil {
+		h.handleAdminError(w, err)
+		return
+	}
 	in := auth.CreateProviderInput{
-		TenantID:         tenantID,
-		Provider:         req.Provider,
-		DisplayName:      req.DisplayName,
-		ClientID:         req.ClientID,
-		ClientSecret:     req.ClientSecret,
-		IssuerURL:        req.IssuerURL,
-		TenantIdentifier: req.TenantIdentifier,
-		Scopes:           req.Scopes,
-		AllowedDomains:   req.AllowedDomains,
-		AutoProvision:    req.AutoProvision,
-		DefaultRole:      req.DefaultRole,
-		CreatedBy:        userID,
+		TenantID:              tenantID,
+		Provider:              req.Provider,
+		DisplayName:           req.DisplayName,
+		ClientID:              req.ClientID,
+		ClientSecret:          req.ClientSecret,
+		IssuerURL:             req.IssuerURL,
+		TenantIdentifier:      req.TenantIdentifier,
+		DirectoryDomain:       directoryDomain,
+		ClientSecretExpiresOn: req.ClientSecretExpiresOn,
+		Scopes:                req.Scopes,
+		AllowedDomains:        req.AllowedDomains,
+		AutoProvision:         req.AutoProvision,
+		DefaultRole:           req.DefaultRole,
+		CreatedBy:             userID,
 	}
 
 	// From the platform admin console the provider waits for an owner of
@@ -449,16 +464,21 @@ func (h *SSOHandler) GetProvider(w http.ResponseWriter, r *http.Request) {
 
 // UpdateProviderRequest is the request body for updating an identity provider.
 type UpdateProviderRequest struct {
-	DisplayName      *string  `json:"display_name" validate:"omitempty,min=1,max=255"`
-	ClientID         *string  `json:"client_id" validate:"omitempty,max=255"`
-	ClientSecret     *string  `json:"client_secret" validate:"omitempty,max=1000"`
-	IssuerURL        *string  `json:"issuer_url" validate:"omitempty,url,max=500"`
-	TenantIdentifier *string  `json:"tenant_identifier" validate:"omitempty,max=255"`
-	Scopes           []string `json:"scopes" validate:"max=20,dive,max=100"`
-	AllowedDomains   []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
-	AutoProvision    *bool    `json:"auto_provision"`
-	DefaultRole      *string  `json:"default_role" validate:"omitempty,oneof=member viewer"`
-	IsActive         *bool    `json:"is_active"`
+	DisplayName      *string `json:"display_name" validate:"omitempty,min=1,max=255"`
+	ClientID         *string `json:"client_id" validate:"omitempty,max=255"`
+	ClientSecret     *string `json:"client_secret" validate:"omitempty,max=1000"`
+	IssuerURL        *string `json:"issuer_url" validate:"omitempty,url,max=500"`
+	TenantIdentifier *string `json:"tenant_identifier" validate:"omitempty,max=255"`
+	// DirectoryDomain: see CreateProviderRequest; it needs tenant_identifier.
+	DirectoryDomain *string `json:"directory_domain" validate:"omitempty,max=253"`
+	// ClientSecretExpiresOn: YYYY-MM-DD, empty to clear. A new client_secret
+	// without it clears the old day.
+	ClientSecretExpiresOn *string  `json:"client_secret_expires_on" example:"2027-01-31"`
+	Scopes                []string `json:"scopes" validate:"max=20,dive,max=100"`
+	AllowedDomains        []string `json:"allowed_domains" validate:"max=50,dive,max=255"`
+	AutoProvision         *bool    `json:"auto_provision"`
+	DefaultRole           *string  `json:"default_role" validate:"omitempty,oneof=viewer fixer member"`
+	IsActive              *bool    `json:"is_active"`
 }
 
 // UpdateProvider updates an identity provider configuration.
@@ -487,23 +507,29 @@ func (h *SSOHandler) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	directoryDomain, err := h.updateDirectoryDomain(r, tenantID, id, req)
+	if err != nil {
+		h.handleAdminError(w, err)
+		return
+	}
 	in := auth.UpdateProviderInput{
-		ID:               id,
-		TenantID:         tenantID,
-		DisplayName:      req.DisplayName,
-		ClientID:         req.ClientID,
-		ClientSecret:     req.ClientSecret,
-		IssuerURL:        req.IssuerURL,
-		TenantIdentifier: req.TenantIdentifier,
-		Scopes:           req.Scopes,
-		AllowedDomains:   req.AllowedDomains,
-		AutoProvision:    req.AutoProvision,
-		DefaultRole:      req.DefaultRole,
-		IsActive:         req.IsActive,
+		ID:                    id,
+		TenantID:              tenantID,
+		DisplayName:           req.DisplayName,
+		ClientID:              req.ClientID,
+		ClientSecret:          req.ClientSecret,
+		IssuerURL:             req.IssuerURL,
+		TenantIdentifier:      req.TenantIdentifier,
+		DirectoryDomain:       directoryDomain,
+		ClientSecretExpiresOn: req.ClientSecretExpiresOn,
+		Scopes:                req.Scopes,
+		AllowedDomains:        req.AllowedDomains,
+		AutoProvision:         req.AutoProvision,
+		DefaultRole:           req.DefaultRole,
+		IsActive:              req.IsActive,
 	}
 
 	var ip *identityprovider.IdentityProvider
-	var err error
 	if by := ssoChangeRequester(r); by != nil {
 		if h.changes == nil {
 			writeSSOChangeApprovalUnavailable(w)
@@ -572,21 +598,31 @@ func (h *SSOHandler) DeleteProvider(w http.ResponseWriter, r *http.Request) {
 
 // ProviderDetailResponse is the JSON response for an identity provider.
 type ProviderDetailResponse struct {
-	ID               string   `json:"id"`
-	TenantID         string   `json:"tenant_id"`
-	Provider         string   `json:"provider"`
-	DisplayName      string   `json:"display_name"`
-	ClientID         string   `json:"client_id"`
-	IssuerURL        string   `json:"issuer_url,omitempty"`
-	TenantIdentifier string   `json:"tenant_identifier,omitempty"`
-	Scopes           []string `json:"scopes"`
-	AllowedDomains   []string `json:"allowed_domains"`
-	AutoProvision    bool     `json:"auto_provision"`
-	DefaultRole      string   `json:"default_role"`
-	IsActive         bool     `json:"is_active"`
-	CreatedAt        string   `json:"created_at"`
-	UpdatedAt        string   `json:"updated_at"`
-	CreatedBy        string   `json:"created_by,omitempty"`
+	ID                    string   `json:"id"`
+	TenantID              string   `json:"tenant_id"`
+	Provider              string   `json:"provider"`
+	DisplayName           string   `json:"display_name"`
+	ClientID              string   `json:"client_id"`
+	IssuerURL             string   `json:"issuer_url,omitempty"`
+	TenantIdentifier      string   `json:"tenant_identifier,omitempty"`
+	DirectoryDomain       string   `json:"directory_domain,omitempty"`
+	ClientSecretExpiresOn string   `json:"client_secret_expires_on,omitempty" example:"2027-01-31"`
+	Scopes                []string `json:"scopes"`
+	AllowedDomains        []string `json:"allowed_domains"`
+	AutoProvision         bool     `json:"auto_provision"`
+	DefaultRole           string   `json:"default_role"`
+	IsActive              bool     `json:"is_active"`
+	CreatedAt             string   `json:"created_at"`
+	UpdatedAt             string   `json:"updated_at"`
+	CreatedBy             string   `json:"created_by,omitempty"`
+}
+
+// formatDay is a day as YYYY-MM-DD, "" for none.
+func formatDay(day *time.Time) string {
+	if day == nil {
+		return ""
+	}
+	return day.Format(time.DateOnly)
 }
 
 func (h *SSOHandler) toProviderResponse(ip *identityprovider.IdentityProvider) ProviderDetailResponse {
@@ -600,21 +636,23 @@ func (h *SSOHandler) toProviderResponse(ip *identityprovider.IdentityProvider) P
 	}
 
 	return ProviderDetailResponse{
-		ID:               ip.ID(),
-		TenantID:         ip.TenantID(),
-		Provider:         string(ip.Provider()),
-		DisplayName:      ip.DisplayName(),
-		ClientID:         ip.ClientID(),
-		IssuerURL:        ip.IssuerURL(),
-		TenantIdentifier: ip.TenantIdentifier(),
-		Scopes:           scopes,
-		AllowedDomains:   domains,
-		AutoProvision:    ip.AutoProvision(),
-		DefaultRole:      ip.DefaultRole(),
-		IsActive:         ip.IsActive(),
-		CreatedAt:        ip.CreatedAt().Format("2006-01-02T15:04:05Z"),
-		UpdatedAt:        ip.UpdatedAt().Format("2006-01-02T15:04:05Z"),
-		CreatedBy:        ip.CreatedBy(),
+		ID:                    ip.ID(),
+		TenantID:              ip.TenantID(),
+		Provider:              string(ip.Provider()),
+		DisplayName:           ip.DisplayName(),
+		ClientID:              ip.ClientID(),
+		IssuerURL:             ip.IssuerURL(),
+		TenantIdentifier:      ip.TenantIdentifier(),
+		DirectoryDomain:       auth.DirectoryDomain(ip),
+		ClientSecretExpiresOn: formatDay(ip.ClientSecretExpiresOn()),
+		Scopes:                scopes,
+		AllowedDomains:        domains,
+		AutoProvision:         ip.AutoProvision(),
+		DefaultRole:           ip.DefaultRole(),
+		IsActive:              ip.IsActive(),
+		CreatedAt:             ip.CreatedAt().Format("2006-01-02T15:04:05Z"),
+		UpdatedAt:             ip.UpdatedAt().Format("2006-01-02T15:04:05Z"),
+		CreatedBy:             ip.CreatedBy(),
 	}
 }
 
@@ -630,11 +668,23 @@ func (h *SSOHandler) handleAdminError(w http.ResponseWriter, err error) {
 		apierror.Conflict("Identity provider already configured for this tenant and provider type").WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrInvalidProvider):
 		apierror.BadRequest("Invalid identity provider type. Supported: entra_id, okta, google_workspace").WriteJSON(w)
+	case errors.Is(err, auth.ErrSecretExpiryInvalid):
+		apierror.BadRequest("client_secret_expires_on must be a day such as 2027-01-31").WriteJSON(w)
 	case errors.Is(err, identityprovider.ErrInvalidConfig):
 		h.logger.Warn("invalid provider configuration", "error", err)
 		apierror.BadRequest("Invalid identity provider configuration. Please verify all required fields.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryDomainInvalid):
+		apierror.BadRequest("Enter a domain name such as example.com, or the directory ID").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryNotFound):
+		apierror.BadRequest("No Microsoft Entra ID directory was found for this domain. Enter the directory ID.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryUnreachable):
+		apierror.BadRequest("The server could not ask Microsoft for this domain. Enter the directory ID.").WriteJSON(w)
+	case errors.Is(err, auth.ErrDirectoryDomainMismatch):
+		apierror.BadRequest("This domain belongs to another directory. Look it up again.").WriteJSON(w)
+	case errors.Is(err, auth.ErrSSOSecretNeededForMove):
+		apierror.BadRequest("The directory or address changed: enter the client secret again.").WriteJSON(w)
 	case errors.Is(err, auth.ErrSSOInvalidDefaultRole):
-		apierror.BadRequest("Invalid default role. Must be member or viewer").WriteJSON(w)
+		apierror.BadRequest("Invalid default role. Must be viewer, fixer or member").WriteJSON(w)
 	default:
 		h.logger.Error("identity provider error", "error", err)
 		apierror.InternalServerError("An internal error occurred").WriteJSON(w)

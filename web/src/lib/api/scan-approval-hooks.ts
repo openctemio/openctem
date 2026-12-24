@@ -4,6 +4,7 @@
  * The backend is the authority: these calls only show what it decided.
  */
 
+import type { AssetSelectionDocument } from '@/features/assets/lib/asset-selection'
 import useSWR, { type SWRConfiguration } from 'swr'
 import { get, post, put } from './client'
 import { useTenant } from '@/context/tenant-provider'
@@ -125,8 +126,14 @@ export interface ScanApprovalRequest {
     schedule_type?: string
     sensor_preference?: string
     scan_zone_id?: string
+    /** The rule that chooses assets; `value_hidden` marks a condition left out. */
+    asset_selection?: AssetSelectionDocument
   }
   changes: ScanDefinitionChange[]
+  /** Targets left out of the definition and its changes: outside the reader's access. */
+  names_hidden?: number
+  /** All direct targets, when some are left out. */
+  targets_total?: number
   evaluation: ScanApprovalEvaluation
   justification?: string
   ticket?: string
@@ -166,6 +173,8 @@ export interface ScanApprovalStatusResponse {
 export interface ScanApprovalPreviewInput {
   targets: string[]
   asset_group_ids: string[]
+  /** A rule that chooses assets, as on the scan. */
+  asset_selection?: AssetSelectionDocument
   scan_type: string
   scanner_name?: string
   scan_workflow_id?: string

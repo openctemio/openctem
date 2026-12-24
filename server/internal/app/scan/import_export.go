@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -25,6 +27,9 @@ type ScanConfigExport struct {
 	// Targets
 	AssetGroupIDs []string `json:"asset_group_ids,omitempty"`
 	Targets       []string `json:"targets,omitempty"`
+	// AssetSelection is the rule that chooses assets at every run. An import
+	// resolves it as the person who imports.
+	AssetSelection json.RawMessage `json:"asset_selection,omitempty"`
 	// TargetOptions tunes how each run resolves the dynamic selectors among
 	// Targets (RFC-068); omitted when every option is the default.
 	TargetOptions *scan.TargetOptions `json:"target_options,omitempty"`
@@ -68,6 +73,10 @@ type ScanConfigExport struct {
 	MaxRetries          int `json:"max_retries,omitempty"`
 	RetryBackoffSeconds int `json:"retry_backoff_seconds,omitempty"`
 
+	// TargetsHidden: direct targets left out of the file because they are
+	// outside the data scope of the person who exported it.
+	TargetsHidden int `json:"targets_hidden,omitempty"`
+
 	// Export metadata
 	ExportedAt string `json:"exported_at"`
 	Version    string `json:"version"`
@@ -82,6 +91,10 @@ type ExportOptions struct {
 	// scan.RedactConfigSecrets). The export route always sets it: the file
 	// leaves the platform.
 	RedactSecrets bool
+	// KeepTargets returns which direct targets, and which names in the rule
+	// that chooses assets, go into the file, for a reader with a limited data
+	// scope; nil (or a nil answer) keeps all of them.
+	KeepTargets func(owner *shared.ID, targets []string) (func(string) bool, error)
 }
 
 // ExportConfig exports a scan configuration as JSON bytes.
@@ -98,6 +111,11 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 	sc, err := s.scanRepo.GetByTenantAndID(ctx, tenantID, scanID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Never exported as a scan without the rule.
+	if sc.SettingUnreadable("asset_selection") {
+		return nil, errSelectionUnreadable
 	}
 
 	export := ScanConfigExport{
@@ -141,6 +159,22 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 	if len(sc.Targets) > 0 {
 		export.Targets = make([]string, len(sc.Targets))
 		copy(export.Targets, sc.Targets)
+	}
+	if sc.AssetSelection != nil {
+		if export.AssetSelection, err = sc.AssetSelection.JSON(); err != nil {
+			return nil, err
+		}
+	}
+	if opts.KeepTargets != nil {
+		keep, err := opts.KeepTargets(sc.CreatedBy, NamesOf(sc))
+		if err != nil {
+			return nil, fmt.Errorf("limit the exported targets: %w", err)
+		}
+		if keep != nil {
+			export.Targets = slices.DeleteFunc(export.Targets, func(t string) bool { return !keep(t) })
+			export.TargetsHidden = len(sc.Targets) - len(export.Targets)
+			export.AssetSelection = assetselection.HideValuesJSON(export.AssetSelection, keep)
+		}
 	}
 
 	// Convert asset group IDs
@@ -187,8 +221,8 @@ func (s *Service) ExportConfigWithOptions(ctx context.Context, tenantID, scanID 
 	return data, nil
 }
 
-// decodeScanConfigExport parses an exported scan configuration.
-func decodeScanConfigExport(data []byte) (ScanConfigExport, error) {
+// DecodeScanConfig parses an exported scan configuration.
+func DecodeScanConfig(data []byte) (ScanConfigExport, error) {
 	var export ScanConfigExport
 	err := json.Unmarshal(data, &export)
 	return export, err
@@ -213,7 +247,7 @@ func (s *Service) ImportConfigConfirmed(ctx context.Context, tenantID shared.ID,
 		return nil, ErrScanActorRequired
 	}
 
-	export, err := decodeScanConfigExport(data)
+	export, err := DecodeScanConfig(data)
 	if err != nil {
 		s.logger.Info("scan config import refused: invalid JSON", "tenant_id", tenantID.String(), "error", err)
 		return nil, fmt.Errorf("%w: the file is not a valid scan configuration (JSON)", shared.ErrValidation)
@@ -251,6 +285,7 @@ func (s *Service) ImportConfigConfirmed(ctx context.Context, tenantID shared.ID,
 		Description:         export.Description,
 		AssetGroupIDs:       export.AssetGroupIDs,
 		Targets:             export.Targets,
+		AssetSelection:      export.AssetSelection,
 		ScanType:            export.ScanType,
 		ScannerName:         export.ScannerName,
 		ScannerConfig:       export.ScannerConfig,

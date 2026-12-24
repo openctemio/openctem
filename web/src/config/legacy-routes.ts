@@ -48,6 +48,14 @@ export const LEGACY_SETTINGS_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/settings/roles',
     permanent: true,
   },
+  // The Ticket field mapping list moved into Ticketing: each connection has a
+  // Field mapping button there. The query stays, so an old link with ?new=1
+  // still opens the filled create dialog.
+  {
+    source: '/settings/integrations/ticketing/mappings',
+    destination: '/settings/integrations/ticketing',
+    permanent: true,
+  },
   { source: '/settings/integrations/api-keys', destination: '/settings/api-keys', permanent: true },
   { source: '/settings/integrations/scim-tokens', destination: '/settings/scim', permanent: true },
   { source: '/settings/integrations/mcp', destination: '/settings/mcp', permanent: true },
@@ -148,14 +156,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/findings',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=findings',
+    destination: '/campaigns/:campaign?view=findings',
     permanent: true,
   },
   { source: '/pentest/findings', destination: '/findings?source=pentest', permanent: true },
   {
     source: '/pentest/reports',
     has: [{ type: 'query', key: 'campaign' }],
-    destination: '/pentest/campaigns/:campaign?view=report',
+    destination: '/campaigns/:campaign?view=report',
     permanent: true,
   },
   { source: '/pentest/reports', destination: '/reports?tab=pentest', permanent: true },
@@ -167,11 +175,14 @@ export const LEGACY_VALIDATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   {
     source: '/pentest/campaigns',
     has: [{ type: 'query', key: 'id' }],
-    destination: '/pentest/campaigns/:id',
+    destination: '/campaigns/:id',
     permanent: true,
   },
   // One Campaigns page lists every kind: the old list pages land on it,
-  // filtered to their kind (the campaign pages keep their URLs).
+  // filtered to their kind. One address per campaign, /campaigns/<id>: the old
+  // detail addresses of each kind land on it, keeping the tab and the query.
+  { source: '/pentest/campaigns/:id', destination: '/campaigns/:id', permanent: true },
+  { source: '/remediation/campaigns/:id', destination: '/campaigns/:id', permanent: true },
   { source: '/pentest/campaigns', destination: '/campaigns?kind=test', permanent: true },
   { source: '/remediation/campaigns', destination: '/campaigns?kind=fix', permanent: true },
   {

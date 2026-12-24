@@ -56,6 +56,9 @@ func registerAssetRoutes(
 		r.GET("/", h.List, middleware.Require(permission.AssetsRead))
 		r.POST("/search", h.Search, middleware.Require(permission.AssetsRead))
 		r.GET("/networks", h.Networks, middleware.Require(permission.AssetsRead))
+		// What a rule that chooses assets matches now (stores nothing). People
+		// trigger it by typing and it reads up to 20,000 assets.
+		r.POST("/selection/preview", h.PreviewSelection, middleware.Require(permission.AssetsRead), heavyReads.Middleware())
 		// Needs attention's counts in one read (the same filters as the lists).
 		r.GET("/attention/summary", h.AttentionSummary, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.AssetsRead))
@@ -277,6 +280,10 @@ func registerScopeRoutes(
 		// Check scope endpoint: a dry run of the scan gate over up to 200
 		// targets, limited per member and per organization.
 		r.POST("/check", h.CheckScope, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
+
+		// Whether the last scope change is still being applied: for whoever
+		// sees the lists it changes.
+		r.GET("/effects", h.GetEffects, middleware.RequireAny(permission.FindingsRead, permission.AssetsRead))
 
 		// Scope settings (RFC-054 §6.3). Changing them widens or narrows the
 		// friction on widening: approvers only, with step-up.

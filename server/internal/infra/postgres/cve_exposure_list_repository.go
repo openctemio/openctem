@@ -68,11 +68,35 @@ func cveListOrderBy(s vulnerability.CVEListSort) (string, error) {
 	return strings.Join(append(parts, "r.cve_id "+cveDir), ", "), nil
 }
 
+// cveListPrefixOrder is the ORDER BY of the terms before the asset count, and
+// whether the sort uses the asset count at all. The count is the one ranking
+// value that needs the distinct assets of a CVE, so it is read only for the
+// CVEs that can still reach the page (cveListStatement).
+func cveListPrefixOrder(s vulnerability.CVEListSort) (string, bool) {
+	var parts []string
+	for _, t := range cveListSortTerms[s.Key] {
+		if t.expr == "r.assets" {
+			return strings.Join(parts, ", "), true
+		}
+		dir := "ASC"
+		if t.desc != s.Flipped {
+			dir = "DESC"
+		}
+		parts = append(parts, t.expr+" "+dir+" NULLS LAST")
+	}
+	return "", false
+}
+
 // cveListSettings are the transaction settings of the list read: it is one
 // grouping statement under the heavy-read limiter, so JIT compilation (whose
 // cost dwarfs a sub-second plan: seconds of CPU at 300k findings) is off,
 // and work_mem holds the per-CVE and per-asset hash tables in memory.
 const cveListSettings = "SET LOCAL jit = off; SET LOCAL work_mem = '64MB'"
+
+// cveListReadOnceAbove is the last row of a page above which the list keeps
+// the findings it read for the asset count, instead of reading the ones of the
+// CVEs that can reach the page again.
+const cveListReadOnceAbove = 1000
 
 // ListCVEExposures returns one page of the vulnerabilities list as the
 // caller, with its total and the summary counts.
@@ -94,7 +118,7 @@ func (r *FindingRepository) ListCVEExposures(ctx context.Context, q vulnerabilit
 		return nil, findingTimeout(ctx, fmt.Errorf("list cve exposures: %w", err))
 	}
 	defer rows.Close()
-	return r.scanCVEList(ctx, tx, q.Where, rows, page)
+	return r.scanCVEList(ctx, tx, q, rows, page)
 }
 
 // cveListStatement builds the list statement: page rows, total and summary
@@ -156,50 +180,76 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	lo := arg(page.Offset())
 	hi := arg(page.Offset() + page.Limit())
 
-	open := vulnerability.OpenStatusSQL("s.status")
-	pastSLA := "s.sla_status IN ('overdue', 'exceeded')"
+	scoped := "FROM findings WHERE (" + w.SQL + ") AND findings.cve_id IS NOT NULL"
+	open := vulnerability.OpenStatusSQL("findings.status")
+	pastSLA := "findings.sla_status IN ('overdue', 'exceeded')"
+	fix := vulnerability.FindingFixKnownSQL("findings")
+	rowFix, aggFix, hasFix := sqlFalse, sqlFalse, sqlFalse // read for the page only, unless the filter needs it
+	if o.HasFix != nil {
+		rowFix, aggFix = fix, "BOOL_OR("+fix+")"
+		hasFix = "(COALESCE(cardinality(v.fixed_versions), 0) > 0 OR agg.f_fix)"
+	}
+	// The CVEs that can reach the page: every one ranked at or before its last
+	// row on the terms before the asset count (ties included). Without an
+	// asset count in the sort the ranking is final.
+	prefix, byAssets := cveListPrefixOrder(o.Sort)
+	near, reach, assets := "SELECT r.*, 1 AS rk FROM kept r", "", "0::bigint AS assets FROM near n"
+	// When most CVEs need the count, the findings are read once and kept: a
+	// second read would check the caller's data scope for each of them again.
+	once, source, counted := "", scoped, scoped+` AND findings.cve_id = ANY(ARRAY(SELECT cve_id FROM near))`
+	if byAssets && (prefix == "" || page.Offset()+page.Limit() > cveListReadOnceAbove) {
+		once = `once AS MATERIALIZED (
+		SELECT findings.cve_id, findings.asset_id, findings.status, findings.priority_class, findings.severity,
+			findings.cvss_score, findings.epss_score, findings.is_in_kev, findings.exploit_available,
+			findings.sla_status, findings.first_detected_at, findings.last_seen_at, ` + rowFix + ` AS f_fix
+		` + scoped + `
+	),`
+		source = "FROM once findings"
+		counted = source
+		if o.HasFix != nil {
+			aggFix = "BOOL_OR(findings.f_fix)"
+		}
+	}
+	if byAssets {
+		over := ""
+		if prefix != "" {
+			over = "ORDER BY " + prefix
+		}
+		near = "SELECT * FROM (SELECT r.*, RANK() OVER (" + over + ") AS rk FROM kept r) x WHERE x.rk <= " + hi
+		reach = `
+	reach AS (
+		SELECT p.cve_id, COUNT(*) AS assets
+		FROM (SELECT DISTINCT findings.cve_id, findings.asset_id ` + counted + `) p
+		GROUP BY p.cve_id
+	),`
+		// A join, not a lookup per row: a page far down the list, or a sort by
+		// assets, ranks every CVE.
+		assets = "COALESCE(reach.assets, 0) AS assets FROM near n LEFT JOIN reach ON reach.cve_id = n.cve_id"
+	}
 	//nolint:gosec // G202: the compiled filter, constants and placeholders only, no request text
-	query := cveListScopedCTE(w) + `,
-	-- Per CVE: hash aggregation over 20k-scale groups, no distinct counts
-	-- (those force a sort of every scoped finding).
-	agg0 AS (
-		SELECT s.cve_id,
+	query := `WITH ` + once + `
+	-- Per CVE, in one pass over the scoped findings: what the sort, the
+	-- filters and the summary need. What only a shown row needs is read for
+	-- the page (detail, spread).
+	agg AS (
+		SELECT findings.cve_id,
 			COUNT(*) AS total,
 			COUNT(*) FILTER (WHERE ` + open + `) AS open_count,
-			MIN(CASE s.priority_class WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 END) AS prio_rank,
-			MIN(CASE s.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 ELSE 6 END) AS sev_rank,
-			MAX(s.cvss_score) AS f_cvss,
-			MAX(s.epss_score) AS f_epss,
-			BOOL_OR(` + vulnerability.KEVFindingSQL("s.is_in_kev") + `) AS f_kev,
+			MIN(CASE findings.priority_class WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 END) AS prio_rank,
+			MIN(CASE findings.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 ELSE 6 END) AS sev_rank,
+			MAX(findings.cvss_score) AS f_cvss,
+			MAX(findings.epss_score) AS f_epss,
+			BOOL_OR(` + vulnerability.KEVFindingSQL("findings.is_in_kev") + `) AS f_kev,
 			-- The open known exploited findings of the CVE: the same
 			-- predicate as the findings stats' kev_open (one KEV definition).
-			COUNT(*) FILTER (WHERE ` + vulnerability.OpenKEVFindingSQL("s") + `) AS kev_open,
-			BOOL_OR(COALESCE(s.exploit_available, FALSE)) AS f_exploit,
-			BOOL_OR(s.f_fix) AS f_fix,
+			COUNT(*) FILTER (WHERE ` + vulnerability.OpenKEVFindingSQL("findings") + `) AS kev_open,
+			BOOL_OR(COALESCE(findings.exploit_available, FALSE)) AS f_exploit,
+			` + aggFix + ` AS f_fix,
 			COUNT(*) FILTER (WHERE ` + open + ` AND ` + pastSLA + `) AS past_sla,
-			MIN(s.sla_deadline) FILTER (WHERE ` + open + ` AND NOT (` + pastSLA + `)) AS next_due,
-			COUNT(*) FILTER (WHERE ` + open + ` AND EXISTS (
-				SELECT 1 FROM remediation_task_members m
-				WHERE m.tenant_id = s.tenant_id AND m.finding_id = s.id AND m.left_at IS NULL AND m.role = 'primary')) AS in_task,
-			MIN(s.first_detected_at) AS first_seen,
-			MAX(s.last_seen_at) AS last_seen
-		FROM scoped s
-		GROUP BY s.cve_id
-	),
-	-- Per CVE: the distinct assets, from the narrow (CVE, asset) pairs.
-	reach AS (
-		SELECT p.cve_id,
-			COUNT(*) AS assets,
-			COUNT(*) FILTER (WHERE ` + asset.InternetFacingSQL("a") + `) AS internet,
-			COUNT(*) FILTER (WHERE COALESCE(a.is_crown_jewel, FALSE)) AS crown
-		FROM (SELECT DISTINCT s.cve_id, s.asset_id FROM scoped s) p
-		LEFT JOIN assets a ON a.tenant_id = ` + tenantArg + ` AND a.id = p.asset_id
-		GROUP BY p.cve_id
-	),
-	agg AS (
-		SELECT agg0.*, COALESCE(reach.assets, 0) AS assets, COALESCE(reach.internet, 0) AS internet,
-			COALESCE(reach.crown, 0) AS crown
-		FROM agg0 LEFT JOIN reach ON reach.cve_id = agg0.cve_id
+			MIN(findings.first_detected_at) AS first_seen,
+			MAX(findings.last_seen_at) AS last_seen
+		` + source + `
+		GROUP BY findings.cve_id
 	),
 	vrows AS MATERIALIZED (
 		SELECT agg.*,
@@ -231,15 +281,15 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			(COALESCE(v.exploit_available, FALSE) OR agg.f_exploit
 				OR COALESCE(v.exploit_maturity, 'none') IN ('poc', 'functional', 'weaponized')) AS exploit,
 			COALESCE(v.exploit_maturity, 'none') AS maturity,
-			(COALESCE(cardinality(v.fixed_versions), 0) > 0 OR agg.f_fix) AS has_fix,
+			` + hasFix + ` AS has_fix,
 			COALESCE(v.fixed_versions, '{}'::text[]) AS catalog_fixed,
-			al.id AS em_id, al.level AS em_level, al.state AS em_state
+			al.id AS em_id, al.state AS em_state
 		FROM agg
 		LEFT JOIN vulnerabilities v ON v.cve_id = agg.cve_id
 		LEFT JOIN cve_records cr ON cr.cve_id = agg.cve_id
 		LEFT JOIN kev_catalog k ON k.cve_id = agg.cve_id
 		LEFT JOIN LATERAL (
-			SELECT ta.id::text AS id, ta.level, ta.state FROM threat_alerts ta
+			SELECT ta.id::text AS id, ta.state FROM threat_alerts ta
 			WHERE ta.tenant_id = ` + tenantArg + ` AND ta.vuln_id = agg.cve_id
 			  AND ta.state IN ('new', 'acknowledged', 'remediating')
 			  AND EXISTS (SELECT 1 FROM threat_alert_assets taa
@@ -247,8 +297,37 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			LIMIT 1
 		) al ON TRUE
 	),
-	ranked AS (
-		SELECT r.*, ROW_NUMBER() OVER (ORDER BY ` + orderBy + `) AS rn FROM vrows r` + where + `
+	kept AS MATERIALIZED (
+		SELECT r.* FROM vrows r` + where + `
+	),
+	near AS MATERIALIZED (
+		` + near + `
+	),` + reach + `
+	page AS MATERIALIZED (
+		SELECT * FROM (
+			SELECT r.*, ROW_NUMBER() OVER (ORDER BY ` + orderBy + `) AS rn
+			FROM (SELECT n.*, ` + assets + `) r
+		) x WHERE x.rn > ` + lo + ` AND x.rn <= ` + hi + `
+	),
+	detail AS (
+		SELECT findings.cve_id,
+			BOOL_OR(` + fix + `) AS f_fix,
+			MIN(findings.sla_deadline) FILTER (WHERE ` + open + ` AND NOT (` + pastSLA + `)) AS next_due,
+			COUNT(*) FILTER (WHERE ` + open + ` AND EXISTS (
+				SELECT 1 FROM remediation_task_members m
+				WHERE m.tenant_id = findings.tenant_id AND m.finding_id = findings.id AND m.left_at IS NULL AND m.role = 'primary')) AS in_task
+		` + scoped + ` AND findings.cve_id = ANY(ARRAY(SELECT cve_id FROM page))
+		GROUP BY findings.cve_id
+	),
+	spread AS (
+		SELECT p.cve_id,
+			COUNT(*) AS assets,
+			COUNT(*) FILTER (WHERE ` + asset.InternetFacingSQL("a") + `) AS internet,
+			COUNT(*) FILTER (WHERE COALESCE(a.is_crown_jewel, FALSE)) AS crown
+		FROM (SELECT DISTINCT findings.cve_id, findings.asset_id ` + scoped + `
+			AND findings.cve_id = ANY(ARRAY(SELECT cve_id FROM page))) p
+		LEFT JOIN assets a ON a.tenant_id = ` + tenantArg + ` AND a.id = p.asset_id
+		GROUP BY p.cve_id
 	),
 	sm AS (
 		SELECT COUNT(*) AS total,
@@ -257,29 +336,31 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			COUNT(*) FILTER (WHERE em_id IS NOT NULL) AS emerging,
 			COUNT(*) FILTER (WHERE past_sla > 0) AS past_sla,
 			COALESCE(SUM(kev_open), 0) AS kev_open,
-			(SELECT COUNT(*) FROM ranked) AS matched
+			(SELECT COUNT(*) FROM kept) AS matched
 		FROM vrows
 	)
 	SELECT sm.total, sm.kev, sm.exploit, sm.emerging, sm.past_sla, sm.kev_open, sm.matched,
 		p.cve_id, p.in_catalog, p.title, p.severity, p.cvss, p.cvss_version, p.epss, p.epss_pct,
-		p.kev, p.kev_due, p.ransomware, p.exploit, p.maturity, p.has_fix, p.catalog_fixed,
-		p.em_id, p.em_level, p.em_state,
+		p.kev, p.kev_due, p.ransomware, p.exploit, p.maturity, (cardinality(p.catalog_fixed) > 0 OR d.f_fix), p.catalog_fixed,
+		p.em_id, p.em_state,
 		COALESCE((ARRAY['P0','P1','P2','P3']::text[])[p.prio_rank + 1], ''),
-		p.total, p.open_count, p.kev_open, p.assets, p.internet, p.crown, p.past_sla, p.next_due, p.in_task,
+		p.total, p.open_count, p.kev_open, sp.assets, sp.internet, sp.crown, p.past_sla, d.next_due, d.in_task,
 		p.first_seen, p.last_seen
 	FROM sm
-	LEFT JOIN LATERAL (SELECT * FROM ranked WHERE rn > ` + lo + ` AND rn <= ` + hi + `) p ON TRUE
+	LEFT JOIN page p ON TRUE
+	LEFT JOIN detail d ON d.cve_id = p.cve_id
+	LEFT JOIN spread sp ON sp.cve_id = p.cve_id
 	ORDER BY p.rn`
 	return query, args, page, nil
 }
 
 // scanCVEList reads the list statement's rows and fills each row's details.
-func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filterspec.Where, rows *sql.Rows, page pagination.Pagination) (*vulnerability.CVEList, error) {
+func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, q vulnerability.CVEListQuery, rows *sql.Rows, page pagination.Pagination) (*vulnerability.CVEList, error) {
 	out := &vulnerability.CVEList{Data: make([]vulnerability.CVEListItem, 0, capHint(page.Limit()))}
 	for rows.Next() {
 		var (
 			cve, title, severity, cvssVersion, maturity, prio  sql.NullString
-			emID, emLevel, emState                             sql.NullString
+			emID, emState                                      sql.NullString
 			inCatalog, kev, ransomware, exploit, hasFix        sql.NullBool
 			cvss, epss, epssPct                                sql.NullFloat64
 			kevDue, nextDue, firstSeen, lastSeen               sql.NullTime
@@ -291,7 +372,7 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 			&out.Summary.PastSLA, &out.Summary.OpenKEVFindings, &out.Total,
 			&cve, &inCatalog, &title, &severity, &cvss, &cvssVersion, &epss, &epssPct,
 			&kev, &kevDue, &ransomware, &exploit, &maturity, &hasFix, &catalogFixed,
-			&emID, &emLevel, &emState, &prio,
+			&emID, &emState, &prio,
 			&total, &open, &kevOpen, &assets, &internet, &crown, &past, &nextDue, &inTask,
 			&firstSeen, &lastSeen); err != nil {
 			return nil, fmt.Errorf("scan cve exposure row: %w", err)
@@ -317,7 +398,7 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 		it.EPSSScore = cveListFloat(epss)
 		it.EPSSPercentile = cveListFloat(epssPct)
 		if emID.Valid {
-			it.Emerging = &vulnerability.CVEListEmerging{ID: emID.String, Level: emLevel.String, State: emState.String}
+			it.Emerging = &vulnerability.CVEListEmerging{ID: emID.String, State: emState.String}
 		}
 		out.Data = append(out.Data, it)
 	}
@@ -326,7 +407,10 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 	}
 	rows.Close()
 
-	if err := r.cveListDetails(ctx, tx, w, out.Data); err != nil {
+	if err := r.cveListDetails(ctx, tx, q.Where, out.Data); err != nil {
+		return nil, findingTimeout(ctx, err)
+	}
+	if err := r.cveListLevels(ctx, tx, q, out.Data); err != nil {
 		return nil, findingTimeout(ctx, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -335,20 +419,42 @@ func (r *FindingRepository) scanCVEList(ctx context.Context, tx *sql.Tx, w *filt
 	return out, nil
 }
 
-// cveListScopedCTE is the list's scoped findings (the compiled WHERE, as
-// the caller), materialized once with only the columns the grouping reads:
-// the fix flag (a fix known for the finding, or the finding in a
-// remediation group) is computed here so the wide metadata column is never
-// carried through the aggregation.
-func cveListScopedCTE(w *filterspec.Where) string {
-	return `WITH scoped AS MATERIALIZED (
-		SELECT findings.id, findings.tenant_id, findings.asset_id, findings.cve_id, findings.status,
-			findings.priority_class, findings.severity, findings.cvss_score, findings.epss_score,
-			findings.is_in_kev, findings.exploit_available, findings.sla_status, findings.sla_deadline,
-			findings.first_detected_at, findings.last_seen_at,
-			` + vulnerability.FindingFixKnownSQL("findings") + ` AS f_fix
-		FROM findings WHERE (` + w.SQL + `) AND findings.cve_id IS NOT NULL
-	)`
+// cveListLevels fills the level of the page's emerging threats: the one the
+// hosts in the caller's scope give (threat_alert_view.go), as on the page of
+// the threat. One statement for the page; a row's rank and filters do not
+// depend on it.
+func (r *FindingRepository) cveListLevels(ctx context.Context, tx *sql.Tx, q vulnerability.CVEListQuery, items []vulnerability.CVEListItem) error {
+	byID := map[string]*vulnerability.CVEListEmerging{}
+	ids := make([]string, 0, len(items))
+	for i := range items {
+		if e := items[i].Emerging; e != nil {
+			byID[e.ID], ids = e, append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	cond, scopeArgs := q.AssetScope("taa.asset_id", 3)
+	facts, args, err := scopedFactsSQL(ctx, r.db, q.TenantID, cond, scopeArgs, oneAlert, 3)
+	if err != nil {
+		return err
+	}
+	//nolint:gosec // G202: fixed SQL, the scope predicate binds its values
+	rows, err := tx.QueryContext(ctx, `SELECT a.id::text, vs.level FROM threat_alerts a `+facts+`
+		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND vc.n > 0`,
+		append([]any{q.TenantID.String(), pq.Array(ids)}, args...)...)
+	if err != nil {
+		return fmt.Errorf("cve list threat levels: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, level string
+		if err := rows.Scan(&id, &level); err != nil {
+			return fmt.Errorf("scan cve list threat level: %w", err)
+		}
+		byID[id].Level = level
+	}
+	return rows.Err()
 }
 
 func cveListFloat(v sql.NullFloat64) *float64 {

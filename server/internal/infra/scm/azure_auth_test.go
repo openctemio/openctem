@@ -50,3 +50,37 @@ func TestAzureBodySnippet(t *testing.T) {
 		t.Fatalf("whitespace not collapsed: %q", got)
 	}
 }
+
+// A public organization answers connectionData with 200 even with no (or a
+// wrong) token, and the user is empty or the all-zero anonymous id. That is
+// not a login.
+func TestAzureGetUser_AnonymousAnswerIsNotASignIn(t *testing.T) {
+	for name, body := range map[string]string{
+		"empty identity": `{"authenticatedUser":{"id":"","displayName":"","uniqueName":""}}`,
+		"no identity":    `{}`,
+		"anonymous id":   `{"authenticatedUser":{"id":"00000000-0000-0000-0000-000000000000","displayName":"Anonymous"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+			_, err := newAzureServerClientForTest(srv.URL).GetUser(context.Background())
+			if !errors.Is(err, ErrAuthFailed) {
+				t.Fatalf("want ErrAuthFailed, got %v", err)
+			}
+		})
+	}
+}
+
+func TestAzureGetUser_RealIdentityIsASignIn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"authenticatedUser":{"id":"5f1c2a9e-0b1d-4c53-9a39-0d4a6f6b7c11","displayName":"A","uniqueName":"a@example.test"}}`))
+	}))
+	defer srv.Close()
+	u, err := newAzureServerClientForTest(srv.URL).GetUser(context.Background())
+	if err != nil || u.ID == "" {
+		t.Fatalf("user %+v err %v", u, err)
+	}
+}

@@ -31,6 +31,20 @@ type PendingWorkSource interface {
 	PendingWorkForSensor(ctx context.Context, tenantID, sensorID shared.ID, capabilities []string, limit int) (sensordom.PendingWork, error)
 }
 
+// SharedPendingWorkSource reads the doorbell's pending count for a shared
+// sensor (no tenant): the shared jobs of every organization it could claim
+// now, at most limit. It is the shared poll's own query (same gates, same
+// bounded cost), so the count never names an organization or a job.
+// Implemented by postgres.CommandRepository.
+type SharedPendingWorkSource interface {
+	SharedPendingWorkForSensor(ctx context.Context, sensorID shared.ID, capabilities []string, limit int) (int, error)
+}
+
+// sharedPendingCap caps a shared sensor's pending count: the sensor only
+// needs to know that work is waiting, and the shared poll's cost grows with
+// its limit.
+const sharedPendingCap = 10
+
 // DoorbellConfig bounds what the doorbell advises. Durations, sent to sensors
 // as whole seconds.
 type DoorbellConfig struct {
@@ -44,7 +58,9 @@ type DoorbellConfig struct {
 	MinInterval time.Duration
 	MaxInterval time.Duration
 	// SlowQuery is the doorbell query latency that counts as "under load":
-	// the doorbell then advises MaxInterval, the longest safe interval.
+	// the doorbell then advises MaxInterval, the longest safe interval,
+	// unless the read did not get to the end of the queue and the sensor
+	// has free slots.
 	SlowQuery time.Duration
 	// QueryTimeout caps the doorbell query; on timeout the heartbeat
 	// succeeds without hints.
@@ -329,6 +345,28 @@ func (d *Doorbell) Ring(ctx context.Context, req DoorbellRequest) sensordom.Hear
 
 	interval := idle
 	zones := ""
+	if sh, ok := d.src.(SharedPendingWorkSource); ok && a.TenantID == nil && a.IsShared() {
+		// A shared sensor claims shared jobs of every organization: it is
+		// told when one waits that it could take, as an organization's
+		// sensor is, instead of finding it on its next safety poll.
+		qctx, cancel := context.WithTimeout(ctx, d.cfg.QueryTimeout)
+		start := time.Now()
+		n, err := sh.SharedPendingWorkForSensor(qctx, a.ID, a.EffectiveCapabilities(), min(d.cfg.PendingCap, sharedPendingCap))
+		elapsed := time.Since(start)
+		cancel()
+		if err != nil {
+			d.logger.Warn("heartbeat doorbell query failed; answering without hints",
+				"sensor_id", a.ID.String(), "error", sanitizeLogValue(err.Error()))
+			return h
+		}
+		h.PendingJobs = n
+		switch {
+		case n > 0 && !req.NoFreeSlots && !req.Streaming:
+			interval = d.seconds(d.cfg.BusyInterval)
+		case elapsed >= d.cfg.SlowQuery:
+			interval = d.seconds(d.cfg.MaxInterval)
+		}
+	}
 	if a.TenantID != nil && d.src != nil {
 		qctx, cancel := context.WithTimeout(ctx, d.cfg.QueryTimeout)
 		start := time.Now()
@@ -353,13 +391,18 @@ func (d *Doorbell) Ring(ctx context.Context, req DoorbellRequest) sensordom.Hear
 			// running it, or work is waiting that it has room for and no
 			// stream would wake it for: ring again soon.
 			interval = d.seconds(d.cfg.BusyInterval)
+		case work.Incomplete && !req.NoFreeSlots:
+			// Nothing found yet, but not every command was looked at: a
+			// job for a free slot may be next. The read goes on where it
+			// stopped, so the sensor keeps the idle interval however long
+			// the read took. Not the busy one: that would turn a fleet
+			// facing a blocked queue into a poll storm.
+			interval = idle
 		case elapsed >= d.cfg.SlowQuery:
 			// The platform is under load: back off as far as is safe.
 			interval = d.seconds(d.cfg.MaxInterval)
 		}
 	}
-	// Platform sensors (no tenant) do not use the tenant command poll, so
-	// there is no pending count for them; the rest still applies.
 
 	if req.Aware {
 		keyset := ""

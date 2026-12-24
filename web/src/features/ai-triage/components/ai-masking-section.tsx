@@ -24,6 +24,7 @@ import {
   type AIMaskingUpdate,
 } from '../api/use-ai-masking'
 import { AIMaskingPreviewPanel } from './ai-masking-preview'
+import { AIRealData } from './ai-real-data'
 
 type T = ReturnType<typeof useTranslation>['t']
 
@@ -149,6 +150,8 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
   }
 
   const disabled = !canEdit || saving
+  const real = data.connection?.real_data === true
+  const others = t('settings.ai.masking.others', 'Every other AI model')
 
   return (
     <Card id="ai-masking">
@@ -158,81 +161,107 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
           {t('settings.ai.masking.title', 'Data masking')}
         </CardTitle>
         <CardDescription>
-          {t(
-            'settings.ai.masking.description',
-            'Before finding data reaches an AI model, these values are replaced by placeholders. The platform keeps the real values and puts them back in the answer.'
-          )}
+          {real
+            ? data.connection?.id === 'platform'
+              ? t(
+                  'settings.ai.masking.descriptionRealPlatform',
+                  "The platform's model gets real data; every other AI model gets placeholders."
+                )
+              : t(
+                  'settings.ai.masking.descriptionReal',
+                  'Your own model gets real data; every other AI model gets placeholders.'
+                )
+            : t(
+                'settings.ai.masking.description',
+                'Before finding data reaches an AI model, these values are replaced by placeholders. The platform keeps the real values and puts them back in the answer.'
+              )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="divide-y rounded-md border">
-          <div className="flex items-start gap-3 p-3" data-testid="ai-masking-secrets">
-            <Switch id="ai-mask-secrets" checked disabled aria-describedby="ai-mask-secrets-desc" />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <Label htmlFor="ai-mask-secrets" className="flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5" aria-hidden />
-                {t('settings.ai.masking.secrets', 'Secrets')}
-              </Label>
-              <p id="ai-mask-secrets-desc" className="text-sm text-muted-foreground">
-                {t(
-                  'settings.ai.masking.secretsDesc',
-                  'Always masked and never put back: passwords, tokens, keys, cookies and session ids.'
-                )}
-              </p>
-            </div>
-          </div>
-          {data.classes.map((c) => {
-            const id = `ai-mask-${c.class}`
-            return (
-              <div key={c.class} className="flex items-start gap-3 p-3">
-                <Switch
-                  id={id}
-                  checked={draft.masked[c.class] !== false}
-                  disabled={disabled}
-                  onCheckedChange={(on) =>
-                    setDraft({ ...draft, masked: { ...draft.masked, [c.class]: on } })
-                  }
-                  aria-describedby={`${id}-desc`}
-                />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <Label htmlFor={id}>{className(t, c.class)}</Label>
-                  {CLASS_FALLBACK[c.class] && (
-                    <p id={`${id}-desc`} className="text-sm text-muted-foreground">
-                      {t(`settings.ai.masking.classDesc.${c.class}`, CLASS_FALLBACK[c.class].desc)}
-                    </p>
+        <AIRealData
+          connection={data.connection}
+          canEdit={canEdit}
+          onSaved={(next) => void mutate(next, { revalidate: false })}
+        />
+        <div className="space-y-2" {...(real && { role: 'group', 'aria-label': others })}>
+          {real && <p className="text-sm font-medium">{others}</p>}
+          <div className="divide-y rounded-md border">
+            <div className="flex items-start gap-3 p-3" data-testid="ai-masking-secrets">
+              <Switch
+                id="ai-mask-secrets"
+                checked
+                disabled
+                aria-describedby="ai-mask-secrets-desc"
+              />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <Label htmlFor="ai-mask-secrets" className="flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5" aria-hidden />
+                  {t('settings.ai.masking.secrets', 'Secrets')}
+                </Label>
+                <p id="ai-mask-secrets-desc" className="text-sm text-muted-foreground">
+                  {t(
+                    'settings.ai.masking.secretsDesc',
+                    'Always masked and never put back: passwords, tokens, keys, cookies and session ids.'
                   )}
-                </div>
+                </p>
               </div>
-            )
-          })}
-          <div className="flex items-start gap-3 p-3">
-            <Switch
-              id="ai-mask-subdomains"
-              checked={draft.subdomains}
-              disabled={disabled}
-              onCheckedChange={(on) => setDraft({ ...draft, subdomains: on })}
-              aria-describedby="ai-mask-subdomains-desc"
-            />
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <Label htmlFor="ai-mask-subdomains">
-                {t('settings.ai.masking.subdomains', 'Mask subdomain labels too')}
-              </Label>
-              <p id="ai-mask-subdomains-desc" className="text-sm text-muted-foreground">
-                {t(
-                  'settings.ai.masking.subdomainsDesc',
-                  'payroll.example.com becomes one placeholder instead of payroll.DOMAIN_x.'
-                )}
-              </p>
+            </div>
+            {data.classes.map((c) => {
+              const id = `ai-mask-${c.class}`
+              return (
+                <div key={c.class} className="flex items-start gap-3 p-3">
+                  <Switch
+                    id={id}
+                    checked={draft.masked[c.class] !== false}
+                    disabled={disabled}
+                    onCheckedChange={(on) =>
+                      setDraft({ ...draft, masked: { ...draft.masked, [c.class]: on } })
+                    }
+                    aria-describedby={`${id}-desc`}
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <Label htmlFor={id}>{className(t, c.class)}</Label>
+                    {CLASS_FALLBACK[c.class] && (
+                      <p id={`${id}-desc`} className="text-sm text-muted-foreground">
+                        {t(
+                          `settings.ai.masking.classDesc.${c.class}`,
+                          CLASS_FALLBACK[c.class].desc
+                        )}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+            <div className="flex items-start gap-3 p-3">
+              <Switch
+                id="ai-mask-subdomains"
+                checked={draft.subdomains}
+                disabled={disabled}
+                onCheckedChange={(on) => setDraft({ ...draft, subdomains: on })}
+                aria-describedby="ai-mask-subdomains-desc"
+              />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <Label htmlFor="ai-mask-subdomains">
+                  {t('settings.ai.masking.subdomains', 'Mask subdomain labels too')}
+                </Label>
+                <p id="ai-mask-subdomains-desc" className="text-sm text-muted-foreground">
+                  {t(
+                    'settings.ai.masking.subdomainsDesc',
+                    'payroll.example.com becomes one placeholder instead of payroll.DOMAIN_x.'
+                  )}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'settings.ai.masking.restricted',
-            'These switches apply to internal data. Restricted data (code snippets) is always sent with every class masked, whatever is set here.'
-          )}
-        </p>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'settings.ai.masking.restricted',
+              'These switches apply to internal data. Restricted data (code snippets) is always sent with every class masked, whatever is set here.'
+            )}
+          </p>
+        </div>
 
         <div className="space-y-2">
           {canEdit ? (

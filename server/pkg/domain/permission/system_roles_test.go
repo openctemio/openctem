@@ -41,8 +41,14 @@ func TestSystemRoles_IDs(t *testing.T) {
 		"member": role.MemberRoleID.String(),
 		"viewer": role.ViewerRoleID.String(),
 	}
+	// The Researcher role was built in once (migration bounty_programs) and
+	// retired; old records still name its id, so no role takes it again.
+	const retired = "00000000-0000-0000-0000-000000000005"
 	seen := map[string]bool{}
 	for _, r := range permission.SystemRoles() {
+		if r.ID == retired {
+			t.Errorf("system role %s reuses the id of the retired Researcher role", r.Slug)
+		}
 		if seen[r.ID] || seen[r.Slug] {
 			t.Errorf("duplicate system role %s %s", r.ID, r.Slug)
 		}

@@ -29,6 +29,8 @@ type WebSocketBroadcaster interface {
 
 // UpdatePreferencesInput represents input for updating notification preferences.
 type UpdatePreferencesInput struct {
+	// WorkEmail switches e-mail about the person's own work.
+	WorkEmail    *bool
 	InAppEnabled *bool    `json:"in_app_enabled"`
 	EmailDigest  *string  `json:"email_digest"` // "none", "daily", "weekly"
 	MutedTypes   []string `json:"muted_types"`
@@ -220,6 +222,7 @@ func (s *NotificationService) UpdatePreferences(
 		params.MinSeverity = *input.MinSeverity
 	}
 	params.AutoWatch = input.AutoWatch
+	params.WorkEmail = input.WorkEmail
 
 	prefs, err := s.repo.UpsertPreferences(ctx, tenantID, userID, params)
 	if err != nil {
@@ -292,9 +295,20 @@ type coalescingStore interface {
 	CreateCoalesced(ctx context.Context, n *notificationdom.Notification) (bool, error)
 }
 
+// listMergingStore keeps a list across the notices of one person and
+// resource (postgres.NotificationRepository).
+type listMergingStore interface {
+	CreateListMerged(ctx context.Context, n *notificationdom.Notification, merge notificationdom.ListMerge) error
+}
+
 // store saves the notification, folding it into the person's unread notice of
 // the same type and resource when the caller asked for it and the store can.
 func (s *NotificationService) store(ctx context.Context, n *notificationdom.Notification) error {
+	if n.ListMerge() != nil {
+		if c, ok := s.repo.(listMergingStore); ok {
+			return c.CreateListMerged(ctx, n, n.ListMerge())
+		}
+	}
 	if n.Coalesce() {
 		if c, ok := s.repo.(coalescingStore); ok {
 			_, err := c.CreateCoalesced(ctx, n)

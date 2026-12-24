@@ -7,6 +7,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Definition is what an approval covers: the fields of a scan that decide
@@ -26,7 +29,13 @@ type Definition struct {
 	// evaluates in) needs a new approval. Empty for groups without a rule,
 	// so approvals of such scans keep matching.
 	AssetGroupRules map[string]string `json:"asset_group_rules,omitempty"`
-	TargetOptions   map[string]any    `json:"target_options,omitempty"`
+	// AssetSelection is the rule that chooses assets, AssetSelectionOwner the
+	// person it is resolved as: another rule, or an owner who sees other
+	// assets, needs a new approval; another set of matches does not. Empty for
+	// a scan without a rule, so its approvals keep matching.
+	AssetSelection      map[string]any `json:"asset_selection,omitempty"`
+	AssetSelectionOwner string         `json:"asset_selection_owner,omitempty"`
+	TargetOptions       map[string]any `json:"target_options,omitempty"`
 	// What runs.
 	ScanType      string         `json:"scan_type"`
 	ScannerName   string         `json:"scanner_name,omitempty"`
@@ -127,9 +136,21 @@ func equalJSON(x, y any) bool {
 	return norm(xr) == norm(yr)
 }
 
+// TargetRefs are the ways a scan reaches assets of the inventory. Names and
+// hosts are in lower case.
+type TargetRefs struct {
+	Names         []string      // what a direct target names, in each form a name is stored in
+	Hosts         []string      // the hosts and services the direct targets are on
+	SiteHosts     []string      // direct targets that are a host: the URLs stored on it are read too
+	Ranges        []ipset.Range // direct targets that are an address range
+	GroupIDs      []shared.ID   // asset groups
+	WildcardRoots []string      // the names of wildcard selectors, without "*."
+	AssetIDs      []shared.ID   // the assets a rule matched
+}
+
 // AssetFacts are what the inventory says about a scan's target assets.
 type AssetFacts struct {
-	// Expanded: assets reached through asset groups and wildcard selectors
+	// Expanded: assets reached through asset groups, a rule and wildcard selectors
 	// (not the direct targets themselves).
 	Expanded       int
 	Tags           []string

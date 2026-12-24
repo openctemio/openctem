@@ -120,6 +120,8 @@ type AssetService struct {
 	resolution    assetresolution.Store
 	// createdHook requests enrichment of assets a person created.
 	createdHook CreatedAssetsHook
+	// scopeKick asks the scope effects reconciler for a pass.
+	scopeKick func(tenantID shared.ID)
 	// Background re-resolution after a precedence change, per tenant.
 	reresolving    sync.Map
 	reresolveAgain sync.Map
@@ -206,6 +208,20 @@ func (s *AssetService) SetGroupRuleNotifier(n GroupRuleNotifier) { s.ruleNotifie
 func (s *AssetService) notifyGroupRules(tenantID shared.ID) {
 	if s.ruleNotifier != nil {
 		s.ruleNotifier.NotifyAssetsChanged(tenantID)
+	}
+}
+
+// SetScopeKick wires the scope effects reconciler: archiving an asset, or
+// taking it out of the archive, hides or shows its findings at once instead
+// of on the next scheduled pass.
+func (s *AssetService) SetScopeKick(kick func(tenantID shared.ID)) { s.scopeKick = kick }
+
+// kickScope asks for a scope effects pass when a status change moved the
+// asset into or out of the archive.
+func (s *AssetService) kickScope(tenantID shared.ID, oldStatus, newStatus string) {
+	archived := assetdom.StatusArchived.String()
+	if s.scopeKick != nil && oldStatus != newStatus && (oldStatus == archived || newStatus == archived) {
+		s.scopeKick(tenantID)
 	}
 }
 
@@ -827,7 +843,7 @@ func (s *AssetService) correlateByIPOrHostname(ctx context.Context, tenantID sha
 	name := input.Name
 
 	// Try IP correlation: name is an IP → find host that has this IP
-	if looksLikeIP(name) {
+	if looksLikeIP(name) && assetdom.AddressIdentifiesMachine(name) {
 		found, err := s.repo.FindByIP(ctx, tenantID, name)
 		if err != nil {
 			s.logger.Warn("IP correlation lookup failed", "ip", name, "error", err)
@@ -1805,8 +1821,9 @@ func (s *AssetService) GetInventoryOverview(ctx context.Context, tenantID, actin
 // counted only over the assets the acting user may list.
 // Filters: types (asset_type ANY), lenses (asset_lens ANY), tags (overlap,
 // matches List semantics) and attribution (the list's ?attribution= values,
-// parsed and applied exactly as List does; none = every attribution state).
-func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID string, isAdmin bool, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*assetdom.AggregateStats, error) {
+// parsed and applied exactly as List does; none = every attribution state);
+// outOfScope is the list's out_of_scope filter, empty for its default.
+func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID string, isAdmin bool, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*assetdom.AggregateStats, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
@@ -1820,7 +1837,7 @@ func (s *AssetService) GetAssetStats(ctx context.Context, tenantID, actingUserID
 			return nil, fmt.Errorf("%w: unknown lens %q", shared.ErrValidation, l)
 		}
 	}
-	return s.repo.GetAggregateStats(ctx, parsedTenantID, access, types, lenses, tags, subType, attributionValues, countByFields...)
+	return s.repo.GetAggregateStats(ctx, parsedTenantID, access, types, lenses, tags, subType, attributionValues, outOfScope, countByFields...)
 }
 
 // ListTags returns the tags of the tenant's assets the caller may list, most
@@ -1891,6 +1908,7 @@ func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID stri
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset activated", "id", assetID)
 	return a, nil
 }
@@ -1921,6 +1939,7 @@ func (s *AssetService) DeactivateAsset(ctx context.Context, tenantID, assetID st
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset deactivated", "id", assetID)
 	return a, nil
 }
@@ -1951,6 +1970,7 @@ func (s *AssetService) ArchiveAsset(ctx context.Context, tenantID, assetID strin
 	}
 
 	s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID, assetdom.StateChangeStatusChanged, "status", oldStatus, a.Status().String(), assetdom.ChangeSourceManual, nil))
+	s.kickScope(parsedTenantID, oldStatus, a.Status().String())
 	s.logger.Info("asset archived", "id", assetID)
 	return a, nil
 }
@@ -2033,6 +2053,9 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 	}
 	if updated > 0 {
 		s.notifyGroupRules(parsedTenantID)
+		if s.scopeKick != nil { // the old statuses are not known here: any of them may have been archived
+			s.scopeKick(parsedTenantID)
+		}
 	}
 
 	s.logger.Info("bulk asset status update completed",
@@ -2348,6 +2371,10 @@ type AssetDisplay struct {
 	// CrownJewel and InternetFacing: the asset facts a findings row shows.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope; empty in scope.
+	OutOfScopeKind string
+	// OutOfScope: that reason hides it from default lists and figures.
+	OutOfScope bool
 }
 
 // GetAssetDisplayInfo resolves the display label of many assets with two
@@ -2393,7 +2420,7 @@ func (s *AssetService) GetAssetDisplayInfo(ctx context.Context, tenantID string,
 	for id, info := range infos {
 		result[id.String()] = AssetDisplay{
 			ID: id.String(), Name: info.Name, Type: info.Type.String(),
-			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing,
+			CrownJewel: info.CrownJewel, InternetFacing: info.InternetFacing, OutOfScopeKind: info.OutOfScopeKind, OutOfScope: info.OutOfScope,
 		}
 		if info.Type == assetdom.AssetTypeRepository {
 			repoIDs = append(repoIDs, id)

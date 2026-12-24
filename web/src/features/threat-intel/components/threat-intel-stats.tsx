@@ -87,14 +87,14 @@ export function ThreatIntelOverview({
     <div className={cn('space-y-5', className)}>
       <section className="space-y-3">
         <div>
-          <h2 className="text-base font-semibold">{t('threatIntel.landscape.yoursTitle')}</h2>
+          <h2 className="text-section">{t('threatIntel.landscape.yoursTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('threatIntel.landscape.yoursHint')}</p>
         </div>
         <MetricStrip items={items} loading={loading} error={error} />
       </section>
 
       <section className="space-y-1" aria-labelledby="threat-intel-catalogs">
-        <h2 id="threat-intel-catalogs" className="text-base font-semibold">
+        <h2 id="threat-intel-catalogs" className="text-section">
           {t('threatIntel.landscape.catalogsTitle')}
         </h2>
         {loading ? null : (

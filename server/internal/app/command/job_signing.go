@@ -50,6 +50,14 @@ type Unclaimer interface {
 	UnclaimForSensor(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) (bool, error)
 }
 
+// PlatformUnclaimer is Unclaimer for a take-back whose cause is the
+// platform's (the signer is down, delivery failed): the command returns to
+// pending without counting a return to the queue (requeue_count) or getting
+// its backoff, so a platform outage never uses up a job's re-queues.
+type PlatformUnclaimer interface {
+	UnclaimForPlatform(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) (bool, error)
+}
+
 // SignsJobs reports whether claims carry signed jobs.
 func (s *Service) SignsJobs() bool { return s.jobs != nil }
 
@@ -99,7 +107,7 @@ func (s *Service) signJob(ctx context.Context, sensorID string, c *commanddom.Co
 		s.logger.Warn("web scope not readable; command not handed to the sensor",
 			"command_id", c.ID.String(), "sensor_id", sensorID, "error", err)
 		// Fixed sentence; the cause is logged above, not shown.
-		return nil, contentNotSignedError{cause: err}
+		return nil, contentNotSignedError{cause: jobFault(err)}
 	}
 	now := s.now().UTC()
 	expires := now.Add(jobsign.MaxTTL)
@@ -116,7 +124,7 @@ func (s *Service) signJob(ctx context.Context, sensorID string, c *commanddom.Co
 	if err != nil {
 		s.logger.Warn("command with an undecodable custom template; not handed to the sensor",
 			"command_id", c.ID.String(), "sensor_id", sensorID)
-		return nil, fmt.Errorf("%w: %w", ErrJobNotSigned, err)
+		return nil, fmt.Errorf("%w: %w", ErrJobNotSigned, jobFault(err))
 	}
 	var lims []jobsign.Limit
 	if limits {
@@ -126,7 +134,7 @@ func (s *Service) signJob(ctx context.Context, sensorID string, c *commanddom.Co
 		if lims, err = s.statementLimits(ctx, c, targets); err != nil {
 			s.logger.Warn("scope limits not computed; command not handed to the sensor",
 				"command_id", c.ID.String(), "sensor_id", sensorID, "error", err)
-			return nil, fmt.Errorf("%w: scope limits: %w", ErrJobNotSigned, err)
+			return nil, fmt.Errorf("%w: scope limits: %w", ErrJobNotSigned, jobFault(err))
 		}
 	}
 	st := jobsign.Statement{
@@ -158,7 +166,7 @@ func (s *Service) signJob(ctx context.Context, sensorID string, c *commanddom.Co
 			if err != nil {
 				s.logger.Warn("instance scan zone not read; shared job not handed to the sensor",
 					"command_id", c.ID.String(), "sensor_id", sensorID, "error", err)
-				return nil, fmt.Errorf("%w: instance scan zone: %w", ErrJobNotSigned, err)
+				return nil, fmt.Errorf("%w: instance scan zone: %w", ErrJobNotSigned, jobFault(err))
 			}
 			st.Zone = zone
 		}
@@ -193,7 +201,7 @@ func (s *Service) signJob(ctx context.Context, sensorID string, c *commanddom.Co
 func (s *Service) contentNotSigned(c *commanddom.Command, sensorID string, err error) error {
 	s.logger.Warn("job content not pinned; command not handed to the sensor",
 		"command_id", c.ID.String(), "sensor_id", sensorID, "refused", errors.Is(err, ErrContentRefused), "error", err)
-	return contentNotSignedError{cause: err}
+	return contentNotSignedError{cause: jobFault(err)}
 }
 
 // contentNotSignedError is ErrJobNotSigned with the pinning failure kept for
@@ -219,7 +227,7 @@ func (s *Service) signClaimed(ctx context.Context, tenantID shared.ID, sensorID 
 			p, err := webScopeDelivery(c.Payload, s.sensorReadsWildcard(ctx, c, sensorID))
 			if err != nil {
 				s.logger.Warn("web scope not readable; command not handed to the sensor", "command_id", c.ID.String(), "error", err)
-				s.unclaim(ctx, tenantID, c.ID, sensorID, pinned[c.ID])
+				s.takeBackForError(ctx, jobFault(err), tenantID, c.ID, sensorID, pinned[c.ID])
 				continue
 			}
 			cp := *c
@@ -228,44 +236,128 @@ func (s *Service) signClaimed(ctx context.Context, tenantID shared.ID, sensorID 
 		}
 		return out
 	}
+	run := &signRun{}
 	out := cmds[:0:0]
-	down := false
-	limits := s.enforcesLimitsFor(ctx, tenantID, sensorID)
 	for _, c := range cmds {
-		if down {
-			// The signer did not answer for an earlier command: the rest
-			// are taken back without waiting on it again.
-			metrics.JobSigningTotal.WithLabelValues("unavailable").Inc()
-			s.unclaim(ctx, tenantID, c.ID, sensorID, pinned[c.ID])
-			continue
+		if signed := s.signOne(ctx, run, tenantID, sensorID, c, pinned[c.ID]); signed != nil {
+			out = append(out, signed)
 		}
-		signed, err := s.signJob(ctx, sensorID, c, limits)
-		if err != nil {
-			down = !errors.Is(err, ErrJobRefused)
-			s.unclaim(ctx, tenantID, c.ID, sensorID, pinned[c.ID])
-			switch rf := permanentRefusal(err); {
-			case rf != nil:
-				// The signer's ledger does not authorize this job: it would
-				// refuse it on every claim. Fail it with the reason.
-				s.failAtClaim(ctx, c, signerRefusedMessage(rf), FailureSignerRefused)
-			case errors.Is(err, ErrContentRefused):
-				down = false
-				var cr *ContentRefusedError
-				reason := "the job's content cannot be pinned"
-				if errors.As(err, &cr) {
-					reason = cr.Reason
-				}
-				s.failAtClaim(ctx, c, truncateUTF8(FailureSignerRefused+": content: "+reason, MaxFailErrorMessageBytes), FailureSignerRefused)
-			case errors.Is(err, commanddom.ErrTemplateContent):
-				down = false
-				s.failAtClaim(ctx, c, truncateUTF8(FailureSignerRefused+": "+err.Error(), MaxFailErrorMessageBytes), FailureSignerRefused)
-			}
-			continue
-		}
-		out = append(out, signed)
 	}
 	return out
 }
+
+// signRun is what the commands of one claim share while they are signed: the
+// signer did not answer for an earlier one, and whether each organization's
+// scope limits are enforced (read once).
+type signRun struct {
+	down   bool
+	limits map[shared.ID]bool
+}
+
+// signOne signs one command of a claim, or takes it back and returns nil.
+// The ceiling reached a moment ago for the command's organization or for the
+// sensor (signer_rate.go) holds it back without asking the signer; so does an
+// outage found for an earlier command of the claim (free, the failure is the
+// platform's). It is the unit a shared claim signs in turns.
+func (s *Service) signOne(ctx context.Context, run *signRun, tenantID shared.ID, sensorID string,
+	c *commanddom.Command, pinned bool,
+) *commanddom.Command {
+	if s.rateHeld(tenantID, sensorID) != nil {
+		s.takeBackForRate(ctx, tenantID, c, sensorID, pinned)
+		return nil
+	}
+	if run.down {
+		metrics.JobSigningTotal.WithLabelValues("unavailable").Inc()
+		s.unclaimPlatformWide(ctx, tenantID, c.ID, sensorID, pinned)
+		return nil
+	}
+	limits, known := run.limits[tenantID]
+	if !known {
+		limits = s.enforcesLimitsFor(ctx, tenantID, sensorID)
+		if run.limits == nil {
+			run.limits = map[shared.ID]bool{}
+		}
+		run.limits[tenantID] = limits
+	}
+	started := s.clock()
+	signed, err := s.signJob(ctx, sensorID, c, limits)
+	if err != nil {
+		down, _ := s.unsigned(ctx, err, c, sensorID, pinned, started, true)
+		run.down = run.down || down
+		return nil
+	}
+	s.signer.succeeded(started)
+	s.freeTakeBacks.handedOut(tenantID, c.ID, s.clock())
+	return signed
+}
+
+// unsigned takes back a command signJob did not sign, by what the error says,
+// and reports whether the signer is down (claims then hold, signer_breaker.go)
+// or its rate ceiling was reached (limited: signer_rate.go).
+//
+//   - The signer did not answer (ErrSignerDown): free, never counted, and
+//     claims hold. The only cause that opens the breaker.
+//   - The signer refused the statement: it is up. The take-back is charged to
+//     the job as a return to the queue; a refusal for good, and content the
+//     platform will not pin, fail the job now (failPermanent).
+//   - The signer's rate ceiling (429): free, never counted, no breaker; the
+//     organization (or sensor) waits a moment and the job is withheld with
+//     signer_rate_limited (signer_rate.go).
+//   - Anything else (a cause tied to the job, or a read of the database or
+//     policy): free, counted towards the bound on free take-backs
+//     (takeBackForError). It never opens the breaker and never stops the
+//     rest of the claim.
+func (s *Service) unsigned(ctx context.Context, err error, c *commanddom.Command, sensorID string,
+	keepPin bool, started time.Time, failPermanent bool,
+) (down, limited bool) {
+	if signerDown(err) {
+		s.signer.failed(s.clock())
+		s.unclaimPlatformWide(ctx, c.TenantID, c.ID, sensorID, keepPin)
+		return true, false
+	}
+	if rf := rateRefusal(err); rf != nil {
+		// The signer answered: its rate ceiling for this organization or
+		// sensor was reached. The job is not at fault and nothing is down.
+		s.signer.succeeded(started)
+		s.pauseRate(c.TenantID, sensorID, rf)
+		s.takeBackForRate(ctx, c.TenantID, c, sensorID, keepPin)
+		return false, true
+	}
+	refused := errors.Is(err, ErrJobRefused)
+	if refused {
+		// The signer answered, with a refusal: it is up.
+		s.signer.succeeded(started)
+	}
+	if !refused && !errors.Is(err, ErrContentRefused) && !errors.Is(err, commanddom.ErrTemplateContent) {
+		s.takeBackForError(ctx, err, c.TenantID, c.ID, sensorID, keepPin)
+		return false, false
+	}
+	s.unclaim(ctx, c.TenantID, c.ID, sensorID, keepPin)
+	if !failPermanent {
+		return false, false
+	}
+	switch rf := permanentRefusal(err); {
+	case rf != nil:
+		// The signer's ledger does not authorize this job: it would
+		// refuse it on every claim. Fail it with the reason.
+		s.failAtClaim(ctx, c, signerRefusedMessage(rf), FailureSignerRefused)
+	case errors.Is(err, ErrContentRefused):
+		var cr *ContentRefusedError
+		reason := "the job's content cannot be pinned"
+		if errors.As(err, &cr) {
+			reason = cr.Reason
+		}
+		s.failAtClaim(ctx, c, truncateUTF8(FailureSignerRefused+": content: "+reason, MaxFailErrorMessageBytes), FailureSignerRefused)
+	case errors.Is(err, commanddom.ErrTemplateContent):
+		s.failAtClaim(ctx, c, truncateUTF8(FailureSignerRefused+": "+err.Error(), MaxFailErrorMessageBytes), FailureSignerRefused)
+	}
+	return false, false
+}
+
+// signerDown reports whether a signing error is the signer not answering. It
+// is a positive test of one typed error: any other error, including one added
+// later, is not an outage and does not hold claims.
+func signerDown(err error) bool { return errors.Is(err, ErrSignerDown) }
 
 // FailureSignerRefused: the job signer refused the job for good (outside
 // its scope ledger); the command is failed with the reason.
@@ -290,8 +382,81 @@ func signerRefusedMessage(rf *jobsign.RefusalError) string {
 }
 
 // unclaim takes back a claim that was not signed. A failure is logged: the
-// command then waits for its lease to expire, still never unsigned.
+// command then waits for its lease to expire, still never unsigned. The
+// take-back counts as a return to the queue (requeue_count and its backoff):
+// use unclaimPlatform when the cause is the platform's.
 func (s *Service) unclaim(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) {
+	s.takeBack(ctx, tenantID, commandID, sensorID, keepPin, true)
+}
+
+// unclaimPlatform is unclaim for a failure of the platform (the claimed rows
+// could not be read back, stamped or delivered): the job is not charged a
+// return to the queue.
+//
+// The take-back is free, but bounded: after maxFreeTakeBacks in a row without
+// a successful hand-out of the job, it is failed with a reason (a job whose
+// content never prepares must not cycle for ever). See takeBackBound.
+func (s *Service) unclaimPlatform(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) {
+	s.countedTakeBack(ctx, tenantID, commandID, sensorID, keepPin, false)
+}
+
+// unclaimUnattributed is unclaimPlatform for a failure that does not name the
+// job (a database error, a policy read): the job fails at the bound only if
+// the platform handed out another job since this job's count started. During
+// an outage nothing is handed out, so nothing fails, however long it lasts.
+func (s *Service) unclaimUnattributed(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) {
+	s.countedTakeBack(ctx, tenantID, commandID, sensorID, keepPin, true)
+}
+
+func (s *Service) countedTakeBack(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin, needHandOut bool) {
+	s.takeBack(ctx, tenantID, commandID, sensorID, keepPin, false)
+	if !s.freeTakeBacks.add(tenantID, commandID, s.clock(), needHandOut) {
+		return
+	}
+	cmd, err := s.repo.GetByTenantAndID(ctx, tenantID, commandID)
+	if err != nil {
+		s.logger.Warn("job taken back too often not read to fail it", "command_id", commandID.String(), "error", err)
+		return
+	}
+	s.failAtClaim(ctx, cmd, truncateUTF8(fmt.Sprintf("the job could not be handed to a sensor after %d tries; "+
+		"the platform could not prepare it", maxFreeTakeBacks), MaxFailErrorMessageBytes), scanrundom.FailureQueueError)
+	s.freeTakeBacks.reset(tenantID, commandID)
+}
+
+// takeBackForError takes back a claimed job after a failure of the claim
+// that came after the claim (read-back, stamping, delivery).
+//
+// A cause tied to the job itself (jobFault: its payload) counts towards the
+// bound on free take-backs. Any other cause counts too, but fails the job only
+// while the platform hands out other jobs (unclaimUnattributed): a real outage
+// never fails a job, however long it lasts.
+func (s *Service) takeBackForError(ctx context.Context, err error, tenantID, commandID shared.ID, sensorID string, keepPin bool) {
+	var jf *jobFaultError
+	if errors.As(err, &jf) {
+		s.unclaimPlatform(ctx, tenantID, commandID, sensorID, keepPin)
+		return
+	}
+	s.unclaimUnattributed(ctx, tenantID, commandID, sensorID, keepPin)
+}
+
+// unclaimPlatformWide is unclaimPlatform for a signer that does not answer:
+// free and never counted towards the bound, however long it lasts.
+func (s *Service) unclaimPlatformWide(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin bool) {
+	s.takeBack(ctx, tenantID, commandID, sensorID, keepPin, false)
+}
+
+func (s *Service) takeBack(ctx context.Context, tenantID, commandID shared.ID, sensorID string, keepPin, count bool) {
+	if !count {
+		if u, ok := s.repo.(PlatformUnclaimer); ok {
+			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if _, err := u.UnclaimForPlatform(uctx, tenantID, commandID, sensorID, keepPin); err != nil {
+				s.logger.Error("unsigned claim not taken back; it waits for its lease to expire",
+					"command_id", commandID.String(), "sensor_id", sensorID, "error", err)
+			}
+			return
+		}
+	}
 	u, ok := s.repo.(Unclaimer)
 	if !ok {
 		return

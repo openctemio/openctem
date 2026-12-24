@@ -629,6 +629,9 @@ export type AdminApprovalAction =
   | 'organization.purge'
   | 'user.reset_mfa'
   | 'admin.promote_super_admin'
+  | 'private_networks.open'
+  | 'platform_role.assign'
+  | 'second_approval.off'
 
 export type AdminApprovalStatus =
   'pending' | 'approved' | 'rejected' | 'canceled' | 'expired' | 'used'
@@ -984,6 +987,19 @@ export interface SettingChange {
   changed_by?: string
 }
 
+/**
+ * Security > Approvals: whether opening private network ranges and giving a
+ * platform role also need another platform owner (GET/PUT /admin/settings/second-approval).
+ */
+export interface SecondApprovalSettings extends SettingChange {
+  enabled: boolean
+  /** console or default (off) */
+  source: string
+  /** another platform owner can approve, so it can be turned on */
+  can_enable: boolean
+  version: number
+}
+
 /** The platform layer of the scan identification markers. */
 export interface ScanIdentificationSettings extends SettingChange {
   user_agent: string
@@ -1219,11 +1235,21 @@ export interface PlatformAISettings extends SettingChange {
   base_url: string
   allow_private: boolean
   allowed_models: string[]
+  /** Requests the provider gets at the same time; 0: not chosen. */
+  max_parallel: number
+  /** The number that applies. */
+  parallel: number
   allow_org_provider: boolean
   org_policy_version: number
   key_set: boolean
   locked_by_environment: boolean
   providers: string[]
+  /** This provider can be marked as internal (absent on an older server). */
+  may_be_internal?: boolean
+  /** The mark in force; who set it and when. */
+  internal?: SettingChange & { run_by: string }
+  /** How many organizations could then choose to send it real data. */
+  organizations?: number
   version: number
 }
 

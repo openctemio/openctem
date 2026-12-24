@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/sqlday"
 )
 
 // DashboardRepository implements app.DashboardStatsRepository using PostgreSQL.
@@ -40,7 +41,7 @@ func (r *DashboardRepository) GetFindingStats(ctx context.Context, tenantID shar
 	query := `
 		WITH base AS (
 			SELECT id, severity, status, vulnerability_id, cvss_score FROM findings
-			WHERE tenant_id = $1 AND status NOT IN ('draft', 'in_review') AND NOT branch_only` + findingExcl(ctx, "asset_id") + `
+			WHERE tenant_id = $1 AND status NOT IN ('draft', 'in_review') AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + `
 		),
 		total AS (SELECT COUNT(*) AS cnt FROM base),
 		by_sev AS (SELECT severity, COUNT(*) AS cnt FROM base GROUP BY severity),
@@ -96,7 +97,7 @@ func (r *DashboardRepository) GetRepositoryStats(ctx context.Context, tenantID s
 
 	// Get total count of repositories (assets with type 'repository')
 	err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM assets WHERE deleted_at IS NULL AND tenant_id = $1`+programAssetExcl(ctx, "")+` AND asset_type = 'repository'`,
+		`SELECT COUNT(*) FROM assets WHERE deleted_at IS NULL AND tenant_id = $1`+programAssetExcl(ctx, "")+` AND NOT out_of_scope_hides(out_of_scope_kind) AND asset_type = 'repository'`,
 		tenantID.String(),
 	).Scan(&stats.Total)
 	if err != nil {
@@ -106,7 +107,7 @@ func (r *DashboardRepository) GetRepositoryStats(ctx context.Context, tenantID s
 	// Get count of repositories with findings
 	err = r.db.QueryRowContext(ctx,
 		`SELECT COUNT(DISTINCT a.id) FROM assets a
-		 INNER JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+`
+		 INNER JOIN findings f ON f.tenant_id = a.tenant_id AND f.asset_id = a.id AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+`
 		 WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.asset_type = 'repository'`,
 		tenantID.String(),
 	).Scan(&stats.WithFindings)
@@ -132,7 +133,7 @@ func (r *DashboardRepository) GetRecentActivity(ctx context.Context, tenantID sh
 		        f.message as description,
 		        f.created_at
 		 FROM findings f
-		 WHERE f.tenant_id = $1 AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+` AND `+scopeCond+`
+		 WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+` AND `+scopeCond+`
 		 ORDER BY f.created_at DESC
 		 LIMIT $`+itoa(len(args)),
 		args...,
@@ -196,7 +197,7 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 				COUNT(*) FILTER (WHERE `+vulnerability.OpenStatusSQL("status")+` AND `+vulnerability.NotHeldSQL("verification_state")+`) AS open_cnt,
 				COUNT(*) FILTER (WHERE `+vulnerability.OpenStatusSQL("status")+` AND `+vulnerability.NotHeldSQL("verification_state")+` AND sla_status IN ('exceeded','overdue')) AS overdue_cnt
 			FROM findings
-			WHERE tenant_id = $1 AND status NOT IN ('draft', 'in_review') AND NOT branch_only`+findingExcl(ctx, "asset_id")+` AND `+findingIn+`
+			WHERE tenant_id = $1 AND status NOT IN ('draft', 'in_review') AND NOT branch_only AND NOT asset_out_of_scope`+findingExcl(ctx, "asset_id")+` AND `+findingIn+`
 			GROUP BY GROUPING SETS ((severity), (status), ())
 		),
 		asset_agg AS (
@@ -207,19 +208,19 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 				COALESCE(AVG(risk_score), 0) AS avg_risk,
 				COUNT(*) FILTER (WHERE asset_type = 'repository') AS repo_cnt
 			FROM assets
-			WHERE deleted_at IS NULL AND tenant_id = $1 AND `+assetIn+MetricsInventorySQL(ctx, "assets.id")+programAssetExcl(ctx, "")+`
+			WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind) AND `+assetIn+MetricsInventorySQL(ctx, "assets.id")+programAssetExcl(ctx, "")+`
 			GROUP BY GROUPING SETS ((asset_type), (status), (NULLIF(sub_type, '')), ())
 		),
 		avg_cvss AS (
 			SELECT COALESCE(AVG(COALESCE(f.cvss_score, v.cvss_score)), 0) AS val
 			FROM findings f JOIN vulnerabilities v ON f.vulnerability_id = v.id
-			WHERE f.tenant_id = $1 AND f.status NOT IN ('draft', 'in_review') AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+` AND `+fIn+`
+			WHERE f.tenant_id = $1 AND f.status NOT IN ('draft', 'in_review') AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+` AND `+fIn+`
 		),
 		repo_with_findings AS (
 			SELECT COUNT(*) AS cnt
 			FROM assets a
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.asset_type = 'repository' AND `+aIn+`
-				AND EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = a.tenant_id AND f.asset_id = a.id AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+`)
+				AND EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = a.tenant_id AND f.asset_id = a.id AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+`)
 		)
 		SELECT 'asset_total' AS grp, '' AS key, cnt, 0::float8 AS val FROM asset_agg WHERE g_type = 1 AND g_status = 1 AND g_sub = 1
 		UNION ALL SELECT 'atype', asset_type, cnt, 0 FROM asset_agg WHERE g_type = 0
@@ -291,7 +292,7 @@ func (r *DashboardRepository) GetAllStats(ctx context.Context, tenantID shared.I
 		        f.message as description,
 		        f.created_at
 		 FROM findings f
-		 WHERE f.tenant_id = $1 AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+`
+		 WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+publishedExcl("f")+`
 		 ORDER BY f.created_at DESC
 		 LIMIT 10`,
 		tid,
@@ -329,8 +330,8 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 	rows, err := r.db.QueryContext(ctx, `
 		WITH months AS (
 			SELECT generate_series(
-				date_trunc('month', NOW()) - ($2::int - 1) * interval '1 month',
-				date_trunc('month', NOW()),
+				date_trunc('month', `+sqlday.Now+`) - ($2::int - 1) * interval '1 month',
+				date_trunc('month', `+sqlday.Now+`),
 				interval '1 month'
 			) AS month_start
 		),
@@ -339,7 +340,7 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 		-- ~195ms -> ~115ms on a 200k-finding tenant, identical rows.
 		agg AS (
 			SELECT
-				date_trunc('month', f.created_at) AS month_start,
+				date_trunc('month', `+sqlday.Clock("f.created_at")+`) AS month_start,
 				COUNT(*) FILTER (WHERE f.severity = 'critical') AS critical,
 				COUNT(*) FILTER (WHERE f.severity = 'high') AS high,
 				COUNT(*) FILTER (WHERE f.severity = 'medium') AS medium,
@@ -347,10 +348,10 @@ func (r *DashboardRepository) GetFindingTrend(ctx context.Context, tenantID shar
 				COUNT(*) FILTER (WHERE f.severity IN ('info', 'none')) AS info
 			FROM findings f
 			WHERE f.tenant_id = $1
-				AND f.created_at >= date_trunc('month', NOW()) - ($2::int - 1) * interval '1 month'
-				AND f.created_at < date_trunc('month', NOW()) + interval '1 month'
+				AND f.created_at >= `+sqlday.Start("date_trunc('month', "+sqlday.Now+") - ($2::int - 1) * interval '1 month'")+`
+				AND f.created_at < `+sqlday.Start("date_trunc('month', "+sqlday.Now+") + interval '1 month'")+`
 				AND f.status NOT IN ('draft', 'in_review')
-				AND NOT f.branch_only`+findingExcl(ctx, "f.asset_id")+`
+				AND NOT f.branch_only AND NOT f.asset_out_of_scope`+findingExcl(ctx, "f.asset_id")+`
 				AND `+inScope+`
 			GROUP BY 1
 		)
@@ -404,7 +405,7 @@ func (r *DashboardRepository) GetMTTRMetrics(ctx context.Context, tenantID share
 		COALESCE(AVG(EXTRACT(EPOCH FROM (resolved_at - first_detected_at)) / 3600), 0) as avg_hours
 		FROM findings
 		WHERE tenant_id = $1
-		AND NOT branch_only` + findingExcl(ctx, "asset_id") + `
+		AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + `
 		AND ` + vulnerability.RemediatedSQL("") + `
 		AND resolved_at IS NOT NULL AND first_detected_at IS NOT NULL
 		AND resolved_at >= first_detected_at
@@ -461,32 +462,32 @@ func (r *DashboardRepository) GetRiskVelocity(ctx context.Context, tenantID shar
 	// by week, then joined to the week series; this replaces a join of every
 	// week with every finding of the tenant. Both scans read the same rows the
 	// per-week join did: published findings, not branch-only, in scope.
-	rowFilter := `f.tenant_id = $1 AND NOT f.branch_only` + findingExcl(ctx, "f.asset_id") + publishedExcl("f") + ` AND ` + inScope("f.asset_id")
+	rowFilter := `f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + publishedExcl("f") + ` AND ` + inScope("f.asset_id")
 	query := `WITH weeks AS (
 		SELECT generate_series(
-			date_trunc('week', NOW() - ($2::int || ' weeks')::interval),
-			date_trunc('week', NOW()),
+			date_trunc('week', ` + sqlday.Now + ` - ($2::int || ' weeks')::interval),
+			date_trunc('week', ` + sqlday.Now + `),
 			'1 week'::interval
 		) AS week_start
 	),
 	bounds AS (
-		SELECT date_trunc('week', NOW() - ($2::int || ' weeks')::interval) AS lo,
-			date_trunc('week', NOW()) + '1 week'::interval AS hi
+		SELECT ` + sqlday.Start("date_trunc('week', "+sqlday.Now+" - ($2::int || ' weeks')::interval)") + ` AS lo,
+			` + sqlday.Start("date_trunc('week', "+sqlday.Now+") + '1 week'::interval") + ` AS hi
 	),
 	created AS (
-		SELECT date_trunc('week', f.created_at) AS wk, COUNT(*) AS n
+		SELECT date_trunc('week', ` + sqlday.Clock("f.created_at") + `) AS wk, COUNT(*) AS n
 		FROM findings f, bounds b
 		WHERE ` + rowFilter + ` AND f.created_at >= b.lo AND f.created_at < b.hi
 		GROUP BY 1
 	),
 	resolved AS (
-		SELECT date_trunc('week', f.resolved_at) AS wk, COUNT(*) AS n
+		SELECT date_trunc('week', ` + sqlday.Clock("f.resolved_at") + `) AS wk, COUNT(*) AS n
 		FROM findings f, bounds b
 		WHERE ` + rowFilter + ` AND f.resolved_at >= b.lo AND f.resolved_at < b.hi
 			AND ` + vulnerability.RemediatedSQL("f") + `
 		GROUP BY 1
 	)
-	SELECT w.week_start, COALESCE(c.n, 0), COALESCE(r.n, 0)
+	SELECT ` + sqlday.Start("w.week_start") + `, COALESCE(c.n, 0), COALESCE(r.n, 0)
 	FROM weeks w
 	LEFT JOIN created c ON c.wk = w.week_start
 	LEFT JOIN resolved r ON r.wk = w.week_start
@@ -565,7 +566,7 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 		SELECT snapshot_date, risk_score_avg, findings_open, sla_compliance_pct,
 			p0_open, p1_open, p2_open, p3_open, risk_version, priority_version
 		FROM risk_snapshots
-		WHERE tenant_id = $1 AND snapshot_date >= CURRENT_DATE - MAKE_INTERVAL(days => $2)
+		WHERE tenant_id = $1 AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 		ORDER BY snapshot_date ASC
 	`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), days)
@@ -614,7 +615,7 @@ func (r *DashboardRepository) scoringChangesSince(ctx context.Context, tenantID 
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT created_at, kind, source, summary FROM scoring_changes
 		WHERE (tenant_id = $1 OR tenant_id IS NULL)
-		  AND created_at >= CURRENT_DATE - MAKE_INTERVAL(days => $2)
+		  AND created_at >= `+sqlday.Start(sqlday.Today+" - $2::int")+`
 		ORDER BY created_at, id`, tenantID.String(), days)
 	if err != nil {
 		return nil, fmt.Errorf("scoring changes: %w", err)
@@ -678,13 +679,13 @@ func (r *DashboardRepository) GetDataQualityScorecard(ctx context.Context, tenan
 					ORDER BY EXTRACT(epoch FROM NOW() - last_seen) / 3600.0
 				) FILTER(WHERE last_seen IS NOT NULL), 0) AS median_last_seen_age_hours,
 				COUNT(*) FILTER(WHERE last_seen IS NOT NULL AND last_seen < NOW() - INTERVAL '30 days') AS stale_count
-			FROM assets WHERE deleted_at IS NULL AND tenant_id = $1` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
+			FROM assets WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
 		),
 		finding_stats AS (
 			SELECT
 				COUNT(*) AS total,
 				COUNT(*) FILTER(WHERE metadata IS NOT NULL AND metadata != '{}'::jsonb) AS with_evidence
-			FROM findings WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
+			FROM findings WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
 		),
 		dedup_stats AS (
 			` + dedupSQL + `
@@ -751,34 +752,40 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 				COUNT(*) FILTER (WHERE sla_status IN ('exceeded','overdue')) AS sla_breached,
 				COUNT(*) FILTER (WHERE sla_status IS NOT NULL AND sla_status <> 'not_applicable') AS sla_tracked
 			FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
+		),
+		out_of_scope AS (
+			-- What every other figure leaves out, said on its own line.
+			SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE severity = 'critical') AS critical
+			FROM findings
+			WHERE tenant_id = $1 AND NOT branch_only AND asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.OpenStatusSQL("status") + ` AND ` + vulnerability.NotHeldSQL("verification_state") + `
 		),
 		resolved_in_period AS (
 			SELECT severity, priority_class, resolved_at, first_detected_at
 			FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
 				AND ` + vulnerability.RemediatedSQL("") + `
 				AND resolved_at >= NOW() - ($2::int || ' days')::interval
 		),
 		total_resolved AS (
 			SELECT COUNT(*) AS cnt FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.RemediatedSQL("") + `
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND ` + vulnerability.RemediatedSQL("") + `
 		),
 		regressions AS (
 			SELECT COUNT(*) AS cnt FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND is_regression = true
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + ` AND is_regression = true
 			  AND last_reopened_at >= NOW() - ($2::int || ' days')::interval
 		),
 		new_in_period AS (
 			SELECT id FROM findings
-			WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + publishedExcl("findings") + ` AND ` + inScope("asset_id") + ` AND created_at >= NOW() - ($2::int || ' days')::interval
+			WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + publishedExcl("findings") + ` AND ` + inScope("asset_id") + ` AND created_at >= NOW() - ($2::int || ' days')::interval
 		),
 		risk_score AS (
 			-- Average over SCORED assets only (risk_score > 0), matching the
 			-- risk-trend risk_score_avg (risk_snapshots) so the executive hero
 			-- number equals the trend's latest point. prev_risk below reads that
 			-- same filtered snapshot average, keeping risk_score_change consistent.
-			SELECT COALESCE(AVG(risk_score) FILTER (WHERE risk_score > 0), 0) AS current_score FROM assets WHERE deleted_at IS NULL AND tenant_id = $1` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
+			SELECT COALESCE(AVG(risk_score) FILTER (WHERE risk_score > 0), 0) AS current_score FROM assets WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND ` + inScope("assets.id") + `
 		),
 		prev_risk AS (
 			-- Oldest risk_snapshots row within the window; used to compute
@@ -786,14 +793,14 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			SELECT risk_score_avg AS prev_score
 			FROM risk_snapshots
 			WHERE tenant_id = $1` + prevRisk + `
-				AND snapshot_date >= (CURRENT_DATE - ($2::int || ' days')::interval)::date
+				AND snapshot_date >= ` + sqlday.Today + ` - $2::int
 			ORDER BY snapshot_date ASC
 			LIMIT 1
 		),
 		crown_jewels AS (
 			SELECT COUNT(DISTINCT a.id) AS cnt
 			FROM assets a
-			INNER JOIN findings f ON f.asset_id = a.id AND f.tenant_id = $1 AND NOT f.branch_only` + findingExcl(ctx, "f.asset_id") + ` AND ` + inScope("f.asset_id") + `
+			INNER JOIN findings f ON f.asset_id = a.id AND f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + ` AND ` + inScope("f.asset_id") + `
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 			WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.is_crown_jewel
 		),
@@ -832,8 +839,9 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			mh.mean, mh.med, mh.p90, mh.n,
 			cj.cnt,
 			reg.cnt,
-			tr.cnt
-		FROM risk_score rs, mttr_critical mc, mttr_high mh, crown_jewels cj,
+			tr.cnt,
+			oos.total, oos.critical
+		FROM out_of_scope oos, risk_score rs, mttr_critical mc, mttr_high mh, crown_jewels cj,
 		     regressions reg, total_resolved tr, open_agg oa
 		LEFT JOIN prev_risk pr ON TRUE
 	`
@@ -864,6 +872,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		&summary.CrownJewelsAtRisk,
 		&summary.RegressionCount,
 		&totalResolved,
+		&summary.OutOfScopeOpen, &summary.OutOfScopeCritical,
 	)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("executive summary: %w", err)
@@ -890,7 +899,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 			COALESCE(a.name, '') AS asset_name, f.epss_score, COALESCE(f.is_in_kev, FALSE)
 		FROM findings f
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = $1
-		WHERE f.tenant_id = $1 AND NOT f.branch_only` + findingExcl(ctx, "f.asset_id") + ` AND ` + topIn("f.asset_id") + ` AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope` + findingExcl(ctx, "f.asset_id") + ` AND ` + topIn("f.asset_id") + ` AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
 		ORDER BY f.priority_class ASC NULLS LAST, f.epss_score DESC NULLS LAST
 		LIMIT 5
 	`
@@ -935,7 +944,7 @@ func (r *DashboardRepository) GetMTTRAnalytics(ctx context.Context, tenantID sha
 			SELECT severity, priority_class, EXTRACT(EPOCH FROM (resolved_at - first_detected_at)) / 3600 AS hrs
 			FROM findings
 			WHERE tenant_id = $1
-				AND NOT branch_only` + findingExcl(ctx, "asset_id") + `
+				AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + `
 				AND ` + vulnerability.RemediatedSQL("") + `
 				AND resolved_at >= NOW() - ($2::int || ' days')::interval
 				AND resolved_at IS NOT NULL
@@ -1019,13 +1028,13 @@ func (r *DashboardRepository) GetProcessMetrics(ctx context.Context, tenantID sh
 			SELECT
 				COUNT(*) FILTER(WHERE last_seen < NOW() - INTERVAL '7 days') AS stale,
 				COUNT(*) AS total
-			FROM assets WHERE deleted_at IS NULL AND tenant_id = $1` + programAssetExcl(ctx, "") + ` AND status != 'archived' AND ` + inScope("assets.id") + `
+			FROM assets WHERE deleted_at IS NULL AND tenant_id = $1 AND NOT out_of_scope_hides(out_of_scope_kind)` + programAssetExcl(ctx, "") + ` AND status != 'archived' AND ` + inScope("assets.id") + `
 		),
 		assign_stats AS (
 			SELECT
 				COUNT(*) FILTER(WHERE assigned_to IS NULL AND ` + vulnerability.OpenStatusSQL("status") + `) AS unassigned,
 				COALESCE(AVG(EXTRACT(epoch FROM assigned_at - created_at) / 3600) FILTER(WHERE assigned_at IS NOT NULL), 0) AS avg_assign_hours
-			FROM findings WHERE tenant_id = $1 AND NOT branch_only` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
+			FROM findings WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope` + findingExcl(ctx, "asset_id") + ` AND ` + inScope("asset_id") + `
 			AND created_at >= NOW() - ($2 || ' days')::interval
 		)
 		SELECT

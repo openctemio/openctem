@@ -44,6 +44,11 @@ import (
 //	                                           + reason (critical audit, admins told);
 //	                                           test: the same permission, rate limited,
 //	                                           resolves only
+//	/admin/settings/second-approval        any admin   PUT: platform owner
+//	                                           (platform.settings.network) + fresh step-up
+//	                                           + reason (critical audit, admins told);
+//	                                           turning it on needs another owner who can
+//	                                           approve, turning it off a second approval
 //	/admin/settings/vulnfeed-sources       any admin   PUT: platform owner
 //	                                           (platform.settings.feed_sources) + fresh
 //	                                           step-up + reason (critical audit, admins
@@ -126,6 +131,8 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		r.GET("/", on(ai, ps.GetPlatformAI))
 		r.PUT("/", on(ai, ps.UpdatePlatformAI), freshStepUp("settings.ai"))
 		r.POST("/test", on(ai, ps.TestPlatformAI))
+		r.PUT("/internal", on(ai, ps.MarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
+		r.DELETE("/internal", on(ai, ps.UnmarkPlatformAIInternal), freshStepUp("settings.ai_internal"))
 		r.PUT("/org-policy", on(ai, ps.UpdateOrgAIPolicy), freshStepUp("settings.ai_org_policy"))
 	}, adminMiddlewares...)
 	// Blocked target names (RFC-154).
@@ -150,6 +157,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 			testMW = append(testMW, h.AdminDestinationTestLimiter.WriteMiddleware())
 		}
 		r.POST("/test", on(privateDest, ps.TestPrivateDestination), testMW...)
+	}, adminMiddlewares...)
+	// Second approval of private networks and platform roles: off until a
+	// platform owner turns it on; turning it off is itself protected.
+	secondApproval := ps.SecondApproval != nil
+	router.Group("/api/v1/admin/settings/second-approval", func(r Router) {
+		r.GET("/", on(secondApproval, ps.GetSecondApproval))
+		r.PUT("/", on(secondApproval, ps.UpdateSecondApproval), freshStepUp("settings.second_approval"))
 	}, adminMiddlewares...)
 	// Outbound connections: routes every organization's integration traffic.
 	// The test sends one request through the chosen route, bounded per

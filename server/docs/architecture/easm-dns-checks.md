@@ -21,7 +21,16 @@ window are not asked again):
 | Dangling DNS | active `domain` and `subdomain` assets | a CNAME whose target does not exist; a delegation whose name servers do not exist | `dangling_cname`, `dangling_ns` |
 | Email posture | active `domain` assets that are registrable domains (subdomains inherit the organisation's DMARC policy), plus root-domain seeds (discovery on) and verified domains that no domain asset covers, checked by name (22c B3; state in `easm_dns_name_state`, migration 001017; the exposure is linked to no asset until a domain asset exists, whose first check clears it) | SPF, DMARC, MTA-STS and TLS-RPT gaps | `email_security_weak` |
 
-Code: `internal/app/easmdns` (checks, service), `pkg/dnsprobe` (DNS client),
+**Answers first, rules second.** A run takes the due names of one domain (at most
+50) and collects every answer the check needs (`Collector`; what is asked is fixed by
+`contract/dnsposture`). The rules then read those answers and ask nothing themselves, so they
+judge the same whatever way the answers came. A question that is not among the answers decides
+nothing: it is never read as "no record". One collection ends after 80 seconds; a name it did not
+reach is not marked as checked and goes first in the next run. A wildcard record is checked through
+a made-up name below it (`openctem-wildcard-check`).
+Spec: [DNS posture on the server](../specs/easm-dns-posture-server.md).
+
+Code: `internal/app/easmdns` (collection, checks, service), `pkg/dnsprobe` (DNS client),
 `internal/infra/postgres/easm_dns_repository.go`, migration 000325.
 
 **Attribution and scope.** The checks run the platform's own resolver, so
@@ -41,10 +50,43 @@ they only ask about names that are the tenant's (research/84 F9):
   against third parties;
 - a `rejected` name is never checked.
 
+**Exclusions.** An exclusion means "do not test this system". A lookup through the platform's resolver
+does not touch the system, so an inventory name is still looked up when it is excluded. Nothing excluded
+is asked **directly**, which only the lame delegation check does (below): not about an excluded name,
+and no name server that is excluded by its own name, by an alias, or by the address that would be
+dialled. When the exclusions cannot be read, no name server is asked directly. The delegation is then
+not judged: the outcome is `excluded` (`unknown` when the exclusions could not be read), the asset's
+Coverage says "Not checked", an open exposure stays open and none is raised.
+
 The filter is one tenant-scoped query (`DueTargets` in
 `easm_dns_repository.go`), matched the same way as the scope coverage count.
 A name that leaves the scope simply stops being due; its open exposures stay
 as they are until a person or a later in-scope check resolves them.
+
+**One way, no fallback.** Everything that asks DNS for these checks goes through one switch
+(`easmdns.Routed`, `internal/server/dns_way.go`): the checks, look-alikes, and the check of names a scan
+left out. Today it always says "directly". When the chosen way cannot answer, nothing is asked another
+way: the run ends, the names that are left stay due, and what was found before stays with its date. One
+domain without an answer in time goes to the end of the line; two in a row end the run. An undecided
+check counts as no failure of the asset, so no alert or pause follows from it.
+
+**Look-alike domains** follow the same rule. A candidate whose answers are incomplete, or whose name server
+question fails, keeps its last known answer and is checked again. When only the question for its addresses
+or its mail servers fails, the last known answer to that question stays and the rest is saved.
+
+**Through a platform sensor (built, not used yet).** `ThroughSensor` collects the same answers with a
+lookup job (`check.dns_posture@1`, the mechanism of
+[certificate lookups](certificate-transparency-monitoring.md)):
+
+- the job names one organization and one registered domain. The job signer refuses a public suffix, a
+  name below a registered domain, an address and every name that is not registered at a public registry
+  (`corp.lan`); the sensor asks only about names at or below the domain. Such internal names are not
+  checked on this way, and the check says so;
+- only a platform-owned sensor serves it. The platform learns the capability from the sensor's
+  heartbeat, since it refuses such a sensor's manifest and config report;
+- the answer is replayed against what was asked: other answers are dropped, a broken one is an error;
+- at most two jobs wait or run at once on the installation, counted in `sensor_lookup_jobs` for all
+  replicas, and organizations take turns. An asker waits 200 seconds from when its job has a place.
 
 ## Dangling DNS
 
@@ -111,6 +153,15 @@ space, or no record). A missing target that now answers from a third party
 keeps `dangling_cname` open and raises a suspected `subdomain_takeover`; a
 takeover template match on a name whose CNAME chain ends at a listed provider
 is confirmed without an earlier DNS-only record (`provider_unclaimed_page`).
+
+**Addresses in a takeover exposure.** It names the public addresses the name
+answers from and says "a private address" for others. The rule is
+`contract/addrscope`, for IPv4 and IPv6. Rows stored earlier keep their values
+and are read the same way (`pkg/domain/exposure/shown.go`), a search included;
+the next check writes them the new way. The names of the alias chain and its
+target stay as DNS gave them: they are what makes a takeover understandable. The
+scan preview follows the same rule for addresses, and still says which zone a
+target goes to, because that is its purpose.
 Flow diagram and response classes: [easm.md](easm.md#4p-dangling-dns-lifecycle-built).
 
 ```mermaid
@@ -184,27 +235,34 @@ lame delegation looks like through a recursive resolver), the check
    stopping at the registrable domain, so public-suffix (TLD) servers are
    never asked;
 2. asks up to 3 addresses of the parent's name servers for the name's `NS`
-   **without recursion** (`dnsprobe.QueryServer`, RD=0) and reads the referral
+   **without recursion** (RD=0) and reads the referral
    from the authority section (an authoritative answer means the name is not
    delegated: nothing concluded);
-3. asks each delegated name server (at most 8) for the name's `SOA` without
+3. asks each delegated name server (at most 8, 4 addresses each) for the name's `SOA` without
    recursion; a server that does not answer authoritatively is lame, one that
    does not exist is missing.
 
 All servers lame or missing: `dangling_ns` medium with `lame_name_servers` in
 the details; some: low; none: nothing concluded (`unknown`, the SERVFAIL has
 another cause, e.g. DNSSEC). **Safety:** every server address comes from DNS
-data, so `QueryServer` accepts only a public IP literal under the platform's
-SSRF policy (`httpsec.IsIPBlocked`: loopback, RFC 1918, link-local/metadata,
-CGNAT … refused before anything is sent), always port 53, through the same
-rate limiter and 3 s bound. A delegated server reachable only at a refused
+data. The collection refuses every private or reserved address
+(`contract/addrscope`), also in a range the operator opened for other uses, and the
+client checks the address again under the platform's SSRF policy
+(`httpsec.IsIPBlocked`) before anything is sent, always to port 53, through the
+same rate limiter and time bound. A delegated server reachable only at a refused
 address is not judged at all, so a private name server is never called lame.
+When that leaves nothing to judge (also when the parent zone's own servers are
+private, as in a split zone), the outcome is `private_name_server`: the asset's
+Coverage says "Not checked", names the server (never its address), and an open
+exposure stays open. When a name server is left out because of an exclusion, the
+delegation is not judged at all, also when other servers could be asked.
 
 ## Scale and politeness
 
 - One rate limiter for all tenants (`EASM_DNS_QPS`, default 20 queries/s),
-  3 s per query, UDP with TCP retry on truncation, at most 64 answer records
-  read per response.
+  one question at most twice and 5 s in all, UDP with TCP retry on truncation,
+  at most 64 records per response. Five questions in a row without an answer end a
+  collection.
 - Per tenant and check: names checked longest ago first, at most
   `EASM_DNS_MAX_NAMES_PER_RUN` (500) per run, a 30-minute budget, a name
   checked within 5/6 of the interval is not due (restarts do not re-check),

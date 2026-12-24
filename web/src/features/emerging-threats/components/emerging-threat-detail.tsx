@@ -18,7 +18,6 @@ import { PageHeader } from '@/features/shared/components/page-header'
 import { FeedDataAsOf } from '@/features/threat-intel/components/feed-freshness-banner'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { Main, useBreadcrumbTitle } from '@/components/layout'
-import { formatEpssScore } from '@/lib/epss'
 import { useEmergingThreat } from '../api'
 import type { EmergingThreatDetail } from '../types'
 import { AffectedAssets } from './affected-assets'
@@ -26,6 +25,8 @@ import { AlertActions, OutOfScopeHint, TaskCoverageNote } from './alert-actions'
 import {
   EtsBreakdownBars,
   EtsCell,
+  epssPercent,
+  KnownSince,
   LevelBadge,
   StateBadge,
   useEventDetail,
@@ -76,13 +77,14 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
         description={
           <span className="flex flex-col gap-2">
             <span className="flex flex-wrap items-center gap-2">
-              {alert.title && <span>{alert.title}</span>}
+              <ThreatSubject alert={alert} />
               <FeedDataAsOf className="text-muted-foreground" />
             </span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <LevelBadge level={alert.level} />
               <StateBadge state={alert.state} />
-              <span>{t(`emergingThreats.tier.${alert.tier}`)}</span>
+              <span>{t(`emergingThreats.tier.${surest(alert)}`)}</span>
+              <KnownSince alert={alert} />
               {alert.state === 'resolved' && alert.state_reason && (
                 <span>
                   {t(`emergingThreats.closedReason.${alert.state_reason}`, alert.state_reason)}
@@ -119,6 +121,9 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
       <OutOfScopeHint alert={alert} />
       <TaskCoverageNote alert={alert} />
 
+      {/* Which hosts and what to do comes first; why it is urgent, after. */}
+      <AffectedAssets groups={alert.asset_groups ?? []} vulnId={alert.vuln_id} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <ScoreCard alert={alert} />
         <ExploitCard alert={alert} />
@@ -127,7 +132,7 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
       {alert.description && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t('emergingThreats.detail.description')}</CardTitle>
+            <CardTitle>{t('emergingThreats.detail.description')}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="whitespace-pre-wrap text-sm text-muted-foreground">{alert.description}</p>
@@ -137,8 +142,27 @@ function DetailBody({ alert }: { alert: EmergingThreatDetail }) {
 
       {/* No events: no card that only says so. */}
       {alert.timeline.length > 0 && <Timeline alert={alert} />}
-      <AffectedAssets groups={alert.asset_groups ?? []} />
     </>
+  )
+}
+
+/** The surest match among the hosts in view. */
+function surest(alert: EmergingThreatDetail): 'confirmed' | 'likely' | 'possible' {
+  if (alert.confirmed_hosts > 0) return 'confirmed'
+  return alert.likely_hosts > 0 ? 'likely' : 'possible'
+}
+
+/** What the threat is about: the product, or an advisory's own title. */
+function ThreatSubject({ alert }: { alert: EmergingThreatDetail }) {
+  const { t } = useTranslation()
+  if (!alert.title.startsWith(alert.vuln_id)) return alert.title ? <span>{alert.title}</span> : null
+  if (!alert.product) return null
+  const more = alert.product_count - 1
+  return (
+    <span>
+      {alert.product}
+      {more > 0 && ` ${t('emergingThreats.threat.moreProducts', undefined, { n: more })}`}
+    </span>
   )
 }
 
@@ -147,7 +171,7 @@ function ScoreCard({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.score')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.score')}</CardTitle>
         <CardDescription>{t('emergingThreats.detail.scoreHint')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -178,7 +202,7 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
     ],
     [
       t('emergingThreats.detail.epss'),
-      alert.epss != null ? formatEpssScore(alert.epss, 1) : t('emergingThreats.detail.unknown'),
+      alert.epss != null ? epssPercent(alert.epss) : t('emergingThreats.detail.unknown'),
     ],
     [
       t('emergingThreats.detail.severity'),
@@ -198,7 +222,7 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.exploitStatus')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.exploitStatus')}</CardTitle>
       </CardHeader>
       <CardContent>
         {/* Each value right after its label: no width cap on the card's
@@ -223,7 +247,7 @@ function Timeline({ alert }: { alert: EmergingThreatDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">{t('emergingThreats.detail.timeline')}</CardTitle>
+        <CardTitle>{t('emergingThreats.detail.timeline')}</CardTitle>
       </CardHeader>
       <CardContent>
         {alert.timeline.length === 0 ? (

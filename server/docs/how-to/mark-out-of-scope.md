@@ -75,17 +75,57 @@ exclusion widens scope, so it asks you to re-authenticate.
 | Domain | `old.example.com`, `*.legacy.example.com` | the name exactly, or every name under the wildcard; URLs and `host:port` on those names too |
 | IP address | `203.0.113.5` | that address, inside any range target as well |
 | IP range / CIDR | `203.0.113.0/28`, `203.0.113.10-203.0.113.20` | every address inside |
-| Path | `app.example.com` + `/admin` | requests under that path on that host (web tools) |
-| URL | `https://app.example.com/api` | that URL and what is under it |
+| Path | `app.example.com` + `/admin` | requests under that path on that host (crawls, template scans and other jobs that request paths) |
+| URL | `https://app.example.com/api` | that URL with any query, and what is under it (`/api/v1`, not `/apis`) |
 
-An exclusion of an asset also matches its other names (a URL on it, its
-addresses). An exclusion of an address also excludes the names that resolve
-to it, except when the address is a shared front end inside a range a CDN,
-edge or hosting provider publishes: then only the address (bare, `host:port`,
-URL, inside a range) is left out, and names served through it are still
-scanned, port scans on the web ports only. An address known as an edge only
-by its network holder's name counts as dedicated. The exclusion preview
-lists the names an address exclusion would also stop.
+A URL entry covers one scheme and port; `*://` covers http and https.
+
+- `https://app.example.com` or `https://app.example.com/` is the whole site.
+- An entry with a query (`https://app.example.com/search?id=7`) covers that query
+  on that path only. For crawls and template scans the whole path is a deny path.
+- An entry for `*.example.com` also covers `example.com` itself, as a domain
+  entry does: `https://*.example.com/admin` also excludes
+  `https://example.com/admin`.
+- A URL whose path cannot be read (`https://app.example.com/%zz`) is left out when
+  its host has a URL exclusion. The run and the scope check say so.
+- An exclusion of one URL does not cover every way a tool or a server may reach
+  that site. When no tool may touch it, exclude the host by its name.
+
+In a URL, write the start of the path before a `*`: `https://app.example.com/files/*`.
+A job can only name a path with a fixed start, so
+`https://app.example.com/*.pdf` leaves the whole site out for that scheme and
+port. The run names the exclusion and says what to write instead.
+
+A Domain exclusion covers the name, and `host:port` and URLs on it. It also
+leaves out the addresses the inventory records for the name: as a bare address,
+a URL or `host:port` on it, and inside a range. Runs and the scope check name
+the exclusion and when the link was last seen.
+
+- Other names on the same address stay in scope. To stop them too, exclude the
+  address.
+- A shared front end (see below) is not left out. Neither is an address the
+  inventory does not know yet.
+- A new exclusion counts at once. An address the inventory links to an excluded
+  name later counts within 30 seconds, or within about eight minutes where the
+  inventory is so large that reading the addresses takes over 10 seconds.
+- The address stays out until someone removes the link between the two in the
+  inventory, or the exclusion. It does not end by itself when DNS changes.
+- URL and path exclusions leave out what they name, not the address.
+- The signer (section 3) checks approved exclusions only. To have it refuse the
+  address as well, exclude the address.
+- When the addresses cannot be read within 10 seconds, nothing is sent and the
+  reason is shown. Queued jobs, workflow steps and scheduled scans are tried
+  again.
+- When the addresses of excluded names cut a range into more than 4,096 pieces,
+  the run is refused and names the exclusion that adds the most.
+
+An exclusion of an address also excludes the names that resolve to it, except
+when the address is a shared front end inside a range a CDN, edge or hosting
+provider publishes: then only the address (bare, `host:port`, URL, inside a
+range) is left out, and names served through it are still scanned, port scans
+on the web ports only. An address known as an edge only by its network holder's
+name counts as dedicated. The exclusion preview lists the names an address
+exclusion would also stop.
 
 ## 3. How an exclusion reaches the sensor
 
@@ -107,8 +147,9 @@ cannot reach an excluded target.
    `-exclude-hosts`. An exclusion the sensor cannot read refuses the job.
    Older sensors ignore the key; the platform's cut pieces still keep them
    off excluded addresses.
-3. **Web jobs carry the deny paths.** A job for a web tool carries
-   `web_scope` with the path exclusions of its hosts; the sensor's forwarder
+3. **Web jobs carry the deny paths.** A job that requests web paths
+   (crawl, path discovery, templates, web application scan) carries `web_scope`
+   with the path exclusions of its hosts; the sensor's forwarder
    refuses every request under a deny path, whatever its method, and checks
    redirects again. A rule that blocks only methods other than GET and HEAD
    (Read-only) limits the whole job to GET and HEAD. nuclei, validation and
@@ -121,7 +162,7 @@ cannot reach an excluded target.
    out (or fails the job when nothing is left).
 5. **Signed jobs.** With job signing, the signer's own ledger holds the
    approved exclusions and refuses to sign a job that names an excluded
-   target.
+   target. It does not know the addresses of excluded names (section 2).
 6. **Ingest drops what was not assigned.** A result for an address outside
    the addresses a range job was given (an excluded address included) is
    dropped, never stored.
@@ -188,7 +229,22 @@ does not refuse them by itself.
   dialog's check (`POST /scope/check`) say whether a target may be scanned,
   and why not.
 
-## 7. Troubleshooting
+## 7. For operators: switch hiding off
+
+The platform stores whether an asset is out of scope, with its findings and exposures
+([how it works](../architecture/out-of-scope.md)). Assets that are not yours, retired or archived and their findings are
+left out of the inventory, the findings list, exports, dashboards and attack paths. Exposure lists, approval queues,
+other work queues, alerts and deadlines do not use this yet. Rows of an asset that only must not be scanned stay,
+labeled "Do not scan". `SCOPE_HIDE_OUT_OF_SCOPE` turns it off for the whole installation:
+
+1. Set `SCOPE_HIDE_OUT_OF_SCOPE=false` for the API and restart it.
+2. The next background runs clear the state, so hidden findings are back. Nothing was deleted. The "Do not scan" label stays.
+3. Remove the variable and restart to hide them again.
+
+Scanning does not change either way, and findings closed as out of scope stay closed. A background run that fails
+shows as a failed `scope-effects` run in the controller metrics; the state keeps its last value until the next good run.
+
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|

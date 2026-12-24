@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/accesscontrol"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	roledom "github.com/openctemio/openctem/server/pkg/domain/role"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -54,7 +55,7 @@ func raceRedis(t *testing.T) *redis.Client {
 	t.Helper()
 	host := os.Getenv("REDIS_HOST")
 	if host == "" {
-		t.Skip("REDIS_HOST not set; skipping permission cache race test")
+		testdb.Skipf(t, "REDIS_HOST not set; skipping permission cache race test")
 	}
 	port := 6379
 	if p := os.Getenv("REDIS_PORT"); p != "" {
@@ -70,7 +71,7 @@ func raceRedis(t *testing.T) *redis.Client {
 		MaxRetries: 1, MinRetryDelay: 10 * time.Millisecond, MaxRetryDelay: 50 * time.Millisecond,
 	}, logger.NewNop())
 	if err != nil {
-		t.Skipf("redis not available: %v", err)
+		testdb.Skipf(t, "redis not available: %v", err)
 	}
 	t.Cleanup(func() { _ = rc.Close() })
 	return rc

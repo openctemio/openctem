@@ -55,6 +55,27 @@ asset raised by its unit or service cannot escape a rule on high-criticality
 assets. Deleted assets are not targets. A lookup error fails the evaluation
 (the run is not started).
 
+The number of targets counts every direct target, and every asset reached
+through a group, a wildcard or a rule once, also when more than one of them
+reaches it. A wildcard itself counts as one.
+The inventory conditions read the asset a direct target names, looked up in its
+normalized form, and the asset of its host; the host is not counted again. A URL
+also reads the service it is on, and a host the URLs stored on it. An address
+range reads the address assets inside it and the network asset of that name, in
+one query on the address index; it counts as before. Above 10,000 address assets
+the criticality of the range is taken as critical.
+Known gap, planned: a network asset that a group or a rule reaches gives its own
+facts, not those of the addresses inside it.
+The targets are read once per run that asks for approval, and by the form's
+preview. With approvals Off they are not read at all.
+
+A scan that chooses its targets by tag or filter
+([asset-selection.md](asset-selection.md)) is approved with that rule and the
+owner it is resolved as: changing either needs a new approval, another set of
+matches does not. The conditions (tags, criticality, number of targets) read
+the same resolved list the run sends. Scans without a rule keep the
+definition they were approved with.
+
 Conditions inside a rule are AND'ed, rules are OR'ed. Every matched rule
 is listed; the matched rule with the most approvals decides the approvers;
 evidence requirements add up; the shortest validity wins; Strict raises

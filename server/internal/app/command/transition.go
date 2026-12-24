@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
@@ -189,6 +190,7 @@ func (s *Service) Transition(ctx context.Context, t Transition, in TransitionInp
 	if t == TransitionClaim {
 		// Hand out what a poll would have: the stored command plus the
 		// policy, rules, settings and template signatures, signed.
+		var signStarted time.Time
 		stored, err := s.Get(ctx, out.TenantID.String(), out.ID.String())
 		if err == nil {
 			out, err = s.deliverStored(ctx, in.SensorID, stored)
@@ -207,15 +209,26 @@ func (s *Service) Transition(ctx context.Context, t Transition, in TransitionInp
 			}
 		}
 		if err == nil && s.jobs != nil {
+			signStarted = s.clock()
 			out, err = s.signJob(ctx, in.SensorID, out, s.enforcesLimitsFor(ctx, stored.TenantID, in.SensorID))
+			if err == nil {
+				s.signer.succeeded(signStarted)
+			}
 		}
 		if err != nil {
 			// Not handed out unprepared or unsigned: back to pending, still
-			// addressed to this sensor only if it was before the claim.
+			// addressed to this sensor only if it was before the claim. A
+			// signer that did not answer holds further claims and is not
+			// charged to the job (signer_breaker.go).
+			if errors.Is(err, ErrJobNotSigned) {
+				_, _ = s.unsigned(ctx, err, cmd, in.SensorID, cmd.SensorID != nil, signStarted, false)
+				return nil, err
+			}
 			s.unclaim(ctx, cmd.TenantID, cmd.ID, in.SensorID, cmd.SensorID != nil)
 			return nil, err
 		}
 	}
+	s.freeTakeBacks.handedOut(cmd.TenantID, cmd.ID, s.clock())
 	return &TransitionResult{Command: out}, nil
 }
 

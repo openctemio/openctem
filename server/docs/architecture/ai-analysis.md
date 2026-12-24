@@ -61,6 +61,12 @@ true-positive verdict confirms a `new` finding with `findings:status`. A
 row-version change since the agent read the finding turns the change into a
 comment (`finding_changed`).
 
+**Quote check.** A quote in the evidence must be in the field it names, word for
+word, in the masked value the model was given (`aibundle.Bundle.FindQuote`). One
+that is not holds the change as a comment (`quote_not_found`). A reference
+without a quote is still accepted. The result of an AI worker is checked for its
+references only: the platform does not keep the bundle it sent.
+
 ## Identity
 
 - An AI agent is a **service account** (`users.kind = 'service'`) plus one row in `ai_agents`.
@@ -87,7 +93,8 @@ Effective permissions are computed at every run start (`Service.Principal`), fai
 
 ```
 effective = preset permissions
-            ∩ union of what the accountable people hold (an owner or administrator holds everything)
+            ∩ what the person who asked holds; for a run nobody asked for,
+              the union of what the accountable people hold (an owner or administrator holds everything)
             − deny list
 ```
 
@@ -102,8 +109,26 @@ effective = preset permissions
 - **Ceiling**: setting a preset or changing owners is refused when the preset carries a
   permission no accountable person holds (the error names it). At run start the AI agent gets
   the intersection, so it loses a permission the moment its owners do.
-- **Data scope**: the AI agent's own team memberships. A subject must also be visible to at least one
-  accountable person (`Principal.AssertFinding`); out of scope reads as not found.
+- **Data scope**: the AI agent's own team memberships. A subject must also be visible to the person
+  who asked, pentest campaign included, or, when nobody asked, to at least one accountable person
+  (`Principal.AssertFinding`); out of scope reads as not found.
+
+### A run a person asked for
+
+The AI agent does what both it and the person may do, whichever is less. The accountable people keep
+answering for the agent (without one it pauses), but their rights add nothing to the run.
+
+- **Asking** needs `findings:read`, `findings:comment` and `ai_triage:trigger`, because the result is
+  written on the finding. Without them: 403, nothing is sent, no run is recorded, and the agent is not paused.
+  Only a signed-in person asks: an API key is read-only and an MCP token works on the MCP endpoint only.
+- **Before the answer is applied** the person and the agent are resolved again
+  (`BuiltinExecutor.principalNow`), for a built-in run after the model answered, for a worker's when its
+  result is taken. The person must still be an active member with those rights and the finding in their
+  scope; otherwise the run ends refused `requester_not_allowed` and nothing is written. The tokens stay counted.
+  When those rights cannot be read, nothing is written either and the reason is `rights_not_checked`.
+- A run on demand whose person's account is gone is refused the same way. It never goes on with the
+  accountable people's rights.
+- A schedule or an event is a run nobody asked for.
 
 Risk-lowering changes always become requests. When the requester is an AI agent, the finding service
 evaluates the request at the strictest false-positive and acceptance level and treats the requester
@@ -192,7 +217,14 @@ the run's logical state: `queued`, `running`, `waiting_tool`, `waiting_approval`
    in the context, within the organization's setting of the run's use case
    ([AI use cases](ai-use-cases.md)): `off` refuses the run (`use_case_off`) before any model call,
    `suggest` (the default) writes every item as a comment, and the data class sent is the lower of
-   the use case's ceiling and the AI agent's. In `auto_apply`, at or above the use case's minimum
+   the use case's ceiling and the AI agent's. What may stop the run is read again after the model
+   answered (`readyToApply`, the same for a worker's result): the organization's AI switch
+   (`not_configured`), the use case (`use_case_off`), the AI agent (paused, disabled or deleted:
+   `ai_agent_unavailable`) and the person who asked. If one of them cannot be read, the run fails
+   (`internal_error`, `rights_not_checked` for the person). Either way nothing is written and the
+   tokens stay counted. When the model is asked a second time before a request that lowers a
+   finding ([spec](../specs/ai-lowering-second-question.md)), all of this is read once more after
+   that answer; a stop then ends the run before the request and before every later item. In `auto_apply`, at or above the use case's minimum
    confidence:
 
 | Output | Command | Needs | Result |
@@ -255,8 +287,8 @@ The job's payload carries the finding's text and its result the worker's answer,
 member reads (`GET /api/v1/commands`, `commands:read`) follow the same rule as the run routes: a
 command about a finding (an `analyze` job, found through its run's `command_id`; a retest's check or
 reach command; a `validate` job) is listed **without its payload and result** unless the caller holds
-`findings:read` and the finding is in their data scope, and its logs (`GET /api/v1/commands/{id}/logs`)
-answer 404. An `analyze` job whose run cannot be found, or whose subject is not a finding, is shown to
+`findings:read` and the finding is in their data scope and pentest campaigns, and its logs
+(`GET /api/v1/commands/{id}/logs`) answer 404. An `analyze` job whose run cannot be found, or whose subject is not a finding, is shown to
 nobody (fail closed). Commands about no finding are unchanged.
 
 **Every worker run ends.** `Service.EndStaleWorkerRuns`, run every minute by the `ai-worker-run-sweep`
@@ -304,9 +336,10 @@ for a completed job whose request ended first:
    list (`unsupported_kind`, `policy_restricted`, `bundle_too_large`, `model_refused`,
    `budget_exhausted`, `invalid_output`, `provider_error`, `deadline_exceeded`,
    `not_assessable_<reason>`), `worker_error` otherwise. Nothing is applied.
-5. The AI agent is resolved again (paused, disabled or deleted since, no permission left, or the
-   finding no longer in its scope: refused `ai_agent_unavailable`), and the organization's AI settings
-   and use case are read again (AI off: `not_configured`; use case off: `use_case_off`).
+5. The organization's AI settings and use case are read again (AI off: `not_configured`; use case off:
+   `use_case_off`; not readable: `internal_error`), and the AI agent is resolved again (paused, disabled or
+   deleted since, no permission left, or the finding no longer in its scope: refused
+   `ai_agent_unavailable`), and the person who asked (`requester_not_allowed`, `rights_not_checked`).
 6. The suggestions go through the same `apply` as a built-in run's output: the kind's output schema,
    one suggestion per kind, unmasking through the platform's mapping, the evidence check (bundle
    fields and the knowledge excerpts the run carried), and the governance below. The finding is
@@ -350,7 +383,7 @@ levels.
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
+| `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and pentest campaign. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 
 ## Tests
@@ -370,7 +403,9 @@ an AI agent's retest of an out-of-scope target is refused before any job exists.
 schema-valid `analyze` job with the masked text only (no host, address or secret), bound to a queued
 run, audited without the text; scope, cross-tenant, AI off and kill switch queue nothing; an oversize
 bundle is fitted under the document limit; overdue, expired and failed jobs end their runs and a new
-run can start. `ai_worker_result_db_test.go`: a result is applied once as the AI agent with the
+run can start. `ai_apply_checks_db_test.go`: a pause, disable or delete of the AI agent, AI off or the use case off
+while the model or a worker is busy leaves the finding as it was, with the tokens counted; the same when a
+switch cannot be read. `ai_worker_result_db_test.go`: a result is applied once as the AI agent with the
 worker, model family, result digest and cited evidence on every row it writes and an audit row, a
 downgrade and a false positive stay requests, a person's change in between turns the change into a
 comment; a replay, another job's result, another organization, a stale epoch, a bearer or unsigned

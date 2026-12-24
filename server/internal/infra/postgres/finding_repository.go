@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
@@ -33,6 +34,9 @@ type FindingRepository struct {
 	// afterEnrichLoad, when set (tests only), runs before each enrichment
 	// attempt locks and reads its rows, to stand in for a concurrent writer.
 	afterEnrichLoad func(attempt int)
+	// storedSinceStats counts new findings since the statistics were last
+	// looked at (growing_stats.go).
+	storedSinceStats atomic.Int64
 }
 
 // NewFindingRepository creates a new FindingRepository.
@@ -574,6 +578,9 @@ func (r *FindingRepository) CreateBatchWithResult(ctx context.Context, findings 
 		}
 	}
 
+	if r.dueForGrowingStats(result.Created) {
+		r.refreshGrowingStats(ctx)
+	}
 	return result, nil
 }
 
@@ -1598,6 +1605,45 @@ func (r *FindingRepository) List(ctx context.Context, filter vulnerability.Findi
 	return pagination.NewResult(findings, total, page), nil
 }
 
+// openIDsByAssetAfterSQL finds the open findings of an asset behind an id
+// first, then sorts them: with ORDER BY id LIMIT directly on
+// findings the planner may walk the primary key through the findings of every
+// other asset. MATERIALIZED keeps it on an index that starts with the asset.
+const openIDsByAssetAfterSQL = `
+	WITH open_ids AS MATERIALIZED (
+		SELECT id FROM findings
+		 WHERE tenant_id = $1 AND asset_id = $2 AND id > $3 AND %s
+	)
+	SELECT id FROM open_ids ORDER BY id LIMIT $4`
+
+// ListOpenByAssetAfter returns up to limit open findings of an asset in id
+// order, starting behind the id after (the zero id: from the start). A reader
+// that changes what it reads, or runs while others do, pages by position: a
+// row that changes class or closes moves no other row between its pages.
+// Security: Requires tenantID to prevent cross-tenant data access.
+func (r *FindingRepository) ListOpenByAssetAfter(ctx context.Context, tenantID, assetID, after shared.ID, limit int) ([]*vulnerability.Finding, error) {
+	ids := fmt.Sprintf(openIDsByAssetAfterSQL, vulnerability.OpenStatusSQL("status"))
+	rows, err := r.db.QueryContext(ctx,
+		r.selectQuery()+` WHERE findings.tenant_id = $1 AND findings.id IN (`+ids+`) ORDER BY findings.id`,
+		tenantID.String(), assetID.String(), after.String(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list open findings of an asset: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*vulnerability.Finding
+	for rows.Next() {
+		f, err := r.scanFindingFromRows(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list open findings of an asset: %w", err)
+	}
+	return out, nil
+}
+
 // buildFindingPageQuery builds the page query for the findings list as a
 // deferred join: the filter, sort and LIMIT/OFFSET run over narrow rows in a
 // subquery that yields only the page's ids, and the wide select list (≈100
@@ -2475,7 +2521,7 @@ func (r *FindingRepository) selectQuery() string {
 			` + findingNetworkColumnsSQL + `,
 			` + findingScannerColumnsSQL + `,
 			` + findingSeverityColumnsSQL + `,
-			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
+			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
 			` + findingExploitFeedColumnsSQL + `,
@@ -2614,7 +2660,8 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 		// Provenance channel — nullable; NULL means unrecorded.
 		ingestChannel sql.NullString
 		// Branch-only mark (migration 001138)
-		branchOnly bool
+		branchOnly      bool
+		assetOutOfScope bool
 		// The deadline came from the known exploited cap.
 		slaKEVCapped bool
 		// Data flow flag
@@ -2663,7 +2710,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var decisionSeenCount int
 	var decisionLastSeenAt sql.NullTime
 	var feedCols findingExploitFeedScan
-	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
+	dests = append(dests, &branchOnly, &assetOutOfScope, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
 		&decisionSeenCount, &decisionLastSeenAt)
 	dests = append(dests, feedCols.dests()...)
 	dests = append(dests, &hasDataFlow)
@@ -2715,6 +2762,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	f.RestoreScannerDetails(scanCols.details())
 	f.RestoreSeverityProvenance(sevCols.provenance())
 	f.RestoreBranchOnly(branchOnly)
+	f.RestoreAssetOutOfScope(assetOutOfScope)
 	f.RestoreSLAKEVCapped(slaKEVCapped)
 	f.RestorePractice(vulnerability.Practice(practice), practiceReason.String)
 	f.RestoreVerification(vulnerability.VerificationState(verificationState), holdReasons)
@@ -3168,13 +3216,18 @@ func (r *FindingRepository) CountByAssetID(ctx context.Context, tenantID, assetI
 }
 
 // KEVCriticalCountsByAsset returns, per asset, the number of OPEN findings that
-// are in CISA-KEV and that are critical severity. Used by exposure-chain analysis
-// to identify which assets are worth reaching in an attack path. Tenant-scoped.
-func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (kev, critical map[string]int, err error) {
+// are in CISA-KEV and that are critical severity, in total and without pentest
+// findings. Used by exposure-chain analysis to identify which assets are worth
+// reaching in an attack path. Tenant-scoped, and the same for every caller: the
+// result is cached for the organization and must be narrowed before a person
+// sees it (PentestCountsByAsset).
+func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.AssetRiskCounts, error) {
 	query := `
 		SELECT asset_id,
 			COUNT(*) FILTER (WHERE is_in_kev) AS kev_count,
-			COUNT(*) FILTER (WHERE severity = 'critical') AS critical_count
+			COUNT(*) FILTER (WHERE severity = 'critical') AS critical_count,
+			COUNT(*) FILTER (WHERE is_in_kev AND source <> 'pentest') AS shared_kev_count,
+			COUNT(*) FILTER (WHERE severity = 'critical' AND source <> 'pentest') AS shared_critical_count
 		FROM findings
 		WHERE tenant_id = $1
 			AND asset_id IS NOT NULL
@@ -3193,29 +3246,57 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to count kev/critical findings by asset: %w", err)
+		return nil, fmt.Errorf("failed to count kev/critical findings by asset: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	kev = make(map[string]int)
-	critical = make(map[string]int)
+	out := make(map[string]vulnerability.AssetRiskCounts)
 	for rows.Next() {
 		var assetID string
-		var kevCount, critCount int
-		if err := rows.Scan(&assetID, &kevCount, &critCount); err != nil {
-			return nil, nil, fmt.Errorf("failed to scan kev/critical counts: %w", err)
+		var n vulnerability.AssetRiskCounts
+		if err := rows.Scan(&assetID, &n.KEV, &n.Critical, &n.SharedKEV, &n.SharedCritical); err != nil {
+			return nil, fmt.Errorf("failed to scan kev/critical counts: %w", err)
 		}
-		if kevCount > 0 {
-			kev[assetID] = kevCount
-		}
-		if critCount > 0 {
-			critical[assetID] = critCount
-		}
+		out[assetID] = n
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("failed iterating kev/critical counts: %w", err)
+		return nil, fmt.Errorf("failed iterating kev/critical counts: %w", err)
 	}
-	return kev, critical, nil
+	return out, nil
+}
+
+// PentestCountsByAsset returns, per asset, the OPEN pentest findings the
+// finding viewer on ctx may see (findingViewerCond): the part of the counts
+// above and of the attack-path finding counts that differs between people.
+func (r *FindingRepository) PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT f.asset_id,
+			COUNT(*) FILTER (WHERE NOT f.branch_only),
+			COUNT(*) FILTER (WHERE f.is_in_kev),
+			COUNT(*) FILTER (WHERE f.severity = 'critical')
+		FROM findings f
+		WHERE f.tenant_id = $1 AND f.source = 'pentest' AND f.asset_id IS NOT NULL
+			AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			AND `+findingViewerCond(ctx, "f", "$1", nil)+`
+		GROUP BY f.asset_id`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("failed to count pentest findings by asset: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]vulnerability.PentestAssetCounts)
+	for rows.Next() {
+		var assetID string
+		var n vulnerability.PentestAssetCounts
+		if err := rows.Scan(&assetID, &n.Open, &n.KEV, &n.Critical); err != nil {
+			return nil, fmt.Errorf("failed to scan pentest counts: %w", err)
+		}
+		out[assetID] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed iterating pentest counts: %w", err)
+	}
+	return out, nil
 }
 
 // CountOpenByAssetID returns the count of open findings for an asset.
@@ -4156,7 +4237,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 			` + findingNetworkColumnsSQL + `,
 			` + findingScannerColumnsSQL + `,
 			` + findingSeverityColumnsSQL + `,
-			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
+			branch_only, asset_out_of_scope, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
 			` + findingExploitFeedColumnsSQL + `,

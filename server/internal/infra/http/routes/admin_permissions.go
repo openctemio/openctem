@@ -82,6 +82,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/settings/vulnfeed-sources/":                           platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/leaked-secret-storage/":                      platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/private-destinations/":                       platformauthz.SettingsRead,
+	"GET /api/v1/admin/settings/second-approval/":                            platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/outbound-connections/":                       platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/legal/":                                      platformauthz.SettingsRead,
 	"GET /api/v1/admin/settings/limits/":                                     platformauthz.SettingsRead,
@@ -227,6 +228,8 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/instance-scan-zones/{zone_id}/sensors":                platformauthz.SensorsManage,
 	"PUT /api/v1/admin/platform-idp/":                                        platformauthz.IdentityManage,
 	"PUT /api/v1/admin/settings/ai/":                                         platformauthz.SettingsAIWrite,
+	"DELETE /api/v1/admin/settings/ai/internal":                              platformauthz.SettingsAIWrite,
+	"PUT /api/v1/admin/settings/ai/internal":                                 platformauthz.SettingsAIWrite,
 	"PUT /api/v1/admin/settings/ai/org-policy":                               platformauthz.SettingsAIWrite,
 	"PUT /api/v1/admin/settings/alerts/":                                     platformauthz.SettingsGeneralWrite,
 	"PUT /api/v1/admin/settings/captcha/":                                    platformauthz.SettingsGeneralWrite,
@@ -236,6 +239,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/settings/email-relay/":                                platformauthz.SettingsEmailWrite,
 	"PUT /api/v1/admin/settings/leaked-secret-storage/":                      platformauthz.SettingsGeneralWrite,
 	"PUT /api/v1/admin/settings/private-destinations/":                       platformauthz.SettingsNetworkWrite,
+	"PUT /api/v1/admin/settings/second-approval/":                            platformauthz.SettingsNetworkWrite,
 	"POST /api/v1/admin/settings/private-destinations/test":                  platformauthz.SettingsNetworkWrite,
 	"PUT /api/v1/admin/settings/outbound-connections/":                       platformauthz.SettingsNetworkWrite,
 	"POST /api/v1/admin/settings/outbound-connections/test":                  platformauthz.SettingsNetworkWrite,
@@ -276,6 +280,11 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"PUT /api/v1/admin/version-check/enabled":                                platformauthz.SettingsGeneralWrite,
 	"GET /api/v1/admin/openapi.yaml":                                         platformauthz.ConsoleRead,
 	"GET /api/v1/admin/docs":                                                 platformauthz.ConsoleRead,
+
+	// Identity provider sign-in test and set-up.
+	"POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests":          platformauthz.TenantsSSOWrite,
+	"GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}": platformauthz.TenantsSSOWrite,
+	"POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory":                  platformauthz.TenantsSSOWrite,
 }
 
 // consolePermRouter registers console routes with their permission guard.

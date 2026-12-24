@@ -81,7 +81,7 @@ func (c *EmailClient) Send(ctx context.Context, msg Message) (*SendResult, error
 		if errors.As(err, &be) {
 			return &SendResult{Success: false, Error: fmt.Sprintf("build email body: %v", be.err)}, nil
 		}
-		return &SendResult{Success: false, Error: fmt.Sprintf("send email: %v", err)}, nil
+		return &SendResult{Success: false, Error: fmt.Sprintf("send email: %v", err), Cause: err}, nil
 	}
 	return &SendResult{Success: true}, nil
 }

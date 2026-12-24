@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
 // Per-domain just-in-time provisioning (RFC-058).
@@ -16,11 +17,11 @@ func (d *VerifiedDomain) JIT() (enabled bool, role string) {
 }
 
 // ChangeJIT changes the domain's just-in-time provisioning. role is "",
-// "viewer" or "member": administrators are never provisioned.
+// "viewer", "fixer" or "member": administrators are never provisioned.
 func (d *VerifiedDomain) ChangeJIT(enabled bool, role string) error {
 	role = strings.ToLower(strings.TrimSpace(role))
-	if role != "" && role != "viewer" && role != "member" {
-		return fmt.Errorf("%w: jit_role must be viewer or member", shared.ErrValidation)
+	if role != "" && !tenant.IsJITRole(role) {
+		return fmt.Errorf("%w: jit_role must be viewer, fixer or member", shared.ErrValidation)
 	}
 	d.jitDisabled = !enabled
 	d.jitRole = role

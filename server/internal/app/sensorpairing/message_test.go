@@ -40,7 +40,7 @@ func TestOnApproved_MessageCode(t *testing.T) {
 			s := &Service{admins: msgAdmins{ids: []shared.ID{shared.NewID()}}, notifier: rec, log: logger.NewNop()}
 			p := &sensordom.Pairing{SAS: "ABCD", SourceIP: tc.ip, Thumbprint: "t"}
 			res := &sensordom.PairingApprovalResult{Pairing: p, SensorID: shared.NewID(), Repair: tc.repair}
-			s.onApproved(context.Background(), Actor{TenantID: shared.NewID(), Email: "a@example.com"}, res, "edge-1", "collector")
+			s.onApproved(context.Background(), Actor{TenantID: shared.NewID(), Email: "a@example.com"}, res, "edge-1", "collector", false)
 			if len(rec.got) != 1 || rec.got[0].Message == nil {
 				t.Fatalf("notices = %+v", rec.got)
 			}

@@ -72,7 +72,7 @@ export function JoinRequestsCard({
     // width that kept a request's role, Approve and Reject on one line on a phone.
     <section className="space-y-3" aria-labelledby="join-requests-title">
       <div className="space-y-1">
-        <h2 id="join-requests-title" className="text-base font-semibold">
+        <h2 id="join-requests-title" className="text-section">
           {t('org.joinRequests.title', undefined, { count: String(requests.length) })}
         </h2>
         <p className="text-sm text-muted-foreground">{t('org.joinRequests.desc')}</p>
@@ -100,6 +100,7 @@ export function JoinRequestsCard({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="viewer">{t('settings.domains.role.viewer')}</SelectItem>
+                  <SelectItem value="fixer">{t('settings.domains.role.fixer')}</SelectItem>
                   <SelectItem value="member">{t('settings.domains.role.member')}</SelectItem>
                 </SelectContent>
               </Select>

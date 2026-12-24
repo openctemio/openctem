@@ -25,7 +25,7 @@ type TransitionPermissions struct {
 	Verify   bool // findings:verify
 	FixApply bool // findings:fix_apply
 	Triage   bool // findings:triage
-	Write    bool // findings:write
+	Write    bool // findings:write or findings:request
 	Approve  bool // findings:approve
 }
 
@@ -65,7 +65,8 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 	// without one) every finding counts as the person's, as before the
 	// engine; the composition root always wires it.
 	var claimable map[shared.ID]bool
-	if (target == "" || target == vulnerability.FindingStatusFixApplied) && a.IsPerson() && s.fixAppliers != nil && len(findings) > 0 {
+	starting := target == vulnerability.FindingStatusInProgress && !a.CanStatus
+	if (target == "" || target == vulnerability.FindingStatusFixApplied || starting) && a.IsPerson() && s.fixAppliers != nil && len(findings) > 0 {
 		claimable = s.fixAppliers(ctx, tenantID, a.UserID, findings)
 	}
 	taskOnly := s.taskOwnerOnly(ctx, tenantID, a, findings)
@@ -73,8 +74,20 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 	if target == "" || target == vulnerability.FindingStatusResolved {
 		proof = s.proofToClose(ctx, tenantID)
 	}
+	var fixers map[shared.ID]Fixer
+	if (target == "" || target == vulnerability.FindingStatusResolved) && a.IsPerson() {
+		ids := make([]shared.ID, 0, len(findings))
+		for _, f := range findings {
+			ids = append(ids, f.ID())
+		}
+		var err error
+		if fixers, err = s.Fixers(ctx, tenantID, a.UserID, ids); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range findings {
 		facts := transitionFactsOf(f)
+		facts.Fixer, facts.OtherVerifier = fixers[f.ID()].UserID, fixers[f.ID()].OtherVerifier
 		facts.ProofToClose = proof
 		facts.TaskOwnerOnly = taskOnly[f.ID()]
 		facts.CanClaimFix = s.fixAppliers == nil || claimable[f.ID()]
@@ -89,7 +102,7 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 }
 
 // proofToClose is the organization's "Proof needed to close" level. No
-// reader wired, or a read failure, asks for the most proof ("high").
+// reader wired, or a read failure, is empty: the strictest rule.
 func (s *VulnerabilityService) proofToClose(ctx context.Context, tenantID shared.ID) string {
 	if s.closureSettings == nil {
 		return ""
@@ -426,7 +439,8 @@ func readResolveEvidence(ctx context.Context, db *sql.DB, tenantID, findingID sh
 func (s *VulnerabilityService) recheckClosedWithoutProof(ctx context.Context, f *vulnerability.Finding, to vulnerability.FindingStatus,
 	closure vulnerability.Closure, facts vulnerability.TransitionFacts,
 ) {
-	if to != vulnerability.FindingStatusResolved || closure.Verification != vulnerability.VerificationAttested || s.proofOfFix == nil {
+	if to != vulnerability.FindingStatusResolved || s.proofOfFix == nil ||
+		(closure.Verification != vulnerability.VerificationAttested && closure.Verification != vulnerability.VerificationClosedByFixer) {
 		return
 	}
 	tier := vulnerability.FindingRiskTier(facts.Severity, facts.PriorityClass, facts.IsKEV)

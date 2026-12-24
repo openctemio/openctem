@@ -162,3 +162,85 @@ func TestBuildReadiness_Online(t *testing.T) {
 		t.Fatalf("disabled %+v", it)
 	}
 }
+
+// A sensor without a local policy (the default install) reports whether its
+// host lets it scan private addresses next to the policy summary, not in it.
+// The item says what the host said; only a sensor that reports nothing is
+// unknown.
+func TestBuildReadiness_PrivateTargetsWithoutLocalPolicy(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		name   string
+		report *sensordom.LocalPolicyReport
+		want   string
+		fix    bool
+	}{
+		{"allowed", &sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &yes}, ReadyStateOK, false},
+		{"refused", &sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &no}, ReadyStateBlocked, true},
+		{"older sensor, not reported", &sensordom.LocalPolicyReport{State: "absent"}, ReadyStateUnknown, true},
+		{"no report at all", nil, ReadyStateUnknown, true},
+		// The sensor's own answer already joins the host switch and the
+		// policy, so it wins over the policy's summary.
+		{"policy allows, sensor refuses", &sensordom.LocalPolicyReport{State: "enforced", AllowPrivate: &no,
+			Summary: &sensordom.LocalPolicySummary{AllowPrivate: true}}, ReadyStateBlocked, true},
+		{"older sensor with a policy that allows", &sensordom.LocalPolicyReport{State: "enforced",
+			Summary: &sensordom.LocalPolicySummary{AllowPrivate: true}}, ReadyStateOK, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := readySensor()
+			s.LocalPolicy = c.report
+			got := items(BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustTrusted),
+				ZonesKnown: true, ScopeKnown: true}, nil))[ReadyPrivate]
+			if got.State != c.want || (got.Fix != nil) != c.fix {
+				t.Fatalf("private_targets = %s (fix %+v), want %s, fix %v", got.State, got.Fix, c.want, c.fix)
+			}
+			if c.fix && got.Fix.HostLine != privateHostLine {
+				t.Fatalf("fix %+v", got.Fix)
+			}
+		})
+	}
+}
+
+// Only a sensor that says it sees the host's consent file gets the command
+// that creates it. Elsewhere (Compose, Kubernetes, an older sensor) the
+// command would do nothing, so the list gives the environment line.
+func TestBuildReadiness_PrivateHostLine(t *testing.T) {
+	no := false
+	for name, c := range map[string]struct {
+		report *sensordom.LocalPolicyReport
+		want   string
+	}{
+		"sees the host's file": {&sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &no, AllowPrivateFile: true}, privateHostCommand},
+		"does not see it":      {&sensordom.LocalPolicyReport{State: "absent", AllowPrivate: &no}, privateHostLine},
+		"no report":            {nil, privateHostLine},
+	} {
+		s := readySensor()
+		s.Version, s.LocalPolicy = "v0.45.0", c.report
+		got := items(BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustTrusted), ZonesKnown: true, ScopeKnown: true}, nil))[ReadyPrivate]
+		if got.Fix == nil || got.Fix.HostLine != c.want {
+			t.Errorf("%s: fix %+v, want %q", name, got.Fix, c.want)
+		}
+	}
+}
+
+// A sensor that never called in has nothing to report yet: the host items
+// wait for its first report instead of asking for a change on the host.
+func TestBuildReadiness_HostItemsWaitForTheFirstReport(t *testing.T) {
+	s := readySensor()
+	s.LastSeenAt, s.Health = nil, sensordom.SensorHealthUnknown
+	r := BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustNew), ZonesKnown: true, ScopeKnown: true, SeesHostInfo: true}, nil)
+	got := items(r)
+	for _, k := range []string{ReadyPrivate, ReadyKill, ReadySandbox} {
+		if got[k].State != ReadyStateWaiting || got[k].Fix != nil {
+			t.Errorf("%s = %s, fix %+v; want waiting without a fix", k, got[k].State, got[k].Fix)
+		}
+	}
+	// Who may not see the host's setup is not told that it is awaited.
+	v := items(BuildReadiness(ReadinessInput{Sensor: s, Grant: internalGrant(s, sensordom.TrustNew), ZonesKnown: true, ScopeKnown: true}, nil))
+	if v[ReadySandbox].State != ReadyStateUnknown || v[ReadyPrivate].State != ReadyStateWaiting {
+		t.Errorf("a viewer: sandbox %s, private %s; want unknown, waiting", v[ReadySandbox].State, v[ReadyPrivate].State)
+	}
+	if r.Ready {
+		t.Error("ready before the first heartbeat")
+	}
+}

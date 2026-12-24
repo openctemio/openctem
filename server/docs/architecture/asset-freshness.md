@@ -29,7 +29,8 @@ data):
 | `ports` | `scan.ports` | ip_address, host | 7 d | no |
 
 TTL = base × 0.5 when the asset is critical or high or internet-facing
-(floor 6 h). State per class: `live` (within TTL), `stale` (past TTL),
+(floor 6 h). A domain whose registration ends soon is looked up again after one
+day ([easm-domain-expiry.md](easm-domain-expiry.md)). State per class: `live` (within TTL), `stale` (past TTL),
 `dead` (past 3 × TTL), `never` (a passive class that applies to the type and
 nobody observed). The asset's state is its worst class.
 
@@ -75,7 +76,8 @@ pending rows past the 60 s debounce:
    `scan.Service.StartEnrichment`: targets validated one by one (an invalid
    or out-of-act-scope name is dropped and counted, never fails the batch),
    an ad-hoc scan named "Automatic enrichment" tagged `auto-enrichment`,
-   intensity passive, triggered by the system actor.
+   intensity passive, triggered by the system actor. When the addresses of
+   excluded names cannot be read, the rows are pending again for the next tick.
 
 Profiles (system workflows, migration `asset_enrichment_profiles`):
 

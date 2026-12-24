@@ -358,6 +358,10 @@ export interface ScanRun {
   no_longer_resolve_count?: number
   /** The run's step runs (GET /scan-runs/{id} only). */
   scan_run_steps?: StepRun[]
+  /** Target names left out because they are outside the reader's access. */
+  names_hidden?: number
+  /** Error texts and warnings are left out: the run has targets outside the reader's access. */
+  text_hidden?: boolean
   error_message?: string
   /** Why a blocked run was refused (e.g. ALL_TARGETS_EXCLUDED, WILDCARD_TARGET). */
   refusal_code?: string
@@ -374,6 +378,8 @@ export interface ScanRun {
   tasks_next_cursor?: string
   /** The targets that waited for their scan windows when the run started (RFC-067). */
   window_waits?: Schemas['internal_infra_http_handler.RunWindowWaitsResponse']
+  /** The rule that chose assets for this run, as it was then (numbers only). */
+  selection?: Schemas['internal_infra_http_handler.RunSelectionResponse']
   /** The split run this run is a zone run of (targets in several scan zones). */
   parent_run_id?: string
   /** A run split over scan zones: on the parent one group per zone, on a zone run its zone. */

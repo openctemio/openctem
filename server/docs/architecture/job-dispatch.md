@@ -96,6 +96,10 @@ flowchart LR
 
 ## Job creation and chunking
 
+A scheduled run is triggered by any API replica, once per occurrence: replicas
+share the due scans, and an occurrence whose replica dies is taken over by
+another one ([scheduling an occurrence](scan-lifecycle.md#scheduling-an-occurrence)).
+
 Jobs are created when work is triggered, not when a sensor asks:
 
 - **Single-scanner scan** (continuous coverage runs included):
@@ -302,11 +306,22 @@ it there is claimable work:
   `pending_jobs` and `next_heartbeat_seconds`: 5 seconds while work waits, the
   sensor has free slots and holds no v3 stream; otherwise the idle interval,
   which grows with the fleet size; a slow doorbell query (250 ms or more)
-  advises the maximum, capped at `MaxIntervalBound` (`doorbell.go`). Values
-  are jittered.
+  advises the maximum, capped at `MaxIntervalBound` (`doorbell.go`; 45 seconds
+  with the defaults). Values are jittered.
+
+A check that finds nothing says whether it looked at every waiting command
+(`PendingWork.Incomplete`, see "The bounded read"). When it did not and the
+sensor has free slots, the advice stays the idle interval however long the
+check took, so the next heartbeat reads on. It is not the 5-second one: a large
+fleet facing a queue it cannot run would become a poll storm. `pending_jobs`
+only counts commands that were found. A stream is moved on by its 30-second
+re-check, which sends an event as soon as the count changes, and by the
+sensor's own heartbeats. A check that runs into its 1-second limit answers
+without hints; the sensor then keeps its own heartbeat interval, and its
+safety poll, which has no such limit, reads on.
 
 The pending count comes from `PendingWorkForSensor`, the same predicates as the
-claim (without the suspended-organization check), capped at 100. From v0.20.0:
+claim, capped at 100; with many streams it is a lower bound. From v0.20.0:
 when the count is 0, it adds the commands a claim would split around busy
 hosts (`doorbell.go`). The SDK polls when the doorbell rings or a slot frees; while the
 server sends hints, the fixed poll interval is replaced by a 5-minute safety
@@ -423,22 +438,81 @@ doorbell and the claim by id):
    queue of long scans is, and long scans keep at least half of the sensor's
    time however much short work arrives. A sensor without a fresh load report
    sees one lane, the order below.
-3. Round-robin across runs: the first pending command of every run before the
-   second of any, where a run's commands already held by the organization's
+3. Round-robin across runs, within a class and lane: the first pending command
+   of every run before the second of any, where a run's commands already held by the organization's
    sensors count as served. A run with nothing running goes before one that
    has jobs running, also when a claim takes one command at a time (ranking
    pending commands alone made that first-come-first-served).
 4. Age.
 
-The ranking is computed over the first 1000 candidates in (class, lane, age)
-order, across all classes (`fairCandidateWindow`). The order only ranks what
-the sensor may claim: every predicate above, the holds after the query, the
-slot cap and host politeness are unchanged. The sensor's lane use and the
-run counts above are materialized (`lane_busy`, `run_held`): each is computed
-once per poll, not once per candidate row, so a poll's cost no longer
-multiplies the sensor's last-hour history by the queue depth. All reads are scoped to the
-claiming sensor's organization and to that sensor: another organization's
-jobs, runs or sensors never move the order. Measured case (2026-11-04): a
+The order only ranks what the sensor may claim: every predicate above, the
+holds after the query, the slot cap and host politeness are unchanged. The
+sensor's lane use and the run counts above are materialized (`lane_busy`,
+`run_held`): each is computed once per poll, not once per candidate row. All
+reads are scoped to the claiming sensor's organization and to that sensor:
+another organization's jobs, runs or sensors never move the order.
+
+**The bounded read** (`command_bounded_claim.go`). A poll does not gate and
+sort the whole queue. It reads the queue as *streams*: the pending commands of
+the organization with the same placement (pin and zone), run, tool, priority
+and size (the number of digits of the target count), oldest first, through
+`idx_commands_claim_streams`. Inside a stream the order above is the age, so
+the first commands of the queue are among the first ones of each stream. The
+poll lists the streams with one index probe each, drops whole streams whose
+pin, zone, tool or run rules them out, and gates each remaining stream from
+its oldest command until it has enough or has used its share of
+`claimReadBudget` (2000 commands, never less than the poll asks for). The cost
+grows with the runs in progress, not with the commands waiting in them. The
+heartbeat doorbell counts through the same read.
+
+A stream that uses up its share without offering enough may hold a claimable
+command behind ones this sensor cannot claim now (a busy host, a refusal, a
+scan window). The same read then also *sweeps* (`command_claim_sweep.go`). The
+rows behind the heads of all long streams form one line, and a sensor has one
+position in it. A sweep reads on from there, moves the position past what it
+read, and starts over at the end:
+
+- It passes commands that cannot be claimed on their own columns and the set of
+  busy hosts, and runs the full gates only on the rest.
+- Nothing resets the position or takes a stream out of the line: not a head
+  that is free again, not new commands, whatever their priority. They only make
+  the line longer.
+- What it finds is remembered (at most 64 commands) and ranked with the heads
+  on every later read, until it is claimed or cannot be claimed any more.
+- When a read finds nothing, the same call sweeps on, for at most 8 scans of at
+  most 40,000 rows and about 0.5 s (doorbell) or 3 s (poll). At most 4 calls of
+  an API process do that at once; the others make one scan of 5,000 rows.
+
+The state is a hint in the API process. Losing it (a restart, another replica)
+starts the line again. It never lets a command in: the gates run on every
+command offered and again in the claim.
+
+How long a job that becomes claimable behind 100,000 blocked commands waits,
+at most (measured with 1, 20 and 200 streams, on a loaded server):
+
+- An organization's sensor needs 4 to 6 doorbell checks per API replica, one per
+  heartbeat: 3 minutes with one replica at the 30-second idle interval. With
+  more replicas, or the 45-second longest interval, the safety poll sets the
+  bound: every 5 minutes at most, and one poll reads the whole line.
+- A sensor on a control stream is checked by one replica every 30 seconds: 3
+  minutes.
+- A shared sensor has no doorbell: the safety poll, 5 minutes.
+- While more than 4 calls of one API process sweep at once (hundreds of sensors
+  that all face such a queue), a call may get one scan only: up to 20 checks, 10
+  minutes per replica, for a job only one sensor can take. A job several
+  sensors can take goes to the first that reaches it.
+
+The order is exact except in these cases:
+
+- a command behind a blocked head is offered once the sweep reached it, which
+  can be some heartbeats later, and ranks among what is known by then;
+- jobs of one run, tool and priority whose target counts have the same number
+  of digits stay in age order among themselves, also when the 5-minute line
+  between short and long falls between them;
+- commands split over busy hosts (`HostSplitCandidates`) come from the head of
+  each stream; deeper ones wait for their hosts whole.
+
+Measured case (2026-11-04): a
 four-step discovery run queued behind 22 vulnerability-scan jobs of earlier
 runs on a sensor with two slots waited 4 h 41 min for its first lookup; with
 this order it waits for the next free slot.
@@ -460,7 +534,10 @@ organization's first critical job jumps ahead), then class,
 per-organization lock. The read is bounded by the organizations with pending
 shared work (at most 200 ranked, five jobs each per round, through
 `idx_commands_shared_pending` and `idx_commands_shared_inflight`), never by
-the depth of their queues or by finished jobs
+the depth of their queues or by finished jobs. Jobs this sensor cannot run are
+bounded too: a poll gates at most an organization's share of
+`sharedReadBudget` (5000) per priority value and sweeps the jobs behind it, as
+above
 ([sensors.md](sensors.md#the-shared-claim-path)).
 
 **Claim by id** (`POST /commands/{id}/claim`, `TransitionCommand`): the same
@@ -669,7 +746,38 @@ flowchart TD
   unsigned claim is: pending, the pin kept as it was, no lease. It never waits
   for the lease to expire, which would count an attempt, record the sensor as
   offline and exclude a healthy sensor (`command/service.go:Claim`,
-  `shared_claim.go`).
+  `shared_claim.go`). Such a hand-back counts nothing against the job: no
+  `requeue_count` and no back-off (`UnclaimForPlatform`). The free take-back is
+  bounded: after 5 in a row for one job without a successful hand-out (each API
+  process counts for itself) the job is failed as `QUEUE_ERROR` with a reason on
+  its run. A cause that does not name the job (a database error, a policy read)
+  restarts its count whenever no other job was handed out since it began, so an
+  outage fails nothing and is not counted once it is over; a cause tied to the job (its own payload) always does.
+  A take-back because the signer is down never counts.
+- **Signer down.** When the job signer does not answer (`command.ErrSignerDown`,
+  returned by the signer client for no connection, a timeout, a 5xx or an answer
+  no statement can cause), the claimed jobs go back uncounted and a circuit
+  breaker in the API process holds further claims (claim-N and the shared
+  claim): the poll answers an empty list with `Retry-After`, without touching
+  the queue, for 5 seconds, doubling while the signer stays down, up to 1
+  minute. When the hold is over one claim probes the signer while the others
+  wait a second; a signing call that answers, and began after the breaker last
+  opened, closes it (`command/signer_breaker.go`). Nothing else opens it: a
+  refusal by the signer, a job whose content cannot be pinned, and a job that
+  cannot be prepared (web scope, templates, limits, zone, pinned content) are
+  that job's own problem. It is left out, the rest of the claim is signed and
+  other organizations are served; it is taken back free and fails after 5
+  tries like any job in the bound above.
+- **Signer rate ceiling.** The signer answers 429 when an organization
+  (50 statements per second, burst 500) or a sensor (20 per second, burst 200)
+  reaches its ceiling. That is neither the job's fault nor an outage: the job
+  goes back free (`UnclaimForPlatform`), never counts towards the bound on free
+  take-backs and cannot fail by it (it ends by its own expiry or its run's
+  deadline), the breaker stays closed, and the rest of the claim is not put to
+  the signer. The organization (or the sensor, for its own ceiling) waits one
+  second: its next claims answer an empty list with `Retry-After: 1` before
+  touching the queue (`command/signer_rate.go`). The job carries the withheld
+  code `signer_rate_limited`, which the console shows on the run's task.
 - **Late results.** A report is accepted only for a command the sensor holds;
   when the sensor states its lease epoch, it must be the current one. The
   report records the epoch it was accepted under, and the ingest worker
@@ -790,7 +898,8 @@ leave room for it.
 | `failed: the command returned to the queue too many times` | `requeue_count` | A command handed back, unclaimed or re-queued 50 times (a loop no sensor can finish) |
 | `Max dispatch attempts exceeded` | `command_events` attempts; `dispatch_attempts` | Three attempts spent by any mix of lease losses, stalls, overruns, refusals or stops with nothing finished (infrastructure failures name their causes instead) |
 | Sensor refuses jobs with a signature reason | Sensor log `Refusing command`; `refusals` | Key set not trusted, wrong root pinned, expired statement |
-| Slow claims | `command_claim_duration_seconds`, `command_claim_pages_total` | Deep pending queue for the organization (cost grows with pending rows) |
+| Scheduled scans start late | `scan_schedule_start_delay_seconds`; `scan_schedule_outcomes_total{outcome="retry"}`; log `failed to trigger scan` | More due scans than the replicas' workers (8 each) start in time, or a scan whose start keeps failing |
+| Slow claims | `command_claim_duration_seconds`, `command_claim_pages_total` | Many runs in progress at once (cost grows with runs, not with pending rows), or many commands waiting for busy hosts |
 
 Useful queries (read-only, tenant-scoped):
 
@@ -854,25 +963,22 @@ change and this page updated when it lands:
   out. Planned in sdk-go: keep running and send the results late while the
   platform is unreachable. A gap that only cut sensors off (ingress down while
   the API and database ran) is not detected.
-- **Shared sensors and the doorbell.** The doorbell does not compute pending
-  work for shared sensors, so they rely on the 5-minute safety poll. Planned:
-  wake shared streams and report shared pending work.
-- **Claim cost.** The candidate read evaluates and sorts every pending row of
-  the organization before taking the
-  first 1000; measured about 5 ms at 1k, 45 ms at 10k and 370 ms at 100k
-  pending rows. The round-robin across runs holds only inside that window.
-  The shared candidate read is bounded already (per organization, through
-  `idx_commands_shared_pending`). Planned: the
-  [work pool](../rfcs/RFC-090-work-pool.md) (pending-only lanes and items with
-  an index-ordered, bounded claim) and a queue version so a claim with nothing
-  new skips the database.
+- **Shared sensors and the stream.** A shared sensor hears about shared work
+  on its heartbeat (`pending_jobs`), not by a push: the control stream is
+  for organization sensors only.
+- **Claim cost.** Bounded by the runs in progress, `claimReadBudget` and the sweep
+  (see "Fair order"), but every poll still runs the read. Planned: a queue
+  version so a claim with nothing new skips the database, and the
+  [work pool](../rfcs/RFC-090-work-pool.md) (pending-only lanes and items).
+- **Holds after the query.** A claim reads at most three pages. Jobs withheld
+  in Go on every poll (local policy, program rules) that fill three pages at
+  the head of the order still delay the ones behind them.
 - **Lease epoch** becomes mandatory on every request a holder makes (start,
   complete, fail, release, logs, results), and the unused per-job token
   columns are removed.
-- **Signer availability.** While the signer is down every claim acknowledges
-  and takes back its candidates; planned: a short circuit breaker. A
-  multi-host API needs the signer reachable over an authenticated network
-  socket.
+- **Signer availability.** A multi-host API needs the signer reachable over
+  an authenticated network socket. The circuit breaker (see "Signer down"
+  above) is per API process.
 - The non-claiming v2 poll, the per-tenant template-key fallback and the unused
   `routing_tags` payload field are to be removed.
 
@@ -884,7 +990,8 @@ change and this page updated when it lands:
   `server/internal/app/command/job_signing.go`, `server/internal/app/command/host_split.go`,
   `server/internal/app/command/expiration_checker.go`, `server/internal/app/command/shared_claim.go`
 - `server/internal/infra/postgres/command_repository.go` (predicates, fair order, claim),
-  `command_shared_claim.go`, `command_lease.go`, `command_progress.go`, `command_notify.go`
+  `command_bounded_claim.go`, `command_claim_sweep.go` (the bounded read), `command_shared_claim.go`,
+  `command_lease.go`, `command_progress.go`, `command_notify.go`
 - `server/internal/infra/controller/job_recovery.go`
 - `server/internal/app/sensor/doorbell.go`, `server/internal/infra/sensortransport/subscribe.go`,
   `server/internal/infra/redis/sensor_wake.go`

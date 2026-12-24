@@ -56,7 +56,10 @@ Elevation lives in the header row on every page: "Read-only" with an Elevate
 button, or the acting role and its end time with "End now". The elevate dialog
 asks for the role, the duration, the reason and the authenticator code in one
 form; the code goes in the step-up header of `POST /admin/auth/elevate`, which
-always needs a fresh proof (it never rides another action's step-up window). A
+always needs a fresh proof: a new code, or a security-key answer given for this
+action. The refusal of such an action names it (`details.action`); the console
+sends the name with the security-key request, and the answer is recorded for
+that action only, apart from the step-up window, for one use within a minute. A
 refused code is shown under the code field. An administrator with a usable
 security key may leave the code empty, and a console that accepts only
 security keys shows no code field: the shared step-up dialog then asks for the
@@ -205,6 +208,7 @@ the alert webhook).
 | The scan identification markers every organization's scan jobs carry: a User-Agent and up to 4 request headers, each optionally enforced (no organization, program or sensor-local layer replaces it); organizations add their own over them ([scan identification](scan-identification.md)) | System > Scan identification | `/admin/settings/scan-identification` | none | step-up and a reason, audited, every administrator notified |
 | Alert webhook (HTTPS only, SSRF-guarded, optional HMAC signature), with "send a test alert" | Settings > Alerts | `/admin/settings/alerts`, `/test` | none (the kit's host probes stay host-side) | guarded; the previous receiver is told first |
 | Platform AI provider (Claude, OpenAI, Gemini or an OpenAI-compatible server with a base URL), model and key, a toggle to allow a private-network server, a model allow-list, off by default, with "test the key" | Settings > AI provider | `/admin/settings/ai`, `/test` | any of `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` locks it | guarded |
+| Whether the platform's AI model is internal and who runs it (off by default; lets each organization choose to send it real data; another address ends it) | Settings > AI provider | `/admin/settings/ai/internal` | not available while the environment pins the provider | guarded (fresh step-up, reason, critical audit, notice) |
 | Whether organizations may use their own AI provider and key (on by default; off stops every own provider at its next call, no fall back to the platform key) | Settings > AI provider | `/admin/settings/ai/org-policy` | not locked by the environment | guarded (fresh step-up, reason, critical audit, notice) |
 
 How each applies without a restart:
@@ -384,6 +388,9 @@ Shipped (design: [RFC-022 revision 24](../rfcs/RFC-022-platform-admin-console.md
 | Change where platform AI sends data | platform AI is saved turned on with a provider, server address, private-network switch or API key that differs from the last one applied while on (so a first enable, a key swap and enabling a destination changed while off all ask); the target is the provider, server address, private switch and a keyed fingerprint of the key, never the key. Model and allowed-model changes and turning it off never ask; removing the key of a platform that stays on does, because the server is then called without the credential; a backend that cannot fingerprint the key refuses the save |
 | Change the mail server platform e-mail is sent through | platform e-mail is saved turned on with a host, port, connection security or SMTP username that differs from the last one applied while on (so a first relay, a new host or port, a TLS downgrade and a different login ask); the target is host, port, security and username, never the password. Password rotation on the same login, sender changes, the test send and turning e-mail off never ask |
 | Let an organization scan a government or military name | on a hosted service (`MANAGED_SERVICE`) only: a scope name exception is granted or extended; the target is the organization, the name, whether names under it are included and the expiry day (RFC-154) |
+| Open private network ranges | only while the optional second approval is on (off by default): the private network destinations are saved with a range that opens at least one address that is closed now; ranges inside the open ones, one or several together, open nothing and never ask. The target is the ranges the change opens, and the approver sees which part of each is open already. Closing or narrowing a range and editing a note never ask |
+| Give an administrator a platform role | only while the optional second approval is on (`platform_role.assign`; the target is the administrator and the role). A role that allows strictly less than the administrator's roles allow now, and taking a role away, never ask |
+| Turn off the optional second approval | always when it is on or cannot be read (`second_approval.off`, target `off`) |
 | Turn off the government and military name block | on a hosted service only: the blocked target names policy is saved with the rule off while it was on; target `off` |
 | Reset another administrator's console second factor | always (their next sign-in enrolls a new factor) |
 | Open sign-up | the stored sign-up policy opens wider than before |
@@ -401,6 +408,27 @@ How it works for the administrators:
 3. A repeats the action within 24 hours of asking. The approval is bound to
    A, the action and its exact target (the e-mail address, administrator or
    organization), and works once.
+   An approval counts only while both A and B are active platform owners at
+   the moment it is spent (not deactivated, demoted or an emergency access
+   account). If one of them is not, the answer is "approval required" again and
+   the approval is not spent; it works again if that person is restored within
+   the 24 hours. This applies to every protected change.
+
+The `bootstrap-admin` commands on the server need shell access, are not held
+for a second approval, and are recorded in the audit log and announced to the
+other administrators (by e-mail, when platform e-mail is set up).
+
+**Optional second approval of private networks and platform roles.** Opening a
+private network range and giving a platform role need a second owner only
+while an installation setting is on (Security > Approvals, "Also ask for
+private networks and platform roles"; `GET` and `PUT
+/api/v1/admin/settings/second-approval`, a platform owner with a fresh code and
+a reason). It is off after an install and after an upgrade, and the approvals
+above are not affected. Turning it on is refused (409) while no other platform
+owner can approve; turning it off is itself a protected act, and with one
+owner left the single-owner rule above applies. A setting that cannot be read
+counts as on. Whatever the setting, the other administrators are told the
+ranges added or removed, or the person and role, and the reason.
 
 The roster actions (role or active-state change, new administrator, reset of
 the console second factor, break-glass test, identity-provider unbind) take an
@@ -418,8 +446,8 @@ removing either needs the other's approval. If the other super admin is
 unavailable, end their console sessions from the console and change the
 roster with `bootstrap-admin` on the server. Resetting an administrator's
 console second factor needs another super admin too: an administrator who lost
-their authenticator signs in with a recovery code, or the operator re-creates
-the account with `bootstrap-admin -force` on the server. Recovery codes
+their authenticator signs in with a recovery code, or the operator replaces
+the administrator with `bootstrap-admin -force` on the server (below). Recovery codes
 (Security > Keys, "Generate recovery codes") work on every console, also one
 without security keys (`ADMIN_PUBLIC_URL` and `APP_URL` empty); the second
 sign-in step offers "recovery code" once the administrator holds unused ones.
@@ -431,8 +459,20 @@ replaces (`-force`, `-force-backup`) or links (`-link`) is written in the same
 transaction as a high-severity entry in the administrators' audit log
 (`admin.created`, `admin.replaced`, `admin.relinked`; actor `bootstrap-admin`,
 with the OS user and host), and every other active administrator gets the
-roster-change e-mail. `-force` replaces only the named administrator, keeps
-its role unless `-role` is given, refuses to bring back an inactive one
+roster-change e-mail. `-force` replaces only the named administrator, never
+deletes an account, and says before it asks what it replaces and what it keeps:
+
+- **An administrator with an account only for the console:** the account stays,
+  with a new temporary password; its second factors, linked identities,
+  sessions and any waiting reset link end.
+- **An administrator who signs in with their own account** (it belongs or
+  belonged to an organization, or was promoted): only the administrator entry
+  and its console second factor are replaced. The account, its password, its
+  two-step sign-in, sessions, memberships and records stay, and no password is
+  shown, because it would also open that person's organizations. A lost
+  password is reset with "Forgot password".
+
+It keeps the role unless `-role` is given, refuses to bring back an inactive one
 without `-role`, refuses to leave no active super admin, and asks for the
 email to be typed back (or `-yes`).
 

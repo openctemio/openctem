@@ -141,4 +141,8 @@ export interface ScanZonePreview {
   will_scan?: number
   skipped?: SkipGroup[]
   skipped_total?: number
+  /** Names left out because they are outside the reader's access. */
+  names_hidden?: number
+  /** Warnings are left out and the error is shown by its code. */
+  text_hidden?: boolean
 }

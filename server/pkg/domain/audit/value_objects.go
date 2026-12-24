@@ -464,6 +464,9 @@ const (
 	// ActionIntegrationSyncRequested records a connector sync queued for an
 	// integration's sensor (RFC-047), by a person or by the schedule.
 	ActionIntegrationSyncRequested Action = "integration.sync_requested"
+	// ActionIntegrationScopePulled records that a connector read what its
+	// source is set to scan and it changed (counts only).
+	ActionIntegrationScopePulled Action = "integration.scope_pulled"
 
 	// Sensor results without a command (RFC-040 §5.3).
 	// ActionSensorResultsQuarantined records an unsolicited report held for
@@ -689,6 +692,12 @@ const (
 	// because their assets went out of scope for good or came back
 	// (research/320). One entry per reconcile pass per organization.
 	ActionScopeEffectsApplied Action = "scope_exclusion.effects_applied"
+	// ActionAssetOutOfScope and ActionAssetBackInScope: the platform hid an
+	// asset and its findings from the default views, or brought them back,
+	// because an exclusion, a "not ours" decision or its archived status
+	// changed. One entry per asset, with the cause.
+	ActionAssetOutOfScope  Action = "asset.out_of_scope"
+	ActionAssetBackInScope Action = "asset.back_in_scope"
 
 	// Suppression rule approvals. A self-approval (the owner approving their
 	// own rule because nobody else can, owner decision B16) is Critical.
@@ -831,6 +840,9 @@ const (
 	// ActionRemediationCampaignMigrated: written once per campaign by the
 	// migration that turned what a campaign tracked into its tasks.
 	ActionRemediationCampaignMigrated Action = "remediation_campaign.migrated"
+	// ActionRemediationCampaignEpicDone: the campaign's Jira epic reached a
+	// done status; the metadata says whether a fix was claimed for its tasks.
+	ActionRemediationCampaignEpicDone Action = "remediation_campaign.epic_done"
 
 	// Scan config actions
 	ActionScanConfigCreated   Action = "scan_config.created"
@@ -924,6 +936,9 @@ const (
 	ActionAITriageTokenLimit      Action = "ai_triage.token_limit_exceeded"
 	ActionAITriageNeedsReview     Action = "ai_triage.needs_review"     // validator flagged output
 	ActionAITriageBudgetExhausted Action = "ai_triage.budget_exhausted" // tenant hit monthly token ceiling
+	ActionAITriageCanceled        Action = "ai_triage.canceled"         // a waiting request was taken back
+	ActionAIQueuePaused           Action = "ai_triage.queue_paused"     // an administrator stopped the AI work
+	ActionAIQueueContinued        Action = "ai_triage.queue_continued"
 
 	// MCP actions — read-only Model Context Protocol tool invocations by an
 	// `oct_` API key. Every tools/call is audited (success and error alike).
@@ -1029,6 +1044,7 @@ func (a Action) IsValid() bool {
 		ActionSensorEnrollmentTokenCreated, ActionSensorEnrollmentTokenRevoked, ActionSensorEnrolled, ActionSensorEnrollmentRefused,
 		ActionSensorGrantChanged, ActionSensorClaimRefusedGrant, ActionSensorCredentialRefused, ActionSensorPushRefusedGrant,
 		ActionIntegrationSyncRequested,
+		ActionIntegrationScopePulled,
 		ActionScanZoneCreated, ActionScanZoneUpdated, ActionScanZoneDeleted,
 		ActionScanZoneSensorAssigned, ActionScanZoneSensorUnassigned,
 		ActionProxyPoolCreated, ActionProxyPoolUpdated, ActionProxyPoolDeleted, ActionProxyPoolEndpointsChanged,
@@ -1059,7 +1075,7 @@ func (a Action) IsValid() bool {
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionDeleted,
 		ActionScopeExclusionActivated, ActionScopeExclusionDeactivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
-		ActionScopeEffectsApplied,
+		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
 		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged,
 		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused,
@@ -1101,7 +1117,7 @@ func (a Action) IsValid() bool {
 		ActionIngestVEXDryRun, ActionIngestVEXApplied,
 		ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted,
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,
 		ActionCampaignGroupAdded, ActionCampaignGroupRemoved, ActionCampaignGroupRoleChanged,
@@ -1110,6 +1126,7 @@ func (a Action) IsValid() bool {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged,
 		ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
 		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone,
 		ActionMCPToolCalled, ActionMCPPromptGotten, ActionAssistantToolCalled,
 		ActionAuditChainRebaselined, ActionAuditLogExported:
 		return true
@@ -1196,7 +1213,7 @@ func (a Action) Category() string {
 		return "content_rule"
 	case ActionSensorNetworkPathChanged:
 		return "sensor"
-	case ActionIntegrationSyncRequested:
+	case ActionIntegrationSyncRequested, ActionIntegrationScopePulled:
 		return "integration"
 	case ActionAPIKeyCreated, ActionAPIKeyRevoked, ActionAPIKeyDeleted:
 		return "api_key"
@@ -1212,7 +1229,7 @@ func (a Action) Category() string {
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionDeleted,
 		ActionScopeExclusionActivated, ActionScopeExclusionDeactivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
-		ActionScopeEffectsApplied,
+		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionEASMSeedCreated, ActionEASMSeedUpdated, ActionEASMSeedDeleted:
 		return "scope"
 	case ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
@@ -1237,7 +1254,7 @@ func (a Action) Category() string {
 		return "ingest"
 	case ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted:
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued:
 		return "ai_triage"
 	case ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,
@@ -1247,7 +1264,8 @@ func (a Action) Category() string {
 		ActionCampaignLinksChanged, ActionCampaignTicketsCreated, ActionCampaignAIAccessChanged:
 		return "pentest_campaign"
 	case ActionRemediationCampaignCreated, ActionRemediationCampaignUpdated,
-		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated:
+		ActionRemediationCampaignStatusChanged, ActionRemediationCampaignDeleted, ActionRemediationCampaignMigrated,
+		ActionRemediationCampaignEpicDone:
 		return "remediation_campaign"
 	case ActionMCPToolCalled, ActionMCPPromptGotten:
 		return "mcp"

@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -44,6 +45,10 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 		if skipped, err = json.Marshal(s.SkippedTargets); err != nil {
 			return fmt.Errorf("failed to marshal skipped_targets: %w", err)
 		}
+	}
+	selection, err := selectionColumn(s.AssetSelection)
+	if err != nil {
+		return err
 	}
 	stepParams := []byte("{}")
 	if len(s.StepParams) > 0 {
@@ -108,10 +113,10 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 			last_run_id, last_run_at, last_run_status,
 			total_runs, successful_runs, failed_runs,
 			created_by, created_at, updated_at, scan_zone_id, ad_hoc, schedule_rrule, schedule_run_at, target_options, intensity, skipped_targets,
-			rule_sources, managed_by, managed_key, depth, step_params
+			rule_sources, managed_by, managed_key, depth, step_params, asset_selection
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, NULLIF($38, ''), $39, $40, $41, $42,
-			NULLIF($43, ''), NULLIF($44, ''), NULLIF($45, ''), $46, $47)
+			NULLIF($43, ''), NULLIF($44, ''), NULLIF($45, ''), $46, $47, $48)
 	`
 
 	_, err = r.db.ExecContext(ctx, query,
@@ -162,6 +167,7 @@ func (r *ScanRepository) Create(ctx context.Context, s *scan.Scan) error {
 		s.ManagedKey,
 		string(s.EffectiveDepth()),
 		stepParams,
+		selection,
 	)
 
 	if err != nil {
@@ -295,6 +301,10 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 			return fmt.Errorf("failed to marshal skipped_targets: %w", err)
 		}
 	}
+	selection, err := selectionColumn(s.AssetSelection)
+	if err != nil {
+		return err
+	}
 	stepParams := []byte("{}")
 	if len(s.StepParams) > 0 {
 		var merr error
@@ -319,7 +329,11 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		    -- unreadable mark, survive any other change to the scan.
 		    step_params = CASE WHEN $38 THEN step_params ELSE $37 END,
 		    target_options = CASE WHEN $39 THEN target_options ELSE $32 END,
-		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END
+		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END,
+		    asset_selection = CASE WHEN $42 THEN asset_selection ELSE $41 END,
+		    -- "Matched nothing since" is about one rule: another one starts over.
+		    asset_selection_empty_since = CASE WHEN $42 OR asset_selection IS NOT DISTINCT FROM $41::jsonb
+		                                       THEN asset_selection_empty_since END
 		WHERE id = $1 AND tenant_id = $27
 	`
 
@@ -364,6 +378,8 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		s.SettingUnreadable("step_params"),     // $38
 		s.SettingUnreadable("target_options"),  // $39
 		s.SettingUnreadable("skipped_targets"), // $40
+		selection,                              // $41
+		s.SettingUnreadable("asset_selection"), // $42
 	)
 
 	if err != nil {
@@ -400,7 +416,7 @@ func (r *ScanRepository) Delete(ctx context.Context, tenantID, id shared.ID) err
 // CountScheduledWithoutNextRun counts active scans that declare a schedule but
 // have no next_run_at, and returns their names.
 //
-// The pairing matters: ListDueForExecution requires `next_run_at IS NOT NULL`,
+// The pairing matters: ClaimDueScans requires `next_run_at IS NOT NULL`,
 // so a row in this state can never be selected, never runs, and never errors —
 // while the UI keeps describing it as "daily". Four such rows were found on a
 // live database, the oldest dormant since April.
@@ -438,70 +454,6 @@ func (r *ScanRepository) CountScheduledWithoutNextRun(ctx context.Context) (int,
 		return 0, nil, err
 	}
 	return len(names), names, nil
-}
-
-// ListDueForExecution lists scans that are due for scheduled execution.
-func (r *ScanRepository) ListDueForExecution(ctx context.Context, now time.Time) ([]*scan.Scan, error) {
-	query := r.selectQuery() + `
-		WHERE status = 'active'
-		AND schedule_type != 'manual'
-		AND next_run_at IS NOT NULL
-		AND next_run_at <= $1
-		AND ` + organizationActiveSQL("scans.tenant_id") + `
-		ORDER BY next_run_at ASC
-	`
-	rows, err := r.db.QueryContext(ctx, query, now)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list due scans: %w", err)
-	}
-	defer rows.Close()
-
-	var scans []*scan.Scan
-	var unreadable []*scan.Scan
-	for rows.Next() {
-		s, err := r.scanFromRows(rows)
-		if err != nil {
-			return nil, err
-		}
-		if s.SettingsUnreadable != "" {
-			// One scan's unreadable settings must not stop the scheduler for
-			// every tenant, nor run with guessed settings: it is left out
-			// and parked below.
-			unreadable = append(unreadable, s)
-			continue
-		}
-		scans = append(scans, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to list due scans: %w", err)
-	}
-	_ = rows.Close()
-	for _, u := range unreadable {
-		if err := r.parkUnreadable(ctx, u, now); err != nil {
-			return nil, err
-		}
-	}
-
-	return scans, nil
-}
-
-// parkUnreadable takes a scheduled scan whose stored settings cannot be read
-// out of the schedule instead of running it with guessed settings: its next
-// run is cleared and the missed occurrence is recorded with the reason
-// settings_unreadable (shown on the scan; the scheduler's start-up warning
-// lists scans with a schedule and no next run). Saving the scan again
-// recomputes the next run. Tenant-scoped.
-func (r *ScanRepository) parkUnreadable(ctx context.Context, u *scan.Scan, now time.Time) error {
-	_, err := r.db.ExecContext(ctx, `
-		UPDATE scans SET next_run_at = NULL, last_missed_at = $3, last_missed_reason = $4
-		WHERE id = $1 AND tenant_id = $2`,
-		u.ID.String(), u.TenantID.String(), now, scan.MissReasonSettingsUnreadable)
-	if err != nil {
-		return fmt.Errorf("failed to park scan %s with unreadable settings: %w", u.ID, err)
-	}
-	slog.WarnContext(ctx, "scheduled scan taken out of the schedule: its stored settings cannot be read; save it again",
-		"scan_id", u.ID.String(), "tenant_id", u.TenantID.String(), "field", u.SettingsUnreadable)
-	return nil
 }
 
 // UpdateNextRunAt updates the next run time for a scan.
@@ -665,63 +617,6 @@ func (r *ScanRepository) UpdateStatusByAssetGroupID(ctx context.Context, assetGr
 	return nil
 }
 
-// ClaimScheduledRun claims one due occurrence of a scheduled scan: it moves
-// next_run_at from dueAt to next, and only if next_run_at still equals dueAt
-// and the scan is still active. Exactly one scheduler (on any replica) wins a
-// given occurrence; the losers see false and skip it.
-//
-// This replaces a session-level pg_try_advisory_lock taken through the
-// connection pool. Lock and unlock ran on whatever pooled connection each
-// statement got: the unlock usually hit a different session, released nothing
-// (its result was ignored), and the lock stayed held by the first session
-// until that connection closed — from then on every attempt to schedule that
-// scan, on every replica, saw "locked by another instance" and skipped it.
-func (r *ScanRepository) ClaimScheduledRun(ctx context.Context, tenantID, id shared.ID, dueAt time.Time, next *time.Time) (bool, error) {
-	const query = `
-		UPDATE scans
-		SET next_run_at = $3, updated_at = NOW()
-		WHERE id = $1 AND next_run_at = $2 AND status = 'active' AND tenant_id = $4
-	`
-	res, err := r.db.ExecContext(ctx, query, id.String(), dueAt, next, tenantID.String())
-	if err != nil {
-		return false, fmt.Errorf("failed to claim scheduled run for scan %s: %w", id.String(), err)
-	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
-}
-
-// DeferScheduledRun moves a scheduled scan whose run a freeze window stopped
-// to until: next_run_at changes from from (nil when the schedule had no
-// further occurrence) to until, only if it still holds from and the scan is
-// active. Tenant-scoped.
-func (r *ScanRepository) DeferScheduledRun(ctx context.Context, tenantID, id shared.ID, from *time.Time, until time.Time) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE scans
-		SET next_run_at = $3, updated_at = NOW()
-		WHERE id = $1 AND tenant_id = $4 AND status = 'active'
-		  AND next_run_at IS NOT DISTINCT FROM $2`,
-		id.String(), nullTime(from), until, tenantID.String())
-	if err != nil {
-		return false, fmt.Errorf("failed to defer scheduled run for scan %s: %w", id.String(), err)
-	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
-}
-
-// RecordScheduleMisfire stores that the scheduled occurrence missedAt was
-// skipped, and why (a short reason code). Tenant-scoped. It writes only the
-// two misfire columns, so a full Update of a stale in-memory scan cannot undo it.
-func (r *ScanRepository) RecordScheduleMisfire(ctx context.Context, tenantID, id shared.ID, missedAt time.Time, reason string) error {
-	_, err := r.db.ExecContext(ctx, `
-		UPDATE scans SET last_missed_at = $3, last_missed_reason = $4
-		WHERE id = $1 AND tenant_id = $2`,
-		id.String(), tenantID.String(), missedAt, reason)
-	if err != nil {
-		return fmt.Errorf("failed to record schedule misfire for scan %s: %w", id.String(), err)
-	}
-	return nil
-}
-
 // ClearScheduleMisfire removes the misfire note once a later scheduled run has
 // started. Tenant-scoped; a no-op when none is recorded.
 func (r *ScanRepository) ClearScheduleMisfire(ctx context.Context, tenantID, id shared.ID) error {
@@ -777,7 +672,7 @@ func (r *ScanRepository) selectQuery() string {
 		       created_by, created_at, updated_at, scan_zone_id, ad_hoc, partial_runs,
 		       COALESCE(schedule_rrule, ''), blocked_runs, schedule_run_at, target_options, intensity, skipped_targets,
 		       COALESCE(rule_sources, ''), COALESCE(managed_by, ''), COALESCE(managed_key, ''), depth, step_params,
-		       last_missed_at, COALESCE(last_missed_reason, '')
+		       last_missed_at, COALESCE(last_missed_reason, ''), asset_selection, asset_selection_empty_since
 		FROM scans
 	`
 }
@@ -819,6 +714,7 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		targetOptions       []byte
 		skippedTargets      []byte
 		stepParams          []byte
+		selection           []byte
 		managedBy           string
 	)
 
@@ -874,6 +770,8 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		&stepParams,
 		&s.LastMissedAt,
 		&s.LastMissedReason,
+		&selection,
+		&s.AssetSelectionEmptySince,
 	)
 	if err != nil {
 		return nil, err
@@ -966,6 +864,17 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		if err := json.Unmarshal(f.raw, f.dst); err != nil {
 			reflect.ValueOf(f.dst).Elem().SetZero()
 			s.MarkSettingUnreadable(f.name)
+		}
+	}
+
+	// A rule is untrusted input once more when it is read: one this release
+	// does not accept is never "no rule".
+	if len(selection) > 0 {
+		sel, err := assetlist.ParseSelection(selection, assetselection.PurposeScan)
+		if err != nil {
+			s.MarkSettingUnreadable("asset_selection")
+		} else {
+			s.AssetSelection = sel
 		}
 	}
 
@@ -1078,4 +987,16 @@ func nullableIDString(id *shared.ID) *string {
 	}
 	v := id.String()
 	return &v
+}
+
+// selectionColumn is the stored form of a scan's rule (nil: none).
+func selectionColumn(sel *assetselection.Selection) (any, error) {
+	if sel == nil {
+		return nil, nil
+	}
+	raw, err := sel.JSON()
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal asset_selection: %w", err)
+	}
+	return string(raw), nil
 }

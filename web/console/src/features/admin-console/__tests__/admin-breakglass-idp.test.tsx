@@ -31,7 +31,9 @@ import {
 } from '@console/features/admin-console/components/platform-idp-form'
 import {
   isNavigableURL,
+  rememberNext,
   safeConsolePath,
+  takeRememberedNext,
 } from '@console/features/admin-console/lib/console-navigation'
 import type { PlatformIdP } from '@console/features/admin-console/types'
 
@@ -175,6 +177,47 @@ describe('console navigation helpers', () => {
     [null, '/'],
   ])('safeConsolePath(%s) = %s', (raw, want) => {
     expect(safeConsolePath(raw)).toBe(want)
+  })
+
+  // Whatever is given, the value returned is a path of this console: read
+  // again as an address, it names the same site.
+  it.each([
+    ['/..//other.example/a'],
+    ['/.//other.example'],
+    ['/users/..//other.example'],
+    ['/%2e%2e//other.example'],
+    ['/%2E%2E//other.example'],
+    ['/users/%2e%2E//other.example?x=1'],
+    ['/..///other.example'],
+    ['/\t/other.example'],
+    ['/\n/other.example'],
+    ['/..\t//other.example'],
+    ['/../\n/other.example'],
+    ['/login/..//other.example'],
+  ])('safeConsolePath(%j) opens the overview', (raw) => {
+    expect(safeConsolePath(raw)).toBe('/')
+  })
+
+  it.each([
+    ['/users', '/users'],
+    ['/organizations/org-1/', '/organizations/org-1/'],
+    ['/audit?from=2026-01-01&q=a%2Fb', '/audit?from=2026-01-01&q=a%2Fb'],
+    ['/audit?path=/../x//y', '/audit?path=/../x//y'],
+    ['/organizations/../users?tab=roles', '/users?tab=roles'],
+    ['/organizations//org-1', '/organizations//org-1'],
+  ])('safeConsolePath(%j) stays a console path', (raw, want) => {
+    const got = safeConsolePath(raw)
+    expect(got).toBe(want)
+    expect(new URL(got, 'https://console.example').origin).toBe('https://console.example')
+  })
+
+  it('the target kept for the round trip to the identity provider is a console path', () => {
+    rememberNext('/audit?q=1')
+    expect(takeRememberedNext()).toBe('/audit?q=1')
+    rememberNext('/..//other.example')
+    expect(takeRememberedNext()).toBe('/')
+    window.sessionStorage.setItem('openctem.admin.next', '/..//other.example')
+    expect(takeRememberedNext()).toBe('/')
   })
 
   it('only navigates to http(s) authorization URLs', () => {

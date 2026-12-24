@@ -137,6 +137,12 @@ func (c *AzureClient) GetUser(ctx context.Context) (*User, error) {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 
+	// A public organization answers 200 to anyone. An empty identity or the
+	// all-zero anonymous id means nobody is signed in: not a working login.
+	if id := strings.TrimSpace(connData.AuthenticatedUser.ID); id == "" || strings.Trim(id, "0-") == "" {
+		return nil, ErrAuthFailed.Wrap(fmt.Errorf("the answer names no signed-in user"))
+	}
+
 	return &User{
 		ID:       connData.AuthenticatedUser.ID,
 		Username: connData.AuthenticatedUser.UniqueName,

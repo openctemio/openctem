@@ -216,6 +216,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/platform-users/{user_id}/verification-emails` | `platform.users.support` |
 | `GET /api/v1/admin/settings/ai/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/ai/` | `platform.settings.ai.write` |
+| `DELETE /api/v1/admin/settings/ai/internal` | `platform.settings.ai.write` |
+| `PUT /api/v1/admin/settings/ai/internal` | `platform.settings.ai.write` |
 | `PUT /api/v1/admin/settings/ai/org-policy` | `platform.settings.ai.write` |
 | `POST /api/v1/admin/settings/ai/test` | `platform.settings.ai.write` |
 | `GET /api/v1/admin/settings/alerts/` | `platform.settings.read` |
@@ -263,6 +265,8 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `POST /api/v1/admin/settings/scope-blocked-names/exceptions` | `platform.settings.scope_guardrails` |
 | `POST /api/v1/admin/settings/scope-blocked-names/exceptions/{id}/extend` | `platform.settings.scope_guardrails` |
 | `POST /api/v1/admin/settings/scope-blocked-names/exceptions/{id}/revoke` | `platform.settings.scope_guardrails` |
+| `GET /api/v1/admin/settings/second-approval/` | `platform.settings.read` |
+| `PUT /api/v1/admin/settings/second-approval/` | `platform.settings.network` |
 | `GET /api/v1/admin/settings/shared-sensor-anomaly/` | `platform.settings.read` |
 | `PUT /api/v1/admin/settings/shared-sensor-anomaly/` | `platform.sensors.manage` |
 | `GET /api/v1/admin/settings/shared-sensor-internal-zones/` | `platform.settings.read` |
@@ -335,6 +339,9 @@ session, no permission). `public`: a sign-in step before a session exists.
 | `GET /api/v1/admin/tenants/{tenantId}/sso/changes` | `platform.tenants.read` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.read` |
 | `PUT /api/v1/admin/tenants/{tenantId}/sso/enforcement` | `platform.tenants.sso.write` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory` | `platform.tenants.sso.write` |
+| `POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests` | `platform.tenants.sso.write` |
+| `GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}` | `platform.tenants.sso.write` |
 | `GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers` | `platform.tenants.read` |
 | `POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers` | `platform.tenants.sso.write` |
 | `DELETE /api/v1/admin/tenants/{tenantId}/sso/identity-providers/{id}` | `platform.tenants.sso.write` |

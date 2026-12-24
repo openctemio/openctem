@@ -26,6 +26,9 @@ import (
 // holdRetryAfter is how long a failed create waits before the next try.
 const holdRetryAfter = time.Hour
 
+// holdNoConnection is the cause of a hold whose connection cannot be used.
+const holdNoConnection = "integration_unavailable"
+
 // IntegrationLookup reads one integration of a tenant.
 type IntegrationLookup interface {
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*integration.Integration, error)
@@ -58,18 +61,19 @@ func NewPolicyGate(sync *SyncService, repo ticketpolicy.Repository, integrations
 	return &PolicyGate{sync: sync, repo: repo, integrations: integrations, logger: log, statusSlots: make(chan struct{}, 4)}
 }
 
-// ErrNotTicketingIntegration: the integration is not a Jira integration of
-// the organization (answered as not found).
+// ErrNotTicketingIntegration: the integration is not a Jira or GitHub
+// integration of the organization (answered as not found).
 var ErrNotTicketingIntegration = fmt.Errorf("%w: ticketing integration not found", shared.ErrNotFound)
 
 // ticketingIntegration checks the integration is one of the tenant's Jira
-// integrations.
+// integrations, or a GitHub integration (its policy gates the automatic
+// GitHub issue path).
 func (g *PolicyGate) ticketingIntegration(ctx context.Context, tenantID, integrationID shared.ID) error {
 	if g.integrations == nil {
 		return ErrNotTicketingIntegration
 	}
 	intg, err := g.integrations.GetByTenantAndID(ctx, tenantID, integrationID)
-	if err != nil || intg == nil || intg.TenantID() != tenantID || intg.Provider() != integration.ProviderJira {
+	if err != nil || intg == nil || intg.TenantID() != tenantID || (intg.Provider() != integration.ProviderJira && intg.Provider() != integration.ProviderGitHub) {
 		return ErrNotTicketingIntegration
 	}
 	return nil
@@ -151,7 +155,7 @@ func (g *PolicyGate) target(ctx context.Context, in *CreateTicketInput) (tenantI
 	}
 	client, err := g.sync.clientFor(ctx, tenantID, integrationID)
 	if err != nil {
-		return tenantID, integrationID, nil, false, err
+		return tenantID, integrationID, f, false, err
 	}
 	ii, ok := client.(IssueIdentifier)
 	if !ok {
@@ -167,6 +171,9 @@ func (g *PolicyGate) target(ctx context.Context, in *CreateTicketInput) (tenantI
 func (g *PolicyGate) AutoCreate(ctx context.Context, in CreateTicketInput) (*TicketInfo, *ticketpolicy.Hold, error) {
 	in.Route = ticketing.RouteAutomation
 	tenantID, integrationID, f, ok, err := g.target(ctx, &in)
+	if waiting := (*ConnectionWaitingError)(nil); errors.As(err, &waiting) && f != nil {
+		return g.holdForConnection(ctx, tenantID, waiting.IntegrationID, f)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -211,6 +218,24 @@ func (g *PolicyGate) AutoCreate(ctx context.Context, in CreateTicketInput) (*Tic
 	}
 	g.clear(ctx, tenantID, integrationID, f.ID())
 	return info, nil, nil
+}
+
+// holdForConnection holds a finding whose connection waits for an answer of
+// Jira. The release job creates its ticket when the connection works again.
+func (g *PolicyGate) holdForConnection(ctx context.Context, tenantID, integrationID shared.ID, f *vulnerability.Finding) (*TicketInfo, *ticketpolicy.Hold, error) {
+	p, err := g.repo.Get(ctx, tenantID, integrationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	hold := ticketpolicy.Hold{TenantID: tenantID, IntegrationID: integrationID, FindingID: f.ID(),
+		Reason: ticketpolicy.ReasonCreateFailed, Detail: holdNoConnection}
+	if v := p.Evaluate(ticketpolicy.SignalsOf(f)); !v.Pass {
+		hold.Reason, hold.Detail = p.HoldFor(v)
+		if v.Reason == "not_open" {
+			return nil, &hold, nil
+		}
+	}
+	return nil, &hold, g.repo.PutHold(ctx, hold)
 }
 
 // ManualCreate is a person's "Create ticket". Below the threshold it creates
@@ -401,10 +426,10 @@ func failureCode(err error) string {
 	switch {
 	case errors.As(err, &refused):
 		return "egress:" + string(refused.Reason)
+	case errors.Is(err, ErrNoTicketingIntegration): // before ErrValidation, which it wraps
+		return holdNoConnection
 	case errors.Is(err, shared.ErrValidation):
 		return "invalid_destination"
-	case errors.Is(err, ErrNoTicketingIntegration):
-		return "integration_unavailable"
 	default:
 		return "tracker_error"
 	}

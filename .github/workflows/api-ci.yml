@@ -84,6 +84,8 @@ jobs:
       db_pkgs: ${{ steps.db.outputs.db_pkgs }}
       db_run: ${{ steps.db.outputs.db_run }}
       api_any: ${{ steps.f.outputs.api }}
+      # A web file that Go tests read changed (.github/api-reads-web.txt).
+      web_reads: ${{ steps.scope.outputs.web_reads == 'true' && steps.queue.outputs.verified != 'true' && steps.tree.outputs.verified != 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +154,8 @@ jobs:
           TREE_AREA: API CI
           TREE_PATHS: server Makefile go.work go.work.sum .github deploy
           TREE_CHECKS: API CI OK
+          # Not run on a pull request, so a `ci:full` one does not cover it.
+          TREE_RAN: Release Binaries
           TREE_FULL: ${{ steps.f.outputs.full }}
         run: bash .github/scripts/tree-verified.sh
 
@@ -292,6 +296,7 @@ jobs:
           bash server/deploy/gateway/entrypoint.test.sh >/dev/null
           bash server/deploy/support.test.sh >/dev/null
           bash server/deploy/backup/overlay.test.sh >/dev/null
+          bash server/deploy/plain-http.test.sh >/dev/null
           case "$EVENT" in
             pull_request)
               # The tested merge commit is fixed when the run is triggered;
@@ -543,7 +548,7 @@ jobs:
       packages: read
       actions: write
     needs: changes
-    if: needs.changes.outputs.api == 'true'
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web_reads == 'true'
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 15
     outputs:
@@ -789,11 +794,12 @@ jobs:
           bash ../.github/scripts/go-shard-run.sh "$SHARD" "$TOTAL" test.json \
             "${flags[@]}" -timeout 30m -coverprofile=coverage.out -covermode=atomic
 
-      # A test that skips itself on a failed ping (t.Skipf) would otherwise let
-      # this job go green without running its DB checks.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise let this job go green without
+      # its checks (server/docs/specs/skipped-tests.md).
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh test.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/test.json
 
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -861,6 +867,44 @@ jobs:
           if [ -n "$skip" ]; then flags+=(-skip "$skip"); fi
           if [ "$PATTERN" = ./... ]; then go test "${flags[@]}" ./...
           else mapfile -t p < "${PATTERN#@}"; go test "${flags[@]}" "${p[@]}"; fi
+      - name: Fail fast
+        if: failure()
+        uses: ./.github/actions/fail-fast
+
+  # Go tests that read web files (route tree, permission constants, catalogs,
+  # fixtures; .github/api-reads-web.txt lists the paths, server/tests/unit/
+  # web_reads_ci_filter_test.go keeps the list true). A change that touches such
+  # a web file but no Go file skips every job above, so ./tests/unit runs here.
+  # No database; the full tier already runs it in `test`.
+  webreads:
+    name: Unit tests that read web files
+    permissions:
+      contents: read
+      packages: read
+      actions: write
+    needs: [changes, spec]
+    if: needs.changes.outputs.web_reads == 'true' && !(needs.changes.outputs.api == 'true' && needs.changes.outputs.full == 'true')
+    runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || needs.changes.outputs.pool || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_HEAVY || needs.changes.outputs.pool)) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false # ./.github/actions/go-cache restores; only warm-cache saves
+      - name: Go caches
+        uses: ./.github/actions/go-cache
+      - name: Download the OpenAPI spec
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openapi-spec
+          path: server/api/openapi
+      - name: Unit tests
+        run: go test -timeout 20m ./tests/unit/...
       - name: Fail fast
         if: failure()
         uses: ./.github/actions/fail-fast
@@ -1063,7 +1107,7 @@ jobs:
         run: |
           set +e
           go test -count=1 -json -timeout 10m \
-            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
+            -run '^(TestTenantTablesMatchSchema|TestNullableColumnsMatchSchema|TestDeleteTenantAndUser_EverySchemaTable|TestDeleteFKPolicy|TestNoDuplicateIndexes_DB|TestBatchTriggersDoNotJoinTheirRows_DB|TestFindingMergeCoversEveryFindingReference|TestAssetMergeCoversEveryAssetReference)$' \
             ./tools/lint/tenantsql/ ./tools/lint/nullscan/ ./internal/infra/postgres/ ./tests/integration/ > schema.json
           rc=$?
           set -e
@@ -1080,10 +1124,11 @@ jobs:
           echo "schema-wide tests passed: $ran"
           if [ "$ran" -lt 6 ]; then echo "::error::expected 6 schema-wide tests to pass, got $ran"; exit 1; fi
 
-      # A test that skips itself on a failed ping would otherwise go green.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise go green.
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh schema.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/schema.json
 
       - name: Fail fast
         if: failure()
@@ -1236,10 +1281,11 @@ jobs:
           echo "DB tests passed or skipped: $ran"
           if [ "$ran" -eq 0 ]; then echo "::error::the selection ran no test"; exit 1; fi
 
-      # A test that skips itself on a failed ping would otherwise go green.
-      - name: No DB-backed test was skipped
+      # A test that skips itself would otherwise go green.
+      - name: No test was skipped
         if: ${{ !cancelled() }}
-        run: bash ../.github/scripts/check-db-test-skips.sh dbtests.json
+        working-directory: .
+        run: python3 .github/scripts/check_test_skips.py server/dbtests.json
 
       - name: Fail fast
         if: failure()
@@ -1341,7 +1387,7 @@ jobs:
   api-ok:
     name: API CI OK
     if: always()
-    needs: [changes, static, unit, test, pg18, schema, dbtests, binaries]
+    needs: [changes, static, unit, webreads, test, pg18, schema, dbtests, binaries]
     runs-on: ${{ (github.event_name == 'merge_group' && (vars.CI_RUNNER_MERGE || 'ubuntu-latest')) || ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER_LIGHT) || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -1350,6 +1396,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           API: ${{ needs.changes.outputs.api }}
+          WEB_READS: ${{ needs.changes.outputs.web_reads }}
           TREE_NOTE: ${{ needs.changes.outputs.tree_note }}
           FULL: ${{ needs.changes.outputs.full }}
           MIGRATIONS: ${{ needs.changes.outputs.migrations }}
@@ -1371,6 +1418,12 @@ jobs:
           # Only a pull request may run the fast tier.
           if [ "$EVENT" != pull_request ] && [ "$FULL" != true ]; then
             echo "::error::$EVENT must run the full tier (full=$FULL)"; exit 1
+          fi
+          # A web file that Go tests read changed: ./tests/unit must have run
+          # (the full tier runs it in `test`).
+          if [ "$WEB_READS" = true ] && ! { [ "$API" = true ] && [ "$FULL" = true ]; }; then
+            r="$(echo "$NEEDS" | jq -r '.webreads.result')"
+            if [ "$r" != success ]; then echo "::error::webreads must run and pass, got: $r"; exit 1; fi
           fi
           if [ "$API" = true ]; then
             # Fast tier (a pull request): the unit tests of the changed packages.

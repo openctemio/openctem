@@ -6,6 +6,7 @@
  * schedule preview under the schedule rows.
  */
 
+import { ScanSelectionFacts } from '../selection-notes'
 import { useState } from 'react'
 import { Tag } from 'lucide-react'
 
@@ -30,6 +31,7 @@ import {
 } from '@/lib/api/scan-types'
 import { useAssetGroup } from '@/lib/api/security-hooks'
 import { Can, Permission } from '@/lib/permissions'
+import { NamesHidden } from '../names-hidden'
 import { IntensityBadge } from '../intensity-badge'
 import { SchedulePreview } from '../schedule-preview'
 import { formatScanDate } from '../../lib/format'
@@ -84,6 +86,7 @@ export function ScanConfigurationTab({ config }: { config: ScanConfig }) {
         ? [config.asset_group_id]
         : []
   const targets = config.targets ?? []
+  const hidden = config.targets_hidden ?? 0
   const tags = config.tags ?? []
 
   return (
@@ -138,7 +141,7 @@ export function ScanConfigurationTab({ config }: { config: ScanConfig }) {
         </PropertyList>
       </DetailSectionBlock>
 
-      {(groupIds.length > 0 || targets.length > 0) && (
+      {(groupIds.length > 0 || targets.length + hidden > 0 || config.asset_selection) && (
         <DetailSectionBlock title={t('scanDetail.cfg.assetGroupsTitle')}>
           <PropertyList label={t('scanDetail.cfg.assetGroupsTitle')}>
             <PropertyGroup className="[&_dl]:grid-cols-1">
@@ -158,18 +161,25 @@ export function ScanConfigurationTab({ config }: { config: ScanConfig }) {
                   </span>
                 </PropertyRow>
               )}
-              {targets.length > 0 && (
+              {config.asset_selection && (
+                <PropertyRow top label={t('scans.selection.label')}>
+                  <ScanSelectionFacts config={config} />
+                </PropertyRow>
+              )}
+              {targets.length + hidden > 0 && (
                 <PropertyRow
                   top
                   label={t('scanDetail.cfg.directTargets', 'Direct targets ({count})', {
-                    count: targets.length,
+                    count: targets.length + hidden,
                   })}
                 >
                   <TargetList targets={targets} />
+                  <NamesHidden count={hidden} />
                 </PropertyRow>
               )}
             </PropertyGroup>
           </PropertyList>
+          <NamesHidden rule={config.asset_selection} />
         </DetailSectionBlock>
       )}
 

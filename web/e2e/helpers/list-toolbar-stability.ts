@@ -167,12 +167,11 @@ const LISTS = {
   '/emerging-threats': {
     filters: [
       ['level', 'immediate'],
-      ['tier', 'confirmed'],
       ['kev', 'true'],
       ['exposure', 'internet'],
     ],
     data: /\/api\/v1\/emerging-threats/,
-    scopes: [{ name: 'State', param: 'state', values: ['new', 'all'] }],
+    scopes: [{ name: 'State', param: 'state', values: ['new', 'acknowledged'] }],
     drawer: true,
     optional: true,
   },
@@ -495,6 +494,21 @@ function toolbarShown(list: ListSpec): string {
     : 'main [data-slot="list-toolbar"] [data-slot="list-search-input"]'
 }
 
+/**
+ * Waits for the list's header or toolbar. An optional list shows its empty
+ * page instead when it never held a row: that ends the wait at once, or every
+ * check of such a list waits for its whole timeout and is then skipped.
+ */
+async function shownOrEmpty(page: Page, selector: string, timeout: number): Promise<boolean> {
+  const wanted = page.locator(selector).first()
+  const either = page.locator(`${selector}, main [data-slot="empty-state"]`).first()
+  await either.waitFor({ state: 'visible', timeout }).catch(() => undefined)
+  if (await wanted.isVisible()) return true
+  // The empty page showed first: look again once the page has settled.
+  await settle(page)
+  return wanted.isVisible()
+}
+
 async function firstPaint(page: Page, shownSelector: string): Promise<FirstPaint> {
   const frame = await page.evaluate(() => {
     const box = (el: Element) => {
@@ -598,14 +612,17 @@ async function openList(
   page: Page,
   path: string,
   timeout = 45_000,
-  shownSelector = 'main [data-slot="list-search-input"]'
+  shownSelector = 'main [data-slot="list-search-input"]',
+  optional = false
 ) {
   await page.goto(path)
   const input = page.locator(shownSelector).first()
-  const drawn = await input.waitFor({ state: 'visible', timeout }).then(
-    () => true,
-    () => false
-  )
+  const drawn = optional
+    ? await shownOrEmpty(page, shownSelector, timeout)
+    : await input.waitFor({ state: 'visible', timeout }).then(
+        () => true,
+        () => false
+      )
   if (!drawn) return false
   await settle(page)
   return input.isVisible()
@@ -651,19 +668,22 @@ export function headerHoldsStill(route: Route) {
           // The first load: what is painted before the rows arrive stays put.
           const release = await holdBack(page, list.data)
           await page.goto(route)
-          await page
-            .locator('main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]')
-            .first()
-            .waitFor({ state: 'visible', timeout: 45_000 })
-            .catch(() => undefined)
+          const head = 'main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]'
+          if (list.optional) await shownOrEmpty(page, head, 45_000)
+          else
+            await page
+              .locator(head)
+              .first()
+              .waitFor({ state: 'visible', timeout: 45_000 })
+              .catch(() => undefined)
           const painted = await firstPaint(page, toolbarShown(list))
           const input = page.locator(toolbarShown(list)).first()
-          const drawn = await input
-            .waitFor({ state: 'visible', timeout: list.optional ? 15_000 : 45_000 })
-            .then(
-              () => true,
-              () => false
-            )
+          const drawn = list.optional
+            ? await shownOrEmpty(page, toolbarShown(list), 15_000)
+            : await input.waitFor({ state: 'visible', timeout: 45_000 }).then(
+                () => true,
+                () => false
+              )
           await release()
           if (drawn) await settle(page)
           const shown = drawn && (await input.isVisible())
@@ -956,7 +976,13 @@ export function pagingHoldsStill(route: Route) {
       test.setTimeout(120_000)
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
-      const shown = await openList(page, route, list.optional ? 15_000 : 45_000, toolbarShown(list))
+      const shown = await openList(
+        page,
+        route,
+        list.optional ? 15_000 : 45_000,
+        toolbarShown(list),
+        list.optional
+      )
       test.skip(!!list.optional && !shown, NO_LIST)
       expect(shown, 'the list toolbar shows').toBe(true)
       await settle(page)
@@ -997,7 +1023,13 @@ export function pagesLoad(route: Route) {
       if (u.pathname.startsWith('/api/') && res.status() >= 400 && res.status() !== 401)
         failed.push(`${res.status()} ${u.pathname}${u.search.slice(0, 120)}`)
     })
-    const shown = await openList(page, route, list.optional ? 15_000 : 45_000, toolbarShown(list))
+    const shown = await openList(
+      page,
+      route,
+      list.optional ? 15_000 : 45_000,
+      toolbarShown(list),
+      list.optional
+    )
     test.skip(!!list.optional && !shown, NO_LIST)
     expect(shown, 'the list toolbar shows').toBe(true)
     await settle(page)
@@ -1215,7 +1247,8 @@ export function saysItsCountOnce(route: Route) {
           page,
           `${route}${qs}`,
           list.optional ? 15_000 : 45_000,
-          toolbarShown(list)
+          toolbarShown(list),
+          list.optional
         )
         test.skip(!!list.optional && !shown, NO_LIST)
         await expect(page.locator('main [data-slot="list-count"]:visible')).toHaveText(/\d/, {

@@ -38,13 +38,18 @@ import (
 	"github.com/openctemio/openctem/server/pkg/sensorproto/analyze"
 )
 
-// aiSwitchSettings is the organization's AI settings with AI on or off.
+// aiSwitchSettings is the organization's AI settings with AI on or off, or
+// (err) not readable.
 type aiSwitchSettings struct {
 	tenant.AISettingsRepository
 	off *bool
+	err *error
 }
 
 func (s aiSwitchSettings) Get(_ context.Context, _ shared.ID, d tenant.AISettings) (tenant.AISettings, error) {
+	if *s.err != nil {
+		return tenant.AISettings{}, *s.err
+	}
 	d.SetOptIn(!*s.off, "admin", time.Now())
 	d.Mode = tenant.AIModePlatform
 	return d, nil
@@ -81,6 +86,7 @@ type aiWorkerHarness struct {
 	worker *aianalysis.WorkerExecutor
 	cmds   *command.Service
 	aiOff  bool
+	aiErr  error
 }
 
 func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
@@ -111,7 +117,7 @@ func newAIWorkerHarness(t *testing.T) *aiWorkerHarness {
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	h.wexec = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: base.svc},
-		aiSwitchSettings{off: &h.aiOff}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
+		aiSwitchSettings{off: &h.aiOff, err: &h.aiErr}, aiScriptedFactory{p: base.model}, aiFixedInputs{host: aiExecHost},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, log)
 	h.wexec.SetAIAgents(h.svc)
 	h.wexec.SetUseCases(tenantai.NewService(base.useCases, nil, nil, nil, nil, nil))
@@ -456,5 +462,29 @@ func TestAIWorker_ChangeExecutor_DB(t *testing.T) {
 	}
 	if n := h.count(`SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'ai_agent.executor_changed'`, h.org); n != 0 {
 		t.Fatalf("%d audit rows for no change", n)
+	}
+}
+
+// docs/specs/ai-masking-per-connection.md, scenario 6: a run on an AI worker
+// is masked although the organization's own model may have real data.
+func TestAIWorker_JobIsMaskedWhateverTheOwnModelMayHave_DB(t *testing.T) {
+	h := newAIWorkerHarness(t)
+	a := h.aiAgentOnWorkers("triage")
+	f := h.findingFor(a, "high")
+	var seen []tenant.AIConnection
+	exec := h.executorOn(aiOwnModelSettings{}, aiFixedInputs{host: aiExecHost, seen: &seen, policy: realForOwn})
+	exec.SetAIAgents(h.svc)
+	h.worker = aianalysis.NewWorkerExecutor(exec, testJobQueue{cmds: h.cmds}, nil, logger.NewNop())
+	h.wexec = exec
+	d, err := h.ask(a, h.org, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0] != tenant.AIWorkerConnection() {
+		t.Fatalf("masked for %+v, want the worker connection", seen)
+	}
+	p, _, _, _ := h.jobOf(d.Run.CommandID.String())
+	if strings.Contains(string(p.Job), aiExecHost) {
+		t.Fatal("the job for a worker holds a real host name")
 	}
 }

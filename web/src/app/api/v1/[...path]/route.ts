@@ -9,7 +9,7 @@
  * - If access token is missing but refresh token exists, auto-refresh first
  * - If backend returns 401, try to refresh and retry the request
  * - Forwards as Authorization header to backend
- * - Also forwards X-CSRF-Token and X-Tenant-ID headers
+ * - Also forwards X-CSRF-Token; never an organization the client names
  */
 
 import { cookies } from 'next/headers'
@@ -25,6 +25,12 @@ import { isInSwitchCooldown } from '@/lib/api/switch-cooldown'
 import { applyClientIpHeaders } from '@/lib/api/client-ip-headers'
 import { CONDITIONAL_REQUEST_HEADERS, proxyCacheHeaders } from '@/lib/api/proxy-cache-headers'
 import { isBinaryContentType } from '@/lib/api/proxy-binary'
+import {
+  accessTokenOrganization,
+  organizationMismatch,
+  organizationMismatchResponse,
+  statedOrganization,
+} from '@/lib/api/page-organization-check'
 import { isConsoleApiPath, proxyBackendPath } from '@/lib/api/proxy-path'
 import {
   accessTokenExpiresSoon,
@@ -38,6 +44,12 @@ import {
   PROXIED_STREAM_HEADERS,
 } from '@/lib/api/proxy-response-headers'
 import {
+  EVENT_STREAM_HEADERS,
+  EVENT_STREAM_TOKEN_SECONDS,
+  isEventStream,
+  opensEventStream,
+} from '@/lib/api/proxy-stream'
+import {
   isSensorProtocolPath,
   SENSOR_PROTOCOL_REFUSAL,
   SENSOR_PROTOCOL_REFUSAL_STATUS,
@@ -45,7 +57,7 @@ import {
 import { requestAccountToken } from '@/features/auth/lib/account-session'
 import { devLog } from '@/lib/logger'
 import { csrfRejection } from '@/lib/server-auth-cookies'
-import { refreshSessionOnce } from '@/lib/server-refresh'
+import { isRefreshTokenSpent, refreshSessionOnce } from '@/lib/server-refresh'
 
 const ACCESS_TOKEN_COOKIE = env.auth.cookieName
 const REFRESH_TOKEN_COOKIE = env.auth.refreshCookieName
@@ -132,7 +144,9 @@ async function tryRefreshAccessToken(
 }
 
 /**
- * Set token cookies on a response
+ * Set token cookies on a response. Tokens the browser has already replaced
+ * (a switch of organization, a later renewal, while the API was answering)
+ * are not stored: they would bring the older session back.
  */
 function setTokenCookies(response: NextResponse, tokenData: RefreshResult): void {
   // Use the same SECURE_COOKIES knob as every other cookie writer (auth
@@ -140,6 +154,7 @@ function setTokenCookies(response: NextResponse, tokenData: RefreshResult): void
   // proxy keyed Secure off NODE_ENV instead, so the SAME cookie names got a
   // different Secure attribute depending on which path last wrote them —
   // a consistency bug that could intermittently drop cookies over HTTP.
+  if (tokenData.refreshToken && isRefreshTokenSpent(tokenData.refreshToken)) return
   const secure = process.env.SECURE_COOKIES !== 'false'
   devLog.log('[Proxy] Setting token cookies, expires_in:', tokenData.expiresIn)
 
@@ -171,7 +186,8 @@ async function makeBackendRequest(
   backendUrl: string,
   method: string,
   headers: Headers,
-  body: BodyInit | undefined
+  body: BodyInit | undefined,
+  signal?: AbortSignal
 ): Promise<Response> {
   // A streamed body needs duplex 'half' (Node's fetch refuses it otherwise).
   const streamed = typeof ReadableStream !== 'undefined' && body instanceof ReadableStream
@@ -179,6 +195,7 @@ async function makeBackendRequest(
     method,
     headers,
     body,
+    ...(signal ? { signal } : {}),
     ...(streamed ? { duplex: 'half' } : {}),
   } as RequestInit)
 }
@@ -227,15 +244,26 @@ async function proxyRequest(
   let refreshedTokenData: RefreshResult | null = null
 
   const bodyPolicy = proxyBodyPolicy(request.method, path)
+  // An event stream ends at the API when the browser goes away.
+  const eventStream = opensEventStream(request.method, path)
+  const abortSignal = eventStream ? request.signal : undefined
 
   // If access token is missing but refresh token exists, try to refresh BEFORE making request
   // Skip during post-switch cooldown to avoid stale refresh token errors.
   // A streamed upload cannot be sent again after a 401, so a token about to
-  // expire is refreshed before it too.
-  const refreshFirst = !accessToken || (bodyPolicy.stream && accessTokenExpiresSoon(accessToken))
+  // expire is refreshed before it too. The API checks the session again while
+  // it answers an event stream, so its token must outlive the answer.
+  const refreshFirst =
+    !accessToken ||
+    (bodyPolicy.stream && accessTokenExpiresSoon(accessToken)) ||
+    (eventStream && accessTokenExpiresSoon(accessToken, EVENT_STREAM_TOKEN_SECONDS))
+  // The organization the page states (src/lib/page-organization.ts): compared
+  // with the session, never forwarded and never used to choose one.
+  const stated = statedOrganization(request)
   if (refreshFirst && refreshToken && !isInSwitchCooldown()) {
     devLog.log('[Proxy] Access token missing, attempting pre-request refresh...')
     const tenantId = await getTenantId()
+    if (organizationMismatch(stated, tenantId)) return organizationMismatchResponse()
     refreshedTokenData = await tryRefreshAccessToken(refreshToken, tenantId)
     if (refreshedTokenData) {
       accessToken = refreshedTokenData.accessToken
@@ -243,6 +271,13 @@ async function proxyRequest(
     } else {
       devLog.warn('[Proxy] Pre-request token refresh failed')
     }
+  }
+
+  if (accessToken && organizationMismatch(stated, accessTokenOrganization(accessToken))) {
+    devLog.warn('[Proxy] The page states another organization than the session')
+    const refusal = organizationMismatchResponse()
+    if (refreshedTokenData) setTokenCookies(refusal, refreshedTokenData)
+    return refusal
   }
 
   // Build headers — preserve the original Content-Type for multipart uploads
@@ -337,7 +372,7 @@ async function proxyRequest(
 
   try {
     // Make request to backend
-    let response = await makeBackendRequest(backendUrl, request.method, headers, body)
+    let response = await makeBackendRequest(backendUrl, request.method, headers, body, abortSignal)
 
     // Handle 401 Unauthorized - try to refresh token and retry ONCE
     // Skip during post-switch cooldown: tokens were just rotated by switch-team,
@@ -353,6 +388,7 @@ async function proxyRequest(
     ) {
       devLog.log('[Proxy] Got 401, attempting token refresh and retry...')
       const tenantId = await getTenantId()
+      if (organizationMismatch(stated, tenantId)) return organizationMismatchResponse()
       refreshedTokenData = await tryRefreshAccessToken(refreshToken, tenantId)
 
       if (refreshedTokenData) {
@@ -361,7 +397,7 @@ async function proxyRequest(
         headers.set('Authorization', `Bearer ${refreshedTokenData.accessToken}`)
 
         // Retry the original request
-        response = await makeBackendRequest(backendUrl, request.method, headers, body)
+        response = await makeBackendRequest(backendUrl, request.method, headers, body, abortSignal)
         devLog.log('[Proxy] Retry response:', response.status)
       } else {
         devLog.warn('[Proxy] Token refresh failed, returning original 401')
@@ -375,6 +411,19 @@ async function proxyRequest(
         statusText: 'No Content',
       })
       // Still set cookies if we refreshed
+      if (refreshedTokenData) {
+        setTokenCookies(proxyResponse, refreshedTokenData)
+      }
+      return proxyResponse
+    }
+
+    // An event stream reaches the browser as it is written, never collected.
+    if (isEventStream(response.headers.get('content-type'))) {
+      const proxyResponse = new NextResponse(response.body, { status: response.status })
+      copyProxiedHeaders(response.headers, proxyResponse.headers, PROXIED_RESPONSE_HEADERS)
+      for (const [key, val] of Object.entries(EVENT_STREAM_HEADERS)) {
+        proxyResponse.headers.set(key, val)
+      }
       if (refreshedTokenData) {
         setTokenCookies(proxyResponse, refreshedTokenData)
       }

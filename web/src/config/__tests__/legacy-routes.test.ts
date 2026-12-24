@@ -155,12 +155,12 @@ describe('legacy route redirects', () => {
     // Validation, campaign-first.
     expect(redirectOnce('/pentest/findings')).toBe('/findings?source=pentest')
     expect(redirectOnce('/pentest/findings?campaign=c1')).toBe(
-      '/pentest/campaigns/c1?view=findings&campaign=c1'
+      '/campaigns/c1?view=findings&campaign=c1'
     )
     expect(redirectOnce('/pentest/findings/new?campaign=c1')).toBeNull()
     expect(redirectOnce('/pentest/reports')).toBe('/reports?tab=pentest')
     expect(redirectOnce('/pentest/reports?campaign=c1')).toBe(
-      '/pentest/campaigns/c1?view=report&campaign=c1'
+      '/campaigns/c1?view=report&campaign=c1'
     )
     expect(redirectOnce('/pentest/retests?tab=history')).toBe('/validation/retests?tab=history')
     expect(redirectOnce('/pentest/mitre-coverage')).toBe('/validation/attack-coverage')
@@ -169,9 +169,17 @@ describe('legacy route redirects', () => {
     expect(redirectOnce('/remediation/campaigns?type=emergency')).toBe(
       '/campaigns?kind=fix&type=emergency'
     )
-    expect(redirectOnce('/remediation/campaigns/c9')).toBeNull()
+    // One address per campaign: every old detail address lands on /campaigns/<id>
+    // with its view and query.
+    expect(redirectOnce('/pentest/campaigns/c9')).toBe('/campaigns/c9')
+    expect(redirectOnce('/pentest/campaigns/c9?view=retests')).toBe('/campaigns/c9?view=retests')
+    expect(redirectOnce('/pentest/campaigns/c9?view=report&x=1')).toBe(
+      '/campaigns/c9?view=report&x=1'
+    )
+    expect(redirectOnce('/remediation/campaigns/c9')).toBe('/campaigns/c9')
+    expect(redirectOnce('/remediation/campaigns/c9?view=people')).toBe('/campaigns/c9?view=people')
     // Notification deep links.
-    expect(redirectOnce('/pentest/campaigns?id=c9')).toBe('/pentest/campaigns/c9?id=c9')
+    expect(redirectOnce('/pentest/campaigns?id=c9')).toBe('/campaigns/c9?id=c9')
     expect(redirectOnce('/pentest/findings/f7')).toBe('/findings/f7')
     expect(redirectOnce('/pentest/findings/new')).toBeNull()
     expect(redirectOnce('/pentest/findings/f7/edit')).toBeNull()
@@ -212,5 +220,28 @@ describe('legacy route redirects', () => {
     expect(redirectOnce('/insights/analytics/mttr')).toBe('/insights/executive')
     expect(redirectOnce('/progress')).toBe('/remediation')
     expect(redirectOnce('/simulation/scenarios')).toBe('/attack-simulation')
+  })
+})
+
+describe('the Ticket field mapping list moved into Ticketing', () => {
+  it('redirects the old list to Ticketing and keeps the query', () => {
+    expect(redirectOnce('/settings/integrations/ticketing/mappings')).toBe(
+      '/settings/integrations/ticketing'
+    )
+    expect(
+      redirectOnce(
+        '/settings/integrations/ticketing/mappings?new=1&integration=A&kind=task&project=SEC&type=10043'
+      )
+    ).toBe('/settings/integrations/ticketing?new=1&integration=A&kind=task&project=SEC&type=10043')
+  })
+
+  it('leaves one mapping and the Ticketing page alone', () => {
+    expect(redirectOnce('/settings/integrations/ticketing/mappings/abc')).toBeNull()
+    expect(redirectOnce('/settings/integrations/ticketing')).toBeNull()
+  })
+
+  it('the old list is no page and no chain', () => {
+    expect(pageExists('/settings/integrations/ticketing/mappings')).toBe(false)
+    expect(pageExists('/settings/integrations/ticketing')).toBe(true)
   })
 })

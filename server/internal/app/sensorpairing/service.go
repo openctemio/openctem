@@ -105,7 +105,11 @@ var (
 
 // StepUpVerifier re-authenticates the approving user (auth.AuthService).
 type StepUpVerifier interface {
-	VerifyStepUp(ctx context.Context, userID, sessionID string, proof authapp.StepUpProof) error
+	// VerifySessionStepUp checks the proof and, for a code or password,
+	// opens the session's step-up window (auth.StepUpWindow) like a
+	// step-up of its own: what the approver sets up next on the new sensor
+	// does not ask again. opened reports that it did.
+	VerifySessionStepUp(ctx context.Context, userID, sessionID string, proof authapp.StepUpProof) (opened bool, err error)
 	StepUpMethodFor(ctx context.Context, userID string) (authapp.StepUpMethod, error)
 }
 
@@ -212,7 +216,8 @@ type Service struct {
 	tenants TenantDirectory
 	// orgs binds codeless requests to their organization (nil: none is
 	// bound, so none can be claimed by its code).
-	orgs OrganizationResolver
+	orgs       OrganizationResolver
+	minVersion func(product string) string
 
 	platformKey ed25519.PrivateKey
 	codeKey     []byte
@@ -860,6 +865,10 @@ type View struct {
 	// code; never a sensor-started code, a token or a re-pair). The profile
 	// and the approver's permission are checked at approval.
 	TrustEligible bool `json:"trust_eligible"`
+	// MinSensorVersion is the oldest release of this sensor product the
+	// platform supports, set only when the host runs an older one: the
+	// approver copies a new install command instead of approving it.
+	MinSensorVersion string `json:"min_sensor_version,omitempty"`
 }
 
 // RepairBefore is the sensor being re-paired as the platform last saw it.
@@ -959,6 +968,10 @@ func (s *Service) SetSignedJobs(f func(ctx context.Context) *protov2.SignedJobs)
 // names none and a sensor pins the anchor it verified.
 func (s *Service) SetTLSAnchors(f func() []string) { s.tlsAnchors = f }
 
+// SetMinSensorVersion sets where the views read the oldest supported
+// release of a sensor product from ("": no minimum). Optional.
+func (s *Service) SetMinSensorVersion(f func(product string) string) { s.minVersion = f }
+
 // SetJobSigningRoot sets where the views read the job-signing root from
 // (signerclient.Client.RootKeyID). Optional.
 func (s *Service) SetJobSigningRoot(f func(ctx context.Context) string) { s.jobRoot = f }
@@ -986,6 +999,11 @@ func (s *Service) view(ctx context.Context, actor Actor, p *sensordom.Pairing) *
 		v.SensorID = p.SensorID.String()
 	}
 	v.TrustEligible = TrustEligible(p, actor.TenantID)
+	if s.minVersion != nil && p.HostFacts.SensorVersion != "" {
+		if m := s.minVersion(p.HostFacts.Product); m != "" && sensordom.CompareVersions(p.HostFacts.SensorVersion, m) < 0 {
+			v.MinSensorVersion = m
+		}
+	}
 	if s.jobRoot != nil {
 		v.JobSigningRoot = s.jobRoot(ctx)
 	}
@@ -1220,7 +1238,8 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 	if s.stepUp == nil {
 		return nil, ErrStepUpRequired
 	}
-	if err := s.stepUp.VerifyStepUp(ctx, actor.UserID.String(), actor.SessionID, in.StepUp); err != nil {
+	windowOpened, err := s.stepUp.VerifySessionStepUp(ctx, actor.UserID.String(), actor.SessionID, in.StepUp)
+	if err != nil {
 		s.logAudit(ctx, s.auditContext(actor), auditapp.NewFailureEvent(auditdom.ActionSensorPairingApproved, auditdom.ResourceTypeSensor, id.String(), err).
 			WithMessage("Sensor pairing approval refused: re-authentication failed").WithSeverity(auditdom.SeverityHigh))
 		return nil, err
@@ -1336,7 +1355,7 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 		}
 		return nil, err
 	}
-	s.onApproved(ctx, actor, res, name, profile)
+	s.onApproved(ctx, actor, res, name, profile, windowOpened)
 	if zone != nil {
 		s.auditZone(ctx, actor, zone, res.SensorID, name)
 	}
@@ -1372,7 +1391,7 @@ func (s *Service) claimable(ctx context.Context, actor Actor, id shared.ID, code
 	return p, nil
 }
 
-func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name, profile string) {
+func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.PairingApprovalResult, name, profile string, stepUpWindow bool) {
 	p := res.Pairing
 	action, verb := auditdom.ActionSensorPairingApproved, "paired"
 	if res.Repair {
@@ -1387,6 +1406,8 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 	ev := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSensor, res.SensorID.String()).
 		WithResourceName(name).WithMessage(msg).WithSeverity(auditdom.SeverityHigh).
 		WithMetadata("pairing_id", p.ID.String()).WithMetadata("sas", p.SAS).
+		// The approval's proof opened the session's re-authentication window.
+		WithMetadata("step_up_window_opened", stepUpWindow).
 		WithMetadata("key_fingerprint", pairing.KeyFingerprint(p.Thumbprint)).
 		WithMetadata("source_ip", from).WithMetadata("host_facts", p.HostFacts).
 		WithMetadata("grant_profile", profile).WithMetadata("revoked_keys", res.RevokedKeys)

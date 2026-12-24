@@ -84,7 +84,7 @@ export function LinkedAssetsPanel({
       )
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('assets.linkedPanel.unlinkFailed', 'Failed to unlink the asset'))
+        getErrorMessage(err, t('assets.linkedPanel.unlinkFailed', 'Could not unlink the asset'))
       )
     } finally {
       setRemoving(null)

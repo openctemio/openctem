@@ -40,11 +40,15 @@ const (
 	// LookupCT asks Certificate Transparency which certificates name a
 	// root domain. Cross-cutting: the platform's certificate monitoring runs
 	// it as a lookup job on a platform sensor, never as a workflow step.
-	LookupCT      Key = "lookup.ct"
-	DiscoverHosts Key = "discover.hosts"
-	ScanPorts     Key = "scan.ports"
-	ProbeHTTP     Key = "probe.http"
-	CrawlWeb      Key = "crawl.web"
+	LookupCT Key = "lookup.ct"
+	// CheckDNSPosture collects the DNS answers of the attack-surface DNS
+	// checks. Cross-cutting: a lookup job on a platform sensor, never a
+	// workflow step.
+	CheckDNSPosture Key = "check.dns_posture"
+	DiscoverHosts   Key = "discover.hosts"
+	ScanPorts       Key = "scan.ports"
+	ProbeHTTP       Key = "probe.http"
+	CrawlWeb        Key = "crawl.web"
 	// EnumerateWebPaths requests candidate paths the platform lists on a
 	// web origin, GET and HEAD only (path discovery).
 	EnumerateWebPaths Key = "enumerate.web_paths"
@@ -286,6 +290,18 @@ var catalog = []Stage{
 		Tier:        TierPassive,
 		Implementations: []Implementation{
 			{Tool: "ctlog", Default: true},
+		},
+		CrossCutting: true,
+		MaxFanout:    RunFanoutCap, MaxPerParent: DefaultPerParent,
+	},
+	{
+		Key: CheckDNSPosture, Name: "DNS posture",
+		Description: "What DNS answers about a registered domain and names under it: aliases, delegations, mail records, DNSSEC, CAA and DKIM. Run by a platform sensor for the DNS checks, not as a workflow step.",
+		Inputs:      []asset.TypeRef{tDomain},
+		Outputs:     []asset.TypeRef{tDomain},
+		Tier:        TierPassive,
+		Implementations: []Implementation{
+			{Tool: "dnsposture", Default: true},
 		},
 		CrossCutting: true,
 		MaxFanout:    RunFanoutCap, MaxPerParent: DefaultPerParent,

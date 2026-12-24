@@ -4,7 +4,7 @@
  * The one dialog that asks a signed-in person to prove it is them before a
  * sensitive action: the app's step-up prompt, an owner approving their own
  * request, the console's step-up and four-eyes confirmations. Every caller
- * gets the same title, explanation, code field, alternatives (a recovery code,
+ * gets the same title, explanation, code field, alternatives (a backup code,
  * a security key or passkey), lockout message and buttons.
  *
  * The dialog only collects the proof. `onSubmit` sends it; a thrown error is
@@ -96,7 +96,7 @@ export interface StepUpDialogProps {
   errorMessage?: (err: unknown, proof: StepUpProofInput) => string
   /** A message from outside the dialog (the previous code was refused). */
   problem?: string | null
-  /** Offer "Use a recovery code" with this format. */
+  /** Offer "Use a backup code" with this format. */
   recovery?: { length: number; groups?: number[] }
   /** Offer a security key or passkey. */
   passkey?: StepUpPasskeyOption
@@ -217,7 +217,7 @@ export function StepUpDialog({
                 'components.stepUp.codeAlreadySent',
                 'This code was already sent. Wait for the next code in your authenticator app.'
               )
-            : t('components.stepUp.recoveryAlreadySent', 'This recovery code was already sent.')
+            : t('components.stepUp.recoveryAlreadySent', 'This backup code was already sent.')
         )
         setCode('')
         return
@@ -380,7 +380,7 @@ export function StepUpDialog({
                     key={mode}
                     label={
                       mode === 'recovery'
-                        ? t('components.verificationCode.recoveryLabel', 'Recovery code')
+                        ? t('components.verificationCode.recoveryLabel', 'Backup code')
                         : (codeLabel ??
                           t(
                             'components.verificationCode.label',
@@ -397,10 +397,7 @@ export function StepUpDialog({
                     }}
                     hint={
                       mode === 'recovery'
-                        ? t(
-                            'components.verificationCode.recoveryHint',
-                            'One of the recovery codes you saved. Each code works once.'
-                          )
+                        ? t('components.verificationCode.recoveryHint', 'Each code works once.')
                         : undefined
                     }
                     error={shownError}
@@ -421,7 +418,7 @@ export function StepUpDialog({
                       >
                         {mode === 'recovery'
                           ? t('components.stepUp.useApp', 'Use your authenticator app instead')
-                          : t('components.stepUp.useRecovery', 'Use a recovery code instead')}
+                          : t('components.stepUp.useRecovery', 'Use a backup code instead')}
                       </Button>
                     )}
                     {keyOffered && (

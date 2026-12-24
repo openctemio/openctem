@@ -57,11 +57,13 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: MappingPreset
+  /** The site is fixed by `initial.integrationId`: the site field is not shown. */
+  lockSite?: boolean
 }
 
 /** Creates a mapping profile for one destination: site, project, issue type,
  *  object kind, and an optional preset to start from. */
-export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
+export function CreateMappingDialog({ open, onOpenChange, initial, lockSite }: Props) {
   const { t } = useTranslation()
   const router = useRouter()
   const [integrationId, setIntegrationId] = useState(initial?.integrationId ?? '')
@@ -76,11 +78,16 @@ export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
   )
   const sites = useMemo(
     () =>
-      (integrations?.data ?? []).filter((i) => i.provider === 'jira' && i.status === 'connected'),
-    [integrations]
+      (integrations?.data ?? []).filter(
+        (i) =>
+          i.provider === 'jira' &&
+          i.status === 'connected' &&
+          (!lockSite || i.id === initial?.integrationId)
+      ),
+    [integrations, lockSite, initial?.integrationId]
   )
   const site = integrationId || sites[0]?.id || ''
-  const { data: projectsData } = useJiraProjectsApi(open)
+  const { data: projectsData } = useJiraProjectsApi(open && site !== '', site)
   const projects = projectsData?.projects ?? []
   const { data: typesData, isLoading: typesLoading } = useIssueTypes(
     site || undefined,
@@ -156,7 +163,7 @@ export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
                   setPreset('')
                 }}
               />
-              {sites.length > 1 && (
+              {sites.length > 1 && !lockSite && (
                 <div className="grid gap-2">
                   <Label htmlFor="tm-site">{t('ticketMapping.create.site', 'Jira site')}</Label>
                   <Select

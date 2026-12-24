@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +20,9 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 )
 
 // ScanApprovalRepository implements scangov.Repository.
@@ -43,21 +46,15 @@ const (
 const maxScanApprovers = 500
 
 // ScanApprovers lists the organization's active members who may approve
-// scans: owners, administrators and holders of scans:approve through a role.
+// scans: owners, administrators and holders of scans:approve through a role,
+// their own or a team's (effectiveHolderSQL).
 func (r *ScanApprovalRepository) ScanApprovers(ctx context.Context, tenantID shared.ID) ([]scangov.Approver, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT u.id::text, u.name, u.email, COALESCE(ver.role, '')
 		FROM tenant_members m
-		JOIN users u ON u.id = m.user_id AND u.status = 'active'
+		JOIN users u ON u.id = m.user_id
 		LEFT JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
-		WHERE m.tenant_id = $1 AND m.status = 'active'
-		  AND (m.expires_at IS NULL OR m.expires_at > now())
-		  AND (ver.role IN ('owner', 'admin') OR EXISTS (
-		        SELECT 1 FROM user_roles ur
-		        JOIN role_permissions rp ON rp.role_id = ur.role_id
-		        JOIN permissions p ON p.id = rp.permission_id AND p.is_active = TRUE
-		        WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id
-		          AND rp.permission_id = $2))
+		WHERE m.tenant_id = $1 AND `+effectiveHolderSQL("$2")+`
 		ORDER BY COALESCE(ver.role = 'owner', false) DESC, u.name, u.id
 		LIMIT $3`,
 		tenantID.String(), scanApprovalPermission, maxScanApprovers)
@@ -84,7 +81,7 @@ func (r *ScanApprovalRepository) ScanApprovers(ctx context.Context, tenantID sha
 
 // RequesterProfile answers what the requester conditions of the approval
 // rules read about a member of the tenant: the effective role and every
-// role id held there, the tenant's active groups they belong to, and
+// role id held there (directly or through a team), the tenant's active groups they belong to, and
 // whether they are one of the tenant's service accounts. Not a member:
 // an empty profile.
 func (r *ScanApprovalRepository) RequesterProfile(ctx context.Context, tenantID shared.ID, userID string) (scangov.Requester, error) {
@@ -98,8 +95,7 @@ func (r *ScanApprovalRepository) RequesterProfile(ctx context.Context, tenantID 
 	err = r.db.QueryRowContext(ctx, `
 		SELECT COALESCE(ver.role, ''),
 		       COALESCE(u.kind = 'service' AND u.service_tenant_id = m.tenant_id, false),
-		       COALESCE(ARRAY(SELECT ur.role_id::text FROM user_roles ur
-		                      WHERE ur.tenant_id = m.tenant_id AND ur.user_id = m.user_id ORDER BY 1), '{}'),
+		       COALESCE(`+effectiveRoleIDsSQL+`, '{}'),
 		       COALESCE(ARRAY(SELECT g.id::text FROM group_members gm JOIN groups g ON g.id = gm.group_id
 		                      WHERE g.tenant_id = m.tenant_id AND g.is_active AND gm.user_id = m.user_id ORDER BY 1 LIMIT 200), '{}')
 		FROM tenant_members m
@@ -320,6 +316,10 @@ func (r *ScanApprovalRepository) List(ctx context.Context, f scangov.ListFilter)
 		args = append(args, f.ScanID.String())
 		where = append(where, fmt.Sprintf("r.scan_id = $%d", len(args)))
 	}
+	if f.Via != "" {
+		args = append(args, f.Via)
+		where = append(where, vialabel.MatchSQL("r.via_id", "$1", fmt.Sprintf("$%d", len(args))))
+	}
 	cond := strings.Join(where, " AND ")
 	var total int
 	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM scan_approval_requests r WHERE `+cond, args...).Scan(&total); err != nil {
@@ -427,17 +427,37 @@ func approvalTime(t sql.NullTime) *time.Time {
 // maxFactTags bounds the distinct tags read for the rules.
 const maxFactTags = 500
 
-// TargetAssetFacts reads the tenant's assets a scan targets: by name among
-// the direct targets, as members of its asset groups, and at or under the
-// roots of its wildcard selectors.
-func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID shared.ID, names []string, groupIDs []shared.ID, wildcardRoots []string) (scangov.AssetFacts, error) {
-	groups := make([]string, 0, len(groupIDs))
-	for _, g := range groupIDs {
+// maxRangeAssets bounds the address assets whose effective criticality is read
+// for the address ranges of one scan.
+const maxRangeAssets = 10000
+
+// siteHostSQL is the host of an asset stored as a URL, NULL for any other.
+const siteHostSQL = `CASE WHEN a.name LIKE '%://%' THEN
+		btrim(regexp_replace(split_part(split_part(lower(a.name), '://', 2), '/', 1), ':[0-9]+$', ''), '[]') END`
+
+// reachedSQL is true for an asset a scan reaches otherwise than by a direct
+// target: as a member of its groups ($3), at or under the roots of its
+// wildcards ($4, $5), or by id among the ones its rule matched ($7).
+const reachedSQL = `(a.id IN (SELECT m.asset_id FROM asset_group_members m
+		               JOIN asset_groups g ON g.id = m.asset_group_id AND g.tenant_id = $1
+		               WHERE m.asset_group_id = ANY($3))
+		   OR lower(a.name) = ANY($4)
+		   OR lower(a.name) LIKE ANY($5)
+		   OR a.id = ANY($7::uuid[]))`
+
+// TargetAssetFacts reads the tenant's assets a scan targets, each one once. An
+// asset only found as the host of a direct target gives its facts and is not
+// counted: the target is. Stored names can have capitals (the path of a URL, a
+// cloud resource id), so names are compared in lower case.
+func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID shared.ID, refs scangov.TargetRefs) (scangov.AssetFacts, error) {
+	names, hosts := append([]string{}, refs.Names...), append([]string{}, refs.Hosts...) // never NULL
+	groups := make([]string, 0, len(refs.GroupIDs))
+	for _, g := range refs.GroupIDs {
 		groups = append(groups, g.String())
 	}
-	roots := make([]string, 0, len(wildcardRoots))
-	likes := make([]string, 0, len(wildcardRoots))
-	for _, w := range wildcardRoots {
+	roots := make([]string, 0, len(refs.WildcardRoots))
+	likes := make([]string, 0, len(refs.WildcardRoots))
+	for _, w := range refs.WildcardRoots {
 		w = strings.ToLower(w)
 		roots = append(roots, w)
 		likes = append(likes, "%."+escapeApprovalLike(w))
@@ -454,15 +474,10 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 	err := r.db.QueryRowContext(ctx, `
 		WITH a AS (
 			SELECT a.id, a.tags, a.criticality, a.is_crown_jewel,
-			       NOT (a.name = ANY($2)) AS expanded
+			       NOT (lower(a.name) = ANY($2)) AND `+reachedSQL+` AS expanded
 			FROM assets a
-			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND (
-			      a.name = ANY($2)
-			   OR a.id IN (SELECT m.asset_id FROM asset_group_members m
-			               JOIN asset_groups g ON g.id = m.asset_group_id AND g.tenant_id = $1
-			               WHERE m.asset_group_id = ANY($3))
-			   OR lower(a.name) = ANY($4)
-			   OR lower(a.name) LIKE ANY($5))
+			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL
+			  AND (lower(a.name) = ANY($2) OR lower(a.name) = ANY($8) OR `+siteHostSQL+` = ANY($9) OR `+reachedSQL+`)
 		)
 		SELECT count(*) FILTER (WHERE expanded),
 		       COALESCE((SELECT array_agg(t) FROM (SELECT DISTINCT t FROM a, unnest(a.tags) t LIMIT $6) x), '{}'),
@@ -470,12 +485,69 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 		       COALESCE(array_agg(lower(COALESCE(criticality, ''))), '{}'),
 		       COALESCE(bool_or(is_crown_jewel), false)
 		FROM a`,
-		tenantID.String(), pq.Array(names), pq.Array(groups), pq.Array(roots), pq.Array(likes), maxFactTags,
+		tenantID.String(), pq.Array(names), pq.Array(groups), pq.Array(roots), pq.Array(likes), maxFactTags, pq.Array(coverageIDStrings(refs.AssetIDs)), pq.Array(hosts), pq.Array(append([]string{}, refs.SiteHosts...)),
 	).Scan(&f.Expanded, &tags, &ids, &crits, &f.CrownJewel)
 	if err != nil {
 		return f, fmt.Errorf("read target asset facts: %w", err)
 	}
 	f.Tags = tags
+	over := false
+	if len(refs.Ranges) > 0 {
+		if over, err = r.addRangeFacts(ctx, tenantID, refs.Ranges, &f, &ids, &crits); err != nil {
+			return f, err
+		}
+	}
+	if err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f); err == nil && over {
+		f.MaxCriticality = pkgSevCritical
+	}
+	return f, err
+}
+
+// addRangeFacts adds the facts of the address assets inside ranges, in one
+// query on the address index. They are not counted. The effective criticality is
+// read for at most maxRangeAssets of them; over is true when there are more, and
+// the caller then takes the highest one.
+func (r *ScanApprovalRepository) addRangeFacts(ctx context.Context, tenantID shared.ID, ranges []ipset.Range, f *scangov.AssetFacts, ids, crits *pq.StringArray) (over bool, err error) {
+	merged := ipset.Of(ranges...).Ranges() // disjoint: an asset is found once
+	lo, hi := make([]string, 0, len(merged)), make([]string, 0, len(merged))
+	for _, x := range merged {
+		lo, hi = append(lo, x.Lo.String()), append(hi, x.Hi.String())
+	}
+	var (
+		found             int
+		jewel             bool
+		tags, more, crit2 pq.StringArray
+	)
+	err = r.db.QueryRowContext(ctx, `
+		WITH a AS MATERIALIZED (
+			SELECT a.id, a.tags, a.criticality, a.is_crown_jewel
+			FROM unnest($2::inet[], $3::inet[]) x(lo, hi)
+			JOIN assets a ON a.tenant_id = $1 AND a.asset_type = 'ip_address' AND a.deleted_at IS NULL
+			 AND parse_asset_ip(a.name) >= x.lo AND parse_asset_ip(a.name) <= x.hi
+		), part AS (
+			SELECT id, criticality FROM a LIMIT $5
+		)
+		SELECT (SELECT count(*) FROM a), COALESCE((SELECT bool_or(is_crown_jewel) FROM a), false),
+		       COALESCE((SELECT array_agg(t) FROM (SELECT DISTINCT t FROM a, unnest(a.tags) t LIMIT $4) y), '{}'),
+		       COALESCE(array_agg(id::text), '{}'), COALESCE(array_agg(lower(COALESCE(criticality, ''))), '{}')
+		FROM part`, tenantID.String(), pq.Array(lo), pq.Array(hi), maxFactTags, maxRangeAssets,
+	).Scan(&found, &jewel, &tags, &more, &crit2)
+	if err != nil {
+		return false, fmt.Errorf("read the assets of an address range: %w", err)
+	}
+	f.CrownJewel = f.CrownJewel || jewel
+	for _, t := range tags {
+		if !slices.Contains(f.Tags, t) {
+			f.Tags = append(f.Tags, t)
+		}
+	}
+	*ids, *crits = append(*ids, more...), append(*crits, crit2...)
+	return found > maxRangeAssets, nil
+}
+
+// setMaxCriticality sets the highest effective criticality of the assets with
+// these ids and own criticalities.
+func (r *ScanApprovalRepository) setMaxCriticality(ctx context.Context, tenantID shared.ID, ids, crits []string, f *scangov.AssetFacts) error {
 	own := make(map[shared.ID]asset.Criticality, len(ids))
 	for i, s := range ids {
 		id, perr := shared.IDFromString(s)
@@ -486,14 +558,45 @@ func (r *ScanApprovalRepository) TargetAssetFacts(ctx context.Context, tenantID 
 	}
 	eff, err := NewBusinessContextLookupRepo(r.db.DB).EffectiveCriticalities(ctx, tenantID, own)
 	if err != nil {
-		return f, fmt.Errorf("read target asset effective criticality: %w", err)
+		return fmt.Errorf("read target asset effective criticality: %w", err)
 	}
 	rank := 0
 	for _, c := range eff {
 		rank = max(rank, scangov.CriticalityRank(string(c)))
 	}
 	f.MaxCriticality = [...]string{"none", "low", "medium", "high", "critical"}[min(max(rank, 0), 4)]
-	return f, nil
+	return nil
+}
+
+// SelectedAssetFacts reads what the approval rules ask about the tenant's
+// assets with these ids: the ones a scan's rule matched, when the rule is its
+// only target, so nothing else of the inventory is read. Expanded is how many
+// of them there are.
+func (r *ScanApprovalRepository) SelectedAssetFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error) {
+	var (
+		f     scangov.AssetFacts
+		tags  pq.StringArray
+		ids   pq.StringArray
+		crits pq.StringArray
+	)
+	err := r.db.QueryRowContext(ctx, `
+		WITH a AS (
+			SELECT id, tags, criticality, is_crown_jewel FROM assets
+			WHERE tenant_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])
+		)
+		SELECT count(*),
+		       COALESCE((SELECT array_agg(t) FROM (SELECT DISTINCT t FROM a, unnest(a.tags) t LIMIT $3) x), '{}'),
+		       COALESCE(array_agg(id::text), '{}'),
+		       COALESCE(array_agg(lower(COALESCE(criticality, ''))), '{}'),
+		       COALESCE(bool_or(is_crown_jewel), false)
+		FROM a`, tenantID.String(), pq.Array(coverageIDStrings(assetIDs)), maxFactTags,
+	).Scan(&f.Expanded, &tags, &ids, &crits, &f.CrownJewel)
+	if err != nil {
+		return f, fmt.Errorf("read selected asset facts: %w", err)
+	}
+	f.Tags = tags
+	err = r.setMaxCriticality(ctx, tenantID, ids, crits, &f)
+	return f, err
 }
 
 // GroupRuleDigests returns, for each of the tenant's listed groups that has a

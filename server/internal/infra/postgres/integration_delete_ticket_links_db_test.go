@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	appintegration "github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/pkg/crypto"
@@ -185,5 +186,60 @@ func TestDisconnectKeepHistory_OnlyTicketing_DB(t *testing.T) {
 	}
 	if _, err := f.svc.DisconnectKeepHistory(f.ctx, scm.ID().String(), f.tenant.String()); !errors.Is(err, shared.ErrValidation) {
 		t.Fatalf("disconnect of an SCM integration: err = %v, want validation", err)
+	}
+}
+
+// A link that commits while a delete is running is never lost: the delete
+// locks the integration row, the link's insert waits on that lock through
+// its foreign key, and the delete then counts the link and refuses.
+func TestDeleteIntegration_LinkCommittedDuringDeleteSurvives_DB(t *testing.T) {
+	f := newTicketLinkFixture(t)
+	intg := f.jira(f.tenant)
+	asset, finding := shared.NewID(), shared.NewID()
+	f.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'host')`, asset.String(), f.tenant.String(), "h-"+asset.String()[24:])
+	f.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status)
+		VALUES ($1, $2, $3, 'sca', 'tlg', 'm', 'high', $4, 'new')`, finding.String(), f.tenant.String(), asset.String(), finding.String())
+
+	// The link is written, not yet committed: its foreign key holds a
+	// key-share lock on the integration row.
+	tx, err := f.db.BeginTx(f.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(f.ctx, `INSERT INTO ticket_links (tenant_id, integration_id, finding_id, external_key, url, source, state, last_status)
+		VALUES ($1, $2, $3, 'SEC-9', 'https://jira.example.com/browse/SEC-9', 'person', 'active', 'To Do')`,
+		f.tenant.String(), intg.ID().String(), finding.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- f.repo.Delete(f.ctx, f.tenant, intg.ID()) }()
+	// The delete is waiting for the row (it must not finish first).
+	select {
+	case err := <-done:
+		t.Fatalf("delete finished while the link was being written: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var deleteErr error
+	select {
+	case deleteErr = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("delete did not finish")
+	}
+	// What a person loses comes first: the link, with its issue key.
+	if n := f.count(`SELECT count(*) FROM ticket_links WHERE tenant_id = $1 AND integration_id = $2 AND external_key = 'SEC-9'`,
+		f.tenant.String(), intg.ID().String()); n != 1 {
+		t.Errorf("issue link SEC-9 is lost: %d links after the delete, want 1", n)
+	}
+	if n := f.count(`SELECT count(*) FROM integrations WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), intg.ID().String()); n != 1 {
+		t.Errorf("the connection is gone although an issue link was made")
+	}
+	var linked *integrationdom.TicketLinksError
+	if !errors.As(deleteErr, &linked) || linked.Links != 1 {
+		t.Errorf("delete after the link committed: %v, want TicketLinksError{1}", deleteErr)
 	}
 }

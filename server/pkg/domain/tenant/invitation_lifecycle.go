@@ -19,6 +19,10 @@ const (
 	// InvitationsPerInviterPerHour caps how many invitations one person sends
 	// in an hour, on every plan (the plan's daily limit applies on top).
 	InvitationsPerInviterPerHour = 50
+	// MaxOpenInvitations caps the invitations of one organization that wait
+	// for an answer, whoever sent them, unless a platform administrator set
+	// another limit for the organization (limits.OpenInvitations).
+	MaxOpenInvitations = 500
 )
 
 // ErrInvitationResendTooSoon refuses a resend within ResendCooldown of the
@@ -28,6 +32,29 @@ var ErrInvitationResendTooSoon = errors.New("this invitation was sent recently o
 // ErrInvitationRateLimited refuses an invitation beyond
 // InvitationsPerInviterPerHour.
 var ErrInvitationRateLimited = errors.New("too many invitations sent in the last hour; try again later")
+
+// ErrTooManyOpenInvitations matches every OpenInvitationsError.
+var ErrTooManyOpenInvitations = errors.New("too many open invitations")
+
+// OpenInvitationsError refuses an invitation when Open invitations already
+// wait for an answer and the organization may have Limit.
+type OpenInvitationsError struct{ Open, Limit int }
+
+func (e *OpenInvitationsError) Error() string {
+	return e.Count() + "; close some on the Members page or wait until they expire"
+}
+
+// Count says how many invitations are open and what the limit is.
+func (e *OpenInvitationsError) Count() string {
+	open := fmt.Sprintf("%d invitations are open", e.Open)
+	if e.Open == 1 {
+		open = "1 invitation is open"
+	}
+	return fmt.Sprintf("%s and the limit is %d", open, e.Limit)
+}
+
+// Is matches ErrTooManyOpenInvitations.
+func (e *OpenInvitationsError) Is(target error) bool { return target == ErrTooManyOpenInvitations }
 
 var errInvalidInviteeKind = fmt.Errorf("%w: invalid invitee kind", shared.ErrValidation)
 

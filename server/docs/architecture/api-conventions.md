@@ -277,8 +277,11 @@ neither tagged `max=` nor passed through `requestIDs`.
   ```
 
   and increments `deprecated_route_requests_total{plane,route,client}`.
-- Incoming `Idempotency-Key` handling on mutating routes is **Planned**; do not
-  rely on it.
+- Incoming `Idempotency-Key` handling is per route, not general: the finding
+  import, CI result uploads, `POST /scans/{id}/trigger` and `POST /scans/quick`
+  honour it (`scan-lifecycle.md`); on other mutating routes it is **Planned**.
+  A repeat of a run start re-checks the caller's current permission (the route
+  gate) and data scope before the stored answer is returned.
 - **Mark the operation `deprecated: true` in the spec.**
 - **Classify the audience first.**
   - *Web-only* routes are every route that is not a `GET`, because API keys
@@ -377,6 +380,8 @@ everything else is **Planned**. The decision numbers are RFC-041 §11 D1–D16.
 - **Shared reads come with the session bootstrap.** `GET /me/bootstrap` carries
   what every page needs and the caller may see: profile, memberships,
   permissions, modules, badge counts, pins, `support_access` (`team:read`),
+  `work_email_notice` (administrators with `settings:write`; whether the notice
+  is due, not the setting),
   `ai_config` (`findings:read`, `ai_triage:read` and the `ai_triage` module on)
   and `sla` (`assets:read`; the organization's windows and whether any asset
   has a policy of its own). Each part uses the gate of the endpoint it

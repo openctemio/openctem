@@ -39,6 +39,16 @@ export const CAMPAIGN_TYPES: Record<CampaignKind, readonly string[]> = {
   fix: ['fix', 'emergency'],
 }
 
+/**
+ * The types the new campaign dialog offers, the default first. A type is
+ * offered only when it changes what the platform does or asks; the others stay
+ * valid keys (old campaigns, the API, the list filter) but are not offered.
+ */
+export const OFFERED_TYPES: Record<CampaignKind, readonly string[]> = {
+  test: ['pentest', 'red_team', 'vuln_assessment', 'cloud_review'],
+  fix: ['fix', 'emergency'],
+}
+
 /** The kind a type key belongs to; undefined for a key this build does not know. */
 export function kindOfType(type: string): CampaignKind | undefined {
   return CAMPAIGN_KINDS.find((k) => CAMPAIGN_TYPES[k].includes(type))
@@ -153,9 +163,17 @@ export function useCampaignTabCounts(
 }
 
 /** The detail page of a campaign of either kind. */
-export function campaignDetailHref(kind: CampaignKind, id: string): string {
-  const base = kind === 'test' ? '/pentest/campaigns/' : '/remediation/campaigns/'
-  return base + encodeURIComponent(id)
+export function campaignDetailHref(_kind: CampaignKind, id: string): string {
+  return '/campaigns/' + encodeURIComponent(id)
+}
+
+/** Which kind a campaign id is (GET /api/v1/campaigns/{id}); a 404 for anything the person may not read. */
+export function useCampaignKind(id: string) {
+  return useSWR<{ kind: CampaignKind; id: string; name: string }>(
+    id ? `/api/v1/campaigns/${encodeURIComponent(id)}` : null,
+    get,
+    { shouldRetryOnError: false }
+  )
 }
 
 /** The create route of each kind. */
@@ -172,11 +190,14 @@ export interface NewCampaign {
   start?: string
   /** YYYY-MM-DD: a Test campaign's end, a Fix campaign's due date. */
   end?: string
+  /** What is tested (target keys); a Test campaign's checklists start from them. */
+  targets?: readonly string[]
 }
 
 /** Creates a campaign through its kind's own route; returns its id. */
 export async function createCampaign(c: NewCampaign): Promise<string> {
-  const body: Record<string, string> = { type: c.type, name: c.name.trim() }
+  const body: Record<string, string | readonly string[]> = { type: c.type, name: c.name.trim() }
+  if (c.kind === 'test' && c.targets?.length) body.targets = c.targets
   if (c.start) body.start_date = c.start
   if (c.end) body[c.kind === 'test' ? 'end_date' : 'due_date'] = c.end
   const created = await post<{ id: string }>(CREATE_URL[c.kind], body)

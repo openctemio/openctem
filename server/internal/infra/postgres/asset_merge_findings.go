@@ -42,6 +42,9 @@ var findingMergeRefs = []mergeRef{
 	// settleLoserPendingRetest runs first, so the move cannot collide.
 	{table: "finding_retests", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "ai_triage_results", column: "finding_id", tenantCol: "tenant_id"},
+	// Automatic triage still has to look at the loser: it looks at the survivor.
+	{table: "ai_triage_marks", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid", //nolint:goconst // the system column, as in the merge plan
+		keys: []mergeKey{{}}},
 	// Evidence follows its finding (its secrets hang off the evidence row).
 	{table: "finding_evidence", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "iocs", column: "source_finding_id", tenantCol: "tenant_id"},
@@ -81,6 +84,9 @@ var findingMergeRefs = []mergeRef{
 	// already has is dropped (its timeline entry moves with the activities).
 	{table: "tracker_history_imports", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"integration_id", mergeColKind, "external_id"}}}},
+	// Deadline e-mails already sent follow the finding, so nobody is told twice.
+	{table: "work_email_due_sent", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{mergeColUserID, mergeColKind, "clock"}}}},
 	// Watchers follow the finding; a person who already has a row on the
 	// survivor keeps that one (an unsubscribe on the survivor wins).
 	{table: "work_item_subscriptions", column: "finding_id", tenantCol: "tenant_id", idCol: "id",

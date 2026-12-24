@@ -322,6 +322,12 @@ func typeCheck(kind ObjectKind, r Row, attr Attribute, f FieldMeta) []Issue {
 				vals = append(vals, v)
 			}
 			checkAllowed(append(vals, r.Transform.Default)...)
+			if attr.Path == attrPriorityClass {
+				if shared := classesSharingOption(r.Transform.Map); shared != "" {
+					out = append(out, Issue{Severity: IssueInfo, Code: "priority_classes_share_option", RowID: r.ID, FieldID: f.ID,
+						Message: fmt.Sprintf("%q sends several priority classes as one option: %s", f.Name, shared), Params: P{paramName: f.Name, paramValues: shared}})
+				}
+			}
 			if attr.Type == TypeEnum {
 				var toDefault []string
 				for _, e := range attr.Enum {
@@ -600,4 +606,22 @@ func dedupIssues(outTargets map[string]string) []Issue {
 	}
 	return []Issue{{Severity: IssueWarning, Code: "dedup_none", FieldID: dedupLabelsField,
 		Message: "neither labels nor a description are sent: a create whose answer was lost can open a second issue"}}
+}
+
+// classesSharingOption names the priority classes that are sent as one option
+// ("P1 and P2: High"), "" when every class has its own.
+func classesSharingOption(m map[string]string) string {
+	by := map[string][]string{}
+	for _, c := range []string{"P0", "P1", "P2", "P3"} {
+		if v := m[c]; v != "" {
+			by[v] = append(by[v], c)
+		}
+	}
+	var parts []string
+	for _, c := range []string{"P0", "P1", "P2", "P3"} {
+		if v := m[c]; v != "" && len(by[v]) > 1 && by[v][0] == c {
+			parts = append(parts, strings.Join(by[v], ", ")+": "+v)
+		}
+	}
+	return strings.Join(parts, "; ")
 }

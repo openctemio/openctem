@@ -114,6 +114,24 @@ func dnsScopeMatch(pattern string) string {
 		host + " = " + root + " OR right(" + host + ", length(" + root + ") + 1) = '.' || " + root + ")))"
 }
 
+// ownNameSQL is the condition "this domain or subdomain asset (a, with its
+// attribution aa) is the tenant's to check", see dnsCheckInventoryStates.
+// tenant and states are the placeholders of the tenant id and of that list.
+func ownNameSQL(tenant, states string) string {
+	return `(COALESCE(aa.state, 'confirmed') = ANY(` + states + `) OR (
+		       aa.state IN ('discovered', 'needs_review', 'candidate')
+		       AND EXISTS (SELECT 1 FROM scope_targets t
+		            WHERE t.tenant_id = ` + tenant + ` AND t.status = 'active'
+		              AND (t.expires_at IS NULL OR t.expires_at > now())
+		              AND t.target_type IN ('domain', 'subdomain', 'email_domain')
+		              AND ` + dnsScopeMatch("t.pattern") + `)
+		       AND NOT EXISTS (SELECT 1 FROM scope_exclusions e
+		            WHERE e.tenant_id = ` + tenant + ` AND e.status = 'active' AND e.approved_at IS NOT NULL
+		              AND (e.expires_at IS NULL OR e.expires_at > now())
+		              AND e.exclusion_type IN ('domain', 'subdomain', 'email_domain')
+		              AND ` + dnsScopeMatch("e.pattern") + `)))`
+}
+
 func (r *EASMDNSRepository) dueAssetTargets(ctx context.Context, tenantID shared.ID, kind string, checkedBefore time.Time, limit int) ([]dueTarget, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, a.name, s.last_attempt_at
@@ -125,18 +143,7 @@ func (r *EASMDNSRepository) dueAssetTargets(ctx context.Context, tenantID shared
 		  AND a.asset_type = ANY($3)
 		  AND a.status = 'active'
 		  AND (s.last_attempt_at IS NULL OR s.last_attempt_at < $4)
-		  AND (COALESCE(aa.state, 'confirmed') = ANY($6) OR (
-		       aa.state IN ('discovered', 'needs_review', 'candidate')
-		       AND EXISTS (SELECT 1 FROM scope_targets t
-		            WHERE t.tenant_id = $1 AND t.status = 'active'
-		              AND (t.expires_at IS NULL OR t.expires_at > now())
-		              AND t.target_type IN ('domain', 'subdomain', 'email_domain')
-		              AND `+dnsScopeMatch("t.pattern")+`)
-		       AND NOT EXISTS (SELECT 1 FROM scope_exclusions e
-		            WHERE e.tenant_id = $1 AND e.status = 'active' AND e.approved_at IS NOT NULL
-		              AND (e.expires_at IS NULL OR e.expires_at > now())
-		              AND e.exclusion_type IN ('domain', 'subdomain', 'email_domain')
-		              AND `+dnsScopeMatch("e.pattern")+`)))
+		  AND `+ownNameSQL("$1", "$6")+`
 		ORDER BY s.last_attempt_at ASC NULLS FIRST, a.name
 		LIMIT $5`,
 		tenantID.String(), kind, pq.Array(assetTypesFor(kind)), checkedBefore, limit, pq.Array(dnsCheckInventoryStates))
@@ -209,8 +216,15 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 	}
 	// The check's outcome settles its coverage ledger row: an outcome the
 	// check could not decide is a failed attempt, a name the check does not
-	// apply to is not applicable, anything else covers the asset for a day.
-	state, failed := coverage.StateCovered, outcome == easmdns.OutcomeUnknown
+	// apply to is not applicable, anything else covers the asset for a day. An
+	// undecided check says nothing about the asset, so it counts as no failure
+	// of it (coverage.IsPlatformSide).
+	state, failed := coverage.StateCovered, easmdns.Undecided(outcome)
+	reason := ""
+	switch outcome {
+	case easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeExcluded:
+		reason = outcome
+	}
 	switch {
 	case failed:
 		state = coverage.StateFailed
@@ -219,9 +233,9 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 	}
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO asset_coverage (tenant_id, asset_id, capability, vantage, state, next_due_at,
-		                            last_attempt_at, last_success_at, last_outcome, last_error, fail_streak, updated_at)
+		                            last_attempt_at, last_success_at, last_outcome, last_error, fail_streak, reason, updated_at)
 		SELECT a.tenant_id, a.id, 'dns.' || $3, '', $7, $4::timestamptz + interval '1 day',
-		       $4, CASE WHEN $8 THEN NULL ELSE $4::timestamptz END, $5, $6, CASE WHEN $8 THEN 1 ELSE 0 END, now()
+		       $4, CASE WHEN $8 THEN NULL ELSE $4::timestamptz END, $5, $6, 0, $9, now()
 		FROM assets a WHERE a.id = $2 AND a.tenant_id = $1 AND a.deleted_at IS NULL
 		ON CONFLICT (tenant_id, asset_id, capability, vantage) DO UPDATE SET
 			state           = EXCLUDED.state,
@@ -230,10 +244,11 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 			last_success_at = COALESCE(EXCLUDED.last_success_at, asset_coverage.last_success_at),
 			last_outcome    = EXCLUDED.last_outcome,
 			last_error      = EXCLUDED.last_error,
-			fail_streak     = CASE WHEN $8 THEN asset_coverage.fail_streak + 1 ELSE 0 END,
+			fail_streak     = 0,
+			reason          = EXCLUDED.reason,
 			updated_at      = now()`,
 		tenantID.String(), assetID.String(), kind, at,
-		coverage.Clip(outcome, coverage.MaxCodeLen), coverage.Clip(lastErr, coverage.MaxErrorLen), string(state), failed)
+		coverage.Clip(outcome, coverage.MaxCodeLen), coverage.Clip(lastErr, coverage.MaxErrorLen), string(state), failed, reason)
 	if err != nil {
 		return fmt.Errorf("save dns check state: %w", err)
 	}
@@ -306,7 +321,7 @@ func (r *EASMDNSRepository) transition(ctx context.Context, update string, tenan
 	if err != nil {
 		return 0, err
 	}
-	const reason = "Reopened automatically: the DNS check finds the problem again."
+	const reason = "Reopened automatically: the check finds the problem again."
 	for _, id := range ids {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO exposure_state_history (id, exposure_event_id, previous_state, new_state, changed_by, reason, created_at)

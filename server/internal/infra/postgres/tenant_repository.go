@@ -214,13 +214,33 @@ func (r *TenantRepository) UpdateSettingsSection(
 	return &tenant.SettingsConflictError{Section: section, ETag: tenant.SectionETag(cur), Current: cur}
 }
 
-// Delete removes a tenant.
+// Delete removes a tenant. It takes the organization's lock first, so no
+// worker is in the middle of its assets (organization_delete_lock.go). A
+// deadlock with anything else changed nothing and is tried again once.
 func (r *TenantRepository) Delete(ctx context.Context, id shared.ID) error {
+	err := r.deleteOnce(ctx, id)
+	if isDeadlockError(err) {
+		err = r.deleteOnce(ctx, id)
+	}
+	return err
+}
+
+func (r *TenantRepository) deleteOnce(ctx context.Context, id shared.ID) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to delete tenant: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	if err := lockOrganizationForDelete(ctx, tx, id.String()); err != nil {
+		return err
+	}
+	if err := clearOrganizationQueues(ctx, tx, id.String()); err != nil {
+		return err
+	}
+	if err := releaseOrganizationReferrers(ctx, tx, id.String()); err != nil {
+		return err
+	}
 
 	// Tables without a foreign key to tenants do not cascade: erase them here,
 	// in the same transaction, so a deleted organization leaves nothing behind.
@@ -758,6 +778,12 @@ func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID,
 		); err != nil {
 			return fmt.Errorf("failed to delete member roles: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM ai_assistant_conversations WHERE user_id = $1 AND tenant_id = $2`,
+			userID, memberTenantID.String(),
+		); err != nil {
+			return fmt.Errorf("failed to delete assistant conversations: %w", err)
+		}
 		_, err = endMemberConnections(ctx, tx, memberTenantID.String(), userID)
 		return err
 	})
@@ -1290,6 +1316,8 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 			COUNT(*) FILTER (WHERE effective_role = 'admin' AND status <> 'offboarded')  AS admins,
 			COUNT(*) FILTER (WHERE (effective_role = 'member' OR effective_role IS NULL) AND status <> 'offboarded') AS members_cnt,
 			COUNT(*) FILTER (WHERE effective_role = 'viewer' AND status <> 'offboarded') AS viewers,
+			COUNT(*) FILTER (WHERE effective_role = 'fixer' AND status <> 'offboarded') AS fixers,
+			COUNT(*) FILTER (WHERE effective_role = 'fix_lead' AND status <> 'offboarded') AS fix_leads,
 			(
 				SELECT COUNT(*)
 				FROM tenant_invitations
@@ -1301,11 +1329,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 	var (
 		total, active, suspended, offboarded  int
 		owners, admins, membersCount, viewers int
+		fixers, fixLeads                      int
 		pendingInvites                        int
 	)
 	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
 		&total, &active, &suspended, &offboarded,
-		&owners, &admins, &membersCount, &viewers,
+		&owners, &admins, &membersCount, &viewers, &fixers, &fixLeads,
 		&pendingInvites,
 	)
 	if err != nil {
@@ -1319,10 +1348,12 @@ func (r *TenantRepository) GetMemberStats(ctx context.Context, tenantID shared.I
 		OffboardedMembers: offboarded,
 		PendingInvites:    pendingInvites,
 		RoleCounts: map[string]int{
-			"owner":  owners,
-			"admin":  admins,
-			"member": membersCount,
-			"viewer": viewers,
+			tenant.RoleOwner.String():   owners,
+			tenant.RoleAdmin.String():   admins,
+			tenant.RoleMember.String():  membersCount,
+			tenant.RoleViewer.String():  viewers,
+			tenant.RoleFixer.String():   fixers,
+			tenant.RoleFixLead.String(): fixLeads,
 		},
 	}, nil
 }
@@ -1490,7 +1521,8 @@ func (r *TenantRepository) GetUserMemberships(ctx context.Context, userID shared
 // CreateInvitation creates a new invitation.
 //
 // It refuses an inviter who sent tenant.InvitationsPerInviterPerHour in the
-// last hour, the plan's daily invitation limit (revoked invitations count:
+// last hour, an organization at its limit of open invitations
+// (limits.OpenInvitations, else tenant.MaxOpenInvitations), the plan's daily invitation limit (revoked invitations count:
 // they were sent), and an invitation the seats could not take: members plus
 // pending invitations must stay within the plan's seats.
 func (r *TenantRepository) CreateInvitation(ctx context.Context, inv *tenant.Invitation) error {
@@ -1515,13 +1547,20 @@ func (r *TenantRepository) CreateInvitation(ctx context.Context, inv *tenant.Inv
 		if sentLastHour >= tenant.InvitationsPerInviterPerHour {
 			return tenant.ErrInvitationRateLimited
 		}
+		maxOpen, err := r.limitOr(ctx, inv.TenantID(), limits.OpenInvitations, tenant.MaxOpenInvitations)
+		if err != nil {
+			return err
+		}
+		if pending >= maxOpen {
+			return &tenant.OpenInvitationsError{Open: pending, Limit: maxOpen}
+		}
 		if err := r.checkLimit(ctx, inv.TenantID(), limits.InvitesPerDay, 1); err != nil {
 			return err
 		}
 		if err := r.checkLimit(ctx, inv.TenantID(), limits.Seats, pending+1); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `
+		_, err = tx.ExecContext(ctx, `
 			INSERT INTO tenant_invitations (id, tenant_id, email, role, role_ids, token, invited_by, expires_at, created_at,
 			                                access_expires_at, access_expiry_reason, last_sent_at, invitee_kind, privileged, group_ids)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $9, $12, $13, $14)`,
@@ -2143,7 +2182,8 @@ func (r *TenantRepository) AllowedRecipients(ctx context.Context, tenantID share
 	}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT LOWER(u.email) FROM tenant_members m JOIN users u ON u.id = m.user_id
-		 WHERE m.tenant_id = $1 AND m.status = 'active' AND LOWER(u.email) = ANY($2)`,
+		 WHERE m.tenant_id = $1 AND m.status = 'active' AND u.status = 'active'
+		   AND (m.expires_at IS NULL OR m.expires_at > now()) AND LOWER(u.email) = ANY($2)`,
 		tenantID.String(), pq.Array(emails))
 	if err != nil {
 		return nil, fmt.Errorf("list member recipients: %w", err)

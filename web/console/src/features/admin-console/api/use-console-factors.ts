@@ -2,7 +2,7 @@
 
 /**
  * The administrator's own console factors: security keys and passkeys,
- * recovery codes, and the "require security keys" policy (RFC-078 §7). Every
+ * backup codes, and the "require security keys" policy (RFC-078 §7). Every
  * call is about the signed-in administrator; the API keys each query on the
  * console session, never on an id from the client.
  */
@@ -92,18 +92,20 @@ export function adminSignInWithRecoveryCode(code: string) {
   return adminFetch<AdminIdentity>('/auth/recovery', { method: 'POST', body: { code } })
 }
 
-// Step-up with a key: opens this session's five-minute step-up window.
-
-export async function adminStepUpWithKey(): Promise<void> {
+/**
+ * Step-up with a key: confirms the one action the API's refusal named, else
+ * opens this session's five-minute step-up window.
+ */
+export async function adminStepUpWithKey(action?: string): Promise<void> {
   const opts = await adminFetch<PublicKeyEnvelope<RequestOptionsJSON>>(
     '/auth/step-up/webauthn/options',
-    { method: 'POST' }
+    { method: 'POST', body: action ? { action } : undefined }
   )
   const credential = await getAssertion(opts.publicKey)
   await adminFetch<void>('/auth/step-up/webauthn', { method: 'POST', body: credential })
 }
 
-// Own keys and recovery codes.
+// Own keys and backup codes.
 
 /** Registers a key: the options take the step-up, the browser creates it. */
 export async function registerSecurityKey(name: string): Promise<ConsoleAuthenticator> {

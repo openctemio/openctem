@@ -1,0 +1,65 @@
+/** Where the sign-in page sends somebody who already has a session. */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { env } from '@/lib/env'
+
+const jar = new Map<string, string>()
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (n: string) => (jar.has(n) ? { name: n, value: jar.get(n) } : undefined),
+  }),
+}))
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`)
+  },
+}))
+vi.mock('@/lib/legal-settings', () => ({ legalSettings: async () => null }))
+vi.mock('@/lib/auth-providers-settings', () => ({ authProvidersSettings: async () => null }))
+vi.mock('@/lib/legal', () => ({ legalConfig: () => ({}) }))
+vi.mock('@/features/auth/components/login-form', () => ({ LoginForm: () => null }))
+vi.mock('@/features/auth/components/login-header', () => ({ LoginHeader: () => null }))
+vi.mock('@/features/auth/components/legal-notice', () => ({ LegalNotice: () => null }))
+vi.mock('@/features/auth/components/sign-up-prompt', () => ({ SignUpPrompt: () => null }))
+
+import SignIn from '../page'
+
+const open = (returnTo?: string) => SignIn({ searchParams: Promise.resolve({ returnTo }) })
+
+describe('sign-in page with a session that has not chosen an organization', () => {
+  beforeEach(() => {
+    jar.clear()
+    jar.set(env.auth.refreshCookieName, 'aa.bb.cc')
+    jar.set(env.cookies.pendingTenants, '[{"id":"1"},{"id":"2"}]')
+  })
+
+  it('goes back to the invitation', async () => {
+    await expect(open('/invitations')).rejects.toThrow('redirect /invitations')
+  })
+  it('goes to the picker for any other page', async () => {
+    await expect(open('/findings')).rejects.toThrow('redirect /select-tenant')
+    await expect(open()).rejects.toThrow('redirect /select-tenant')
+    await expect(open('//evil.example/invitations')).rejects.toThrow('redirect /select-tenant')
+  })
+})
+
+describe('sign-in page with a session in an organization', () => {
+  beforeEach(() => {
+    jar.clear()
+    jar.set(env.auth.refreshCookieName, 'aa.bb.cc')
+    jar.set(env.cookies.tenant, '{"id":"1"}')
+  })
+
+  it('opens the page that was asked for', async () => {
+    await expect(open('/findings?q=a%2Fb')).rejects.toThrow(/^redirect \/findings\?q=a%2Fb$/)
+  })
+
+  it.each([
+    '/..//other.example/x',
+    '/%2e%2e//other.example/x',
+    '/findings/..//other.example/x',
+    '/login/..//other.example/x',
+  ])('opens the start page for %j', async (returnTo) => {
+    await expect(open(returnTo)).rejects.toThrow(/^redirect \/$/)
+  })
+})

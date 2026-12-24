@@ -180,12 +180,14 @@ import {
 } from '@/features/query/components/query-mode'
 import { useSavedViews } from '@/features/saved-views/api/use-saved-views'
 import {
+  FINDINGS_DROP_ORDER,
   columnsToSave,
   defaultColumns,
-  normalizeColumns,
   parseColumnsParam,
+  readSavedColumns,
   sameColumns,
   serializeColumns,
+  titleTarget,
   visibilityOf,
   visibleFrom,
 } from '@/features/findings/lib/list-columns'
@@ -229,10 +231,16 @@ import { listQuery, writeListContext } from '@/features/findings/lib/list-contex
 import { FindingAssetCell } from '@/features/findings/components/cells/finding-asset-cell'
 import { DuplicatesChip } from '@/features/findings/components/cells/duplicates-chip'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
+import { FindingWhyCell } from '@/features/findings/components/cells/finding-why-cell'
 import { FindingRowId } from '@/features/findings/components/cells/finding-row-id'
 import { findingRowTone } from '@/features/findings/lib/row-tone'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import { BranchOnlyBadge } from '@/features/findings/components/branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
+import { OutOfScopeChip } from '@/features/shared/components/out-of-scope-chip'
+import { ScopeChangeChip } from '@/features/scope/components/scope-change-chip'
+import { outOfScopeView, withOutOfScope } from '@/features/shared/lib/out-of-scope'
+import { useOutOfScopeFindings } from '@/features/findings/api/use-findings-count'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import {
@@ -445,6 +453,8 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     // When api.data_flow is present (detail view), use full data
     hasDataFlow: api.has_data_flow || false,
     branchOnly: api.branch_only || false,
+    assetOutOfScope: api.asset_out_of_scope || false,
+    assetOutOfScopeKind: api.asset?.out_of_scope_kind,
     dataFlow: mapDataFlow(api.data_flow),
   }
 }
@@ -522,14 +532,6 @@ function FindingsTableSkeleton() {
     </div>
   )
 }
-
-/**
- * Column priority: when the frame cannot hold every column at its floor (the
- * table measures them, column-sizing.ts), Severity drops first, then Signals
- * and EPSS, then Due / SLA. Priority, Title, Location, Status and the row
- * menu always show; the title takes the room left.
- */
-const FINDINGS_DROP_ORDER = { severity: 1, signals: 2, slaStatus: 3 } as const
 
 /**
  * Table columns the API can sort by (FindingAllowedSortFields), keyed by column
@@ -844,6 +846,8 @@ function FindingsContent() {
     !hideInfo &&
     searchParams.get(INFORMATIONAL_PARAM) === 'true' &&
     defaultHidesInformational(searchParams, includeInformational)
+  // Findings on out-of-scope assets are left out unless the URL asks for them.
+  const scopeView = outOfScopeView(searchParams)
   const setHideInfo = useCallback(
     (value: boolean) =>
       replaceUrlSearch(
@@ -883,7 +887,10 @@ function FindingsContent() {
   // The row menu offers a change only to someone the API lets make it (the
   // gates of POST /findings/{id}/assign and PATCH /findings/{id}/status).
   const canAssignOne = hasPermission(Permission.FindingsAssign)
-  const canChangeStatusOne = hasPermission(Permission.FindingsStatus)
+  const canChangeStatusOne =
+    hasPermission(Permission.FindingsStatus) || hasPermission(Permission.FindingsFixApply)
+  // Triage mode decides findings: a fixer has nothing to decide there.
+  const canTriageFindings = hasPermission(Permission.FindingsStatus)
 
   // Statuses hidden from default dashboard view (pentest WIP, not ready for visibility)
   const HIDDEN_STATUSES = useMemo(() => [...FINDINGS_LIST_HIDDEN_STATUSES], [])
@@ -941,7 +948,7 @@ function FindingsContent() {
   const viewColumns = openView?.columns
   const baselineColumns = useMemo(
     () =>
-      viewColumns && viewColumns.length > 0 ? normalizeColumns(viewColumns) : defaultColumns(),
+      viewColumns && viewColumns.length > 0 ? readSavedColumns(viewColumns) : defaultColumns(),
     [viewColumns]
   )
   const columnsParam = useUrlParam('columns')
@@ -1044,6 +1051,7 @@ function FindingsContent() {
     practiceView,
     severities.join(),
     hideInfo,
+    scopeView,
     statuses.join(),
     sourceFilter.join(),
     priorityClasses.join(),
@@ -1104,6 +1112,7 @@ function FindingsContent() {
     if (noOwnerActive) filters.no_owner = true
     if (severities.length > 0) filters.severities = severities
     if (hideInfo) filters.informational = false
+    if (scopeView !== 'exclude') filters.out_of_scope = scopeView
     if (savedId) filters.view = savedId
     if (!savedId || rawLens) filters.state = lens
     if (statuses.length > 0) {
@@ -1154,6 +1163,7 @@ function FindingsContent() {
     noOwnerActive,
     severities,
     hideInfo,
+    scopeView,
     statuses,
     sourceFilter,
     priorityClasses,
@@ -1765,11 +1775,13 @@ function FindingsContent() {
             // One line: the title (a link to the finding's page whose name
             // starts with the visible title: a plain click opens the drawer, a
             // modified or middle click the page in a new tab), then its id (the
-            // CVE, else the rule). The target is the Location column, the
-            // asset markers sit beside it there, the scanner is in the drawer.
+            // CVE, else the rule). Under it, the asset and the place in it
+            // while the Location column is hidden (titleTarget); the scanner
+            // is in the drawer.
             <div className="min-w-0">
               <FindingTitleCell
                 title={maskSensitiveText(displayTitle(row.original, t))}
+                target={titleTarget(row.original.location, shownColumns)}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
                 cve={row.original.cve}
@@ -1785,6 +1797,10 @@ function FindingsContent() {
                     />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
+                    <OutOfScopeBadge
+                      hidden={row.original.assetOutOfScope}
+                      kind={row.original.assetOutOfScopeKind}
+                    />
                     {hasDataFlow && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -1847,8 +1863,6 @@ function FindingsContent() {
           label: t('findings.columns.exploitSignals', 'Signals and EPSS'),
         },
         enableSorting: false,
-        // Always part of the list (not a saved column); a narrow frame drops it.
-        enableHiding: false,
         header: () => t('findings.columns.exploitSignals', 'Signals and EPSS'),
         cell: ({ row }) => (
           <ExploitSignals
@@ -1896,6 +1910,19 @@ function FindingsContent() {
             kevCapped={row.original.slaKevCapped}
           />
         ),
+      },
+      {
+        id: 'why',
+        meta: {
+          kind: 'text',
+          dropOrder: FINDINGS_DROP_ORDER.why,
+          label: t('findings.columns.why', 'Why'),
+          maxWidth: 320,
+          sizeReason: 'one reason in a few words; the whole reason is the tooltip',
+        },
+        enableSorting: false,
+        header: () => t('findings.columns.why', 'Why'),
+        cell: ({ row }) => <FindingWhyCell reason={row.original.priorityClassReason} />,
       },
       {
         id: 'source',
@@ -1952,6 +1979,7 @@ function FindingsContent() {
     canCreateTicket,
     canAssignOne,
     canChangeStatusOne,
+    shownColumns,
     t,
     locale,
   ])
@@ -2409,10 +2437,10 @@ function FindingsContent() {
   }
   // The key handler is installed once and calls the latest openTriage.
   const openTriageRef = useRef(openTriage)
-  const canTriageRef = useRef(canChangeStatusOne)
+  const canTriageRef = useRef(canTriageFindings)
   useEffect(() => {
     openTriageRef.current = openTriage
-    canTriageRef.current = canChangeStatusOne && !listForbidden
+    canTriageRef.current = canTriageFindings && !listForbidden
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2831,6 +2859,14 @@ function FindingsContent() {
     </>
   )
 
+  // How many the list leaves out: the same request, out of scope only.
+  const outOfScopeHidden = useOutOfScopeFindings(
+    apiFilters,
+    urlSettled && scopeView === 'exclude' && !listForbidden
+  )
+
+  const handleScopeApplied = useCallback(() => void mutateFindings(), [mutateFindings])
+
   const filterBar = (
     <FilterBar
       search={searchParams}
@@ -2854,6 +2890,15 @@ function FindingsContent() {
                   : activeQuickView?.informational_hidden
             }
             onChange={setHideInfo}
+          />
+          <ScopeChangeChip onApplied={handleScopeApplied} />
+          <OutOfScopeChip
+            view={scopeView}
+            hiddenCount={outOfScopeHidden.count}
+            reasons={outOfScopeHidden.reasons}
+            onChange={(view) =>
+              replaceUrlSearch(withOutOfScope(new URLSearchParams(window.location.search), view))
+            }
           />
         </>
       }
@@ -3342,7 +3387,7 @@ function FindingsContent() {
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
-            {canChangeStatusOne && !listForbidden && !noTeam && (
+            {canTriageFindings && !listForbidden && !noTeam && (
               <Button
                 size="sm"
                 // Primary until the count says there is nothing to triage, so the

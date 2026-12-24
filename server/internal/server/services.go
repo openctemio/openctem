@@ -22,6 +22,7 @@ import (
 
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
 
+	"github.com/openctemio/openctem/server/pkg/brand"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -44,6 +45,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/app/asset"
+	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/automation"
@@ -57,6 +59,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/orgrelay"
 	"github.com/openctemio/openctem/server/internal/app/outboundproxy"
 	"github.com/openctemio/openctem/server/internal/app/privatedestinations"
+	"github.com/openctemio/openctem/server/internal/app/secondapprovalpolicy"
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/app/sensorpairing"
 	"github.com/openctemio/openctem/server/internal/app/ticketbridge"
@@ -109,6 +112,7 @@ import (
 	contentsourceapp "github.com/openctemio/openctem/server/internal/app/contentsource"
 	coverageapp "github.com/openctemio/openctem/server/internal/app/coverage"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
+	"github.com/openctemio/openctem/server/internal/app/domainexpiry"
 	easmdnsapp "github.com/openctemio/openctem/server/internal/app/easmdns"
 	entitlementapp "github.com/openctemio/openctem/server/internal/app/entitlement"
 	evidenceapp "github.com/openctemio/openctem/server/internal/app/evidence"
@@ -159,6 +163,7 @@ import (
 	vexapp "github.com/openctemio/openctem/server/internal/app/vex"
 	"github.com/openctemio/openctem/server/internal/app/vulnmatch"
 	wordlistapp "github.com/openctemio/openctem/server/internal/app/wordlist"
+	"github.com/openctemio/openctem/server/internal/app/workmail"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
 	"github.com/openctemio/openctem/server/internal/infra/bountysource"
@@ -425,6 +430,14 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 	}
 }
 
+// scanOwnerActivity answers for a scan's owner with the rule for every stored
+// person (datascope.Enforcer.AssertMayAct).
+type scanOwnerActivity struct{ repo *postgres.DataScopeRepository }
+
+func (a scanOwnerActivity) IsActiveTenantMember(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return a.repo.MayActNow(ctx, tenantID, userID)
+}
+
 // membershipAdminLookup decides admin status outside a request (WebSocket
 // subscriptions, background jobs); see datascope.MembershipAdminLookup.
 func membershipAdminLookup(tenants tenant.Repository) datascope.AdminLookup {
@@ -569,16 +582,29 @@ func (a workflowJiraTicketAdapter) SyncFindingStatus(ctx context.Context, tenant
 }
 
 // workflowGitHubTicketAdapter adapts *ticketing.GitHubTicketService to the
-// workflow ticket action's GitHubTicketService.
+// workflow ticket action's GitHubTicketService. With a create policy, the
+// GitHub integration's policy and daily cap hold findings back as on Jira.
 type workflowGitHubTicketAdapter struct {
-	svc *ticketing.GitHubTicketService
+	svc    *ticketing.GitHubTicketService
+	policy *jira.PolicyGate
 }
 
 func (a workflowGitHubTicketAdapter) CreateTicketFromFinding(ctx context.Context, tenantID, findingID, owner, repo string) (automation.TicketRef, error) {
-	info, err := a.svc.CreateTicketFromFinding(ctx, ticketing.GitHubTicketInput{
+	in := ticketing.GitHubTicketInput{
 		TenantID: tenantID, FindingID: findingID, Owner: owner, Repo: repo,
 		Route: ticketing.RouteAutomation,
-	})
+	}
+	if a.policy != nil {
+		info, held, err := a.policy.AutoCreateGitHub(ctx, a.svc, in)
+		if err != nil {
+			return automation.TicketRef{}, err
+		}
+		if held != nil {
+			return automation.TicketRef{Held: true, HeldReason: held.Reason}, nil
+		}
+		return automation.TicketRef{Key: info.TicketKey, URL: info.TicketURL}, nil
+	}
+	info, err := a.svc.CreateTicketFromFinding(ctx, in)
 	if err != nil {
 		return automation.TicketRef{}, err
 	}
@@ -785,6 +811,7 @@ type Services struct {
 	// ScopeGuardrails are the operator's scope guardrails (RFC-054 §8).
 	ScopeGuardrails  scopedom.Guardrails
 	EASMDNS          *easmdnsapp.Service
+	DomainExpiry     *domainexpiry.Service
 	EASMSweep        *easmapp.SweepService
 	CredentialImport *integration.CredentialImportService
 
@@ -812,6 +839,9 @@ type Services struct {
 	DefectDojoSync *defectdojo.SyncService
 	Outbox         *outbox.Service
 	Notification   *integration.NotificationService
+	// WorkMail e-mails people about their own work (nil without a database).
+	WorkMail      *workmail.Service
+	workMailStore *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor *sensorapp.SensorService
@@ -1012,7 +1042,8 @@ type Services struct {
 	// TicketPolicy is the per-integration ticket create policy in front of
 	// the automatic and manual finding → issue paths (nil without its
 	// repository).
-	TicketPolicy *jira.PolicyGate
+	TicketPolicy  *jira.PolicyGate
+	TicketOptions *jira.OptionsService
 	// TicketRoutes is the organization's ticket route table (nil without
 	// its repository).
 	TicketRoutes *jira.RouteService
@@ -1026,6 +1057,11 @@ type Services struct {
 
 	// AI Triage
 	AITriage *aitriage.AITriageService
+	// AIRequesterRights: may a person still have an AI triage of a finding.
+	AIRequesterRights aitriage.RequesterRights
+	// AIQueueWorker runs what waits in the AI work queue on this replica.
+	AIQueueWorker *aitriage.QueueWorker
+	aiQueue       *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1130,6 +1166,9 @@ type Services struct {
 	// LeakedSecretPolicy is the platform default of whether imported leaked
 	// secret values are kept (organizations may override it).
 	LeakedSecretPolicy *leakedsecretpolicy.Service
+	// SecondApproval is the optional second approval of private network
+	// ranges and platform roles (off until a platform owner turns it on).
+	SecondApproval *secondapprovalpolicy.Service
 	// PrivateDestinations: the console's private ranges for outbound requests.
 	PrivateDestinations *privatedestinations.Service
 	// OutboundProxy: the console's outbound routes (direct or through a
@@ -1155,6 +1194,9 @@ type Services struct {
 	AccessRequest *accessrequestapp.Service
 	// AssistantConversations is each person's assistant conversations.
 	AssistantConversations *assistantapp.ConversationService
+	// Assistant answers questions, reading only through the asking person's
+	// own session.
+	Assistant *assistantapp.Service
 	// SignupEvents is the console's sign-up feed and burst alerts.
 	SignupEvents *signupeventapp.Service
 	// Plans and limits.
@@ -1224,13 +1266,13 @@ func (a scimMembershipAdapter) OffboardMember(ctx context.Context, tenantID, mem
 // person, so the owner-only rule for changing an administrator applies and
 // the audit entry names them. Without one (an identity-provider push) it runs
 // as SCIM provisioning and the audit entry carries the SCIM token from the
-// request context.
-func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID) error {
+// request context. leftGroup, when set, is named in that one entry.
+func (a scimMembershipAdapter) UpdateMemberRole(ctx context.Context, tenantID, membershipID shared.ID, role string, actorID *shared.ID, leftGroup string) error {
 	actx := scimAuditContext(tenantID)
 	if actorID != nil {
 		actx = audit.AuditContext{TenantID: tenantID.String(), ActorID: actorID.String()}
 	}
-	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role}, actx)
+	_, err := a.svc.UpdateMemberRole(ctx, membershipID.String(), tenantapp.UpdateMemberRoleInput{Role: role, LeftGroup: leftGroup}, actx)
 	return err
 }
 
@@ -1303,6 +1345,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.PlatformMFA = platformmfa.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.Auth.MFAFloor)
 		s.OrgRelay = orgrelay.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, cfg.App.OrgEmailRelayMode, log)
 		s.LeakedSecretPolicy = leakedsecretpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, cfg.App.ManagedService, log)
+		s.SecondApproval = secondapprovalpolicy.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations = privatedestinations.NewService(repos.PlatformSetting, s.SettingRecorder, log)
 		s.PrivateDestinations.SetSignupOpen(cfg.Auth.SignupMode == config.SignupModeOpen)
 		// Every replica applies the console ranges now and keeps them current.
@@ -1424,7 +1467,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
-	s.Scope.SetZones(repos.ScanZone) // the scan zones a pattern replacement reports on
+	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
@@ -1437,7 +1481,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
 	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
+	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
 	s.AssetLiveness = livenessapp.NewService(postgres.NewAssetLivenessRepository(&postgres.DB{DB: deps.DB}), s.Tenant, s.Audit, log)
 	if s.AssetCoverage != nil {
 		s.AssetCoverage.WithLiveness(s.AssetLiveness)
@@ -1727,11 +1773,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		if err != nil {
 			log.Warn("EASM DNS checks disabled: no resolver", "error", err)
 		} else {
-			s.EASMDNS = easmdnsapp.NewService(dnsClient, repos.EASMDNS, easmExposures, log)
+			s.EASMDNS = easmdnsapp.NewService(s.dnsCollector(dnsClient), repos.EASMDNS, easmExposures, log)
 			s.EASMDNS.SetLimits(cfg.Worker.EASMDNSMaxNamesPerRun, easmRecheck(cfg.Worker.EASMDNSInterval))
 			s.EASMDNS.SetTenantSettings(s.Tenant)
 		}
 	}
+	// Domain registrations that end soon or have ended: reads what lookups
+	// stored, contacts nobody.
+	s.DomainExpiry = domainexpiry.NewService(postgres.NewDomainExpiryRepository(easmDB).WithAlerts(easmAlerts), easmExposures, log)
 	// Run-now and seed-triggered sweeps (research/22 P0-11): CT then DNS
 	// checks for one tenant, each honoring the tenant's switches.
 	var sweepCT easmapp.SweepCT
@@ -1759,7 +1808,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	if d, err := dnsprobe.New(dnsprobe.Config{Server: cfg.Worker.EASMDNSResolver, QPS: 5}); err != nil {
 		log.Warn("lookalike checks disabled: no resolver", "error", err)
 	} else {
-		lookalikeDNS, lookalikeExposures, lookalikeResolver = d, easmExposures, repos.EASMDNS
+		lookalikeDNS, lookalikeExposures, lookalikeResolver = s.dnsCollector(d), easmExposures, repos.EASMDNS
 		lookalikeLog = log.With("service", "easm-lookalikes")
 	}
 	s.EASMLookalikes = easmapp.NewLookalikeService(repos.EASMLookalike, lookalikeDNS, lookalikeCT, lookalikeExposures, lookalikeResolver, lookalikeLog)
@@ -2164,6 +2213,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationTask.SetExceptionRequester(s.Vulnerability)
 	// Watchers of findings and tasks (RFC-120): the item services own the read
 	// rules, so a watcher can never see more than a member could open.
+	s.workMailStore = repos.WorkMail
 	s.Participation = participation.NewService(repos.WorkItemSubscription, repos.AccessControl, log)
 	s.Participation.SetItemAccess(participationdom.ItemFinding, s.Vulnerability.ParticipationAccess())
 	s.Participation.SetItemAccess(participationdom.ItemTask, s.RemediationTask.ParticipationAccess())
@@ -2196,6 +2246,15 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform AI stays off until environment keys or the console set it.
 	{
 		llmFactory := llm.NewFactoryWithEncryption(cfg.AITriage, s.Encryptor)
+		// How many calls each model connection gets at the same time, over every
+		// API replica.
+		places := llm.NewMemoryPlaces()
+		if deps.RedisClient != nil {
+			places = redis.NewAIPlaces(deps.RedisClient)
+		}
+		llmFactory.SetPlaces(places)
+		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -2211,7 +2270,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		)
 		s.AITriage.SetAuditService(s.Audit)
 		s.AITriage.SetDataScope(s.DataScope)
-		s.AITriage.SetAISettingsRepository(repos.TenantAISettings)
+		// Whoever sends finding data reads the settings with the platform's
+		// mark of its model as internal.
+		var aiSettings tenant.AISettingsRepository = repos.TenantAISettings
+		if s.PlatformAI != nil {
+			aiSettings = tenantai.WithInternalModel(repos.TenantAISettings, s.PlatformAI, log)
+		}
+		s.AITriage.SetAISettingsRepository(aiSettings)
 		var orgPolicy tenantai.OrgPolicy // nil: own providers allowed
 		if s.PlatformAI != nil {
 			s.AITriage.SetPlatformAISource(s.PlatformAI)
@@ -2236,6 +2301,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-context-masking.md).
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
+		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
+		if s.Tenant != nil {
+			s.AIMasking.SetLooseningNotifier(s.Tenant)
+		}
 		// AI triage masks its prompt under the same policy and seeded names.
 		s.AITriage.SetMaskingInputs(s.AIMasking)
 		s.AIMaskMaps = aimaskmap.NewStore(repos.AIMaskMaps, s.Encryptor, cfg.AITriage.MaskMapTTL)
@@ -2261,11 +2330,27 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// through the analyze contract and masking, acting as an AI agent
 		// through the finding commands.
 		s.AIExecutor = aianalysis.NewBuiltinExecutor(repos.Finding, finding.AIAgentCommands{Findings: s.Vulnerability},
-			repos.TenantAISettings, llmFactory, s.AIMasking,
+			aiSettings, llmFactory, s.AIMasking,
 			aibundle.NewBuilder(aiEgress), s.AIMaskMaps, aianalysis.ExecutorConfig{
 				MaxTokens: cfg.AITriage.MaxTokens, Temperature: cfg.AITriage.Temperature,
 			}, log)
 		s.AIExecutor.SetBudget(budgetSvc)
+
+		// The in-product assistant: the organization's provider, masking
+		// policy and token budget (docs/architecture/ai-assistant.md).
+		s.TenantAI.SetTenantProviders(llmFactory)
+		var assistantRuns assistantapp.RunStore = assistantapp.NewMemoryRuns()
+		if deps.RedisClient != nil {
+			assistantRuns = redis.NewAssistantRunStore(deps.RedisClient)
+		}
+		help, helpErr := assistantapp.LoadHelp()
+		if helpErr != nil {
+			log.Error("assistant: product help unavailable", "error", helpErr)
+		}
+		s.Assistant = assistantapp.NewService(assistantapp.Deps{
+			Repo: repos.AIAssistant, Settings: s.TenantAI, Config: s.AITriage, Providers: s.TenantAI, Maskers: s.AIMasking,
+			Budget: budgetSvc, Runs: assistantRuns, Help: help, Product: brand.Name(), Audit: s.Audit, Log: log,
+		})
 		// Per-use-case settings: off refuses, suggest never applies, the data
 		// class ceiling and minimum confidence (docs/architecture/ai-use-cases.md).
 		s.AIExecutor.SetUseCases(s.TenantAI)
@@ -2331,6 +2416,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetClientResolver(jiraResolver)
 	// Same resolver also surfaces the per-tenant status maps for outbound sync.
 	s.JiraSync.SetMappingResolver(jiraResolver)
+	if repos.TicketingSyncSettings != nil {
+		jiraResolver.SetSwitches(repos.TicketingSyncSettings)
+	}
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
 	// Asset groups too, so an asset_group rule matches the asset's groups by
@@ -2364,6 +2452,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Task issues: a person creates a task's issue (a change of the task, in
 	// their data scope); the platform keeps its status in step.
 	s.JiraSync.SetTaskSources(s.RemediationTask, taskIssueReader{repo: repos.RemediationTask})
+	// A move, split, merge or detach comments on the issues of the tasks it
+	// touched (counts and task titles only, in the background).
+	if s.RemediationTask != nil {
+		s.RemediationTask.SetMoveNotifier(jira.NewTaskMoveCommenter(s.JiraSync))
+	}
 	// One outbound gate for every tracker path (Jira and GitHub).
 	ticketEgress := ticketing.NewEgressGate(trackerTLPLimit{tenants: s.Tenant}, repos.PentestCampaign)
 	s.JiraSync.SetEgressGate(ticketEgress)
@@ -2397,6 +2490,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// whether that destination has a published profile.
 		jiraResolver.SetProfileCoverage(s.TicketMapping.HasPublishedProfile)
 	}
+	// The options of a finding's ticket use the same destination, policy and
+	// mappings as its create.
+	var ticketMappings jira.TicketMappings
+	if s.TicketMapping != nil {
+		ticketMappings = s.TicketMapping
+	}
+	s.TicketOptions = jira.NewOptionsService(s.JiraSync, repos.Integration, s.TicketPolicy, ticketMappings)
 	// Create refusals naming fields are shown per kind on the ticketing page.
 	s.JiraSync.SetIssueTypeHealth(infrajira.IssueTypeHealthStore{Repo: repos.Integration})
 	// Wire campaign→Jira-epic: the campaign service owns idempotency + link
@@ -2433,6 +2533,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Without it a Jira integration never leaves "pending", and jiraResolver
 	// only uses connected integrations — ticket creation would stay inert.
 	s.Integration.SetTicketingConnectionTester(jiraResolver)
+	s.Integration.SetConnectionRetryStore(repos.Integration)
+	// Changes of linked tickets: webhook messages and reading share one
+	// store; a new webhook secret turns the connection's switch on.
+	if repos.JiraChanges != nil && repos.TicketingSyncSettings != nil {
+		s.JiraSync.SetChangeStore(repos.JiraChanges)
+		s.Integration.SetJiraWebhookSwitch(repos.TicketingSyncSettings)
+	}
 	// Issue types chosen for a ticketing integration are checked against
 	// Jira before they are saved.
 	s.Integration.SetTicketingIssueTypeChecker(jiraResolver)
@@ -2533,6 +2640,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// A codeless request is for the organization its join hint names,
 		// or the installation's only one: only that organization finds it.
 		s.SensorPairing.SetOrganizations(repos.Tenant)
+		// The review says when a host runs a release below the minimum.
+		s.SensorPairing.SetMinSensorVersion(minSensorVersion)
 		// A sensor prints <APP_URL>/activate?code=… under its code.
 		s.SensorPairing.SetVerificationURL(cfg.App.URL)
 		// A re-pair revokes the keys the sensor's leased commands were
@@ -2616,6 +2725,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.
 	s.PlatformContentPacks = contentpackapp.NewPlatformService(repos.PlatformContentPack, fileStorage, contentSigner, log)
+	s.PlatformContentPacks.SetRelayMode(s.feedsOverRelay)
 	if contentSigner != nil && s.SensorPairing != nil {
 		// A sensor pins the content keys at pairing (RFC-061 §3.7).
 		s.SensorPairing.SetContentKeys(contentSigner)
@@ -2817,6 +2927,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		taggov.ScanWindowSource(repos.ScanWindowPolicy),
 		taggov.ApprovalRuleSource(s.Tenant),
 		taggov.AssetGroupRuleSource(repos.AssetGroup),
+		taggov.ScanSelectionSource(repos.Scan),
 	)
 	s.Ingest = ingest.NewService(ingAsset, ingFinding, ingVuln, ingComp, repos.Sensor, ingBranch, repos.Tenant, repos.Audit, log)
 	s.Ingest.SetTagGovernor(s.TagGovernor)
@@ -2827,6 +2938,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// Its findings close only by per-host evidence; a settled sync
 		// re-evaluates its mitigated rows once its host checks are in.
 		s.TenableSC.SetMitigatedReevaluator(s.Ingest)
+		// What Tenable.sc is set to scan: staged by ingest, applied when
+		// the sync settles.
+		s.TenableSC.SetSourceScopeStore(repos.ConnectorScope)
+		s.Ingest.SetSourceScopeStage(repos.ConnectorScope)
 	}
 	s.Ingest.SetVAEvidenceStore(repos.VAEvidence)
 	// One notice about held critical findings (a held finding sends no
@@ -3003,7 +3118,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Ingest.SetWildcardDNS(repos.AssetWildcardDNS)
 	// A name the resolver left out is told apart (no DNS answer, or a probed
 	// wildcard record) by asking DNS through the scan-zone resolver.
-	s.Ingest.SetNameResolution(ingest.NewDNSNameProber(zoneResolver(cfg.Scope.ZoneResolver)), repos.AssetResolution)
+	s.Ingest.SetNameResolution(ingest.ProbeUnless(s.dnsWay, ingest.NewDNSNameProber(zoneResolver(cfg.Scope.ZoneResolver))), repos.AssetResolution)
 	s.Ingest.SetVantageResolution(repos.NameResolution)
 	s.Ingest.SetResultQuarantine(repos.SensorResult, sensorresult.DefaultLimits())
 	// RFC-052 §5.3: results without a job need push ingest in the sensor's
@@ -3182,7 +3297,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
-	s.Scan.SetOwnerActivity(repos.AccessControl)
+	s.Scan.SetOwnerActivity(scanOwnerActivity{repos.DataScope})
+	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
+	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
+	s.Scan.SetOrganizationAccess(s.DataScope)
+	s.Scan.SetTagRulesInvalidator(s.TagGovernor)
 	// A skipped (missed) scheduled occurrence is announced as scan.schedule_missed.
 	s.Scan.SetScheduleMissEvents(s.Outbox)
 	// Wildcard domains and inventory-mode CIDRs are expanded from the
@@ -3337,6 +3456,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		workflowPrincipalContext,
 	)
 
+	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
+	if s.AITriage != nil {
+		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
+		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
+	}
+
 	// Versions the migration backfilled carry a placeholder digest; store the
 	// canonical one (idempotent, a no-op once repaired).
 	if n, err := repos.WorkflowVersion.RepairBackfilledDigests(context.Background()); err != nil {
@@ -3371,7 +3497,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	var wfGitHub automation.GitHubTicketService
 	if s.GitHubTicket != nil {
-		wfGitHub = workflowGitHubTicketAdapter{svc: s.GitHubTicket}
+		wfGitHub = workflowGitHubTicketAdapter{svc: s.GitHubTicket, policy: s.TicketPolicy}
 	}
 	automation.RegisterAllActionHandlersWithAI(
 		workflowExecutor,
@@ -4198,10 +4324,12 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if redisClient != nil {
 		s.SAML.SetReplayStore(redisClient)
 		s.SAML.SetTestStore(samlTestRedisStore{c: redisClient})
+		s.SSO.SetTestStore(samlTestRedisStore{c: redisClient})
 	} else {
 		log.Warn("saml: no Redis client; assertion replay cache kept in process (single-replica only)")
 	}
 	s.SAML.SetCertExpiryAlerts(repos.SAMLProvider, repos.Tenant, s.Notification)
+	s.SSO.SetSecretExpiryAlerts(repos.IdentityProvider, repos.Tenant, s.Notification)
 
 	// A platform administrator's SAML / identity-provider change waits for an
 	// owner of the organization; owners are told in-app (and by email, wired
@@ -4304,6 +4432,15 @@ func (s *Services) InitEmailServices(cfg *config.Config, log *logger.Logger) err
 	s.Email.SetBranding(email.Branding{FooterText: cfg.Brand.EmailFooter, PoweredBy: cfg.Brand.ShowPoweredBy()})
 	if !s.Email.IsConfigured() {
 		log.Info("platform e-mail not configured yet: set it in the admin console (Settings > E-mail)")
+	}
+	// E-mail about people's own work: assignments, decisions, verdicts on a
+	// fix, regressions. Who may open an item is asked again when it is sent.
+	if s.workMailStore != nil && s.Participation != nil {
+		s.WorkMail = workmail.NewService(s.workMailStore, s.Participation, s.Email, log)
+		s.Vulnerability.SetWorkMail(s.WorkMail)
+		if s.RemediationTask != nil {
+			s.RemediationTask.SetWorkMail(s.WorkMail)
+		}
 	}
 	return s.guardPublicSignupMail(cfg, log)
 }
@@ -4496,7 +4633,7 @@ func NewJobClient(cfg *config.Config, log *logger.Logger) (*jobs.Client, error) 
 // their tasks are enqueued whether or not SMTP is on, and SMTP_ENABLED
 // defaults to false. Returning early here (as this used to)
 // left those queues with no consumer in a default deployment.
-func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageService *aitriage.AITriageService, log *logger.Logger) (*jobs.Worker, error) {
+func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiQueue *aitriage.QueueWorker, log *logger.Logger) (*jobs.Worker, error) {
 	redisAddr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
 	redisTLS, err := redis.TLSConfig(&cfg.Redis)
 	if err != nil {
@@ -4508,12 +4645,14 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 		RedisDB:       cfg.Redis.DB,
 		RedisTLS:      redisTLS,
 		Concurrency:   5,
+		AIConcurrency: 20,
 	}
 
 	// Build worker options
 	var opts []jobs.WorkerOption
-	if aiTriageService != nil {
-		opts = append(opts, jobs.WithAITriageProcessor(aiTriageService))
+	if aiQueue != nil {
+		// Tasks from before the queue: each puts its row into the queue.
+		opts = append(opts, jobs.WithAITriageProcessor(aiQueue))
 	}
 
 	worker, err := jobs.NewWorker(workerCfg, emailService, log, opts...)
@@ -4745,4 +4884,15 @@ func (s samlTestRedisStore) Get(ctx context.Context, key string) (string, bool, 
 
 func (s samlTestRedisStore) GetDel(ctx context.Context, key string) (string, bool, error) {
 	return s.c.GetDel(ctx, key)
+}
+
+// minSensorVersion is the oldest supported release of a sensor product; ""
+// for a product the platform has no release line for.
+func minSensorVersion(product string) string {
+	for _, p := range versions.Products() {
+		if p.ID == product {
+			return p.Min
+		}
+	}
+	return ""
 }

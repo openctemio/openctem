@@ -151,7 +151,7 @@ export function CharterEditorSheet({
       onSaved?.()
       onOpenChange(false)
     } catch (err) {
-      toast.error(getErrorMessage(err, t('scoping.charter.saveFailed', 'Failed to save charter')))
+      toast.error(getErrorMessage(err, t('scoping.charter.saveFailed', 'Could not save charter')))
     }
   }
 
@@ -204,7 +204,7 @@ export function CharterEditorSheet({
             {/* Scope & objectives */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle>
                   {t('scoping.charter.scopeObjectives', 'Scope and objectives')}
                 </CardTitle>
                 <CardDescription>
@@ -267,9 +267,7 @@ export function CharterEditorSheet({
             {/* Risk & success */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
-                  {t('scoping.charter.riskSuccess', 'Risk and success')}
-                </CardTitle>
+                <CardTitle>{t('scoping.charter.riskSuccess', 'Risk and success')}</CardTitle>
                 <CardDescription>
                   {t(
                     'scoping.charter.riskSuccessHint',
@@ -434,9 +432,7 @@ export function CharterEditorSheet({
             {/* Exclusions */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
-                  {t('scoping.charter.exclusions', 'Exclusions')}
-                </CardTitle>
+                <CardTitle>{t('scoping.charter.exclusions', 'Exclusions')}</CardTitle>
                 <CardDescription>
                   {t(
                     'scoping.charter.exclusionsHint',
@@ -462,7 +458,7 @@ export function CharterEditorSheet({
             {/* Governance */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle>
                   {t('scoping.charter.governance', 'Escalation, roles and timeline')}
                 </CardTitle>
                 <CardDescription>

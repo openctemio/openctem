@@ -19,6 +19,7 @@ import (
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -68,12 +69,7 @@ func newRiskFixture(t *testing.T, level string) *riskFixture {
 		t.Fatalf("seed owner: %v", err)
 	}
 	// The approvers have the asset in their data scope.
-	for _, u := range []shared.ID{fx.other, fx.third, fx.owner, fx.analyst} {
-		if _, err := fx.db.ExecContext(ctx, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
-			VALUES ($1, $2, $3, 'secondary') ON CONFLICT DO NOTHING`, u.String(), fx.tenant.String(), fx.asset.String()); err != nil {
-			t.Fatalf("seed scope row: %v", err)
-		}
-	}
+	fx.giveScope(t, fx.other, fx.third, fx.owner, fx.analyst)
 	log := logger.NewNop()
 	assets := NewAssetRepository(pdb)
 	vsvc := fx.svc(level, "")
@@ -340,7 +336,7 @@ func TestAssetRisk_CrownJewelAndLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if prev.Impact.P0P1Drops == 0 {
-		t.Skipf("unmarking a crown jewel drops no P0/P1 in this fixture: %+v", prev.Impact)
+		testneed.Skipf(t, "unmarking a crown jewel drops no P0/P1 in this fixture: %+v", prev.Impact)
 	}
 
 	rc := assetapp.RiskContext{Reason: "decommissioned data set", Audit: auditapp.AuditContext{ActorID: fx.analyst.String()}}

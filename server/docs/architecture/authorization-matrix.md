@@ -113,6 +113,10 @@ membership routes write; a trigger copies it into `user_roles`.
   `PUT` replaces the user's custom roles and leaves their team role alone; an
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
+- **A role held through a team counts the same.** Who may approve or verify, which
+  approval rule matches a requester and who gets the threat digest are read from
+  `v_user_role_grants` (direct and through an active team), for active members
+  with an active account.
 - **The database backs it up.** A trigger on `user_roles` refuses a new or moved
   owner role row unless the person's membership label is `owner`. The label
   change is the way in and out, so a co-owner cannot be planted.
@@ -373,7 +377,7 @@ and SBOM import write it.
 | `GET /api/v1/findings/{id}` | `findings:read` |
 | `POST /api/v1/findings` | `findings:write` |
 | `DELETE /api/v1/findings/{id}` | `findings:delete` (hard delete; the activity timeline goes with the row. An audit event `finding.deleted` is written first with the actor, title, severity, status, source, CVE, asset, fingerprint, tool and the number of activities removed; if that write fails the finding is not deleted) |
-| `PATCH /api/v1/findings/{id}/status` | `findings:status`; moving a finding **out of** an approved false positive or an accepted risk needs `findings:approve` as well (403 otherwise), on this route and on bulk status. A workflow, automation action or ticket webhook cannot move a finding out of a decided status at all (false positive, accepted risk, duplicate; a workflow also not out of resolved) |
+| `PATCH /api/v1/findings/{id}/status` | `findings:status`, or `findings:fix_apply` to start and claim one's own fix; moving a finding **out of** an approved false positive or an accepted risk needs `findings:approve` as well (403 otherwise), on this route and on bulk status. A workflow, automation action or ticket webhook cannot move a finding out of a decided status at all (false positive, accepted risk, duplicate; a workflow also not out of resolved) |
 | `GET /api/v1/findings/{id}/duplicate-candidates` (suggestions for "mark duplicate", RFC-121) | `findings:triage`. The finding must be in the caller's tenant and data scope (else 404, also for another tenant's id); candidates are filtered with the findings-list scope rules (asset scope rows, private program assets, pentest member visibility), so neither the list nor `known_since` reveals a finding the caller cannot read. Nothing is merged |
 | `POST /api/v1/findings/{id}/duplicates` (mark the body's finding a duplicate of `{id}`, RFC-043) | `findings:triage`; refused with 409 (whatever the caller holds) when one finding is a false positive or risk acceptance and the other is not, or the two differ, because a merge writes no approval. Both findings must be in the caller's tenant and data scope (else 404) and on the same asset |
 | `GET /api/v1/findings/{id}/issue-links`, `DELETE /api/v1/findings/{id}/issue-links/{other}` (same-issue group, RFC-043 §17) | read: `findings:read`, the finding in the caller's data scope (else 404); members on assets outside the scope are neither listed nor counted. Unlink: `findings:triage`, both findings in the caller's tenant and data scope (else 404); never changes either finding's status |
@@ -381,7 +385,7 @@ and SBOM import write it.
 | `POST /api/v1/findings/{id}/assign` · `/unassign` · `/actions/assign-to-owners` | `findings:assign` |
 | `POST /api/v1/findings/bulk/status` | `findings:bulk_update` **and** `findings:status` (the bulk permission widens the reach of a move; it does not replace the right to make it) |
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
-| `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
+| `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write` or `findings:request`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
 | `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
 | `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |
 | `POST /api/v1/approvals/bulk/approve` and `/bulk/reject` (at most 100 requests and groups, and at most 1,000 findings counting those inside groups) | `findings:approve`; approve also step-up for the call. Each id goes through its single path (policy, four-eyes, step-up per tier, data scope per item); another organization's or an out-of-scope id is reported `skipped`/`not_found`; reject needs a reason |
@@ -887,6 +891,9 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 |----------|---------------------|--------------------------|
 | `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
 | `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
+
+Target names in scans, runs, run logs and task logs follow the reader's data scope:
+[target names in scans and runs](scan-run-names.md).
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
 
@@ -1603,6 +1610,23 @@ rule in SQL or in `ResolveCampaignRoleForFinding`. A client does not read
 the campaign's checklists either (tester notes are internal); reports carry
 only checklist coverage counts and failed item titles.
 
+### The asset risk score
+
+The risk score of an asset counts the published pentest findings of every
+campaign, also for people outside the campaign. This is on purpose:
+
+- One asset has one score. Two scores, depending on who looks, would make
+  every list, report and discussion disagree.
+- The owner of an asset must know that it is at risk. A score that is too low
+  for the owner is the worse mistake.
+- A person outside the campaign can learn from it only that something
+  published exists that they may not open: no title, number or campaign.
+  Drafts and findings in review never count.
+
+`GET /api/v1/assets/{id}/risk` and the page say so when it applies
+(`counts_hidden_findings`). Finding counts and named evidence say more than a
+score, so they follow the campaign rule everywhere.
+
 ### Pentest findings on the shared finding surface
 
 A pentest finding usually has no inventory asset (its targets are free text),
@@ -1898,8 +1922,9 @@ Objects that feed the risk of the assets they link follow the same rule
 finding to a **compensating control** admits only ids the caller can see (404
 for the whole request otherwise, no existence oracle); updating, deleting or
 recording a test on a control, and updating or deleting a **business service**,
-need every linked asset and finding in the caller's scope (403 otherwise). A
-business service's `asset_count` counts only the links in the caller's scope.
+need every linked asset and finding in the caller's scope (403 otherwise; an
+unknown id, or one of another organization, answers 404, and links that cannot
+be read refuse the change). A business service's `asset_count` counts only the links in the caller's scope.
 
 "Restricted" is the enforcer's decision (`Enforcer.Delegable`): an admin, a
 full-data role and an internal call are unrestricted. `POST /groups/{g}/members` also refuses
@@ -2334,6 +2359,13 @@ or hide the toggle and delete actions.
   part of P1-4 (D6).
 ### Scheduled reports render under their creator's scope
 
+**Work done as a stored person.** A schedule, a digest, a rule or a queued upload runs without a session, in the
+name of the person stored on it. `datascope.Enforcer.AssertMayAct` is the one rule for all of them: an active member
+with an active account, before the end of the membership, who holds a role, directly or through a team. `ForUser`
+passes it before it resolves a scope, so no caller can leave it out. A service account may hold no role by design. When
+the person may no longer act, a scheduled report is not rendered, an asset group rule and a scheduled scan are paused,
+and a queued upload is refused.
+
 Owner decision D6 (research doc 15 P1-4): a scheduled report shows what its
 creator can see, decided at each run (`datascope.Enforcer.ForUser`, the same
 admin and full-data rules as a request). A restricted creator's report
@@ -2747,12 +2779,13 @@ deliberately.
 7. **`user_roles` is the RBAC role set; the team role comes from the system role IDs only.**
    Permissions are resolved only from `user_roles`, which holds exactly the roles
    an administrator granted (custom roles, several roles, or none).
-   The **team role** (owner/admin/member/viewer) is what the token's `role` claim
+   The **team role** (owner/admin/member/fix_lead/fixer/viewer) is what the token's `role` claim
    and `admin` flag, `IsOwner`/`RequireOwner`/`RequireAdmin`, and
    `RequireTeamAdmin/Owner` all read. It is computed by the view
    `v_user_effective_role` (migration `000245`), one row per membership:
-   - the highest of the four **system roles** the user holds, matched by role
-     id (`…0001` owner > `…0002` admin > `…0003` member > `…0004` viewer);
+   - the highest of the **system roles** the user holds, matched by role
+     id (`…0001` owner > `…0002` admin > `…0003` member > `…0012` fix lead >
+     `…0011` fixer > `…0004` viewer);
    - a user holding no system role gets the membership label
      (`tenant_members.role`, derived by `MembershipRoleForRoleIDs`), **capped at
      `member`**: an `owner`/`admin` label without the matching system role
@@ -2879,11 +2912,41 @@ deliberately.
   intentional (staged rollout), not a dead control. Tenant isolation is enforced by
   convention (`WHERE tenant_id = $n`) today; do not assume RLS backstops it.
 
+## Fixer and Fix lead
+
+Two built-in team roles for the people who fix findings, so nobody needs a
+custom role to start. An administrator gives them like any team role (the
+member's role, an invitation, a directory group mapping), and Fixer may be the
+role SSO or a verified domain gives newcomers. Nobody holds them until then:
+existing members, invitations and defaults do not change.
+
+| | Fixer (`fixer`) | Fix lead (`fix_lead`) |
+|---|---|---|
+| Reads, in their data scope | findings, assets, components, vulnerabilities, remediation tasks, SLA | same |
+| Does | comments, starts and claims their own fix (`findings:fix_apply`), asks for a decision (`findings:request`) | same, plus assigns findings (`findings:assign`) and plans tasks (`findings:remediation:write`) |
+| Never | closes, verifies, approves, dismisses, re-scores, tags, exports or deletes a finding; scans, sensors, integrations, settings, members | same |
+
+- **Data scope.** Neither role has full data access. They see the findings
+  assigned to them and those on assets their teams or they own; anything else
+  answers 404 (see *Data scope*).
+- **`findings:request`** asks for a false positive or a risk acceptance, and
+  withdraws or repeats one's own request. It decides nothing: without
+  `findings:approve` a request always waits for another person.
+  `findings:write` includes it on every route.
+- **Status route.** `findings:fix_apply` alone opens
+  `PATCH /findings/{id}/status` for two moves of the caller's own finding,
+  `confirmed` → `in_progress` and `in_progress` → `fix_applied` (with a note).
+  The transition engine refuses every other target.
+- An assignee must already be able to open the finding, so a fix lead cannot
+  widen what anyone sees.
+
+`TestFixerRoles_AreBounded` pins both permission lists.
+
 ## Role templates
 
 The built-in roles (`permission.SystemRoles`) are deliberately few: **owner,
-admin, member and viewer**. Every other role is a custom role of the
-organization, usually created from a **role template**
+admin, member, fix lead, fixer and viewer**. Every other role is a custom role
+of the organization, usually created from a **role template**
 (`permission.RoleTemplates`, `GET /api/v1/roles/templates`, `team:roles:read`;
 design: RFC-095). A template is a starting point and grants nothing. Creating
 a role from one is an ordinary `POST /api/v1/roles` with `template_id`: the

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -15,7 +16,10 @@ import (
 // through Require and AssertFinding first.
 type Principal struct {
 	AIAgent *aidom.AIAgent
-	// People are the accountable people at this moment.
+	// Asker is the person who asked for the run; nil when nobody did.
+	Asker *shared.ID
+	// People are those whose rights and scope bound the AI agent now: the
+	// asker alone, or the accountable people of a run nobody asked for.
 	People      []shared.ID
 	permissions map[string]bool
 	scope       FindingScope
@@ -41,19 +45,57 @@ func (p *Principal) Require(perm string) error {
 	return nil
 }
 
+// ErrAsker: the person who asked for the run may not have it, or no longer.
+var ErrAsker = errors.New("the person who asked may not have this AI run")
+
+// askerError is ErrAsker and its cause for errors.Is; its text never carries
+// the cause's.
+type askerError struct{ cause error }
+
+func (e *askerError) Error() string   { return ErrAsker.Error() }
+func (e *askerError) Unwrap() []error { return []error{ErrAsker, e.cause} }
+
+// askerUnreadError: the rights of the person who asked could not be read, so
+// nobody knows whether they may have the run.
+type askerUnreadError struct{ cause error }
+
+func (e *askerUnreadError) Error() string {
+	return "read the rights of the person who asked: " + e.cause.Error()
+}
+func (e *askerUnreadError) Unwrap() error { return e.cause }
+
+// askerScopeError tells a finding the person may not see (not found) from a
+// check that failed. A read that fails inside the enforcer is logged there and
+// arrives as not found too, which is a no here.
+func askerScopeError(err error) error {
+	if errors.Is(err, shared.ErrNotFound) {
+		return &askerError{cause: err}
+	}
+	return &askerUnreadError{cause: err}
+}
+
 // AssertFinding refuses a finding outside the AI agent's own data scope, or
-// outside the scope of every accountable person (out of scope reads as not
-// found).
+// outside the scope of everybody in People: the person who asked, or the
+// accountable people (out of scope reads as not found).
 func (p *Principal) AssertFinding(ctx context.Context, findingID shared.ID) error {
 	if err := p.scope.AssertFindingForUser(ctx, p.AIAgent.TenantID, p.AIAgent.ID, findingID); err != nil {
 		return err
+	}
+	if p.Asker != nil {
+		if err := p.scope.AssertFindingCampaignForUser(ctx, p.AIAgent.TenantID, *p.Asker, findingID); err != nil {
+			return askerScopeError(err)
+		}
+		if err := p.scope.AssertFindingForUser(ctx, p.AIAgent.TenantID, *p.Asker, findingID); err != nil {
+			return askerScopeError(err)
+		}
+		return nil
 	}
 	for _, person := range p.People {
 		err := p.scope.AssertFindingForUser(ctx, p.AIAgent.TenantID, person, findingID)
 		if err == nil {
 			return nil
 		}
-		if !errors.Is(err, shared.ErrNotFound) {
+		if !errors.Is(err, shared.ErrNotFound) && !errors.Is(err, datascope.ErrInactivePrincipal) {
 			return err
 		}
 	}
@@ -63,7 +105,7 @@ func (p *Principal) AssertFinding(ctx context.Context, findingID shared.ID) erro
 // Provenance is what the AI agent's changes in run carry.
 func (p *Principal) Provenance(run *aidom.Run) aidom.Provenance {
 	return aidom.Provenance{
-		AIAgentID: p.AIAgent.ID, AIAgentName: p.AIAgent.Name, RunID: run.ID, Executor: run.Executor,
+		TenantID: p.AIAgent.TenantID, AIAgentID: p.AIAgent.ID, AIAgentName: p.AIAgent.Name, RunID: run.ID, Executor: run.Executor,
 		Provider: run.Provider, Model: run.Model, PromptTemplateID: run.PromptTemplateID,
 		PromptTemplateDigest: run.PromptTemplateDigest, Accountable: p.AIAgent.Owners, TriggeredBy: run.TriggeredBy,
 	}
@@ -75,7 +117,12 @@ func (p *Principal) Provenance(run *aidom.Run) aidom.Provenance {
 // the ceiling (what the accountable people hold) and the deny list are
 // applied. A failed check pauses the AI agent (audited) and returns a
 // PausedError.
-func (s *Service) Principal(ctx context.Context, tenantID, aiAgentID shared.ID) (*Principal, error) {
+//
+// asker is the person who asked for the run, nil when nobody did (a schedule,
+// an event). Their rights then take the place of the accountable people's: the
+// AI agent does what both it and they may do. A person without the rights is
+// refused (ErrAsker); that never pauses the AI agent.
+func (s *Service) Principal(ctx context.Context, tenantID, aiAgentID shared.ID, asker *shared.ID) (*Principal, error) {
 	// Read-only assistance runs under the viewer and never becomes an AI agent.
 	if err := aidom.RefuseAssist(ctx); err != nil {
 		return nil, err
@@ -107,14 +154,29 @@ func (s *Service) Principal(ctx context.Context, tenantID, aiAgentID shared.ID) 
 		}
 		return nil, &aidom.PausedError{Reason: r}
 	}
+	if asker != nil {
+		if err := s.scope.AssertMayAct(ctx, tenantID, *asker); err != nil {
+			if errors.Is(err, datascope.ErrInactivePrincipal) {
+				return nil, &askerError{cause: aidom.ErrNotAllowed}
+			}
+			return nil, &askerUnreadError{cause: err}
+		}
+		people = []shared.ID{*asker}
+	}
 	// The AI agent's permissions come from its preset in code; it holds no
 	// database role (a trigger refuses one), so nothing outside this service
 	// can widen it.
 	all, ceil, err := s.ceiling(ctx, tenantID, people)
+	if err != nil && asker != nil {
+		return nil, &askerUnreadError{cause: err}
+	}
 	if err != nil {
 		return nil, err
 	}
 	eff := aidom.Effective(a.Preset.Permissions(), all, ceil)
+	if len(eff) == 0 && asker != nil {
+		return nil, &askerError{cause: aidom.ErrNotAllowed}
+	}
 	if len(eff) == 0 {
 		if err := s.pauseFor(ctx, a, aidom.PauseNoPermissions); err != nil {
 			return nil, err
@@ -125,12 +187,12 @@ func (s *Service) Principal(ctx context.Context, tenantID, aiAgentID shared.ID) 
 	for _, p := range eff {
 		perms[p] = true
 	}
-	return &Principal{AIAgent: a, People: people, permissions: perms, scope: s.scope}, nil
+	return &Principal{AIAgent: a, Asker: asker, People: people, permissions: perms, scope: s.scope}, nil
 }
 
 // DefaultAgent picks the AI agent for a finding when the trigger names none:
 // the first active AI agent (by name) that may read the finding.
-func (s *Service) DefaultAIAgent(ctx context.Context, tenantID, findingID shared.ID) (*Principal, error) {
+func (s *Service) DefaultAIAgent(ctx context.Context, tenantID, findingID shared.ID, asker *shared.ID) (*Principal, error) {
 	list, err := s.aiAgents.List(ctx, tenantID)
 	if err != nil {
 		return nil, err
@@ -140,7 +202,7 @@ func (s *Service) DefaultAIAgent(ctx context.Context, tenantID, findingID shared
 		if a.Status != aidom.StatusActive {
 			continue
 		}
-		p, err := s.Principal(ctx, tenantID, a.ID)
+		p, err := s.Principal(ctx, tenantID, a.ID, asker)
 		if err != nil {
 			var pe *aidom.PausedError
 			if errors.As(err, &pe) {
@@ -261,7 +323,7 @@ func (s *Service) GetRun(ctx context.Context, tenantID, viewerID, runID shared.I
 	if run.SubjectType != aidom.SubjectFinding || s.scope == nil {
 		return nil, aidom.ErrRunNotFound
 	}
-	if err := s.scope.AssertFindingForUser(ctx, tenantID, viewerID, run.SubjectID); err != nil {
+	if err := s.assertReader(ctx, tenantID, viewerID, run.SubjectID); err != nil {
 		return nil, aidom.ErrRunNotFound
 	}
 	return run, nil
@@ -271,18 +333,17 @@ func (s *Service) GetRun(ctx context.Context, tenantID, viewerID, runID shared.I
 // be able to see the finding.
 func (s *Service) ListRunsForFinding(ctx context.Context, tenantID, viewerID, findingID shared.ID) ([]*aidom.Run, error) {
 	if s.scope != nil {
-		if err := s.scope.AssertFindingForUser(ctx, tenantID, viewerID, findingID); err != nil {
+		if err := s.assertReader(ctx, tenantID, viewerID, findingID); err != nil {
 			return nil, err
 		}
 	}
 	return s.runs.ListRunsBySubject(ctx, tenantID, aidom.SubjectFinding, findingID, 20)
 }
 
-// AssertViewer refuses a finding outside a person's data scope (out of scope
-// reads as not found).
+// AssertViewer refuses a finding a person may not open (reads as not found).
 func (s *Service) AssertViewer(ctx context.Context, tenantID, viewerID, findingID shared.ID) error {
 	if s.scope == nil {
 		return fmt.Errorf("%w: finding not found", shared.ErrNotFound)
 	}
-	return s.scope.AssertFindingForUser(ctx, tenantID, viewerID, findingID)
+	return s.assertReader(ctx, tenantID, viewerID, findingID)
 }

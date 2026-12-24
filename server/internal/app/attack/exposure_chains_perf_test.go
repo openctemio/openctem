@@ -80,7 +80,7 @@ func TestBuildExposureChains_ParityWithPerEntrySearch(t *testing.T) {
 	for seed := int64(1); seed <= 20; seed++ {
 		nodes, edges, critical := randomGraph(300, 10, 8, seed)
 		want := referenceShortest(nodes, edges, critical)
-		res := buildExposureChains(nodes, edges, nil, critical)
+		res := buildExposureChains(nodes, edges, riskCounts(nil, critical))
 
 		if len(res.Chains) != len(want) {
 			t.Fatalf("seed %d: %d chains, want %d", seed, len(res.Chains), len(want))
@@ -125,7 +125,7 @@ func TestBuildExposureChains_SkipsEdgesToMissingAssets(t *testing.T) {
 		edge("web", "a", asset.RelTypeExposes),
 		edge("a", "db", asset.RelTypeDependsOn),
 	}
-	res := buildExposureChains(nodes, edges, nil, map[string]int{"db": 1})
+	res := buildExposureChains(nodes, edges, riskCounts(nil, map[string]int{"db": 1}))
 	if len(res.Chains) != 1 || res.Chains[0].Length != 2 || res.Chains[0].Hops[1].AssetID != "a" {
 		t.Fatalf("chains = %+v, want web→a→db", res.Chains)
 	}
@@ -137,7 +137,7 @@ func BenchmarkBuildExposureChains_50k(b *testing.B) {
 	nodes, edges, critical := randomGraph(50_000, 10, 2, 7)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		buildExposureChains(nodes, edges, nil, critical)
+		buildExposureChains(nodes, edges, riskCounts(nil, critical))
 	}
 }
 
@@ -150,7 +150,7 @@ func TestBuildExposureChains_LargeGraphStaysLinear(t *testing.T) {
 	}
 	nodes, edges, critical := randomGraph(50_000, 10, 2, 7)
 	start := time.Now()
-	res := buildExposureChains(nodes, edges, nil, critical)
+	res := buildExposureChains(nodes, edges, riskCounts(nil, critical))
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("50k assets took %v, want well under 5s", d)
 	}

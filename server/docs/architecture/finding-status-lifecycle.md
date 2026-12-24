@@ -504,11 +504,11 @@ The engine decides:
 | Target | Rule | Mode | Needs |
 |---|---|---|---|
 | any | an edge of `ValidStatusTransitions`; a pentest finding belongs to the pentest module | | |
-| `false_positive`, `accepted` | `findings:write`; four-eyes approval | `request` | `closure_reason`, a note unless decided alone on a finding that is not serious (see "When a note is required"), and the acceptance end |
+| `false_positive`, `accepted` | `findings:write` or `findings:request`; four-eyes approval | `request` | `closure_reason`, a note unless decided alone on a finding that is not serious (see "When a note is required"), and the acceptance end |
 | `duplicate` | `findings:triage`; the canonical picker (`/duplicates`, `CheckMarkDuplicate`; never carries a decision across findings) | `duplicate_picker` | `duplicate_of` |
 | `resolved` | `findings:verify`, from every status | `direct` | a note unless the checklist is complete |
 | `fix_applied` | `findings:fix_apply`, a person, whose finding it is (assignee, assigned group, asset owner) | `direct` | a note |
-| others | `findings:status`; a `findings:verify` holder may reject a fix (`fix_applied` → `in_progress`) | `direct` | |
+| others | `findings:status`; whoever may claim the fix (`findings:fix_apply`, a person, whose finding it is) may also start it (`confirmed` → `in_progress`); a `findings:verify` holder may reject a fix (`fix_applied` → `in_progress`) | `direct` | |
 
 Actors:
 - **person**: a signed-in user.
@@ -547,6 +547,22 @@ and remediation group and campaign resolves (which use the bulk path).
   confirmed the fix is verified by `retest`, one backed by a complete
   verification checklist by `security_review`; any other person's resolve is
   `attested` and needs a note.
+- **Not one's own fix.** The last person who marked the fix applied (since the
+  finding was last reopened) is its fixer; taking the claim back does not change
+  that. "Verified" means a second person: while another member can verify the
+  finding, the verify actions refuse the fixer (`fix_claimer`) and
+  `POST /findings/{id}/verify` answers `VERIFIER_IS_FIX_CLAIMER` (403), at every
+  severity and level. A close by the fixer alone is recorded `closed_by_fixer`
+  ("Closed by the person who fixed it"), never `security_review`. Whether it is
+  allowed follows "Proof needed to close": always at `none`; not for the
+  severities `critical` and `high` name; not at all at `every`, unless a retest
+  confirmed the fix, someone else completed the checklist, or nobody else can
+  verify the finding. A VEX `fixed` statement leaves open the findings its
+  author may not close that way.
+  Someone "can verify" when they are an active, unexpired member with an active
+  account who is an owner or administrator, or holds `findings:verify` through a
+  role or a team, and can open the finding. When this cannot be read, someone
+  else is assumed.
 - **Callers without a user** (an organization API key) get the same rules,
   never an exemption: they need the permission and the note, and cannot claim
   a fix at all (`ErrFixApplyNotAPerson`). Only an explicit system move, a
@@ -635,7 +651,8 @@ its by-filter form all answer the same):
 Finding lifecycle; research note 549 OD-5) says which tiers the table above
 applies to: `none` (the default, also when never saved) lets a person close
 every tier with a note; `critical` keeps the rule for the critical tier only;
-`high` keeps it for critical and high. A critical or high finding closed
+`high` keeps it for critical and high; `every` is `high`, and whoever marked a
+fix applied closes no finding alone, whatever its severity. A critical or high finding closed
 without proof is recorded attested ("Closed without proof") and a re-check is
 queued through the proof-of-fix queue where one exists (retest or
 validation); a re-check or a later scan that still finds the issue reopens

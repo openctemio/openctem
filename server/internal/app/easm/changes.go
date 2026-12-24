@@ -84,7 +84,7 @@ const digestListed = 10
 // digestHighlights are the kinds the digest names first.
 var digestHighlights = []easmchange.Kind{
 	easmchange.KindDNSDangling, easmchange.KindExposureNew, easmchange.KindWebSensitiveNew, easmchange.KindWebAuthLost,
-	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindCertExpiring,
+	easmchange.KindPortOpened, easmchange.KindHostAdded, easmchange.KindDomainExpiring, easmchange.KindCertExpiring,
 }
 
 // DigestJob sends each organization its weekly attack-surface digest.
@@ -122,9 +122,11 @@ func (j *DigestJob) RunTenant(ctx context.Context, tenantID shared.ID) (bool, er
 		return false, nil
 	}
 	slot, from := easmchange.DigestSlot(j.now(), easmchange.Weekday(es.DigestWeekday))
-	// The digest is the organization's: counts cover every asset. Names
-	// reach only administrators (in-app) and the channels they configured.
-	counts, total, err := j.store.CountChanges(ctx, tenantID, nil, from, slot)
+	// One digest for every channel and administrator, so names and counts are
+	// those of a reader in no program: every asset but the ones only private
+	// programs list. Their members do not find them here either.
+	everyone := &shared.DataScope{TenantID: tenantID, Unrestricted: true}
+	counts, total, err := j.store.CountChanges(ctx, tenantID, everyone, from, slot)
 	if err != nil {
 		return false, err
 	}
@@ -132,7 +134,7 @@ func (j *DigestJob) RunTenant(ctx context.Context, tenantID shared.ID) (bool, er
 	if err != nil || !claimed || total == 0 {
 		return false, err
 	}
-	page, err := j.store.ListChanges(ctx, tenantID, nil, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed})
+	page, err := j.store.ListChanges(ctx, tenantID, everyone, easmchange.Query{From: from, To: slot, Kinds: digestHighlights, Limit: digestListed})
 	if err != nil {
 		j.release(ctx, tenantID, slot)
 		return false, err
@@ -207,6 +209,8 @@ var digestLabels = map[easmchange.Kind][2]string{
 	easmchange.KindDNSDangling:  {"dangling DNS record", "dangling DNS records"},
 	easmchange.KindTechChanged:  {"technology change", "technology changes"},
 	easmchange.KindExposureNew:  {"new exposure", "new exposures"},
+
+	easmchange.KindDomainExpiring: {"expiring or expired domain", "expiring or expired domains"},
 
 	easmchange.KindWebSensitiveNew:        {"new sensitive web path", "new sensitive web paths"},
 	easmchange.KindWebAuthLost:            {"web endpoint without authentication", "web endpoints without authentication"},

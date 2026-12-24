@@ -71,14 +71,11 @@ type Service struct {
 // SetDailyCap sets the per-tenant daily limit of new records (0 = default).
 func (s *Service) SetDailyCap(n int) { s.dailyCap = n }
 
-// NewService builds the service. enc must not be nil: with a no-op
+// NewService builds the service. A nil enc refuses every secret; with a no-op
 // encryptor (no APP_ENCRYPTION_KEY, development only) secrets are still kept
 // apart from the item, but not encrypted.
 func NewService(repo Repository, enc crypto.Encryptor, settings SettingsReader, activity ActivityWriter, audit Auditor, log *logger.Logger) *Service {
-	if enc == nil {
-		enc = crypto.NewNoOpEncryptor()
-	}
-	return &Service{repo: repo, enc: enc, settings: settings, activity: activity, audit: audit, log: log, now: time.Now}
+	return &Service{repo: repo, enc: crypto.OrRefuse(enc), settings: settings, activity: activity, audit: audit, log: log, now: time.Now}
 }
 
 // Meta describes where items came from.

@@ -206,7 +206,7 @@ func TestDashboardQualityWidgets_ScopeAndParity_DB(t *testing.T) {
 				t.Fatalf("campaign rows %+v", rows)
 			}
 			for i, r := range rows {
-				if r.Label != tc.campaigns[i] || r.Value != tc.shares[i] || r.Drill != "/remediation/campaigns/"+r.Key {
+				if r.Label != tc.campaigns[i] || r.Value != tc.shares[i] || r.Drill != "/campaigns/"+r.Key {
 					t.Errorf("campaign %d = %+v", i, r)
 				}
 			}

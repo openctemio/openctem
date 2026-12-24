@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Building2, Check, ChevronDown, Loader2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { TOTP_CODE_LENGTH, VerificationCodeInput } from '@/components/security'
@@ -82,8 +82,13 @@ import {
   stepUpMethodOf,
   validIntegrationName,
 } from '../lib/pairing'
+import { StepActions } from './sensor-dialog-body'
+import { Fold } from './sensor-fold'
 import { HintedCheckbox, parseRangeList } from './sensor-install-purpose'
 import { ToggleChip } from './toggle-chip'
+
+/** The product of a scanning sensor (sensor.DefaultProduct on the server). */
+const SCANNING_SENSOR = 'openctemio-sensor'
 
 const SENSOR_TYPES: { value: SensorType; labelKey: string }[] = [
   { value: 'worker', labelKey: 'sensors.pair.type.worker' },
@@ -99,11 +104,20 @@ export function EnterCodePanel({
   onApproved,
   onClose,
   initialCode,
+  inDialog,
+  onFound,
 }: {
   onApproved: (v: SensorPairingView) => void
   onClose: () => void
   /** The code from the sensor's link: looked up once, never approved on load. */
   initialCode?: string
+  /**
+   * Under the install command (Add sensor): the person is setting up the host
+   * right now, so the phishing warning waits for the review.
+   */
+  inDialog?: boolean
+  /** A request was found (its review shows) or is gone again. */
+  onFound?: (found: boolean) => void
 }) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -133,6 +147,7 @@ export function EnterCodePanel({
       const v = await lookupPairing(norm)
       setCode(norm)
       setView(v)
+      onFound?.(true)
     } catch (err) {
       setView(null)
       setError(pairingErrorMessage(err, t('sensors.pair.err.lookup'), t))
@@ -160,11 +175,18 @@ export function EnterCodePanel({
         code={code}
         onApproved={onApproved}
         onDone={onClose}
+        onNewCode={() => {
+          setView(null)
+          setCode(null)
+          setInput('')
+          onFound?.(false)
+        }}
         onRefresh={async () => {
           try {
             setView(await lookupPairing(code))
           } catch (err) {
             setView(null)
+            onFound?.(false)
             setError(pairingErrorMessage(err, t('sensors.pair.err.lookup'), t))
           }
         }}
@@ -181,14 +203,17 @@ export function EnterCodePanel({
         void find()
       }}
     >
-      <PhishingWarning />
-      <p className="text-sm text-muted-foreground">{t('sensors.pair.codeHelp')}</p>
+      {!inDialog && <PhishingWarning />}
+      <p className="text-sm text-muted-foreground">
+        {inDialog ? t('sensors.short.enterHelp') : t('sensors.pair.codeHelp')}
+      </p>
       <VerificationCodeInput
         id={inputId}
         label={t('sensors.pair.codeLabel')}
         mode="alphanumeric"
         length={PAIRING_CODE_LENGTH}
         groups={[4, 4]}
+        // i18n-ok: an example pairing code
         placeholder="K7QM-4ZTD"
         value={input}
         onChange={setInput}
@@ -236,11 +261,10 @@ function useApprovalOrganization(view: SensorPairingView) {
   return { id, name, mismatch }
 }
 
-function OrganizationBanner({ view }: { view: SensorPairingView }) {
+function OrganizationMismatch({ view }: { view: SensorPairingView }) {
   const { t } = useTranslation()
   const org = useApprovalOrganization(view)
-  if (!org.id) return null
-  if (org.mismatch) {
+  if (org.id && org.mismatch) {
     return (
       <Alert variant="destructive" data-testid="pairing-org-mismatch">
         <AlertTriangle className="h-4 w-4" />
@@ -249,14 +273,24 @@ function OrganizationBanner({ view }: { view: SensorPairingView }) {
       </Alert>
     )
   }
+  return null
+}
+
+/** Under the question, always in sight: whom it joins, and whose sensor to approve. */
+function ReviewNotes({ view }: { view: SensorPairingView }) {
+  const { t } = useTranslation()
+  const org = useApprovalOrganization(view)
   return (
-    <Alert role="note" data-testid="pairing-organization">
-      <Building2 className="h-4 w-4" />
-      <AlertTitle>
-        {t('sensors.pair.org.title', undefined, { name: org.name || org.id })}
-      </AlertTitle>
-      <AlertDescription>{t('sensors.pair.org.body')}</AlertDescription>
-    </Alert>
+    <div className="space-y-1 text-sm">
+      {org.id && !org.mismatch && (
+        <p data-testid="pairing-organization">
+          {t('sensors.pair.org.title', undefined, { name: org.name || org.id })}
+        </p>
+      )}
+      {view.mode === 'forward' && (
+        <p data-testid="pairing-phishing-warning">{t('sensors.pair.phish.line')}</p>
+      )}
+    </div>
   )
 }
 
@@ -284,7 +318,7 @@ function FingerprintText({ sas }: { sas: string }) {
   const parts = splitSas(sas)
   if (!parts) return <span className="font-mono">{sas}</span>
   return (
-    <span className="flex flex-wrap items-baseline gap-x-2 font-mono text-lg font-semibold tabular-nums">
+    <span className="flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums text-section">
       <span>{parts.number}</span>
       {parts.words.map((w) => (
         <span key={w}>{w}</span>
@@ -358,12 +392,15 @@ export function PairingReview({
   onApproved,
   onDone,
   onRefresh,
+  onNewCode,
   defaultRanges,
 }: {
   view: SensorPairingView
   code?: string
   onApproved: (v: SensorPairingView) => void
   onDone: () => void
+  /** Back to the code field, after this request was closed. */
+  onNewCode?: () => void
   onRefresh?: () => Promise<void>
   /** The networks the person named before the install command (Add sensor). */
   defaultRanges?: string[]
@@ -377,14 +414,44 @@ export function PairingReview({
   // The pick sits first, under the warnings: "the host shows X, pick X" is
   // the one thing every approver must do; the facts below it are the check.
   const [pick, setPick] = useState('')
-  // A wrong pick closed the request on the server: nothing more to submit.
-  const [closed, setClosed] = useState(false)
+  // A wrong pick closed the request on the server: only what happened and the
+  // way on are left, nothing to submit.
+  const [closed, setClosed] = useState<string | null>(null)
+  const closedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (closed) closedRef.current?.focus()
+  }, [closed])
   const choices = view.fingerprint_choices ?? []
+
+  if (closed) {
+    return (
+      <div ref={closedRef} tabIndex={-1} className="space-y-4 outline-none">
+        <Alert variant="destructive" data-testid="pairing-closed">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{closed}</AlertDescription>
+        </Alert>
+        <Button type="button" onClick={onNewCode ?? onDone}>
+          {onNewCode ? t('sensors.pair.enterNewCode') : t('common.close')}
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
-      <OrganizationBanner view={view} />
-      {view.mode === 'forward' && <PhishingWarning />}
+      <OrganizationMismatch view={view} />
+      {view.min_sensor_version && (
+        <Alert variant="destructive" data-testid="pairing-old-version">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>
+            {t('sensors.pair.oldVersion.title', undefined, {
+              version: view.host_facts?.sensor_version ?? '',
+              min: view.min_sensor_version,
+            })}
+          </AlertTitle>
+          <AlertDescription>{t('sensors.pair.oldVersion.body')}</AlertDescription>
+        </Alert>
+      )}
       {view.repair_sensor_name && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
@@ -397,8 +464,9 @@ export function PairingReview({
       {view.repair_sensor_id && <RepairComparison view={view} />}
 
       {ready && choices.length > 0 && (
-        <FingerprintPicker choices={choices} value={pick} onChange={setPick} disabled={closed} />
+        <FingerprintPicker choices={choices} value={pick} onChange={setPick} />
       )}
+      <ReviewNotes view={view} />
 
       {!view.sas && (
         <div className="flex items-center justify-between gap-2 rounded-lg border p-4 text-sm">
@@ -415,53 +483,62 @@ export function PairingReview({
         items={[
           { key: 'hostname', label: t('sensors.pair.fact.hostname'), value: facts.hostname },
           {
-            key: 'system',
-            label: t('sensors.pair.fact.system'),
-            value: [facts.os, facts.arch].filter(Boolean).join(' / '),
-          },
-          { key: 'product', label: t('sensors.pair.fact.product'), value: facts.product },
-          { key: 'version', label: t('sensors.pair.fact.version'), value: facts.sensor_version },
-          { key: 'sdk', label: t('sensors.pair.fact.sdkVersion'), value: facts.sdk_version },
-          {
             key: 'from',
             label: t('sensors.pair.fact.requestedFrom'),
             value: sourceLabel(view, t),
           },
-          {
-            key: 'approver',
-            label: t('sensors.pair.fact.yourAddress'),
-            value: view.approver_ip,
-          },
-          {
-            key: 'requested',
-            label: t('sensors.pair.fact.requested'),
-            value: view.created_at ? formatRequestAge(view.created_at, now, t) : undefined,
-          },
-          {
-            key: 'key',
-            label: t('sensors.pair.fact.keyFingerprint'),
-            value: view.key_fingerprint,
-            token: true,
-          },
-          {
-            key: 'expires',
-            label: t('sensors.pair.fact.expiresIn'),
-            value: left > 0 ? formatCountdown(left) : t('sensors.pair.fact.expired'),
-          },
         ].filter((i) => !!i.value)}
       />
-      <p className="text-xs text-muted-foreground">{t('sensors.pair.factsNote')}</p>
-      <p className="text-sm text-muted-foreground" data-testid="pairing-scope-note">
-        {t('sensors.pair.scopeNote')}
-      </p>
+      <Fold title={t('sensors.pair.details')}>
+        <KeyValueList
+          items={[
+            {
+              key: 'system',
+              label: t('sensors.pair.fact.system'),
+              value: [facts.os, facts.arch].filter(Boolean).join(' / '),
+            },
+            { key: 'product', label: t('sensors.pair.fact.product'), value: facts.product },
+            {
+              key: 'version',
+              label: t('sensors.pair.fact.version'),
+              value: facts.sensor_version,
+            },
+            { key: 'sdk', label: t('sensors.pair.fact.sdkVersion'), value: facts.sdk_version },
+            {
+              key: 'approver',
+              label: t('sensors.pair.fact.yourAddress'),
+              value: view.approver_ip,
+            },
+            {
+              key: 'requested',
+              label: t('sensors.pair.fact.requested'),
+              value: view.created_at ? formatRequestAge(view.created_at, now, t) : undefined,
+            },
+            {
+              key: 'key',
+              label: t('sensors.pair.fact.keyFingerprint'),
+              value: view.key_fingerprint,
+              token: true,
+            },
+            {
+              key: 'expires',
+              label: t('sensors.pair.fact.expiresIn'),
+              value: left > 0 ? formatCountdown(left) : t('sensors.pair.fact.expired'),
+            },
+          ].filter((i) => !!i.value)}
+        />
+        <p className="text-xs text-muted-foreground">{t('sensors.pair.factsNote')}</p>
+        <p className="text-xs text-muted-foreground" data-testid="pairing-scope-note">
+          {t('sensors.pair.scopeNote')}
+        </p>
+      </Fold>
 
       {ready ? (
         <ApprovalForm
           view={view}
           code={code}
           pick={pick}
-          closed={closed}
-          onClosed={() => setClosed(true)}
+          onClosed={setClosed}
           onApproved={onApproved}
           onRejected={onDone}
           defaultRanges={defaultRanges}
@@ -594,7 +671,6 @@ function ApprovalForm({
   view,
   code,
   pick,
-  closed,
   onClosed,
   onApproved,
   onRejected,
@@ -604,14 +680,15 @@ function ApprovalForm({
   code?: string
   /** The fingerprint picked above the facts ("" before a pick). */
   pick: string
-  closed: boolean
-  onClosed: () => void
+  /** A wrong pick closed the request; the message says so. */
+  onClosed: (message: string) => void
   onApproved: (v: SensorPairingView) => void
   onRejected: () => void
   defaultRanges?: string[]
 }) {
   const { t } = useTranslation()
   const ids = {
+    form: useId(),
     name: useId(),
     type: useId(),
     profile: useId(),
@@ -631,6 +708,13 @@ function ApprovalForm({
   const stepUp = stepUpMethodOf(view.step_up)
   const org = useApprovalOrganization(view)
   const repair = !!view.repair_sensor_id
+  // A scanning sensor that printed its own code: only its name is asked. Its
+  // networks, trust and role are set once it is online. Another product
+  // (a collector, a connector) still needs its role here.
+  const nameOnly =
+    !repair &&
+    view.mode === 'forward' &&
+    (view.host_facts?.product || SCANNING_SENSOR) === SCANNING_SENSOR
 
   const [name, setName] = useState(view.host_facts?.name || view.host_facts?.hostname || '')
   const [type, setType] = useState<SensorType>('worker')
@@ -650,12 +734,18 @@ function ApprovalForm({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
   const secretRef = useRef<HTMLInputElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+
+  // The buttons stay in sight while the form scrolls: so must their answer.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error])
 
   // A failed step-up clears the typed secret; never keep a password around.
   useEffect(() => () => setSecret(''), [])
 
   // What the approval may also set up (the API decides again).
-  const showNetworks = !repair && canWriteZones && ZONE_PROFILES.includes(profile)
+  const showNetworks = !repair && !nameOnly && canWriteZones && ZONE_PROFILES.includes(profile)
   const rangeList = showNetworks ? parseRangeList(ranges) : []
   // The person answered "internal networks" in Add sensor (defaultRanges is
   // set, even when empty): an internal scanner then needs its networks, so
@@ -677,7 +767,6 @@ function ApprovalForm({
     canApprove &&
     !!org.id &&
     !org.mismatch &&
-    !closed &&
     pick !== '' &&
     (repair || (name.trim() !== '' && integrationOk)) &&
     (!networksRequired || rangeList.length > 0) &&
@@ -723,13 +812,13 @@ function ApprovalForm({
         rangesRef.current?.focus()
         return
       }
-      setError(message)
       if ((err as { code?: string } | null)?.code === 'FINGERPRINT_MISMATCH') {
-        onClosed()
+        onClosed(message)
         await invalidateSensorsCache()
-      } else {
-        secretRef.current?.focus()
+        return
       }
+      setError(message)
+      secretRef.current?.focus()
     } finally {
       setBusy(null)
     }
@@ -770,6 +859,7 @@ function ApprovalForm({
 
   return (
     <form
+      id={ids.form}
       method="post"
       className="space-y-4 border-t pt-4"
       onSubmit={(e) => {
@@ -863,98 +953,106 @@ function ApprovalForm({
             </fieldset>
           )}
 
-          <Collapsible className="rounded-lg border">
-            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm font-medium">
-              <span className="min-w-0">
-                <span className="block">{t('sensors.pair.more.title')}</span>
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {t('sensors.pair.more.text')}
+          {nameOnly && (
+            <p className="text-sm" data-testid="approval-starts-passive">
+              {t('sensors.pair.startsPassive')}
+            </p>
+          )}
+
+          {!nameOnly && (
+            <Collapsible className="rounded-lg border">
+              <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm font-medium">
+                <span className="min-w-0">
+                  <span className="block">{t('sensors.pair.more.title')}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {t('sensors.pair.more.text')}
+                  </span>
                 </span>
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-4 border-t p-3">
-              <div className="space-y-1.5">
-                <Label htmlFor={ids.type}>{t('sensors.pair.type')}</Label>
-                <Select value={type} onValueChange={(v) => setType(v as SensorType)}>
-                  <SelectTrigger id={ids.type}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SENSOR_TYPES.map((st) => (
-                      <SelectItem key={st.value} value={st.value}>
-                        {t(st.labelKey)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor={ids.profile}>{t('sensors.pair.whatItMayDo')}</Label>
-                <Select value={profile} onValueChange={setProfile}>
-                  <SelectTrigger id={ids.profile} data-testid="grant-profile">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {GRANT_PROFILES.map((p) => (
-                      <SelectItem key={p.value} value={p.value}>
-                        {t(`sensors.grantEdit.profile.${p.value}`, p.label)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {selected && (
-                  <p className="text-xs text-muted-foreground">
-                    {t(`sensors.pair.profileDesc.${selected.value}`, selected.description)}
-                  </p>
-                )}
-              </div>
-
-              {PARAMETERISED_PROFILES.includes(profile) && (
+                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 border-t p-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor={ids.integration}>
-                    {t('sensors.grantEdit.integration')}{' '}
-                    <span className="font-normal text-muted-foreground">
-                      ({t('sensors.pair.optional')})
-                    </span>
-                  </Label>
-                  <Input
-                    id={ids.integration}
-                    value={integration}
-                    maxLength={64}
-                    placeholder={t('sensors.grantEdit.integrationPlaceholder')}
-                    onChange={(e) => setIntegration(e.target.value)}
-                    aria-invalid={!integrationOk}
-                  />
+                  <Label htmlFor={ids.type}>{t('sensors.pair.type')}</Label>
+                  <Select value={type} onValueChange={(v) => setType(v as SensorType)}>
+                    <SelectTrigger id={ids.type}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SENSOR_TYPES.map((st) => (
+                        <SelectItem key={st.value} value={st.value}>
+                          {t(st.labelKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
 
-              {canReadZones && zones.length > 0 && (
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">{t('sensors.pair.scanZones')}</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {zones.map((z) => {
-                      const on = zoneIds.includes(z.id)
-                      return (
-                        <ToggleChip
-                          key={z.id}
-                          pressed={on}
-                          onToggle={() =>
-                            setZoneIds(
-                              on ? zoneIds.filter((x) => x !== z.id) : [...zoneIds, z.id].sort()
-                            )
-                          }
-                        >
-                          {z.name}
-                        </ToggleChip>
-                      )
-                    })}
+                <div className="space-y-1.5">
+                  <Label htmlFor={ids.profile}>{t('sensors.pair.whatItMayDo')}</Label>
+                  <Select value={profile} onValueChange={setProfile}>
+                    <SelectTrigger id={ids.profile} data-testid="grant-profile">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {GRANT_PROFILES.map((p) => (
+                        <SelectItem key={p.value} value={p.value}>
+                          {t(`sensors.grantEdit.profile.${p.value}`, p.label)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {selected && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(`sensors.pair.profileDesc.${selected.value}`, selected.description)}
+                    </p>
+                  )}
+                </div>
+
+                {PARAMETERISED_PROFILES.includes(profile) && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor={ids.integration}>
+                      {t('sensors.grantEdit.integration')}{' '}
+                      <span className="font-normal text-muted-foreground">
+                        ({t('sensors.pair.optional')})
+                      </span>
+                    </Label>
+                    <Input
+                      id={ids.integration}
+                      value={integration}
+                      maxLength={64}
+                      placeholder={t('sensors.grantEdit.integrationPlaceholder')}
+                      onChange={(e) => setIntegration(e.target.value)}
+                      aria-invalid={!integrationOk}
+                    />
                   </div>
-                </fieldset>
-              )}
-            </CollapsibleContent>
-          </Collapsible>
+                )}
+
+                {canReadZones && zones.length > 0 && (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">{t('sensors.pair.scanZones')}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {zones.map((z) => {
+                        const on = zoneIds.includes(z.id)
+                        return (
+                          <ToggleChip
+                            key={z.id}
+                            pressed={on}
+                            onToggle={() =>
+                              setZoneIds(
+                                on ? zoneIds.filter((x) => x !== z.id) : [...zoneIds, z.id].sort()
+                              )
+                            }
+                          >
+                            {z.name}
+                          </ToggleChip>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                )}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </>
       )}
 
@@ -990,22 +1088,22 @@ function ApprovalForm({
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p ref={errorRef} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <StepActions>
         <Button
           type="button"
           variant="outline"
           onClick={() => void reject()}
-          disabled={busy !== null || closed}
+          disabled={busy !== null}
         >
           {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('sensors.pair.reject')}
         </Button>
-        <Button type="submit" disabled={!canSubmit}>
+        <Button type="submit" form={ids.form} disabled={!canSubmit}>
           {busy === 'approve' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
@@ -1017,7 +1115,7 @@ function ApprovalForm({
               ? t('sensors.pair.approveInto', undefined, { name: org.name })
               : t('sensors.pair.approve')}
         </Button>
-      </div>
+      </StepActions>
     </form>
   )
 }

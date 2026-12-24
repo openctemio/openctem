@@ -111,6 +111,7 @@ func auditExportCSVRow(l *audit.AuditLog) []string {
 // @Param        until         query     string  false  "Filter until (RFC3339)"
 // @Param        search        query     string  false  "Search term"
 // @Param        exclude_system query    string  false  "true: leave out system events"
+// @Param        via           query     string  false  "any: entries of any AI agent; a label id: entries of that AI agent or API key"
 // @Success      200  {string}  string  "CSV or JSON lines stream"
 // @Failure      400  {object}  map[string]string
 // @Failure      403  {object}  map[string]string

@@ -92,6 +92,8 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 
 A test fails when an MCP tool or prompt needs a permission no scope covers.
 
+**Never over MCP.** `mcpoauth.NeverOverMCP` is a fixed list of what no scope can carry: settings, members, teams and roles, service accounts, integrations and API keys, sensors, audit, scan profiles, stored secrets, suppressions, leaked credentials, scope changes, and any delete, reveal, approve or manage permission. `Permissions` drops such a permission even if a scope listed it, and a test checks the catalogue.
+
 ## Authorization server (shipped)
 
 | Endpoint | What it does |
@@ -170,6 +172,8 @@ final redirect address back when the client offers that.
 - A client with `blocked_at` set is refused everywhere, including its
   existing grants.
 
+**Names.** An application chooses its own name, so one whose name starts with the product's name (case, spacing, full-width and look-alike letters ignored) is answered `unauthorized_client` when it asks for access, unless an organization registered it or its publisher is in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. Existing connections are not checked again. A proposal stores the application's name with the host of its metadata document.
+
 ### Consent
 
 The person opens `/oauth/consent?request=<id>` (signing in first if needed).
@@ -225,7 +229,7 @@ case `middleware.ReadsOnOwnScope` is false and the data-scope enforcer
 resolves the person's full-data view (private program assets stay hidden as
 in the console); `IsDelegatedCredential` stays true, so a connection never
 decides an approval alone. Such a grant lives shorter (7 days, refresh 24 h,
-access 5 min). Each grant has a budget of 3600 requests per hour. Last use (time,
+access 5 min). Each grant has a budget of 3600 requests per hour, and each person one of 3600 per hour over all their connections, shared by every API replica (Redis; a replica counts on its own while Redis cannot be read). Last use (time,
 IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with

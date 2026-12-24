@@ -297,8 +297,8 @@ func TestServices_EachServiceConstructedOnce(t *testing.T) {
 // must be wired: the services nil-guard their collaborators, so an unwired
 // setter is a feature that silently never runs.
 var optionalServiceSetters = map[string]string{
-	"RemediationTask.SetMoveNotifier":       "tracker comments on moves: wired by the task ticket integration once tasks carry an issue; until then a move writes the task timeline only",
 	"Module.SetPlatformModules":             "no module is platform-scoped yet; unwired, a platform-scoped module is off for every organization (fail closed) until the installation switch is wired with the first such module",
+	"aiQueue.SetPaused":                     "stores a pause, no collaborator; the AI triage service calls it for an administrator",
 	"VEX.SetClock":                          "test seam: replaces the clock; production uses time.Now",
 	"Outbox.SetClientFactory":               "test seam: replaces the provider client constructor; production uses the client factory",
 	"FeedWatch.SetClock":                    "test seam: replaces the clock; production uses time.Now",
@@ -341,6 +341,7 @@ var optionalServiceSetters = map[string]string{
 	"Vulnerability.SetFindingTags":      "request operation, called by the finding handler",
 	"Sensor.SetBearerKeysAllowed":       "request operation, called by the sensor identity-policy handler",
 	"Sensor.SetKeyBindRequiresApproval": "request operation, called by the sensor identity-policy handler",
+	"Sensor.SetShortInstallAllowed":     "request operation, called by the sensor identity-policy handler",
 	// Real seams left at their defaults on purpose.
 	"ScannerTemplate.SetQuota":            "default quota applies; the override exists for tests and future config",
 	"SensorPairing.SetClock":              "test hook; the service uses time.Now",

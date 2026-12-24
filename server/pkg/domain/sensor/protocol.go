@@ -29,6 +29,29 @@ const (
 	BindingV2    = "v2"
 )
 
+// FallbackIdentityRefused is the reason of a sensor whose identity the
+// platform refused on protocol v3 (sdk-go client.ReasonIdentityRefused). It
+// takes no weaker transport after that: only its heartbeat arrives, and it
+// fetches no job and delivers no result.
+const FallbackIdentityRefused = "identity_refused"
+
+// HeartbeatHealth is the health a heartbeat gives its sensor: online, or
+// error while the sensor says that the platform refuses its work. Every
+// heartbeat decides it again, so the sensor is online with the first one
+// that no longer says so.
+func (hb HeartbeatUpdate) HeartbeatHealth() SensorHealth {
+	if hb.Protocol > 0 && hb.FallbackReason == FallbackIdentityRefused {
+		return SensorHealthError
+	}
+	return SensorHealthOnline
+}
+
+// WorkRefused reports whether the sensor's last heartbeat said that the
+// platform refuses its work.
+func (a *Sensor) WorkRefused() bool {
+	return a.Health == SensorHealthError && a.Protocol != nil && a.Protocol.FallbackReason == FallbackIdentityRefused
+}
+
 // MaxFallbackReasonLength caps a reported fallback reason.
 const MaxFallbackReasonLength = 256
 

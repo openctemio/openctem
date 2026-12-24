@@ -113,6 +113,49 @@ same domain placeholder, a raw value, another run's placeholder, a secret or
 a literal is refused before any connection, so the model never gets a raw
 target and cannot redirect a tool.
 
+## Real data for one connection
+
+Masking is a setting of the connection a request goes to
+([spec](../specs/ai-masking-per-connection.md)). Callers pass the connection
+they are about to use (`tenant.AISettings.Connection`, or
+`tenant.AIWorkerConnection`) to `tenantai.MaskingService.BundleInput`, and get
+that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
+
+| Connection | Can get real data |
+|---|---|
+| the organization's own OpenAI-compatible model | yes, once an administrator allows it |
+| the platform's model, a named hosted provider, AI workers, unknown | no |
+
+- **Real data** sends names, addresses, people and code as they are, restricted
+  fields included; the data class ceiling and the egress policy still decide which
+  fields go. Secrets stay `SECRET_n`.
+- **Secret values too** is a second choice on top. The masker keeps what it sent
+  in memory, and its `Unmasker` replaces each value, and the parts of a key or
+  cookie, with `[REDACTED]` in the output. The stored run map never holds a
+  secret, so output of such a run must go through the live unmasker. The code of
+  a leaked-secret finding is still never sent.
+- The permission is stored in `tenant_ai_settings.masking` under
+  `connections.own` with the provider and address it was given for, and counts for
+  exactly those. `Save` of the AI settings removes it in the same statement when
+  the source, provider or address changes; `AllowRealData` writes it only while
+  the connection is the one that was confirmed. `SetRealSecrets` changes only the
+  choice about secret values, and only inside a permission that is still stored,
+  so a choice turned off at the same moment stays off.
+- The platform's model can be one of these connections while a platform
+  administrator has marked it as internal (`platformai.MarkInternal`, console,
+  System > AI provider; [spec](../specs/ai-internal-platform-model.md)). The mark sends
+  nothing: it has a random id and belongs to one address, and an organization's
+  choice, stored under `connections.platform`, names that id. Another address or
+  removing the mark ends every choice without a write in any organization.
+  `tenantai.WithInternalModel` adds the mark to the settings of whoever sends
+  data, and the AI client asks for it again before every call
+  (`llm.ErrConnectionChanged`: nothing is sent). While a model is marked this also
+  holds for organizations that did not choose: a request that is under way when the
+  address changes ends, and triage tries it again.
+- A caller that makes several model calls asks `MaskingService.RealData` again
+  before each one.
+- Input shaped like a placeholder is escaped in every setting.
+
 ## Policy and preview
 
 Settings > AI > Data masking (API):
@@ -121,6 +164,8 @@ Settings > AI > Data masking (API):
 |---|---|---|
 | `GET /api/v1/organization/settings/ai/masking` | owner or admin, `settings:read` | classes, label switch, terms |
 | `PUT /api/v1/organization/settings/ai/masking` | owner or admin, `settings:write`, recent sign-in | replace the policy; audited `ai_settings.masking_updated` (high), `loosened` flags a change that masks less; term values are counted, never logged |
+| `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | owner or admin, `settings:write`, step-up whatever the policy | names the confirmed provider and address (409 when they changed); audited `ai_settings.real_data_allowed` or `real_secrets_allowed` (critical), owners and administrators are told |
+| `DELETE` of the same | owner or admin, `settings:write` | masks again from the next model call; audited `ai_settings.real_data_stopped` |
 | `POST /api/v1/organization/settings/ai/masking/preview` | owner or admin, `settings:read` | the masked bundle of one finding the caller can read (data scope and pentest campaign rules), placeholders with their class only, fields sent and withheld; nothing goes to a model and the map is discarded; audited `ai_settings.masking_previewed` |
 
 Classes an administrator may leave readable in internal data: `hosts`, `ips`,
@@ -139,6 +184,8 @@ lists the classes turned off, so a class added later is masked by default.
 | The model invents a placeholder or reuses another run's | unknown placeholders are reported and never resolved; strict fields refuse them |
 | The model redirects a tool to another host | only the grant's exact bound forms resolve at the tool boundary |
 | One organization reads another's map or previews another's finding | every query scoped by organization; preview uses the caller's own data scope (404 otherwise) |
+| Real data is allowed for one address, then the address is pointed elsewhere | the permission is bound to provider and address, ends on any change of either or of the source, and is compared with the connection in hand at every request |
+| A model repeats a secret it was given | removed from every output by the live unmasker; the preview never shows one |
 | An administrator quietly turns masking off | recent sign-in, high-severity audit row flagged `loosened` |
 
 ## Residual risk
@@ -152,4 +199,6 @@ lists the classes turned off, so a class added later is masked by default.
 - Pattern detection misses formats it does not know (a host inside a base64
   blob, a name written unusually). Seeded subject identifiers are always
   masked; free text is best effort.
+- A secret the model changes before repeating it (another encoding, spaces
+  between the letters) is not recognised when secret values are sent.
 - Lengths and counts stay visible (number of hosts, a secret's length).

@@ -40,6 +40,11 @@ type DisplayInfo struct {
 	// shows beside the asset name.
 	CrownJewel     bool
 	InternetFacing bool
+	// OutOfScopeKind is why the asset is out of scope (a
+	// scope.OutOfScopeKind, hiding or not); empty while it is in scope.
+	OutOfScopeKind string
+	// OutOfScope: that reason hides the asset from default lists and figures.
+	OutOfScope bool
 }
 
 // Repository defines the interface for asset persistence.
@@ -127,6 +132,9 @@ type Repository interface {
 	// locally-generated id can lose a concurrent create race and never be
 	// persisted; callers MUST reconcile any id they hold against persistedIDs
 	// before linking child rows (e.g. findings) to it.
+	//
+	// When the organization's asset limit refuses some of the new assets, the
+	// rest is stored and returned together with an *OverLimitError naming them.
 	UpsertBatch(ctx context.Context, assets []*Asset) (created int, updated int, persistedIDs map[string]shared.ID, err error)
 
 	// ListDistinctTags returns the tags of the assets of a tenant that
@@ -156,7 +164,7 @@ type Repository interface {
 	// attributionValues are the list's ?attribution= values, applied through
 	// the list's own field, so a count matches the list it opens (none = every
 	// attribution state).
-	GetAggregateStats(ctx context.Context, tenantID shared.ID, access AccessScope, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*AggregateStats, error)
+	GetAggregateStats(ctx context.Context, tenantID shared.ID, access AccessScope, types, lenses, tags []string, subType string, attributionValues []string, outOfScope string, countByFields ...string) (*AggregateStats, error)
 
 	// GetInventoryOverview counts the caller's assets per (lens, type,
 	// sub-type) for the inventory overview, in one aggregate query.
@@ -191,7 +199,10 @@ type AssetNode struct {
 	Criticality  string
 	RiskScore    int
 	IsCrownJewel bool
-	FindingCount int
+	// FindingCount is every open finding of the asset; SharedFindingCount
+	// leaves out pentest findings (for members of their campaign only).
+	FindingCount       int
+	SharedFindingCount int
 }
 
 // PropertyFacet represents a property key with its distinct values for filtering UI.
@@ -294,6 +305,7 @@ type Filter struct {
 	Lenses        []Lens        // Filter by registry lens (the stored asset_lens)
 	Criticalities []Criticality // Filter by criticality levels
 	Statuses      []Status      // Filter by statuses
+	InScope       bool          // Leave out hidden assets (out_of_scope_hides)
 	Scopes        []Scope       // Filter by scopes
 	Exposures     []Exposure    // Filter by exposure levels
 	Providers     []Provider    // Filter by providers
@@ -699,6 +711,13 @@ func (f Filter) WithDataClassifications(classifications ...string) Filter {
 // WithIsControlPlane filters assets that are (true) or are not (false) a control-plane dependency.
 func (f Filter) WithIsControlPlane(isControlPlane bool) Filter {
 	f.IsControlPlane = &isControlPlane
+	return f
+}
+
+// WithInScope leaves out assets that are not ours, retired or archived, as every figure and
+// overview does (docs/architecture/out-of-scope.md).
+func (f Filter) WithInScope() Filter {
+	f.InScope = true
 	return f
 }
 

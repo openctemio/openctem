@@ -27,6 +27,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testneed"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestjob"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestpayload"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -39,7 +40,7 @@ func ctisImporterFixtures(t *testing.T) []string {
 	t.Helper()
 	out, err := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/openctemio/ctis/v2").Output()
 	if err != nil {
-		t.Skipf("ctis module not resolvable: %v", err)
+		testneed.Skipf(t, "ctis module not resolvable: %v", err)
 	}
 	all, _ := filepath.Glob(filepath.Join(strings.TrimSpace(string(out)), "testdata", "importers", "*", "*"))
 	var inputs []string
@@ -56,7 +57,7 @@ func ctisImporterFixtures(t *testing.T) []string {
 		inputs = append(inputs, p)
 	}
 	if len(inputs) == 0 {
-		t.Skip("no ctis importer fixtures")
+		testneed.Skipf(t, "no ctis importer fixtures")
 	}
 	return inputs
 }
@@ -121,6 +122,8 @@ func newImportHarness(t *testing.T, mode ingest.VEXMode) *importHarness {
 	pdb := &postgres.DB{DB: v2.db}
 	receipts := postgres.NewIngestReceiptRepository(pdb)
 	v2.ingest.SetReceiptRecorder(receipts)
+	// The result of every compliance check is recorded, as in production.
+	v2.ingest.SetComplianceCheckRecorder(postgres.NewComplianceCheckRepository(pdb))
 	t.Cleanup(func() {
 		_, _ = v2.db.ExecContext(context.Background(), `DELETE FROM ingest_receipts WHERE tenant_id = $1`, v2.tenantID)
 		_, _ = v2.db.ExecContext(context.Background(), `DELETE FROM dash_ingest_day WHERE tenant_id = $1`, v2.tenantID)
@@ -250,7 +253,7 @@ func TestFindingImport_VEXDocument_DB(t *testing.T) {
 	ih := newImportHarness(t, ingest.SourceResolveEnforce)
 	ctx := context.Background()
 	// A global package version (the feed's), so findings of two tenants can
-	// name it; the fixture's statement names this package URL.
+	// name it; the document's statement names this package URL.
 	_, compID := testdb.SeedPackageVersion(t, ih.db, "", "pkg:golang/example.com/libexample@v1.4.2")
 	asset := func(tenant, name string) shared.ID {
 		id := shared.NewID()
@@ -279,16 +282,22 @@ func TestFindingImport_VEXDocument_DB(t *testing.T) {
 	})
 	foreign := finding(otherTenant, asset(otherTenant, "registry.example.com/web"))
 
-	var doc []byte
-	for _, p := range ctisImporterFixtures(t) {
-		if strings.HasSuffix(p, filepath.Join("openvex", "image-vex.json")) {
-			doc, _ = os.ReadFile(p)
-		}
-	}
-	if doc == nil {
-		t.Skip("the pinned ctis has no OpenVEX fixture")
-	}
-	// The fixture's component has no version suffix; match by base.
+	doc := []byte(`{
+		"@context": "https://openvex.dev/ns/v0.2.0",
+		"@id": "https://vex.example/registry/web/2026-001",
+		"author": "Example Vendor Security",
+		"timestamp": "2026-10-01T08:00:00Z",
+		"version": 1,
+		"statements": [{
+			"vulnerability": {"name": "CVE-2025-1111"},
+			"products": [{
+				"@id": "pkg:oci/web?repository_url=registry.example.com/web",
+				"subcomponents": [{"@id": "pkg:golang/example.com/libexample@v1.4.2"}]
+			}],
+			"status": "not_affected",
+			"justification": "vulnerable_code_not_in_execute_path"
+		}]
+	}`)
 	status := func(id shared.ID) (string, string) {
 		var s, v string
 		_ = ih.db.QueryRow(`SELECT status, COALESCE(vex_status, '') FROM findings WHERE id = $1`, id).Scan(&s, &v)
@@ -346,7 +355,7 @@ func TestFindingImport_QualysPairInArchive_DB(t *testing.T) {
 		}
 	}
 	if det == nil || kb == nil {
-		t.Skip("the pinned ctis has no Qualys fixture pair")
+		testneed.Skipf(t, "the pinned ctis has no Qualys fixture pair")
 	}
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
@@ -381,7 +390,7 @@ func TestFindingImport_RecordsTheProducer_DB(t *testing.T) {
 		}
 	}
 	if doc == nil {
-		t.Skip("no Nessus fixture")
+		testneed.Skipf(t, "no Nessus fixture")
 	}
 	user := shared.NewID()
 	if _, err := ih.db.ExecContext(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, $3)`, user, user.String()+"@example.com", "Importer"); err != nil {

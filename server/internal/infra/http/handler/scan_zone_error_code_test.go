@@ -134,6 +134,18 @@ func TestScanHandler_ApprovalRefusalKeepsItsCode(t *testing.T) {
 	}
 }
 
+// A refused clone keeps its code and its message, also on the way that replaces
+// the text of the other refusals of a stored scan.
+func TestScanHandler_CloneRefusalKeepsItsCode(t *testing.T) {
+	h := &ScanHandler{logger: logger.NewNop()}
+	rec := httptest.NewRecorder()
+	h.handleServiceError(rec, withoutNames(fmt.Errorf("clone: %w", errCloneNamesHidden)))
+	code, msg := errorBody(t, rec)
+	if rec.Code != http.StatusForbidden || code != "SCAN_CLONE_NAMES_HIDDEN" || !strings.Contains(msg, "outside your data access, so you cannot clone it") {
+		t.Errorf("status=%d code=%q message=%q", rec.Code, code, msg)
+	}
+}
+
 // A trigger with nothing to scan reaches the client with the real reasons,
 // the per-target refusals, and no scan name or id: the quick scan's name
 // ("Quick Scan - <time>-<hex>") never appears in what the user reads.

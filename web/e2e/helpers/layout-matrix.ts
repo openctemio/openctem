@@ -1,6 +1,7 @@
 import { test, type Page } from '@playwright/test'
 import { submitSignIn } from './auth'
 import { findTextClasses, type TextClassBreaks } from './text-classes'
+import { findTextSizes, type TextSizeBreaks } from './text-size'
 
 /**
  * MVP acceptance v2: the viewport matrix
@@ -291,7 +292,9 @@ import { findTextClasses, type TextClassBreaks } from './text-classes'
  * brokenTokens, ungroupedNumber).
  */
 
-export type MatrixBreaks = TextClassBreaks & {
+type TextBreaks = TextClassBreaks & TextSizeBreaks
+
+export type MatrixBreaks = TextBreaks & {
   pastPanel: string[]
   cutText: string[]
   wastedRow: string[]
@@ -409,6 +412,8 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'blankName',
   'brokenTokens',
   'ungroupedNumber',
+  'oversizeText',
+  'mixedSizes',
 ]
 
 /**
@@ -706,7 +711,7 @@ export const ROUTE_STATES: Record<string, RouteState> = {
   '/sensors@zones': { path: '/sensors?tab=zones' },
   // A pentest campaign's Checklist tab (the seed records passed, failed, N/A
   // and untested results on its OWASP Top 10 checklist).
-  '/pentest/campaigns/[id]@checklist': { path: '/pentest/campaigns/[id]?view=checklist' },
+  '/campaigns/[id]@checklist': { path: '/campaigns/[id]?view=checklist' },
   // A list in Query mode: the search field is the query editor, one line
   // (`@query`) and expanded (`@query-open`), the state most of a filter
   // edit is written in.
@@ -3908,5 +3913,9 @@ export async function findMatrixBreaks(
     for (const k of Object.keys(out) as (keyof typeof out)[]) out[k] = [...new Set(out[k])]
     return out
   }, scope)
-  return { ...found, ...(await findTextClasses(page, { scope })) }
+  return {
+    ...found,
+    ...(await findTextClasses(page, { scope })),
+    ...(await findTextSizes(page, { scope })),
+  }
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/actscope"
+	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -74,10 +75,12 @@ type ZoneRoutingPreviewInput struct {
 	UserID        string
 	Targets       []string
 	AssetGroupIDs []string
-	ScanType      string // single (default) or workflow
-	ScannerName   string
-	TargetsPerJob int
-	ScanZoneID    string // "" = Automatic
+	// AssetSelection is a rule that chooses assets, resolved as the caller.
+	AssetSelection *assetselection.Selection
+	ScanType       string // single (default) or workflow
+	ScannerName    string
+	TargetsPerJob  int
+	ScanZoneID     string // "" = Automatic
 	// Tier is the probe tier the scan windows are evaluated at; nil: the
 	// scanner's tier (single), or active (workflow).
 	Tier *int
@@ -146,6 +149,12 @@ type ZoneRoutingPreview struct {
 	WillScan     int         `json:"will_scan"`
 	Skipped      []SkipGroup `json:"skipped"`
 	SkippedTotal int         `json:"skipped_total"`
+	// NamesHidden counts the names left out because they are outside the
+	// reader's data scope; the counts of targets are complete. TextHidden:
+	// warnings are left out and the error is shown by its code, because a
+	// group has assets outside that scope.
+	NamesHidden int  `json:"names_hidden,omitempty"`
+	TextHidden  bool `json:"text_hidden,omitempty"`
 }
 
 // PreviewZoneRouting shows, for a scan about to be created, which targets go
@@ -186,6 +195,8 @@ func (s *Service) PreviewZoneRouting(ctx context.Context, in ZoneRoutingPreviewI
 		TargetsPerJob: in.TargetsPerJob,
 		TargetOptions: in.TargetOptions,
 		CreatedBy:     userIDPtr(in.UserID),
+
+		AssetSelection: in.AssetSelection,
 	}
 	if strings.TrimSpace(in.ScanZoneID) != "" {
 		zid, err := shared.IDFromString(strings.TrimSpace(in.ScanZoneID))
@@ -540,11 +551,10 @@ func previewZones(plan *zonePlan, workflow bool) []PreviewZone {
 	return out
 }
 
-// shownAddresses are the answers of a hostname the preview may show: public
-// ones, and private ones inside the zone the target routed to (a range the
-// tenant declared). Any other private or denied answer means the resolver
-// knows a name the tenant has no range for; the status and reason say what
-// happens to the target without quoting it.
+// shownAddresses are the answers of a hostname the preview shows: public ones,
+// and private ones a sensor of the organization answered, inside the zone the
+// target routed to. A private answer of the platform's own resolver is not
+// shown; the status and reason say what happens to the target.
 func shownAddresses(rt scanzone.Route) []string {
 	out := make([]string, 0, len(rt.Addrs))
 	for _, a := range rt.Addrs {
@@ -552,7 +562,7 @@ func shownAddresses(rt scanzone.Route) []string {
 		switch {
 		case scanzone.IsDenied(a):
 			continue
-		case scanzone.IsPrivate(a) && (rt.Zone == nil || rt.Zone.Covers(netip.PrefixFrom(a, a.BitLen())) < 0):
+		case scanzone.IsPrivate(a) && (rt.Vantage == nil || rt.Zone == nil || rt.Zone.Covers(netip.PrefixFrom(a, a.BitLen())) < 0):
 			continue
 		}
 		out = append(out, a.String())

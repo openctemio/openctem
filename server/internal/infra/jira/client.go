@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	appjira "github.com/openctemio/openctem/server/internal/app/jira"
+	"github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
@@ -497,9 +499,15 @@ func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
-// TestConnection verifies Jira credentials by fetching server info.
+// TestConnection proves the login: it asks Jira who the credentials belong
+// to (/myself). serverInfo is not used because Jira Cloud answers it to
+// anyone, with a wrong e-mail or token too. A 401 or 403, or an answer that
+// is not an account (a sign-in page), is "the e-mail or token is not
+// accepted": the error is integration.ErrCredentialsInvalid and holds
+// nothing of the request or of Jira's answer. An unreachable site, a TLS
+// failure or a time-out keep their own errors.
 func (c *Client) TestConnection(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rest/api/2/serverInfo", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rest/api/2/myself", nil)
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
@@ -510,12 +518,89 @@ func (c *Client) TestConnection(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("jira connection failed: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	body, rerr := httpsec.ReadLimited(resp.Body, maxResponseSize)
+	_ = resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, nil)
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return fmt.Errorf("jira did not accept the e-mail or token: %w", integration.ErrCredentialsInvalid)
+	case resp.StatusCode != http.StatusOK:
+		return httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, body)
+	case rerr != nil:
+		return fmt.Errorf("read response: %w", rerr)
+	}
+	// Jira Cloud names the account by accountId, Data Center by name or key.
+	var who struct {
+		AccountID string `json:"accountId"`
+		Name      string `json:"name"`
+		Key       string `json:"key"`
+	}
+	if json.Unmarshal(body, &who) != nil || (who.AccountID == "" && who.Name == "" && who.Key == "") {
+		return fmt.Errorf("jira did not answer with an account: %w", integration.ErrCredentialsInvalid)
 	}
 	return nil
+}
+
+// rightPermissions maps the permission Jira names to the right the console
+// words, in the order they are reported.
+var rightPermissions = []struct{ permission, right string }{
+	{"BROWSE_PROJECTS", appjira.RightSeeProject},
+	{"CREATE_ISSUES", appjira.RightCreateIssues},
+	{"ADD_COMMENTS", appjira.RightAddComments},
+	{"TRANSITION_ISSUES", appjira.RightMoveIssues},
+}
+
+// CheckProjectRights returns the rights the account lacks in a project:
+// seeing it, creating issues, commenting and moving issues. A project the
+// account cannot see (or that does not exist; Jira answers 404 for both) is
+// reported as the one missing right "see_project". Any other failure is an
+// error, not a verdict. A permission Jira leaves out of its answer is not
+// held.
+func (c *Client) CheckProjectRights(ctx context.Context, projectKey string) ([]string, error) {
+	perms := make([]string, 0, len(rightPermissions))
+	for _, rp := range rightPermissions {
+		perms = append(perms, rp.permission)
+	}
+	q := url.Values{}
+	q.Set("projectKey", projectKey)
+	q.Set("permissions", strings.Join(perms, ","))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/rest/api/2/mypermissions?"+q.Encode(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	req.SetBasicAuth(c.email, c.apiToken)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("jira api call: %w", err)
+	}
+	body, rerr := httpsec.ReadLimited(resp.Body, maxResponseSize)
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return []string{appjira.RightSeeProject}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, body)
+	}
+	if rerr != nil {
+		return nil, fmt.Errorf("read response: %w", rerr)
+	}
+	var out struct {
+		Permissions map[string]struct {
+			HavePermission bool `json:"havePermission"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("parse response: %w", err)
+	}
+	var missing []string
+	for _, rp := range rightPermissions {
+		if !out.Permissions[rp.permission].HavePermission {
+			missing = append(missing, rp.right)
+		}
+	}
+	return missing, nil
 }
 
 // SiteURL is the Jira site this client talks to (scheme and host).

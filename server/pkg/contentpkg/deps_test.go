@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/testneed"
 )
 
 // The catalog types are linked by every binary that reads the content
@@ -14,7 +16,7 @@ import (
 func TestPackageDoesNotLinkSigstoreClient(t *testing.T) {
 	out, err := exec.Command("go", "list", "-deps", ".").Output()
 	if err != nil {
-		t.Skipf("go list unavailable: %v", err)
+		testneed.Skipf(t, "go list unavailable: %v", err)
 	}
 	for _, dep := range strings.Fields(string(out)) {
 		if strings.HasPrefix(dep, "github.com/sigstore/") {

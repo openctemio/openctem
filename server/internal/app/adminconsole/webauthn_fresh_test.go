@@ -3,6 +3,7 @@ package adminconsole
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,12 +13,13 @@ import (
 	"github.com/openctemio/openctem/server/pkg/totp"
 )
 
-// stepUpWithKey opens the session's step-up window with a security key.
-func (w *waHarness) stepUpWithKey(t *testing.T, token string, k *virtualKey) *admin.Session {
+// confirmWithKey answers a security-key request for one action ("" for the
+// step-up window).
+func (w *waHarness) confirmWithKey(t *testing.T, token string, k *virtualKey, action string) *admin.Session {
 	t.Helper()
 	ctx := context.Background()
 	sess := w.session(t, token)
-	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess)
+	opts, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, sess, action)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,43 +29,54 @@ func (w *waHarness) stepUpWithKey(t *testing.T, token string, k *virtualKey) *ad
 	return w.session(t, token)
 }
 
-// An action that asks for a fresh check never rides the 5 minute window: a key
-// confirmation given within the last minute pays for exactly one such action.
-func TestFreshStepUpIsSingleUseAndShortLived(t *testing.T) {
+// A key confirmation given for one action pays for that action, once, within a
+// minute, and for nothing else.
+func TestFreshStepUpIsForOneActionSingleUseAndShortLived(t *testing.T) {
 	w := newWAHarness(t)
 	ctx := context.Background()
 	_, token := w.enroll(t)
 	k := newVirtualKey(t)
 	w.register(t, token, k, "key")
 	fresh := admin.WithFreshStepUp(ctx)
-
-	sess := w.stepUpWithKey(t, token, k)
-	// The window passes an ordinary protected action, repeatedly.
-	if err := w.svc.ConfirmProtected(ctx, w.admin, sess, "", "admin.provision", client); err != nil {
-		t.Fatalf("window: %v", err)
-	}
-	// A fresh action takes the just-given confirmation once.
-	if err := w.svc.ConfirmProtected(fresh, w.admin, sess, "", "webauthn.register", client); err != nil {
-		t.Fatalf("fresh with a just-given key check: %v", err)
-	}
-	sess = w.session(t, token)
-	if err := w.svc.ConfirmProtected(fresh, w.admin, sess, "", "recovery_codes.generate", client); !errors.Is(err, admin.ErrStepUpRequired) {
-		t.Fatalf("second fresh action on the same confirmation: %v", err)
-	}
-	// The ordinary window was spent with it.
-	if err := w.svc.ConfirmProtected(ctx, w.admin, sess, "", "admin.provision", client); !errors.Is(err, admin.ErrStepUpRequired) {
-		t.Fatalf("window after a fresh action: %v", err)
+	refused := func(what string, ctx context.Context, action string) {
+		t.Helper()
+		if err := w.svc.ConfirmProtected(ctx, w.admin, w.session(t, token), "", action, client); !errors.Is(err, admin.ErrStepUpRequired) {
+			t.Fatalf("%s: %v, want step-up required", what, err)
+		}
 	}
 
-	// Inside the 5 minute window but older than a minute: refused.
-	w.stepUpWithKey(t, token, k)
+	w.confirmWithKey(t, token, k, "webauthn.register")
+	refused("another fresh action", fresh, "recovery_codes.generate")
+	refused("elevation", admin.WithFreshStepUpOpensWindow(ctx), "console.elevate")
+	refused("an ordinary action", ctx, "admin.provision")
+	if err := w.svc.ConfirmProtected(fresh, w.admin, w.session(t, token), "", "webauthn.register", client); err != nil {
+		t.Fatalf("the action it was given for: %v", err)
+	}
+	refused("the same action again", fresh, "webauthn.register")
+
+	// Older than a minute: refused.
+	w.confirmWithKey(t, token, k, "webauthn.register")
 	w.clock = w.clock.Add(admin.FreshStepUpWindow + time.Second)
-	sess = w.session(t, token)
-	if err := w.svc.ConfirmProtected(fresh, w.admin, sess, "", "webauthn.register", client); !errors.Is(err, admin.ErrStepUpRequired) {
-		t.Fatalf("stale key check for a fresh action: %v", err)
+	refused("a stale confirmation", fresh, "webauthn.register")
+
+	// A later confirmation replaces the earlier one.
+	w.confirmWithKey(t, token, k, "webauthn.register")
+	w.confirmWithKey(t, token, k, "recovery_codes.generate")
+	refused("a replaced confirmation", fresh, "webauthn.register")
+
+	// Elevation opens the window for the actions after it.
+	w.confirmWithKey(t, token, k, "console.elevate")
+	if err := w.svc.ConfirmProtected(admin.WithFreshStepUpOpensWindow(ctx), w.admin, w.session(t, token), "", "console.elevate", client); err != nil {
+		t.Fatalf("elevation with its own confirmation: %v", err)
 	}
-	if !sess.SteppedUp(w.clock) {
-		t.Fatal("test setup: the 5 minute window should still be open")
+	if err := w.svc.ConfirmProtected(ctx, w.admin, w.session(t, token), "", "admin.provision", client); err != nil {
+		t.Fatalf("window after elevation: %v", err)
+	}
+
+	for _, bad := range []string{"Webauthn", "a b", "x;y", ".x", strings.Repeat("a", 81)} {
+		if _, err := w.svc.BeginWebAuthnStepUp(ctx, w.admin, w.session(t, token), bad); !errors.Is(err, admin.ErrInvalidStepUpAction) {
+			t.Errorf("action %q: %v", bad, err)
+		}
 	}
 }
 
@@ -135,12 +148,12 @@ func TestElevationWithSecurityKey(t *testing.T) {
 	w.register(t, token, k, "key")
 	elevate := admin.WithFreshStepUpOpensWindow(ctx)
 
-	w.stepUpWithKey(t, token, k)
+	w.confirmWithKey(t, token, k, "console.elevate")
 	w.clock = w.clock.Add(admin.FreshStepUpWindow + time.Second)
 	if err := w.svc.ConfirmProtected(elevate, w.admin, w.session(t, token), "", "console.elevate", client); !errors.Is(err, admin.ErrStepUpRequired) {
 		t.Fatalf("a key check older than a minute must not elevate: %v", err)
 	}
-	sess := w.stepUpWithKey(t, token, k)
+	sess := w.confirmWithKey(t, token, k, "console.elevate")
 	if err := w.svc.ConfirmProtected(elevate, w.admin, sess, "", "console.elevate", client); err != nil {
 		t.Fatalf("just-given key check: %v", err)
 	}
@@ -293,5 +306,43 @@ func TestEnrollmentGateFactorStatusIsCached(t *testing.T) {
 	}
 	if w.factors.lists == before {
 		t.Fatal("cache never expires")
+	}
+}
+
+// An action that asks for its own fresh confirmation takes the one given for it.
+func TestFreshStepUpTakesItsOwnConfirmation(t *testing.T) {
+	ctx := context.Background()
+	fresh := map[string]context.Context{
+		"fresh":     admin.WithFreshStepUp(ctx),
+		"elevation": admin.WithFreshStepUpOpensWindow(ctx),
+	}
+	for name, need := range fresh {
+		t.Run(name+" after a code", func(t *testing.T) {
+			w := newWAHarness(t)
+			secret, token := w.enroll(t)
+			w.clock = w.clock.Add(totp.Period)
+			code, _ := totp.Code(secret, w.clock)
+			if err := w.svc.ConfirmProtected(ctx, w.admin, w.session(t, token), code, "admin.provision", client); err != nil {
+				t.Fatalf("setup: %v", err)
+			}
+			w.clock = w.clock.Add(time.Second)
+			if err := w.svc.ConfirmProtected(need, w.admin, w.session(t, token), "", "webauthn.register", client); !errors.Is(err, admin.ErrStepUpRequired) {
+				t.Fatalf("want its own confirmation asked for: %v", err)
+			}
+			// The ordinary window is still there: nothing was spent.
+			if err := w.svc.ConfirmProtected(ctx, w.admin, w.session(t, token), "", "admin.provision", client); err != nil {
+				t.Fatalf("ordinary window: %v", err)
+			}
+		})
+		t.Run(name+" after a key", func(t *testing.T) {
+			w := newWAHarness(t)
+			_, token := w.enroll(t)
+			k := newVirtualKey(t)
+			w.register(t, token, k, "key")
+			sess := w.confirmWithKey(t, token, k, "console.elevate")
+			if err := w.svc.ConfirmProtected(need, w.admin, sess, "", "webauthn.register", client); !errors.Is(err, admin.ErrStepUpRequired) {
+				t.Fatalf("want its own confirmation asked for: %v", err)
+			}
+		})
 	}
 }

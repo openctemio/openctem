@@ -6,6 +6,7 @@ package handler
 // the same registry and the same caller-bound compiler as GET /findings.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -126,6 +128,11 @@ func (h *VulnerabilityHandler) writeFindingList(w http.ResponseWriter, r *http.R
 	}}
 	if practiceCounts {
 		response.PracticeCounts = h.listPracticeCounts(r.Context(), r, spec)
+	}
+	if scope.AsksForOutOfScopeOnly(spec) {
+		response.OutOfScopeReasons = outOfScopeReasons(r.Context(), h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {
+			return h.service.CountOutOfScopeReasonsBySpec(ctx, filterCaller(r), spec)
+		})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

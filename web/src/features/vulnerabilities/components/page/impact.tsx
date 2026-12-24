@@ -115,7 +115,7 @@ export function StatusCard({ cve, exposure }: { cve: string; exposure: CveExposu
   return (
     <Card data-slot="status-card">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
+        <CardTitle>
           {t('vulnPage.status.title', 'Status of the {count} findings', {
             count: formatNumber(total),
           })}

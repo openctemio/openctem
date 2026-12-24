@@ -196,7 +196,7 @@ wrap-err internal/app/asset/service.go:withInventoryFilters 1
 wrap-err internal/app/auth/sso.go:SSOService.adoptExistingUser 2
 wrap-err internal/app/auth/sso.go:SSOService.findOrCreateUser 1
 wrap-err internal/app/cirun/preview.go:errPreviewWrap 1
-wrap-err internal/app/command/job_signing.go:Service.signJob 4
+wrap-err internal/app/command/job_signing.go:Service.signJob 1
 wrap-err internal/app/compliance/pentest.go:PentestService.ChangeCampaignStatus 1
 wrap-err internal/app/compliance/pentest.go:PentestService.CreateCampaign 1
 wrap-err internal/app/compliance/pentest.go:PentestService.CreateReport 2
@@ -255,7 +255,6 @@ wrap-err internal/infra/http/handler/pentest_handler.go:PentestHandler.campaignC
 wrap-err internal/infra/jira/issue_types.go:IntegrationClientResolver.CheckTicketingIssueTypes 1
 wrap-err internal/infra/llm/factory.go:Factory.createBYOKProvider 1
 wrap-err internal/infra/llm/openai_compatible.go:ValidateBaseURL 1
-wrap-err internal/infra/llm/ratelimit.go:rateLimitedProvider.Complete 1
 wrap-err internal/infra/malware/clamd.go:Clamd.Scan 3
 wrap-err internal/infra/postgres/command_web_scope.go:CommandRepository.guardCreate 1
 wrap-err internal/infra/redis/sensor_liveness.go:unavailable 1
@@ -295,7 +294,7 @@ wrap-id internal/app/audit/service.go:AuditService.rebaselineLocked 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkDependents 1
 wrap-id internal/app/contentcatalog/service.go:Service.checkTarget 6
 wrap-id internal/app/finding/actions.go:validateCVEID 1
-wrap-id internal/app/jira/profile_engine.go:runStatusPath 1
+wrap-id internal/app/jira/profile_engine.go:SyncService.runStatusPath 1
 wrap-id internal/app/module/service.go:ModuleService.ApplyPreset 1
 wrap-id internal/app/module/service.go:ModuleService.PreviewPreset 1
 wrap-id internal/app/module/service.go:ModuleService.applyTenantModuleUpdates 2

@@ -24,6 +24,61 @@ interface SettingsSectionProps {
   framed?: boolean
   /** A test hook on the section element. */
   testId?: string
+  /**
+   * With `framed`: the rows stand in one bordered card under the heading
+   * (the account pages, docs/specs/account-area.md R1). Same rows, same
+   * dividers; only the frame differs.
+   */
+  card?: boolean
+}
+
+/** The card frame: one bordered group of rows. */
+export const SETTINGS_CARD_FRAME =
+  '@container min-w-0 rounded-lg border border-border-subtle bg-card px-4 [&_[data-slot=settings-row]:first-child]:border-t-0 [&>ul>li:first-child]:border-t-0'
+
+/** The heading of a group of rows, standing above its card (never inside it). */
+const GROUP_HEADING = 'text-dense font-semibold'
+
+/**
+ * A card of rows. With `title` the heading stands above the card, with the
+ * optional `actions` at the end of its row; without it `label` names the card
+ * for screen readers.
+ */
+export function SettingsGroup({
+  label,
+  title,
+  actions,
+  children,
+  className,
+  id,
+}: {
+  label?: string
+  title?: string
+  actions?: ReactNode
+  id?: string
+  children: ReactNode
+  className?: string
+}) {
+  const headingId = id && title ? `${id}-title` : undefined
+  return (
+    <section
+      id={id}
+      data-slot="settings-group"
+      aria-label={title ? undefined : label}
+      aria-labelledby={headingId}
+      className={cn('min-w-0', className)}
+    >
+      {title && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2">
+          <h2 id={headingId} className={GROUP_HEADING}>
+            {title}
+          </h2>
+          {actions && <div className={SETTINGS_SECTION_ACTIONS}>{actions}</div>}
+        </div>
+      )}
+      <div className={SETTINGS_CARD_FRAME}>{children}</div>
+    </section>
+  )
 }
 
 /**
@@ -81,6 +136,7 @@ export function SettingsSection({
   id,
   framed = false,
   testId,
+  card = false,
 }: SettingsSectionProps) {
   if (framed) {
     return (
@@ -88,11 +144,14 @@ export function SettingsSection({
         aria-labelledby={id}
         data-slot="settings-section"
         data-testid={testId}
-        className={cn(SETTINGS_SECTION_FRAME, className)}
+        className={cn(card ? '@container min-w-0' : SETTINGS_SECTION_FRAME, className)}
       >
-        <div data-slot="settings-section-head" className={SETTINGS_SECTION_HEAD}>
+        <div
+          data-slot="settings-section-head"
+          className={cn(SETTINGS_SECTION_HEAD, card && 'pb-2')}
+        >
           <div className={SETTINGS_SECTION_TITLE}>
-            <h2 id={id} className="text-section">
+            <h2 id={id} className={card ? GROUP_HEADING : 'text-section'}>
               {title}
             </h2>
             {/* The reading measure is the one global rule (globals.css). */}
@@ -106,7 +165,10 @@ export function SettingsSection({
           {actions && <div className={SETTINGS_SECTION_ACTIONS}>{actions}</div>}
         </div>
         {children != null && (
-          <div data-slot="settings-section-body" className={SETTINGS_SECTION_BODY}>
+          <div
+            data-slot="settings-section-body"
+            className={card ? SETTINGS_CARD_FRAME : SETTINGS_SECTION_BODY}
+          >
             {children}
           </div>
         )}
@@ -117,7 +179,7 @@ export function SettingsSection({
     <section aria-labelledby={id} data-testid={testId} className={cn('space-y-3', className)}>
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className={SETTINGS_SECTION_TITLE}>
-          <h2 id={id} className="text-base font-semibold">
+          <h2 id={id} className="text-section">
             {title}
           </h2>
           {description && (

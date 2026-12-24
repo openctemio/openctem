@@ -177,6 +177,7 @@ func (s *ReadinessService) Readiness(ctx context.Context, tenantID, sensorID str
 			}
 		}
 	}
+	in.SeesHostInfo = caller.SeesHostInfo
 	if caller.SeesHostInfo {
 		if v, err := s.sensors.ConfigReport(ctx, tenantID, sensorID); err == nil {
 			in.ConfigChecks = make([]sensordom.ConfigCheck, 0, len(v.Checks))
@@ -201,6 +202,9 @@ type ReadinessInput struct {
 	ScopeKnown   bool
 	ConfigChecks []sensordom.ConfigCheck
 	ConfigKnown  bool
+	// SeesHostInfo: the caller may see the host's setup; the sandbox item
+	// stays unknown to anybody else.
+	SeesHostInfo bool
 }
 
 // scansInternal reports whether the sensor's grant may scan private
@@ -216,6 +220,9 @@ const sandboxCheckID = "runtime.sandbox_network"
 // privateHostLine and killSwitchHostLine are what the host owner runs.
 const (
 	privateHostLine = "SENSOR_ALLOW_PRIVATE_TARGETS=1"
+	// privateHostCommand does the same for a sensor that sees the host's
+	// consent file (allow_private_file), without a restart.
+	privateHostCommand = "sudo touch /etc/openctem/allow-private"
 	// The stop file's path is the sensor's setting (SENSOR_KILL_SWITCH_FILE)
 	// and is not reported to the platform, so the text names no path.
 	killSwitchHostLine = "remove the STOP file the sensor reads at SENSOR_KILL_SWITCH_FILE"
@@ -245,6 +252,9 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 		scopeItem(in, ranges, fx),
 		sandboxItem(in),
 	}}
+	if sen.LastSeenAt == nil {
+		waitForFirstReport(out.Items, in.SeesHostInfo)
+	}
 	out.Ready = true
 	for _, it := range out.Items {
 		// The sandbox only limits jobs that need confinement; an unknown
@@ -257,6 +267,22 @@ func BuildReadiness(in ReadinessInput, has func(string) bool) Readiness {
 		}
 	}
 	return out
+}
+
+// waitForFirstReport makes what only the sensor can say wait for its first
+// report: until then nobody knows whether the host needs a change.
+func waitForFirstReport(items []ReadinessItem, seesHost bool) {
+	for i, it := range items {
+		if it.Key == ReadySandbox && !seesHost {
+			continue
+		}
+		switch it.Key {
+		case ReadyPrivate, ReadyKill, ReadySandbox:
+			if it.State == ReadyStateUnknown {
+				items[i] = ReadinessItem{Key: it.Key, State: ReadyStateWaiting}
+			}
+		}
+	}
 }
 
 // sensorZones are the zones the sensor is assigned to and their private
@@ -303,13 +329,23 @@ func trustedItem(g *sensordom.Grant, fx readinessFixer) ReadinessItem {
 }
 
 // privateItem: the host allows private targets (only its owner can change
-// it). The sensor reports the switch only inside an enforced policy's
-// summary; without one the platform cannot tell.
+// it). The sensor's own answer (allow_private, sent with or without a local
+// policy) joins the host switch and the policy, so it decides; an older
+// sensor reports the switch only inside an enforced policy's summary, and
+// one that reports neither is unknown.
 func privateItem(lp *sensordom.LocalPolicyReport, needed bool) ReadinessItem {
 	hostFix := &ReadinessFix{Action: FixEnablePrivate, Allowed: true, HostLine: privateHostLine}
+	if lp != nil && lp.AllowPrivateFile {
+		hostFix.HostLine = privateHostCommand
+	}
 	switch {
 	case !needed:
 		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateNotApplicable}
+	case lp != nil && lp.AllowPrivate != nil:
+		if *lp.AllowPrivate {
+			return ReadinessItem{Key: ReadyPrivate, State: ReadyStateOK}
+		}
+		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateBlocked, Fix: hostFix}
 	case lp != nil && lp.Summary != nil && lp.Summary.AllowPrivate:
 		return ReadinessItem{Key: ReadyPrivate, State: ReadyStateOK}
 	case lp != nil && lp.Summary != nil:

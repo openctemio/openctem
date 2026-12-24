@@ -293,7 +293,7 @@ and applies only while the claim is verified and unambiguous: a lapsed claim
 | Setting | Effect |
 |---------|--------|
 | `join_policy` `off` / `approval` / `auto` | Whether a verified holder of an address on the domain may ask to join (`approval`) or joins at once (`auto`); with `accounts: domain` this is what admits a public sign-up (`domain_account`) |
-| `join_role` `viewer` / `member` | Role of people who join by domain; never an administrator |
+| `join_role` `viewer` / `fixer` / `member` | Role of people who join by domain; never an administrator |
 | `discoverable` | Show the organization to verified holders of the domain during onboarding |
 | `sso_required` | Refuse password and social sign-up for addresses on the domain (403 `SSO_REQUIRED`, nothing written); they come in through the organization's SSO. Needs a working SSO connection |
 | `block_new_workspaces` | Accounts on the domain cannot create organizations (create-first-team, `POST /tenants`) |
@@ -775,6 +775,7 @@ removed when the list changes.
 | Cancel and decline | the row is kept as revoked (`revoked_at`): the token, the pending list and resend stop working; purged after 30 days. Removing a member revokes their pending invitations the same way |
 | Daily invitation limit | counts every invitation created in the last 24 hours, revoked ones included |
 | Per inviter | at most 50 invitations an hour (429 `INVITATIONS_RATE_LIMITED`) |
+| Per organization | at most 500 open invitations, whoever sent them, or the organization's `open_invitations` limit set in the console (409 `INVITATIONS_TOO_MANY_OPEN` with the counts); accepted, expired and revoked ones do not count |
 | Seats | checked when the invitation is created (members plus pending invitations) and again at acceptance |
 | Pending list | shows `member_kind` (internal or external at creation), `privileged` (two-factor will be required), the end of access, the last send and the resend count |
 | Acceptance | re-classifies the invitee and re-authorizes the invitation as the inviter (RFC-095 §3.2); both acceptance paths run the same code |

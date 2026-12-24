@@ -247,7 +247,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
       handleOpenChange(false)
       onSuccess?.()
     } catch (error) {
-      toast.error(getErrorMessage(error, t('org.roleSheet.createFailed', 'Failed to create role')))
+      toast.error(getErrorMessage(error, t('org.roleSheet.createFailed', 'Could not create role')))
     }
   }
 
@@ -391,7 +391,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                 {/* Permissions Section */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <Label className="text-base font-semibold">
+                    <Label className="font-semibold text-body">
                       {t('org.roleSheet.permissions', 'Permissions')}
                     </Label>
                     <Badge variant="secondary" className="font-mono">

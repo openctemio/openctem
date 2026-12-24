@@ -347,10 +347,19 @@ func registerIntegrationRoutes(
 
 		// The organization's ticket route table across every Jira
 		// integration (static path; must be before /{id} routes). Reading is
-		// integrations:read; replacing it is integrations:manage, audited.
+		// integrations:read; replacing it is integrations:manage, audited, and
+		// behind the same step-up as a connection's own routing: it decides
+		// where ticket content goes.
 		if ticketMapping.HasTicketRoutes() {
 			r.GET("/ticket-routes", ticketMapping.GetTicketRoutes, middleware.Require(permission.IntegrationsRead))
-			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage))
+			r.PUT("/ticket-routes", ticketMapping.PutTicketRoutes, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+		}
+
+		// Whether each Jira connection works (static path; must be before
+		// /{id} routes). Without integrations:manage the organization-wide
+		// count and the name of the last ticket are left out.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/ticketing-status", ticketMapping.ListTicketingStatus, middleware.Require(permission.IntegrationsRead))
 		}
 
 		// Ticket field and status mapping profiles (static paths; must be
@@ -407,6 +416,8 @@ func registerIntegrationRoutes(
 		// Integration actions
 		r.POST("/{id}/test", h.Test, middleware.Require(permission.IntegrationsManage))
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.IntegrationsManage))
+		r.GET("/{id}/scope-objects", h.ListSourceScope, middleware.Require(permission.IntegrationsRead))
+		r.GET("/{id}/scope-objects/{object_id}", h.GetSourceScopeObject, middleware.Require(permission.IntegrationsRead))
 		r.POST("/{id}/coverage/reactivate", h.ResumeCoverageRotation, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		// Scan chosen assets now with a Tenable.sc connector: a scan run, so
 		// scans:write and the scans module, like starting any scan.
@@ -469,6 +480,11 @@ func registerIntegrationRoutes(
 		// List repositories from SCM integration
 		r.GET("/{id}/repositories", h.ListRepositories, middleware.Require(permission.IntegrationsRead))
 
+		// The projects of one Jira connection, for the dialogs that edit it.
+		if jiraHandler != nil {
+			r.GET("/{id}/jira/projects", jiraHandler.ListConnectionJiraProjects, middleware.Require(permission.IntegrationsRead))
+		}
+
 		// Jira field and workflow metadata for the mapping editor.
 		if ticketMapping != nil {
 			r.GET("/{id}/jira/issue-types", ticketMapping.IssueTypes, middleware.Require(permission.IntegrationsRead))
@@ -483,6 +499,17 @@ func registerIntegrationRoutes(
 			r.GET("/{id}/ticket-create-policy", ticketMapping.GetCreatePolicy, manage)
 			r.PUT("/{id}/ticket-create-policy", ticketMapping.PutCreatePolicy, manage)
 			r.POST("/{id}/ticket-create-policy/preview", ticketMapping.PreviewCreatePolicy, manage)
+		}
+		// Whether one Jira connection works, line by line.
+		if ticketMapping.HasConnectionStatus() {
+			r.GET("/{id}/ticketing-status", ticketMapping.GetTicketingStatus, middleware.Require(permission.IntegrationsRead))
+		}
+		// Whether findings follow their tickets on this connection, and how
+		// changes arrive from Jira. Turning it on lets ticket moves change
+		// findings, so saving needs a recent sign-in.
+		if ticketMapping.HasTicketSync() {
+			r.GET("/{id}/ticket-sync", ticketMapping.GetTicketSync, middleware.Require(permission.IntegrationsManage))
+			r.PUT("/{id}/ticket-sync", ticketMapping.PutTicketSync, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 	}, tenantMiddlewares...)
 }
@@ -631,11 +658,30 @@ func registerAssistantRoutes(router Router, h *handler.AssistantHandler, authMid
 	if h == nil {
 		return
 	}
+	// An answer is streamed for up to two minutes: the whole tenant chain can
+	// be run again while it is written, so a signed-out session or a removed
+	// right stops it (middleware.RecheckSession).
+	chain := middleware.WithSessionRecheck(asHandlers(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware))...)
 	router.Group("/api/v1/assistant", func(r Router) {
 		r.GET("/conversations", h.ListConversations)
 		r.DELETE("/conversations", h.DeleteAllConversations)
 		r.DELETE("/conversations/{id}", h.DeleteConversation)
-	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+		if h.ServeAnswers(router.Handler) {
+			r.GET("/status", h.Status)
+			r.POST("/conversations", h.StartConversation)
+			r.GET("/conversations/{id}", h.GetConversation)
+			r.POST("/conversations/{id}/messages", h.Ask)
+			r.POST("/conversations/{id}/cancel", h.CancelAnswer)
+		}
+	}, chain)
+}
+
+func asHandlers(mws []Middleware) []func(http.Handler) http.Handler {
+	out := make([]func(http.Handler) http.Handler, len(mws))
+	for i, m := range mws {
+		out[i] = m
+	}
+	return out
 }
 
 // registerPlatformScanningRoutes registers platform scanning as a tenant sees

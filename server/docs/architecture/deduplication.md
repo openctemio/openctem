@@ -340,8 +340,9 @@ it. When the copy was added after the existing ones, the next full scan of the
 default branch computes the same key and the finding carries on with its
 triage. The lookup is one tenant-scoped read per batch on the
 `(tenant_id, fingerprint)` unique index, plus a probe of 16 further ordinals
-for each group that has a stored copy (at most 256). A lookup failure keeps
-the natural keys and is logged. A decision made on a pull request still holds
+for each group that has a stored copy (at most 256). A lookup failure
+stores nothing of the findings: the report runs again, and after the last
+attempt it has failed. A decision made on a pull request still holds
 on its next push: that copy is branch-only, so it is not live. A partial scan
 that is not marked incremental and reports the only copy cannot be told apart
 from a re-sighting; the CI runner marks its merge-base scans incremental. The
@@ -709,7 +710,7 @@ merge into the survivor and tombstone the loser (RFC-043 §5).
 | Campaign epics | `UNIQUE (tenant_id, campaign_id, provider)` (`000177:15`); read → create epic → INSERT | **PARTIAL** | no insert-first | two concurrent calls → 2 Jira epics, one orphaned (**code**, acknowledged in a comment) |
 | Notifications | `notification_outbox` has no dedup key or throttle (`000020:22-47`, `outbox/service.go:78-131`); delivery idempotency only (`Idempotency-Key: outbox-<id>`) | **MISSING** | SLA breach is de-duplicated by state transition only (`sla_escalation.go:90-99`) | every duplicate "created" from P1/P7 becomes a notification; no storm collapse |
 | Commands | no idempotency key, plain INSERT from 8 call sites (`command_repository.go:46`); no `Idempotency-Key` handling in HTTP | **MISSING** | — | a client retry creates a second command (**code**) |
-| Scan schedule | CAS on `next_run_at` (`scan_repository.go:636-648`) | **OK** | — | — |
+| Scan schedule | lease per occurrence, `UNIQUE (scan_id, scheduled_for)` on the run (`scan_schedule_store.go`) | **OK** | — | — |
 | Manual scan trigger | `FOR UPDATE` on the scan, up to 3 concurrent runs (`pipeline_run_repository.go:380-395`) | **PARTIAL** | — | a double click → 2 runs (**code**) |
 | Ingest reports v1 sync | none (`ingest_handler.go:608-668`) | **PARTIAL** | findings dedupe by fingerprint | **P8:** rows idempotent; side effects and enrichment re-run |
 | Ingest reports v1 async | `UNIQUE (tenant_id, report_id, payload_sha)` (`000175:29`) | **PARTIAL** | raw-byte SHA, not sensor-scoped, `report_id` may be `''` | the same report re-serialized is a new job (**code**) |

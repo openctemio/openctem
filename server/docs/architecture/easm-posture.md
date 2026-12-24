@@ -59,10 +59,10 @@ IP address or certificate, or of any other type marked internet accessible.
 | Category | Issues | Counted |
 |---|---|---|
 | `vulnerabilities` | open, published findings (dashboard fact F1, lens open), pentest findings left out (they stay with their campaign) | per finding |
-| `hijackable_subdomains` | active `dangling_cname`, `dangling_ns`, `subdomain_takeover` exposures | one per asset, its worst |
+| `hijackable_subdomains` | active `dangling_cname`, `dangling_ns`, `subdomain_takeover`, `domain_expired` exposures | one per asset, its worst |
 | `exposed_services` | active `port_open`, `service_detected`, `api_exposed`, `web_interface_exposed`, `mcp_server_exposed` | per exposure |
 | `cloud_storage` | active `bucket_public` | per exposure |
-| `misconfiguration` | active `ssl_issue`, `certificate_expiring`, `certificate_expired`, `email_security_weak`, `header_missing`, `misconfiguration`, `repo_public` | per exposure |
+| `misconfiguration` | active `ssl_issue`, `certificate_expiring`, `certificate_expired`, `email_security_weak`, `header_missing`, `misconfiguration`, `repo_public`, `domain_expiring` | per exposure |
 | `suspicious_activity` | active `credential_leaked`, `lookalike_domain`, `sensitive_data_exposed`, `mail_server_blocklisted` | per exposure |
 
 Exposure events projected from findings (sources `secret_scan` and

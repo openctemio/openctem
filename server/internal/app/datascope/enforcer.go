@@ -67,6 +67,11 @@ type OwnerLookup func(ctx context.Context, tenantID, userID shared.ID) (bool, er
 
 // Repository is the storage the enforcer needs.
 type Repository interface {
+	// MayActNow reports whether work may still be done as the user without a
+	// session of theirs: an active member with an active account, before the
+	// end of their membership, who holds a role (a service account may hold
+	// none).
+	MayActNow(ctx context.Context, tenantID, userID shared.ID) (bool, error)
 	// AssetIDsInScope returns the subset of assetIDs the user has a scope row for.
 	AssetIDsInScope(ctx context.Context, tenantID, userID shared.ID, assetIDs []shared.ID) ([]shared.ID, error)
 	// FindingAssetID returns the asset of a finding in the tenant, or
@@ -366,22 +371,59 @@ func (e *Enforcer) ForUser(ctx context.Context, tenantID, userID shared.ID) (*sh
 	if e == nil {
 		return nil, nil
 	}
+	c, err := e.storedCaller(ctx, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return e.ResolveFor(ctx, tenantID, c)
+}
+
+// AssertMayAct refuses (ErrInactivePrincipal) work done as a person who may
+// not act now. Everything the enforcer decides about a stored person passes
+// it (storedCaller); a job that reads no data scope asks it itself.
+func (e *Enforcer) AssertMayAct(ctx context.Context, tenantID, userID shared.ID) error {
+	if e == nil || e.repo == nil {
+		return ErrNotConfigured
+	}
+	may, err := e.repo.MayActNow(ctx, tenantID, userID)
+	if err != nil {
+		return err
+	}
+	if !may {
+		return ErrInactivePrincipal
+	}
+	return nil
+}
+
+// StoredCaller is a stored person as a caller, with the roles they hold now,
+// for a job that needs to know them besides the data scope.
+func (e *Enforcer) StoredCaller(ctx context.Context, tenantID, userID shared.ID) (Caller, error) {
+	return e.storedCaller(ctx, tenantID, userID)
+}
+
+// storedCaller is a stored person as a caller, with the roles they hold now.
+// It is the one way from a stored person to a data scope, so no caller can
+// leave out whether the person may still act.
+func (e *Enforcer) storedCaller(ctx context.Context, tenantID, userID shared.ID) (Caller, error) {
+	if err := e.AssertMayAct(ctx, tenantID, userID); err != nil {
+		return Caller{}, err
+	}
 	isAdmin, isOwner := false, false
 	if e.adminLookup != nil {
 		admin, err := e.adminLookup(ctx, tenantID, userID)
 		if err != nil {
-			return nil, fmt.Errorf("resolve admin: %w", err)
+			return Caller{}, fmt.Errorf("resolve admin: %w", err)
 		}
 		isAdmin = admin
 	}
 	if isAdmin && e.ownerLookup != nil {
 		owner, err := e.ownerLookup(ctx, tenantID, userID)
 		if err != nil {
-			return nil, fmt.Errorf("resolve owner: %w", err)
+			return Caller{}, fmt.Errorf("resolve owner: %w", err)
 		}
 		isOwner = owner
 	}
-	return e.ResolveFor(ctx, tenantID, Caller{UserID: userID.String(), IsAdmin: isAdmin, IsOwner: isOwner})
+	return Caller{UserID: userID.String(), IsAdmin: isAdmin, IsOwner: isOwner}, nil
 }
 
 // InScope reports whether assetID is inside scope. A nil scope admits all.
@@ -517,6 +559,27 @@ func (e *Enforcer) AssertFinding(ctx context.Context, tenantID, findingID shared
 		}
 		return e.assertFindingIn(ctx, scope, tenantID, findingID)
 	})
+}
+
+// AssertFindingCampaignForUser is AssertFindingCampaign for a user outside a
+// request, read again at every call. Without the means to check it refuses.
+func (e *Enforcer) AssertFindingCampaignForUser(ctx context.Context, tenantID, userID, findingID shared.ID) error {
+	if e == nil || e.repo == nil {
+		return ErrNotConfigured
+	}
+	r, ok := e.repo.(PentestAccessReader)
+	if !ok {
+		return ErrNotConfigured
+	}
+	admin, err := e.IsAdmin(ctx, tenantID, userID)
+	if err != nil {
+		e.logger.Warn("pentest campaign check failed", "error", err)
+		return shared.ErrNotFound
+	}
+	if admin {
+		return nil
+	}
+	return e.findingCampaignCheck(ctx, r, Caller{UserID: userID.String()}, tenantID, findingID)
 }
 
 // AssertFindingForUser is AssertFinding for a user outside a request.
@@ -853,5 +916,6 @@ func (e *Enforcer) IsAdmin(ctx context.Context, tenantID, userID shared.ID) (boo
 	if e == nil || e.adminLookup == nil || userID.IsZero() {
 		return false, nil
 	}
-	return e.adminLookup(ctx, tenantID, userID)
+	c, err := e.storedCaller(ctx, tenantID, userID)
+	return c.IsAdmin, err
 }

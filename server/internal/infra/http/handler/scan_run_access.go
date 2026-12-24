@@ -15,13 +15,13 @@ import (
 // Who may see a run (research/62 §8). A scan run is read under scans:read in
 // the caller's tenant. A run about a finding (kind retest) also exposes that
 // finding's target and the check's output, so it needs findings:read and the
-// finding in the caller's data scope; otherwise it is not found, exactly
-// like a finding outside the scope.
+// finding in the caller's data scope and pentest campaigns; otherwise it is
+// not found, exactly like the finding itself.
 
-// runFindingScope is the data-scope check of a finding (datascope.Enforcer).
+// runFindingScope checks who may open a finding (*datascope.Enforcer).
 type runFindingScope interface {
+	findingScope
 	Resolve(ctx context.Context, tenantID shared.ID) (*shared.DataScope, error)
-	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
 // runReader reads one run of a tenant (*scanrun.Service).
@@ -50,7 +50,8 @@ func (h *ScanWorkflowHandler) runVisible(ctx context.Context, tenantID shared.ID
 	if h.findingScope == nil {
 		return true
 	}
-	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil
+	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil &&
+		h.findingScope.AssertFindingCampaign(ctx, tenantID, findingID) == nil
 }
 
 // guardRun answers 404 and returns false when the run in the path is not the

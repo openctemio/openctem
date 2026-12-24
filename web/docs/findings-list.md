@@ -7,11 +7,18 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
 ## Columns
 
 - Priority, the title (a real link to `/findings/{id}`: a plain click opens the drawer, Ctrl/Cmd/Shift or a
-  middle click opens the page in a new tab; the shared `RowNameLink`), Location (the asset), Severity, Signals and EPSS, Status and
-  Due / SLA show by default in every view; Source and Created are under Display. Columns and their widths:
-  select 40, Priority 76 (its header word and sort arrow in English and Vietnamese), title at least 280 (it
-  takes the rest), Location 112 to 160, Severity 88, Signals and EPSS 140, Status 120, Due / SLA 112, Source
-  130, Created 120, actions 48.
+  middle click opens the page in a new tab; the shared `RowNameLink`), Severity, Status, Due / SLA and Why
+  show by default in every view; Location (the asset), Signals and EPSS, Source and Created are under
+  Display (`src/features/findings/lib/list-columns.ts`). Why is the first part of the priority reason the
+  server wrote, worded from the reason catalog; the whole reason is its tooltip and accessible name
+  (`FindingWhyCell`). While Location is hidden, the line under the title names the asset, then the place in
+  it (`titleTarget`: "repository, path:line", never a path alone).
+- A column choice a person saved (a view, or `columns=` in a link) is shown as saved. Signals and EPSS could
+  not be hidden before, so a choice that names neither `signals` nor `hideSignals` still shows it and does
+  not gain Why; a choice saved since always says which (`readSavedColumns`).
+- Column widths: select 40, Priority 76 (its header word and sort arrow in English and Vietnamese), title
+  at least 280 (it takes the rest), Location 112 to 160, Severity 88, Signals and EPSS 140, Status 120,
+  Due / SLA 112, Why up to 320, Source 130, Created 120, actions 48.
 - Every row is one line, so rows are the table's density heights: 40, 32 compact, 52 comfortable. The
   title cell is the title then its id (the CVE, linked to its vulnerability page, else the rule id); the
   title gives way first and its whole text is the link's tooltip and name. Location is the asset name with
@@ -21,10 +28,9 @@ How `/findings` behaves. The code is in `src/app/(dashboard)/findings/page.tsx`,
   ("3 d overdue"); the SLA state is in its name and tooltip, the state word shows when there is no
   deadline, and a shield marks a deadline the known-exploited cap shortened. The scanner is in the drawer.
   The drawer, opened by a click or tap on the row, shows everything a cell cuts.
-- Column priority keeps the title at 280 or more: the table drops Severity below a 1,170 px frame (a 1496
-  screen with the sidebar open), Signals and EPSS below 1,010 (1336) and Due / SLA below 850 (1176). Turning
-  a dropped column on under Display shows it again while the list is open; the saved columns are not
-  changed by the width.
+- Column priority keeps the title at 280 or more: on a narrow frame the table drops Signals and EPSS first,
+  then Why, then Due / SLA, then Severity (`FINDINGS_DROP_ORDER`). Turning a dropped column on under Display
+  shows it again while the list is open; the saved columns are not changed by the width.
 - With no `sort` in the URL the list is in the server's order (priority first), and the Priority header
   says so (`aria-sort`). The footer counts "findings".
 
@@ -347,10 +353,11 @@ practice!=compliance`). The client never builds query text itself.
 
 ## Request budget
 
-A cold load of `/findings` sends at most 5 API requests: the session bootstrap, the support-access banner, one
-stats response (the organization total, for the empty state), one quick-views response and the list. The source
-catalog loads when the Source filter opens (or a source is already picked). Refresh sends each request once.
-`e2e/request-budget.json` holds the number.
+A cold load of `/findings` sends at most 6 API requests: the session bootstrap, one stats response (the organization
+total, for the empty state), one quick-views response, the list, the number of findings the list leaves out because
+their asset is out of scope, and whether a scope change is still being applied. The source catalog loads when the
+Source filter opens (or a source is already picked). Refresh sends each request once. `e2e/request-budget.json` holds
+the number.
 
 ## First load
 

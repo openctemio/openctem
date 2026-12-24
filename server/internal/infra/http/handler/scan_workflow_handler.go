@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -32,6 +33,7 @@ import (
 
 // ScanWorkflowHandler handles HTTP requests for scan workflows.
 type ScanWorkflowHandler struct {
+	labels vialabel.Reader
 	// scopeSnapshots reads a run's scope snapshot (RFC-065 §9).
 	scopeSnapshots RunScopeSnapshots
 	service        *scanrun.Service
@@ -54,7 +56,12 @@ type ScanWorkflowHandler struct {
 	runEvents command.EventReader
 	// readiness computes ?include=readiness (nil: never included).
 	readiness WorkflowReadinessFunc
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 }
+
+// SetReaderNames limits the target names in runs to the reader's data scope.
+func (h *ScanWorkflowHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
 // NewScanWorkflowHandler creates a new ScanWorkflowHandler.
 func NewScanWorkflowHandler(service *scanrun.Service, v *validator.Validator, log *logger.Logger) *ScanWorkflowHandler {
@@ -243,11 +250,22 @@ type StepConditionResponse struct {
 
 // --- Run Request/Response Types ---
 
+// SetViaLabels wires the labels of runs AI agents and API keys started.
+func (h *ScanWorkflowHandler) SetViaLabels(r vialabel.Reader) { h.labels = r }
+
+// attachRunVias puts the label of the AI agent or API key that started each run.
+func attachRunVias(w http.ResponseWriter, r *http.Request, log *logger.Logger, labels vialabel.Reader, page []*RunResponse) bool {
+	return attachVias(w, r, log, labels, middleware.GetTenantID(r.Context()), vialabel.RecordScanRun, page,
+		func(x **RunResponse) (string, **ViaResponse) { return (*x).ID, &(*x).Via })
+}
+
 // RunResponse represents the response for a scan run.
 type RunResponse struct {
 	ID             string `json:"id"`
 	TenantID       string `json:"tenant_id"`
 	ScanWorkflowID string `json:"scan_workflow_id"`
+	// Via is the AI agent or API key that started the run; absent for a person or a schedule.
+	Via *ViaResponse `json:"via,omitempty"`
 	// Intensity is the probe ceiling the run started with:
 	// passive, active or intrusive; absent for a run without one.
 	Intensity string  `json:"intensity,omitempty" enums:"passive,active,intrusive"`
@@ -337,6 +355,48 @@ type RunResponse struct {
 	// WindowWaits: the targets that had to wait for their scan windows when
 	// the run started, and until when.
 	WindowWaits *RunWindowWaitsResponse `json:"window_waits,omitempty"`
+	// NamesHidden counts the target names left out because they are outside
+	// the reader's data scope; the counts of targets are complete.
+	NamesHidden int `json:"names_hidden,omitempty"`
+	// TextHidden: error messages and warnings are left out, because the run
+	// has targets outside the reader's data scope.
+	TextHidden bool `json:"text_hidden,omitempty"`
+	// Selection is the rule that chose assets for this run, as it was then.
+	Selection *RunSelectionResponse `json:"selection,omitempty"`
+}
+
+// RunSelectionResponse is what a run did with the scan's rule that chooses
+// assets: numbers only, no asset is named.
+type RunSelectionResponse struct {
+	// Rule is {"v":1,"filter":{...}}, resolved as OwnerID when the run started.
+	Rule    json.RawMessage `json:"rule" swaggertype:"object"`
+	OwnerID string          `json:"owner_id"`
+	// Matched assets were not archived; Archived ones were left out.
+	Matched  int `json:"matched"`
+	Archived int `json:"archived"`
+	// Withheld of the matched ones are outside the data scope of the person
+	// who started the run and were left out.
+	Withheld int `json:"withheld"`
+	// AssetsSHA256 is the SHA-256 of the matched asset ids, sorted, one a line.
+	AssetsSHA256 string `json:"assets_sha256"`
+}
+
+// toRunSelection reads what the trigger records in the run context.
+func toRunSelection(rc map[string]any) *RunSelectionResponse {
+	raw, ok := rc[scansvc.RunContextKeySelection]
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var in scansvc.RunSelection
+	if json.Unmarshal(b, &in) != nil || !json.Valid([]byte(in.Rule)) {
+		return nil
+	}
+	return &RunSelectionResponse{Rule: json.RawMessage(in.Rule), OwnerID: in.OwnerID, Matched: in.Matched,
+		Archived: in.Archived, Withheld: in.Withheld, AssetsSHA256: in.AssetsSHA}
 }
 
 // RunWindowWaitsResponse lists the targets of a run that wait for their
@@ -369,6 +429,9 @@ type RunTaskPageResponse struct {
 	Data []RunTaskResponse `json:"data"`
 	// NextCursor continues after Data; absent on the last page.
 	NextCursor string `json:"next_cursor,omitempty"`
+	// NamesHidden counts the target names left out because they are outside
+	// the reader's data scope.
+	NamesHidden int `json:"names_hidden,omitempty"`
 }
 
 // RunTaskSummaryResponse counts a run's tasks by status (RFC-046 §4.1).
@@ -1305,6 +1368,9 @@ func (h *ScanWorkflowHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := withRunTriggerLabel(toRunResponse(run), runTriggerNames(r.Context(), h.users, h.logger, run))
+	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
+		return
+	}
 	if resp.ZoneSplit != nil && len(resp.ZoneSplit.Groups) > 0 {
 		// The zone runs, read in the run's tenant.
 		children, err := h.service.ZoneRuns(r.Context(), run)
@@ -1325,6 +1391,11 @@ func (h *ScanWorkflowHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		h.withHostWaits(r.Context(), tenantID, run.ID.String(), resp.Tasks)
 		resp.TasksTruncated = tasks.Truncated
 		resp.TasksNextCursor = tasks.NextCursor
+	}
+	if err := h.readerNames.forRun(r.Context(), tenantID, resp); err != nil {
+		h.logger.Error("failed to limit the run to the reader's data scope", "run_id", run.ID.String(), "error", err)
+		apierror.InternalServerError("failed to read the run").WriteJSON(w)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1379,6 +1450,7 @@ func (h *ScanWorkflowHandler) scanRunsListRoute() filterquery.Route {
 // @Param  sensor_id  query  []string  false  "sensor that took a task of the run: any of (comma list)"  collectionFormat(csv)
 // @Param  sensor_id_not  query  []string  false  "sensor that took a task of the run: none of (comma list)"  collectionFormat(csv)
 // @Param  origin  query  string  false  "origin equals"  Enums(user, system)
+// @Param  via  query  string  false  "AI agent (any: any AI agent; a label id: that AI agent or API key) equals"
 // @Param  created_at_gte  query  string  false  "created at at least (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_lte  query  string  false  "created at at most (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
 // @Param  created_at_gt  query  string  false  "created at greater than (RFC 3339, YYYY-MM-DD, -P30D ago or P30D ahead)"
@@ -1463,6 +1535,14 @@ func (h *ScanWorkflowHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 			items[i].ManagedBy = managers[*run.ScanID]
 		}
 	}
+	if err := h.readerNames.forRuns(r.Context(), tenantID, items...); err != nil {
+		h.logger.Error("failed to limit the runs to the reader's data scope", "error", err)
+		apierror.InternalServerError("failed to read the runs").WriteJSON(w)
+		return
+	}
+	if !attachRunVias(w, r, h.logger, h.labels, items) {
+		return
+	}
 
 	resp := pagination.Result[*RunResponse]{
 		Data:       items,
@@ -1517,6 +1597,11 @@ func (h *ScanWorkflowHandler) ListRunTasks(w http.ResponseWriter, r *http.Reques
 	}
 	resp := RunTaskPageResponse{Data: toRunTaskResponses(page.Items), NextCursor: page.NextCursor}
 	h.withHostWaits(r.Context(), tenantID, runID, resp.Data)
+	if resp.NamesHidden, err = h.readerNames.forTasks(r.Context(), tenantID, runID, resp.Data); err != nil {
+		h.logger.Error("failed to limit the run's tasks to the reader's data scope", "error", err)
+		apierror.InternalServerError("failed to read the run's tasks").WriteJSON(w)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 }
@@ -1780,6 +1865,7 @@ func toRunResponse(r *scanrundom.Run) *RunResponse {
 		}
 		resp.Dispatch = toRunDispatchResponse(r.Context)
 		resp.WindowWaits = toRunWindowWaits(r.Context)
+		resp.Selection = toRunSelection(r.Context)
 		// Names the sensors found no longer resolve: an informational skip
 		// group (a fact about the names, never a failure), next to the
 		// dispatch groups.

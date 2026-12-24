@@ -62,6 +62,7 @@ type Repositories struct {
 	SeverityRequest  *postgres.SeverityRequestRepository
 	AssetRiskRequest *postgres.AssetRiskRequestRepository
 	FindingActivity  *postgres.FindingActivityRepository
+	ViaLabel         *postgres.ViaLabelRepository
 	AITriage         *postgres.AITriageRepository              // AI-powered vulnerability triage
 	AITriageBudget   *postgres.AITriageBudgetRepository        // Per-tenant LLM token budget (RFC-008)
 	TenantAISettings *postgres.TenantAISettingsRepository      // Organizations' AI settings (consent, source, own provider)
@@ -124,6 +125,9 @@ type Repositories struct {
 	TicketMapping             *postgres.TicketMappingRepository
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
+	TicketingSyncSettings     *postgres.TicketingSyncSettingsRepository
+	ConnectionStatus          *postgres.ConnectionStatusRepository
+	JiraChanges               *postgres.JiraChangeRepository
 	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
 
@@ -138,6 +142,8 @@ type Repositories struct {
 	Outbox                     *postgres.OutboxRepository
 	OutboxEvent                *postgres.OutboxEventRepository
 	Notification               *postgres.NotificationRepository
+	// WorkMail queues e-mail about people's own work.
+	WorkMail *postgres.WorkMailRepository
 
 	// Sensors & Commands
 	Sensor       *postgres.SensorRepository
@@ -186,6 +192,8 @@ type Repositories struct {
 	// Scan coverage rotation (RFC-007)
 	ScanCoverage *postgres.ScanCoverageRepository
 	VAEvidence   *postgres.VAEvidenceRepository
+	// ConnectorScope: what a connector's source is set to scan.
+	ConnectorScope *postgres.ConnectorScopeRepository
 
 	// Scan zones (RFC-023)
 	ScanZone *postgres.ScanZoneRepository
@@ -478,6 +486,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		SeverityRequest:  postgres.NewSeverityRequestRepository(db),
 		AssetRiskRequest: postgres.NewAssetRiskRequestRepository(db),
 		FindingActivity:  postgres.NewFindingActivityRepository(db),
+		ViaLabel:         postgres.NewViaLabelRepository(db),
 		AITriage:         postgres.NewAITriageRepository(db),       // AI-powered vulnerability triage
 		AITriageBudget:   postgres.NewAITriageBudgetRepository(db), // RFC-008 monthly LLM token budget
 		TenantAISettings: postgres.NewTenantAISettingsRepository(db),
@@ -541,6 +550,9 @@ func newRepositories(db *postgres.DB) *Repositories {
 		TicketMapping:             postgres.NewTicketMappingRepository(db),
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
+		TicketingSyncSettings:     postgres.NewTicketingSyncSettingsRepository(db),
+		ConnectionStatus:          postgres.NewConnectionStatusRepository(db),
+		JiraChanges:               postgres.NewJiraChangeRepository(db),
 		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),
 
@@ -554,6 +566,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		Outbox:       postgres.NewOutboxRepository(db),
 		OutboxEvent:  postgres.NewOutboxEventRepository(db),
 		Notification: postgres.NewNotificationRepository(db),
+		WorkMail:     postgres.NewWorkMailRepository(db),
 
 		// Sensors & Commands
 		Sensor:                 postgres.NewSensorRepository(db),
@@ -580,8 +593,9 @@ func newRepositories(db *postgres.DB) *Repositories {
 		IngestReport:           postgres.NewIngestReportRepository(db),
 
 		// Scan coverage rotation (RFC-007)
-		ScanCoverage: postgres.NewScanCoverageRepository(db),
-		VAEvidence:   postgres.NewVAEvidenceRepository(db),
+		ScanCoverage:   postgres.NewScanCoverageRepository(db),
+		VAEvidence:     postgres.NewVAEvidenceRepository(db),
+		ConnectorScope: postgres.NewConnectorScopeRepository(db),
 
 		// Scan zones (RFC-023)
 		ScanZone:            postgres.NewScanZoneRepository(db),

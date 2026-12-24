@@ -68,7 +68,7 @@ type Requester struct {
 }
 
 // Requester roles a rule may name by name (custom roles by id).
-var requesterRoleNames = []string{RoleOwner, RoleAdmin, "member", "viewer"}
+var requesterRoleNames = []string{RoleOwner, RoleAdmin, "member", "fix_lead", "fixer", "viewer"}
 
 // Hours is a weekly schedule: Match "outside" (the default) catches scans
 // outside every window, "inside" scans inside one. Times are wall-clock

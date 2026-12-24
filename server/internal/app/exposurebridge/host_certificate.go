@@ -69,6 +69,14 @@ const AutoResolveSupersededNote = "Resolved automatically: replaced by the certi
 // certificate is high.
 const certificateExpiringHigh = 7 * 24 * time.Hour
 
+// expirySeverity is the severity of a certificate that expires at notAfter.
+func expirySeverity(notAfter, now time.Time) exposure.Severity {
+	if notAfter.Before(now.Add(certificateExpiringHigh)) {
+		return exposure.SeverityHigh
+	}
+	return exposure.SeverityMedium
+}
+
 // maxDetailSANs bounds the names copied into an exposure's details.
 const maxDetailSANs = 20
 
@@ -209,11 +217,7 @@ func judgeHostCertificate(host string, cert map[string]any, now time.Time) []hos
 	case certFlag(cert, "expired") || (hasNotAfter && notAfter.Before(now)):
 		out = append(out, hostCertificateFinding{hostCertificateKinds[0], exposure.SeverityHigh})
 	case hasNotAfter && notAfter.Before(now.Add(certificateExpiryWindow)):
-		sev := exposure.SeverityMedium
-		if notAfter.Before(now.Add(certificateExpiringHigh)) {
-			sev = exposure.SeverityHigh
-		}
-		out = append(out, hostCertificateFinding{hostCertificateKinds[1], sev})
+		out = append(out, hostCertificateFinding{hostCertificateKinds[1], expirySeverity(notAfter, now)})
 	}
 	if hasNotBefore && now.Before(notBefore) {
 		out = append(out, hostCertificateFinding{hostCertificateKinds[2], exposure.SeverityMedium})
