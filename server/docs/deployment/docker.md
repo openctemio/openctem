@@ -380,7 +380,8 @@ it verifies:
 2. Under "Test a destination", enter the service's host name
    (`gitlab.example.com`, no `https://` or path). The page lists each address
    the name resolves to and whether the platform may reach it; a blocked
-   private address comes with the range that would open it.
+   private address comes with the one address (`/32`, or `/128` for IPv6) that
+   would open it.
 3. Add the narrowest range that holds the service (its `/32`, or its `/24`),
    with a note such as "GitLab", and save with a reason. The change applies
    without a restart, on every API server within 15 seconds, and is recorded in

@@ -68,6 +68,7 @@ const TEST_REASONS = [
   'sender_rejected',
   'relay_denied',
   'host_rejected',
+  'host_not_found',
   'connect_failed',
   'timeout',
   'not_configured',

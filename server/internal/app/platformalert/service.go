@@ -67,7 +67,11 @@ const deliveryTimeout = 10 * time.Second
 
 // Errors of the service.
 var (
-	ErrInvalid       = fmt.Errorf("%w: invalid alert webhook", shared.ErrValidation)
+	ErrInvalid = fmt.Errorf("%w: invalid alert webhook", shared.ErrValidation)
+	// ErrHostNotFound: the host name does not resolve.
+	ErrHostNotFound = fmt.Errorf("%w: the host name was not found", ErrInvalid)
+	// ErrHostBlocked: the host has an address the platform may not connect to.
+	ErrHostBlocked   = fmt.Errorf("%w: the host has a private or reserved address that is not open", ErrInvalid)
 	ErrNoActor       = errors.New("an alert webhook change needs an administrator")
 	ErrNotConfigured = errors.New("no alert webhook is set")
 	// ErrDelivery: the receiver could not be reached or refused the alert.
@@ -164,7 +168,13 @@ func (s *Service) checkURL(raw string) (string, error) {
 	}
 	if err := s.validate(raw); err != nil {
 		// Never echo the address: it is a credential.
-		return "", fmt.Errorf("%w: the address is not allowed (internal or unresolvable host)", ErrInvalid)
+		switch {
+		case errors.Is(err, httpsec.ErrUnresolvable):
+			return "", ErrHostNotFound
+		case errors.Is(err, httpsec.ErrBlockedDestination):
+			return "", ErrHostBlocked
+		}
+		return "", fmt.Errorf("%w: the address is not allowed", ErrInvalid)
 	}
 	return strings.ToLower(u.Hostname()), nil
 }

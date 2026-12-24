@@ -51,8 +51,12 @@ const (
 	CodeSettingLockedByEnvironment apierror.Code = "SETTING_LOCKED_BY_ENVIRONMENT"
 	CodeRegionAlreadySet           apierror.Code = "REGION_ALREADY_SET"
 	CodeRegionOrganizationsExist   apierror.Code = "REGION_ORGANIZATIONS_EXIST"
-	CodeSettingTestFailed          apierror.Code = "SETTING_TEST_FAILED"
-	CodeSettingNotConfigured       apierror.Code = "SETTING_NOT_CONFIGURED"
+	// CodeAlertHostNotFound and CodeAlertHostBlocked: why an alert webhook
+	// address was refused. Only a platform owner can change that address.
+	CodeAlertHostNotFound    apierror.Code = "ALERT_HOST_NOT_FOUND"
+	CodeAlertHostBlocked     apierror.Code = "ALERT_HOST_BLOCKED"
+	CodeSettingTestFailed    apierror.Code = "SETTING_TEST_FAILED"
+	CodeSettingNotConfigured apierror.Code = "SETTING_NOT_CONFIGURED"
 )
 
 // AdminDirectory resolves who last changed a setting.
@@ -804,7 +808,7 @@ func (h *AdminPlatformSettingsHandler) GetAlertWebhook(w http.ResponseWriter, r 
 
 // UpdateAlertWebhook changes the alert webhook.
 // @Summary      Change the alert webhook
-// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; internal addresses are refused. The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; a host with a private address is refused unless its range is open (ALERT_HOST_BLOCKED), as is a name that does not resolve (ALERT_HOST_NOT_FOUND). The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -825,7 +829,14 @@ func (h *AdminPlatformSettingsHandler) UpdateAlertWebhook(w http.ResponseWriter,
 	}
 	s, err := h.Alerts.Update(r.Context(), actor, platformalert.Input{Enabled: req.Enabled, URL: req.URL, Secret: req.Secret, Reason: req.Reason},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
-	if err != nil {
+	switch {
+	case errors.Is(err, platformalert.ErrHostNotFound): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, err.Error()).WriteJSON(w)
+		return
+	case errors.Is(err, platformalert.ErrHostBlocked): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, err.Error()).WriteJSON(w)
+		return
+	case err != nil:
 		h.writeSettingError(w, "alert webhook", err)
 		return
 	}
