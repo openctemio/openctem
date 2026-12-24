@@ -618,8 +618,8 @@ func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
 					}
 					return nil
 				}
-				others := make([]*memRun, 0, 5)
-				for range 5 {
+				others := make([]*memRun, 0, 20) // more than run at the same time
+				for range cap(others) {
 					others = append(others, r.press(aitriagedom.LanePress, shared.NewID()))
 				}
 				w := r.replica(t.Context())

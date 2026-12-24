@@ -177,7 +177,7 @@ two API replicas on one database.
     answered.
 21. **A day passes** (R14): a run that waited 24 hours ends with that reason.
 22. **One finding the provider fails on** (R14): its call ends with an error of the
-    provider's server, or as overload, each time. The 5 requests behind it are answered
+    provider's server, or as overload, each time. The 20 requests behind it are answered
     within minutes; it keeps waiting and has lost no try.
 23. **Away for half an hour, 50 waiting** (R14): once the provider is back and the connection's
     wait of at most 5 minutes is over, all are answered within 2 minutes and the time of their calls.
