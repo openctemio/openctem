@@ -82,7 +82,7 @@ A URL entry covers one scheme and port; `*://` covers http and https.
 
 - `https://app.example.com` or `https://app.example.com/` is the whole site.
 - An entry with a query (`https://app.example.com/search?id=7`) covers that query
-  on that path only. Crawls and template scans keep out of the whole path.
+  on that path only. For crawls and template scans the whole path is a deny path.
 - An entry for `*.example.com` also covers `example.com` itself, as a domain
   entry does: `https://*.example.com/admin` also excludes
   `https://example.com/admin`.
