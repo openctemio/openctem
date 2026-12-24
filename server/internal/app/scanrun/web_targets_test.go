@@ -58,6 +58,21 @@ func TestHopRouter_ExcludedSite(t *testing.T) {
 	}
 }
 
+// The probe asks for no PDF, so it keeps a host of which those are excluded.
+func TestHopRouter_ProbeKeepsHostOfAPatternItNeverAsks(t *testing.T) {
+	f := newChainFixture(t)
+	f.run.Context = map[string]any{"targets": []string{"app.acme.com"}}
+	f.exclude("https://app.acme.com/*.pdf")
+	for _, k := range []string{"subs", "dns", "ports"} {
+		f.settle(k, scanrun.StepRunStatusCompleted)
+	}
+	f.output("ports", "app.acme.com:443", "service", "open_port", "")
+	f.schedule(t)
+	if got := f.allCommandTargets(t); !slices.Contains(got, "app.acme.com:443") {
+		t.Fatalf("probe targets = %q, want app.acme.com:443", got)
+	}
+}
+
 // Hosts with an excluded path get a probe job of their own, so that only that
 // job follows no redirect.
 func TestHopRouter_ExcludedPathHasItsOwnJob(t *testing.T) {

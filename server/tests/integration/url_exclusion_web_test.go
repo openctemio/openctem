@@ -198,6 +198,7 @@ func TestURLExclusions_ProbeFollowsNoRedirect(t *testing.T) {
 	for name, seed := range map[string]func(shared.ID){
 		"url":                 func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "https://"+urlHost+"/admin") },
 		"url of another port": func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "http://"+urlHost+":8080/logout") },
+		"no fixed start":      func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "https://"+urlHost+"/*.pdf") },
 		"path":                func(tn shared.ID) { seedPathExclusion(t, db, tn, urlHost, "/admin") },
 		"no excluded path":    func(tn shared.ID) { seedPathExclusion(t, db, tn, "elsewhere.example.net", "/admin") },
 	} {
@@ -220,6 +221,25 @@ func TestURLExclusions_ProbeFollowsNoRedirect(t *testing.T) {
 				t.Errorf("run notes: %q", w)
 			}
 		})
+	}
+	// A range is refused for a direct job when an exclusion is on an address in it.
+	ranged := seedLifecycleTenant(context.Background(), t, db)
+	seedApprovedExclusion(t, db, ranged, "url", "https://203.0.113.7/admin")
+	for _, tool := range []string{"httpx", "webshot", "nuclei", "katana"} {
+		cmd := newScanCommand(t, ranged, map[string]any{"scanner": tool, "targets": []string{"203.0.113.0/28"}})
+		if err := guardedCommands(db, scopeService(db)).Create(context.Background(), cmd); err == nil {
+			t.Errorf("%s: a range that holds an address with an excluded path is accepted", tool)
+		}
+	}
+	// A tool without the setting: the run says it.
+	shot := seedLifecycleTenant(context.Background(), t, db)
+	seedPathExclusion(t, db, shot, urlHost, "/admin")
+	run, err := quickScan(t, db, shot, "webshot", "http://"+urlHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := runWarnings(t, db, run); !strings.Contains(w, "cannot be told not to follow redirects") {
+		t.Errorf("run notes: %q", w)
 	}
 	// Whatever the scan or the caller asked for.
 	tenant := seedLifecycleTenant(context.Background(), t, db)
