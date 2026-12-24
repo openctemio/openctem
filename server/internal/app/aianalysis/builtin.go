@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
+	"github.com/openctemio/openctem/server/internal/app/aisecond"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
@@ -451,6 +452,8 @@ type prepared struct {
 	settings tenant.AISettings
 	bundle   *aibundle.Bundle
 	ret      *retrieval
+	// ceiling is the data class that may be sent.
+	ceiling aipolicy.Class
 }
 
 // execute runs a prepared single-shot kind: prepare, the model call in the
@@ -493,7 +496,21 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, stop
 	}
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote}
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote,
+		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
+			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
+			if err != nil {
+				e.logger.Error("AI second question: masking unavailable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+			}
+			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: e.cfg.Timeout},
+				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
+					FalsePositive: falsePositive, Severity: severity})
+			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
+			if r.Err != nil {
+				e.logger.Warn("AI second question", "run_id", run.ID.String(), "reason", r.Reason, "error", logger.SanitizeError(r.Err))
+			}
+			return r.Reason
+		}}
 	actions, cited, err := e.apply(ctx, p, run, finding, kind, in, uc)
 	if err != nil {
 		return actions, err
@@ -503,6 +520,21 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	}
 	e.finish(ctx, run, aidom.RunCompleted, nil)
 	return actions, nil
+}
+
+// maskerNow is a masker by the setting as it is now, for a second question to
+// the connection of the first: real data may have been turned off since. Its
+// answer holds no names, so its mapping is not kept.
+func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, error) {
+	key := make([]byte, aimask.KeySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	in, err := e.inputs.BundleInput(ctx, tenantID, f, prep.ceiling, prep.settings.Connection(), key)
+	if err != nil {
+		return nil, err
+	}
+	return aibundle.NewMasker(in)
 }
 
 // scheduledPlaceWait is how long an AI agent's own run waits for a place.
@@ -646,7 +678,7 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 			return nil, refused(RunErrBudgetExhausted)
 		}
 	}
-	return &prepared{settings: settings, bundle: bundle, ret: ret}, nil
+	return &prepared{settings: settings, bundle: bundle, ret: ret, ceiling: ceiling}, nil
 }
 
 // unmaskPayload puts real values back into every string of a validated
@@ -702,6 +734,9 @@ type applyInput struct {
 	// findQuote looks for a quote in the field it names, as the model saw it
 	// (nil: the bundle is not known here, as for a worker's result).
 	findQuote func(ref, quote string) (string, bool)
+	// second asks the model again without free text before an opinion that
+	// lowers the finding is filed (package aisecond; nil: not possible here).
+	second func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string
 	// provenance adds what only the caller knows (the worker, the result).
 	provenance func(aidom.Provenance) aidom.Provenance
 }
@@ -756,7 +791,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if in.provenance != nil {
 		base = in.provenance(base)
 	}
-	ac := &actor{e: e, p: p, run: run, uc: uc, finding: finding.ID(), version: finding.RowVersion(), versioned: finding.HasRowVersion()}
+	ac := &actor{e: e, p: p, run: run, uc: uc, second: in.second, finding: finding.ID(), version: finding.RowVersion(), versioned: finding.HasRowVersion()}
 	if in.seenVersion != nil {
 		ac.version, ac.versioned = *in.seenVersion, true
 	}
@@ -802,6 +837,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 			refs = append(refs, x.Ref)
 		}
 		ac.suffix = sourcesLine(clean, in.ret)
+		ac.evidence = ev
 		if unknown {
 			reasons = append(reasons, aidom.ReviewUnknownPlaceholder)
 		}
@@ -814,9 +850,15 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		prov := base
 		prov.Evidence = refs
 		actions = append(actions, ac.do(aidom.WithProvenance(ctx, prov), k, norm, sg.Confidence, reasons))
+		if ac.stop != nil {
+			break
+		}
 	}
 	run.Actions = ac.done
 	run.ActionLog, run.Outcome = actionLog(actions), runOutcome(actions)
+	if ac.stop != nil {
+		return actions, cited, ac.stop
+	}
 	return actions, cited, nil
 }
 
@@ -914,6 +956,13 @@ type actor struct {
 	done      int
 	// suffix names the knowledge the current suggestion cited.
 	suffix string
+	// evidence is what the current suggestion cited, with real values.
+	evidence []aidom.Evidence
+	// second is applyInput.second.
+	second func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string
+	// stop: what the run needs was switched off or taken away during the
+	// second question (readyToApply). Nothing more is written.
+	stop *runError
 }
 
 func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, confidence float64, reasons []string) Action {
@@ -948,7 +997,19 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			// The person who started this run could otherwise approve the
 			// request it files as the "second person" (RFC-132 D7).
 			return a.comment(ctx, k, text, reasonTriggeredByUser)
+		case v.Verdict == aidom.VerdictLikelyFalsePositive && !a.supportsLowering(ctx, false):
+			return a.comment(ctx, k, "AI verdict: unsure. "+plainText(v.Reason)+unsureNote[reasonNoIndependentEvidence], reasonNoIndependentEvidence)
 		case v.Verdict == aidom.VerdictLikelyFalsePositive && a.p.Can("findings:write"):
+			why := a.secondLook(ctx, true, "", confidence, "findings:write")
+			if a.stop != nil {
+				return Action{Kind: string(k), Outcome: ActionSkipped, Reason: a.stop.code}
+			}
+			if note := unsureNote[why]; note != "" {
+				text = "AI verdict: unsure. " + plainText(v.Reason) + note
+			}
+			if why != "" {
+				return a.comment(ctx, k, text, why)
+			}
 			return a.change(ctx, k, text, func() (ActionOutcome, error) {
 				err := a.e.commands.RequestFalsePositive(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, aiJustification(v.Reason))
 				return ActionRequested, err
@@ -998,6 +1059,16 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			// run as the second person (RFC-132 D7): leave it as a comment.
 			return a.comment(ctx, k, text, reasonTriggeredByUser)
 		}
+		if !a.supportsLowering(ctx, true) {
+			return a.comment(ctx, k, text+unsureNote[reasonNoIndependentEvidence], reasonNoIndependentEvidence)
+		}
+		why := a.secondLook(ctx, false, to, confidence, "findings:severity")
+		if a.stop != nil {
+			return Action{Kind: string(k), Outcome: ActionSkipped, Reason: a.stop.code}
+		}
+		if why != "" {
+			return a.comment(ctx, k, text+unsureNote[why], why)
+		}
 		return a.change(ctx, k, text, func() (ActionOutcome, error) {
 			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(v.Reason))
 			if requested {
@@ -1007,6 +1078,50 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 		})
 	}
 	return Action{Kind: string(k), Outcome: ActionSkipped, Reason: "unknown_kind"}
+}
+
+// reasonNoIndependentEvidence: an opinion that lowers the finding rests only
+// on text that came with it.
+const reasonNoIndependentEvidence = "no_independent_evidence"
+
+// unsureNote says in the comment why an opinion that lowers the finding waits
+// for a person.
+var unsureNote = map[string]string{
+	reasonNoIndependentEvidence: "\n\nPlease decide: only the finding's own text speaks for this.",
+	aisecond.ReasonDisagrees:    "\n\nPlease decide: asked again without the finding's own text, the AI did not come to this opinion.",
+	aisecond.ReasonNotAsked:     "\n\nPlease decide: the AI could not be asked a second time.",
+	aisecond.ReasonWorker:       "\n\nPlease decide: this is the opinion of an AI worker, and the platform cannot check it with a second question.",
+}
+
+// supportsLowering reports whether the current suggestion quotes evidence the
+// platform or a tool made (aibundle.SupportsLowering).
+func (a *actor) supportsLowering(ctx context.Context, severity bool) bool {
+	f, err := a.e.findings.GetByID(ctx, a.run.TenantID, a.finding)
+	return err == nil && aibundle.SupportsLowering(f, a.evidence, severity)
+}
+
+// secondLook asks again without the finding's own text and returns why the
+// opinion stays a suggestion, "" when it may be filed. A run without a second
+// question (an AI worker's result) files nothing that lowers a finding.
+//
+// The question takes time, so everything that may stop the run is read again
+// after it (readyToApply). What that read returns counts from here on: the
+// rights, the use case, and a.stop, after which nothing is written.
+func (a *actor) secondLook(ctx context.Context, falsePositive bool, severity vulnerability.Severity, confidence float64, perm string) string {
+	if a.second == nil {
+		return aisecond.ReasonWorker
+	}
+	why := a.second(ctx, falsePositive, severity)
+	p, uc, stop := a.e.readyToApply(ctx, a.run)
+	if stop != nil {
+		a.stop = stop
+		return stop.code
+	}
+	a.p, a.uc = p, uc
+	if why == "" && (!uc.MayApply(confidence) || !p.Can(perm)) {
+		return a.holdReason(nil, confidence)
+	}
+	return why
 }
 
 // reasonNotNew: a true-positive verdict on a finding that is no longer new

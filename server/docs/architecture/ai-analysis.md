@@ -222,7 +222,9 @@ the run's logical state: `queued`, `running`, `waiting_tool`, `waiting_approval`
    (`not_configured`), the use case (`use_case_off`), the AI agent (paused, disabled or deleted:
    `ai_agent_unavailable`) and the person who asked. If one of them cannot be read, the run fails
    (`internal_error`, `rights_not_checked` for the person). Either way nothing is written and the
-   tokens stay counted. In `auto_apply`, at or above the use case's minimum
+   tokens stay counted. When the model is asked a second time before a request that lowers a
+   finding ([spec](../specs/ai-lowering-second-question.md)), all of this is read once more after
+   that answer; a stop then ends the run before the request and before every later item. In `auto_apply`, at or above the use case's minimum
    confidence:
 
 | Output | Command | Needs | Result |
