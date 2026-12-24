@@ -292,6 +292,127 @@ export function SplitDialog({
   )
 }
 
+/** What the edit dialog sends: only what changed (a null clears). */
+export interface EditTaskChanges {
+  title?: string
+  assignee_user_id?: string | null
+  assignee_group_id?: string | null
+  deadline?: string | null
+  confirm_owner_access?: boolean
+}
+
+/**
+ * Correct a task: its title, owner (a person or a team) and deadline. The
+ * owner rules are the server's: a new owner who cannot see the task's
+ * findings needs the consent of an assigner.
+ */
+export function EditTaskDialog({
+  task,
+  open,
+  onOpenChange,
+  onSave,
+  busy,
+}: {
+  task: RemediationTask
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  onSave: (changes: EditTaskChanges) => void
+  busy?: boolean
+}) {
+  const { t } = useTranslation()
+  const owners = useOwnerNames(open)
+  const { hasPermission } = usePermissions()
+  const canAssign = hasPermission(Permission.FindingsAssign)
+  const { data: access } = useOwnerCandidates({ taskId: task.id }, '', open)
+  const startDate = task.deadline ? task.deadline.slice(0, 10) : ''
+  const [title, setTitle] = useState(task.title)
+  const [owner, setOwner] = useState<OwnerValue | null>(null)
+  const [date, setDate] = useState(startDate)
+  const [consent, setConsent] = useState(false)
+  useEffect(() => {
+    if (open) {
+      setTitle(task.title)
+      setOwner(null)
+      setDate(task.deadline ? task.deadline.slice(0, 10) : '')
+      setConsent(false)
+    }
+  }, [open, task.title, task.deadline])
+  const current: OwnerValue = { userId: task.assignee_user_id, groupId: task.assignee_group_id }
+  const ownerChanged =
+    !!owner && (owner.userId !== current.userId || owner.groupId !== current.groupId)
+  const gap = ownerChanged && owner ? gapOf(access, owner) : undefined
+  const needsConsent = !!gap && (!canAssign || !consent)
+  const changes: EditTaskChanges = {}
+  if (title.trim() && title.trim() !== task.title) changes.title = title.trim()
+  if (ownerChanged && owner) {
+    changes.assignee_user_id = owner.userId ?? null
+    changes.assignee_group_id = owner.groupId ?? null
+    if (gap && consent) changes.confirm_owner_access = true
+  }
+  if (date !== startDate) changes.deadline = date || null
+  const dirty = Object.keys(changes).length > 0
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>{t('remediationHub.edit.title')}</DialogTitle>
+          <DialogDescription>{t('remediationHub.edit.description')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <div className="space-y-1">
+            <Label htmlFor="edit-task-title">{t('remediationHub.accept.taskTitle')}</Label>
+            <Input
+              id="edit-task-title"
+              value={title}
+              maxLength={300}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="edit-task-owner">{t('remediationHub.edit.owner')}</Label>
+            <OwnerCombobox
+              id="edit-task-owner"
+              label={t('remediationHub.edit.owner')}
+              value={owner ?? current}
+              suggested={current}
+              suggestedLabel={t('remediationHub.split.current')}
+              onChange={setOwner}
+              users={owners.users}
+              groups={owners.groups}
+              usersState={owners.usersState}
+              groupsState={owners.groupsState}
+              access={access}
+              canAssign={canAssign}
+              consent={consent}
+              onConsentChange={setConsent}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="edit-task-deadline">{t('remediationHub.accept.deadline')}</Label>
+            <Input
+              id="edit-task-deadline"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              {t('remediationHub.accept.deadlineHint')}
+            </p>
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t('remediationHub.actions.cancel')}
+          </Button>
+          <Button disabled={busy || !dirty || needsConsent} onClick={() => onSave(changes)}>
+            {t('remediationHub.edit.save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function CancelTaskDialog({
   open,
   onOpenChange,
