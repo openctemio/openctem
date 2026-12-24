@@ -252,7 +252,7 @@ func (f *finder) edits(s string) []edit {
 		for ; at >= head[0]; at = f.shorter[at] {
 			n := len(f.sorted[at])
 			// A short value can be a part of a word: "1234" of "123456".
-			if n > same || n < 12 && !(begins(s, i) && ends(s, i+n)) {
+			if n > same || n < 12 && (!begins(s, i) || !ends(s, i+n)) {
 				continue
 			}
 			if i+n > done {
