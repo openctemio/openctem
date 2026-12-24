@@ -7,15 +7,15 @@ import (
 	"time"
 )
 
-// Personal data a pattern can recognise in a text that leaves the platform:
+// Personal data a pattern can recognize in a text that leaves the platform:
 // e-mail addresses (MaskEmails) and phone, identity and card numbers. This is
 // the one set of patterns for them.
 //
-// Recognised: 9 to 19 digits in one run (phone, identity and card numbers);
+// Recognized: 9 to 19 digits in one run (phone, identity and card numbers);
 // a phone number in groups, with a leading "+" or 0; a card number in groups
 // that passes its check digit; the form 000-00-0000.
 //
-// Not recognised, because nothing in the text says so: names, postal
+// Not recognized, because nothing in the text says so: names, postal
 // addresses, dates of birth, user names, numbers of fewer than 9 digits,
 // identity numbers with letters, and phone numbers in groups without "+" or 0
 // in front. Any other number of 9 digits or more (an order, a timestamp in
@@ -42,7 +42,7 @@ const (
 	maxPhone      = 15
 )
 
-// MaskPersonal masks the personal data a pattern can recognise in s: the
+// MaskPersonal masks the personal data a pattern can recognize in s: the
 // local part of e-mail addresses, and phone, identity and card numbers. A
 // second pass changes nothing.
 func MaskPersonal(s string) string {
