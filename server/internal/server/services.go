@@ -1062,6 +1062,7 @@ type Services struct {
 	AIRequesterRights aitriage.RequesterRights
 	// AIQueueWorker runs what waits in the AI work queue on this replica.
 	AIQueueWorker *aitriage.QueueWorker
+	AIBudget      *aitriage.BudgetService
 	aiQueue       *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
@@ -2328,6 +2329,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			}, log,
 		)
 		s.AITriage.SetBudgetService(budgetSvc)
+		s.AIBudget = budgetSvc
 
 		// The built-in executor: single-shot kinds in the API process,
 		// through the analyze contract and masking, acting as an AI agent

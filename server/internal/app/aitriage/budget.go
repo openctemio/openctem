@@ -33,7 +33,10 @@ type BudgetStatus struct {
 	Limit       int64
 	Used        int64
 	Remaining   int64 // 0 when Limit == 0 (unlimited)
+	BlockAt     int64 // where the next call is refused; 0 when Limit == 0
 	UsedPct     int   // 0 when Limit == 0
+	// SetByAdmin: a platform administrator set the limit for the organization.
+	SetByAdmin bool
 
 	// NeedsWarn is true when the current run (or the pre-check) has
 	// crossed warn_threshold_pct and no warn event has been emitted
@@ -61,7 +64,13 @@ type BudgetRepository interface {
 	IncrementUsed(ctx context.Context, tenantID shared.ID, periodStart time.Time, delta int64) (int64, error)
 	UpdateLastWarnSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
 	UpdateLastBlockSent(ctx context.Context, tenantID shared.ID, periodStart time.Time, used int64) error
+	// SetLimit stores the monthly tokens an administrator gives an organization;
+	// nil takes them away. GetOrCreate returns them in place of the default.
+	SetLimit(ctx context.Context, tenantID shared.ID, tokens *int64, by shared.ID) error
 }
+
+// MostMonthlyTokens is the largest limit that can be set.
+const MostMonthlyTokens = 1_000_000_000_000
 
 // BudgetRow mirrors the ai_triage_budgets schema for in-memory use.
 type BudgetRow struct {
@@ -69,6 +78,7 @@ type BudgetRow struct {
 	PeriodStart       time.Time
 	PeriodEnd         time.Time
 	TokenLimit        int64 // 0 == unlimited
+	SetByAdmin        bool
 	TokensUsed        int64
 	WarnThresholdPct  int // service default when stored as 0
 	BlockThresholdPct int // service default when stored as 0
@@ -148,11 +158,7 @@ func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimated
 	if row.TokenLimit == 0 { // unlimited
 		return nil
 	}
-	blockPct := row.BlockThresholdPct
-	if blockPct == 0 {
-		blockPct = s.cfg.DefaultBlockPct
-	}
-	blockAt := row.TokenLimit * int64(blockPct) / 100
+	blockAt := s.blockAt(row)
 	if row.TokensUsed+int64(estimatedTokens) >= blockAt {
 		return fmt.Errorf("%w: tenant=%s used=%d estimated=%d block_at=%d",
 			ErrBudgetExceeded, tenantID, row.TokensUsed, estimatedTokens, blockAt)
@@ -193,6 +199,15 @@ func (s *BudgetService) Record(ctx context.Context, tenantID shared.ID, tokens i
 	return nil
 }
 
+// blockAt is how many used tokens end the month's calls.
+func (s *BudgetService) blockAt(row *BudgetRow) int64 {
+	pct := row.BlockThresholdPct
+	if pct == 0 {
+		pct = s.cfg.DefaultBlockPct
+	}
+	return row.TokenLimit * int64(pct) / 100
+}
+
 // Status returns a read-model for UI / dashboard consumption. Works
 // regardless of cfg.Enabled — admins need to see usage even before
 // enforcement kicks in.
@@ -200,7 +215,8 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 	if s.repo == nil {
 		return &BudgetStatus{TenantID: tenantID}, nil
 	}
-	row, err := s.fetchOrInitRow(ctx, tenantID)
+	now := time.Now()
+	row, err := s.repo.GetOrCreate(ctx, tenantID, currentPeriodStart(now), currentPeriodEnd(now), s.cfg.DefaultTokensPerMonth)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +226,10 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 		PeriodEnd:   row.PeriodEnd,
 		Limit:       row.TokenLimit,
 		Used:        row.TokensUsed,
+		SetByAdmin:  row.SetByAdmin,
 	}
 	if row.TokenLimit > 0 {
+		st.BlockAt = s.blockAt(row)
 		st.Remaining = row.TokenLimit - row.TokensUsed
 		if st.Remaining < 0 {
 			st.Remaining = 0
@@ -225,6 +243,15 @@ func (s *BudgetService) Status(ctx context.Context, tenantID shared.ID) (*Budget
 		st.NeedsWarn = row.TokensUsed >= warnAt && row.LastWarnSentUsed < warnAt
 	}
 	return st, nil
+}
+
+// LimitOrganization gives an organization its own monthly tokens, 0 = no limit; nil
+// brings back the default. It holds from the next call on.
+func (s *BudgetService) LimitOrganization(ctx context.Context, tenantID shared.ID, tokens *int64, by shared.ID) error {
+	if tokens != nil && (*tokens < 0 || *tokens > MostMonthlyTokens) {
+		return fmt.Errorf("%w: monthly tokens out of range", shared.ErrValidation)
+	}
+	return s.repo.SetLimit(ctx, tenantID, tokens, by)
 }
 
 // --- helpers ---------------------------------------------------------

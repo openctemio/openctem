@@ -355,6 +355,8 @@ type Handlers struct {
 	// self-service defaults, an organization's limits and denies, the
 	// organization's own usage).
 	Limits *handler.LimitsHandler
+	// AdminAIBudget: the monthly AI tokens of an organization (console).
+	AdminAIBudget *handler.AdminAIBudgetHandler
 	// SecurityOverview: the organization's posture checks and score.
 	SecurityOverview *handler.SecurityOverviewHandler
 	// IdleWorkspace: an organization's idle lifecycle in the console.

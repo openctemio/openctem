@@ -299,6 +299,8 @@ func TestEstimateTokens_RoughHeuristic(t *testing.T) {
 	}
 }
 
+func (m *budgetRepoMock) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }
+
 // Who waits is read from how a run was started. A rule can start one in a
 // person's name; that name keeps no run going when nothing can be counted.
 func TestAITriage_CounterAwayStopsWhatNobodyWaitsFor(t *testing.T) {
