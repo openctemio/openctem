@@ -201,3 +201,14 @@ func TestPrompt_FollowsTheChoiceForTheModel(t *testing.T) {
 		})
 	}
 }
+
+// The second question shows code without its credentials.
+func TestPrompt_CodeWithoutCredentials(t *testing.T) {
+	p := Prompt(request(t, func(f *vulnerability.Finding) {
+		f.SetLocation("deploy/Dockerfile", 3, 3, 0, 0)
+		f.SetSnippet("EXPOSE 8080\nENV DB_PASSWORD=48151623421108")
+	}))
+	if strings.Contains(p, "48151623421108") || !strings.Contains(p, "8080") {
+		t.Errorf("prompt:\n%s", p)
+	}
+}

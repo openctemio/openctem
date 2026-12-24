@@ -213,6 +213,17 @@ func autonomyLoosenedText(reasons []string, next aidom.Autonomy) []string {
 	return out
 }
 
+// AutomaticChangesPaused reports whether changes by AI without a person are held
+// now: paused, or a limit of 0. It counts nothing.
+func (s *Service) AutomaticChangesPaused(ctx context.Context, tenantID shared.ID) (bool, error) {
+	a, err := s.autonomy(ctx, tenantID)
+	if err != nil {
+		return true, err
+	}
+	none := func(limit *int) bool { return limit != nil && *limit == 0 }
+	return a.Paused || none(a.PerHour) || none(a.PerDay), nil
+}
+
 // AllowAutomaticChange is asked by the AI executors right before an AI
 // agent changes a finding without a person. It reports false with the
 // reason (aidom.HoldAutonomyPaused, aidom.HoldLimitReached) when the
