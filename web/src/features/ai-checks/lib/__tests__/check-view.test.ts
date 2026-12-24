@@ -36,17 +36,31 @@ describe('checkNotice', () => {
     expect(checkNotice(check())).toBeNull()
   })
 
-  it.each(['budget', 'model_away'] as const)('%s ends by itself: nothing to press', (reason) => {
+  it.each([
+    ['budget', null],
+    ['model_away', null],
+    // It goes on by itself, but only once the provider takes the requests again.
+    ['provider', 'open_connection'],
+  ] as const)('%s goes on by itself; the lead is %s', (reason, action) => {
     // Whatever the server allows.
-    expect(checkNotice(held(reason, ['reactivate', 'cancel']))).toMatchObject({
+    expect(checkNotice(held(reason, ['suspend', 'reactivate', 'cancel']))).toMatchObject({
       reason,
       waits: true,
-      action: null,
+      action,
     })
   })
 
+  it('says when the model is asked next, only for the two that ask again', () => {
+    const at = '2026-12-24T02:30:00Z'
+    const next = (reason: HeldReason, over = {}) =>
+      checkNotice({ ...held(reason), tries_again_at: at, ...over })?.next
+    expect(next('provider')).toBe(at)
+    expect(next('model_away')).toBe(at)
+    expect(next('person')).toBeNull()
+    expect(next('provider', { tries_again_at: undefined })).toBeNull()
+  })
+
   it.each([
-    ['provider', 'open_connection'],
     ['answers_fail', 'open_connection'],
     ['limit', 'raise_limit'],
     ['connection_changed', 'new_trial'],

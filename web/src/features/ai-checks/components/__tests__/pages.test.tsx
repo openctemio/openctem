@@ -184,15 +184,50 @@ describe('the page of one piece of work', () => {
   })
 
   it('a wait that ends by itself has nothing to press but the end', async () => {
-    page({ held: 'model_away', actions: ['reactivate', 'cancel'] })
+    page({ held: 'budget', actions: ['cancel'] })
     await screen.findByTestId('ai-check-notice')
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['End the work'])
+  })
+
+  it.each(['provider', 'model_away'] as const)(
+    '%s: says when it tries next; a person can pause it or ask now',
+    async (held) => {
+      const waits: Partial<AICheck> = {
+        held,
+        tries_again_at: new Date(Date.now() + 1_800_000).toISOString(),
+        actions: ['suspend', 'reactivate', 'cancel'],
+      }
+      page(waits)
+      expect(await screen.findByTestId('ai-check-notice')).toHaveTextContent(
+        /Next try at .*\d{1,2}:\d{2}/
+      )
+      post.mockResolvedValue(aiCheck(waits))
+      await userEvent.click(button('Pause'))
+      await waitFor(() => expect(post).toHaveBeenCalledWith(`${base}/suspend`, {}))
+      await userEvent.click(button('Try now'))
+      await waitFor(() => expect(post).toHaveBeenCalledWith(`${base}/reactivate`, {}))
+    }
+  )
+
+  it('leaves out a next try that has passed', async () => {
+    page({
+      held: 'provider',
+      tries_again_at: new Date(Date.now() - 60_000).toISOString(),
+      actions: [],
+    })
+    expect(await screen.findByTestId('ai-check-notice')).not.toHaveTextContent('Next try')
+  })
+
+  it('a pause of a person offers no second pause', async () => {
+    page({ held: 'person', actions: ['suspend', 'reactivate'] })
+    await screen.findByRole('button', { name: 'Continue' })
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
 
   // Below 640 px a header button with an icon is a square, so the title keeps its row.
   it('on a phone only the main action keeps its words', async () => {
     page({ held: 'provider', actions: ['reactivate', 'cancel'] })
-    for (const name of ['End the work', 'Continue']) {
+    for (const name of ['End the work', 'Try now']) {
       expect((await screen.findByRole('button', { name })).querySelector('svg')).not.toBeNull()
     }
     expect(

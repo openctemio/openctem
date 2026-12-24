@@ -173,7 +173,7 @@ export function AICheckPage({ id }: { id: string }) {
               {t('aiWork.action.end', 'End the work')}
             </Button>
           )}
-          {actions.includes('suspend') && !check.held && (
+          {actions.includes('suspend') && (!check.held || notice?.retries) && (
             <Button
               type="button"
               variant="outline"
@@ -184,7 +184,7 @@ export function AICheckPage({ id }: { id: string }) {
               {t('aiWork.action.pause', 'Pause')}
             </Button>
           )}
-          {lead?.href && actions.includes('reactivate') && (
+          {(lead?.href || notice?.retries) && actions.includes('reactivate') && (
             <Button
               type="button"
               variant="outline"
@@ -192,7 +192,9 @@ export function AICheckPage({ id }: { id: string }) {
               onClick={() => void act(() => sendCheckCommand(id, 'reactivate'))}
             >
               <Play aria-hidden />
-              {t('aiWork.action.continue', 'Continue')}
+              {notice?.retries
+                ? t('aiWork.action.tryNow', 'Try now')
+                : t('aiWork.action.continue', 'Continue')}
             </Button>
           )}
         </PageHeader>

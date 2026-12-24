@@ -8,7 +8,7 @@
 export type CheckState =
   'preparing' | 'ready' | 'in_line' | 'trial' | 'review' | 'running' | 'done' | 'stopped'
 
-/** Why a check stands still. `model_away` and `budget` go on by themselves. */
+/** Why a check stands still. `model_away`, `provider` and `budget` go on by themselves. */
 export type HeldReason =
   | 'person'
   | 'budget'
@@ -77,6 +77,8 @@ export interface AICheck {
   state: CheckState
   held?: HeldReason
   held_since?: string
+  /** Only while held for `model_away` or `provider`: when the model is asked again. */
+  tries_again_at?: string
   /** Much finished work waits for people, so fewer are asked at once. Not a stop. */
   slow: boolean
   level: CheckLevel

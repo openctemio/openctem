@@ -17,8 +17,8 @@ const TEXT: Record<CheckNotice['reason'], { title: string; text: string }> = {
     text: 'Raise the limit to continue, or stop and use the results so far.',
   },
   provider: {
-    title: 'Stopped: the AI model refused',
-    text: 'It refused the key, the address or the quota. Administrators have been told. Correct the AI connection, then continue. Finished findings are not asked again.',
+    title: 'Waiting: the AI provider refuses requests',
+    text: 'The key, the address, the model or the quota needs a correction. Administrators have been told. The work goes on by itself when requests are accepted again.',
   },
   model_away: {
     title: 'Waiting: AI model does not answer',
@@ -26,7 +26,7 @@ const TEXT: Record<CheckNotice['reason'], { title: string; text: string }> = {
   },
   answers_fail: {
     title: 'Stopped: too many unusable answers',
-    text: 'They do not count as results. Test the AI connection, then continue to ask them again.',
+    text: 'They do not count as results. Choose another model in the AI settings, then continue.',
   },
   not_allowed: {
     title: 'Stopped: AI is no longer allowed',

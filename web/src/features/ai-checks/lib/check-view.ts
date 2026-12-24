@@ -34,18 +34,25 @@ export interface CheckNotice {
   since: string | null
   /** It goes on by itself; nobody has to do anything. */
   waits: boolean
+  /** When it asks the model again; null: not known, or it does not ask again. */
+  next: string | null
+  /** It asks the model again from time to time: a person may pause that, or ask now. */
+  retries: boolean
   action: NoticeAction | null
 }
 
 /** For each stop: what to press, and what the server has to allow for it. */
-const HELD: Record<HeldReason, { waits?: true; action?: NoticeAction; needs?: CheckAction }> = {
+const HELD: Record<
+  HeldReason,
+  { waits?: true; retries?: true; action?: NoticeAction; needs?: CheckAction }
+> = {
   person: { action: 'continue', needs: 'reactivate' },
   budget: { waits: true },
-  model_away: { waits: true },
+  model_away: { waits: true, retries: true },
   limit: { action: 'raise_limit', needs: 'change' },
-  // A link to the settings page, which checks its own permission. Continue
+  // A link to the settings page, which checks its own permission. "Try now"
   // stays beside it for when the connection works again.
-  provider: { action: 'open_connection' },
+  provider: { waits: true, retries: true, action: 'open_connection' },
   answers_fail: { action: 'open_connection' },
   not_allowed: { action: 'continue', needs: 'reactivate' },
   no_access: { action: 'takeover', needs: 'claim' },
@@ -72,6 +79,8 @@ export function checkNotice(check: AICheck): CheckNotice | null {
       reason: known ? held : 'unknown',
       since: check.held_since ?? null,
       waits: Boolean(rule.waits),
+      next: rule.retries ? (check.tries_again_at ?? null) : null,
+      retries: Boolean(rule.retries),
       action: allowed ? (rule.action ?? null) : null,
     }
   }
@@ -80,6 +89,8 @@ export function checkNotice(check: AICheck): CheckNotice | null {
       reason: 'too_many_waiting',
       since: null,
       waits: true,
+      next: null,
+      retries: false,
       action: 'review',
     }
   }

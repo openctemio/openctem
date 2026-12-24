@@ -21,6 +21,6 @@ describe('the words of a notice', () => {
 
   it('says "Waiting" only for what goes on by itself', () => {
     const waits = NOTICE_REASONS.filter((r) => noticeText(back, r).title.startsWith('Waiting'))
-    expect(waits).toEqual(['budget', 'model_away'])
+    expect(waits).toEqual(['budget', 'provider', 'model_away'])
   })
 })
