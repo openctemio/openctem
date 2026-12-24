@@ -319,7 +319,8 @@ func timeOrNil(t sql.NullTime) *time.Time {
 // repaired (a new token), so its back-off ends early: after ReadEvery, never
 // sooner. updated_at moves with every write, also with those of background
 // work, so nothing may be due at once because of it. While the tracker asked
-// to wait, nothing is.
+// to wait, nothing is. A lease or a next round later than any that is given was
+// stored while the server clock ran ahead: it holds nothing back.
 func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease time.Duration) ([]appjira.ChangeRead, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH due AS (
@@ -327,9 +328,9 @@ func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease ti
 			FROM jira_change_reads r
 			JOIN ticketing_sync_settings s ON s.tenant_id = r.tenant_id AND s.integration_id = r.integration_id AND s.finding_follows_ticket
 			JOIN integrations i ON i.tenant_id = r.tenant_id AND i.id = r.integration_id AND i.provider = 'jira' AND i.status <> 'disabled'
-			WHERE (r.lease_until IS NULL OR r.lease_until < now())
+			WHERE (r.lease_until IS NULL OR r.lease_until < now() OR r.lease_until > now() + $3::interval + $5::interval)
 			  AND (r.wait_until IS NULL OR r.wait_until <= now())
-			  AND (r.next_run_at <= now()
+			  AND (r.next_run_at <= now() OR r.next_run_at > now() + $6::interval + $5::interval
 			       OR (r.problem <> '' AND i.updated_at > r.last_run_at AND r.last_run_at < now() - $4::interval))
 			  AND `+jiraHasLinks+`
 			ORDER BY r.next_run_at
@@ -341,7 +342,8 @@ func (r *JiraChangeRepository) ClaimDue(ctx context.Context, limit int, lease ti
 		FROM due
 		WHERE r.tenant_id = due.tenant_id AND r.integration_id = due.integration_id
 		RETURNING r.tenant_id, r.integration_id, r.lease_token, r.started_at, r.read_from, r.failures, due.webhook_works`,
-		pgSeconds(appjira.WebhookSilence), limit, pgSeconds(lease), pgSeconds(appjira.ReadEvery))
+		pgSeconds(appjira.WebhookSilence), limit, pgSeconds(lease), pgSeconds(appjira.ReadEvery),
+		pgSeconds(shared.ClockTolerance), pgSeconds(appjira.ReadMaxGap))
 	if err != nil {
 		return nil, fmt.Errorf("claim jira reads: %w", err)
 	}

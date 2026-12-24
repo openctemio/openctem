@@ -42,7 +42,7 @@ tenant's user or group, an unknown id, an inactive member) answers the same
 | Term | Definition | Used by |
 |---|---|---|
 | **Primary user owner** | The earliest-assigned `primary` row that names a user who is a member of the tenant | The first step of finding auto-assign (`POST /findings/actions/assign-to-owners`), "by owner" finding groups (`group_by=owner_id`) |
-| **Responsible owner** | A user named directly by a `primary` or `secondary` row | "Assigned to me" (`assigned_to_me=true` on findings and finding groups, the My Work page), who may mark a finding `fix_applied` |
+| **Responsible owner** | A user named directly by a `primary` or `secondary` row | "Assigned to me" (`assigned_to_me=true` on findings and finding groups, the My Work page), who may mark a finding `fix_applied`, the inventory's `owned_by=me` (the "Mine" view and "Assets I own" on My Work, [spec](../specs/assets-i-own.md)) |
 | **Owned asset** | An asset with at least one row (user or group) | Inventory `has_owner`, Scoping `crown_jewels.with_owner`, data-quality "with owner", the risk snapshot ownership % |
 
 Finding auto-assign ("Assign to owners") assigns only open, unassigned

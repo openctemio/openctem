@@ -80,17 +80,21 @@ for (const vp of VIEWPORTS) {
             const c = card.getBoundingClientRect()
             if (box.right > c.right + 1 || li.scrollWidth > li.clientWidth + 1)
               out.push(li.textContent?.slice(0, 40) ?? '')
-            const kids = Array.from(li.querySelectorAll('a > div > *')).map((k) =>
-              k.getBoundingClientRect()
+            // The parts of a row sit on one line, or on two in a narrow card:
+            // two parts overlap only when they share both width and height.
+            const parts = Array.from(li.querySelectorAll('[data-testid=items-row] > div > *'))
+              .map((k) => k.getBoundingClientRect())
+              .filter((r) => r.width > 0 && r.height > 0)
+            if (parts.length < 3) out.push(`no parts found in ${li.textContent?.slice(0, 40)}`)
+            parts.forEach((a, i) =>
+              parts.slice(i + 1).forEach((b) => {
+                if (
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+                )
+                  out.push(`overlap in ${li.textContent?.slice(0, 40)}`)
+              })
             )
-            for (let i = 1; i < kids.length; i++) {
-              if (
-                kids[i].width > 0 &&
-                kids[i - 1].width > 0 &&
-                kids[i].left < kids[i - 1].right - 1
-              )
-                out.push(`overlap in ${li.textContent?.slice(0, 40)}`)
-            }
           }
           return out
         })
