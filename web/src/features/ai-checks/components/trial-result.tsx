@@ -65,9 +65,13 @@ export function TrialResult({
               <p className="text-sm font-semibold">{kindLabel(t, k.kind)}</p>
               {k.left !== undefined && (
                 <p className="text-muted-foreground text-xs">
-                  {t('aiWork.result.left', '{count} findings left', {
-                    count: formatNumber(k.left),
-                  })}
+                  {t(
+                    'aiWork.result.left',
+                    '{count, plural, one {# finding} other {# findings}} left',
+                    {
+                      count: k.left,
+                    }
+                  )}
                 </p>
               )}
             </div>

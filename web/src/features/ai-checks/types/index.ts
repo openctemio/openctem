@@ -113,6 +113,10 @@ export interface AICheck {
     budget_left?: number
     fits: boolean
   }
+  /** Working time still needed; the hours of the day are not counted in. */
+  time?: { seconds_left: number | null; basis: 'last_hour' | 'trial' | 'earlier_check' | null }
+  /** Findings this reader has to decide one by one, in all groups. */
+  one_by_one_waiting?: number
   looked_at?: LookedAt[]
   /** What this reader may do now. */
   actions?: CheckAction[]
@@ -224,6 +228,20 @@ export interface GroupItem {
   waiting: boolean
   /** This reader has opened the AI's answer to it. */
   opened: boolean
+}
+
+/** A finding that is decided one by one, whichever group it is in. */
+export interface SeriousItem extends GroupItem {
+  /** The key of its group. */
+  group: string
+  answer: Verdict
+}
+
+export interface SeriousPage {
+  items: SeriousItem[]
+  total: number
+  page: number
+  per_page: number
 }
 
 export interface GroupView extends CheckGroup {

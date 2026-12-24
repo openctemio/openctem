@@ -11,6 +11,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { formatNumber } from '@/lib/app-locale'
 import { leftOutLabel } from '../lib/kinds'
+import { roughTime, timeDetail } from '../lib/time-left'
 import type { AICheck, CheckLevel } from '../types'
 import { FactRow, Facts } from './facts'
 import { LevelChoice } from './level-choice'
@@ -66,12 +67,19 @@ export function ReadyScreen({
               'Findings that are the same are asked once. The trial corrects this number.'
             )}
           >
-            {t('aiWork.ready.estimateValue', '{tokens} tokens, {questions} questions', {
-              tokens: formatNumber(estimate.tokens),
-              questions: formatNumber(estimate.questions),
-            })}
+            {t(
+              'aiWork.ready.estimateValue',
+              '{tokens, plural, one {# token} other {# tokens}}, {questions, plural, one {# question} other {# questions}}',
+              {
+                tokens: estimate.tokens,
+                questions: estimate.questions,
+              }
+            )}
           </FactRow>
         )}
+        <FactRow label={t('aiWork.time.label', 'Time it takes')} detail={timeDetail(t, check)}>
+          {roughTime(t, check.time?.seconds_left)}
+        </FactRow>
         {estimate?.budget_left !== undefined && (
           <FactRow
             label={t('aiWork.ready.budget', 'Left for AI this month')}
@@ -84,7 +92,9 @@ export function ReadyScreen({
                   )
             }
           >
-            {t('aiWork.tokens', '{count} tokens', { count: formatNumber(estimate.budget_left) })}
+            {t('aiWork.tokens', '{count, plural, one {# token} other {# tokens}}', {
+              count: estimate.budget_left,
+            })}
           </FactRow>
         )}
         <FactRow

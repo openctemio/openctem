@@ -8,6 +8,7 @@ import { PageStack } from '@/features/shared/components/page-stack'
 import { Meter } from '@/features/shared/components/meter'
 import { formatNumber } from '@/lib/app-locale'
 import { leftOutLabel } from '../lib/kinds'
+import { isWorking, timeSentence } from '../lib/time-left'
 import type { AICheck } from '../types'
 import { FactRow, Facts } from './facts'
 import { FirstPart } from './first-part'
@@ -33,7 +34,7 @@ export function ProgressScreen({
     <PageStack>
       <div className="bg-card space-y-3 rounded-lg border p-4">
         <p className="text-sm">
-          {t('aiWork.progress.done', '{done} of {total} findings done', {
+          {t('aiWork.progress.done', 'Findings done: {done} of {total}', {
             done: n(counts.answered),
             total: n(asked),
           })}
@@ -41,17 +42,22 @@ export function ProgressScreen({
         <Meter
           value={counts.answered}
           max={asked}
-          label={t('aiWork.progress.done', '{done} of {total} findings done', {
+          label={t('aiWork.progress.done', 'Findings done: {done} of {total}', {
             done: n(counts.answered),
             total: n(asked),
           })}
         />
         <p className="text-muted-foreground text-xs">
-          {t('aiWork.progress.used', '{used} of {limit} tokens used', {
+          {t('aiWork.progress.used', 'Tokens used: {used} of {limit}', {
             used: n(check.used_tokens),
             limit: n(check.limit_tokens),
           })}
         </p>
+        {isWorking(check) && (
+          <p className="text-sm" role="status" data-testid="ai-check-time">
+            {timeSentence(t, check)}
+          </p>
+        )}
       </div>
       <Facts>
         <FactRow

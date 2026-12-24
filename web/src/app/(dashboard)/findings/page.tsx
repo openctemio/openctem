@@ -215,7 +215,7 @@ import {
   Loader2,
   Route,
   ClipboardList,
-  Sparkles,
+  Sparkles, // decoration-ok: the AI icon
   Wrench,
   ArrowLeft,
   Layers,
@@ -2317,7 +2317,7 @@ function FindingsContent() {
           {
             id: 'give-to-ai',
             label: t('aiWork.start.action', 'Give to AI'),
-            icon: Sparkles,
+            icon: Sparkles, // decoration-ok: the AI icon
             onSelect: () => {
               if (byFilter && matchingFilter)
                 setAISelection({ kind: 'filter', filter: matchingFilter, total: selectedTotal })
@@ -3423,7 +3423,7 @@ function FindingsContent() {
                 onClick={() => setAISelection({ kind: 'filter', filter: matchingFilter, total })}
                 aria-label={t('aiWork.start.action', 'Give to AI')}
               >
-                <Sparkles className="h-4 w-4" aria-hidden />
+                <Sparkles className="h-4 w-4" aria-hidden /> {/* decoration-ok: the AI icon */}
                 <span className="sr-only sm:not-sr-only">
                   {t('aiWork.start.action', 'Give to AI')}
                 </span>

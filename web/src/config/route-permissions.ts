@@ -339,6 +339,15 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
+  // Findings given to the AI to look at. The API also needs findings:read.
+  '/ai-work': {
+    permission: Permission.AITriageRead,
+    module: Module.AITriage,
+  },
+  '/ai-work/**': {
+    permission: Permission.AITriageRead,
+    module: Module.AITriage,
+  },
   // The Campaigns list holds test and fix campaigns: either read permission
   // opens it, and the API reads each kind under its own rule.
   '/campaigns': {

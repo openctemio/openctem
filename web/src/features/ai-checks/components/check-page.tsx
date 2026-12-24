@@ -15,7 +15,6 @@ import { ErrorState } from '@/features/shared/components/error-state'
 import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import {
   changeAICheck,
@@ -35,11 +34,11 @@ import { TrialResult } from './trial-result'
 import { TrialScreen } from './trial-screen'
 
 export function checkTitle(
-  t: (k: string, f: string, v: Record<string, string>) => string,
+  t: (k: string, f: string, v: Record<string, string | number>) => string,
   check: AICheck
 ) {
-  return t('aiWork.check.title', 'AI work on {count} findings', {
-    count: formatNumber(check.counts.total),
+  return t('aiWork.check.title', 'AI work on {count, plural, one {# finding} other {# findings}}', {
+    count: check.counts.total,
   })
 }
 

@@ -27,7 +27,7 @@ import {
   ShieldCheck,
   Workflow,
   FileWarning,
-  Sparkles,
+  Sparkles, // decoration-ok: the AI icon
   Bug,
   FileText,
   Crosshair,
@@ -158,7 +158,7 @@ const coreSidebarData: SidebarData = {
           // Findings given to the AI to look at: people decide on its answers.
           title: 'AI work',
           url: '/ai-work',
-          icon: Sparkles,
+          icon: Sparkles, // decoration-ok: the AI icon
           permission: Permission.AITriageRead,
           module: 'ai_triage',
         },

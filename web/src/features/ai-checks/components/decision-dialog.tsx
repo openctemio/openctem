@@ -40,6 +40,16 @@ import type { Choice, Decision, DecisionPreview } from '../types'
 
 const REASONS = PERSON_CLOSURE_REASONS.false_positive ?? []
 
+/** What the person has read; any other number means they decide on something else. */
+const COUNTS = [
+  'decide_now',
+  'to_approval',
+  'not_allowed',
+  'changed',
+  'one_by_one',
+  'remaining',
+] as const
+
 export interface DecisionTarget {
   checkId: string
   groupKey: string
@@ -104,10 +114,10 @@ export function DecisionDialog({
     setSaving(true)
     setError(undefined)
     try {
-      // The token holds the order without the note, so the note is asked for once.
+      // A token holds for one order, note included, so the last preview has the note.
       const full = { ...order(), note: note.trim() }
       const fresh = await previewDecision(checkId, groupKey, full)
-      if (fresh.decide_now !== preview.decide_now || fresh.to_approval !== preview.to_approval) {
+      if (COUNTS.some((c) => fresh[c] !== preview[c])) {
         setPreview(fresh)
         setError(
           t('aiWork.decide.changed', 'The findings have changed. Look at the numbers again.')

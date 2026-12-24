@@ -22,6 +22,7 @@ import type {
   DecisionRequest,
   GroupPage,
   GroupView,
+  SeriousPage,
   TrialItem,
   TrialSummary,
   Verdict,
@@ -34,14 +35,15 @@ export function aiCheckUrl(id: string, ...rest: string[]): string {
   return [AI_CHECKS_URL, ...[id, ...rest].map(encodeURIComponent)].join('/')
 }
 
-function useCheckKey(url: string | null): [string, string] | null {
+/** The URL is the key; a change of organization drops every cached answer. */
+function useCheckKey(url: string | null): string | null {
   const { currentTenant } = useTenant()
   const permissions = usePermissionsSafe()
   const mayRead = permissions?.hasPermission(Permission.AITriageRead) ?? false
-  return url && currentTenant && mayRead ? [url, currentTenant.id] : null
+  return url && currentTenant && mayRead ? url : null
 }
 
-const read = <T>([url]: [string, string]) => get<T>(url)
+const read = <T>(url: string) => get<T>(url)
 
 export function useAIChecks(page: number, perPage: number) {
   return useSWR<CheckList>(
@@ -53,7 +55,7 @@ export function useAIChecks(page: number, perPage: number) {
 
 export function useAICheck(id: string | null) {
   return useSWR<AICheck>(useCheckKey(id && aiCheckUrl(id)), read<AICheck>, {
-    refreshInterval: (latest) => pollEvery(latest),
+    refreshInterval: pollEvery,
   })
 }
 
@@ -63,8 +65,8 @@ function blind(item: TrialItem): TrialItem {
 }
 
 export function useTrial(id: string | null) {
-  return useSWR<TrialItem[]>(useCheckKey(id && aiCheckUrl(id, 'trial')), async (key) =>
-    ((await read<TrialItem[] | null>(key as [string, string])) ?? []).map(blind)
+  return useSWR<TrialItem[]>(useCheckKey(id && aiCheckUrl(id, 'trial')), async (url: string) =>
+    ((await get<TrialItem[] | null>(url)) ?? []).map(blind)
   )
 }
 
@@ -77,9 +79,18 @@ export function useTrialSummary(id: string | null) {
 
 export function useCheckGroups(id: string, verdict: Verdict, page: number, perPage: number) {
   const query = new URLSearchParams({ verdict, page: String(page), per_page: String(perPage) })
-  return useSWR<GroupPage>(useCheckKey(`${aiCheckUrl(id, 'groups')}?${query}`), read<GroupPage>, {
-    keepPreviousData: true,
-  })
+  return useSWR<GroupPage>(
+    useCheckKey(`${aiCheckUrl(id, 'answer-groups')}?${query}`),
+    read<GroupPage>,
+    {
+      keepPreviousData: true,
+    }
+  )
+}
+
+/** What is decided one by one, in all groups of a check; 100 at a time. */
+export function readSerious(id: string, page: number) {
+  return get<SeriousPage>(`${aiCheckUrl(id, 'one-by-one')}?page=${page}&per_page=100`)
 }
 
 /** A group, or one reason of it, or only what has to be decided one by one. */
@@ -92,7 +103,7 @@ export function useCheckGroup(
   if (reason) query.set('reason', reason)
   if (oneByOne) query.set('one_by_one', 'true')
   return useSWR<GroupView>(
-    useCheckKey(group && `${aiCheckUrl(id, 'groups', group)}?${query}`),
+    useCheckKey(group && `${aiCheckUrl(id, 'answer-groups', group)}?${query}`),
     read<GroupView>
   )
 }
@@ -103,7 +114,7 @@ export function useCheckGroup(
  */
 export function useCheckAnswer(id: string, findingId: string | null) {
   return useSWR<CheckAnswer>(
-    useCheckKey(findingId && aiCheckUrl(id, 'findings', findingId)),
+    useCheckKey(findingId && aiCheckUrl(id, 'answers', findingId)),
     read<CheckAnswer>,
     { revalidateOnFocus: false }
   )
@@ -150,10 +161,10 @@ export function runCheck(id: string, kinds: string[]) {
 }
 
 export function previewDecision(id: string, group: string, body: DecisionRequest) {
-  return post<DecisionPreview>(aiCheckUrl(id, 'groups', group, 'preview'), body)
+  return post<DecisionPreview>(aiCheckUrl(id, 'answer-groups', group, 'preview'), body)
 }
 
 /** Carries out exactly what the preview of the token showed. */
 export function applyDecision(id: string, group: string, body: DecisionRequest) {
-  return post<Decision>(aiCheckUrl(id, 'groups', group, 'apply'), body)
+  return post<Decision>(aiCheckUrl(id, 'answer-groups', group, 'apply'), body)
 }

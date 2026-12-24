@@ -113,7 +113,7 @@ export function StartCheckDialog({
             <p className="text-destructive text-sm" role="alert">
               {t(
                 'aiWork.start.tooMany',
-                'At most {max} findings at a time. Narrow the filter first.',
+                'At most {max, plural, one {# finding} other {# findings}} at a time. Narrow the filter first.',
                 { max: AI_CHECK_MAX }
               )}
             </p>

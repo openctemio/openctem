@@ -42,7 +42,7 @@ export function RaiseLimitDialog({
         <DialogHeader>
           <DialogTitle>{t('aiWork.action.raiseLimit', 'Raise the limit')}</DialogTitle>
           <DialogDescription>
-            {t('aiWork.limit.used', 'Used so far: {used} tokens. Then the work goes on.', {
+            {t('aiWork.limit.used', 'Tokens used so far: {used}. Then the work goes on.', {
               used: formatNumber(check.used_tokens),
             })}
           </DialogDescription>

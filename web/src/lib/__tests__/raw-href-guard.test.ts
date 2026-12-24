@@ -105,6 +105,13 @@ const SAFE_TAGS = new Set(['SafeExternalLink'])
  * route builder or a constant.
  */
 const REVIEWED = new Set([
+  // AI work: lead.href is one of the page's own literals (/settings/ai) or /ai-work/ with the check id
+  // encoded; groupHref() and seriousHref() are a fixed same-origin /ai-work prefix with the ids passed through encodeURIComponent.
+  'features/ai-checks/components/check-page.tsx|Link|href={lead.href}',
+  'features/ai-checks/components/results-page.tsx|Link|href={groupHref(checkId, group.key)}',
+  'features/ai-checks/components/results-page.tsx|QueueCard|href={groupHref(id, g.key)}',
+  'features/ai-checks/components/results-page.tsx|Link|href={seriousHref(id)}',
+  'features/ai-checks/components/group-page.tsx|Link|href={seriousHref(id)}',
   // Step detail: href is linkHref() (features/exploration/lib/leads.ts), a fixed same-origin prefix
   // (/assets via assetDetailHref, /findings/, /scans/runs?run=) with the id URI-encoded.
   'features/exploration/components/lead-detail-sheet.tsx|Link|href={href}',

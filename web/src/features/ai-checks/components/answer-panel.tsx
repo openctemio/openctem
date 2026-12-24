@@ -7,7 +7,6 @@
 import { useTranslation } from '@/context/i18n-provider'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-block'
-import { formatNumber } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { verdictLabel, whyLabel } from '../lib/kinds'
 import type { CheckAnswer } from '../types'
@@ -59,8 +58,8 @@ export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
         <p className="text-muted-foreground text-xs">
           {t(
             'aiWork.answer.together',
-            'The same answer holds for {count} findings that are the same.',
-            { count: formatNumber(answer.together ?? 0) }
+            'The same answer holds for {count, plural, one {# finding} other {# findings that are the same}}.',
+            { count: answer.together ?? 0 }
           )}
         </p>
       )}

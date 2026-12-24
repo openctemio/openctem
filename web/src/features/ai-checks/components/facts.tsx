@@ -1,8 +1,14 @@
 import type { ReactNode } from 'react'
 
-/** Label and value rows; the value column starts at one place. */
+import { PropertyRow, PropertyRows } from '@/features/shared/components/detail/property-list'
+
+/** Figures of one piece of work, each with a line that explains it. */
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="bg-card divide-y rounded-lg border">{children}</dl>
+  return (
+    <div className="bg-card rounded-lg border px-4 py-2">
+      <PropertyRows columns="one">{children}</PropertyRows>
+    </div>
+  )
 }
 
 export function FactRow({
@@ -15,12 +21,12 @@ export function FactRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3">
-      <dt className="min-w-0 text-sm">
-        {label}
-        {detail && <span className="text-muted-foreground block text-xs">{detail}</span>}
-      </dt>
-      <dd className="min-w-0 text-sm font-medium tabular-nums">{children}</dd>
-    </div>
+    <PropertyRow
+      label={label}
+      className="py-2 md:grid-cols-[16rem_minmax(0,1fr)] md:items-baseline"
+    >
+      <span className="font-medium tabular-nums">{children}</span>
+      {detail && <span className="text-muted-foreground block text-xs">{detail}</span>}
+    </PropertyRow>
   )
 }

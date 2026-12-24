@@ -58,6 +58,7 @@ vi.mock('../finding-panel', () => ({
 
 const { AICheckPage } = await import('../check-page')
 const { GroupPage } = await import('../group-page')
+const { OneByOnePage } = await import('../one-by-one')
 const { StartCheckDialog } = await import('../start-check-dialog')
 
 const base = '/api/v1/findings/ai-checks/c1'
@@ -141,7 +142,7 @@ describe('the page of one piece of work', () => {
 
   it('shows no button the server does not allow', async () => {
     page({ state: 'running', actions: [] })
-    await screen.findByText(/findings done/)
+    await screen.findByText(/Findings done/)
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -181,6 +182,159 @@ describe('the page of one piece of work', () => {
     expect(await screen.findByText('Looked at by people: 40 of 148')).toBeInTheDocument()
     expect(screen.getByText('Were real: 1')).toBeInTheDocument()
     expect(button('Go on with the rest')).toBeEnabled()
+  })
+})
+
+describe('how long it takes', () => {
+  const page = (over: Partial<AICheck>) => {
+    serve({ [base]: aiCheck(over) })
+    show(<AICheckPage id="c1" />)
+  }
+  const ready = {
+    state: 'ready' as const,
+    estimate: { questions: 900, tokens: 1_000_000, measured: false, fits: true },
+    actions: ['start'] as CheckAction[],
+  }
+
+  it('says it before the start, and where the number comes from', async () => {
+    page({ ...ready, time: { seconds_left: 32_400, basis: 'earlier_check' } })
+    expect(await screen.findByText('About 9 hours')).toBeInTheDocument()
+    expect(screen.getByText('At the speed of your last AI work.')).toBeInTheDocument()
+  })
+
+  it.each([undefined, { seconds_left: null, basis: null }])(
+    'does not guess before the start (%j)',
+    async (time) => {
+      page({ ...ready, time })
+      expect(await screen.findByText('Not known yet')).toBeInTheDocument()
+    }
+  )
+
+  it('says it while the AI works, and that hours of the day are not counted in', async () => {
+    page({
+      time: { seconds_left: 32_400, basis: 'last_hour' },
+      hours: { from: '20:00', to: '06:00', zone: 'UTC' },
+    })
+    expect(await screen.findByTestId('ai-check-time')).toHaveTextContent(
+      'Time left: about 9 hours. At the speed of the last hour. Only the hours in which it works are counted.'
+    )
+  })
+
+  it('does not guess while the AI works', async () => {
+    page({ time: { seconds_left: null, basis: null } })
+    expect(await screen.findByTestId('ai-check-time')).toHaveTextContent(
+      'Time left: not known yet.'
+    )
+  })
+
+  it.each([{ held: 'person' as const }, { state: 'done' as const }])(
+    'says nothing of it when no work goes on (%j)',
+    async (over) => {
+      page(over)
+      await screen.findByText(/Findings done/)
+      expect(screen.queryByTestId('ai-check-time')).toBeNull()
+    }
+  )
+})
+
+describe('one list of what is decided one by one', () => {
+  const list = (page: number) => `${base}/one-by-one?page=${page}&per_page=100`
+  const answer = { verdict: 'likely_false_positive', reasons: [] }
+  const f = (id: string, group: string) => ({
+    ...item(id, { severity: 'critical' }),
+    group,
+    answer: 'likely_false_positive',
+  })
+  const decide = { actions: ['decide'] as CheckAction[] }
+  const key = (k: string) => fireEvent.keyDown(document.body, { key: k })
+  const page = (items: unknown[], more: Routes = {}, check: Partial<AICheck> = decide) => {
+    serve({
+      [base]: aiCheck(check),
+      [list(1)]: { items, total: items.length, page: 1, per_page: 100 },
+      [`${base}/answers/a`]: answer,
+      [`${base}/answers/b`]: answer,
+      ...more,
+    })
+    show(<OneByOnePage id="c1" />)
+  }
+
+  it('goes on and back by keyboard, across groups', async () => {
+    page([f('a', 'g1'), f('b', 'g2')])
+    expect(await screen.findByTestId('finding')).toHaveTextContent('a')
+    key('j')
+    expect(screen.getByTestId('finding')).toHaveTextContent('b')
+    key('k')
+    expect(screen.getByTestId('finding')).toHaveTextContent('a')
+    key('k')
+    expect(screen.getByTestId('finding')).toHaveTextContent('a')
+    key('ArrowRight')
+    expect(screen.getByTestId('finding')).toHaveTextContent('b')
+  })
+
+  it('takes no decision before the evidence is on the screen', async () => {
+    let ready: (v: unknown) => void = () => {}
+    page([f('a', 'g1')], { [`${base}/answers/a`]: () => new Promise((r) => (ready = r)) })
+    await screen.findByTestId('finding')
+    key('2')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => ready(answer))
+    post.mockResolvedValue({ decide_now: 0, to_approval: 1, token: 't' })
+    key('2')
+    await screen.findByRole('dialog')
+  })
+
+  it('decides one finding in its own group, then shows the next', async () => {
+    page([f('a', 'g7'), f('b', 'g2')])
+    post.mockImplementation(async (url: string) =>
+      url.endsWith('/preview')
+        ? {
+            token: 't',
+            decide_now: 0,
+            to_approval: 1,
+            not_allowed: 0,
+            changed: 0,
+            one_by_one: 0,
+            remaining: 0,
+            step_up_required: false,
+            note_min_length: 1,
+          }
+        : { choice: 'false_positive', counts: { approval: 1 } }
+    )
+    await waitFor(() => expect(button(/^False positive/)).toBeEnabled())
+    key('2')
+    await userEvent.type(await screen.findByLabelText('Your reason'), 'fixed list')
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /as false positive/ }))
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith(
+        `${base}/answer-groups/g7/apply`,
+        expect.objectContaining({ finding_id: 'a', choice: 'false_positive' })
+      )
+    )
+    await waitFor(() => expect(screen.getByTestId('finding')).toHaveTextContent('b'))
+    // Going back shows it as decided, with nothing to decide twice.
+    await userEvent.click(button(/^Back/))
+    expect(screen.getByText('You have decided this one.')).toBeInTheDocument()
+    expect(button(/^False positive/)).toBeDisabled()
+  })
+
+  it('at the end says how many still wait and starts over', async () => {
+    page([f('a', 'g1')])
+    await screen.findByTestId('finding')
+    key('j')
+    expect(await screen.findByText('1 finding still waits.')).toBeInTheDocument()
+    await userEvent.click(button('Look at them again'))
+    expect(await screen.findByTestId('finding')).toHaveTextContent('a')
+  })
+
+  it.each([
+    ['advice only', { ...decide, level: 'advise' as const }],
+    ['no right to decide', { actions: [] }],
+  ])('%s: does not read the list', async (_, check) => {
+    page([f('a', 'g1')], {}, check)
+    await screen.findByRole('status')
+    expect(get.mock.calls.some(([u]) => String(u).includes('one-by-one'))).toBe(false)
+    expect(screen.queryByTestId('finding')).toBeNull()
   })
 })
 
@@ -275,7 +429,7 @@ describe('the trial', () => {
 })
 
 describe('a group of answers', () => {
-  const g = `${base}/groups/g1`
+  const g = `${base}/answer-groups/g1`
   const answer = { verdict: 'likely_false_positive', reasons: [] }
   const decide = { actions: ['decide'] as CheckAction[] }
   const page = (group: Partial<GroupView>, check: Partial<AICheck> = decide, more: Routes = {}) => {
@@ -283,8 +437,8 @@ describe('a group of answers', () => {
       [base]: aiCheck(check),
       [`${g}?per_page=100`]: groupView(group),
       [`${g}?per_page=100&one_by_one=true`]: groupView({ total: 0 }),
-      [`${base}/findings/a`]: answer,
-      [`${base}/findings/b`]: answer,
+      [`${base}/answers/a`]: answer,
+      [`${base}/answers/b`]: answer,
       ...more,
     })
     show(<GroupPage id="c1" groupKey="g1" />)
@@ -295,14 +449,14 @@ describe('a group of answers', () => {
     expect(await screen.findByText('Look at 1 more example before you decide.')).toBeInTheDocument()
     expect(button('Mark as false positive')).toBeDisabled()
     // Only the example on the screen is read: reading it counts as looked at.
-    expect(get.mock.calls.some(([u]) => u === `${base}/findings/b`)).toBe(false)
+    expect(get.mock.calls.some(([u]) => u === `${base}/answers/b`)).toBe(false)
     await userEvent.click(button('Next example'))
     await waitFor(() => expect(button('Mark as false positive')).toBeEnabled())
   })
 
   it('an example whose answer could not be read does not count', async () => {
     page({ sample: [item('a')] }, decide, {
-      [`${base}/findings/a`]: () => Promise.reject(new Error('boom')),
+      [`${base}/answers/a`]: () => Promise.reject(new Error('boom')),
     })
     await screen.findByText('Look at 1 more example before you decide.')
     await act(async () => {
@@ -371,6 +525,28 @@ describe('a group of answers', () => {
     expect(post.mock.calls.some(([u]) => String(u).endsWith('/apply'))).toBe(false)
   })
 
+  it('stops when as many findings are left but not the same ones', async () => {
+    page({ sample: [item('a', { opened: true })] })
+    let changed = 0
+    post.mockImplementation(async () => ({
+      token: 't',
+      decide_now: 40,
+      to_approval: 0,
+      not_allowed: 0,
+      changed: changed++,
+      one_by_one: 0,
+      remaining: 0,
+      step_up_required: false,
+      note_min_length: 1,
+    }))
+    await waitFor(() => expect(button('Mark as false positive')).toBeEnabled())
+    await userEvent.click(button('Mark as false positive'))
+    await userEvent.type(await screen.findByLabelText('Your reason'), 'x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark 40 as false positive' }))
+    expect(await screen.findByTestId('ai-check-decide-error')).toHaveTextContent(/changed/)
+    expect(post.mock.calls.some(([u]) => String(u).endsWith('/apply'))).toBe(false)
+  })
+
   it('with many reasons the decision is for one of them', async () => {
     const reasons = [
       { key: 'r1', quote: 'a fixed list', findings: 30, waiting: 30 },
@@ -407,34 +583,18 @@ describe('a group of answers', () => {
     if (b) expect(b).toBeDisabled()
   })
 
-  it('serious findings go one by one: no decision before the evidence is there', async () => {
-    search = 'one=1'
-    let ready: (v: unknown) => void = () => {}
+  it('leads to the one list for what no group decision covers', async () => {
     page({ sample: [item('a')] }, decide, {
-      [`${g}?per_page=100&one_by_one=true`]: groupView({
-        total: 1,
-        items: [item('a', { severity: 'critical' })],
-      }),
-      [`${base}/findings/a`]: () => new Promise((r) => (ready = r)),
+      [`${g}?per_page=100&one_by_one=true`]: groupView({ total: 3 }),
     })
-    await screen.findByText('Serious finding 1 of 1')
-    fireEvent.keyDown(document.body, { key: '2' })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await act(async () => ready(answer))
-    post.mockResolvedValue({ decide_now: 0, to_approval: 1, token: 't' })
-    fireEvent.keyDown(document.body, { key: '2' })
-    await screen.findByRole('dialog')
-    await waitFor(() =>
-      expect(post).toHaveBeenCalledWith(
-        `${g}/preview`,
-        expect.objectContaining({ finding_id: 'a', choice: 'false_positive' })
-      )
-    )
+    expect(
+      await screen.findByRole('link', { name: 'Decide all of this work one by one' })
+    ).toHaveAttribute('href', '/ai-work/c1/one-by-one')
   })
 
   it('text from a finding or the model stays text', async () => {
     page({ check_name: '<img src=x onerror=alert(1)>', sample: [item('a')] }, decide, {
-      [`${base}/findings/a`]: {
+      [`${base}/answers/a`]: {
         verdict: 'likely_false_positive',
         reasons: [
           {

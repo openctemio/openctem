@@ -17,8 +17,10 @@ export function useChoiceKeys(keys: Record<string, () => void>, enabled = true) 
       if (e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target instanceof Element ? e.target : null
       const button = target?.closest('button')
-      // A digit does not press a button, so the choices still work after a click.
-      if (target?.closest(TRIAGE_IGNORE_SELECTOR) && !(button && /^[0-9]$/.test(e.key))) return
+      // None of these keys presses a plain button, so they still work after a click.
+      const plain =
+        button && !button.hasAttribute('role') && /^([0-9a-z]|Arrow(Left|Right))$/.test(e.key)
+      if (target?.closest(TRIAGE_IGNORE_SELECTOR) && !plain) return
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (!Object.hasOwn(latest.current, e.key)) return
       e.preventDefault()

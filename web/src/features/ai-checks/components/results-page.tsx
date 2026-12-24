@@ -7,6 +7,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
 import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
 import { AIBadge } from '@/features/shared/components/ai-badge'
@@ -19,7 +20,7 @@ import { SegmentedLens } from '@/features/shared/components/segmented-lens'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { useListParams } from '@/hooks/use-list-params'
 import { formatNumber } from '@/lib/app-locale'
-import { SEVERITY_LABELS } from '@/lib/severity'
+import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAICheck, useCheckGroups } from '../api/use-ai-checks'
 import { verdictLabel, whyLabel } from '../lib/kinds'
@@ -28,7 +29,30 @@ import type { CheckGroup, Verdict } from '../types'
 import { checkTitle } from './check-page'
 
 const VERDICTS: Verdict[] = ['likely_false_positive', 'real', 'cannot_tell']
-const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const
+
+export function seriousHref(checkId: string): string {
+  return `/ai-work/${encodeURIComponent(checkId)}/one-by-one`
+}
+
+/** The way to what no group decision covers; nothing when there is none. */
+function SeriousBand({ id, count }: { id: string; count: number }) {
+  const { t } = useTranslation()
+  if (count === 0) return null
+  return (
+    <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+      <p className="text-sm">
+        {t(
+          'aiWork.one.waiting',
+          '{count, plural, one {# finding} other {# findings}} to decide one by one: Critical, High or known exploited, called a likely false positive.',
+          { count }
+        )}
+      </p>
+      <Button asChild>
+        <Link href={seriousHref(id)}>{t('aiWork.group.oneByOne', 'Decide them one by one')}</Link>
+      </Button>
+    </div>
+  )
+}
 
 export function groupHref(checkId: string, key: string): string {
   return `/ai-work/${encodeURIComponent(checkId)}/results/${encodeURIComponent(key)}`
@@ -43,7 +67,10 @@ function GroupName({ checkId, group }: { checkId: string; group: CheckGroup }) {
     <span className="block min-w-0">
       <Link href={groupHref(checkId, group.key)} className="font-medium hover:underline">
         <span dir="auto">
-          {toDisplayText(group.check_name, 200) || t('aiWork.group.noName', 'No check name')}
+          {
+            toDisplayText(group.check_name, 200) ||
+              t('aiWork.group.noName', 'No check name') /* empty-mark-ok: it names the link */
+          }
         </span>
       </Link>
       {detail && (
@@ -150,6 +177,14 @@ export function ResultsPage({ id }: { id: string }) {
             'Findings with the same check and the same answer. Nothing changes until you decide.'
           )}
         />
+        <SeriousBand
+          id={id}
+          count={
+            check?.level === 'prepare' && check.actions?.includes('decide')
+              ? (check.one_by_one_waiting ?? 0)
+              : 0
+          }
+        />
         <DataTable
           columns={columns}
           data={data?.data ?? []}
@@ -213,7 +248,7 @@ export function Severities({ counts }: { counts: Record<string, number> }) {
   const { t } = useTranslation()
   return (
     <span className="tabular-nums">
-      {SEVERITIES.filter((s) => (counts[s] ?? 0) > 0)
+      {SEVERITY_LEVELS.filter((s) => (counts[s] ?? 0) > 0)
         .map((s) => `${formatNumber(counts[s])} ${t(`severity.${s}`, SEVERITY_LABELS[s])}`)
         .join(', ')}
     </span>

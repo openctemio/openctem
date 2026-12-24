@@ -10,10 +10,12 @@ import { toast } from 'sonner'
 
 import { Main } from '@/components/layout'
 import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { runDismissUndo } from '@/features/findings/components/bulk-dismiss-result'
+import { BreakText } from '@/features/shared/components/break-text'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { PageHeader } from '@/features/shared/components/page-header'
@@ -31,12 +33,11 @@ import type { Choice, Decision, GroupItem, GroupView } from '../types'
 import { checkTitle } from './check-page'
 import { DecisionDialog, type DecisionTarget } from './decision-dialog'
 import { Example } from './example'
-import { OneByOne } from './one-by-one'
-import { Severities } from './results-page'
+import { Severities, seriousHref } from './results-page'
 
 export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
   const { t } = useTranslation()
-  const list = useListParams({ filters: { reason: '', one: '' } })
+  const list = useListParams({ filters: { reason: '' } })
   const reason = list.filters.reason
   const { data: check } = useAICheck(id)
   const whole = useCheckGroup(id, groupKey)
@@ -50,7 +51,7 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
 
   const results = `/ai-work/${encodeURIComponent(id)}/results`
   const name = whole.data
-    ? toDisplayText(whole.data.check_name, 200) || t('aiWork.group.noName', 'No check name')
+    ? toDisplayText(whole.data.check_name, 200) || t('aiWork.group.noName', 'No check name') // empty-mark-ok: it is the page's title
     : t('aiWork.results.group', 'Group')
   useBreadcrumbTitle(name)
   useBreadcrumbTitle(check ? checkTitle(t, check) : undefined, results.replace(/\/results$/, ''))
@@ -118,23 +119,6 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
     }),
   ].filter(Boolean)
 
-  if (list.filters.one && serious.data && mayDecide && check.level === 'prepare') {
-    return (
-      <Main>
-        <OneByOne
-          checkId={id}
-          groupKey={groupKey}
-          title={name}
-          items={serious.data.items}
-          onDone={() => {
-            list.setFilter('one', '')
-            reload()
-          }}
-        />
-      </Main>
-    )
-  }
-
   const isFalse = all.verdict === 'likely_false_positive'
   return (
     <Main>
@@ -195,8 +179,10 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
                 { count: formatNumber(serious.data?.total ?? 0) }
               )}
             </p>
-            <Button type="button" variant="outline" onClick={() => list.setFilter('one', '1')}>
-              {t('aiWork.group.oneByOne', 'Decide them one by one')}
+            <Button asChild variant="outline">
+              <Link href={seriousHref(id)}>
+                {t('aiWork.group.oneByOneAll', 'Decide all of this work one by one')}
+              </Link>
             </Button>
           </div>
         )}
@@ -273,8 +259,13 @@ function Reasons({
               onClick={() => onChange(r.key === value ? '' : r.key)}
               className="hover:bg-muted aria-[current=true]:bg-muted flex w-full items-center gap-2 px-3 py-2 text-start text-sm"
             >
-              <span dir="ltr" className="line-clamp-2 min-w-0 flex-1 font-mono text-xs break-all">
-                {toDisplayText(r.quote, 160) || t('aiWork.group.noQuote', 'Without a quote')}
+              <span
+                dir="ltr"
+                className="line-clamp-2 min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere]"
+              >
+                <BreakText>
+                  {toDisplayText(r.quote, 160) || t('aiWork.group.noQuote', 'Without a quote')}
+                </BreakText>
               </span>
               {r.waiting === 0 && (
                 <CircleCheck
