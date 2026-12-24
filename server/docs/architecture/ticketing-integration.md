@@ -373,7 +373,16 @@ alike:
     location only. The title becomes "Data exposure finding"; no description
     or fix guidance (they may quote the exposed records);
   - every other finding: title, description and fix guidance, redacted and
-    encoded as below.
+    encoded as below;
+  - the location has one rule (`ticketing.OutboundLocation`) in the
+    description, the mapped fields `finding.file_path` and `finding.location`,
+    the findings table of a task and the GitHub body. A secret or a data
+    exposure finding sends the place only: no query, fragment, path parameters
+    or user part, e-mail addresses masked. Any other finding sends the path as
+    the console shows it;
+  - a check result comment (a fix confirmed or refused, a finding seen again)
+    uses the title of the ticket, and carries the reason only for a finding
+    whose full content may leave. Every comment is redacted as a whole.
 - Data scope comes first: by-id routes are behind the data scope guard
   (out-of-scope and other-tenant findings answer 404), and task issues need
   every member in the caller's scope (`TaskForChange`).

@@ -23,11 +23,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Route is the path content takes to a tracker.
@@ -275,7 +278,41 @@ func OutboundDisplayTitle(f *vulnerability.Finding, assetName string) string {
 	return vulnerability.DisplayTitle(OutboundTitle(f), OutboundTarget(f, assetName))
 }
 
-// OutboundLocation is where a finding is, as a tracker may receive it.
+var (
+	// pathParamRE matches the parameters of a path segment (";jsessionid=...").
+	pathParamRE = regexp.MustCompile(`;[^/]*`)
+	// authorityRE is a host name or an address, with at most a port.
+	authorityRE = regexp.MustCompile(`^(?:[^\[\]:]*|\[[0-9A-Fa-f:.%]+\])(?::[0-9]*)?$`)
+)
+
+// OutboundLocation is where a finding is, as a tracker may receive it: the
+// path the console shows when the whole finding may leave. For a secret or a
+// data exposure finding the location can carry the value itself, so only the
+// place is kept: no query, fragment, path parameters or user part, and the
+// addresses in it masked; a URL whose host cannot be told from its user part
+// has no location at all. A path in code stays as it is. The renderer still
+// redacts and encodes it.
 func OutboundLocation(f *vulnerability.Finding) string {
-	return vulnerability.DisplayPath(f.FilePath())
+	loc := strings.TrimSpace(f.FilePath())
+	if FindingContent(f) == ContentFull {
+		return vulnerability.DisplayPath(loc)
+	}
+	// Cut by hand, not with url.Parse: a location that does not parse must
+	// lose the same parts.
+	loc, _, _ = strings.Cut(loc, "?")
+	if scheme, rest, ok := strings.Cut(loc, "://"); ok {
+		rest, _, _ = strings.Cut(rest, "#")
+		authority, path, hasPath := strings.Cut(rest, "/")
+		authority = authority[strings.LastIndex(authority, "@")+1:]
+		if !authorityRE.MatchString(authority) {
+			return "" // "user:p#ss@host": what is left is the user part, not a host
+		}
+		loc = scheme + "://" + authority
+		if hasPath {
+			loc += "/" + pathParamRE.ReplaceAllString(path, "")
+		}
+	} else if place, fragment, ok := strings.Cut(loc, "#"); ok && strings.Contains(fragment, "=") {
+		loc = place // "C#/app.json" is a directory, "#token=..." is a value
+	}
+	return safetext.MaskEmails(vulnerability.DisplayPath(loc))
 }
