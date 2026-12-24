@@ -391,6 +391,8 @@
   "serverText.scan_approval.intensity.intrusive": "xâm nhập",
   "serverText.scan_approval.intensity.other": "không rõ",
   "serverText.scan_approval.intensity.passive": "thụ động",
+  "serverText.scan_approval.no_approver.body": "\"{scan}\" đang chờ duyệt, nhưng không người duyệt nào theo quy tắc xem được tất cả đích quét. Hãy đổi quy tắc duyệt hoặc cấp quyền xem cho một người duyệt.",
+  "serverText.scan_approval.no_approver.title": "Không ai duyệt được một lượt quét",
   "serverText.scan_approval.rejected.body": "\"{scan}\" đã bị từ chối: {note}",
   "serverText.scan_approval.rejected.title": "Yêu cầu duyệt lượt quét bị từ chối",
   "serverText.scan_approval.self_approved.body": "\"{scan}\" được chính người yêu cầu, tức chủ sở hữu tổ chức, duyệt bằng mã xác thực vì không còn người duyệt nào khác. Lý do: {reason}",

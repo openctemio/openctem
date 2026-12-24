@@ -1343,6 +1343,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
 			approvals.SetReaderNames(readerNames(svc.DataScope, repos))
 			approvals.SetViaLabels(repos.ViaLabel)
+			approvals.SetGroups(svc.Scan)
 			handlers.Scan.SetApprovals(approvals)
 		}
 	}

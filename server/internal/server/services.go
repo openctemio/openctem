@@ -3319,6 +3319,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
 	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
 	s.Scan.SetOrganizationAccess(s.DataScope)
+	// A scan names only asset groups the caller can read.
+	s.Scan.SetGroupReader(s.AssetGroup)
 	s.Scan.SetTagRulesInvalidator(s.TagGovernor)
 	// A skipped (missed) scheduled occurrence is announced as scan.schedule_missed.
 	s.Scan.SetScheduleMissEvents(s.Outbox)

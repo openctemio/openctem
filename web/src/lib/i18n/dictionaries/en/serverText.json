@@ -391,6 +391,8 @@
   "serverText.scan_approval.intensity.intrusive": "intrusive",
   "serverText.scan_approval.intensity.other": "unknown",
   "serverText.scan_approval.intensity.passive": "passive",
+  "serverText.scan_approval.no_approver.body": "\"{scan}\" waits for approval, but no approver of its rule can see all its targets. Change the approval rule, or give an approver access.",
+  "serverText.scan_approval.no_approver.title": "Nobody can approve a scan",
   "serverText.scan_approval.rejected.body": "\"{scan}\" was rejected: {note}",
   "serverText.scan_approval.rejected.title": "Scan approval rejected",
   "serverText.scan_approval.self_approved.body": "\"{scan}\" was approved by its requester, the organization's owner, with an authenticator code, because no other approver exists. Reason: {reason}",
