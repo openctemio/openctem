@@ -17,6 +17,11 @@ vi.mock('../../api/use-members', () => ({
   createTenantInvitation: vi.fn(),
   previewInvitation: vi.fn(),
 }))
+const { mockFollow } = vi.hoisted(() => ({ mockFollow: vi.fn() }))
+vi.mock('../../api/invitation-mail', async (orig) => ({
+  ...(await orig<typeof import('../../api/invitation-mail')>()),
+  followInvitationMail: mockFollow,
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const role = (id: string, name: string, slug = id, isSystem = true) => ({
@@ -82,6 +87,7 @@ describe('InviteUserDialog', () => {
     vi.clearAllMocks()
     mockGroups.groups = []
     mockPreview.mockResolvedValue(preview())
+    mockFollow.mockResolvedValue({ state: 'handed_over' })
     vi.mocked(useRoles).mockReturnValue({
       roles: [role('r-viewer', 'Viewer', 'viewer')],
       isLoading: false,
@@ -117,6 +123,58 @@ describe('InviteUserDialog', () => {
       `${window.location.origin}/invitations#token=raw-token-abc`
     )
     expect(onInvited).toHaveBeenCalled()
+  })
+
+  // What became of the email, never a success nobody knows of
+  // (server/docs/specs/invitation-mail-result.md).
+  describe('the result of the email', () => {
+    const invited = (token?: string) =>
+      mockCreate.mockResolvedValue({
+        id: 'inv7',
+        email: 'ann@co.com',
+        role: 'member',
+        role_ids: ['r-viewer'],
+        token,
+        invited_by: 'u1',
+        expires_at: '2026-10-08T00:00:00Z',
+        created_at: '2026-10-01T00:00:00Z',
+        pending: true,
+      })
+    const useLink = 'Copy the link below and send it yourself.'
+
+    it.each([
+      [{ state: 'handed_over' }, 'Handed over to the mail server', false],
+      [
+        { state: 'refused', reason: 'sign_in_refused' },
+        'The mail server refused the sign-in.',
+        true,
+      ],
+      [{ state: 'given_up', reason: 'unreachable' }, 'It is not tried again.', true],
+      [{ state: 'refused', reason: 'dial tcp' }, 'The mail server did not take the email.', true],
+      [{ state: 'not_configured' }, 'No mail server is set up.', true],
+      [{ state: 'unknown' }, 'The result is not known', true],
+      [{ state: 'late' }, 'The result is not known yet', true],
+    ])('%o', async (mail, text, needsLink) => {
+      mockFollow.mockResolvedValue(mail)
+      invited('raw-token-abc')
+      render(<InviteUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} />)
+      await fillAndSend()
+      const status = await screen.findByTestId('invitation-mail')
+      await waitFor(() => expect(status).toHaveTextContent(text))
+      expect(mockFollow).toHaveBeenCalledWith('acme', 'inv7', expect.any(AbortSignal))
+      expect(status.textContent?.includes(useLink)).toBe(needsLink)
+      expect(screen.getByTestId('invitation-link')).toBeInTheDocument()
+    })
+
+    it('does not say that it was sent when the answer has no link', async () => {
+      mockFollow.mockResolvedValue({ state: 'unknown' })
+      invited()
+      render(<InviteUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} />)
+      await fillAndSend()
+      expect(await screen.findByText('The result is not known')).toBeInTheDocument()
+      expect(screen.getByText(/Copy the link from the Invitations list/)).toBeInTheDocument()
+      expect(screen.queryByText(/receives the link by email/)).toBeNull()
+    })
   })
 
   // UX-176: the link is shown once, so Escape before Copy asks first.
@@ -170,7 +228,7 @@ describe('InviteUserDialog', () => {
     expect(screen.queryByTestId('invite-for-name')).toBeNull()
   })
 
-  it('says the invitation was emailed when the response has no token', async () => {
+  it('says what became of the email when the response has no token', async () => {
     mockCreate.mockResolvedValue({
       id: 'inv1',
       email: 'ann@co.com',
@@ -183,7 +241,7 @@ describe('InviteUserDialog', () => {
     })
     render(<InviteUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} />)
     await fillAndSend()
-    expect(await screen.findByText('Invitation emailed')).toBeInTheDocument()
+    expect(await screen.findByText('Handed over to the mail server')).toBeInTheDocument()
     expect(screen.queryByTestId('invitation-link')).toBeNull()
   })
 

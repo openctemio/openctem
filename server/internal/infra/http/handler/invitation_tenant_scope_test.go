@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/tenant"
@@ -118,5 +119,72 @@ func TestResendInvitation_UsesPathTenantNotJWT(t *testing.T) {
 	h.ResendInvitation(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant resend must be refused with 404, got %d", w.Code)
+	}
+}
+
+type fakeInvitationMail struct {
+	rec   tenantdom.InvitationMailRecord
+	ready bool
+}
+
+func (f fakeInvitationMail) InvitationMailRecord(context.Context, shared.ID, shared.ID) (tenantdom.InvitationMailRecord, error) {
+	return f.rec, nil
+}
+func (f fakeInvitationMail) CanSendInvitation(context.Context, string) bool { return f.ready }
+
+func invitationEmail(repo *invScopeRepo, mail fakeInvitationMail, pathTenant shared.ID, jwtTenant, id string) *httptest.ResponseRecorder {
+	svc := tenant.NewTenantService(repo, logger.NewNop())
+	svc.SetInvitationMail(mail, mail)
+	h := NewTenantHandler(svc, validator.New(), logger.NewNop())
+	r := httptest.NewRequestWithContext(ctxWith(pathTenant, jwtTenant), http.MethodGet, "/", nil)
+	r.SetPathValue("invitationId", id)
+	w := httptest.NewRecorder()
+	h.GetInvitationEmail(w, r)
+	return w
+}
+
+// Another organization's invitation and an unknown one get the same answer, so
+// the answer does not say that the invitation exists elsewhere.
+func TestGetInvitationEmail_OtherOrganizationLikeUnknown(t *testing.T) {
+	orgA, orgB := shared.NewID(), shared.NewID()
+	inv, err := tenantdom.NewInvitation(orgA, "victim@a.test", tenantdom.RoleMember, shared.NewID(), []string{"00000000-0000-0000-0000-000000000003"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := &invScopeRepo{inv: inv}
+	mail := fakeInvitationMail{rec: tenantdom.InvitationMailRecord{Accepted: true}, ready: true}
+
+	other := invitationEmail(repo, mail, orgB, orgA.String(), inv.ID().String())
+	unknown := invitationEmail(repo, mail, orgB, orgB.String(), shared.NewID().String())
+	if other.Code != http.StatusNotFound || unknown.Code != http.StatusNotFound || other.Body.String() != unknown.Body.String() {
+		t.Fatalf("other organization %d %s, unknown %d %s; want the same 404", other.Code, other.Body, unknown.Code, unknown.Body)
+	}
+	if own := invitationEmail(repo, mail, orgA, orgA.String(), inv.ID().String()); own.Code != http.StatusOK ||
+		strings.TrimSpace(own.Body.String()) != `{"state":"handed_over"}` {
+		t.Fatalf("own invitation: %d %s", own.Code, own.Body)
+	}
+}
+
+func TestGetInvitationEmail_States(t *testing.T) {
+	org := shared.NewID()
+	inv, err := tenantdom.NewInvitation(org, "new@a.test", tenantdom.RoleMember, shared.NewID(), []string{"00000000-0000-0000-0000-000000000003"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		mail fakeInvitationMail
+		want string
+	}{
+		{"no mail server", fakeInvitationMail{}, `{"state":"not_configured"}`},
+		{"mail server set up after the invitation", fakeInvitationMail{ready: true}, `{"state":"unknown"}`},
+		{"the server's text is not returned", fakeInvitationMail{ready: true,
+			rec: tenantdom.InvitationMailRecord{JobStatus: "pending", JobError: "unreachable: dial tcp 10.0.0.5:25: refused"}},
+			`{"state":"refused","reason":"unreachable"}`},
+	} {
+		w := invitationEmail(&invScopeRepo{inv: inv}, tc.mail, org, org.String(), inv.ID().String())
+		if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != tc.want {
+			t.Errorf("%s: %d %s, want %s", tc.name, w.Code, w.Body, tc.want)
+		}
 	}
 }
