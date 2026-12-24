@@ -132,12 +132,15 @@ export function AIPresetFields({
   id,
   choice,
   model,
+  required,
   disabled,
   className,
 }: {
   id: string
   choice: ReturnType<typeof useAIProviderChoice>
   model: string
+  /** Say so while the region or the name is empty. */
+  required?: boolean
   disabled?: boolean
   className?: string
 }) {
@@ -171,9 +174,13 @@ export function AIPresetFields({
               : t('settings.aiConnection.choice.azureResource', 'Azure resource name')
           }
           error={
-            part === '' || validPresetPart(part)
-              ? undefined
-              : t('settings.aiConnection.choice.partError', 'Letters, digits and - only.')
+            part === ''
+              ? required
+                ? t('settings.aiConnection.choice.partMissing', 'Required.')
+                : undefined
+              : validPresetPart(part)
+                ? undefined
+                : t('settings.aiConnection.choice.partError', 'Letters, digits and - only.')
           }
         >
           {(control) => (

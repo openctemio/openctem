@@ -190,11 +190,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
+  const noAddress = own && compat && baseUrl.trim() === ''
+  const noModel = own && compat && model.trim() === ''
   const incomplete =
     own &&
     (provider === '' ||
       (compat
-        ? baseUrl.trim() === '' || model.trim() === '' || keyAgain || headersAgain
+        ? noAddress || noModel || keyAgain || headersAgain
         : !hasKey) ||
       !validDraft(advanced))
 
@@ -267,7 +269,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       desc: settings.own_provider_allowed
         ? t(
             'settings.ai.source.ownDesc',
-            'Use your own account with an AI provider or a server you run. Finding content goes to that provider; the platform never sees your key.'
+            'Use your own account with an AI provider or a server you run. Finding content goes to that provider. The platform stores your key encrypted, uses it only for that provider and never shows it again.'
           )
         : t(
             'settings.ai.source.ownNotAllowed',
@@ -377,7 +379,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                     ? t('settings.ai.source.modelRequired', 'Required, for example llama3')
                     : t('settings.ai.source.modelDefault', 'Leave empty for the default')
                 }
+                aria-invalid={noModel || undefined}
+                aria-describedby={noModel ? `${id}-model-missing` : undefined}
               />
+              {noModel && (
+                <p id={`${id}-model-missing`} className="text-sm text-destructive">
+                  {t('settings.ai.source.modelMissing', 'Choose a model.')}
+                </p>
+              )}
               <AIModelNames from={serverModels} />
               {otherModel && (
                 <p className="text-sm text-muted-foreground" role="status">
@@ -392,6 +401,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
               id={id}
               choice={choice}
               model={model}
+              required
               disabled={!canEdit || saving}
               className="grid gap-1.5 sm:col-span-2"
             />
@@ -409,8 +419,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="https://llm.example.com/v1"
-                  aria-describedby={`${id}-base-url-help`}
+                  aria-invalid={noAddress || undefined}
+                  aria-describedby={`${noAddress ? `${id}-base-url-missing ` : ''}${id}-base-url-help`}
                 />
+                {noAddress && (
+                  <p id={`${id}-base-url-missing`} className="text-sm text-destructive">
+                    {t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')}
+                  </p>
+                )}
                 <p id={`${id}-base-url-help`} className="text-sm text-muted-foreground">
                   {t(
                     'settings.ai.source.baseUrlHelp',
@@ -490,24 +506,20 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
           </div>
         )}
 
-        {own && incomplete && validDraft(advanced) && (
+        {/* A missing address or model is named at its field. */}
+        {own && incomplete && validDraft(advanced) && (!compat || keyAgain || headersAgain) && (
           <p className="text-sm text-destructive">
-            {compat
-              ? keyAgain
-                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : headersAgain
-                  ? t(
-                      'settings.aiConnection.headersAgain',
-                      'Enter the extra headers again, or remove them, under Advanced.'
-                    )
-                  : t(
-                      'settings.ai.source.incompleteCompat',
-                      'A server at your own address needs a base URL and a model.'
-                    )
-              : t(
+            {!compat
+              ? t(
                   'settings.ai.source.incomplete',
                   'Choose a provider and enter its API key to use your own.'
-                )}
+                )
+              : keyAgain
+                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                : t(
+                    'settings.aiConnection.headersAgain',
+                    'Enter the extra headers again, or remove them, under Advanced.'
+                  )}
           </p>
         )}
 

@@ -533,14 +533,6 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           </SettingsBlock>
         )}
       </SettingsSection>
-      {canEdit && !locked && (
-        <SettingsSaveBar
-          dirty={dirty}
-          saveDisabled={incomplete || !validDraft(advanced)}
-          onSave={() => setConfirmOpen(true)}
-          onDiscard={reset}
-        />
-      )}
       {!locked && (
         <PlatformAIInternal settings={settings} canEdit={canEdit} dirty={dirty} onSaved={onSaved} />
       )}
@@ -575,6 +567,15 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           </SettingsBlock>
         )}
       </SettingsSection>
+      {/* Last on the page: on a phone it keeps room for itself where it stands. */}
+      {canEdit && !locked && (
+        <SettingsSaveBar
+          dirty={dirty}
+          saveDisabled={incomplete || !validDraft(advanced)}
+          onSave={() => setConfirmOpen(true)}
+          onDiscard={reset}
+        />
+      )}
       <ReasonConfirmDialog
         open={policyConfirmOpen}
         onOpenChange={setPolicyConfirmOpen}
