@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -128,7 +129,9 @@ func sameTitles(t *testing.T, what string, got []string, want ...string) {
 
 func newDomainFixture(t *testing.T) *domainFixture {
 	t.Helper()
-	db := openRoleRaceDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := &DB{DB: testdb.PrivateDatabase(t, "asset_domain", "../../../migrations")}
 	ctx := context.Background()
 	fx := &domainFixture{db: db, repo: NewAssetDomainMembershipRepository(db), byTitle: map[string]string{}}
 	fx.tenant, fx.other = seedTenant(ctx, t, db), seedTenant(ctx, t, db)
