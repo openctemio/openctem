@@ -59,7 +59,7 @@ func (s *webScans) send(fs ...ctis.Finding) {
 
 func (s *webScans) exec(q string, args ...any) {
 	s.t.Helper()
-	if _, err := s.db.Exec(q, append([]any{s.tn.tenant.String()}, args...)...); err != nil {
+	if _, err := s.db.ExecContext(context.Background(), q, append([]any{s.tn.tenant.String()}, args...)...); err != nil {
 		s.t.Fatalf("%v: %s", err, q)
 	}
 }

@@ -66,7 +66,7 @@ func (s *lineScans) ingest(r *ctis.Report) {
 
 func (s *lineScans) decide() {
 	s.t.Helper()
-	if _, err := s.db.Exec(`UPDATE findings SET status = 'false_positive', resolution = 'false_positive', closure_reason = 'detection_error'
+	if _, err := s.db.ExecContext(context.Background(), `UPDATE findings SET status = 'false_positive', resolution = 'false_positive', closure_reason = 'detection_error'
 		WHERE tenant_id = $1 AND start_line = 10`, s.tn.tenant.String()); err != nil {
 		s.t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func (s *lineScans) decide() {
 func (s *lineScans) text(q string, args ...any) string {
 	s.t.Helper()
 	var v string
-	if err := s.db.QueryRow(q, append([]any{s.tn.tenant.String()}, args...)...).Scan(&v); err != nil {
+	if err := s.db.QueryRowContext(context.Background(), q, append([]any{s.tn.tenant.String()}, args...)...).Scan(&v); err != nil {
 		s.t.Fatalf("%v: %s", err, q)
 	}
 	return v
@@ -205,7 +205,7 @@ func TestLineDecision_TwoOldLinesGiveTwoFindings(t *testing.T) {
 	if !ok {
 		t.Fatal("no line key")
 	}
-	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
 		SELECT tenant_id, $2, id, $3 FROM findings WHERE tenant_id = $1`, s.tn.tenant.String(), k.Fingerprint(), vulnerability.IdentityVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func (s *lineScans) sensorScan(fs ...ctis.Finding) {
 	cmd := s.runCommand(s.tn, "semgrep", "", "completed", 0)
 	rep := s.openAs(s.tn, shared.NewID().String(), "worker", &cmd, seg)
 	rep.ImplicitCommit = true
-	if _, err := s.db.Exec(`UPDATE ingest_reports SET implicit_commit = true WHERE id = $1`, rep.ID.String()); err != nil {
+	if _, err := s.db.ExecContext(context.Background(), `UPDATE ingest_reports SET implicit_commit = true WHERE id = $1`, rep.ID.String()); err != nil {
 		s.t.Fatal(err)
 	}
 	s.put(s.tn, rep, 0, seg)
@@ -427,7 +427,7 @@ func TestLineDecision_VersionOneKeyDoesNotMoveADecidedFinding(t *testing.T) {
 			WHERE tenant_id = $1 AND $2 <> ''`,
 		`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version) SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1`,
 	} {
-		if _, err := s.db.Exec(q, s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &bare, &ctis.Tool{Name: "semgrep"})); err != nil {
+		if _, err := s.db.ExecContext(context.Background(), q, s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &bare, &ctis.Tool{Name: "semgrep"})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -449,10 +449,10 @@ func TestLineDecision_VersionOneKeyDoesNotTakeADecisionForCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
+	if _, err := s.db.ExecContext(context.Background(), `UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
 		SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1 ON CONFLICT DO NOTHING`,
 		s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &code, &ctis.Tool{Name: "semgrep"})); err != nil {
 		t.Fatal(err)
@@ -469,14 +469,14 @@ func TestLineDecision_OldestKeyDoesNotMoveADecisionToOtherCode(t *testing.T) {
 	s.ingest(s.whole(evalLine(10, "eval(x)")))
 	s.decide()
 	other := evalLine(10, "eval(request.args)")
-	if _, err := s.db.Exec(`UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
+	if _, err := s.db.ExecContext(context.Background(), `UPDATE findings SET fingerprint_version = 2 WHERE tenant_id = $1`, s.tn.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 	id, err := shared.IDFromString(s.text(`SELECT asset_id::text FROM findings WHERE tenant_id = $1`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
+	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO finding_fingerprints (tenant_id, fingerprint, finding_id, version)
 		SELECT tenant_id, $2, id, 1 FROM findings WHERE tenant_id = $1`,
 		s.tn.tenant.String(), ingest.VersionOneFingerprint(id, &other, &ctis.Tool{Name: "semgrep"})); err != nil {
 		t.Fatal(err)

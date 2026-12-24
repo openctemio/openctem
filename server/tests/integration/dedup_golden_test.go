@@ -222,9 +222,19 @@ func TestDedupGolden_VersionOneFindingsAreReKeyedWithTheirTriage(t *testing.T) {
 				}
 				before := c.Before
 				v1 := ingest.VersionOneFingerprint(asset, &before, &ctis.Tool{Name: file.Tool})
-				if _, err := g.r.db.Exec(`UPDATE findings SET fingerprint = $2, fingerprint_version = 1, identity_key = NULL,
-					status = 'false_positive', resolution = 'false_positive' WHERE id = $1`, row.id, v1); err != nil {
+				if _, err := g.r.db.Exec(`UPDATE findings SET fingerprint = $2, fingerprint_version = 1, identity_key = NULL
+					WHERE id = $1`, row.id, v1); err != nil {
 					t.Fatal(err)
+				}
+				// A result that names its weak parameter never takes over a finding
+				// decided under a key without it
+				// (TestWebParameter_StillOlderKeysDoNotMoveADecision): that row stays open.
+				status := "new"
+				if before.Web == nil || before.Web.Parameter == nil {
+					status = "false_positive"
+					if _, err := g.r.db.Exec(`UPDATE findings SET status = 'false_positive', resolution = 'false_positive' WHERE id = $1`, row.id); err != nil {
+						t.Fatal(err)
+					}
 				}
 				// A row written before version 2 never had a version-2 alias.
 				if _, err := g.r.db.Exec(`DELETE FROM finding_fingerprints WHERE finding_id = $1 AND fingerprint <> $2`, row.id, v1); err != nil {
@@ -246,8 +256,8 @@ func TestDedupGolden_VersionOneFindingsAreReKeyedWithTheirTriage(t *testing.T) {
 				if got.version != vulnerability.IdentityVersion || got.fingerprint == v1 {
 					t.Fatalf("not re-keyed: version %d, fingerprint %s", got.version, got.fingerprint)
 				}
-				if got.status != "false_positive" {
-					t.Fatalf("status = %s, want false_positive (triage lost)", got.status)
+				if got.status != status {
+					t.Fatalf("status = %s, want %s (triage lost)", got.status, status)
 				}
 				if len(again) != len(rows) {
 					t.Fatalf("%d findings after re-ingest, want %d (a duplicate of the version-1 finding appeared)", len(again), len(rows))

@@ -33,7 +33,7 @@ func TestLineDecision_StaysInsideTheOrganization(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM finding_activities WHERE activity_type = 'linked' AND (finding_id = $1 OR tenant_id = $2)`,
+	if err := s.db.QueryRowContext(context.Background(), `SELECT count(*) FROM finding_activities WHERE activity_type = 'linked' AND (finding_id = $1 OR tenant_id = $2)`,
 		id.String(), other.tenant.String()).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("%d entries, %v", n, err)
 	}
