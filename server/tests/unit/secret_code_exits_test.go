@@ -27,6 +27,46 @@ var findingCodeReaders = map[string]string{
 }
 
 func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
+	checkReaders(t, findingCodeReaders, "reads the code of a finding: check that a secret finding's code stays inside", func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return false
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && (sel.Sel.Name == "Snippet" || sel.Sel.Name == "ContextSnippet")
+	})
+}
+
+// secretFactReaders: whoever writes the scanned file controls the facts of a
+// secret, so no gate, severity, status, deadline or grouping may read them.
+var secretFactReaders = map[string]string{
+	"internal/app/ingest/secret_redact.go":                 "makes the state agree with the lines",
+	"internal/app/ingest/processor_findings.go":            "storage",
+	"internal/infra/postgres/finding_repository.go":        "storage: which picture is newer",
+	"internal/infra/http/handler/vulnerability_handler.go": "shows them",
+	"pkg/domain/vulnerability/secret_facts.go":             "holds them",
+	"pkg/domain/vulnerability/finding.go":                  "merges them",
+}
+
+// SECURITY (secret-finding-lines R10): facts never decide.
+func TestSecretFacts_DecideNothing(t *testing.T) {
+	checkReaders(t, secretFactReaders, "reads the facts of a secret: they must not decide anything", func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.Ident:
+			return v.Name == "FindingMetaSecretFacts" || v.Name == "SecretFactsKey"
+		case *ast.CallExpr:
+			sel, ok := v.Fun.(*ast.SelectorExpr)
+			return ok && len(v.Args) == 0 && sel.Sel.Name == "SecretFacts"
+		case *ast.BasicLit:
+			return strings.Contains(v.Value, "_secret_facts")
+		}
+		return false
+	})
+}
+
+// checkReaders compares the files where match holds with the listed ones.
+func checkReaders(t *testing.T, listed map[string]string, why string, match func(ast.Node) bool) {
+	t.Helper()
 	root := filepath.Join("..", "..")
 	seen := map[string]bool{}
 	for _, dir := range []string{"cmd", "internal", "pkg"} {
@@ -38,15 +78,13 @@ func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			rel, _ := filepath.Rel(root, path)
-			rel = filepath.ToSlash(rel)
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
 			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || len(call.Args) != 0 {
-					return true
-				}
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Snippet" || sel.Sel.Name == "ContextSnippet") {
-					seen[rel] = true
+				if n != nil && match(n) {
+					seen[filepath.ToSlash(rel)] = true
 				}
 				return true
 			})
@@ -57,13 +95,13 @@ func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
 		}
 	}
 	for file := range seen {
-		if findingCodeReaders[file] == "" {
-			t.Errorf("%s reads the code of a finding: check that a secret finding's code stays inside, then list it", file)
+		if listed[file] == "" {
+			t.Errorf("%s %s, then list it", file, why)
 		}
 	}
-	for file := range findingCodeReaders {
+	for file := range listed {
 		if !seen[file] {
-			t.Errorf("%s no longer reads the code of a finding: remove it from the list", file)
+			t.Errorf("%s no longer matches: remove it from the list", file)
 		}
 	}
 }

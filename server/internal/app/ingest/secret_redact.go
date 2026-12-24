@@ -12,8 +12,9 @@ import (
 const (
 	// maxSecretLines is the largest text of lines around one secret, in bytes.
 	maxSecretLines = 8 << 10
-	// maxSecretLinesPerReport bounds the work on one report: past it the
-	// lines are left out, never kept unread.
+	// maxSecretLinesPerReport bounds the work on one report, once for the
+	// lines and once for the matches: past it a text is left out, never kept
+	// unread. Lines never use up the room of the matches.
 	maxSecretLinesPerReport = 4 << 20
 )
 
@@ -93,6 +94,7 @@ func redactReportSecrets(report *ctis.Report) {
 	if report.Tool != nil || reportCapability(report) != "" {
 		secretTool = reportFindingSource(report) == vulnerability.FindingSourceSecret
 	}
+	lineBudget, matchBudget := maxSecretLinesPerReport, maxSecretLinesPerReport
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		typ := f.Type
@@ -108,7 +110,9 @@ func redactReportSecrets(report *ctis.Report) {
 		if f.Secret != nil && isProducerPreview(f.Secret.MaskedValue) {
 			preview, f.Secret.MaskedValue = f.Secret.MaskedValue, "REDACTED"
 		}
+		lines := takeSecretLines(f)
 		ctis.RedactSecretFinding(f)
+		lines.putBack(f, &lineBudget, &matchBudget)
 		if preview != "" && f.Secret != nil {
 			f.Secret.MaskedValue = preview
 		}
@@ -163,4 +167,79 @@ func redactCodeSecrets(f *ctis.Finding) {
 func isProducerPreview(v string) bool {
 	t := strings.TrimSpace(v)
 	return strings.Count(t, "…") == 1 && vulnerability.IsSecretPreviewSafe(t) && !vulnerability.IsSecretMaskOnly(t)
+}
+
+// heldLines are the lines around a secret while the rest of its finding is
+// masked: that walk masks words of the match wherever they stand, and would
+// change names in lines a producer hid well.
+type heldLines struct {
+	text  string
+	known []string
+}
+
+// takeSecretLines takes the lines out of a secret finding, with the raw values
+// the report itself gives away.
+func takeSecretLines(f *ctis.Finding) *heldLines {
+	if f.Type != ctis.FindingTypeSecret {
+		return nil
+	}
+	h := &heldLines{}
+	if f.Secret != nil && !looksMasked(f.Secret.MaskedValue) {
+		h.known = append(h.known, f.Secret.MaskedValue)
+	}
+	if l := f.Location; l != nil {
+		if !looksMasked(l.Snippet) {
+			h.known = append(h.known, l.Snippet)
+		}
+		h.text, l.ContextSnippet = l.ContextSnippet, ""
+	}
+	return h
+}
+
+// putBack hides every secret in the match and the lines
+// (docs/specs/secret-finding-lines.md R12) and makes the state of the lines
+// agree with them. Lines that are too long, or past the budget of the report,
+// are left out: nothing is kept that was not read.
+func (h *heldLines) putBack(f *ctis.Finding, lineBudget, matchBudget *int) {
+	if h == nil {
+		return
+	}
+	hide := func(text string, budget *int) string {
+		if len(text) > *budget {
+			return ""
+		}
+		*budget -= len(text)
+		return hideSecretLines(text, h.known...)
+	}
+	facts, err := f.SecretFacts()
+	if err != nil {
+		f.Extensions.Set(ctis.OpenCTEMNamespace, ctis.SecretFactsKey, nil)
+	}
+	if l := f.Location; l != nil {
+		if s := l.Snippet; s != "" {
+			if l.Snippet = hide(s, matchBudget); l.Snippet == "" {
+				l.Snippet = secretSnippetPlaceholder
+			}
+		}
+		if facts == nil || facts.Lines == "" || facts.Lines == ctis.SecretLinesAround || facts.Lines == ctis.SecretLinesWholeFile {
+			l.ContextSnippet = hide(h.text, lineBudget)
+		}
+		if l.ContextSnippet == "" {
+			l.ContextStartLine = 0
+		}
+	}
+	if facts != nil && (facts.Lines == ctis.SecretLinesAround || facts.Lines == ctis.SecretLinesWholeFile) &&
+		(f.Location == nil || f.Location.ContextSnippet == "") {
+		facts.Lines = ctis.SecretLinesUnreadable
+		_ = f.SetSecretFacts(*facts) // valid: read back a moment ago
+	}
+}
+
+// hideSecretLines hides every secret in text and keeps the rest; a text over
+// maxSecretLines is left out.
+func hideSecretLines(text string, known ...string) string {
+	if len(text) > maxSecretLines {
+		return ""
+	}
+	return ctis.SecretLines(text, known...)
 }

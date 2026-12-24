@@ -132,6 +132,9 @@ func TestSecretLines_BudgetOfAReport(t *testing.T) {
 	if last.Location.ContextSnippet != "" || facts == nil || facts.Lines != ctis.SecretLinesUnreadable {
 		t.Fatalf("past the budget: %d bytes, %+v", len(last.Location.ContextSnippet), facts)
 	}
+	if last.Location.Snippet != "TOKEN=ghp_********" {
+		t.Fatalf("the lines used up the room of the matches: %q", last.Location.Snippet)
+	}
 }
 
 // R9: facts are stored when known; a short secret's exact length is not.
