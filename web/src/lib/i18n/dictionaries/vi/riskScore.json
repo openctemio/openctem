@@ -176,6 +176,7 @@
   "riskScore.why.exposure": "Phơi nhiễm: {value} ({factor}%)",
   "riskScore.why.formula": "Phát hiện {findings} × mức phơi nhiễm {exposure}% × mức độ quan trọng {criticality}%",
   "riskScore.why.formulaControls": "Phát hiện {findings} × mức phơi nhiễm {exposure}% × mức độ quan trọng {criticality}% × (1 − {reduction}% biện pháp bù trừ)",
+  "riskScore.why.hiddenFindings": "Điểm tính cả phát hiện bạn không được mở",
   "riskScore.why.hide": "Ẩn giải thích",
   "riskScore.why.howItWorks": "Mức độ nghiêm trọng cao nhất quyết định điểm phát hiện; mỗi phát hiện thêm cùng mức độ cộng ít hơn lần trước. Phát hiện đã bị khai thác thực tế được tính cao hơn một mức.",
   "riskScore.why.kev": "KEV",

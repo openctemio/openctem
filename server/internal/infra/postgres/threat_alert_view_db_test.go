@@ -307,6 +307,26 @@ func TestEmergingThreatUrgencyInScope_DB(t *testing.T) {
 		}
 		check("detail", d.Alert)
 	}
+	// Notices and the digest are decided by the same facts.
+	var asked []shared.ID
+	for _, a := range items {
+		asked = append(asked, a.ID)
+	}
+	urgent, err := f.repo.ImmediateInScope(context.Background(), f.tenant, f.scope, asked)
+	if err != nil || len(urgent) != counts[threatalert.LevelImmediate] {
+		t.Fatalf("%d alerts urgent within the scope (%v), want %d", len(urgent), err, counts[threatalert.LevelImmediate])
+	}
+	for _, a := range urgent {
+		check("notice", *a)
+	}
+	if other, err := f.repo.ImmediateInScope(context.Background(), seedBatchTenant(t, f.db.DB), nil, asked); err != nil || len(other) != 0 {
+		t.Fatalf("another organization reads %d of them (%v)", len(other), err)
+	}
+	f.exec(`UPDATE threat_alerts SET digest_pending = true WHERE tenant_id = $1`, f.tenant.String())
+	dg, err := f.repo.DigestSummary(context.Background(), f.tenant, time.Now(), f.scope)
+	if err != nil || dg.Immediate != counts[threatalert.LevelImmediate] || dg.Digest != counts[threatalert.LevelDigest] {
+		t.Fatalf("digest %+v (%v), want %v", dg, err, counts)
+	}
 	// Searching for a product outside the scope finds nothing.
 	for _, tc := range []struct {
 		q    string

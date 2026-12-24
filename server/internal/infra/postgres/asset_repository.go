@@ -3303,7 +3303,8 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 			a.criticality,
 			a.risk_score,
 			a.is_crown_jewel,
-			COALESCE(fc.finding_count, 0)
+			COALESCE(fc.finding_count, 0),
+			COALESCE(fc.shared_count, 0)
 		FROM assets a
 		-- Every asset of the tenant is read, so the counts come from ONE pass
 		-- over the tenant's findings (hash aggregate) joined by asset id. The
@@ -3312,7 +3313,8 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		-- Counts the OPEN findings of the asset (the OpenStatuses set): closed
 		-- and dispositioned findings must not raise an asset's attack-path score.
 		LEFT JOIN (
-			SELECT f.asset_id, COUNT(*) AS finding_count
+			SELECT f.asset_id, COUNT(*) AS finding_count,
+				COUNT(*) FILTER (WHERE f.source <> 'pentest') AS shared_count
 			FROM findings f
 			WHERE f.tenant_id = $1 AND f.asset_id IS NOT NULL AND NOT f.branch_only AND NOT f.asset_out_of_scope
 				AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
@@ -3335,7 +3337,7 @@ func (r *AssetRepository) ListAllNodes(ctx context.Context, tenantID shared.ID) 
 		var n asset.AssetNode
 		if scanErr := rows.Scan(
 			&n.ID, &n.Name, &n.AssetType, &n.SubType, &n.Exposure,
-			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount,
+			&n.Criticality, &n.RiskScore, &n.IsCrownJewel, &n.FindingCount, &n.SharedFindingCount,
 		); scanErr != nil {
 			return nil, fmt.Errorf("scan node: %w", scanErr)
 		}

@@ -27,8 +27,10 @@ type reachabilityOracle struct {
 }
 
 type reachEntry struct {
-	set map[string]bool
-	exp time.Time
+	// shared comes from the chains everybody with the assets may see, all from
+	// every chain, those to an asset with only a pentest finding included.
+	shared, all map[string]bool
+	exp         time.Time
 }
 
 func newReachabilityOracle(surface *attack.SurfaceService, ttl time.Duration) *reachabilityOracle {
@@ -36,24 +38,50 @@ func newReachabilityOracle(surface *attack.SurfaceService, ttl time.Duration) *r
 }
 
 // ReachableFromPublic returns the tenant's attack-path-reachable asset set,
-// cached for ttl. On a cache miss it recomputes from the exposure-chain graph.
+// cached for ttl. A priority is stored once and shown to everybody who sees the
+// finding, so a path that exists only because of a pentest finding is left out:
+// "reachable" on another finding would tell that the pentest found something.
 func (o *reachabilityOracle) ReachableFromPublic(ctx context.Context, tenantID shared.ID) (map[string]bool, error) {
+	e, err := o.entry(ctx, tenantID)
+	return e.shared, err
+}
+
+// ReachableForPentest is the set for the priority of a pentest finding, which
+// only the members of its campaign see: every chain counts.
+func (o *reachabilityOracle) ReachableForPentest(ctx context.Context, tenantID shared.ID) (map[string]bool, error) {
+	e, err := o.entry(ctx, tenantID)
+	return e.all, err
+}
+
+func (o *reachabilityOracle) entry(ctx context.Context, tenantID shared.ID) (reachEntry, error) {
 	key := tenantID.String()
 	now := time.Now()
 
 	o.mu.Lock()
-	if e, ok := o.cache[key]; ok && now.Before(e.exp) {
-		set := e.set
-		o.mu.Unlock()
-		return set, nil
-	}
+	e, ok := o.cache[key]
 	o.mu.Unlock()
-
-	res, err := o.surface.GetExposureChains(ctx, tenantID)
-	if err != nil {
-		return nil, err
+	if ok && now.Before(e.exp) {
+		return e, nil
 	}
 
+	all, err := o.surface.GetExposureChains(ctx, tenantID)
+	if err != nil {
+		return reachEntry{}, err
+	}
+	visible, err := o.surface.SharedExposureChains(ctx, tenantID)
+	if err != nil {
+		return reachEntry{}, err
+	}
+	e = reachEntry{shared: assetsOnChains(visible), all: assetsOnChains(all), exp: now.Add(o.ttl)}
+
+	o.mu.Lock()
+	o.cache[key] = e
+	o.mu.Unlock()
+	return e, nil
+}
+
+// assetsOnChains is every entry point, step and target of the chains.
+func assetsOnChains(res *attack.ExposureChainResult) map[string]bool {
 	set := make(map[string]bool)
 	for i := range res.Chains {
 		c := &res.Chains[i]
@@ -69,9 +97,5 @@ func (o *reachabilityOracle) ReachableFromPublic(ctx context.Context, tenantID s
 			}
 		}
 	}
-
-	o.mu.Lock()
-	o.cache[key] = reachEntry{set: set, exp: now.Add(o.ttl)}
-	o.mu.Unlock()
-	return set, nil
+	return set
 }

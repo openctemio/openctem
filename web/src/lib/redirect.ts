@@ -15,6 +15,9 @@ function forLog(address: string): string {
     .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
 }
 
+/** Any origin: only used to read a path the way the browser does. */
+const PARSE_BASE = 'https://app.invalid'
+
 /**
  * Validates a redirect URL to prevent open redirect attacks
  *
@@ -79,6 +82,13 @@ export function validateRedirectUrl(
         trimmedUrl.toLowerCase().startsWith('/javascript:') ||
         trimmedUrl.toLowerCase().startsWith('/data:')
       ) {
+        return defaultUrl
+      }
+
+      // The router and the browser read the path again as an address and may
+      // keep only its parsed path: that must name a page of this site too.
+      const resolved = new URL(trimmedUrl, PARSE_BASE)
+      if (resolved.origin !== PARSE_BASE || resolved.pathname.startsWith('//')) {
         return defaultUrl
       }
 

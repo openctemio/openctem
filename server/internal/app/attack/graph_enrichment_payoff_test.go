@@ -44,7 +44,7 @@ func TestGraphEnrichment_LightsUpExposureChain(t *testing.T) {
 	critical := map[string]int{}
 
 	// --- BEFORE: starved. No chain reaches the dangerous port. ---
-	before := buildExposureChains(nodes, baselineEdges, kev, critical)
+	before := buildExposureChains(nodes, baselineEdges, riskCounts(kev, critical))
 	if reachesTarget(before, portID.String()) {
 		t.Fatalf("precondition failed: expected NO chain to the port before enrichment, got %d chains", len(before.Chains))
 	}
@@ -73,7 +73,7 @@ func TestGraphEnrichment_LightsUpExposureChain(t *testing.T) {
 	}
 
 	// --- AFTER: productive. A chain now reaches the dangerous port. ---
-	after := buildExposureChains(nodes, enrichedEdges, kev, critical)
+	after := buildExposureChains(nodes, enrichedEdges, riskCounts(kev, critical))
 	if !reachesTarget(after, portID.String()) {
 		t.Fatalf("expected a chain to the port after enrichment, got %d chains", len(after.Chains))
 	}

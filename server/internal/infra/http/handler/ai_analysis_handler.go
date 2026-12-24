@@ -275,7 +275,11 @@ func (h *AIAnalysisHandler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("AI agent").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("You may not do this to this AI agent.").WriteJSON(w)
+		msg := "You may not do this to this AI agent."
+		if errors.Is(err, aianalysis.ErrAsker) {
+			msg = "You need the rights to read and comment on findings to ask an AI agent."
+		}
+		apierror.Forbidden(msg).WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("The AI agent changed; reload and try again.").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
@@ -712,7 +716,7 @@ type AIAnalyzeResponse struct {
 // AnalyzeFinding handles POST /api/v1/findings/{id}/ai/analyze.
 //
 // @Summary      Ask an AI agent to analyze a finding
-// @Description  Runs one single-shot kind (triage.v1, remediation.v1, summary.v1) as an AI agent: the AI agent must be active (an active accountable owner, a fresh attestation) and the finding in its scope and in an owner's. The context bundle is masked and the mapping stays on the platform. The model output becomes the AI agent's own commands: comments, status and severity changes its preset allows, and approval requests for anything that lowers risk, which a person decides. Built in: returns 200 with the run, its provenance and the actions taken. On the organization's AI workers: returns 202 with the queued run; its analysis job is applied when a worker completes it, and the run ends failed (deadline_exceeded) when no worker does by its deadline. A refused or failed run is returned with its fixed error code. Rate-limited.
+// @Description  Runs one single-shot kind (triage.v1, remediation.v1, summary.v1) as an AI agent: the AI agent must be active (an active accountable owner, a fresh attestation) and the finding in its scope and in yours. It does what both you and the AI agent may do, checked again before the answer is applied (requester_not_allowed when you lost the right); asking needs findings:comment too. The context bundle is masked and the mapping stays on the platform. The model output becomes the AI agent's own commands: comments, status and severity changes its preset allows, and approval requests for anything that lowers risk, which a person decides. Built in: returns 200 with the run, its provenance and the actions taken. On the organization's AI workers: returns 202 with the queued run; its analysis job is applied when a worker completes it, and the run ends failed (deadline_exceeded) when no worker does by its deadline. A refused or failed run is returned with its fixed error code. Rate-limited.
 // @Tags         AI
 // @Accept       json
 // @Produce      json
@@ -722,6 +726,7 @@ type AIAnalyzeResponse struct {
 // @Success      200  {object}  AIAnalyzeResponse
 // @Success      202  {object}  AIAnalyzeResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Router       /findings/{id}/ai/analyze [post]
 func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Request) {
@@ -755,8 +760,8 @@ func (h *AIAnalysisHandler) AnalyzeFinding(w http.ResponseWriter, r *http.Reques
 		}
 		aiAgent = &id
 	}
-	// The person asking must see the finding; the AI agent's own scope is
-	// checked by the executor.
+	// The person asking must see the finding; the executor checks the AI
+	// agent's own scope, and the person's rights and scope again.
 	if err := h.svc.AssertViewer(r.Context(), tenantID, viewer, findingID); err != nil {
 		h.fail(w, err)
 		return

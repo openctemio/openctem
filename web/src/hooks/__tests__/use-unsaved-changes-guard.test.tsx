@@ -12,6 +12,7 @@ function Page({ dirty, onBlocked }: { dirty: boolean; onBlocked: (href: string) 
   return (
     <>
       <a href={IN_APP}>in app</a>
+      <a href="/..//other.example/x">dotted</a>
       <a href="https://other.example/">outside</a>
       <a href="/new-tab" target="_blank">
         new tab
@@ -27,6 +28,13 @@ describe('useUnsavedChangesGuard', () => {
     const ev = fireEvent.click(screen.getByText('in app'))
     expect(ev).toBe(false) // default prevented
     expect(onBlocked).toHaveBeenCalledWith(IN_APP)
+  })
+
+  it('hands on a page of this site only', () => {
+    const onBlocked = vi.fn()
+    render(<Page dirty onBlocked={onBlocked} />)
+    fireEvent.click(screen.getByText('dotted'))
+    expect(onBlocked).toHaveBeenCalledWith('/')
   })
 
   it('lets other links and clean pages through', () => {

@@ -39,6 +39,35 @@ A link that names the new organization (`OrgLinkGate`) and the MCP consent page
 keep their address: `switchTeam(id, { keepLocation: true })`. The tree still
 mounts again with a fresh cache.
 
+## Every request states its organization
+
+The session cookies are shared by all tabs, so the organization of the access
+token can change after a page built a request. Every API call therefore states
+the organization the page renders in `X-Page-Organization`
+(`src/lib/page-organization.ts`, added to `window.fetch` once and by the two
+`XMLHttpRequest` uploads). The web server compares it with the access token it
+is about to use, also after a renewal, and answers `409 ORGANIZATION_MISMATCH`
+without calling the API when they differ. It renews a session only for the
+organization the page states. The header is compared only: it never selects an
+organization, is no proof of access, and is not forwarded to the API.
+
+The API client then ends the difference by itself (`alignOrganization` in
+`src/lib/api/client.ts`):
+
+| Tab | Cookie | Token | What happens                                                                                                             |
+| --- | ------ | ----- | ------------------------------------------------------------------------------------------------------------------------ |
+| B   | B      | A     | One renewal for B. A read is repeated once; a write is not: the person is told that nothing was saved and keeps the form |
+| A   | B      | any   | Another tab switched: the tab resets to B, as above                                                                      |
+| A   | none   | none  | Not a difference: the API answers `TENANT_REQUIRED` and the page goes to the account space                               |
+
+A request without the header is handled as before: a page that renders no
+organization (the account space), or one loaded before an upgrade. A page
+opened with `window.open` (file downloads) and the WebSocket cannot carry it.
+
+An answer that took long may carry the tokens of a renewal the browser has
+replaced since. The web server remembers which refresh tokens it has exchanged
+(`src/lib/server-refresh.ts`) and does not store such older tokens again.
+
 ## Adding a page
 
 Nothing to do for the switch. When the page has a dynamic segment
@@ -63,5 +92,6 @@ sees or acts on a mixed view.
 Tests: `src/lib/__tests__/{org-switch-landing,tenant-epoch,org-scoped-storage}.test.ts`,
 `src/components/layout/__tests__/tenant-epoch-boundary.test.tsx`,
 `src/context/__tests__/tenant-provider-epoch.test.tsx`,
-`src/lib/api/__tests__/client-tenant-epoch.test.ts`, and the browser spec
+`src/lib/api/__tests__/{client-tenant-epoch,client-page-organization}.test.ts`,
+`src/app/api/v1/__tests__/page-organization.test.ts`, and the browser spec
 `e2e/specs/56-organization-switch.spec.ts`.

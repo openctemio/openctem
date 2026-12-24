@@ -15,7 +15,8 @@ import (
 func (s *Services) dnsWay(context.Context) (bool, error) { return false, nil }
 
 // dnsCollector collects over dns, or through a platform sensor when dnsWay
-// says so.
+// says so. Without the scope exclusions no name server is asked directly, and
+// no lame delegation is found.
 func (s *Services) dnsCollector(dns dnsposture.Asker) easmdnsapp.Collector {
-	return easmdnsapp.Routed{Way: s.dnsWay, Direct: easmdnsapp.Direct{DNS: dns}, Sensor: easmdnsapp.ThroughSensor{Jobs: s.LookupJobs}}
+	return easmdnsapp.Routed{Way: s.dnsWay, Direct: easmdnsapp.Direct{DNS: dns, Exclusions: s.Scope}, Sensor: easmdnsapp.ThroughSensor{Jobs: s.LookupJobs}}
 }

@@ -189,6 +189,18 @@ describe('summarizeFixDecision', () => {
     expect(s.message).not.toMatch(/^0 /)
   })
 
+  it('says someone else verifies a fix the person claimed', () => {
+    const s = summarizeFixDecision(
+      { updated: 0, refused: 1, reasons: { fix_claimer: 1 } },
+      'verified',
+      t
+    )
+    expect(s.message).toBe(
+      'Nothing was verified: You marked this fix applied. Someone else verifies it'
+    )
+    expect(FIX_REFUSAL_CODES).toContain('fix_claimer')
+  })
+
   it('warns on a partial verify with every reason and its count', () => {
     const s = summarizeFixDecision(
       { updated: 1, refused: 2, reasons: { checklist_required: 1, changed: 1 } },
