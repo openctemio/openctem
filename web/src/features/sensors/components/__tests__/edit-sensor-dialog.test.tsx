@@ -188,6 +188,8 @@ describe('EditSensorDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
     const confirm = screen.getByRole('alertdialog', { name: 'Delete the sensor sensor-docker-01?' })
     expect(within(confirm).getByRole('button', { name: 'Delete' })).toBeDisabled()
+    // Deleting it here does not stop it on its host.
+    expect(confirm).toHaveTextContent('docker rm -f openctem-sensor')
   })
 
   it('hides the danger zone without the delete permission', () => {

@@ -1314,7 +1314,7 @@ export function SensorsSection({
         })}
         desc={t(
           'confirm.sensor.deleteDesc',
-          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone.'
+          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone. The program keeps running on its host until you remove it there; after the one-line install: docker rm -f openctem-sensor'
         )}
         confirmText={
           isDeleting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')
@@ -1338,7 +1338,7 @@ export function SensorsSection({
         }
         desc={t(
           'confirm.sensor.bulkDeleteDesc',
-          'Their API keys stop working at once and they can no longer claim jobs or send results. Findings they reported stay. This cannot be undone.'
+          'Their API keys stop working at once and they can no longer claim jobs or send results. Findings they reported stay. This cannot be undone. The programs keep running on their hosts until you remove them there; after the one-line install: docker rm -f openctem-sensor'
         )}
         confirmText={
           isBulkDeleting

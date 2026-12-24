@@ -63,8 +63,14 @@ const (
 	ReasonNoTool           = "no_tool"
 	ReasonToolDisabled     = "tool_disabled"
 	ReasonToolNotInstalled = "tool_not_installed"
+	ReasonToolNotAllowed   = "tool_not_allowed"
 	ReasonNoSensor         = "no_sensor"
 )
+
+// ToolNotAllowed is the status readiness reads for a tool that sensors of the
+// organization have but none may run (their grant or local policy). The tool
+// availability answer calls it no_sensor with excluded sensors.
+const ToolNotAllowed sensordom.ToolStatus = "not_allowed"
 
 // ciCapabilities run in the CI images (openctemio/ci): code analysis on a
 // repository checkout.
@@ -264,7 +270,7 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 	}
 
 	best := ""
-	var disabled, notInstalled, missing, noSensorYet []string
+	var disabled, notInstalled, missing, noSensorYet, notAllowed []string
 	for _, name := range candidates {
 		status, inCatalog := snap.statuses[name]
 		if !inCatalog {
@@ -289,6 +295,9 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 			if status == sensordom.ToolNoSensor && useTenant {
 				noSensorYet = append(noSensorYet, name)
 			}
+			if status == ToolNotAllowed && useTenant {
+				notAllowed = append(notAllowed, name)
+			}
 		}
 		if best == ReadinessReady {
 			break
@@ -302,6 +311,12 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonSensorOffline, candidates
 		sr.Reason = fmt.Sprintf("No sensor that can run %s is online now", what)
 		sr.Fix = "Start a sensor that has one of: " + strings.Join(candidates, ", ")
+	case len(notAllowed) > 0 && !(placed && ciCapabilities[st.Key]):
+		// A sensor has the tool: allowing it is the shorter way than adding
+		// a sensor.
+		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonToolNotAllowed, notAllowed
+		sr.Reason = fmt.Sprintf("A sensor has %s but may not run it", strings.Join(notAllowed, ", "))
+		sr.Fix = "Allow " + strings.Join(notAllowed, " or ") + " on the sensor: in its permissions, or in the policy on its host"
 	case len(noSensorYet) > 0 && !(placed && ciCapabilities[st.Key]):
 		// Nothing is wrong with the workflow: no sensor with the tool has
 		// connected yet. It can be saved and starts once one is online.

@@ -11,6 +11,15 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
+// readinessToolStatus tells a tool that no sensor has from one that a sensor
+// has but may not run: the first needs a sensor, the second a permission.
+func readinessToolStatus(t sensordom.ToolAvailability) sensordom.ToolStatus {
+	if t.Status == sensordom.ToolNoSensor && t.SensorsExcluded > 0 {
+		return scanapp.ToolNotAllowed
+	}
+	return t.Status
+}
+
 // readinessSources builds the sources of workflow readiness from the same
 // services the dispatch gate and the platform scanning view read.
 func readinessSources(tools *toolapp.Service, sensors *postgres.SensorRepository, sharedPolicy func(context.Context, shared.ID) (bool, string)) (scanapp.ToolStatuses, scanapp.PlatformOffer) {
@@ -22,7 +31,7 @@ func readinessSources(tools *toolapp.Service, sensors *postgres.SensorRepository
 		out := make(map[string]sensordom.ToolStatus, len(res.Tools))
 		for _, t := range res.Tools {
 			if t.InCatalog {
-				out[t.Name] = t.Status
+				out[t.Name] = readinessToolStatus(t)
 			}
 		}
 		return out, nil

@@ -601,7 +601,7 @@ export function EditSensorDialog({
         title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', { name: sensor.name })}
         desc={t(
           'confirm.sensor.deleteDesc',
-          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone.'
+          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone. The program keeps running on its host until you remove it there; after the one-line install: docker rm -f openctem-sensor'
         )}
         confirmText={t('confirm.delete', 'Delete')}
         destructive
