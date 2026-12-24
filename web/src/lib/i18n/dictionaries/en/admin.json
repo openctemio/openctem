@@ -1609,7 +1609,6 @@
   "admin.login.submit": "Continue",
   "admin.login.switchAccount": "Sign in with a different account",
   "admin.login.title": "Platform administration",
-  "admin.login.tooMany": "Too many attempts. Wait a minute and try again.",
   "admin.login.tryAgain": "Try again",
   "admin.login.unreachable": "The console could not be reached.",
   "admin.login.useAuthenticator": "Use authenticator app",

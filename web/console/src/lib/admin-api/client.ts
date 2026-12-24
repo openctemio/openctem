@@ -168,7 +168,9 @@ export class AdminApiError extends Error {
     readonly status: number,
     readonly code?: string,
     /** The API's structured detail for the refusal, when it sends one. */
-    readonly details?: unknown
+    readonly details?: unknown,
+    /** The answer's Retry-After header (seconds or an HTTP date). */
+    readonly retryAfter?: string
   ) {
     super(message)
     this.name = 'AdminApiError'
@@ -361,7 +363,8 @@ async function adminRequest<T>(
       body.message || body.error || res.statusText,
       res.status,
       body.code,
-      body.details
+      body.details,
+      res.headers.get('Retry-After') ?? undefined
     )
   }
   const token = csrfFrom(data)

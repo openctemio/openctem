@@ -1609,7 +1609,6 @@
   "admin.login.submit": "Tiếp tục",
   "admin.login.switchAccount": "Đăng nhập bằng tài khoản khác",
   "admin.login.title": "Quản trị nền tảng",
-  "admin.login.tooMany": "Quá nhiều lần thử. Hãy đợi một phút rồi thử lại.",
   "admin.login.tryAgain": "Thử lại",
   "admin.login.unreachable": "Không kết nối được bảng điều khiển.",
   "admin.login.useAuthenticator": "Dùng ứng dụng xác thực",

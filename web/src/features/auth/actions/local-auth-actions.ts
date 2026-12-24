@@ -194,6 +194,7 @@ export interface MfaEnrollmentStart {
   otpauthUri?: string
   error?: string
   code?: string
+  retryAfter?: string
 }
 
 // ============================================
@@ -406,6 +407,7 @@ export async function loginAction(input: LoginInput): Promise<LoginResult> {
       success: false,
       error: error instanceof Error ? error.message : 'Login failed',
       code: (error as { code?: unknown } | null)?.code as string | undefined,
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -661,6 +663,12 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+/** The Retry-After carried on a thrown backend error. */
+function errorRetryAfter(error: unknown): string | undefined {
+  const value = (error as { retryAfter?: unknown } | null)?.retryAfter
+  return typeof value === 'string' ? value : undefined
+}
+
 /** When a lockout the person already knows about ends (ACCOUNT_LOCKED only). */
 function errorLockedUntil(error: unknown): string | undefined {
   const until = (error as { lockedUntil?: unknown } | null)?.lockedUntil
@@ -708,6 +716,7 @@ export async function verifyMfaAction(input: {
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
       lockedUntil: errorLockedUntil(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -788,6 +797,7 @@ export async function startMfaEnrollmentAction(): Promise<MfaEnrollmentStart> {
       success: false,
       error: error instanceof Error ? error.message : 'Could not start two-factor setup',
       code: errorCode(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }
@@ -858,6 +868,7 @@ export async function confirmMfaEnrollmentAction(code: string): Promise<LoginRes
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
+      retryAfter: errorRetryAfter(error),
     }
   }
 }

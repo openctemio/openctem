@@ -182,7 +182,7 @@ export default function AdminApprovalsPage() {
                       adminErrorMessage(
                         err,
                         t('admin.confirm.failed', 'The action failed. Try again.'),
-                        t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+                        t
                       )
                     )
                   }

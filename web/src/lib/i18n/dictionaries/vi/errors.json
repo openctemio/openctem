@@ -232,5 +232,7 @@
   "errors.title.readOnly": "Chỉ đọc",
   "errors.title.server": "Lỗi máy chủ",
   "errors.title.signIn": "Cần đăng nhập",
-  "errors.title.validation": "Kiểm tra lại giá trị đã nhập"
+  "errors.title.validation": "Kiểm tra lại giá trị đã nhập",
+  "errors.tooManyAttempts.minutes": "Bạn đã thử quá nhiều lần. Hãy thử lại sau {count} phút.",
+  "errors.tooManyAttempts.seconds": "Bạn đã thử quá nhiều lần. Hãy thử lại sau {count} giây."
 }

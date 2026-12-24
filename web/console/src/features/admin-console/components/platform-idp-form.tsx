@@ -146,7 +146,7 @@ export function PlatformIdPForm({
         adminErrorMessage(
           e,
           t('admin.platformIdpForm.saveFailed', 'Could not save the identity provider'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
     } finally {
@@ -187,7 +187,7 @@ export function PlatformIdPForm({
         adminErrorMessage(
           e,
           t('admin.platformIdpForm.removeFailed', 'Could not remove the identity provider'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
     } finally {

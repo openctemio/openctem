@@ -109,7 +109,7 @@ export default function AdminSignInPage() {
           adminErrorMessage(
             err,
             t('admin.login.unreachable', 'The console could not be reached.'),
-            t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+            t
           )
         )
       }
