@@ -337,8 +337,9 @@ describe('a large piece of work on a model of the organization', () => {
     return screen.findByRole('button', { name: 'Try 50 findings first' })
   }
 
-  it('says to choose the number of requests first, and does not stand in the way', async () => {
-    const start = await page(1_001, {})
+  // A hosted provider looks for its number too.
+  it.each(['openai_compatible', 'openai'])('%s: asks for the number first', async (provider) => {
+    const start = await page(1_001, { provider })
     const shown = await screen.findByTestId('ai-check-parallel')
     expect(shown).toHaveTextContent(note)
     expect(within(shown).getByRole('link')).toHaveAttribute('href', '/settings/ai')
@@ -348,8 +349,6 @@ describe('a large piece of work on a model of the organization', () => {
   it.each([
     ['the number is chosen', 1_001, { max_parallel: 6 }],
     ['the platform gives the model', 1_001, { source: 'platform' }],
-    // A hosted provider has a fixed number and does not look for one.
-    ['a hosted provider', 1_001, { provider: 'openai' }],
     ['little work', 1_000, {}],
   ])('says nothing: %s', async (_, questions, settings) => {
     await page(questions, settings)
