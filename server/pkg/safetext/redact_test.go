@@ -164,3 +164,26 @@ func TestFindSecrets_MatchesRedactSecrets(t *testing.T) {
 		t.Fatal("empty text has no spans")
 	}
 }
+
+// A password inside a URL (user:password@host) is secret material too; the
+// user name and the host stay so the text still says where.
+func TestRedactSecrets_URLPassword(t *testing.T) {
+	in := "Connects with postgres://admin:Sup3rSecretPw@db.internal:5432/app and https://svc:t0pS3cret@api.example.test/v1"
+	got := RedactSecrets(in)
+	for _, leaked := range []string{"Sup3rSecretPw", "t0pS3cret"} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("URL password %q survived: %s", leaked, got)
+		}
+	}
+	for _, kept := range []string{"postgres://admin:", "@db.internal:5432/app", "https://svc:", "@api.example.test/v1"} {
+		if !strings.Contains(got, kept) {
+			t.Fatalf("%q was removed: %s", kept, got)
+		}
+	}
+	if again := RedactSecrets(got); again != got {
+		t.Fatalf("a second pass changed it: %s", again)
+	}
+	if RedactSecrets("see https://example.test/docs and mailto:a@b.test") != "see https://example.test/docs and mailto:a@b.test" {
+		t.Fatal("a URL without a password was changed")
+	}
+}

@@ -286,7 +286,7 @@ func (s *VulnerabilityService) notifySeverityApprovers(ctx context.Context, f *v
 		return
 	}
 	title := "Severity change waiting for approval"
-	body := fmt.Sprintf("%s: %s to %s", oneLineTitle(findingDisplayTitle(f)), req.PreviousSeverity, req.RequestedSeverity)
+	body := fmt.Sprintf("%s: %s to %s", findingNameText(f), req.PreviousSeverity, req.RequestedSeverity)
 	url := "/findings/" + f.ID().String()
 	for _, uid := range eligible {
 		if req.RequestedBy != nil && uid == *req.RequestedBy {
@@ -297,17 +297,13 @@ func (s *VulnerabilityService) notifySeverityApprovers(ctx context.Context, f *v
 		if err := s.approvalInApp.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: f.TenantID(), Audience: notificationdom.AudienceUser, AudienceID: &user,
 			NotificationType: notificationdom.TypeFindingApproval, Title: title, Body: body,
-			Message: notificationdom.Msg("finding.severity_request.requested", "finding", oneLineTitle(findingDisplayTitle(f)),
+			Message: notificationdom.Msg("finding.severity_request.requested", "finding", findingNameText(f),
 				"previous_severity", req.PreviousSeverity.String(), "requested_severity", req.RequestedSeverity.String()),
 			Severity: notificationdom.SeverityMedium, ResourceType: "finding", ResourceID: &fid, URL: url,
 		}); err != nil {
 			s.logger.Warn("severity request: in-app notification", "error", logger.SanitizeError(err))
 		}
 	}
-}
-
-func findingDisplayTitle(f *vulnerability.Finding) string {
-	return f.DisplayName()
 }
 
 // DecideSeverityRequestInput names one severity request and who decides it.

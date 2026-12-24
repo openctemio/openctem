@@ -60,6 +60,12 @@ var (
 // token too, so a second pass leaves masked text as it is.
 var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)(\[REDACTED\]|[A-Za-z0-9\-._~+/]{8,}=*)`)
 
+// urlPasswordRE matches the password of a URL with credentials
+// (scheme://user:password@host): the scheme, the user and the "@" stay, the
+// password goes. The placeholder is no password character, so a second pass
+// leaves masked text as it is.
+var urlPasswordRE = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^\s/:@'"<>]+:)([^\s/@'"<>\[\]]+)(@)`)
+
 // RedactSecrets removes secret material from text before it leaves the
 // platform for a third-party system (Jira, GitHub issues). It is the one
 // redactor every ticket provider uses. Private key blocks are removed whole
@@ -73,6 +79,7 @@ func RedactSecrets(text string) string {
 	out = cookieRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
 	out = cookieQuotedRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
 	out = bearerRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
+	out = urlPasswordRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder+"${3}")
 	out = secretAssignmentRE.ReplaceAllString(out, "${1}${2}${3}"+RedactionPlaceholder+"${5}")
 	for _, re := range secretShapes {
 		out = re.ReplaceAllString(out, RedactionPlaceholder)
@@ -122,6 +129,7 @@ func FindSecrets(text string) []SecretSpan {
 		}
 	}
 	add(bearerRE, 2, "authorization")
+	add(urlPasswordRE, 2, "url_password")
 	add(secretAssignmentRE, 4, "credential")
 	for i, re := range secretShapes {
 		add(re, 0, shapeKinds[i])

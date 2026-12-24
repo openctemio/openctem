@@ -115,3 +115,31 @@ func TestApprovalFindingTitles_OneReadAndTenantScope(t *testing.T) {
 		t.Fatalf("a finding no listed approval names was named: %q", name)
 	}
 }
+
+const (
+	secretURLMessage = "Connects with https://admin:Sup3rSecretPw@db.internal.example/app using token=abcdef1234567890abcdef"
+	ghToken          = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+)
+
+// A message can carry a password or a token: the name leaves the server (API,
+// bell, mail), so it is masked there, as the finding page masks it.
+func TestApprovalFindingTitles_MessageSecretsMasked(t *testing.T) {
+	tenant := shared.NewID()
+	svc, _, approvals := approvalTitleFixture(t, tenant,
+		titledFinding{message: secretURLMessage},
+		// A token that would straddle the 160 character cut: masking comes first.
+		titledFinding{message: strings.Repeat("x", 140) + " " + ghToken + " tail"},
+	)
+	got, _ := svc.ApprovalFindingTitles(context.Background(), tenant.String(), approvals)
+	for i, a := range approvals {
+		name := got[a.FindingID]
+		for _, leaked := range []string{"Sup3rSecretPw", "abcdef1234567890abcdef", "ghp_ABCDEFGHIJ", "ghp_"} {
+			if strings.Contains(name, leaked) {
+				t.Fatalf("approval %d leaks %q: %q", i, leaked, name)
+			}
+		}
+	}
+	if !strings.Contains(got[approvals[0].FindingID], "Connects with") {
+		t.Fatalf("the rest of the message was lost: %q", got[approvals[0].FindingID])
+	}
+}
