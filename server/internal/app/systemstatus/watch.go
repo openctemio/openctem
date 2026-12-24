@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -75,6 +76,19 @@ type told struct {
 	// SentLevel and SentAt are the last message that a channel accepted.
 	SentLevel int       `json:"sent_level,omitempty"`
 	SentAt    time.Time `json:"sent_at,omitzero"`
+}
+
+// at is t as it counts at now. A time stored while the server clock ran ahead
+// says nothing: the fault then began now, and no message counts as sent. Without
+// this the watcher would be silent until the clock reaches that time.
+func (t told) at(now time.Time) told {
+	if shared.StampedInFuture(t.Since, now) {
+		t.Since = now
+	}
+	if shared.StampedInFuture(t.SentAt, now) {
+		t.SentLevel, t.SentAt = LevelOK, time.Time{}
+	}
+	return t
 }
 
 type watchState struct {
@@ -244,7 +258,7 @@ func (r *run) handle(ctx context.Context, ck check) {
 // evaluate remembers the check's level and tells about it when it is due.
 // tell false only logs.
 func (r *run) evaluate(ctx context.Context, ck check, tell bool) {
-	m := r.prev[ck.key]
+	m := r.prev[ck.key].at(r.now)
 	if ck.level == LevelOK {
 		delete(r.w.logged, ck.key)
 		r.next[ck.key] = told{Read: true}
@@ -286,7 +300,7 @@ func levelWord(level int) string {
 // while it lasts.
 func (w *Watcher) logDegraded(ck check, now time.Time) {
 	last, had := w.logged[ck.key]
-	if had && ck.level <= last.level && now.Sub(last.at) < RenotifyAfter {
+	if had && !shared.StampedInFuture(last.at, now) && ck.level <= last.level && now.Sub(last.at) < RenotifyAfter {
 		return
 	}
 	w.logged[ck.key] = logged{level: ck.level, at: now}

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
@@ -363,6 +364,9 @@ func (c *Collector) backup(now time.Time) Backup {
 		return b
 	}
 	t := time.Unix(ts, 0).UTC()
+	if shared.StampedInFuture(t, now) {
+		return b // written while the clock ran ahead: the age is not known
+	}
 	b.Reported, b.LastSuccess = true, &t
 	if age := now.Sub(t); age > 0 {
 		b.AgeSeconds = int64(age.Seconds())
