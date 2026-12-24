@@ -73,7 +73,7 @@ const checkInput = "check:"
 func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, m *aimask.Masker) (*aiquestion.Question, QuestionEvidence, error) {
 	var e QuestionEvidence
 	if s.evidence != nil {
-		hosts, err := s.assetNames(ctx, f.TenantID(), f, ceiling, conn)
+		hosts, err := s.assetNames(ctx, f.TenantID(), f)
 		if err != nil {
 			return nil, e, err
 		}
@@ -314,7 +314,7 @@ func (s *AITriageService) describe(ctx context.Context, tenantID shared.ID, f *v
 		return it, nil
 	}
 	if e.GroupKey != "" && !e.Unclear && !q.Orders && !askedAlone(f) {
-		names, err := s.assetNames(ctx, tenantID, f, ceiling, conn)
+		names, err := s.assetNames(ctx, tenantID, f)
 		if err != nil {
 			return it, err
 		}
@@ -360,15 +360,11 @@ func noGround(f *vulnerability.Finding, q *aiquestion.Question, e QuestionEviden
 }
 
 // assetNames are the names and addresses of the finding's own asset.
-func (s *AITriageService) assetNames(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) ([]string, error) {
+func (s *AITriageService) assetNames(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) ([]string, error) {
 	if s.masking == nil {
 		return nil, nil
 	}
-	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
-	if err != nil || in.Asset == nil {
-		return nil, err
-	}
-	return append([]string{in.Asset.Name}, in.Asset.Identifiers...), nil
+	return s.masking.AssetNames(ctx, tenantID, f)
 }
 
 func hashOf(parts ...string) string {

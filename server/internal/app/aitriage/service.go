@@ -236,9 +236,12 @@ type AITriageService struct {
 
 // MaskingInputs assembles the masking input for a finding under the
 // organization's masking policy (*tenantai.MaskingService), the same input an
-// AI agent's run uses (docs/architecture/ai-context-masking.md).
+// AI agent's run uses (docs/architecture/ai-context-masking.md), without what
+// scanners recorded: a question reads that by itself, once.
 type MaskingInputs interface {
-	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
+	// AssetNames are the names and addresses of the finding's own asset.
+	AssetNames(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) ([]string, error)
+	MaskerInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
 }
 
 // SetMaskingInputs wires the organization's AI masking policy.
@@ -260,7 +263,7 @@ func (s *AITriageService) maskerWithKey(ctx context.Context, tenantID shared.ID,
 	if s.masking == nil {
 		return aimask.New(key, aimask.FullPolicy())
 	}
-	in, err := s.masking.BundleInput(ctx, tenantID, f, ceiling, conn, key)
+	in, err := s.masking.MaskerInput(ctx, tenantID, f, ceiling, conn, key)
 	if err != nil {
 		return nil, err
 	}
