@@ -1,6 +1,6 @@
 # Assets I own
 
-- Status: Draft
+- Status: Agreed
 - Design: none (a starter view of the asset list and one list filter)
 
 ## Problem
@@ -45,6 +45,15 @@ columns, filters and phone layout.
   count and the out-of-scope label, its phone cards and its other filters.
   Assets the default list leaves out (not ours, retired, archived) stay left
   out unless the person widens the list as usual.
+- **R9.** A saved view, a shared view or a shared link that holds
+  `owned_by=me` always means the person who opens it, never the person who made
+  it. Nothing about the maker is stored for it.
+- **R10.** The count on the work page and the total of the list come from the
+  same read (the asset list's total with `owned_by=me`), so they cannot differ.
+  The link loads after the work page is shown and never holds it up. When the
+  read fails, the link is left out and no error is shown.
+- **R11.** A person without `assets:read` gets no link and no error on the work
+  page, and the work page makes no asset read for them.
 - **R8.** `GET /api/v1/me/assets` is unchanged. Its description says that it
   lists the person's data scope, not the assets they own.
 
@@ -85,6 +94,33 @@ columns, filters and phone layout.
    - When A types `owned_by = me` in query mode, or saves a view with "Mine" on
      and B opens it
    - Then the list shows the asset owner's own assets each time: B sees B's.
+
+9. **Shared link means the opener** (R9)
+   - Given A copies the asset list link with "Mine" on and sends it to B
+   - When B opens it
+   - Then B sees B's own assets, or the empty state of R5 if B owns none. No
+     asset of A's is shown.
+10. **Ownership removed** (R1)
+    - Given A was the primary owner of X, and an administrator removes A as owner
+    - When A next opens "Mine"
+    - Then X is not listed and the work page count drops by one
+11. **Private program** (R2)
+    - Given A is the primary owner of X, and X belongs only to a private
+      program A is not a member of
+    - When A lists `owned_by=me`
+    - Then X is not listed and not counted
+12. **Same person, other organization, counts** (R1, R10)
+    - Given A owns 2 assets in O1 and 5 in O2
+    - When A, signed in to O1, opens the work page
+    - Then the link says 2, and the list opened from it has a total of 2
+13. **Read fails** (R10)
+    - Given the asset read for the count fails
+    - When A opens the work page
+    - Then the page shows as usual, with no link and no error
+14. **No `assets:read`** (R11)
+    - Given A owns assets but has no `assets:read`
+    - When A opens the work page
+    - Then there is no link and no error, and no asset read is made
 
 ## Permissions and isolation
 
@@ -137,10 +173,12 @@ columns, filters and phone layout.
 
 | Requirement | Test |
 |---|---|
-| R1, R3 | `pkg/domain/assetlist` field tests for `owned_by`; `internal/infra/postgres` asset list repository test with owners of every kind and two tenants |
+| R1, R3 | `pkg/domain/assetlist` field tests for `owned_by` (only `me`, a user id refused); `internal/infra/postgres` asset list repository test with owners of every kind, two tenants, a removed owner and a private program |
 | R2 | asset list stats and count with `owned_by=me`; querylang test for `owned_by = me` |
 | R4 | `web/src/features/assets/lib/__tests__/inventory-facets.test.ts` ("Mine" preset); `inventory-url` round trip of `owned_by` |
 | R5 | `web/src/features/assets/components/inventory/__tests__` empty state with "Mine" on |
 | R6 | `web/src/features/my-work/components/__tests__` link shown, hidden at 0 and without `assets:read` |
+| R9 | `inventory-facets` test that the "Mine" preset stores only `owned_by=me`; server test with two people reading the same filter |
+| R10, R11 | `my-work` component test: count from the list total, link after load, none on failure, none and no request without `assets:read` |
 | R7 | e2e asset list with "Mine" at 1440 and 390 px |
 | R8 | swagger description check (route docs test) |
