@@ -3,6 +3,7 @@ package scope
 import (
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/openctemio/ctis/v2/weburl"
@@ -21,7 +22,8 @@ const (
 //   - host: as a domain exclusion compares it (matchDomain), or one address in
 //     any spelling;
 //   - port: the scheme's default when none is written;
-//   - path: normalized, without regard to case. "/admin" and "/admin/*" are that
+//   - path: normalized, without regard to case, in every reading a server may
+//     have (pathReadings). "/admin" and "/admin/*" are that
 //     path and everything under it, in whole segments (never
 //     "/administrator"); no path is the whole site; any other "*" is any text.
 //     A path of the value that cannot be read counts as excluded;
@@ -129,17 +131,46 @@ func (v *ExclusionValue) webURL() *urlValue {
 	return v.web
 }
 
-// readings are the paths a server may read ("" for one that cannot be read):
-// some read an encoded slash as a slash and some do not, and the value is
-// excluded when either reading is.
+// readings are the pathReadings of the value, read once.
 func (u *urlValue) readings() []string {
 	if u.paths == nil {
-		for _, raw := range []string{u.url.path, strings.NewReplacer("%2f", "/", "%5c", "/").Replace(u.url.path)} {
-			path, _ := normalizedURLPath(raw)
-			u.paths = append(u.paths, path)
-		}
+		u.paths = pathReadings(u.url.path)
 	}
 	return u.paths
+}
+
+// encodedSlashes are the slashes of a path in lower case that some servers
+// decode and some do not.
+var encodedSlashes = strings.NewReplacer("%2f", "/", "%5c", "/")
+
+// pathReadings are the paths a server may read for an escaped path in lower
+// case ("" for one that cannot be read). Some read an encoded slash as a slash,
+// and some drop the parameters of a segment ("/admin;v=1", "/a/..;/admin")
+// before they resolve it; others do neither. A path is excluded when any
+// reading is.
+func pathReadings(escaped string) []string {
+	var out []string
+	for _, raw := range []string{escaped, encodedSlashes.Replace(escaped)} {
+		for _, p := range []string{raw, withoutParameters(raw)} {
+			if n, _ := normalizedURLPath(p); !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// withoutParameters cuts every segment of path at its first ";".
+func withoutParameters(path string) string {
+	path = strings.ReplaceAll(path, "%3b", ";")
+	if !strings.Contains(path, ";") {
+		return path
+	}
+	segs := strings.Split(path, "/")
+	for i, seg := range segs {
+		segs[i], _, _ = strings.Cut(seg, ";")
+	}
+	return strings.Join(segs, "/")
 }
 
 // ExclusionPattern is an exclusion's type and pattern, ready to be compared

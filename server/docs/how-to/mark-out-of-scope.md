@@ -86,6 +86,9 @@ A URL entry covers one scheme and port; `*://` covers http and https.
 - An entry for `*.example.com` also covers `example.com` itself, as a domain
   entry does: `https://*.example.com/admin` also excludes
   `https://example.com/admin`.
+- Parameters in a path do not matter: an entry for `/admin` also covers
+  `/admin;v=1/users` and `/a/..;/admin`. An entry written with parameters covers
+  only them. Path exclusions read a URL the same way.
 - A URL whose path cannot be read (`https://app.example.com/%zz`) is left out when
   its host has a URL exclusion. The run and the scope check say so.
 - An exclusion of one URL does not cover every way a tool or a server may reach
