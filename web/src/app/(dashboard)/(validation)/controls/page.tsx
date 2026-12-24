@@ -285,7 +285,7 @@ export default function CompensatingControlsPage() {
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
-            title={t('validation.controls.col.reduction', 'Stated reduction (reference)')}
+            title={t('validation.controls.col.reduction', 'Stated reduction')}
           />
         ),
         // The API stores a 0-1 fraction; render it as the percent the form
@@ -552,7 +552,7 @@ export default function CompensatingControlsPage() {
               <p className="text-muted-foreground text-xs">
                 {t(
                   'validation.controls.capHint',
-                  'Findings on the linked assets rank one step lower. The percentage is shown for reference only.'
+                  'It counts once the control is active and its test passed. From 25 percent, findings on the linked assets rank one level lower; known exploited ones stay at P1 or above. The risk score of those assets drops by up to this percentage, 75 at most.'
                 )}
               </p>
             </div>

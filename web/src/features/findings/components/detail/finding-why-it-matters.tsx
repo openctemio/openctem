@@ -27,7 +27,7 @@ import { PriorityClassSla, usePrioritySlaBasis } from '@/features/sla/components
 import { riskSignals, type RiskSignal, type SignalGroup } from '../../lib/finding-signals'
 import { assetDetailHref, isLinkableAssetId } from '../../lib/asset-link'
 import { useTranslation } from '@/context/i18n-provider'
-import { priorityReasonText, prioritySources } from '../../lib/priority-reason'
+import { priorityReasonText, prioritySources, raisedByCrownJewel } from '../../lib/priority-reason'
 
 /**
  * The API caps a finding at P2 while its asset's attribution is not
@@ -145,8 +145,9 @@ function SlaBasis({
 
 /**
  * What raised the finding's priority on the business side, each a link to
- * where it is set: the asset as a crown jewel, and the business unit or
- * service the API named in the reason. Nothing when neither applies.
+ * where it is set: the asset as a crown jewel (only when the reason says that
+ * decided the class), and the business unit or service the API named in the
+ * reason. Nothing when neither applies.
  */
 export function PrioritySourceLinks({
   finding,
@@ -157,7 +158,7 @@ export function PrioritySourceLinks({
 }) {
   const { t } = useTranslation()
   const links: { key: string; href: string; label: string }[] = []
-  if (finding.assets.some((a) => a.isCrownJewel)) {
+  if (raisedByCrownJewel(reason) && finding.assets.some((a) => a.isCrownJewel)) {
     links.push({
       key: 'crown',
       href: '/crown-jewels',

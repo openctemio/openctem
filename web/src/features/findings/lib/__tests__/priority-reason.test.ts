@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { translate, type TranslateVars } from '@/lib/i18n'
 import { vi as viDict } from '@/lib/i18n/dictionaries/vi'
-import { priorityReasonFirst, priorityReasonText, prioritySources } from '../priority-reason'
+import {
+  priorityReasonFirst,
+  priorityReasonText,
+  prioritySources,
+  raisedByCrownJewel,
+} from '../priority-reason'
 
 const tVi = (key: string, fallback?: string, vars?: TranslateVars) =>
   translate(viDict, key, fallback, vars, 'vi')
@@ -116,5 +121,20 @@ describe('prioritySources', () => {
     expect(prioritySources(CRITICALITY_NOTES[2])).toEqual([])
     expect(prioritySources('high severity, reachable')).toEqual([])
     expect(prioritySources(undefined)).toEqual([])
+  })
+})
+
+describe('raisedByCrownJewel', () => {
+  it.each([
+    ['In CISA KEV (known exploited) on crown jewel asset', true],
+    ['Exploited in the wild (CISA SSVC) on crown jewel asset', true],
+    ["In CISA KEV (known exploited) on crown jewel asset \u00b7 lowered one level to P1 (was P0): compensating control, 40% reduction", true],
+    ['In CISA KEV (known exploited) and reachable (from 3 entry points)', false],
+    ['critical severity, reachable', false],
+    ["custom rule 'on crown jewel asset'", false],
+    ['', false],
+    [undefined, false],
+  ])('%s: %s', (reason, want) => {
+    expect(raisedByCrownJewel(reason)).toBe(want)
   })
 })

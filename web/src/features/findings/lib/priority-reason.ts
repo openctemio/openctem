@@ -191,6 +191,18 @@ export function prioritySources(reason: string | null | undefined): PrioritySour
     .map((m) => ({ kind: m[1] === 'unit' ? 'unit' : 'service', name: m[2] }))
 }
 
+/** The base sentences in which a crown jewel is what made the finding P0. */
+const CROWN_JEWEL_RE = /^(?:In CISA KEV \(known exploited\)|Exploited in the wild \(.+\)) on crown jewel asset$/
+
+/**
+ * Whether the asset being a crown jewel decided the class. A finding on a crown
+ * jewel that has its class for another reason (its severity, being reachable)
+ * was not raised by it.
+ */
+export function raisedByCrownJewel(reason: string | null | undefined): boolean {
+  return (reason ?? '').split(' \u00b7 ').some((p) => CROWN_JEWEL_RE.test(p.trim()))
+}
+
 /** One part of the reason, worded from the catalog when its shape is known. */
 function part(text: string, t: T): string {
   for (const rule of RULES) {
