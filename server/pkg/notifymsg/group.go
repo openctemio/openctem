@@ -3,8 +3,6 @@ package notifymsg
 import (
 	"fmt"
 	"strings"
-
-	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // Grouped messages: one card for several alerts of the same kind
