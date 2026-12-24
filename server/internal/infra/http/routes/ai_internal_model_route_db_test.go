@@ -149,11 +149,21 @@ func TestAIInternalModel_OrganizationsChoose_DB(t *testing.T) {
 		t.Fatalf("secrets off: %+v", got)
 	}
 
-	// The model name does not end it; the address does, for good.
+	// Another model ends it: behind one address a gateway can send each model
+	// somewhere else. So does another address, for good.
 	server.Model = "llama4"
 	update(server)
+	if may(org).Allowed {
+		t.Fatal("the choice counts for another model")
+	}
+	h.expect(orgAdmin, http.MethodPost, real, confirm(first.Mark), http.StatusBadRequest)
+	mark()
+	if may(org).Allowed {
+		t.Fatal("the mark of the other model brought the choice back")
+	}
+	h.expect(orgAdmin, http.MethodPost, real, confirm(connection(orgAdmin).Mark), http.StatusOK)
 	if !may(org).Allowed {
-		t.Error("another model name ended the choice")
+		t.Fatal("chosen for the other model, but not allowed")
 	}
 	moved := server
 	moved.BaseURL = "http://10.0.0.6:11434/v1"

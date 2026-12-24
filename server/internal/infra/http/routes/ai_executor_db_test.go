@@ -565,7 +565,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
 		t.Fatal(err)
 	}
-	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	if len(seen) != 1 || seen[0] != want {
 		t.Fatalf("masked for %+v, want %+v", seen, want)
 	}

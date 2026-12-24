@@ -277,7 +277,7 @@ func TestAIRealData_TurningOffWins_DB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			conn := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: url}
+			conn := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: url, Model: "local"}
 			if got := p.RealData(conn); got != c.want {
 				t.Errorf("stored %+v, want %+v", got, c.want)
 			}
