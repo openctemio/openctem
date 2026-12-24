@@ -43,8 +43,8 @@ func TestAPIKeyReach_DB(t *testing.T) {
 	// only never scanned (reach-2).
 	retired := asset(h.tenant, "reach-retired.example.com")
 	sees(h.member, h.tenant, retired)
-	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired' WHERE id = $1`, retired.String())
-	h.exec(`UPDATE assets SET out_of_scope_kind = 'do_not_scan' WHERE id = $1`, a2.String())
+	h.exec(`UPDATE assets SET out_of_scope_kind = 'retired', out_of_scope_since = now() WHERE id = $1`, retired.String())
+	h.exec(`UPDATE assets SET out_of_scope_kind = 'do_not_scan', out_of_scope_since = now() WHERE id = $1`, a2.String())
 	// The administrator reads something in another organization, nothing here.
 	sees(h.admin, h.other, asset(h.other, "reach-foreign.example.com"))
 
