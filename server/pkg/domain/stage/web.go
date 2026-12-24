@@ -33,7 +33,11 @@ func KeepsToSite(tool string) bool {
 
 // redirectSettings is the setting of a tool that opens sites without a web
 // scope and can be told to follow no redirect (sensor v0.11.0 and later).
-var redirectSettings = map[string]string{"httpx": "follow_redirects"}
+var redirectSettings = map[string]string{HTTPProbeTool: "follow_redirects"}
+
+// HTTPProbeTool is the platform's own tool of the stages that load only the
+// first page of a site or a listed URL.
+const HTTPProbeTool = "httpx"
 
 // RedirectSetting is the config key that says whether a tool follows
 // redirects, "" when it has none.

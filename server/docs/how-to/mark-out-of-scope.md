@@ -98,15 +98,25 @@ A URL entry covers one scheme and port; `*://` covers http and https.
   more targets this is before you save.
 - Excluding one path keeps the host in scans. An HTTP probe then follows no
   redirects on that host, and the run says so. For a site that only redirects to
-  another port, the probe shows the redirect and not the page behind it.
-- Limit: an HTTP probe also loads the icon a start page points to, and a
-  screenshot loads what the page itself loads, also from an excluded path.
+  another port, the probe shows the redirect and not the page behind it. In a
+  workflow the other hosts get jobs of their own. A scan with one tool may put
+  them in the same job, and a scan with only one job follows no redirect on any
+  of its targets.
+- Limit: an HTTP probe also loads the icon a start page points to. The screenshot
+  tool, and a probe tool of your own that a sensor declares, have no setting for
+  redirects: they may load an excluded path of a host you scan with them. The run
+  says so. To prevent it, exclude the host or leave these tools out of the scan.
+- Scans give web tools single addresses, never a range. A job created through the
+  API with a range is refused when an exclusion names a site or a path on one of
+  its addresses. Name the addresses instead.
 - An exclusion of one URL does not cover every way a tool or a server may reach
   that site. When no tool may touch it, exclude the host by its name.
 
 In a URL, write the start of the path before a `*`: `https://app.example.com/files/*`.
 Web tools can only keep out of a path with a fixed start, so
 `https://app.example.com/*.pdf` counts as the whole site. The run names the exclusion and says what to write instead.
+The HTTP probe asks only for the start page, the icon and the URL you gave it. When
+the entry covers none of these, the probe keeps the host and follows no redirects on it.
 
 A Domain exclusion covers the name, and `host:port` and URLs on it. It also
 leaves out the addresses the inventory records for the name: as a bare address,

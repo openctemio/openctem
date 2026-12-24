@@ -89,7 +89,13 @@ func (r *urlRule) compare(v *ExclusionValue) (covered, unreadable bool) {
 	if f := r.url.fragment; f != "" && !globMatch(f, u.url.fragment) {
 		return false, false
 	}
-	for _, path := range u.readings() {
+	return r.coversPath(u.readings())
+}
+
+// coversPath reports whether the rule's path covers one of the readings of a
+// path (pathReadings), and whether only because it cannot be read.
+func (r *urlRule) coversPath(readings []string) (covered, unreadable bool) {
+	for _, path := range readings {
 		if path == "" {
 			return true, true
 		}

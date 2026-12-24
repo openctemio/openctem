@@ -41,6 +41,10 @@ func (s *Service) dropExcludedSites(ctx context.Context, run *scanrun.Run, stepK
 	if stage.RedirectSetting(resolved.Name) != "" {
 		noRedirect = wt.PathHosts
 	}
+	if len(wt.PathHosts) > 0 && stage.RedirectSetting(resolved.Name) == "" && !stage.WebTool(resolved.Name) {
+		s.logger.Warn("a tool without a setting for redirects opens hosts of which a path is excluded", "run_id", run.ID.String(),
+			"step_key", logger.SanitizeValue(stepKey), "tool", logger.SanitizeValue(resolved.Name), "hosts", len(wt.PathHosts))
+	}
 	if len(wt.LeftOut) == 0 {
 		if len(noRedirect) == 0 {
 			return st, nil
@@ -107,10 +111,13 @@ func (s *Service) refuseExcludedSites(ctx context.Context, tenantID shared.ID, s
 	for i, c := range planned {
 		keys[i] = c.key
 	}
+	// Another tool of the stage is checked at its dispatch.
 	tool := ""
-	if st.Key == stage.EnumerateWebPaths {
-		// Another tool of this stage is checked at its dispatch.
+	switch st.Key {
+	case stage.EnumerateWebPaths:
 		tool = command.DiscoveryTool
+	case stage.ProbeHTTP, stage.MonitorWebContent:
+		tool = stage.HTTPProbeTool
 	}
 	wt, err := f.FilterWebTargets(ctx, tenantID, tool, keys)
 	if err != nil {

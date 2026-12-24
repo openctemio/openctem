@@ -160,7 +160,13 @@ with step-up. It is enforced in three places:
   all. A port scan keeps the host.
 - An HTTP probe takes no deny path. When a path of a target's host is excluded, by
   a URL or a path exclusion, its job says `follow_redirects: false`. The other
-  hosts of a workflow step get jobs of their own and follow redirects.
+  hosts of a workflow step get jobs of their own and follow redirects. A pattern
+  without a fixed start is treated the same way by the probe when it covers none
+  of the paths the probe asks for (`/`, `/favicon.ico`, the path of its target);
+  otherwise, or when the pattern cannot be read, the host is left out.
+- No web stage takes a range (`stage.AcceptsKind`). The create guard refuses a job
+  that has one holding an address a URL or path exclusion names
+  (`scopedom.Exclusion.WebHostIn`).
 - An endpoint under a URL exclusion is stored `in_scope = false` with
   `exclusion_id`, like one under a path rule.
 

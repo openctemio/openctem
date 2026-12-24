@@ -14,6 +14,7 @@ import (
 
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 )
@@ -93,7 +94,7 @@ func (s *Service) WebTargets(ctx context.Context, tenantID shared.ID, tool strin
 		}
 	}
 	for i, t := range hostTargets {
-		if hasPath[i] {
+		if hasPath[i] || rules.neverAsked(hosts[i]) {
 			out.PathHosts = append(out.PathHosts, t)
 		}
 	}
@@ -116,18 +117,62 @@ type siteRules struct {
 	// sites are those of a whole site, for a tool that may ask another site of
 	// the host it was given; nil for a tool that keeps to its site.
 	sites []*scopedom.Exclusion
+	// unasked are, for a tool that asks only probePaths and the path it was
+	// given, the exclusions without a fixed start that cover none of
+	// probePaths. They are in neither list above; the tool keeps their host and
+	// follows no redirect on it.
+	unasked []*scopedom.Exclusion
+	// all are the exclusions as loaded.
+	all []*scopedom.Exclusion
 }
 
+// probePaths are the paths an HTTP probe asks for besides the one of its target.
+// The icon may also be where the page says.
+var probePaths = []string{"/", "/favicon.ico"}
+
 func siteRulesFor(tool string, exclusions []*scopedom.Exclusion) siteRules {
-	r := siteRules{exclusions: exclusions}
-	if !stage.KeepsToSite(tool) {
-		r.sites = scopedom.SiteExclusions(exclusions)
+	r := siteRules{exclusions: exclusions, all: exclusions}
+	if stage.KeepsToSite(tool) {
+		return r
+	}
+	r.sites = scopedom.SiteExclusions(exclusions)
+	if stage.RedirectSetting(tool) == "" {
+		return r
+	}
+	asked := func(e *scopedom.Exclusion) bool { return e.MayCoverPath(probePaths...) }
+	r.unasked = slices.DeleteFunc(slices.Clone(r.sites), asked)
+	if len(r.unasked) > 0 {
+		unasked := func(e *scopedom.Exclusion) bool { return slices.Contains(r.unasked, e) }
+		r.sites = slices.DeleteFunc(slices.Clone(r.sites), unasked)
+		r.exclusions = slices.DeleteFunc(slices.Clone(exclusions), unasked)
+	}
+	return r
+}
+
+// neverAsked reports whether an exclusion on host covers only paths the tool
+// does not ask for by itself.
+func (r siteRules) neverAsked(host scopedom.WebHost) bool {
+	return scopedom.PartOfHost(r.unasked, host) != nil
+}
+
+// forTarget is r with the exclusions that cover the path of t itself.
+func (r siteRules) forTarget(t string) siteRules {
+	path := scopedom.TargetPath(t)
+	if len(r.unasked) == 0 || path == "" || path == "/" {
+		return r
+	}
+	for _, e := range r.unasked {
+		if e.MayCoverPath(path) {
+			r.exclusions = append(slices.Clip(r.exclusions), e)
+			r.sites = append(slices.Clip(r.sites), e)
+		}
 	}
 	return r
 }
 
 // webTarget is t without its excluded sites ("" when none is left).
 func (r siteRules) webTarget(t string) (kept string, left []WebLeftOut) {
+	r = r.forTarget(t)
 	kept, left = webTarget(r.exclusions, t)
 	if kept == "" || len(r.sites) == 0 {
 		return kept, left
@@ -158,7 +203,7 @@ func webTarget(exclusions []*scopedom.Exclusion, t string) (kept string, left []
 		out := WebLeftOut{Target: t, Site: site.String(), Rule: exclusionRef(by)}
 		if by.NamesNoPath(site) {
 			out.Hint = fmt.Sprintf("the exclusion %s does not say how the path starts, and web tools can only keep out of a path with a fixed start, "+
-				"so they leave out the whole site; to keep the rest of the site, write the start of the path, for example %s/files/*",
+				"so they leave out the whole site (an HTTP probe keeps it when it never asks for such a path); to keep the rest of the site, write the start of the path, for example %s/files/*",
 				out.Rule.Pattern, out.Site)
 		}
 		left = append(left, out)
@@ -192,6 +237,13 @@ func exclusionRef(e *scopedom.Exclusion) scopedom.RuleRef {
 // planners leave those out (WebTargets), and a web scope cannot say it.
 func refuseExcludedSites(rules siteRules, targets []string) error {
 	for _, t := range targets {
+		// Scans give no range to these tools (stage.AcceptsKind); a job
+		// created directly may.
+		if rg, ok := ipset.Parse(t); ok && rg.Lo != rg.Hi &&
+			slices.ContainsFunc(rules.all, func(e *scopedom.Exclusion) bool { return e.WebHostIn(rg) }) {
+			return shared.NewDomainError(scanrundom.FailureTargetRefused,
+				fmt.Sprintf("%s is a range, and part of a web site on one of its addresses is excluded; name the addresses to scan instead", t), shared.ErrValidation)
+		}
 		if _, left := rules.webTarget(t); len(left) > 0 {
 			if left[0].Rule.OtherSite {
 				// Who reads a refusal is not known here.
@@ -216,7 +268,8 @@ func (s *Service) CheckSiteJob(ctx context.Context, tenantID shared.ID, tool str
 	if err != nil {
 		return false, fmt.Errorf("list active scope exclusions: %w", err)
 	}
-	if err := refuseExcludedSites(siteRulesFor(tool, exclusions), targets); err != nil {
+	rules := siteRulesFor(tool, exclusions)
+	if err := refuseExcludedSites(rules, targets); err != nil {
 		return false, err
 	}
 	now := time.Now()
@@ -226,7 +279,7 @@ func (s *Service) CheckSiteJob(ctx context.Context, tenantID shared.ID, tool str
 			continue
 		}
 		host := scopedom.ParseWebHost(h)
-		if slices.ContainsFunc(exclusions, func(e *scopedom.Exclusion) bool { _, ok := denyPathOn(e, host, now); return ok }) {
+		if rules.neverAsked(host) || slices.ContainsFunc(exclusions, func(e *scopedom.Exclusion) bool { _, ok := denyPathOn(e, host, now); return ok }) {
 			return true, nil
 		}
 	}

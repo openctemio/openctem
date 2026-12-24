@@ -139,8 +139,11 @@ func webNotes(scanner string, wt *scope.WebTargets) []string {
 	}
 	out = append(out, webHints(wt)...)
 	if n := len(wt.PathHosts); n > 0 && (scanner == "" || stage.RedirectSetting(scanner) != "") {
-		out = append(out, fmt.Sprintf("The HTTP probe does not follow redirects on %d target(s) because a path of the host is excluded: %s%s. Other targets in the same job are probed the same way",
+		out = append(out, fmt.Sprintf("The HTTP probe does not follow redirects on %d target(s) because a path of the host is excluded: %s%s. Other targets in the same job are probed the same way; a scan with one job follows none on any target",
 			n, strings.Join(wt.PathHosts[:min(n, maxWebNotes)], ", "), moreNote(n)))
+	}
+	if n := len(wt.PathHosts); n > 0 && (scanner == "" || stage.RedirectSetting(scanner) == "" && !stage.WebTool(scanner)) {
+		out = append(out, fmt.Sprintf("Screenshots, and probe tools of your own, cannot be told not to follow redirects: on %d target(s) they may load an excluded path of the host", n))
 	}
 	if n := len(wt.Shared); n > 0 && (scanner == "" || stage.WebTool(scanner)) {
 		names := make([]string, 0, maxWebNotes)
