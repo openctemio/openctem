@@ -1919,8 +1919,9 @@ Objects that feed the risk of the assets they link follow the same rule
 finding to a **compensating control** admits only ids the caller can see (404
 for the whole request otherwise, no existence oracle); updating, deleting or
 recording a test on a control, and updating or deleting a **business service**,
-need every linked asset and finding in the caller's scope (403 otherwise). A
-business service's `asset_count` counts only the links in the caller's scope.
+need every linked asset and finding in the caller's scope (403 otherwise; an
+unknown id, or one of another organization, answers 404, and links that cannot
+be read refuse the change). A business service's `asset_count` counts only the links in the caller's scope.
 
 "Restricted" is the enforcer's decision (`Enforcer.Delegable`): an admin, a
 full-data role and an internal call are unrestricted. `POST /groups/{g}/members` also refuses
