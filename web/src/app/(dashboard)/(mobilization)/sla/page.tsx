@@ -62,6 +62,13 @@ export default function SlaCompliancePage() {
   )
 
   const pastDueTotal = sla.tiles.pastDue ?? 0
+  // The three groups do not cover every open finding: the rest have no SLA
+  // deadline. Say so, so the four tiles add up for the reader.
+  const { pastDue, dueSoon, onTrack, open } = sla.tiles
+  const noDeadline =
+    pastDue != null && dueSoon != null && onTrack != null && open != null
+      ? open - pastDue - dueSoon - onTrack
+      : 0
   const failed = Boolean(sla.error || list.error)
 
   const tileText: Record<ComplianceTile, { label: string; hint: string }> = {
@@ -199,6 +206,15 @@ export default function SlaCompliancePage() {
           items={items}
           listFirst
         />
+        {noDeadline > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {t(
+              'sla.noDeadline',
+              '{count, plural, one {# more open finding has no SLA deadline.} other {# more open findings have no SLA deadline.}}',
+              { count: noDeadline }
+            )}
+          </p>
+        ) : null}
 
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card>

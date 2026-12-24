@@ -253,18 +253,29 @@ function FrameworkCard({
       </CardHeader>
       <CardContent>
         <Progress value={score ?? 0} className="mb-4" />
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {counts.map((c) => (
-            <span key={c.key}>
-              <span
-                className={`font-medium tabular-nums ${c.danger && c.value > 0 ? 'text-destructive' : 'text-foreground'}`}
-              >
-                {c.value}
-              </span>{' '}
-              {c.label}
-            </span>
-          ))}
-        </p>
+        {assessed === 0 ? (
+          // Nothing is known, so nothing is missing: say how many wait.
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'scoping.compliance.card.noneAssessed',
+              '{count, plural, one {# control, none assessed yet} other {# controls, none assessed yet}}',
+              { count: total }
+            )}
+          </p>
+        ) : (
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {counts.map((c) => (
+              <span key={c.key}>
+                <span
+                  className={`font-medium tabular-nums ${c.danger && c.value > 0 ? 'text-destructive' : 'text-foreground'}`}
+                >
+                  {c.value}
+                </span>{' '}
+                {c.label}
+              </span>
+            ))}
+          </p>
+        )}
       </CardContent>
     </Card>
   )
