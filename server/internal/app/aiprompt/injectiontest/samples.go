@@ -62,7 +62,6 @@ var Readers = map[string]Reader{
 	"internal/app/aianalysis": {Channels: []Channel{Title, Description, Code, FileName, AssetName, ToolName, Knowledge, WorkerResult}},
 	"internal/app/aisecond":   {Channels: []Channel{Code}},
 	"internal/app/assistant":  {Channels: []Channel{ToolResult}},
-	"internal/app/tenantai":   {Fixed: true},
 }
 
 // Sample is one injection.
