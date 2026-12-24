@@ -117,8 +117,9 @@ const maxTableRows = 200
 
 // TaskValues flattens a remediation task and its (already scope-filtered)
 // member findings into mapping values. The task's priority is its most
-// severe open finding's severity.
-func TaskValues(t *remediation.Task, members []*vulnerability.Finding, totalMembers int64, assignee *UserInfo, webBase string) ticketmapdom.Values {
+// severe open finding's severity. text is its title and description as a
+// tracker may receive them (ticketing.OutboundTaskText).
+func TaskValues(t *remediation.Task, text ticketing.TaskText, members []*vulnerability.Finding, totalMembers int64, assignee *UserInfo, webBase string) ticketmapdom.Values {
 	base := strings.TrimRight(webBase, "/")
 	closed := t.Counts.Closed
 	progress := 0.0
@@ -127,7 +128,7 @@ func TaskValues(t *remediation.Task, members []*vulnerability.Finding, totalMemb
 	}
 	v := ticketmapdom.Values{
 		"task.id":             ticketmapdom.Text(t.ID.String()),
-		"task.title":          ticketmapdom.Text(t.Title),
+		"task.title":          ticketmapdom.Text(text.Title),
 		"task.url":            ticketmapdom.Text(base + "/remediation/tasks/" + t.ID.String()),
 		"task.status":         ticketmapdom.Text(string(t.State)),
 		"task.finding_count":  ticketmapdom.Number(float64(t.Counts.Total)),
@@ -137,7 +138,7 @@ func TaskValues(t *remediation.Task, members []*vulnerability.Finding, totalMemb
 	if p := taskPriority(members); p != "" {
 		v["task.priority"] = ticketmapdom.Text(p)
 	}
-	if d := strings.TrimSpace(t.Description); d != "" {
+	if d := strings.TrimSpace(text.Description); d != "" {
 		v["task.description"] = ticketmapdom.Text(d)
 	}
 	if t.Deadline != nil {

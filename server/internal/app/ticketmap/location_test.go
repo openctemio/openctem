@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -31,7 +32,7 @@ func TestValues_LocationCarriesNoRequestData(t *testing.T) {
 	}
 
 	task := &remediation.Task{ID: shared.NewID(), TenantID: f.TenantID(), Title: "Close the export", CreatedAt: time.Now()}
-	tbl := TaskValues(task, []*vulnerability.Finding{f}, 1, nil, "https://console.example.test")["task.findings_table"].Table
+	tbl := TaskValues(task, ticketing.OutboundTaskText(task, []*vulnerability.Finding{f}), []*vulnerability.Finding{f}, 1, nil, "https://console.example.test")["task.findings_table"].Table
 	if tbl == nil || len(tbl.Rows) != 1 {
 		t.Fatalf("table = %+v", tbl)
 	}
@@ -77,7 +78,7 @@ func TestValues_NoExposedValueInAnyAttribute(t *testing.T) {
 		t.Error("finding.environment is lost")
 	}
 	task := &remediation.Task{ID: shared.NewID(), TenantID: f.TenantID(), Title: "Close the export", CreatedAt: time.Now()}
-	for path, val := range TaskValues(task, []*vulnerability.Finding{f}, 1, nil, "https://console.example.test") {
+	for path, val := range TaskValues(task, ticketing.OutboundTaskText(task, []*vulnerability.Finding{f}), []*vulnerability.Finding{f}, 1, nil, "https://console.example.test") {
 		s := val.String()
 		if val.Table != nil {
 			for _, r := range val.Table.Rows {

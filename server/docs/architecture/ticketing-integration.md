@@ -383,6 +383,24 @@ alike:
   - the name of the asset (`finding.asset_name`, the target in the title)
     follows the rule of the location. A data exposure finding sends no tags;
     a secret one, and the tags of the asset, have e-mail addresses masked;
+  - in the path of a data exposure finding's location, a segment that holds an
+    e-mail address or a phone, identity or card number is masked
+    (`/users/***/orders`); the rest stays, so the place can be found;
+  - a remediation task's title, fix and description
+    (`ticketing.OutboundTaskText`) follow the findings of the task, all of
+    them and not only those the person sees. With a secret or a data exposure
+    finding among them, secrets, e-mail addresses and phone, identity and card
+    numbers are masked, and a title that is a copy of a data exposure
+    finding's title becomes "Data exposure finding". The comments on a task
+    move follow the same rule. Any other task is sent as it is written;
+  - the numbers come from one set of patterns (`safetext.MaskPersonal`). It
+    cannot recognise names, postal addresses, dates of birth, user names,
+    numbers of fewer than 9 digits, identity numbers with letters, or a phone
+    number in groups without "+" or 0 in front. Other numbers of 9 digits or
+    more are masked too;
+  - the rule applies when a ticket or a comment is written. Existing tickets
+    are not changed: the platform never rewrites the text of a ticket, and it
+    finds an existing ticket by its marker, not by its text;
   - a check result comment (a fix confirmed or refused, a finding seen again)
     uses the title of the ticket, and carries the reason only for a finding
     whose full content may leave. Every comment is redacted as a whole.

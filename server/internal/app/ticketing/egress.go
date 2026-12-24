@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -278,7 +279,7 @@ func OutboundAssetName(f *vulnerability.Finding, name string) string {
 	if FindingContent(f) == ContentFull {
 		return name
 	}
-	return safetext.MaskEmails(placeOnly(strings.TrimSpace(name)))
+	return maskPlace(f, placeOnly(strings.TrimSpace(name)))
 }
 
 // OutboundTags are the tags a tracker may receive. Scanners write them, so
@@ -289,7 +290,7 @@ func OutboundTags(f *vulnerability.Finding) []string {
 	case ContentPersonalData:
 		return nil
 	case ContentSecret:
-		return maskAll(f.Tags())
+		return maskAll(f.Tags(), safetext.MaskEmails)
 	case ContentFull:
 	}
 	return f.Tags()
@@ -300,13 +301,16 @@ func OutboundAssetTags(f *vulnerability.Finding, tags []string) []string {
 	if FindingContent(f) == ContentFull {
 		return tags
 	}
-	return maskAll(tags)
+	if FindingContent(f) == ContentPersonalData {
+		return maskAll(tags, safetext.MaskPersonal)
+	}
+	return maskAll(tags, safetext.MaskEmails)
 }
 
-func maskAll(in []string) []string {
+func maskAll(in []string, mask func(string) string) []string {
 	out := make([]string, 0, len(in))
 	for _, s := range in {
-		out = append(out, safetext.MaskEmails(s))
+		out = append(out, mask(s))
 	}
 	return out
 }
@@ -329,7 +333,7 @@ var (
 // path the console shows when the whole finding may leave. For a secret or a
 // data exposure finding the location can carry the value itself, so only the
 // place is kept: no query, fragment, path parameters or user part, and the
-// addresses in it masked; a URL whose host cannot be told from its user part
+// personal data in it masked (maskPlace); a URL whose host cannot be told from its user part
 // has no location at all. A path in code stays as it is. The renderer still
 // redacts and encodes it.
 func OutboundLocation(f *vulnerability.Finding) string {
@@ -337,7 +341,37 @@ func OutboundLocation(f *vulnerability.Finding) string {
 	if FindingContent(f) == ContentFull {
 		return vulnerability.DisplayPath(loc)
 	}
-	return safetext.MaskEmails(vulnerability.DisplayPath(placeOnly(loc)))
+	return maskPlace(f, vulnerability.DisplayPath(placeOnly(loc)))
+}
+
+// maskPlace masks the addresses in a place, and for a data exposure finding
+// also every path segment that holds a phone, identity or card number
+// ("/users/0901234567" becomes "/users/***"): the rest of the path stays, so
+// the place can still be found.
+func maskPlace(f *vulnerability.Finding, loc string) string {
+	loc = safetext.MaskEmails(loc)
+	if FindingContent(f) != ContentPersonalData {
+		return loc
+	}
+	start := 0
+	if i := strings.Index(loc, "://"); i >= 0 {
+		slash := strings.IndexByte(loc[i+3:], '/')
+		if slash < 0 {
+			return loc
+		}
+		start = i + 3 + slash // the host stays
+	}
+	segments := strings.Split(loc[start:], "/")
+	for i, seg := range segments {
+		plain := seg
+		if d, err := url.PathUnescape(seg); err == nil {
+			plain = safetext.MaskEmails(d)
+		}
+		if safetext.MaskPersonal(plain) != plain {
+			segments[i] = safetext.NumberMask
+		}
+	}
+	return loc[:start] + strings.Join(segments, "/")
 }
 
 // placeOnly keeps the place of a location (see OutboundLocation); addresses in
