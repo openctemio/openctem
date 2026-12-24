@@ -6,8 +6,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
-// The test of a mail channel and its history use the same fixed words; the full
-// text is in the server log.
+// The test of a mail channel and its history use the same fixed words.
 func TestMailChannelAnswersDoNotTellHostsApart(t *testing.T) {
 	const prefix = "send email: smtp host rejected: "
 	unknown, refused := prefix+httpsec.ErrUnresolvable.Error(), prefix+httpsec.ErrBlockedDestination.Error()

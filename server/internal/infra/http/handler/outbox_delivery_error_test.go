@@ -11,7 +11,7 @@ import (
 )
 
 // A waiting notification tells its error in the same words as the notification
-// history; the full text is in the server log.
+// history.
 func TestOutboxEntryTellsDeliveryErrorsInFixedWords(t *testing.T) {
 	answer := func(stored string) string {
 		now := time.Now()
