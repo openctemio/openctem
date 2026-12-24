@@ -4,7 +4,7 @@
 
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import type { Tr } from './format'
-import type { StepUpMethod } from '@/lib/api/sensor-pairing-hooks'
+import type { SensorPairingView, StepUpMethod } from '@/lib/api/sensor-pairing-hooks'
 
 /** Crockford base32 alphabet of pairing codes (no I, L, O, U). */
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -206,6 +206,22 @@ export const INVALID_RANGES_MESSAGE =
 /** Whether a refusal is about the networks the sensor scans. */
 export function isRangesError(err: unknown): boolean {
   return (err as { code?: string } | null)?.code === 'INVALID_RANGES'
+}
+
+/**
+ * Whether `next` is the same question asked again: the same sensor key, and
+ * the approval would do the same thing. A request that replaces another
+ * sensor, or none, that came another way or that may be trusted where the
+ * first could not, is a new question and is reviewed from the start.
+ */
+export function repeatsRequest(next: SensorPairingView, first: SensorPairingView): boolean {
+  return (
+    !!first.key_fingerprint &&
+    next.key_fingerprint === first.key_fingerprint &&
+    (next.repair_sensor_id ?? '') === (first.repair_sensor_id ?? '') &&
+    next.mode === first.mode &&
+    !!next.trust_eligible === !!first.trust_eligible
+  )
 }
 
 /** Whether the sensor asked again, so a newer request replaced this one. */

@@ -761,7 +761,10 @@ function ApprovalForm({
   // profile without credentials trust comes in the same step, ticked by
   // default (untick to keep it New: passive work only).
   const [trustChoice, setTrustChoice] = useState(true)
-  const [secret, setSecret] = useState('')
+  // Signing in confirms one request, so what was typed is gone with it.
+  const [typed, setTyped] = useState<{ request?: string; text: string } | null>(null)
+  const secret = typed && typed.request === view.id ? typed.text : ''
+  const setSecret = (text: string) => setTyped(text ? { request: view.id, text } : null)
   // An answer belongs to the request it was given for, like the pick.
   const [answer, setAnswer] = useState<{ request?: string; text: string } | null>(null)
   const error = answer && answer.request === view.id ? answer.text : null
@@ -776,7 +779,7 @@ function ApprovalForm({
   }, [error])
 
   // A failed step-up clears the typed secret; never keep a password around.
-  useEffect(() => () => setSecret(''), [])
+  useEffect(() => () => setTyped(null), [])
 
   // What the approval may also set up (the API decides again).
   const showNetworks = !repair && !nameOnly && canWriteZones && ZONE_PROFILES.includes(profile)
