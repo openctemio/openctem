@@ -429,6 +429,13 @@ export const tenantEndpoints = {
     `${API_BASE.TENANTS}/${tenantIdOrSlug}/invitations/${invitationId}/renew`,
 
   /**
+   * What became of the invitation's email (GET): handed over to the mail
+   * server, refused, or not known.
+   */
+  invitationEmail: (tenantIdOrSlug: string, invitationId: string) =>
+    `${API_BASE.TENANTS}/${tenantIdOrSlug}/invitations/${invitationId}/email`,
+
+  /**
    * Resend invitation email (POST) — re-queues the email without
    * changing the token, expiry, or any other metadata.
    */

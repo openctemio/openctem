@@ -123,6 +123,8 @@ func registerTenantRoutes(
 		r.POST("/users", h.CreateUser, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersWrite), requireStepUpSensitive())
 		r.POST("/users/{userId}/setup-link", h.ReissueSetupLink, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersWrite))
 		r.POST("/invitations/{invitationId}/resend", h.ResendInvitation, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))
+		// What became of the e-mail: handed over, refused or not known.
+		r.GET("/invitations/{invitationId}/email", h.GetInvitationEmail, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))
 		// A new link without email (servers that cannot send mail, lost links)
 		// and renewal of an expired invitation: rotate the token, return it once.
 		r.POST("/invitations/{invitationId}/link", h.RegenerateInvitationLink, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))

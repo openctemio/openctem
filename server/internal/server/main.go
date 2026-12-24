@@ -470,6 +470,7 @@ func run() int {
 	services.Tenant.SetEmailEnqueuer(jobs.NewInvitationEmailJobs(services.Encryptor))
 	// Suspend/reactivate emails need the email service, built above.
 	if services.Email != nil {
+		services.Tenant.SetInvitationMail(repos.Tenant, services.Email)
 		services.Tenant.SetMemberStatusEmailNotifier(services.Email)
 		services.Tenant.SetOwnershipTransferNotifier(services.Email)
 		services.Tenant.SetOwnerInvitationNotifier(services.Email)

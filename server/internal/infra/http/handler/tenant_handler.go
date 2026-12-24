@@ -1800,6 +1800,45 @@ type InvitationLinkResponse struct {
 	Token string `json:"token"`
 }
 
+// InvitationEmailResponse is what became of an invitation's e-mail.
+type InvitationEmailResponse struct {
+	// State: sending, handed_over (the mail server accepted it), refused (tried
+	// again), given_up, not_configured (no mail server) or unknown.
+	State string `json:"state"`
+	// Reason of refused and given_up: unreachable, sign_in_refused,
+	// certificate, message_refused or failed.
+	Reason string `json:"reason,omitempty"`
+}
+
+// GetInvitationEmail handles GET /api/v1/tenants/{tenant}/invitations/{invitationId}/email
+//
+// @Summary      What became of an invitation's e-mail
+// @Description  Whether the mail server accepted the e-mail that carries the invitation's current link. "handed_over" is said only after the mail server accepted it and never means delivered; without a record the state is "unknown". The reason is one of a few words and never names a server. Owner or administrator with members:invite; another organization's invitation is a 404, like one that does not exist.
+// @Tags         Tenants
+// @Produce      json
+// @Param        tenant        path  string  true  "Tenant ID or slug"
+// @Param        invitationId  path  string  true  "Invitation ID"
+// @Success      200  {object}  InvitationEmailResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /tenants/{tenant}/invitations/{invitationId}/email [get]
+func (h *TenantHandler) GetInvitationEmail(w http.ResponseWriter, r *http.Request) {
+	// Tenant from the URL path, as in ResendInvitation.
+	tenantID := middleware.GetTeamID(r.Context())
+	if tenantID.IsZero() {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	res, err := h.service.InvitationMail(r.Context(), tenantID, r.PathValue("invitationId"))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, InvitationEmailResponse{State: string(res.State), Reason: string(res.Reason)})
+}
+
 // RegenerateInvitationLink handles POST /api/v1/tenants/{tenant}/invitations/{invitationId}/link
 //
 // @Summary      Copy a new invitation link
