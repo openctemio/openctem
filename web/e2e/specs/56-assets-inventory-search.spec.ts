@@ -63,4 +63,27 @@ test.describe('Asset inventory search', { tag: ['@assets'] }, () => {
     await page.getByRole('button', { name: /^basic$/i }).click()
     await expect(page.getByTestId('inventory-filter-chip').first()).toContainText(/port/i)
   })
+
+  // server/docs/specs/starter-view-title.md: a starter view alone names the list.
+  test('a starter view alone names the list, without Modified', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const title = page.getByTestId('inventory-view-title')
+    const modified = page.locator('main [data-slot="list-modified"]')
+    await page.goto('/assets?owned_by=me')
+    await expect(title).toHaveText('Mine', { timeout: 20_000 })
+    await expect(modified).toHaveCount(0)
+    await page.goto('/assets?has_owner=false')
+    await expect(title).toHaveText('Unowned', { timeout: 20_000 })
+    await expect(modified).toHaveCount(0)
+    // Anything on top is a change of the plain list again.
+    await page.goto('/assets?owned_by=me&search=example')
+    await expect(title).toHaveText('All assets', { timeout: 20_000 })
+    await expect(modified).toHaveCount(1)
+    // Vietnamese, on a phone.
+    await page.context().addCookies([{ name: 'locale', value: 'vi', url: baseURL! }])
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/assets?owned_by=me')
+    await expect(title).toHaveText('Của tôi', { timeout: 20_000 })
+    await expect(modified).toHaveCount(0)
+  })
 })
