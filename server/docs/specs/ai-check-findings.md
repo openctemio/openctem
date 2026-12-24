@@ -64,7 +64,8 @@ and can decide a group of equal findings in one step.
 - **R38.** A finding whose question failed twice goes to a person and is not asked again by the check.
 - **R49.** One bad question does not hold the others. A question that ends with an error, without an answer in time, or
   refused (400, 403, 422; a filter in front of the model answers 403 for one text), while others are answered, is asked again after 1 minute and after 10 minutes. After
-  the third time it has failed and goes to a person, with the reason. Nobody is told that the model is away. When nothing
+  the third time it has failed and goes to a person, with the reason. A question whose call ends with an
+  error of the provider's server ends at once: it does not wait at the head of the line and hold up those behind it. Nobody is told that the model is away. When nothing
   else was answered since, a small question with no finding in it is asked, at most once a minute: answered, the fault is the
   question's; not answered, it is the connection. It uses the budget like every question. A refused sign-in, address or
   quota (401, 404, 429) is never the fault of a question.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -200,6 +201,32 @@ func TestCheckQuestion_Evidence(t *testing.T) {
 	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{says: []string{"{}"}}, fakeEvidence{err: errors.New("database away")})
 	require.Error(t, r.ask(t))
 	require.Empty(t, r.model.got)
+}
+
+// A question the provider answers with an error of its server ends: the check
+// decides whether it is this question or the connection. Without that end a
+// question that always gets one would wait for a day. A question no call was made
+// for, and one refused for too many calls, wait.
+func TestCheckQuestion_ServerErrorEndsIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		code string
+	}{
+		"server error": {llm.ErrUnavailable, FailUnavailable},
+		"overloaded":   {llm.ErrRateLimited, ""},
+		"no place":     {&llm.WaitError{After: time.Second, Held: true}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{err: tc.err}, webEvidence(true))
+			r.svc.llmFactory = fakeFactory{p: llm.WithPlaces(r.model, llm.NewMemoryPlaces(), "c", 5)}
+			err := r.ask(t)
+			row := r.triage.rows[r.row.ID()]
+			require.Equal(t, tc.code, row.ErrorMessage())
+			require.Empty(t, r.kept.all)
+			var wait *aitriagedom.WaitsError
+			require.Equal(t, tc.code == "", errors.As(err, &wait), "%v", err)
+		})
+	}
 }
 
 // An answer that was cut is no answer, also when it reads as one.

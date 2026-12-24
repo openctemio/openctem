@@ -865,7 +865,12 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 			// The model was away, overloaded or without a free place: the row waits.
 			var wait *llm.WaitError
 			if errors.As(err, &wait) && aitriagedom.Queued(ctx) {
-				return nil, s.releaseToWait(ctx, result, wait.After)
+				// A check decides itself whether it is the connection or this one
+				// question, and asks again.
+				if ofCheck(ctx) && errors.Is(err, llm.ErrUnavailable) {
+					return nil, s.failTriage(ctx, result, FailUnavailable)
+				}
+				return nil, s.releaseToWait(ctx, result, wait.After+behindOthers(ctx, err))
 			}
 			if errors.Is(err, llm.ErrConnectionChanged) {
 				return nil, changed()
@@ -1241,6 +1246,18 @@ func (s *AITriageService) takePlace(ctx context.Context, tenantID shared.ID) (_ 
 		return ctx, none, &aitriagedom.WaitsError{After: wait.After}
 	}
 	return ctx, none, nil // the call itself reports it
+}
+
+// behindOthers is how much longer than the connection a run waits after its own
+// call failed as if the provider were away: the others get their turn first. It
+// can be this one finding the provider fails on, and at the head of the line
+// it would be the only one tried. A run that made no call keeps its place.
+func behindOthers(ctx context.Context, err error) time.Duration {
+	c, claimed := aitriagedom.ClaimOf(ctx)
+	if !claimed || !errors.Is(err, llm.ErrUnavailable) && !errors.Is(err, llm.ErrRateLimited) {
+		return 0
+	}
+	return min(failedRetry*time.Duration(max(c.Claim, 1)), behindOthersMax)
 }
 
 // releaseToWait puts a started row back among the waiting ones.
