@@ -389,6 +389,10 @@ alike:
   `tlp_red`, `tlp_above_tracker_limit`). A refused background push is skipped
   and logged (a task issue records "not sent: refused by the outbound gate" as
   its sync error); a read error is retried.
+- A task is checked against all of its findings (`ticketing.LoadFindings`).
+  When one cannot be loaded, for example because it was deleted meanwhile,
+  nothing is sent. A person gets 409 `TICKET_FINDINGS_CHANGED` and can try
+  again; a status push stays due, and the next pass lists the findings again.
 - Content (`ticketing.FindingContent`), applied by the Jira description, the
   GitHub body and mapping profile values:
   - secret findings: title (redacted) and location only. No preview (masked

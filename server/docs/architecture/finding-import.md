@@ -133,7 +133,7 @@ not report is a candidate, and gets exactly one outcome:
 | kept `seen_later` | the finding was seen after the host's scan (an older file uploaded later) |
 | kept `file_incomplete` | the file has no plugin selection or no plugin details, or any file or row of the upload failed, was skipped or filtered (`min_severity`), or went through a mapping |
 | kept `needs_verify` | the uploader lacks `findings:verify` |
-| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
+| kept `guard` | critical or known exploited, a leaked secret, last seen by a platform sensor, no record left of who saw it last (sightings are kept for 90 days), stored without a type, a compliance result missing from the file, the organization's closing mode keeps it, or it changed meanwhile |
 | proposed | the closing mode asks a person, or the mass-close guard held the close (Ready to close) |
 
 Human sources and branch occurrences are never candidates. A compliance
@@ -307,7 +307,9 @@ A preview ignores the key.
   fix: it also needs `findings:verify` (without it the file is imported, the
   receipt note is `needs_verify` and nothing closes); a critical or
   known-exploited finding stays open; and only a finding whose latest sighting
-  was an upload closes, never one a platform sensor last saw.
+  was an upload closes, never one a platform sensor last saw. When no sighting
+  is left (they are kept for 90 days), the finding stays open and the rest of
+  the upload still closes.
 - The tenant comes from the authenticated request, never from the file.
 
 ## VEX documents

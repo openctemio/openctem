@@ -187,7 +187,7 @@ version_ge() {
 compose_project() {
 	local p
 	p="$(env_get "$here/.env" COMPOSE_PROJECT_NAME)"
-	[[ -n "$p" ]] || p="$(sed -n 's/^name:[[:space:]]*//p' "$here/docker-compose.yml" | head -n 1)"
+	[[ -n "$p" ]] || p="$(sed -n 's/^name:[[:space:]]*//p' "$here/docker-compose.yml" | sed -n 1p)"
 	printf '%s' "${p:-openctem}"
 }
 
@@ -274,5 +274,5 @@ cosign_verify() {
 # image_has_digest <ref> <sha256:...>: the local image (as pulled) is that digest.
 image_has_digest() {
 	docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null |
-		grep -qx "${1%:*}@$2"
+		grep -x "${1%:*}@$2" >/dev/null # not -q: closing the pipe early would read as "no match" (pipefail)
 }

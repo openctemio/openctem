@@ -73,8 +73,9 @@ func TestOutboundLocation_PathValues(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.f.SetLocation(tc.in, 0, 0, 0, 0)
-			if got := OutboundLocation(tc.f); got != tc.want {
-				t.Errorf("got %q, want %q", got, tc.want)
+			// A location is shown the way the console shows a path.
+			if got, want := OutboundLocation(tc.f), vulnerability.DisplayPath(tc.want); got != want {
+				t.Errorf("got %q, want %q", got, want)
 			}
 			if tc.f != plain && name != "a dated file" {
 				if got := OutboundAssetName(tc.f, tc.in); got != tc.want {

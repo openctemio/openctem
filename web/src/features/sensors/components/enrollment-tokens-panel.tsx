@@ -74,7 +74,7 @@ import {
   validUses,
 } from '../lib/enrollment'
 import { agoShort, exactTime } from '../lib/format'
-import { GRANT_PROFILES, pairingErrorMessage } from '../lib/pairing'
+import { GRANT_PROFILES, pairingErrorMessage, repeatsRequest } from '../lib/pairing'
 import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 import { SensorDialogBody } from './sensor-dialog-body'
 import { PairingReview } from './sensor-pairing-steps'
@@ -544,6 +544,13 @@ function PendingApprovals() {
   const { data } = usePendingPairings()
   const [reviewing, setReviewing] = useState<SensorPairingView | null>(null)
   const items = data?.items ?? []
+  // A sensor whose answer was lost asks again, and its new request replaces
+  // the one under review: the review moves to it.
+  const newer =
+    reviewing && !items.some((p) => p.id === reviewing.id)
+      ? items.find((p) => repeatsRequest(p, reviewing))
+      : undefined
+  const shown = newer ?? reviewing
   if (items.length === 0) return null
   return (
     <Card data-testid="pending-approvals">
@@ -581,9 +588,11 @@ function PendingApprovals() {
             <DialogDescription>{t('sensors.tokens.pending.reviewBody')}</DialogDescription>
           </DialogHeader>
           <SensorDialogBody className="py-4">
-            {reviewing && (
+            {shown && (
               <PairingReview
-                view={reviewing}
+                view={shown}
+                askedAgain={!!newer}
+                onReplaced={() => void refreshPendingPairings()}
                 onApproved={() => {
                   setReviewing(null)
                   void refreshPendingPairings()

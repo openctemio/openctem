@@ -22,6 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -214,7 +215,8 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 		if c.untrusted {
 			clean := b.sanitizer.SanitizeForPrompt(v)
 			if c.field == aipolicy.FieldFindingSnippet {
-				clean = b.sanitizer.SanitizeCodeSnippet(v)
+				// Before the cleaning and after it: both forms are masked.
+				clean = codesecret.Mask(b.sanitizer.SanitizeCodeSnippet(v), in.Finding.FilePath())
 			}
 			if strings.Contains(clean, aiprompt.FilteredMarker) && !strings.Contains(v, aiprompt.FilteredMarker) {
 				out.InjectionSuspected = true
@@ -350,7 +352,8 @@ func candidates(in Input) []candidate {
 	if f.FilePath() != "" {
 		add(aipolicy.FieldFindingFile, fmt.Sprintf("%s:%d", vulnerability.DisplayPath(f.FilePath()), f.StartLine()), true, true)
 	}
-	add(aipolicy.FieldFindingSnippet, f.Snippet(), true, true)
+	// Masked where it is read too, whatever wrote it.
+	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
 	add(aipolicy.FieldFindingExposure, strconv.FormatBool(f.IsInternetAccessible()), false, false)
 	add(aipolicy.FieldFindingDataExposure, string(f.DataExposureRisk()), false, false)
 	add(aipolicy.FieldFindingCompliance, strings.Join(f.ComplianceImpact(), ", "), true, false)

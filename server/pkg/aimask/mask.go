@@ -29,10 +29,11 @@ var (
 	// suffix), used to find tokens in model output.
 	issuedTokenRE = regexp.MustCompile(`\b(?:(?:` + tokenPrefixAlt + `)_[A-Z2-7]{6,}[0-9]*|SECRET_[0-9]+)\b`)
 
-	urlRE   = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.\-]{1,15}://[^\s<>"'\x60]+`)
-	emailRE = regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,63}\b`)
-	cidr4RE = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b`)
-	ipv4RE  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	urlRE        = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.\-]{1,15}://[^\s<>"'\x60]+`)
+	emailRE      = regexp.MustCompile(`\b[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,63}\b`)
+	emailLocalRE = regexp.MustCompile(`[A-Za-z0-9._%+\-]`)
+	cidr4RE      = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b`)
+	ipv4RE       = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	// ipv6CandRE is loose; netip validates and the boundary check rejects
 	// "std::map"-like text.
 	ipv6CandRE = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:/\d{1,3})?`)
@@ -211,7 +212,9 @@ func overlapsSecret(secrets []safetext.SecretSpan, a, b int) bool {
 func (m *Masker) addHosts(text string, s *spanSet) {
 	for _, ix := range hostRE.FindAllStringIndex(text, -1) {
 		a, b := ix[0], ix[1]
-		if a > 0 && (text[a-1] == '@' || text[a-1] == '.' || text[a-1] == '-' || text[a-1] == '_') {
+		// An address of a person that the policy leaves readable. A name after a
+		// lone "@", "*." or "_dmarc." is a host like any other.
+		if a > 1 && text[a-1] == '@' && !m.enabled(ClassEmail) && emailLocalRE.MatchString(text[a-2:a-1]) {
 			continue
 		}
 		if b < len(text) && (text[b] == '-' || text[b] == '_') {
