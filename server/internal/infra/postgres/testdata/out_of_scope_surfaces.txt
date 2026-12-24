@@ -250,6 +250,7 @@ internal/infra/postgres/finding_repository.go:FindingRepository.ListAffectedAsse
 internal/infra/postgres/finding_repository.go:FindingRepository.ListIDsByWorkItemURI	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.ListOpenFindingAssetIDs	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.MarkDuplicateTargetsSeen	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_repository.go:FindingRepository.PentestCountsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.PentestFindingsNotPublishedToClient	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.StoredFindingStates	keeps records: matches or changes findings by key, shows and counts none
