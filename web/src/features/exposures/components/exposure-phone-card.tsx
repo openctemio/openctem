@@ -6,14 +6,17 @@ import { useTranslation } from '@/context/i18n-provider'
 import type { MobileRowSelection } from '@/features/shared/components/data-table'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { MetaLine } from '@/features/shared/components/text-layout'
-import { SEVERITY_LABELS } from '@/lib/severity'
 import type { ExposureEvent } from '@/lib/api/exposure-types'
 import { exposureSourceLabel } from '../lib/source'
 import { exposureSummaryText } from '../lib/summary'
 import { EXPOSURE_EVENT_TYPE_LABELS } from './exposure-table'
+import { ExposureSeverityCell } from './exposure-summary'
+import { ExposureStateBadge } from './exposure-state-badge'
+import { PendingDispositionBadge } from './pending-disposition'
 
 /**
- * An exposure on a phone. Fixed slots, plain text, one fact per element:
+ * An exposure on a phone. Fixed slots, one fact per element, the same shared
+ * badges as the table row:
  *
  *   [ ] Title (two lines at most) ................. State  [...]
  *       Event type, then the summary sentence (two lines at most)
@@ -40,7 +43,6 @@ export function ExposurePhoneCard({
     `exposures.eventType.${exposure.event_type}`,
     EXPOSURE_EVENT_TYPE_LABELS[exposure.event_type]
   )
-  const pending = Boolean(exposure.pending_disposition)
   return (
     <div
       data-slot="exposure-card"
@@ -71,10 +73,9 @@ export function ExposurePhoneCard({
           >
             {exposure.title}
           </p>
-          <span data-slot="exposure-card-state" className="shrink-0 text-sm text-muted-foreground">
-            {pending
-              ? t('exposures.card.pending', 'Awaiting approval')
-              : t(`exposures.state.${exposure.state}`)}
+          <span data-slot="exposure-card-state" className="flex shrink-0 items-center gap-1">
+            <ExposureStateBadge state={exposure.state} />
+            <PendingDispositionBadge exposure={exposure} />
           </span>
           <div className="-my-1 shrink-0">{actions}</div>
         </div>
@@ -83,9 +84,7 @@ export function ExposurePhoneCard({
         </p>
         <MetaLine
           items={[
-            <span key="sev">
-              {t(`severity.${exposure.severity}`, SEVERITY_LABELS[exposure.severity])}
-            </span>,
+            <ExposureSeverityCell key="sev" exposure={exposure} inline />,
             exposure.source ? (
               <span key="src">{exposureSourceLabel(t, exposure.source)}</span>
             ) : null,

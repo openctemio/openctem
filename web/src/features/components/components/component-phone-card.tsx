@@ -6,7 +6,7 @@ import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { toDisplayText } from '@/lib/untrusted-text'
 import type { ComponentPackage } from '../api/types'
 import { componentHref } from '../lib/links'
-import { componentVulnWords } from './component-cells'
+import { VulnChips, componentVulnWords } from './component-cells'
 
 /**
  * A package on a phone. Fixed slots, plain text, one fact per element:
@@ -53,15 +53,13 @@ export function ComponentPhoneCard({
         <p className="font-mono text-meta text-muted-foreground [overflow-wrap:anywhere]">
           {toDisplayText(item.purl, 200)}
         </p>
-        <p className="text-meta">
-          {vulns.length > 0 ? (
-            vulns.join(', ')
-          ) : (
-            <span className="text-muted-foreground">
-              {t('components.cell.noVulns', 'No open vulnerabilities')}
-            </span>
-          )}
-        </p>
+        {vulns.length > 0 ? (
+          <VulnChips item={item} />
+        ) : (
+          <p className="text-meta text-muted-foreground">
+            {t('components.cell.noVulns', 'No open vulnerabilities')}
+          </p>
+        )}
         <MetaLine
           items={[
             <span key="versions" className="tabular-nums">
@@ -79,7 +77,7 @@ export function ComponentPhoneCard({
             <span key="fix">
               {item.fix_available
                 ? t('components.fix.available', 'Fix available')
-                : t('components.mobile.noFix', 'No fix yet')}
+                : t('components.mobile.noFix', 'Fix not known')}
             </span>,
             <span key="risk" className="tabular-nums">
               {t('components.mobile.risk', 'Risk {score}', {
