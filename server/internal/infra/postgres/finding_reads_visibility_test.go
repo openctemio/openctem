@@ -418,6 +418,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.ListThreatFindings":                     "rule: pentest findings left out in SQL; the threat model built from it is stored for everybody",
 	"FindingRepository.ListWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.PromoteBranchOnlyByFingerprints":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
