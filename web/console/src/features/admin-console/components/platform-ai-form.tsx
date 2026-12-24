@@ -207,6 +207,9 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     headers.headers !== undefined ||
     key !== '' ||
     clearKey
+  // A server at one's own address: what is missing is named at its field.
+  const noModel = enabled && compat && model.trim() === ''
+  const noAddress = enabled && compat && baseUrl.trim() === ''
   const incomplete =
     enabled &&
     (!provider ||
@@ -350,7 +353,11 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                 </Select>
               )}
             </SettingsField>
-            <SettingsField id={`${id}-model`} label={t('admin.ai.model', 'Model')}>
+            <SettingsField
+              id={`${id}-model`}
+              label={t('admin.ai.model', 'Model')}
+              error={noModel ? t('settings.ai.source.modelMissing', 'Choose a model.') : undefined}
+            >
               {(control) => (
                 <>
                   <Input
@@ -395,6 +402,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               id={id}
               choice={choice}
               model={model}
+              required={enabled}
               disabled={!editable}
               className="flex flex-col gap-1.5"
             />
@@ -402,6 +410,11 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
               <SettingsField
                 id={`${id}-base-url`}
                 label={t('admin.ai.baseUrl', 'Base URL')}
+                error={
+                  noAddress
+                    ? t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')
+                    : undefined
+                }
                 hint={
                   requestAddress(provider, baseUrl, model)
                     ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
@@ -455,7 +468,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             savedHeaders={savedHeaders}
             authorities={settings.authorities}
           />
-          {incomplete && (
+          {incomplete && (!compat || keyAgain || headersAgain) && (
             <p className="text-dense text-destructive" role="alert">
               {keyAgain
                 ? t('settings.ai.source.keyAgain', 'Enter the key again.')
@@ -464,15 +477,10 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                       'settings.aiConnection.headersAgain',
                       'Enter the extra headers again, or remove them, under Advanced.'
                     )
-                  : compat
-                    ? t(
-                        'admin.ai.incompleteCompat',
-                        'Choose a model and a base URL to turn platform AI on with a server at your own address.'
-                      )
-                    : t(
-                        'admin.ai.incomplete',
-                        'Choose a provider and a model and set its key to turn platform AI on.'
-                      )}
+                  : t(
+                      'admin.ai.incomplete',
+                      'Choose a provider and a model and set its key to turn platform AI on.'
+                    )}
             </p>
           )}
         </SettingsBlock>
