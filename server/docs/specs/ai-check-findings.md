@@ -149,7 +149,10 @@ and can decide a group of equal findings in one step.
   answer names it as cut.
 - **R21.** The server decides the answer from what the model says. It is Cannot tell when there
   is no quote, when a quote is not in what was sent, when the text of the finding
-  gives orders, or when the model gives no answer of the three.
+  gives orders, or when it does not say why. Words around the one answer and another letter case do no harm.
+- **R51.** An answer that cannot be read is no answer: no answer object, more than one, a verdict that is none of the three
+  or stands there twice. The question failed; it is asked once more (R38), and then goes to a person. It counts among the answers that make a
+  check stand still, is never shown as Cannot tell, and a later check does not use it again. The same holds for the second question (R23).
 - **R22.** Likely false positive needs evidence of the kind the finding is about (web: request
   and response; network and cloud: the output of the tool; code: the lines).
   Without it the answer is Cannot tell, with what was missing.
@@ -314,6 +317,8 @@ replicas on one database.
     among 20 the same.
 56. **Half of them fail** (R50): 12 of 20 get 500 or no answer in time. Nobody gets one of them, the check waits and says so once,
     and all are answered once the model is well. The whole model away, or every text refused with 403: nothing is counted against any question.
+57. **Not readable** (R51): the model answers a finding with half an object, with two, or with "maybe". It is asked once more,
+    then it is with a person as failed; "Here is my answer:" before one object is read. 10 of the last 20 like that: the check stands still.
 
 ## What is sent for each source
 

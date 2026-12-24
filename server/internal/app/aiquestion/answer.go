@@ -1,6 +1,7 @@
 package aiquestion
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -33,7 +34,8 @@ type Answer struct {
 }
 
 // Read turns what the model wrote into an answer. It never fails: what cannot
-// be read is "cannot tell".
+// be read is "cannot tell" with the reason WhyNoAnswer. That is no answer of the
+// model, and nobody may take it for one.
 func (q *Question) Read(content string) Answer {
 	if q.ValueHidden {
 		return Answer{Decided: aicheck.Decided{Verdict: aicheck.CannotTell, Why: aicheck.WhyValueHidden}}
@@ -46,7 +48,8 @@ func (q *Question) Read(content string) Answer {
 		} `json:"reasons"`
 		Missing []string `json:"missing"`
 	}
-	if err := json.Unmarshal([]byte(WithoutCodeBlock(content)), &raw); err != nil {
+	object, ok := oneObject(content)
+	if !ok || json.Unmarshal([]byte(object), &raw) != nil {
 		return Answer{Decided: aicheck.Decided{Verdict: aicheck.CannotTell, Why: aicheck.WhyNoAnswer}}
 	}
 	quotes := make([]string, 0, len(raw.Reasons))
@@ -100,6 +103,40 @@ func (q *Question) words(s string) string {
 	s, _ = q.unmask.Unmask(s)
 	r := []rune(strings.TrimSpace(s))
 	return string(r[:min(len(r), maxText)])
+}
+
+// oneObject finds the one JSON object in what the model wrote; words may stand
+// around it. SECURITY: with a second one, or a second verdict in it, nobody knows
+// which the model means, and one of them can be copied from a finding.
+func oneObject(content string) (string, bool) {
+	s := strings.TrimSpace(WithoutCodeBlock(content))
+	at := strings.IndexByte(s, '{')
+	if at < 0 || at > 0 && json.Valid([]byte(s)) { // a list, a text
+		return "", false
+	}
+	d := json.NewDecoder(strings.NewReader(s[at:]))
+	var object json.RawMessage
+	if d.Decode(&object) != nil || strings.Contains(s[at+int(d.InputOffset()):], "{") {
+		return "", false
+	}
+	return string(object), verdicts(object) == 1
+}
+
+// verdicts counts the names of an object that are read as its verdict.
+func verdicts(object json.RawMessage) (n int) {
+	d := json.NewDecoder(bytes.NewReader(object))
+	_, _ = d.Token() // the brace; the object was read before
+	for d.More() {
+		name, err := d.Token()
+		var value json.RawMessage
+		if err != nil || d.Decode(&value) != nil {
+			return 0
+		}
+		if s, ok := name.(string); ok && strings.EqualFold(s, "verdict") {
+			n++
+		}
+	}
+	return n
 }
 
 // WithoutCodeBlock takes the code marks a model puts around its JSON away.

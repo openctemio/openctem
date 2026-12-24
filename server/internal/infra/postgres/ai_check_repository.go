@@ -224,7 +224,7 @@ func (r *AIChecks) Reuse(ctx context.Context, tenant, check shared.ID, fingerpri
 				JOIN ai_check_findings e ON e.tenant_id = n.tenant_id AND e.finding_id = n.finding_id AND e.check_id <> n.check_id AND e.input = n.input
 				JOIN ai_checks k ON k.tenant_id = e.tenant_id AND k.id = e.check_id AND k.connection = $3
 				WHERE n.tenant_id = $1 AND n.check_id = $2 AND n.left_out IS NULL AND n.verdict IS NULL AND n.question_id IS NOT NULL AND NOT n.this_only
-				  AND e.verdict IS NOT NULL AND e.run_id IS NOT NULL AND e.left_out IS NULL AND NOT e.this_only
+				  AND e.verdict IS NOT NULL AND e.run_id IS NOT NULL AND e.left_out IS NULL AND NOT e.this_only AND e.why IS DISTINCT FROM 'no_answer'
 				  AND (NOT e.in_trial OR EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = e.tenant_id AND j.check_id = e.check_id AND j.finding_id = e.finding_id))
 				ORDER BY n.finding_id, e.answered_at DESC, e.check_id
 			) o

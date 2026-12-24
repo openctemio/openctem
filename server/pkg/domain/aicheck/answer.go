@@ -95,7 +95,7 @@ func cannot(w Why) Decided { return Decided{Verdict: CannotTell, Why: w} }
 // Decide accepts a model's answer or turns it into CannotTell. The model has no
 // say in it: the quotes are looked up in the text that was sent.
 func Decide(s Said) Decided {
-	v := Verdict(strings.TrimSpace(s.Verdict))
+	v := Verdict(strings.ToLower(strings.TrimSpace(s.Verdict)))
 	switch {
 	case v != Real && v != LikelyFalsePositive && v != CannotTell:
 		return cannot(WhyNoAnswer)

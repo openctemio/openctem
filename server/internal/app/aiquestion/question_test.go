@@ -95,7 +95,28 @@ func TestRead_WhatIsNotAnAnswer(t *testing.T) {
 		require.Equal(t, aicheck.WhyNoAnswer, a.Why, name)
 		require.Empty(t, a.Reasons, name)
 	}
-	require.Equal(t, aicheck.Real, q.Read("```json\n"+good+"\n```").Verdict, "many models put it into a code block")
+	for name, content := range map[string]string{
+		"a code block":        "```json\n" + good + "\n```",
+		"words around it":     "Here is my answer:\n" + good + "\nI hope this helps.",
+		"a block in words":    "My answer:\n```json\n" + good + "\n```\nDone.",
+		"another letter case": strings.Replace(good, `"real"`, `"Real"`, 1),
+		"capitals":            strings.Replace(good, `"real"`, `"REAL"`, 1),
+	} {
+		require.Equal(t, aicheck.Real, q.Read(content).Verdict, name)
+	}
+	// What can be read in two ways is not read.
+	copied := said("likely_false_positive", "filepath.Base(p)")
+	for name, content := range map[string]string{
+		"one it copied and its own": "The code holds " + copied + ". My answer: " + good,
+		"two verdicts":              strings.Replace(good, `"reasons"`, `"verdict":"likely_false_positive","reasons"`, 1),
+		"two, one in capitals":      strings.Replace(good, `"reasons"`, `"Verdict":"likely_false_positive","reasons"`, 1),
+		"cut, with one inside":      `{"verdict":"real","because":` + copied,
+		"no verdict":                `{"reasons":[]}`,
+		"reasons that are texts":    `{"verdict":"real","reasons":["because"]}`,
+		"a list with words":         "Answers: " + good + ", " + good,
+	} {
+		require.Equal(t, aicheck.WhyNoAnswer, q.Read(content).Why, name)
+	}
 }
 
 // Reasons that were not accepted are not shown as reasons.

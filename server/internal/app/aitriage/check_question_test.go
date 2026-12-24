@@ -138,12 +138,11 @@ func TestCheckQuestion_AskedTwice(t *testing.T) {
 		verdict   aicheck.Verdict
 		why       aicheck.Why
 	}{
-		"high, the same twice":       {vulnerability.SeverityHigh, false, []string{fp, fp}, 2, aicheck.LikelyFalsePositive, ""},
-		"high, two answers":          {vulnerability.SeverityHigh, false, []string{real, fp}, 2, aicheck.CannotTell, aicheck.WhyTwoAnswers},
-		"critical, the second fails": {vulnerability.SeverityCritical, false, []string{fp, "no JSON"}, 2, aicheck.CannotTell, aicheck.WhyTwoAnswers},
-		"low and exploited":          {vulnerability.SeverityLow, true, []string{fp, real}, 2, aicheck.CannotTell, aicheck.WhyTwoAnswers},
-		"low":                        {vulnerability.SeverityLow, false, []string{fp}, 1, aicheck.LikelyFalsePositive, ""},
-		"high, cannot tell":          {vulnerability.SeverityHigh, false, []string{says("cannot_tell", notThere)}, 1, aicheck.CannotTell, aicheck.WhyModel},
+		"high, the same twice": {vulnerability.SeverityHigh, false, []string{fp, fp}, 2, aicheck.LikelyFalsePositive, ""},
+		"high, two answers":    {vulnerability.SeverityHigh, false, []string{real, fp}, 2, aicheck.CannotTell, aicheck.WhyTwoAnswers},
+		"low and exploited":    {vulnerability.SeverityLow, true, []string{fp, real}, 2, aicheck.CannotTell, aicheck.WhyTwoAnswers},
+		"low":                  {vulnerability.SeverityLow, false, []string{fp}, 1, aicheck.LikelyFalsePositive, ""},
+		"high, cannot tell":    {vulnerability.SeverityHigh, false, []string{says("cannot_tell", notThere)}, 1, aicheck.CannotTell, aicheck.WhyModel},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newQuestionRig(t, tc.severity, &scripted{says: tc.says}, webEvidence(true))
@@ -162,6 +161,26 @@ func TestCheckQuestion_AskedTwice(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An answer nobody can read is no answer: nothing is kept, the run has failed,
+// and the check asks again. The same for the second question.
+func TestCheckQuestion_AnswerThatCannotBeRead(t *testing.T) {
+	good := says("real", notThere)
+	for name, answers := range map[string][]string{
+		"no JSON": {"It is real."}, "another verdict": {says("maybe", notThere)}, "two answers": {good + good}, "the second": {good, "no JSON"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newQuestionRig(t, vulnerability.SeverityHigh, &scripted{says: answers}, webEvidence(true))
+			require.ErrorIs(t, r.ask(t), aitriagedom.ErrTriageFailed)
+			require.Empty(t, r.kept.all)
+			require.Equal(t, FailInvalidResponse, r.triage.rows[r.row.ID()].ErrorMessage())
+			require.Len(t, r.model.got, len(answers))
+		})
+	}
+	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{says: []string{"My answer: " + says("Real", notThere)}}, webEvidence(true))
+	require.NoError(t, r.ask(t))
+	require.Equal(t, aicheck.Real, r.kept.all[r.row.ID()].Verdict)
 }
 
 // Without evidence, or without enough of it, "likely false positive" is not

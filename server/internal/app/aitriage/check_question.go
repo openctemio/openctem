@@ -114,6 +114,10 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 		}
 	}
 	a := q.Read(first.Content)
+	if a.Why == aicheck.WhyNoAnswer {
+		// Nobody has checked it: asked once more, and then a person looks.
+		return s.failTriage(ctx, run, FailInvalidResponse)
+	}
 	in, out := first.PromptTokens, first.CompletionTokens
 	kept := keptOf(q, a)
 	if a.Verdict != aicheck.CannotTell && aicheck.AskTwice(string(f.Severity()), f.IsInKEV()) {
@@ -134,6 +138,9 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 			return err
 		}
 		b := q2.Read(second.Content)
+		if b.Why == aicheck.WhyNoAnswer {
+			return s.failTriage(ctx, run, FailInvalidResponse)
+		}
 		in, out = in+second.PromptTokens, out+second.CompletionTokens
 		kept.Decided, kept.Second = aicheck.Second(a.Decided, b.Decided), b.Verdict
 	}
@@ -189,6 +196,9 @@ func (s *AITriageService) groundFor(ctx context.Context, f *vulnerability.Findin
 		return nil, aitriagedom.NotFiledNoAnswer
 	}
 	kept := keptOf(q, q.Read(res.Content))
+	if kept.Why == aicheck.WhyNoAnswer {
+		return nil, aitriagedom.NotFiledNoAnswer
+	}
 	if kept.Verdict != aicheck.LikelyFalsePositive || len(kept.Reasons) == 0 {
 		return &kept, aitriagedom.NotFiledNoEvidence
 	}
