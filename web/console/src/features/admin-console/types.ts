@@ -34,6 +34,8 @@ export interface AdminIdentity {
   permissions?: string[]
   /** Everything the roles grant: the most an elevation reaches. */
   max_permissions?: string[]
+  /** Other owners' requests that wait for this administrator's approval (validate only; absent: none). */
+  approvals_waiting?: number
   /** The session's CSRF token (sign-in and validate only); kept in memory by admin-client. */
   csrf_token?: string
 }

@@ -22,7 +22,7 @@ type AdminOverviewHandler struct {
 	readOps    func(ctx context.Context) (postgres.OpsSnapshot, error)
 	admins     adminActiveLister
 	// readApprovals counts what waits for one platform owner's decision (nil: not counted).
-	readApprovals func(ctx context.Context, adminID string, now time.Time) (int64, float64, error)
+	readApprovals approvalsReader
 	// shippedSchema is the newest migration this binary ships (0: unknown).
 	shippedSchema int64
 	now           func() time.Time
@@ -48,8 +48,19 @@ func NewAdminOverviewHandler(
 	}
 }
 
+// approvalsReader counts the approval requests that wait for one platform
+// owner's decision, and gives the age of the oldest in seconds.
+type approvalsReader func(ctx context.Context, adminID string, now time.Time) (int64, float64, error)
+
+// mayEverApprove says whether a can decide on approval requests, now or after
+// elevating: by the administrator's own role, not the acting one, so a
+// read-only session learns that something waits.
+func mayEverApprove(a *admin.AdminUser) bool {
+	return a != nil && a.MaxRole() == admin.AdminRoleSuperAdmin && !a.IsBreakGlass()
+}
+
 // WithApprovals counts the approval requests that wait for the caller.
-func (h *AdminOverviewHandler) WithApprovals(read func(ctx context.Context, adminID string, now time.Time) (int64, float64, error)) *AdminOverviewHandler {
+func (h *AdminOverviewHandler) WithApprovals(read approvalsReader) *AdminOverviewHandler {
 	h.readApprovals = read
 	return h
 }
@@ -157,10 +168,7 @@ func (h *AdminOverviewHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := buildAdminOverview(counts, ops, overdue, h.shippedSchema, now)
-	// By the administrator's own role, not the acting one: a read-only session
-	// learns that something waits, and elevates to read and decide it.
-	if me := middleware.GetAdminUser(ctx); h.readApprovals != nil && me != nil &&
-		me.MaxRole() == admin.AdminRoleSuperAdmin && !me.IsBreakGlass() {
+	if me := middleware.GetAdminUser(ctx); h.readApprovals != nil && mayEverApprove(me) {
 		waiting, oldest, err := h.readApprovals(ctx, me.ID().String(), now)
 		if err != nil {
 			h.logger.Error("read waiting approvals", "error", err)

@@ -26,6 +26,7 @@ import {
   rejectAdminApproval,
   useAdminApprovals,
 } from '@console/features/admin-console/api/use-admin-approvals'
+import { useRefreshAdminSession } from '@console/features/admin-console/api/use-admin-session'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import {
@@ -73,6 +74,7 @@ export default function AdminApprovalsPage() {
   const { t } = useTranslation()
   const isSuper = adminHas(admin, 'platform.approvals.read')
   const { data, error, isLoading, mutate } = useAdminApprovals(isSuper)
+  const refreshSession = useRefreshAdminSession()
   const [deciding, setDeciding] = useState<Decision | null>(null)
   const canApprove = !!data?.four_eyes.can_approve
   const second = useSecondApproval(isSuper)
@@ -380,6 +382,8 @@ export default function AdminApprovalsPage() {
                 toast.success(t('admin.approvals.rejected', 'Request rejected.'))
               }
               void mutate()
+              // The number in the menu.
+              refreshSession()
             }}
           />
         )}

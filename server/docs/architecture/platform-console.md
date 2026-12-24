@@ -443,9 +443,13 @@ How it works for the administrators:
    request was sent, names the owners who can approve, and mentions e-mail
    only where a mail server is set up. The other administrators are e-mailed.
    What waits for an owner is an item in the Overview's "Needs attention" and a
-   number next to Approvals in the menu. Both come from
-   `requests.approvals_waiting` of `GET /api/v1/admin/overview`, which leaves
-   out the caller's own requests and is 0 for everybody who can never approve.
+   number next to Approvals in the menu. The first comes from
+   `requests.approvals_waiting` of `GET /api/v1/admin/overview`, the second from
+   `approvals_waiting` of the session check (`GET /api/v1/admin/auth/validate`),
+   which the console reads on every load anyway, so the menu sends no request of
+   its own. The number is read again when the window gets the focus and after a
+   decision. Both leave out the caller's own requests and count nothing for
+   everybody who can never approve.
    An owner in a read-only session sees the number and elevates to read and
    decide the request.
 2. Super admin B opens Security > Approvals and approves with a fresh code or

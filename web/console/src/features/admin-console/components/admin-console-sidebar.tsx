@@ -27,7 +27,6 @@ import { SidebarFooterLinks } from '@/components/layout/sidebar-footer-links'
 import { ADMIN_API_VERSION_PATH, setAdminApiVersionFetcher } from '@/hooks/use-build-versions'
 import { adminFetch } from '@console/lib/admin-api/client'
 import { useTranslation } from '@/context/i18n-provider'
-import { useApprovalsWaiting } from '../api/use-admin-overview'
 import { ConsoleAccountMenu } from './console-account-menu'
 import { APPROVALS_PATH } from '../lib/approvals'
 import { safeConsolePath } from '../lib/console-navigation'
@@ -88,8 +87,9 @@ export function AdminConsoleSidebar({ admin, onSignOut }: AdminConsoleSidebarPro
   // admin acting read-only still sees every page, and the page offers the
   // elevation next to what it unlocks.
   const visible = visibleAdminNav(admin)
-  // What waits for this owner's decision, in view on every page.
-  const approvals = useApprovalsWaiting(admin)
+  // What waits for this owner's decision, in view on every page. It comes with
+  // the session: the menu sends no request of its own.
+  const approvals = admin.approvals_waiting ?? 0
   const onRail = isSettingsRailPath(pathname, visible)
   const backHref = useConsoleReturnPath(onRail)
   const { setOpenMobile } = useSidebarActions()
