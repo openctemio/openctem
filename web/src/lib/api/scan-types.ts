@@ -556,6 +556,8 @@ export interface RunDispatch {
       path_unreadable?: boolean
       resolved_name?: string
       resolved_at?: string
+      /** The rule holds another name of the asset. */
+      other_name?: 'former' | 'merged' | 'recorded'
     }[]
     cut?: boolean
     removed_addresses?: number

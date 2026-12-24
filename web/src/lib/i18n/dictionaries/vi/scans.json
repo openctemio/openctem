@@ -1569,6 +1569,7 @@
   "scans.event.started": "Đã bắt đầu",
   "scans.excluded.cut": "Dải được quét nhưng bỏ {count} địa chỉ bị loại trừ",
   "scans.excluded.more": "Chỉ liệt kê {shown} mục đầu tiên.",
+  "scans.excluded.otherName": "Không quét: một tên khác của tài sản này đã bị loại trừ",
   "scans.excluded.resolved": "Không quét: một tên đã loại trừ phân giải ra địa chỉ này",
   "scans.excluded.rule": "Loại trừ {pattern}",
   "scans.excluded.ruleUnknown": "Không ghi nhận quy tắc khớp",

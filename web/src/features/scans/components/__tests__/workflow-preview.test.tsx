@@ -140,7 +140,7 @@ describe('WorkflowPreviewBody', () => {
           ...base,
           targets: {
             ...base.targets,
-            excluded_targets: 3,
+            excluded_targets: 4,
             excluded_detail: [
               {
                 target: 'old.acme.io',
@@ -168,6 +168,12 @@ describe('WorkflowPreviewBody', () => {
                   },
                 ],
               },
+              {
+                target: 'new.acme.io',
+                rules: [
+                  { kind: 'exclusion', id: 'x4', pattern: 'was.acme.io', other_name: 'former' },
+                ],
+              },
               { target: '198.51.100.0/29', cut: true, removed_addresses: 1 },
             ],
           },
@@ -175,9 +181,10 @@ describe('WorkflowPreviewBody', () => {
       />
     )
     const list = screen.getByTestId('excluded-targets')
-    expect(list).toHaveTextContent('4 targets left out by exclusions')
+    expect(list).toHaveTextContent('5 targets left out by exclusions')
     expect(list).toHaveTextContent('Not scanned: the path of this URL cannot be read')
     expect(list).toHaveTextContent('Not scanned: an excluded name resolves to this address')
+    expect(list).toHaveTextContent('Not scanned: another name of this asset is excluded')
     expect(list).toHaveTextContent('Range scanned without 1 excluded address(es)')
     expect(list).toHaveTextContent('Matching rule not recorded')
     expect(screen.getByRole('link', { name: 'Exclusion old.acme.io' })).toHaveAttribute(

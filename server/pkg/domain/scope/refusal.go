@@ -144,13 +144,23 @@ type RuleRef struct {
 	// is when the link was last seen.
 	ResolvedName string     `json:"resolved_name,omitempty"`
 	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	// OtherName: the exclusion holds another name of the asset. With
+	// ResolvedName, of an asset that has the address.
+	OtherName OtherNameKind `json:"other_name,omitempty"`
 }
 
-// ResolvedText says why an address is left out by an exclusion of a name
-// ("" for any other rule).
+// ResolvedText says why a target is left out by an exclusion that does not
+// name it: an address by the exclusion of a name, or an asset by the exclusion
+// of another name it has ("" for any other rule).
 func (r RuleRef) ResolvedText() string {
 	if r.ResolvedName == "" {
-		return ""
+		if r.OtherName == "" {
+			return ""
+		}
+		if strings.HasPrefix(r.Pattern, "*") {
+			return r.Pattern + " is excluded and covers " + r.OtherName.text()
+		}
+		return r.Pattern + " is excluded and is " + r.OtherName.text()
 	}
 	seen := ""
 	if r.ResolvedAt != nil {
@@ -159,6 +169,9 @@ func (r RuleRef) ResolvedText() string {
 	name := r.ResolvedName
 	if strings.HasPrefix(name, "*") {
 		name = "a name under " + name
+	}
+	if r.OtherName != "" {
+		return name + " is excluded and is another name of an asset with this address" + seen
 	}
 	return name + " is excluded and resolves to this address" + seen
 }
@@ -226,7 +239,7 @@ func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
 	if code == RefusalExcluded && rule != nil && rule.PathUnreadable {
 		r.Message, r.Fixes = messageUnreadablePath, nil // removing the entry is not the fix
 	}
-	if code == RefusalExcluded && rule != nil && rule.ResolvedName != "" {
+	if code == RefusalExcluded && rule != nil && rule.ResolvedText() != "" {
 		r.Message = "Not scanned: " + rule.ResolvedText() + "."
 	}
 	return r

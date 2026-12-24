@@ -45,6 +45,7 @@ func scopeService(db *sql.DB) *scopesvc.Service {
 	s := scopesvc.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg),
 		postgres.NewAssetRepository(pg), logger.NewNop())
 	s.SetRecordedAddresses(postgres.NewAttributionRepository(pg))
+	s.SetOtherNames(postgres.NewAttributionRepository(pg))
 	return s
 }
 

@@ -1569,6 +1569,7 @@
   "scans.event.started": "Started",
   "scans.excluded.cut": "Range scanned without {count} excluded address(es)",
   "scans.excluded.more": "The first {shown} are listed.",
+  "scans.excluded.otherName": "Not scanned: another name of this asset is excluded",
   "scans.excluded.resolved": "Not scanned: an excluded name resolves to this address",
   "scans.excluded.rule": "Exclusion {pattern}",
   "scans.excluded.ruleUnknown": "Matching rule not recorded",

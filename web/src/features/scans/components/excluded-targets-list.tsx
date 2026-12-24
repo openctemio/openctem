@@ -20,6 +20,8 @@ export interface ExcludedTargetItem {
     path_unreadable?: boolean
     resolved_name?: string
     resolved_at?: string
+    /** The rule holds another name of the asset. */
+    other_name?: 'former' | 'merged' | 'recorded'
   }[]
   cut?: boolean
   removed_addresses?: number
@@ -64,7 +66,9 @@ export function ExcludedTargetsList({
                     ? t('scans.excluded.unreadable')
                     : i.rules?.some((r) => r.resolved_name)
                       ? t('scans.excluded.resolved')
-                      : t('scans.excluded.whole', 'Not scanned')}
+                      : i.rules?.some((r) => r.other_name)
+                        ? t('scans.excluded.otherName')
+                        : t('scans.excluded.whole', 'Not scanned')}
               </span>
               <span className="text-xs">
                 {(i.rules ?? []).length === 0 ? (

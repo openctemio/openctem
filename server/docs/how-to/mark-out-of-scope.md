@@ -119,6 +119,19 @@ the exclusion and when the link was last seen.
 - When the addresses of excluded names cut a range into more than 4,096 pieces,
   the run is refused and names the exclusion that adds the most.
 
+A Domain or Repository exclusion also counts for the other names of an asset:
+
+- a name it had before it was renamed;
+- the name of an asset that was merged into it, and the host name that asset
+  recorded;
+- the host name it records (`hostname` or `fqdn`).
+
+So a machine you excluded stays out after a rename or a merge, with its
+addresses. The run and the preview say that another name of the asset is
+excluded. To scan the asset again, remove the exclusion. Other names never put
+an asset in scope, and reports are stored as before. The number shown before
+you save an exclusion counts present names only.
+
 An exclusion of an address also excludes the names that resolve to it, except
 when the address is a shared front end inside a range a CDN, edge or hosting
 provider publishes: then only the address (bare, `host:port`, URL, inside a
