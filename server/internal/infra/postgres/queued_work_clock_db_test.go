@@ -65,6 +65,48 @@ func TestIngestQueue_AfterTheClockWasSetBack_DB(t *testing.T) {
 	}
 }
 
+// Reports of one source are applied in the order they were written, also when
+// they were written while the clock ran ahead: a real job first, then the ones
+// from the future, whether they lie inside the clock tolerance or beyond it.
+func TestIngestQueue_KeepsTheOrderAfterTheClockWasSetBack_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	tenant := newIngestJobTestTenant(t, db)
+	repo := NewIngestJobRepository(&DB{DB: db})
+	scope := ingestjob.ScopeKey(tenant, "repo", shared.NewID().String())
+	// Queued in another order than they were written.
+	written := map[string]string{"third": "8 minutes", "fourth": "9 minutes", "second": "4 minutes", "fifth": "10 minutes", "first": "-1 minute"}
+	for _, name := range []string{"fifth", "third", "first", "fourth", "second"} {
+		j := enqueueRouted(t, repo, tenant, name, ingestjob.LaneBulk, scope)
+		mustExec(t, db, `UPDATE ingest_jobs SET available_at = NOW() + $2::interval, updated_at = NOW() + $2::interval, created_at = NOW() + $2::interval WHERE id = $1`, j.ID().String(), written[name])
+	}
+	if _, _, err := repo.ReleaseStale(ctx, 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"first", "second", "third", "fourth", "fifth"} {
+		jobs, err := repo.ClaimBatch(ctx, "w", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mine []*ingestjob.Job
+		for _, j := range jobs {
+			if j.TenantID() == tenant {
+				mine = append(mine, j)
+			}
+		}
+		if len(mine) != 1 || mine[0].ReportID() != want {
+			got := make([]string, 0, len(mine))
+			for _, j := range mine {
+				got = append(got, j.ReportID())
+			}
+			t.Fatalf("claimed %v, want %s", got, want)
+		}
+		if err := repo.Complete(ctx, tenant, mine[0].ID(), mine[0].Attempts(), []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestOutbox_AfterTheClockWasSetBack_DB(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
