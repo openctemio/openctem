@@ -105,6 +105,23 @@ describe('Threat intelligence page: queued sync', () => {
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Vulnerability bundles synced.'))
   })
 
+  // The API leaves last_attempt_at out for a feed that never ran.
+  it('a feed that never ran is not reported as synced before it ran', async () => {
+    mocks.feeds.current = [feed({ source: 'epss', last_attempt_at: undefined })]
+    mocks.sync.mockResolvedValue({ results: [{ source: 'epss', status: 'queued' }] })
+    const { rerender } = render(<ThreatIntelFeedsPage />)
+    await userEvent.click(screen.getByRole('button', { name: /^sync now$/i }))
+    await waitFor(() => expect(mocks.fast).toHaveBeenLastCalledWith(true))
+    expect(mocks.success).toHaveBeenCalledTimes(1)
+    expect(mocks.success).toHaveBeenCalledWith(expect.stringMatching(/started/i))
+
+    mocks.feeds.current = [feed({ source: 'epss', last_attempt_at: '2026-10-26T10:06:00Z' })]
+    rerender(<ThreatIntelFeedsPage />)
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenLastCalledWith(expect.stringMatching(/synced\.$/))
+    )
+  })
+
   it('a feed the server did not start is reported as not started', async () => {
     mocks.sync.mockResolvedValue({
       results: [{ source: 'vulnfeed', status: 'skipped', reason: 'not_configured' }],
