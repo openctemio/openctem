@@ -123,12 +123,14 @@ func TestAICheckEngine_AwayRightAfterItAnswered(t *testing.T) {
 	g.step(check)
 	// Since the clock of the test, not that of the database: after it had answered.
 	g.exec(`UPDATE ai_checks SET held_since = $2 WHERE id = $1 AND held = 'model_away'`, check.String(), g.world.now.Add(time.Second))
-	for range 6 {
+	require.Equal(t, aicheck.HeldAway, g.state(check).Held)
+	require.Equal(t, 2, small.n, "once to go on, once about the questions without an answer")
+	for m := 2; m <= 12; m += 2 {
 		g.later(2 * time.Minute)
 		g.step(check)
+		require.Equal(t, m >= 10, small.n == 3, "after 10 minutes, though it answered a moment before")
 	}
 	require.Equal(t, aicheck.HeldAway, g.state(check).Held)
-	require.Equal(t, 2, small.n, "after 10 minutes, though it answered a moment before")
 	g.finish("provider_unavailable")
 	asked := small.n
 	g.later(11 * time.Minute)
