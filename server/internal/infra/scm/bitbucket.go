@@ -465,6 +465,10 @@ func (c *BitbucketClient) getServerRepository(ctx context.Context, fullName stri
 		return nil, fmt.Errorf("invalid repository name format, expected: PROJECT_KEY/repo-slug")
 	}
 
+	if _, err := repoRef(parts[0], parts[1]); err != nil {
+		return nil, err
+	}
+
 	path := fmt.Sprintf("/projects/%s/repos/%s", url.PathEscape(parts[0]), url.PathEscape(parts[1]))
 
 	resp, err := c.doRequest(ctx, "GET", path, nil)
