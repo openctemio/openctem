@@ -5,6 +5,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	remediationapp "github.com/openctemio/openctem/server/internal/app/remediation"
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	appticketmap "github.com/openctemio/openctem/server/internal/app/ticketmap"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -68,6 +69,17 @@ func (o ticketMappingObjects) TaskMembers(ctx context.Context, tenantID, id shar
 		return nil, 0, err
 	}
 	return findings, res.Total, nil
+}
+
+// TaskTextMembers reads every finding of the task as the outbound gate does:
+// all pages, not narrowed to the person asking, and all of them or an error.
+func (o ticketMappingObjects) TaskTextMembers(ctx context.Context, tenantID, id shared.ID) ([]*vulnerability.Finding, error) {
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
+	ids, err := taskIssueReader{repo: o.taskRepo}.EgressMemberIDs(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	return ticketing.LoadFindings(ctx, o.findings, tenantID, ids)
 }
 
 // ticketMappingScope adapts the data-scope enforcer to the mapping service.

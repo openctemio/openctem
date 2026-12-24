@@ -14,6 +14,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { SCAN_WINDOW_NEVER_OPENS, WindowWaits } from '@/features/scan-windows'
+import { NamesHidden } from '@/features/scans/components/names-hidden'
 import { TargetOutcomes } from '@/features/scans/components/target-outcomes'
 import {
   isSkipWarning,
@@ -211,7 +212,8 @@ export function ZoneRoutingPreview({
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>{t('scans.targetOutcome.wouldNotStart')}</AlertTitle>
             <AlertDescription>
-              <p>{data.error.message}</p>
+              {/* With texts hidden the skip groups below say why. */}
+              {!data.text_hidden && <p>{data.error.message}</p>}
               {scanZoneErrorHint(data.error.code) && <p>{scanZoneErrorHint(data.error.code)}</p>}
             </AlertDescription>
           </Alert>
@@ -223,6 +225,7 @@ export function ZoneRoutingPreview({
         removable={removable}
         onRemove={onRemove}
       />
+      <NamesHidden count={data.names_hidden} text={data.text_hidden} />
 
       {data.zones_enabled && !data.routed && (
         <p className="flex items-start gap-2 text-sm text-muted-foreground">

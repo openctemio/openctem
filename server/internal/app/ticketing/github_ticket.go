@@ -480,7 +480,7 @@ func appendMobilizationBrief(b *strings.Builder, finding *vulnerability.Finding)
 
 // findingLocation builds a "file:line" location string when available.
 func findingLocation(finding *vulnerability.Finding) string {
-	path := strings.TrimSpace(finding.FilePath())
+	path := OutboundLocation(finding)
 	if path == "" {
 		return ""
 	}

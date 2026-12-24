@@ -460,6 +460,8 @@ func noiseOf(t IntakeSource) IntakeNoise {
 		case ingestreceipt.OutcomeSplit:
 			n.Outcomes[code] = v
 			n.Unaccounted += v
+		case ingestreceipt.OutcomeAddressShortened, ingestreceipt.OutcomeValueShortened, ingestreceipt.OutcomeCompleteNotKept:
+			n.Outcomes[code] = v // a note on findings counted elsewhere
 		default:
 			n.Outcomes[code] = v
 			n.Unaccounted -= v

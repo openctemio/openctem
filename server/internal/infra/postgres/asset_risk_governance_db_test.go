@@ -69,12 +69,7 @@ func newRiskFixture(t *testing.T, level string) *riskFixture {
 		t.Fatalf("seed owner: %v", err)
 	}
 	// The approvers have the asset in their data scope.
-	for _, u := range []shared.ID{fx.other, fx.third, fx.owner, fx.analyst} {
-		if _, err := fx.db.ExecContext(ctx, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type)
-			VALUES ($1, $2, $3, 'secondary') ON CONFLICT DO NOTHING`, u.String(), fx.tenant.String(), fx.asset.String()); err != nil {
-			t.Fatalf("seed scope row: %v", err)
-		}
-	}
+	fx.giveScope(t, fx.other, fx.third, fx.owner, fx.analyst)
 	log := logger.NewNop()
 	assets := NewAssetRepository(pdb)
 	vsvc := fx.svc(level, "")

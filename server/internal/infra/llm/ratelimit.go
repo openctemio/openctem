@@ -27,6 +27,9 @@ type rateLimitedProvider struct {
 	limiter *rate.Limiter
 	rpm     int
 	maxWait time.Duration
+	// queueFree: nobody chose the number and the server is one's own. The queue is
+	// held back by the places alone there, and its organizations take turns.
+	queueFree bool
 }
 
 // newRateLimitedProvider wraps p so that Complete cannot exceed rpm calls per
@@ -47,6 +50,9 @@ func newRateLimitedProvider(p Provider, limiter *rate.Limiter, rpm int, maxWait 
 // deadline), it returns ErrRateLimited without calling the provider — the
 // caller's cost ceiling is the point, so failing is correct.
 func (p *rateLimitedProvider) Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error) {
+	if p.queueFree && inTurn(ctx) {
+		return p.Provider.Complete(ctx, req)
+	}
 	if _, background := isBackground(ctx); background {
 		// Nobody is watching: the run goes back to the queue instead of holding
 		// a worker and a place while it waits for the minute to pass.
@@ -132,6 +138,10 @@ func (r *limiterRegistry) get(scope string, rpm int) *rate.Limiter {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if l, ok := r.limiters[scope]; ok {
+		if l.Burst() != rpm { // an administrator changed the number
+			l.SetLimit(rate.Limit(float64(rpm) / 60.0))
+			l.SetBurst(rpm)
+		}
 		return l
 	}
 	l := newRPMLimiter(rpm)

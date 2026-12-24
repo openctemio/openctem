@@ -206,7 +206,9 @@ var keySourceSelect = `
 	       END,
 	       COALESCE(f.type_details->'secret'->>'fingerprint', ''),
 	       COALESCE(f.secret_type, ''),
-	       COALESCE(f.remediation->>'recommendation', ''),
+	       -- A rule's text for every match is no common fix (FindingRemediation.FromRule).
+	       CASE WHEN f.remediation->>'from_rule' = 'true' THEN ''
+	            ELSE COALESCE(f.remediation->>'recommendation', '') END,
 	       COALESCE(frk.remediation_key, ''), COALESCE(frk.title, ''), COALESCE(frk.algorithm_version, 0),
 	       COALESCE(f.rule_id, ''),
 	       COALESCE(f.metadata->'version_match'->>'product', ''),

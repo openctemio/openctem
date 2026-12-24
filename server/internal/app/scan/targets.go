@@ -49,6 +49,9 @@ type resolvedTargets struct {
 	// ExcludedDetail: the targets exclusions removed, whole or cut, with
 	// the matching rules (at most MaxListedExcluded).
 	ExcludedDetail []ExcludedTarget
+	// ExcludedHints: for exclusions that leave out more than they name, why
+	// and what to write instead.
+	ExcludedHints []string
 	// Unconfirmed counts group members skipped because their attribution is
 	// not confirmed (needs review, candidate, dependency, monitor only,
 	// rejected).
@@ -340,6 +343,9 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 	typeOf := func(t string) (asset.TypeRef, bool) { ref, ok := types[t]; return ref, ok }
 	gateScannerKinds(sc.ScannerName, out, typeOf)
 	if err := s.gateScannerPaths(ctx, sc.TenantID, sc.ScannerName, out, typeOf); err != nil {
+		return nil, err
+	}
+	if err := s.gateWebTargets(ctx, sc.TenantID, sc.ScannerName, out); err != nil {
 		return nil, err
 	}
 	for _, t := range out.Targets {

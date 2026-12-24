@@ -1,7 +1,9 @@
 package cirun
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -59,7 +61,21 @@ type ToolLabel struct {
 	// run proves fixed only what it scanned (coverage_close.go). Empty for a
 	// run recorded before sources were kept: such a tool closes nothing.
 	Sources []string `json:"sources,omitempty"`
+	// Content are the content releases the tool ran with (rule packs), as
+	// its reports declared them. A run whose rules are not those of the
+	// finding's last sighting does not close it.
+	Content []ToolContent `json:"content,omitempty"`
 }
+
+// ToolContent is one content release a tool ran with.
+type ToolContent struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
+}
+
+// maxToolContent bounds the content releases of one tool label.
+const maxToolContent = 16
 
 // maxToolSources bounds the sources of one tool label.
 const maxToolSources = 16
@@ -356,10 +372,12 @@ func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
 // SanitizeTools turns the tools a run's reports declared into stored labels:
 // names lower case from [a-z0-9._-] (anything else dropped), versions in the
 // sensor version form, de-duplicated by name (last wins), sorted, at most
-// MaxToolsPerRun.
+// MaxToolsPerRun. Content releases are a sorted union, at most
+// maxToolContent for each tool.
 func SanitizeTools(in []ToolLabel) []ToolLabel {
 	byName := map[string]string{}
 	sources := map[string]map[string]bool{}
+	content := map[string][]ToolContent{}
 	for _, t := range in {
 		name := sanitizeToolName(t.Name)
 		if name == "" {
@@ -382,14 +400,24 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 				sources[name][src] = true
 			}
 		}
+		// So is the content: every report of the tool adds what it ran.
+		for _, c := range t.Content {
+			c = ToolContent{Name: sanitizeToolName(c.Name), Version: sensor.NormalizeVersion(c.Version), SHA256: sanitizeToolName(c.SHA256)}
+			if c.Name != "" && len(content[name]) < maxToolContent && !slices.Contains(content[name], c) {
+				content[name] = append(content[name], c)
+			}
+		}
 	}
 	out := make([]ToolLabel, 0, len(byName))
 	for n, v := range byName {
-		l := ToolLabel{Name: n, Version: v}
+		l := ToolLabel{Name: n, Version: v, Content: content[n]}
 		for src := range sources[n] {
 			l.Sources = append(l.Sources, src)
 		}
 		sort.Strings(l.Sources)
+		slices.SortFunc(l.Content, func(a, b ToolContent) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.SHA256, b.SHA256), cmp.Compare(a.Version, b.Version))
+		})
 		out = append(out, l)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

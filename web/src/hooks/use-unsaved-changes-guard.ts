@@ -2,6 +2,8 @@
 
 import * as React from 'react'
 
+import { validateRedirectUrl } from '@/lib/redirect'
+
 /**
  * Warns before leaving a page with unsaved changes.
  *
@@ -35,7 +37,7 @@ export function useUnsavedChangesGuard(dirty: boolean, onBlocked: (href: string)
       if (url.pathname === window.location.pathname && url.search === window.location.search) return
       e.preventDefault()
       e.stopPropagation()
-      onBlockedRef.current(url.pathname + url.search + url.hash)
+      onBlockedRef.current(validateRedirectUrl(url.pathname + url.search + url.hash))
     }
     window.addEventListener('beforeunload', beforeUnload)
     document.addEventListener('click', onClick, true)

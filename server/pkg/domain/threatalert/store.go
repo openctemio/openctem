@@ -175,6 +175,9 @@ type PlannerStore interface {
 	// eventsSince, or added to KEV since kevSince, that affect the
 	// organization.
 	ActiveWindowVulns(ctx context.Context, tenantID shared.ID, eventsSince, kevSince time.Time) ([]string, error)
+	// ImmediateInScope returns those of the alerts that are immediate within
+	// scope, with the facts of that scope, highest score first.
+	ImmediateInScope(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID) ([]*Alert, error)
 	// DigestTenants lists organizations with something for the digest.
 	DigestTenants(ctx context.Context) ([]shared.ID, error)
 	// DigestSummary summarizes the alerts that changed since, counted

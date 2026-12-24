@@ -32,7 +32,7 @@ func TestThroughSensorIsTheSameAsDirect(t *testing.T) {
 	ctx, tenant := context.Background(), shared.NewID()
 	for _, z := range zones.All() {
 		t.Run(z.Name, func(t *testing.T) {
-			want, err := Direct{DNS: &zones.Asker{Zone: z}}.Collect(ctx, tenant, z.Input)
+			want, err := Direct{DNS: &zones.Asker{Zone: z}, Exclusions: noExclusions}.Collect(ctx, tenant, z.Input)
 			if err != nil {
 				t.Fatal(err)
 			}

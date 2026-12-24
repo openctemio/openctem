@@ -145,7 +145,11 @@ func (s *Service) StartCoverage(ctx context.Context, in CoverageInput) (*Coverag
 		allowed[strings.ToLower(t)] = true
 	}
 	for _, t := range gated.Excluded {
-		res.Refused = append(res.Refused, RefusedTarget{Target: t, Code: "excluded", Reason: "excluded"})
+		reason := gated.DerivedReason(t)
+		if reason == "" {
+			reason = SkipExcluded
+		}
+		res.Refused = append(res.Refused, RefusedTarget{Target: t, Code: SkipExcluded, Reason: reason})
 	}
 	for _, t := range targets {
 		if allowed[strings.ToLower(strings.TrimSpace(t))] {

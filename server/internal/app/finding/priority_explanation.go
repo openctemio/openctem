@@ -138,7 +138,7 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 	if s.ownershipFloorEnabled(ctx, tenantID) {
 		hasOwner = s.ownerPresence(ctx, tenantID, assetIDsOf(a))
 	}
-	pctx := s.buildPriorityContext(f, a, effCrit, s.reachableSet(ctx, tenantID), s.threatenedSet(ctx, tenantID), hasOwner)
+	pctx := s.buildPriorityContext(f, a, effCrit, s.reachableSet(ctx, tenantID, f.Source()), s.threatenedSet(ctx, tenantID), hasOwner)
 	if a != nil {
 		pctx.AttributionUnconfirmed = s.unconfirmedAssets(ctx, tenantID, []shared.ID{a.ID()})[a.ID()]
 	}

@@ -113,6 +113,10 @@ membership routes write; a trigger copies it into `user_roles`.
   `PUT` replaces the user's custom roles and leaves their team role alone; an
   empty list clears the custom roles. An invitation or an account created by an
   administrator still carries `admin`, `member` or `viewer`, never `owner`.
+- **A role held through a team counts the same.** Who may approve or verify, which
+  approval rule matches a requester and who gets the threat digest are read from
+  `v_user_role_grants` (direct and through an active team), for active members
+  with an active account.
 - **The database backs it up.** A trigger on `user_roles` refuses a new or moved
   owner role row unless the person's membership label is `owner`. The label
   change is the way in and out, so a co-owner cannot be planted.
@@ -888,6 +892,9 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 |----------|---------------------|--------------------------|
 | `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
 | `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
+
+Target names in scans, runs, run logs and task logs follow the reader's data scope:
+[target names in scans and runs](scan-run-names.md).
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
 
@@ -1604,6 +1611,23 @@ rule in SQL or in `ResolveCampaignRoleForFinding`. A client does not read
 the campaign's checklists either (tester notes are internal); reports carry
 only checklist coverage counts and failed item titles.
 
+### The asset risk score
+
+The risk score of an asset counts the published pentest findings of every
+campaign, also for people outside the campaign. This is on purpose:
+
+- One asset has one score. Two scores, depending on who looks, would make
+  every list, report and discussion disagree.
+- The owner of an asset must know that it is at risk. A score that is too low
+  for the owner is the worse mistake.
+- A person outside the campaign can learn from it only that something
+  published exists that they may not open: no title, number or campaign.
+  Drafts and findings in review never count.
+
+`GET /api/v1/assets/{id}/risk` and the page say so when it applies
+(`counts_hidden_findings`). Finding counts and named evidence say more than a
+score, so they follow the campaign rule everywhere.
+
 ### Pentest findings on the shared finding surface
 
 A pentest finding usually has no inventory asset (its targets are free text),
@@ -1899,8 +1923,9 @@ Objects that feed the risk of the assets they link follow the same rule
 finding to a **compensating control** admits only ids the caller can see (404
 for the whole request otherwise, no existence oracle); updating, deleting or
 recording a test on a control, and updating or deleting a **business service**,
-need every linked asset and finding in the caller's scope (403 otherwise). A
-business service's `asset_count` counts only the links in the caller's scope.
+need every linked asset and finding in the caller's scope (403 otherwise; an
+unknown id, or one of another organization, answers 404, and links that cannot
+be read refuse the change). A business service's `asset_count` counts only the links in the caller's scope.
 
 "Restricted" is the enforcer's decision (`Enforcer.Delegable`): an admin, a
 full-data role and an internal call are unrestricted. `POST /groups/{g}/members` also refuses
@@ -2334,6 +2359,13 @@ or hide the toggle and delete actions.
 - The report body is still tenant-wide; rendering under the creator's scope is
   part of P1-4 (D6).
 ### Scheduled reports render under their creator's scope
+
+**Work done as a stored person.** A schedule, a digest, a rule or a queued upload runs without a session, in the
+name of the person stored on it. `datascope.Enforcer.AssertMayAct` is the one rule for all of them: an active member
+with an active account, before the end of the membership, who holds a role, directly or through a team. `ForUser`
+passes it before it resolves a scope, so no caller can leave it out. A service account may hold no role by design. When
+the person may no longer act, a scheduled report is not rendered, an asset group rule and a scheduled scan are paused,
+and a queued upload is refused.
 
 Owner decision D6 (research doc 15 P1-4): a scheduled report shows what its
 creator can see, decided at each run (`datascope.Enforcer.ForUser`, the same

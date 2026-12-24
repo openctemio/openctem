@@ -119,7 +119,6 @@ import {
   parseInventoryFilters,
   asksForOutOfScope,
   attributionQuery,
-  statusQuery,
   ATTRIBUTION_FILTER_VALUES,
   serializeInventoryFilters,
   countActiveFilters,
@@ -142,63 +141,12 @@ import { inventoryChips } from '../../lib/inventory-chips'
 import { propertyLabel as attributeLabel } from '@/features/asset-types/lib/property-schema'
 import { activeLens, inventoryLenses, lensCounts } from '../../lib/inventory-lenses'
 import { InventoryLensSelect } from './inventory-lens-select'
+import { toSearchFilters } from '../../lib/inventory-search-filters'
+import { MineEmptyState, showsMineEmpty } from './inventory-mine-empty'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 
-/** Translate the inventory filter model into the useAssets query shape. */
-export function toSearchFilters(f: InventoryFilters): AssetSearchFilters {
-  return {
-    search: f.search,
-    types: f.types,
-    lenses: f.lens ? [f.lens] : undefined,
-    subType: f.subType,
-    minRiskScore: f.minRiskScore,
-    propertiesFilter: f.propertiesFilter,
-    criticalities: f.criticalities,
-    statuses: statusQuery(f),
-    scopes: f.scopes,
-    exposures: f.exposures,
-    tags: f.tags,
-    tagsMode: f.tagsMode,
-    excludeTags: f.excludeTags,
-    dataClassifications: f.dataClassifications,
-    environments: f.environments,
-    providers: f.providers,
-    businessUnitIds: f.businessUnitIds,
-    hasOwner: f.hasOwner,
-    isControlPlane: f.isControlPlane,
-    isInternetFacing: f.isInternetFacing,
-    isCrownJewel: f.isCrownJewel,
-    isPrimary: f.isPrimary,
-    programAssets: f.programAssets,
-    freshness: f.freshness,
-    resolution: f.resolution,
-    coverage: f.coverage,
-    coverageCause: f.coverageCause,
-    technologies: f.technologies,
-    technologyCategories: f.technologyCategories,
-    technologyVersion: f.technologyVersion,
-    hasFindings: f.hasFindings,
-    lastSeenBefore: f.lastSeenBefore,
-    lastSeenAfter: f.lastSeenAfter,
-    expiresAfter: f.expiresAfter,
-    expiresBefore: f.expiresBefore,
-    extra: f.extra,
-    advanced: f.advanced,
-    attribution: attributionQuery(f),
-    outOfScope: f.outOfScope,
-    scopeStatus: f.scopeStatus,
-    monitoringState: f.monitoringState,
-    liveness: f.liveness,
-    discoveredBy: f.discoveredBy,
-    firstSeenAfter: f.firstSeenAfter,
-    firstSeenBefore: f.firstSeenBefore,
-    // Each row's attribution and the scan gate's answer (the scope badge).
-    withTriage: true,
-    sort: f.sort,
-    page: f.page ?? 1,
-    pageSize: f.pageSize ?? DEFAULT_PAGE_SIZE,
-  }
-}
+// The list's query shape lives in lib so other pages can make the same read.
+export { toSearchFilters }
 
 /**
  * useAssets without flicker: while the next page / filter loads, keep showing
@@ -897,6 +845,11 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     setFilters({ ...filters, attribution: ['provider_address'], page: 1 })
   const showAllAttributions = () =>
     setFilters({ ...filters, attribution: [...ATTRIBUTION_FILTER_VALUES], page: 1 })
+  // "Mine" with nothing owned: say how a person becomes an owner. It comes
+  // before the other empty states, which would point at the wrong cause.
+  const mineEmpty = showsMineEmpty(filters, total, isLoading) ? (
+    <MineEmptyState onShowAll={() => setFilters({ ...filters, ownedBy: undefined, page: 1 })} />
+  ) : undefined
   // An empty list while the default hide is on is not "nothing yet": say what
   // is left out and offer to show it.
   const hiddenEmpty =
@@ -1122,7 +1075,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                     />
                   ) : undefined
                 }
-                emptyState={hiddenEmpty ?? noneEmpty}
+                emptyState={mineEmpty ?? hiddenEmpty ?? noneEmpty}
                 onFilterNetwork={filterNetwork}
                 totalCapped={totalCapped}
                 onAssetUpdated={() => void mutate()}

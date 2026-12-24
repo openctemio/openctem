@@ -172,17 +172,42 @@ For each target, in order:
    loopback, link-local, metadata, deny-listed and malformed targets are
    refused; a private address is allowed only inside one of the tenant's scan
    zones.
-2. **Scope exclusions** (`scope.Service.ExcludedTargets`), matched as on a scan
+2. **Scope exclusions** (`scope.Service.ExcludedTargets`; a URL exclusion compares
+   scheme, host, port and normalized path), matched as on a scan
    run (URL and `host:port` forms included). When the target is a URL on an
    inventory asset, the asset's inventory name is matched too, so excluding
    `legacy.example.com` also refuses `https://www.legacy.example.com/login`
    probed as that asset.
 
+   **The addresses of an excluded name** (`scope.Service.DerivedAddresses`).
+   A Domain exclusion in effect also leaves out the dedicated addresses the
+   inventory records for the name, by a `resolves_to` link or on the asset: as
+   a bare address, a URL or `host:port` on it, and as a cut in a range. The set
+   is read only when a target names an address, at most once in 30 seconds per
+   organization and server (dispatches and claims that arrive together share the
+   read; a changed exclusion reads again), outside any transaction, and is kept
+   apart from the address exclusions (`ExcludedAddressSet`): names are never
+   matched against it, so other names on the address stay in scope. URL, path
+   and repository exclusions derive nothing, and neither does a published
+   shared front end. The refusal names the exclusion and when the link was last
+   seen (`rule.resolved_name`, `rule.resolved_at`). Work waits for a read until
+   10 seconds after its start; the read itself goes on for up to a minute, and
+   one that took longer than the wait is reused for up to seven minutes instead
+   of 30 seconds, so that the work it held back finds it. An address newly
+   linked to an excluded name can count that much later then; a changed
+   exclusion still counts at once. Without the addresses nothing is dispatched
+   (`SCOPE_CHECK_UNAVAILABLE`) and no target is refused: a claimed job stays
+   queued, a workflow step stays pending until the stall repair queues it, a
+   scheduled run moves five minutes, an automatic retry waits as long and keeps
+   its attempt, and a coverage or enrichment batch waits for the next pass. The signer's ledger holds
+   approved exclusions only.
+
    **Range targets are cut, not dropped** (`SplitRanges`, set by the scan
    trigger and `POST /scan-workflows/runs`; design: RFC-088). Before the
    exclusion match, a CIDR or `a-b` range target is reduced by exact address
    arithmetic (`pkg/domain/scope/ipset`) to its addresses minus the tenant's
-   active address, range and CIDR exclusions minus the built-in deny list;
+   active address, range and CIDR exclusions and the addresses of excluded
+   names, minus the built-in deny list;
    the rest is dispatched as the fewest prefixes that hold it
    (`198.51.100.0/24` minus `198.51.100.7` is eight pieces), each piece then
    goes through every check below on its own, with the range's inventory
@@ -202,7 +227,7 @@ For each target, in order:
    **The job carries the exclusions near its ranges.** Every scan command
    whose targets include a range (workflow chunks, single-scanner commands
    and zone batches) carries, in its payload key `exclusions`, the tenant's
-   active address exclusions inside the /24 (IPv6 /120) buckets of its
+   active address exclusions and the addresses of excluded names inside the /24 (IPv6 /120) buckets of its
    ranges, as the fewest prefixes (`scan.Service.JobExclusions`). The job
    signature covers the payload. The sensor SDK cuts its range targets
    around them again, address by address, together with its own
@@ -594,7 +619,8 @@ system, which is unrestricted.
 | Path | Behavior |
 |---|---|
 | Scan create, quick scan | refused as a whole (`TARGET_OUT_OF_SCOPE`, 400, with each target and its reason) |
-| Scan update | refused when the editor may not scan every direct target of the scan |
+| Scan update | refused when the editor may not scan every direct target of the scan; asset groups as for activate |
+| Scan activate | a person with a limited data scope: their own scans, and somebody else's only when its direct targets and every asset of its groups (the old and the new) is in their scope and no group is empty or has archived assets; otherwise `403 SCAN_GROUPS_OUT_OF_SCOPE` |
 | Scan run (manual, scheduled, workflow) | out-of-scope direct targets and group members are skipped, with a run warning; a run left with nothing is refused |
 | `POST /scan-workflows/runs` | `ResolveDispatchTargets` with `ActScope: true`; `triggered_by` is the fallback actor; any refused target fails the run |
 | `POST /commands` | refused as a whole |

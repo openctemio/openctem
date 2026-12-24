@@ -97,7 +97,7 @@ func (p *Planner) flush(ctx context.Context, rs *runState, tenantID shared.ID) (
 	if err != nil {
 		return sent, err
 	}
-	if state.LastFoldAt != nil && now.Sub(*state.LastFoldAt) < time.Hour {
+	if foldedThisHour(state.LastFoldAt, now) {
 		return sent, nil // the rest waits for the next hour
 	}
 	p.sendSummary(ctx, pol, tenantID, rest, false)
@@ -106,6 +106,12 @@ func (p *Planner) flush(ctx context.Context, rs *runState, tenantID shared.ID) (
 		return sent, err
 	}
 	return sent + 1, p.store.MarkNotified(ctx, tenantID, ids(rest), threatalert.LevelImmediate, false, now)
+}
+
+// foldedThisHour reports whether the last summary is less than an hour old. One
+// stamped in the future (the clock ran ahead and was set back) does not count.
+func foldedThisHour(last *time.Time, now time.Time) bool {
+	return last != nil && !shared.StampedInFuture(*last, now) && now.Sub(*last) < time.Hour
 }
 
 func ids(as []*threatalert.Alert) []shared.ID {
@@ -208,16 +214,65 @@ func (p *Planner) sendImmediate(ctx context.Context, pol *policy, a *threatalert
 			p.logger.Warn("emerging threat not enqueued", "tenant_id", a.TenantID.String(), "error", logger.SanitizeError(err))
 		}
 	}
-	p.notifyAdmins(ctx, a.TenantID, notificationdom.TypeEmergingThreat, notificationdom.SeverityCritical, title,
-		"Why now: "+whyNow(a)+". Affects you: "+a.HostCounts().Sentence()+".",
-		alertPath(a.ID), notificationdom.Msg("threat.urgent", "title", a.Title,
-			"why", whyMessage(a), "hosts", hostsMessage(a.HostCounts())))
+	p.notifyAdmins(ctx, a.TenantID, notificationdom.TypeEmergingThreat, notificationdom.SeverityCritical, alertPath(a.ID),
+		func(scope *shared.DataScope) (notice, error) {
+			mine, err := p.within(ctx, scope, a.TenantID, []*threatalert.Alert{a})
+			if err != nil || len(mine) == 0 {
+				return notice{}, err
+			}
+			return urgentNotice(mine[0]), nil
+		})
+}
+
+// notice is one console notice; an empty title means that the reader gets
+// none.
+type notice struct {
+	title, body string
+	msg         *notificationdom.Message
+}
+
+func urgentNotice(a *threatalert.Alert) notice {
+	return notice{title: "[Urgent] " + a.Title,
+		body: "Why now: " + whyNow(a) + ". Affects you: " + a.HostCounts().Sentence() + ".",
+		msg: notificationdom.Msg("threat.urgent", "title", a.Title,
+			"why", whyMessage(a), "hosts", hostsMessage(a.HostCounts()))}
+}
+
+// within is what a person with scope is told of urgent alerts: those that are
+// urgent within it, with its counts (nil scope: all of them, as they are).
+func (p *Planner) within(ctx context.Context, scope *shared.DataScope, tenantID shared.ID, alerts []*threatalert.Alert) ([]*threatalert.Alert, error) {
+	if scope == nil {
+		return alerts, nil
+	}
+	return p.store.ImmediateInScope(ctx, tenantID, scope, ids(alerts))
 }
 
 // sendSummary sends one message for several urgent alerts: the hourly
 // overflow, or what quiet hours held.
 func (p *Planner) sendSummary(ctx context.Context, pol *policy, tenantID shared.ID, alerts []*threatalert.Alert, quiet bool) {
 	_ = pol
+	n := summaryNotice(alerts, quiet)
+	url := alertsPath + "?level=immediate"
+	if p.outbox != nil {
+		if err := p.outbox.Enqueue(ctx, outbox.EnqueueParams{
+			TenantID: tenantID, EventType: string(integration.EventTypeEmergingThreat), AggregateType: "emerging_threat",
+			Title: n.title, Body: n.body, Severity: "critical", URL: url,
+			Metadata: map[string]any{"schema": "emerging_threat.v1", "summary": true, "alerts": len(alerts)},
+		}); err != nil {
+			p.logger.Warn("emerging threat summary not enqueued", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+		}
+	}
+	p.notifyAdmins(ctx, tenantID, notificationdom.TypeEmergingThreat, notificationdom.SeverityCritical, url,
+		func(scope *shared.DataScope) (notice, error) {
+			mine, err := p.within(ctx, scope, tenantID, alerts)
+			if err != nil || len(mine) == 0 {
+				return notice{}, err
+			}
+			return summaryNotice(mine, quiet), nil
+		})
+}
+
+func summaryNotice(alerts []*threatalert.Alert, quiet bool) notice {
 	title := "[Urgent] " + notifymsg.Count(len(alerts)) + " more emerging threats affect your hosts"
 	code := "threat.summary_overflow"
 	if quiet {
@@ -237,23 +292,15 @@ func (p *Planner) sendSummary(ctx context.Context, pol *policy, tenantID shared.
 			"score", a.ETS, "hosts", hostsMessage(a.HostCounts())))
 		lines = append(lines, fmt.Sprintf("%s (score %d, %s)", threatalert.PlainText(a.VulnID, 64), a.ETS, a.HostCounts().Sentence()))
 	}
-	body := strings.Join(lines, "\n")
-	url := alertsPath + "?level=immediate"
-	if p.outbox != nil {
-		if err := p.outbox.Enqueue(ctx, outbox.EnqueueParams{
-			TenantID: tenantID, EventType: string(integration.EventTypeEmergingThreat), AggregateType: "emerging_threat",
-			Title: title, Body: body, Severity: "critical", URL: url,
-			Metadata: map[string]any{"schema": "emerging_threat.v1", "summary": true, "alerts": len(alerts)},
-		}); err != nil {
-			p.logger.Warn("emerging threat summary not enqueued", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
-		}
-	}
-	p.notifyAdmins(ctx, tenantID, notificationdom.TypeEmergingThreat, notificationdom.SeverityCritical, title, body, url,
-		notificationdom.Lines(code, items, "count", len(alerts), "more", more))
+	return notice{title: title, body: strings.Join(lines, "\n"), msg: notificationdom.Lines(code, items, "count", len(alerts), "more", more)}
 }
 
-func (p *Planner) notifyAdmins(ctx context.Context, tenantID shared.ID, kind, severity, title, body, url string, msg *notificationdom.Message) {
-	if p.inApp == nil || p.admins == nil {
+// notifyAdmins sends each active administrator the notice render gives for
+// their data scope. Without a scope resolver, or when a scope or its facts
+// cannot be read, that person gets no notice; the channel message still goes
+// out.
+func (p *Planner) notifyAdmins(ctx context.Context, tenantID shared.ID, kind, severity, url string, render func(*shared.DataScope) (notice, error)) {
+	if p.inApp == nil || p.admins == nil || p.scopes == nil {
 		return
 	}
 	admins, err := p.admins.ActiveAdminIDs(ctx, tenantID)
@@ -263,9 +310,21 @@ func (p *Planner) notifyAdmins(ctx context.Context, tenantID shared.ID, kind, se
 	}
 	for _, id := range admins {
 		uid := id
+		var n notice
+		scope, err := p.scopes.ForUser(ctx, tenantID, uid)
+		if err == nil {
+			n, err = render(scope)
+		}
+		if err != nil {
+			p.logger.Warn("emerging threat: notice not made", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+			continue
+		}
+		if n.title == "" {
+			continue
+		}
 		if err := p.inApp.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
-			NotificationType: kind, Severity: severity, Title: title, Body: body, Message: msg, ResourceType: "emerging_threat", URL: url,
+			NotificationType: kind, Severity: severity, Title: n.title, Body: n.body, Message: n.msg, ResourceType: "emerging_threat", URL: url,
 		}); err != nil {
 			p.logger.Warn("emerging threat: notify admin", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		}
@@ -329,8 +388,18 @@ func (p *Planner) digest(ctx context.Context, rs *runState, tenantID shared.ID) 
 				p.logger.Warn("emerging threat digest not enqueued", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 			}
 		}
-		p.notifyAdmins(ctx, tenantID, notificationdom.TypeEmergingThreatDigest, notificationdom.SeverityLow, title, body, alertsPath,
-			digestMessage(d, baseline))
+		p.notifyAdmins(ctx, tenantID, notificationdom.TypeEmergingThreatDigest, notificationdom.SeverityLow, alertsPath,
+			func(scope *shared.DataScope) (notice, error) {
+				mine := d
+				if scope != nil {
+					var err error
+					if mine, err = p.store.DigestSummary(ctx, tenantID, since, scope); err != nil || nothingToSay(mine, baseline) {
+						return notice{}, err
+					}
+				}
+				title, body := digestText(mine, baseline)
+				return notice{title: title, body: body, msg: digestMessage(mine, baseline)}, nil
+			})
 		p.mailDigests(ctx, tenantID, local, since, baseline)
 	}
 	if err := p.store.ClearDigest(ctx, tenantID); err != nil {
@@ -338,6 +407,11 @@ func (p *Planner) digest(ctx context.Context, rs *runState, tenantID shared.ID) 
 	}
 	state.LastDigestOn, state.LastDigestAt, state.BaselineDigestDue = today, &now, false
 	return !d.Empty() || baseline, p.store.SaveTenantState(ctx, state)
+}
+
+// nothingToSay reports whether a person's digest holds nothing.
+func nothingToSay(d threatalert.Digest, baseline bool) bool {
+	return d.Empty() && (!baseline || d.Exploited == 0)
 }
 
 // digestText is the digest's title and body: counts and vulnerability ids,
@@ -390,7 +464,7 @@ func (p *Planner) mailDigests(ctx context.Context, tenantID shared.ID, local tim
 			continue // fail closed: no scope, no mail
 		}
 		d, err := p.store.DigestSummary(ctx, tenantID, from, scope)
-		if err != nil || (d.Empty() && !baseline) || (baseline && d.Exploited == 0 && d.Empty()) {
+		if err != nil || nothingToSay(d, baseline) {
 			continue
 		}
 		title, _ := digestText(d, baseline)

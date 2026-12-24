@@ -300,6 +300,7 @@
   "automations.validate.code.INTEGRATION_MISSING": "Tích hợp mà bước này gửi qua không tồn tại.",
   "automations.validate.code.NO_SIMULATION_SINCE_EDIT": "Chưa mô phỏng kể từ lần sửa gần nhất.",
   "automations.validate.code.OWNER_LACKS_PERMISSION": "Chủ sở hữu tự động hóa này thiếu quyền mà bước này cần.",
+  "automations.validate.code.PLACEHOLDER_UNKNOWN": "Có tên trong ngoặc nhọn kép không hợp lệ. Tin nhắn sẽ giữ nguyên chữ đó.",
   "automations.validate.code.STATUS_NOT_ALLOWED": "Tự động hóa chỉ được đặt phát hiện sang Đã xác nhận hoặc Đang xử lý.",
   "automations.validate.code.UNSUPPORTED_TYPE": "Bước này dùng loại mà nền tảng không còn chạy.",
   "automations.validate.failed": "Kiểm tra thất bại",
