@@ -13,8 +13,10 @@ type shortFindings struct{ missing shared.ID }
 
 func (r shortFindings) GetByIDs(_ context.Context, _ shared.ID, ids []shared.ID) ([]*vulnerability.Finding, error) {
 	out := make([]*vulnerability.Finding, 0, len(ids))
+	seen := map[shared.ID]bool{} // like the database: each finding once
 	for _, id := range ids {
-		if id != r.missing {
+		if id != r.missing && !seen[id] {
+			seen[id] = true
 			out = append(out, &vulnerability.Finding{})
 		}
 	}
@@ -31,13 +33,15 @@ func TestTaskTextFindings_AMissingFindingIsAnError(t *testing.T) {
 	for name, tc := range map[string]struct {
 		ids     []shared.ID
 		missing shared.ID
+		want    int
 		wantErr bool
 	}{
-		"all found":                {ids: ids},
+		"all found":                {ids: ids, want: 501},
 		"one missing, first read":  {ids: ids, missing: ids[0], wantErr: true},
 		"one missing, second read": {ids: ids, missing: ids[500], wantErr: true},
 		"the only one is missing":  {ids: ids[:1], missing: ids[0], wantErr: true},
 		"a task without findings":  {},
+		"one listed twice":         {ids: []shared.ID{ids[0], ids[1], ids[0]}, want: 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := taskTextFindings(context.Background(), shortFindings{missing: tc.missing}, shared.NewID(), tc.ids)
@@ -47,8 +51,8 @@ func TestTaskTextFindings_AMissingFindingIsAnError(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || len(got) != len(tc.ids) {
-				t.Fatalf("%d findings for %d ids: %v", len(got), len(tc.ids), err)
+			if err != nil || len(got) != tc.want {
+				t.Fatalf("%d findings, want %d: %v", len(got), tc.want, err)
 			}
 		})
 	}
