@@ -293,3 +293,59 @@ func TestSharedTicket_PublishedMapping(t *testing.T) {
 		})
 	}
 }
+
+// A finding is listed by its address and by its link record. It counts once
+// against the limit.
+func TestSharedTicket_CountsEachFindingOnce(t *testing.T) {
+	tenant := shared.NewID()
+	c := &siteClient{intg: shared.NewID(), site: "https://x.atlassian.net"}
+	c.curStatus = "To Do"
+	res := &twoSites{tenant: tenant, byID: map[shared.ID]*siteClient{c.intg: c}, first: c}
+	rows := make([]*vulnerability.Finding, 0, 250)
+	links := make([]*ticketlink.Link, 0, 250)
+	for range 250 {
+		f := onIssue("A", stResolved, fixed, sharedIssue)
+		rows = append(rows, f)
+		links = append(links, findingLink(t, tenant, c.intg, f.ID(), c.site, "SEC-1", "100"))
+	}
+	s := ticketService(&ticketFindings{rows: rows}, nil)
+	s.SetClientResolver(res)
+	s.SetMappingResolver(res)
+	s.SetLinkStore(&memLinks{rows: links})
+	if err := s.SyncFindingStatusToTicket(context.Background(), tenant, rows[0].ID(), allMapped()); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.transitions) != 1 || c.transitions[0] != "Done" {
+		t.Fatalf("moved to %v, want Done; comments %q", c.transitions, c.comments)
+	}
+}
+
+// A full page of links may be cut: an open finding can be missing from it, so
+// the issue stays, also when the links read add no finding.
+func TestSharedTicket_AFullPageOfLinksHolds(t *testing.T) {
+	tenant := shared.NewID()
+	c := &siteClient{intg: shared.NewID(), site: "https://x.atlassian.net"}
+	c.curStatus = "To Do"
+	res := &twoSites{tenant: tenant, byID: map[shared.ID]*siteClient{c.intg: c}, first: c}
+	a := onIssue("A", stResolved, fixed, sharedIssue)
+	links := []*ticketlink.Link{findingLink(t, tenant, c.intg, a.ID(), c.site, "SEC-1", "100")}
+	for len(links) < ticketlink.MaxLinksPerIssue {
+		l, err := ticketlink.New(tenant, c.intg, ticketlink.ForTask(shared.NewID()), "SEC-1", "100", c.site, sharedIssue,
+			ticketlink.RoleOwn, ticketlink.SourcePlatform, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		links = append(links, l)
+	}
+	s := ticketService(&ticketFindings{rows: []*vulnerability.Finding{a}}, nil)
+	s.SetClientResolver(res)
+	s.SetMappingResolver(res)
+	s.SetLinkStore(&memLinks{rows: links})
+	s.SetTaskSources(nil, &taskStore{members: map[shared.ID][]shared.ID{}})
+	if err := s.SyncFindingStatusToTicket(context.Background(), tenant, a.ID(), allMapped()); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.transitions) != 0 {
+		t.Fatalf("the list of links was cut, but the issue moved to %v", c.transitions)
+	}
+}

@@ -21,7 +21,9 @@ open work left the board. Solved when an issue closes only after the last findin
 - **R3.** When the last one ends, the issue shows one state: a claimed fix that waits for its
   check, else a fix, else the verdict of the last finding. A finding closed because its asset
   is gone or out of scope is not a fix.
-- **R4.** When the others cannot be read, nothing is written and the job tries again.
+- **R4.** When the others cannot be read, nothing is written and the job tries again. An
+  issue with 500 findings or 500 links, or more, is not read to the end and stays. A finding
+  that is listed twice counts once.
 - **R5.** An issue that stays gets one comment for each change of a finding, under the
   connection's switch for comments. It names the finding that changed and says that other work
   is open. It never names the others or says how many there are.
@@ -43,7 +45,7 @@ open work left the board. Solved when an issue closes only after the last findin
 | Requirement | Test |
 |---|---|
 | R1, R2, R3 | `internal/app/jira` `TestSharedTicket_MovesOnlyWhenNobodyElseNeedsIt`, `TestSharedTicket_LinkRecordsAndTasks` |
-| R4 | `internal/app/jira` `TestSharedTicket_ReadFails` |
+| R4 | `internal/app/jira` `TestSharedTicket_ReadFails`, `TestSharedTicket_CountsEachFindingOnce`, `TestSharedTicket_AFullPageOfLinksHolds` |
 | R5 | `internal/app/jira` `TestSharedTicket_CommentSaysNothingAboutOthers`, `TestSharedTicket_CommentSwitchOff` |
 | R6 | `internal/app/jira` `TestSharedTicket_PublishedMapping` |
 | R7 | `internal/app/ticketing` `TestSyncFindingStatus_SharedIssue` |

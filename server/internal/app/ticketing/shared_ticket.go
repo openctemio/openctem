@@ -71,14 +71,17 @@ type TicketFindingLister interface {
 // true without reading them when there are too many. It fails closed: when any
 // finding cannot be read the ticket does not move, and the job tries again.
 func JudgeTicket(ctx context.Context, r FindingsByID, tenantID shared.ID, f *vulnerability.Finding, ids []shared.ID) (SharedTicket, error) {
-	if len(ids) >= MaxTicketFindings {
-		return SharedTicket{Held: true, Lead: f}, nil
-	}
+	// A finding is often listed twice, by address and by link record.
+	seen := make(map[shared.ID]bool, len(ids))
 	rest := make([]shared.ID, 0, len(ids))
 	for _, id := range ids {
-		if id != f.ID() {
+		if !seen[id] && id != f.ID() {
 			rest = append(rest, id)
 		}
+		seen[id] = true
+	}
+	if len(seen) >= MaxTicketFindings {
+		return SharedTicket{Held: true, Lead: f}, nil
 	}
 	others, err := LoadFindings(ctx, r, tenantID, rest)
 	if err != nil {

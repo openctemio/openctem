@@ -36,9 +36,12 @@ func (s *SyncService) sharedTicket(ctx context.Context, tenantID, findingID shar
 	if issueKey == "" {
 		return alone, nil
 	}
-	ids, err := s.findingsOnIssue(ctx, tenantID, integrationID, issueKey, f, mapping)
+	ids, all, err := s.findingsOnIssue(ctx, tenantID, integrationID, issueKey, f, mapping)
 	if err != nil {
 		return ticketing.SharedTicket{}, fmt.Errorf("find the issue's other findings: %w", err)
+	}
+	if !all {
+		return ticketing.SharedTicket{Held: true, Lead: f}, nil
 	}
 	out, err := ticketing.JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
 	if err != nil || out.Held || out.Lead == f {
@@ -57,9 +60,9 @@ func (s *SyncService) sharedTicket(ctx context.Context, tenantID, findingID shar
 }
 
 // findingsOnIssue lists the findings on an issue: by its address, by link
-// record, and the open members of the task the issue belongs to.
-func (s *SyncService) findingsOnIssue(ctx context.Context, tenantID, integrationID shared.ID, issueKey string, f *vulnerability.Finding, mapping MappingConfig) ([]shared.ID, error) {
-	var ids []shared.ID
+// record, and the open members of the task the issue belongs to. all is false
+// when the list of links was cut: findings may be missing.
+func (s *SyncService) findingsOnIssue(ctx context.Context, tenantID, integrationID shared.ID, issueKey string, f *vulnerability.Finding, mapping MappingConfig) (ids []shared.ID, all bool, err error) {
 	urls := map[string]bool{}
 	if mapping.SiteURL != "" {
 		urls[ticketlink.BrowseURL(mapping.SiteURL, issueKey)] = true
@@ -72,33 +75,36 @@ func (s *SyncService) findingsOnIssue(ctx context.Context, tenantID, integration
 	lister, ok := s.workItems.(ticketing.TicketFindingLister)
 	if !ok {
 		if lister, ok = s.findingRepo.(ticketing.TicketFindingLister); !ok {
-			return nil, fmt.Errorf("the lookup of a ticket's findings is not wired")
+			return nil, false, fmt.Errorf("the lookup of a ticket's findings is not wired")
 		}
 	}
 	for u := range urls {
 		on, err := lister.ListIDsByWorkItemURI(ctx, tenantID, u, ticketing.MaxTicketFindings)
 		if err != nil {
-			return nil, fmt.Errorf("list the ticket's findings: %w", err)
+			return nil, false, fmt.Errorf("list the ticket's findings: %w", err)
 		}
 		ids = append(ids, on...)
 	}
 	if s.links == nil {
-		return ids, nil
+		return ids, true, nil
 	}
 	if integrationID.IsZero() { // linked by address only: the default connection
 		client, err := s.clientFor(ctx, tenantID, integrationID)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		ii, ok := client.(IssueIdentifier)
 		if !ok {
-			return ids, nil
+			return ids, true, nil
 		}
 		integrationID = ii.IntegrationID()
 	}
 	links, err := s.links.FindByIssue(ctx, tenantID, integrationID, issueKey)
 	if err != nil {
-		return nil, fmt.Errorf("list the issue's links: %w", err)
+		return nil, false, fmt.Errorf("list the issue's links: %w", err)
+	}
+	if len(links) >= ticketlink.MaxLinksPerIssue {
+		return ids, false, nil
 	}
 	for _, l := range links {
 		switch {
@@ -107,12 +113,12 @@ func (s *SyncService) findingsOnIssue(ctx context.Context, tenantID, integration
 		case l.TaskID != nil && l.Role == ticketlink.RoleOwn && s.taskReader != nil:
 			members, err := s.taskReader.OpenMemberIDs(ctx, tenantID, *l.TaskID, ticketing.MaxTicketFindings)
 			if err != nil {
-				return nil, fmt.Errorf("list the task's findings: %w", err)
+				return nil, false, fmt.Errorf("list the task's findings: %w", err)
 			}
 			ids = append(ids, members...)
 		}
 	}
-	return ids, nil
+	return ids, true, nil
 }
 
 // heldComment is the note on an issue that others still need. Its readers may
