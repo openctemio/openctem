@@ -133,6 +133,13 @@ export function decideAttribution(assetIds: string[], state: 'rejected' | 'autom
 /** Most assets one status change takes. */
 export const MAX_BULK_STATUS = 100
 
+/** Archived or retired assets that were seen again stay hidden (at most 100). */
+export function keepAssetsHidden(assetIds: string[]) {
+  return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/keep-hidden', {
+    asset_ids: assetIds.slice(0, MAX_BULK_STATUS),
+  })
+}
+
 export function setAssetsStatus(assetIds: string[], status: 'active' | 'archived') {
   return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/status', {
     asset_ids: assetIds.slice(0, MAX_BULK_STATUS),

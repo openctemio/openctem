@@ -2009,6 +2009,7 @@ deleted, no status changes, and everything comes back when the reason goes away.
 | Where the state lives | `assets.out_of_scope_kind` / `out_of_scope_since`, copied to `findings.asset_out_of_scope` and `exposure_events.asset_out_of_scope`. Matching the exclusions per row at read time cost about 30 times more on a large organization. |
 | Who writes it | The scope effects reconciler (§20.2) only, plus an insert trigger that copies the asset's flag onto new rows. |
 | Several reasons | One that hides is stored before `do_not_scan`; among those, the first of `not_ours`, `retired`, `archived`. `out_of_scope_since` survives a change of reason. |
+| Seen again (added 2026-12-24) | An archived or retired asset that a source reports more than a day after it was hidden is stored as `archived_seen` or `retired_seen`, which do not hide. The person's decision is not undone; a person answers "bring back" or "keep hidden". Leaving it hidden would hide the open findings of a live machine; flipping its status would undo a person. |
 
 How it works, and which views honour the flag so far: [out-of-scope.md](../architecture/out-of-scope.md).
 

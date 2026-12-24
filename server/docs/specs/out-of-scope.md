@@ -73,6 +73,12 @@ organization's own and its findings are real work, so they stay, with a label.
   close one: 409 `EXCLUSION_CLOSES_CRITICAL_FINDINGS` with the count, until the request carries `confirm_critical`. It is
   the same dialog and the same field, not a new blocking step.
 - **R19.** An operator can switch hiding off for the whole installation. Everything hidden comes back, with no loss.
+- **R22. Seen again.** When a source reports an archived or retired asset more than a day after it was hidden for that
+  reason, the asset and its findings are visible again with the label "Archived, seen again" or "Retired, seen again".
+  Nothing a person decided is undone: the archive or the exclusion stays, and so does every scan rule. Findings that the
+  retired exclusion closed are reopened. A person answers: bring it back, or keep it hidden, which holds until the asset
+  is brought back or hidden for another reason. Assets marked not ours or do not scan, and provider addresses the
+  platform archived itself, are not affected.
 - **R18.** Every query of findings or exposures, and every asset list, declares how it treats out-of-scope rows; a test refuses one that does not.
 
 ## Acceptance scenarios
@@ -182,6 +188,20 @@ organization's own and its findings are real work, so they stay, with a label.
     - Given an organization with exclusions and no finished pass
     - When a person opens the findings
     - Then the page says the change is being applied until the pass that leaves nothing to do
+26. **Seen again** (R22)
+    - Given an asset with an open critical finding that a person archived ten days ago
+    - When an import reports the asset
+    - Then the finding is in the lists again, the asset is still archived and says "Archived, seen again", and one audit
+      entry says so
+27. **The last scan does not count** (R22)
+    - Given an asset archived in the morning
+    - When a scan that had already run reports it in the evening
+    - Then it stays hidden
+28. **Kept hidden** (R22)
+    - Given scenario 26
+    - When a person chooses Keep archived and the asset is reported every day after that
+    - Then it is hidden and nobody is asked again; a member without the asset in their data scope, or without
+      `assets:write`, cannot answer
 
 ## Permissions and isolation
 
@@ -191,7 +211,7 @@ organization's own and its findings are real work, so they stay, with a label.
 - What could be abused: hiding a finding by excluding its asset. One audit entry per asset, high for a critical-tier
   finding (R5), the dashboard line (R9), the confirmation (R17), a deadline that pauses but never resets (R12), and
   Strict governance's second approver, when on.
-- Audit: `asset.out_of_scope`, `asset.back_in_scope`; exports that include hidden rows.
+- Audit: `asset.out_of_scope`, `asset.back_in_scope`, `asset.kept_hidden`; exports that include hidden rows.
 
 ## Data
 
@@ -258,4 +278,5 @@ organization's own and its findings are real work, so they stay, with a label.
 | R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
 | R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
+| R22 | `postgres`: `TestScopeFlags_SeenAgain`, `TestScopeFlags_SeenAgainNewReason`; `routes`: `TestAssetKeepHidden`; web: `seen-again-callout.test.tsx`, `out-of-scope-chip.test.tsx` |
 | R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

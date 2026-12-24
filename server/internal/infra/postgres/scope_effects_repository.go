@@ -70,12 +70,15 @@ func scopeRejectedDecisionSQL(a string) string {
 
 // scopeClosingExclusionsSQL is the FROM/WHERE of the permanent, approved,
 // active exclusions of a closing kind that match the asset (alias a), with
-// its host in sh.host / sh.ip (see assetScopeSQL).
+// its host in sh.host / sh.ip (see assetScopeSQL). A retired asset that was
+// seen again is not retired for good: its findings are open work until a
+// person answers.
 func scopeClosingExclusionsSQL(a string) string {
 	h, i, n := scopeHostCol, scopeIPCol, "lower("+a+".name)"
 	return `scope_exclusions se
 		             WHERE se.tenant_id = ` + a + `.tenant_id AND se.status = 'active' AND se.approved_at IS NOT NULL
 		               AND se.expires_at IS NULL AND se.kind IN ('not_ours', 'retired')
+		               AND (se.kind <> 'retired' OR ` + a + `.out_of_scope_kind IS DISTINCT FROM 'retired_seen')
 		               AND se.updated_at >= ` + scopeEffectsCutoverSQL + `
 		               AND se.exclusion_type NOT IN ('finding_type', 'scanner', 'path')
 		               AND ` + scopePatternMatchSQL("se.exclusion_type", "se.pattern", h, i, n)
@@ -307,7 +310,7 @@ func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID
 	t := vulnerability.StatusTransition{
 		ActivityType: string(vulnerability.ActivityAutoReopened), Source: scopeEffectsSource, Reason: "back_in_scope",
 		ActorType: string(vulnerability.ActorTypeSystem), ActorName: scopeEffectsActor,
-		Message: "Its asset is no longer marked out of scope",
+		Message: "Its asset is no longer out of scope, or was seen again after it was retired",
 	}
 	var moves []scopeMove
 	err := r.db.withFindingTransition(ctx, t, func(tx *sql.Tx) error {

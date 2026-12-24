@@ -28,6 +28,14 @@ describe('OutOfScopeBadge', () => {
     rerender(<OutOfScopeBadge hidden kind="something_new" compact />)
     expect(screen.getByText('Out of scope')).toBeInTheDocument()
   })
+
+  it('says that a hidden asset was seen again, without calling it out of scope', () => {
+    const { rerender } = render(<OutOfScopeBadge kind="archived_seen" />)
+    expect(screen.getByText('Archived, seen again')).toBeInTheDocument()
+    rerender(<OutOfScopeBadge kind="retired_seen" compact />)
+    expect(screen.getByText('Retired, seen again')).toBeInTheDocument()
+    expect(screen.queryByText('Out of scope')).not.toBeInTheDocument()
+  })
 })
 
 describe('OutOfScopeChip', () => {

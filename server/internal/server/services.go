@@ -1505,7 +1505,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Scope.SetProviderAddresses(postgres.NewScopeProviderRepository(&postgres.DB{DB: deps.DB}))
 	// Out of scope for good closes the findings, back in scope reopens
 	// them (research/320); every exclusion change kicks a pass.
-	s.ScopeEffects = scope.NewEffects(postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	effectsRepo := postgres.NewScopeEffectsRepository(&postgres.DB{DB: deps.DB})
+	s.ScopeEffects = scope.NewEffects(effectsRepo, s.Audit, log)
+	s.Asset.SetHiddenKeeper(effectsRepo)
 	s.ScopeEffects.SetHiding(cfg.Scope.HideOutOfScope)
 	s.Scope.SetEffects(s.ScopeEffects)
 	s.Asset.SetScopeKick(s.ScopeEffects.Kick) // archiving hides, unarchiving shows
