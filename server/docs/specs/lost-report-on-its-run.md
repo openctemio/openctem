@@ -1,0 +1,75 @@
+# A report that could not be saved shows on its run
+
+- Status: Building
+- Design: none
+
+## Problem
+
+A sensor sends its results, the platform accepts them and saves them in the background. When saving fails for good, the
+job is marked dead and only operators see a figure. The run says the step is done, so a run whose results are missing
+looks the same as a run that found nothing.
+
+## Requirements
+
+- **R1.** A step says how many of its reports could not be saved. The step keeps its state: the sensor did its work.
+- **R2.** Whatever ended the job, the report is marked failed: refused, out of attempts, a crash while saving, or a
+  worker that disappeared on the last attempt. A step that waits for the report goes on with what there is.
+- **R3.** When the report is sent again and accepted, the figure goes down again.
+- **R4.** The figure stays when the failed report itself is cleaned up after 7 days.
+- **R5.** It never says why in words of the report or of the database.
+
+## Acceptance scenarios
+
+1. **Out of attempts** (R1, R2)
+   - Given a run with one step and one report
+   - When saving the report fails on the last attempt
+   - Then the step is drawn as a warning and says that 1 report could not be saved and results are missing
+2. **A crash or a lost worker** (R2)
+   - Given a report whose job is marked dead without having told the report
+   - When the worker reports the dead job
+   - Then the report is failed, the step counts it, and a step waiting for it is planned
+   - And a report that was completed meanwhile stays completed
+3. **Two reports of one step** (R1)
+   - Given two failed reports of one step, each failing at the same time
+   - When both are recorded
+   - Then the step says 2
+4. **Sent again** (R3)
+   - Given scenario 1
+   - When the sensor sends the report again and it is accepted
+   - Then the step no longer says it
+5. **Nothing lost** (R1)
+   - Given a run whose reports were all saved
+   - When a person opens it
+   - Then nothing is added to the step
+
+## Permissions and isolation
+
+- Who may do it: whoever may read the run. No new permission.
+- Data scope: a count per step, like the findings held for review; no name, no content.
+- Another organization: the count is written only to a step of the report's own organization.
+- What could be abused: nothing a sensor sends sets the figure; only the platform's own failure does.
+- Audit: none; a dropped report already has its entry.
+
+## Data
+
+- Migration: one integer column on `scan_run_steps` with a constant default, no table rewrite.
+- Existing data: unchanged. Reports that failed before the upgrade are not counted.
+- Size: one count of one step's reports, only when a report fails or is sent again.
+
+## Interface
+
+- Step card and the warnings above the run map: "Web scan: 1 report could not be saved, so results are missing."
+- API: `reports_not_saved` on a step of `GET /scan-workflows/runs/{id}` and on a node of its map.
+
+## Out of scope
+
+- Sending a failed report again from the console.
+- Reports without a run (they have a sensor page).
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R3, R4, scenarios 1, 3 to 5 | `postgres`: `TestStepReportsNotSaved_DB`; `handler`: `TestRunMapNode_ReportsNotSaved`; web: `run-map.test.tsx` |
+| R2, scenario 2 | `integration`: `TestIngestV2_DeadJobFailsItsReport` |
+| R5 | the figure is a number; the texts are the console's own |

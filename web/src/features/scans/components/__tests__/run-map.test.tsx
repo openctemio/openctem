@@ -369,6 +369,35 @@ describe('RunMap', () => {
     })
   })
 
+  it('says on a finished step that reports could not be saved, instead of that it produced nothing', async () => {
+    const step = (key: string, name: string, lost: number) => ({
+      step_key: key,
+      name,
+      depends_on: [],
+      state: 'succeeded',
+      findings: 0,
+      reports_not_saved: lost,
+      chunks: { total: 1, queued: 0, running: 0, completed: 1, failed: 0 },
+      outputs: { total: 0, by_type: {} },
+    })
+    get.mockResolvedValue({
+      run_id: 'r1',
+      status: 'completed',
+      nodes: [step('web', 'Web scan', 1), step('dns', 'DNS', 3)],
+      edges: [],
+    } as RunMapData)
+    renderMap()
+    await runFlow()
+    const one = 'Web scan: 1 report could not be saved, so results are missing.'
+    const more = 'DNS: 3 reports could not be saved, so results are missing.'
+    expect(within(stepButton('Web scan')).getByText(one)).toBeInTheDocument()
+    expect(within(stepButton('DNS')).getByText(more)).toBeInTheDocument()
+    const warnings = within(screen.getByRole('status'))
+    expect(warnings.getByText(one)).toBeInTheDocument()
+    expect(warnings.getByText(more)).toBeInTheDocument()
+    expect(warnings.queryByText(/produced nothing/)).toBeNull()
+  })
+
   it('says on the step what became of the findings the sensor reported but ingest did not store', async () => {
     const run = {
       run_id: 'r1',
