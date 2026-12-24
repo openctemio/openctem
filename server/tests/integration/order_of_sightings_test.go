@@ -128,7 +128,8 @@ func TestOrder_SlowRunnerClockStillReopens(t *testing.T) {
 	r.want(t, "reported by the next pipeline, whose runner is an hour behind", "go.back", true)
 }
 
-// A person closed it; the runner's clock is behind.
+// A finding a person closed reopens when a run that started later reports it,
+// whatever its runner's clock says.
 func TestOrder_SlowRunnerClockReopensWhatAPersonClosed(t *testing.T) {
 	k, x := odFinding("go.kept", 3), odFinding("go.back", 9)
 	r := newDefaultRig(t, "develop", "develop", k)
@@ -140,8 +141,7 @@ func TestOrder_SlowRunnerClockReopensWhatAPersonClosed(t *testing.T) {
 	r.want(t, "reported by a pipeline that started after the person closed it", "go.back", true)
 }
 
-// The newest commit's job is slow: its report is made before the older run
-// closes the finding and arrives after it.
+// The newest commit's report decides, also when it arrives last.
 func TestOrder_SlowJobOfTheNewestCommitReopens(t *testing.T) {
 	k, x := odFinding("go.kept", 3), odFinding("go.back", 9)
 	r := newDefaultRig(t, "develop", "develop", k)
@@ -157,7 +157,7 @@ func TestOrder_SlowJobOfTheNewestCommitReopens(t *testing.T) {
 	r.want(t, "the next pipeline no longer reports it", "go.back", false)
 }
 
-// An old pipeline run again reports what was fixed since.
+// An older pipeline never reopens what a newer one no longer reported.
 func TestOrder_OldPipelineReopensNothing(t *testing.T) {
 	r, k, x := closedRig(t)
 	r.whole(t, "develop", 2001, "", k, x)
@@ -173,7 +173,8 @@ func TestOrder_OldPipelineReopensNothing(t *testing.T) {
 	r.want(t, "reported by a newer pipeline", "go.back", true)
 }
 
-// An old pipeline run again does not know what came since.
+// An older pipeline never closes what a newer one reported, and the branch
+// stays on the newer commit.
 func TestOrder_OldPipelineClosesNothing(t *testing.T) {
 	k, b := odFinding("go.kept", 3), odFinding("go.new", 12)
 	r := newDefaultRig(t, "develop", "develop", k)
@@ -189,7 +190,8 @@ func TestOrder_OldPipelineClosesNothing(t *testing.T) {
 	r.want(t, "a newer pipeline no longer reports it", "go.new", false)
 }
 
-// Two pipelines cross and the older one ends last: the newest wins.
+// Of two pipelines at the same time the one of the newer commit decides,
+// whichever ends last.
 func TestOrder_CrossedPipelines(t *testing.T) {
 	k, x, b := odFinding("go.kept", 3), odFinding("go.back", 9), odFinding("go.new", 12)
 	r := newDefaultRig(t, "develop", "develop", k)
@@ -248,8 +250,7 @@ func TestOrder_AnotherToolsNewerRunDecidesNothing(t *testing.T) {
 	_ = k
 }
 
-// Two jobs of one pipeline share its place: the second one, which ends after
-// a newer pipeline, closes and reopens nothing either.
+// The jobs of one pipeline share its place in the order.
 func TestOrder_JobsOfOnePipeline(t *testing.T) {
 	r, k, x := closedRig(t)
 	b := odFinding("go.new", 12)
@@ -292,8 +293,8 @@ func TestOrder_NextAttemptOfARun(t *testing.T) {
 	r.want(t, "the second attempt of the newest run no longer reports it", "go.new", false)
 }
 
-// What an older run left wrong before runs had an order is put right by the
-// next run: a finding it closed opens, one it reopened closes.
+// The next run brings a finding whose status does not match the newest commit
+// in line with it, in both directions.
 func TestOrder_NextRunRepairs(t *testing.T) {
 	r, k, x := closedRig(t)
 	b := odFinding("go.new", 12)
@@ -304,7 +305,7 @@ func TestOrder_NextRunRepairs(t *testing.T) {
 	r.exec(t, `UPDATE finding_branch_occurrences o SET status = CASE f.rule_id WHEN 'go.new' THEN 'auto_fixed' ELSE 'open' END
 		FROM findings f WHERE f.id = o.finding_id AND f.tenant_id = $1 AND f.rule_id IN ('go.new', 'go.back')`, r.tenant.String())
 	r.whole(t, "develop", 2004, "", k, b)
-	r.want(t, "wrongly closed, and reported by the next run", "go.new", true)
-	r.want(t, "wrongly reopened, and not reported by the next run", "go.back", false)
+	r.want(t, "stored as closed, and reported by the next run", "go.new", true)
+	r.want(t, "stored as open, and not reported by the next run", "go.back", false)
 	_ = x
 }
