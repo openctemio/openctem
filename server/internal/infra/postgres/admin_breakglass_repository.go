@@ -90,7 +90,7 @@ func (r *AdminRepository) GuardedUpdate(ctx context.Context, a *admin.AdminUser)
 	})
 }
 
-// GuardedDeletedeletes an administrator under the roster guard.
+// GuardedDelete deletes an administrator under the roster guard.
 func (r *AdminRepository) GuardedDelete(ctx context.Context, id shared.ID) error {
 	return withRosterGuard(ctx, r.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM admin_users WHERE id = $1`, id.String())
