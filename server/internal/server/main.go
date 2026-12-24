@@ -659,11 +659,12 @@ func run() int {
 	var workers *Workers
 	if servesTenant {
 		w, err := NewWorkers(&WorkerDeps{
-			Config:   cfg,
-			Log:      log,
-			DB:       db.DB,
-			Repos:    repos,
-			Services: services,
+			Config:    cfg,
+			Log:       log,
+			DB:        db.DB,
+			Repos:     repos,
+			Services:  services,
+			PingRedis: redisClient.Ping,
 		})
 		if err != nil {
 			log.Error("failed to initialize workers", "error", err)

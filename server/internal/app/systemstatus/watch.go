@@ -2,6 +2,7 @@ package systemstatus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -9,21 +10,29 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
+	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // WatchName is the controller's name.
 const WatchName = "system-watch"
 
-// RenotifyAfter is how long a standing warning waits before it is mailed
-// again; a worse level is mailed at once.
+// StateKey is the platform_settings key of what was already told (written by
+// the watcher).
+const StateKey = "system_watch.state"
+
+// RenotifyAfter is how long a standing warning waits before it is sent
+// again; a worse level is sent at once.
 const RenotifyAfter = 24 * time.Hour
 
-// Notifier tells the active platform administrators (best effort, never
-// blocks the watcher on slow mail).
-type Notifier interface {
-	NotifyAdmins(ctx context.Context, subject, htmlBody string) error
-}
+const (
+	// serviceHold is how long a service must stay down before it is told: one
+	// failed probe can be a restart.
+	serviceHold = 2 * time.Minute
+	// unreadableHold is how long a check may give no value before it is told.
+	unreadableHold = 10 * time.Minute
+)
 
 var (
 	metricsOnce    sync.Once
@@ -47,122 +56,250 @@ type check struct {
 	key, subject string
 	level        int
 	detail       string
+	// hold is how long the level must last before it is told.
+	hold time.Duration
+	// unreadable: the check is configured and gave no value this time.
+	unreadable bool
 }
 
-type sent struct {
+// unreadableKey is the memory key of "this check gives no value".
+func unreadableKey(key string) string { return "unreadable:" + key }
+
+// told is what the watcher remembers of one check.
+type told struct {
+	// Read is true once the check gave a value: only then its silence is a
+	// fault and not a setting that never worked.
+	Read bool `json:"read,omitempty"`
+	// Since is when the check left ok; zero while it is ok.
+	Since time.Time `json:"since,omitzero"`
+	// SentLevel and SentAt are the last message that a channel accepted.
+	SentLevel int       `json:"sent_level,omitempty"`
+	SentAt    time.Time `json:"sent_at,omitzero"`
+}
+
+type watchState struct {
+	Checks map[string]told `json:"checks,omitempty"`
+}
+
+// logged is the last log line of a check; each process writes its own.
+type logged struct {
 	level int
 	at    time.Time
 }
 
-// Watcher evaluates the snapshot on an interval, sets the metrics and mails
+// Watcher evaluates the snapshot on an interval, sets the metrics and tells
 // the administrators when a check gets worse. It implements the controller
 // interface (Name, Interval, Reconcile).
 type Watcher struct {
 	c        *Collector
-	n        Notifier
+	n        adminnotice.Deliverer
+	memory   *adminnotice.Memory[watchState]
 	log      *logger.Logger
 	interval time.Duration
 	now      func() time.Time
 
-	mu   sync.Mutex
-	last map[string]sent
+	mu     sync.Mutex
+	logged map[string]logged
 }
 
-// NewWatcher creates the watcher. n may be nil (metrics and log only).
-func NewWatcher(c *Collector, n Notifier, interval time.Duration, log *logger.Logger) *Watcher {
+// NewWatcher creates the watcher. n may be nil (metrics and log only); repo
+// may be nil (what was told is then forgotten at a restart).
+func NewWatcher(c *Collector, n adminnotice.Deliverer, repo platformsetting.Repository, interval time.Duration, log *logger.Logger) *Watcher {
 	registerMetrics()
 	if interval <= 0 {
 		interval = 5 * time.Minute
 	}
-	return &Watcher{c: c, n: n, log: log.With("controller", WatchName), interval: interval, now: time.Now, last: map[string]sent{}}
+	log = log.With("controller", WatchName)
+	return &Watcher{c: c, n: n, memory: adminnotice.NewMemory[watchState](repo, StateKey, log), log: log,
+		interval: interval, now: time.Now, logged: map[string]logged{}}
 }
 
 // Name implements controller.Controller.
 func (w *Watcher) Name() string { return WatchName }
 
 // Exclusive makes the controller manager run the watcher on one replica only,
-// so administrators are not mailed once per replica.
+// so administrators are not told once per replica.
 func (w *Watcher) Exclusive() bool { return true }
 
 // Interval implements controller.Controller.
 func (w *Watcher) Interval() time.Duration { return w.interval }
 
 // Reconcile implements controller.Controller. It returns the number of
-// checks above ok.
+// checks above ok or without a value.
 func (w *Watcher) Reconcile(ctx context.Context) (int, error) {
-	snap := w.c.Collect(ctx)
-	checks := w.publish(snap)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	checks := w.publish(w.c.Collect(ctx))
+	r := run{w: w, now: w.now().UTC(), prev: w.memory.Load(ctx).Checks, next: map[string]told{}}
 	n := 0
 	for _, ck := range checks {
-		if ck.level > LevelOK {
+		if ck.level > LevelOK || ck.unreadable {
 			n++
 		}
-		w.handle(ctx, ck)
+		r.handle(ctx, ck)
 	}
+	w.memory.Save(ctx, watchState{Checks: r.next})
 	return n, nil
 }
 
 // publish sets the gauges and lists the checks.
 func (w *Watcher) publish(s Snapshot) []check {
-	out := make([]check, 0, len(s.Storage.Volumes)+len(s.Certificates)+1)
-	for _, v := range s.Storage.Volumes {
-		if !v.OK {
-			continue
+	out := make([]check, 0, len(s.Services)+len(s.Storage.Volumes)+len(s.Certificates)+2)
+	for _, sv := range s.Services {
+		if sv.Configured {
+			out = append(out, serviceCheck(sv))
 		}
-		storageFree.WithLabelValues(v.Name).Set(v.FreeRatio)
-		storageLevelG.WithLabelValues(v.Name).Set(float64(v.Level))
-		out = append(out, check{key: "storage:" + v.Name, subject: "Free space on " + v.Name, level: v.Level,
-			detail: fmt.Sprintf("%.0f%% free (%s of %s)", v.FreeRatio*100, humanBytes(v.FreeB), humanBytes(v.TotalB))})
+	}
+	for _, v := range s.Storage.Volumes {
+		ck := check{key: "storage:" + v.Name, subject: "Free space on " + v.Name, unreadable: !v.OK}
+		if v.OK {
+			storageFree.WithLabelValues(v.Name).Set(v.FreeRatio)
+			storageLevelG.WithLabelValues(v.Name).Set(float64(v.Level))
+			ck.level = v.Level
+			ck.detail = fmt.Sprintf("%.0f%% free (%s of %s)", v.FreeRatio*100, humanBytes(v.FreeB), humanBytes(v.TotalB))
+		}
+		out = append(out, ck)
 	}
 	if s.Storage.DatabaseOK {
 		databaseBytesG.Set(float64(s.Storage.DatabaseB))
 	}
+	out = append(out, backupChecks(s.Backup)...)
 	if s.Backup.Reported {
 		backupAge.Set(float64(s.Backup.AgeSeconds))
-		out = append(out, check{key: "backup", subject: "Database backup", level: s.Backup.Level,
-			detail: fmt.Sprintf("last success %d hours ago", s.Backup.AgeSeconds/3600)})
 	}
 	backupLevelG.Set(float64(s.Backup.Level))
 	for _, ce := range s.Certificates {
-		if !ce.OK {
-			continue
+		ck := check{key: "cert:" + ce.Name, subject: "Certificate " + ce.Name, unreadable: !ce.OK}
+		if ce.OK {
+			certExpiry.WithLabelValues(ce.Name).Set(float64(ce.ExpiresInSecs))
+			certLevelG.WithLabelValues(ce.Name).Set(float64(ce.Level))
+			ck.level, ck.detail = ce.Level, fmt.Sprintf("expires in %d days", ce.ExpiresInSecs/86400)
 		}
-		certExpiry.WithLabelValues(ce.Name).Set(float64(ce.ExpiresInSecs))
-		certLevelG.WithLabelValues(ce.Name).Set(float64(ce.Level))
-		out = append(out, check{key: "cert:" + ce.Name, subject: "Certificate " + ce.Name, level: ce.Level,
-			detail: fmt.Sprintf("expires in %d days", ce.ExpiresInSecs/86400)})
+		out = append(out, ck)
 	}
 	return out
 }
 
-func (w *Watcher) handle(ctx context.Context, ck check) {
-	now := w.now()
-	w.mu.Lock()
-	prev, had := w.last[ck.key]
+func serviceCheck(sv Service) check {
+	ck := check{key: "service:" + sv.Name, subject: "Service " + sv.Name, hold: serviceHold}
+	if sv.Name == "sensors" {
+		ck.subject = "Sensors"
+	}
+	switch {
+	case sv.OK:
+	case sv.Code == CodeUnreadable:
+		ck.unreadable = true
+	case sv.Name == "sensors":
+		ck.level, ck.detail = LevelCritical, "every sensor is offline"
+	case sv.Code == CodeUnhealthy:
+		ck.level, ck.detail = LevelCritical, "answers with an error"
+	default:
+		ck.level, ck.detail = LevelCritical, "does not answer"
+	}
+	return ck
+}
+
+// backupChecks are the age of the newest backup and the outcome of the last
+// run: a run can fail while the newest backup is still young.
+func backupChecks(b Backup) []check {
+	if !b.Configured {
+		return nil
+	}
+	age := check{key: "backup", subject: "Database backup", unreadable: !b.Reported}
+	if b.Reported {
+		age.level, age.detail = b.Level, fmt.Sprintf("last success %d hours ago", b.AgeSeconds/3600)
+	}
+	lastRun := check{key: "backup_run", subject: "Database backup"}
+	if b.LastFailed {
+		lastRun.level, lastRun.detail = LevelWarning, "the last run failed"
+	}
+	return []check{age, lastRun}
+}
+
+// run is one pass over the checks.
+type run struct {
+	w          *Watcher
+	now        time.Time
+	prev, next map[string]told
+	// stop: a delivery failed, so the rest waits for the next run instead of
+	// waiting for the same destination again.
+	stop bool
+}
+
+func (r *run) handle(ctx context.Context, ck check) {
+	silent := unreadableKey(ck.key)
+	if !ck.unreadable {
+		delete(r.w.logged, silent)
+		r.evaluate(ctx, ck, true)
+		return
+	}
+	last, had := r.prev[ck.key]
+	if had {
+		r.next[ck.key] = last
+	}
+	r.evaluate(ctx, check{key: silent, subject: ck.subject, level: LevelWarning, hold: unreadableHold,
+		detail: "could not check it, the check gives no value"}, last.Read)
+}
+
+// evaluate remembers the check's level and tells about it when it is due.
+// tell false only logs.
+func (r *run) evaluate(ctx context.Context, ck check, tell bool) {
+	m := r.prev[ck.key]
 	if ck.level == LevelOK {
-		delete(w.last, ck.key)
-		w.mu.Unlock()
+		delete(r.w.logged, ck.key)
+		r.next[ck.key] = told{Read: true}
 		return
 	}
-	due := !had || ck.level > prev.level || now.Sub(prev.at) >= RenotifyAfter
-	if due {
-		w.last[ck.key] = sent{level: ck.level, at: now}
+	m.Read = true
+	if m.Since.IsZero() {
+		m.Since = r.now
 	}
-	w.mu.Unlock()
-	if !due {
+	defer func() { r.next[ck.key] = m }()
+	if r.now.Sub(m.Since) < ck.hold {
 		return
 	}
-	word := map[int]string{LevelWarning: "warning", LevelCritical: "critical"}[ck.level]
-	w.log.Warn("system check degraded", "alert", "system_"+strings.SplitN(ck.key, ":", 2)[0], "check", ck.key, "level", word, "detail", ck.detail)
-	if w.n == nil {
+	r.w.logDegraded(ck, r.now)
+	if !tell || r.w.n == nil || r.stop {
 		return
 	}
+	if ck.level <= m.SentLevel && r.now.Sub(m.SentAt) < RenotifyAfter {
+		return
+	}
+	if err := r.w.deliver(ctx, ck); err != nil {
+		r.stop = true
+		if !errors.Is(err, adminnotice.ErrNoChannel) {
+			r.w.log.Warn("system check message not delivered; it is tried again", "alert", "system_mail", "check", ck.key, "error", err)
+		}
+		return
+	}
+	m.SentLevel, m.SentAt = ck.level, r.now
+}
+
+func levelWord(level int) string {
+	if level == LevelCritical {
+		return "critical"
+	}
+	return "warning"
+}
+
+// logDegraded writes the WARN line when the check gets worse, and once a day
+// while it lasts.
+func (w *Watcher) logDegraded(ck check, now time.Time) {
+	last, had := w.logged[ck.key]
+	if had && ck.level <= last.level && now.Sub(last.at) < RenotifyAfter {
+		return
+	}
+	w.logged[ck.key] = logged{level: ck.level, at: now}
+	w.log.Warn("system check degraded", "alert", "system_"+strings.SplitN(ck.key, ":", 2)[0], "check", ck.key,
+		"level", levelWord(ck.level), "detail", ck.detail)
+}
+
+func (w *Watcher) deliver(ctx context.Context, ck check) error {
+	word := levelWord(ck.level)
 	subject := fmt.Sprintf("[%s] %s: %s", strings.ToUpper(word), ck.subject, ck.detail)
 	body := fmt.Sprintf("<p>%s is at <strong>%s</strong>: %s.</p><p>Open the Health page in the platform console for the full picture.</p>",
 		htmlEscape(ck.subject), word, htmlEscape(ck.detail))
-	if err := w.n.NotifyAdmins(ctx, subject, body); err != nil {
-		w.log.Warn("system check mail failed", "check", ck.key)
-	}
+	return w.n.DeliverAdmins(ctx, subject, body)
 }
 
 func htmlEscape(s string) string {

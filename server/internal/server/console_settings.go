@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/adminapproval"
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/internal/app/deploymentregion"
 	"github.com/openctemio/openctem/server/internal/app/platformai"
@@ -14,11 +15,11 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/platformcaptcha"
 	"github.com/openctemio/openctem/server/internal/app/platformsociallogin"
 	"github.com/openctemio/openctem/server/internal/app/scopenames"
-	"github.com/openctemio/openctem/server/internal/app/systemstatus"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -58,7 +59,7 @@ func platformAITester(f *llm.Factory) platformai.Tester {
 
 // adminNotifier tells every administrator: e-mail, and the alert webhook
 // when one is on. Nil parts are skipped.
-type adminNotifier []systemstatus.Notifier
+type adminNotifier []consolesetting.Notifier
 
 func (n adminNotifier) NotifyAdmins(ctx context.Context, subject, body string) error {
 	var first error
@@ -73,20 +74,54 @@ func (n adminNotifier) NotifyAdmins(ctx context.Context, subject, body string) e
 	return first
 }
 
-// newAdminNotifier builds the notifier of the system watch and of console
-// setting changes.
-func newAdminNotifier(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) systemstatus.Notifier {
-	var out adminNotifier
+// adminChannel is one way to reach the administrators: in the background, or
+// waiting for the outcome.
+type adminChannel interface {
+	consolesetting.Notifier
+	adminnotice.Deliverer
+}
+
+func adminChannels(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) []adminChannel {
+	var out []adminChannel
 	if repos.Admin != nil && svc.Email != nil {
 		out = append(out, systemMailer{admins: repos.Admin, email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
 	}
 	if svc.PlatformAlert != nil {
 		out = append(out, svc.PlatformAlert)
 	}
+	return out
+}
+
+// newAdminNotifier builds the notifier of console setting changes and other
+// notices: it returns at once and delivers in the background.
+func newAdminNotifier(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) consolesetting.Notifier {
+	var out adminNotifier
+	for _, c := range adminChannels(cfg, repos, svc, log) {
+		out = append(out, c)
+	}
 	if len(out) == 0 {
 		return nil
 	}
 	return out
+}
+
+// newAdminDeliverer reaches the administrators the same way and waits for the
+// outcome, for the watches that must know whether an alert got through.
+func newAdminDeliverer(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) adminnotice.Deliverer {
+	out := adminnotice.Channels{}
+	for _, c := range adminChannels(cfg, repos, svc, log) {
+		out = append(out, c)
+	}
+	return out
+}
+
+// settingsRepo is the platform settings store as an interface that is nil
+// when there is none.
+func settingsRepo(repos *Repositories) platformsetting.Repository {
+	if repos.PlatformSetting == nil {
+		return nil
+	}
+	return repos.PlatformSetting
 }
 
 // newAdminPlatformSettingsHandler serves the moved settings; nil when the

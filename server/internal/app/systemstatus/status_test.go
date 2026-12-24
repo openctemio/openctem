@@ -171,7 +171,7 @@ type fakeNotifier struct {
 	err      error
 }
 
-func (f *fakeNotifier) NotifyAdmins(_ context.Context, subject, _ string) error {
+func (f *fakeNotifier) DeliverAdmins(_ context.Context, subject, _ string) error {
 	f.tries++
 	if f.err != nil {
 		return f.err
@@ -190,7 +190,7 @@ func TestWatcherMailsOnWorseNotOnRepeat(t *testing.T) {
 	status()
 	c := New(Config{BackupStatusFile: filepath.Join(dir, "b.prom")}, Deps{Now: func() time.Time { return now }})
 	n := &fakeNotifier{}
-	w := NewWatcher(c, n, time.Minute, logger.NewNop())
+	w := NewWatcher(c, n, nil, time.Minute, logger.NewNop())
 	w.now = func() time.Time { return now }
 	run := func() int { k, _ := w.Reconcile(context.Background()); return k }
 
@@ -229,7 +229,7 @@ func TestWatcherMailsCriticalDisk(t *testing.T) {
 	dir := t.TempDir()
 	p := write(t, dir, "c.pem", string(certPEM(t, t0.Add(24*time.Hour), false)))
 	n := &fakeNotifier{}
-	w := NewWatcher(New(Config{TLSCertFiles: []NamedPath{{"edge", p}}}, Deps{Now: func() time.Time { return t0 }}), n, time.Minute, logger.NewNop())
+	w := NewWatcher(New(Config{TLSCertFiles: []NamedPath{{"edge", p}}}, Deps{Now: func() time.Time { return t0 }}), n, nil, time.Minute, logger.NewNop())
 	if _, err := w.Reconcile(context.Background()); err != nil || len(n.subjects) != 1 || !strings.Contains(n.subjects[0], "CRITICAL") {
 		t.Fatalf("subjects = %v err=%v", n.subjects, err)
 	}

@@ -791,17 +791,25 @@ The platform console's **Monitoring > Health** page (`/health` on the console's
 site, every platform administrator role, read-only) shows service health, free space of the
 configured data volumes, the database size, the last successful backup,
 certificate expiry and the running version. A watcher checks the same values
-every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and emails
-the active platform administrators through the system SMTP sender when a check
-gets worse (a standing warning is mailed again after 24 hours). Without SMTP
-the WARN log line (`alert=system_storage`, `system_backup`, `system_cert`) and
-the metrics are the alert.
+every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
+the active platform administrators by e-mail and the alert webhook when a check
+gets worse (a standing warning is sent again after 24 hours, also across
+restarts). A message that neither accepted is sent again at the next check.
+Without e-mail and webhook the WARN log line (`alert=system_service`,
+`system_storage`, `system_backup`, `system_backup_run`, `system_cert`,
+`system_unreadable`) and the metrics are the alert. While the database is down
+the watcher cannot run: use the host monitor of the installation kit or your own
+check of `/ready` for that case.
 
 | Check | Warning | Critical |
 |---|---|---|
 | Free space of a `SYSTEM_STORAGE_PATHS` volume | below 20% | below 10% |
 | Last successful backup (`SYSTEM_BACKUP_STATUS_FILE`) | older than 26 h | - |
 | Certificate (the sensor CA and `SYSTEM_TLS_CERT_FILES`) | within 30 days | within 7 days |
+| Last backup run | failed | - |
+| Service (Redis, web app, gateway) | - | no answer for 2 minutes |
+| Sensors | - | every sensor offline for 2 minutes |
+| A check that gave a value before | no value for 10 minutes | - |
 
 Metrics: `openctem_system_storage_free_ratio{volume}`,
 `openctem_system_storage_level{volume}`, `openctem_system_database_bytes`,

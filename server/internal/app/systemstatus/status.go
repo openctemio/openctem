@@ -88,6 +88,8 @@ type Backup struct {
 	AgeSeconds  int64      `json:"age_seconds,omitempty"`
 	LastFailed  bool       `json:"last_failed,omitempty"`
 	Level       int        `json:"level"`
+	// Configured is true when a status file is set (for the watcher).
+	Configured bool `json:"-"`
 }
 
 // Certificate is one certificate's expiry.
@@ -271,6 +273,8 @@ func (c *Collector) probe(ctx context.Context, name string, f func(context.Conte
 	if f == nil {
 		return Service{Name: name}
 	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	start := time.Now()
 	err := f(ctx)
 	sv := Service{Name: name, Configured: true, OK: err == nil, LatencyMS: float64(time.Since(start).Microseconds()) / 1000}
@@ -346,6 +350,7 @@ func (c *Collector) backup(now time.Time) Backup {
 	if c.cfg.BackupStatusFile == "" {
 		return b
 	}
+	b.Configured = true
 	raw, ok := readBounded(c.cfg.BackupStatusFile)
 	if !ok {
 		return b

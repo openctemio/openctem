@@ -41,6 +41,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
@@ -225,7 +226,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	// Tell the previous receiver before it stops getting alerts.
 	if prev.Enabled && prev.URLEncrypted != "" && (urlChanged || !next.Enabled) {
-		s.deliverStored(ctx, prev, Message{Type: "openctem.alert",
+		_ = s.deliverStored(ctx, prev, Message{Type: "openctem.alert",
 			Subject: "Alert webhook changed by " + actor.Email(),
 			Text:    "This address no longer receives the platform's alerts. Reason: " + reason})
 	}
@@ -258,8 +259,21 @@ func (s *Service) NotifyAdmins(ctx context.Context, subject, htmlBody string) er
 		return nil
 	}
 	msg := Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)}
-	go s.deliverStored(context.WithoutCancel(ctx), st, msg)
+	go func() { _ = s.deliverStored(context.WithoutCancel(ctx), st, msg) }()
 	return nil
+}
+
+// DeliverAdmins delivers an alert and returns the outcome:
+// adminnotice.ErrNoChannel when the webhook is off.
+func (s *Service) DeliverAdmins(ctx context.Context, subject, htmlBody string) error {
+	st, _, err := s.store.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("read alert webhook: %w", err)
+	}
+	if !st.Enabled || st.URLEncrypted == "" {
+		return adminnotice.ErrNoChannel
+	}
+	return s.deliverStored(ctx, st, Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)})
 }
 
 // SendTest delivers a test alert to the stored webhook and reports the
@@ -280,10 +294,13 @@ func (s *Service) SendTest(ctx context.Context, actor *admin.AdminUser) error {
 		Subject: "Test alert", Text: "A test alert sent by " + actor.Email() + " from the platform console."})
 }
 
-func (s *Service) deliverStored(ctx context.Context, st stored, msg Message) {
-	if err := s.deliverStoredErr(ctx, st, msg); err != nil {
+// deliverStored delivers and logs a failure.
+func (s *Service) deliverStored(ctx context.Context, st stored, msg Message) error {
+	err := s.deliverStoredErr(ctx, st, msg)
+	if err != nil {
 		s.log.Warn("alert webhook delivery failed", "alert", "alert_webhook_failed", "host", st.URLHost, "error", err)
 	}
+	return err
 }
 
 func (s *Service) deliverStoredErr(ctx context.Context, st stored, msg Message) error {
