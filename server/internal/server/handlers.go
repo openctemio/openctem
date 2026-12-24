@@ -419,6 +419,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	runLogs := runlogapp.NewService(repos.RunLog, commandLogs)
 	commandHandler.SetRunLog(runLogs)
 	commandHandler.SetFindingScope(svc.DataScope)
+	commandHandler.SetReaderNames(readerNames(svc.DataScope, repos))
+	sensorHandler.SetReaderNames(readerNames(svc.DataScope, repos))
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
 	// Sensor authentication and the services the protocol v2 control handler

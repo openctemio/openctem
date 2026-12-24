@@ -48,6 +48,10 @@ type SensorActivityResponse struct {
 	AuditIncluded bool `json:"audit_included"`
 }
 
+// SetReaderNames limits the target names in the timeline to the reader's data
+// scope.
+func (h *SensorHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
+
 // Activity handles GET /api/v1/sensors/{id}/activity
 // @Summary      Sensor activity timeline
 // @Description  What happened to a sensor, newest first: status changes (online, offline, restarts), updates (version, SDK, protocol, tools, capacity, content), jobs it claimed and finished, and administrator actions from the audit log. Audit items are included only when the caller holds audit:read.

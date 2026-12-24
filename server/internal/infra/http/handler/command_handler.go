@@ -81,9 +81,15 @@ type CommandHandler struct {
 	// findingScope checks the finding a command is about against the
 	// caller's data scope (GET /commands/{id}/logs).
 	findingScope findingScope
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 	// analysisResults takes AI worker results (nil: the sweep does).
 	analysisResults analysisResultApplier
 }
+
+// SetReaderNames limits the target names in commands people read to the
+// reader's data scope. What a sensor reads is not changed.
+func (h *CommandHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
 // SetCommandLogs serves POST /api/v2/sensor/commands/{id}/logs with svc.
 func (h *CommandHandler) SetCommandLogs(svc *commandlog.Service) {
