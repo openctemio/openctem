@@ -73,7 +73,8 @@ bounty), `identity` (identity assets), `runtime` (runtime detections),
   list's own filter (and `view`) with any practice condition left out. One
   facet statement over the caller's scoped WHERE (`findings:read`, heavy-read
   limit, 5 s), so each count equals that list's total for the same caller
-  (`findings_list_practice_counts_db_test.go`). When the count runs out of
+  (`findings_list_practice_counts_db_test.go`). With `count=capped`, which the
+  web always sends, each count stops at 10,000. When the count runs out of
   time the page still answers, without `practice_counts`. The web asks for
   the counts with page 1 only; a later page reads them from page 1's cached
   answer, the grouped view asks for one row with them, and an `fq` filter

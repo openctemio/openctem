@@ -63,27 +63,53 @@ func checkFindingWhere(w *filterspec.Where) error {
 	return nil
 }
 
+// findingCountSQL counts the findings a compiled WHERE selects: all of them,
+// or with capped at most vulnerability.FindingCountCap+1, so the count never
+// reads the rest of a large organization.
+func findingCountSQL(where string, capped bool) string {
+	if !capped {
+		return "SELECT COUNT(*) FROM findings WHERE " + where
+	}
+	//nolint:gosec // G202: where comes only from filterspec.Compile (registry SQL, bound values)
+	return fmt.Sprintf("SELECT COUNT(*) FROM (SELECT 1 FROM findings WHERE %s LIMIT %d) c", where, vulnerability.FindingCountCap+1)
+}
+
 // ListWhere lists one page of findings matching a compiled filter, with the
 // total, in one read-only transaction with a statement timeout.
 func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error) {
+	res, _, err := r.listWhere(ctx, w, page, false)
+	return res, err
+}
+
+// ListWhereCapped is ListWhere with a total that stops at
+// vulnerability.FindingCountCap; more says that further findings match.
+func (r *FindingRepository) ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (res pagination.Result[*vulnerability.Finding], more bool, err error) {
+	return r.listWhere(ctx, w, page, true)
+}
+
+func (r *FindingRepository) listWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination, capped bool) (pagination.Result[*vulnerability.Finding], bool, error) {
 	var empty pagination.Result[*vulnerability.Finding]
 	if err := checkFindingWhere(w); err != nil {
-		return empty, err
+		return empty, false, err
 	}
 	tx, err := r.beginFindingRead(ctx)
 	if err != nil {
-		return empty, err
+		return empty, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var total int64
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM findings WHERE "+w.SQL, w.Args...).Scan(&total); err != nil {
-		return empty, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
+	if err := tx.QueryRowContext(ctx, findingCountSQL(w.SQL, capped), w.Args...).Scan(&total); err != nil {
+		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to count findings: %w", err))
+	}
+	more := capped && total > vulnerability.FindingCountCap
+	if more {
+		total = vulnerability.FindingCountCap
 	}
 	query := buildFindingPageQuery(r.selectQuery(), w.SQL, w.OrderBy, page.Limit(), page.Offset())
 	rows, err := tx.QueryContext(ctx, query, w.Args...)
 	if err != nil {
-		return empty, findingTimeout(ctx, fmt.Errorf("failed to query findings: %w", err))
+		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to query findings: %w", err))
 	}
 	defer rows.Close()
 	// A constant capacity: pagination.New caps a page at maxFindingPageRows,
@@ -92,17 +118,17 @@ func (r *FindingRepository) ListWhere(ctx context.Context, w *filterspec.Where, 
 	for rows.Next() {
 		f, err := r.scanFindingFromRows(rows)
 		if err != nil {
-			return empty, err
+			return empty, false, err
 		}
 		findings = append(findings, f)
 	}
 	if err := rows.Err(); err != nil {
-		return empty, findingTimeout(ctx, fmt.Errorf("failed to iterate findings: %w", err))
+		return empty, false, findingTimeout(ctx, fmt.Errorf("failed to iterate findings: %w", err))
 	}
 	if err := tx.Commit(); err != nil {
-		return empty, fmt.Errorf("commit finding list: %w", err)
+		return empty, false, fmt.Errorf("commit finding list: %w", err)
 	}
-	return pagination.NewResult(findings, total, page), nil
+	return pagination.NewResult(findings, total, page), more, nil
 }
 
 // CountWhere counts the findings matching a compiled filter.
@@ -287,6 +313,17 @@ const maxFindingFacets = 24
 // read-only transaction with the list's statement timeout; a timeout is
 // vulnerability.ErrFindingCountTimeout.
 func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
+	return r.countFacets(ctx, w, preds, false)
+}
+
+// CountFacetsWhereCapped is CountFacetsWhere with each count stopped at
+// vulnerability.FindingCountCap. Each facet is a read of its own, so a common
+// one stops early and a rare one can use its index.
+func (r *FindingRepository) CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error) {
+	return r.countFacets(ctx, w, preds, true)
+}
+
+func (r *FindingRepository) countFacets(ctx context.Context, w *filterspec.Where, preds []string, capped bool) ([]int64, error) {
 	if err := checkFindingWhere(w); err != nil {
 		return nil, err
 	}
@@ -294,8 +331,14 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 		return nil, fmt.Errorf("count findings: %d facets (want 1..%d)", len(preds), maxFindingFacets)
 	}
 	cols := make([]string, len(preds))
+	from := " FROM findings WHERE " + w.SQL
 	for i, p := range preds {
-		cols[i] = "COUNT(*) FILTER (WHERE " + p + ")"
+		if capped {
+			cols[i] = "LEAST((" + findingCountSQL(w.SQL+" AND ("+p+")", true) + "), " + strconv.Itoa(vulnerability.FindingCountCap) + ")"
+			from = ""
+		} else {
+			cols[i] = "COUNT(*) FILTER (WHERE " + p + ")"
+		}
 	}
 	tx, err := beginRead(ctx, r.db.DB, findingListTimeout)
 	if err != nil {
@@ -309,7 +352,7 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 	}
 	// The predicates and w.SQL come only from filterspec.CompileFacets
 	// (registry SQL, bound values).
-	query := "SELECT " + strings.Join(cols, ", ") + " FROM findings WHERE " + w.SQL //nolint:gosec // G202: see above
+	query := "SELECT " + strings.Join(cols, ", ") + from //nolint:gosec // G202: see above
 	if err := scanNullAsZero(tx.QueryRowContext(ctx, query, w.Args...), dest...); err != nil {
 		var pqErr *pq.Error
 		if (errors.As(err, &pqErr) && pqErr.Code == "57014") || errors.Is(err, context.DeadlineExceeded) {

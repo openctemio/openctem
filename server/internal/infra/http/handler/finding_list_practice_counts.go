@@ -22,6 +22,29 @@ import (
 // practice_counts to the page.
 const includePracticeCounts = "practice_counts"
 
+// countCapped is the count value of the findings list that stops counting at
+// vulnerability.FindingCountCap (docs/specs/findings-list-count.md).
+const countCapped = "capped"
+
+// findingListCount takes the count param out of q and reports whether the
+// caller asks for a capped total. Any other value is 400 INVALID_FILTER.
+func findingListCount(w http.ResponseWriter, q url.Values) (capped, ok bool) {
+	raw, present := q["count"]
+	if !present {
+		return false, true
+	}
+	q.Del("count")
+	for _, v := range raw {
+		if v != countCapped {
+			filterquery.WriteError(w, &filterspec.Error{Details: []filterspec.Detail{{
+				Param: "count", Reason: "must be: " + countCapped, Value: v,
+			}}})
+			return false, false
+		}
+	}
+	return true, true
+}
+
 // FindingPracticeCountResponse is one practice with the caller's count.
 type FindingPracticeCountResponse struct {
 	// Practice: aspm, infra, external, cloud, compliance, offensive,
@@ -44,6 +67,9 @@ type FindingPracticeCountsResponse struct {
 // FindingListResponse is GET /findings (and POST /findings/search).
 type FindingListResponse struct {
 	ListResponse[FindingResponse]
+	// TotalCapped is set with count=capped when more findings match than
+	// total (10,000) says.
+	TotalCapped bool `json:"total_capped,omitempty"`
 	// PracticeCounts is present with include=practice_counts: the list's
 	// filter with its practice condition left out, counted per practice for
 	// the same caller (tenant, data scope and pentest membership applied).
@@ -79,8 +105,8 @@ func findingListIncludes(w http.ResponseWriter, q url.Values) (practiceCounts, o
 // with its practice condition removed. The counts are an aid beside the
 // list: when they run out of time or fail, the page still answers without
 // them (logged) and the switch shows no numbers.
-func (h *VulnerabilityHandler) listPracticeCounts(ctx context.Context, r *http.Request, spec *filterspec.Spec) *FindingPracticeCountsResponse {
-	counts, err := h.service.CountPractices(ctx, filterCaller(r), spec)
+func (h *VulnerabilityHandler) listPracticeCounts(ctx context.Context, r *http.Request, spec *filterspec.Spec, capped bool) *FindingPracticeCountsResponse {
+	counts, err := h.service.CountPractices(ctx, filterCaller(r), spec, capped)
 	if err != nil {
 		if errors.Is(err, vulnerability.ErrFindingCountTimeout) {
 			h.logger.Warn("findings practice counts timed out; list answered without them")
@@ -96,6 +122,9 @@ func (h *VulnerabilityHandler) listPracticeCounts(ctx context.Context, r *http.R
 		if p != vulnerability.PracticeCompliance {
 			resp.Vulnerabilities += n
 		}
+	}
+	if capped {
+		resp.Vulnerabilities = min(resp.Vulnerabilities, vulnerability.FindingCountCap)
 	}
 	return resp
 }

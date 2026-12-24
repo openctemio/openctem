@@ -72,6 +72,7 @@ func withAITLP(w *filterspec.Where, tlps []string) *filterspec.Where {
 // filters. postgres.FindingRepository implements it.
 type findingWhereRepo interface {
 	ListWhere(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], error)
+	ListWhereCapped(ctx context.Context, w *filterspec.Where, page pagination.Pagination) (pagination.Result[*vulnerability.Finding], bool, error)
 	CountWhere(ctx context.Context, w *filterspec.Where) (int64, error)
 	GetStatsWhere(ctx context.Context, w *filterspec.Where) (*vulnerability.FindingStats, error)
 }
@@ -172,40 +173,55 @@ type findingDuplicatesRepo interface {
 	CountDuplicatesOfWhere(ctx context.Context, w *filterspec.Where, ids []shared.ID) (map[shared.ID]int, error)
 }
 
+// FindingListPage is one page of the findings list.
+type FindingListPage struct {
+	pagination.Result[*vulnerability.Finding]
+	// TotalCapped: more findings match than Total says.
+	TotalCapped bool
+	// Duplicates is how many readable duplicates each listed finding has.
+	Duplicates map[shared.ID]int
+}
+
 // ListFindingsWithDuplicatesBySpec is ListFindingsBySpec plus, per listed
 // finding, how many findings marked as its duplicates the caller can read.
 // The count is compiled with the same actor as the list (tenant, data
 // scope, private programs, pentest membership), so a duplicate on an asset
 // outside the caller's scope is neither shown nor counted. One extra
-// statement whatever the page size.
-func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (pagination.Result[*vulnerability.Finding], map[shared.ID]int, error) {
-	var empty pagination.Result[*vulnerability.Finding]
+// statement whatever the page size. With capped the total stops at
+// vulnerability.FindingCountCap.
+func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Context, c FilterCaller, spec *filterspec.Spec, capped bool) (FindingListPage, error) {
+	var empty FindingListPage
 	repo, ok := s.findingRepo.(findingWhereRepo)
 	if !ok {
-		return empty, nil, errNoFindingWhereRepo
+		return empty, errNoFindingWhereRepo
 	}
 	actor, err := s.FilterActor(ctx, c)
 	if err != nil {
-		return empty, nil, err
+		return empty, err
 	}
 	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
-		return empty, nil, err
+		return empty, err
 	}
-	result, err := repo.ListWhere(ctx, where, pagination.New(spec.Page, spec.PerPage))
+	page, result := pagination.New(spec.Page, spec.PerPage), FindingListPage{}
+	if capped {
+		result.Result, result.TotalCapped, err = repo.ListWhereCapped(ctx, where, page)
+	} else {
+		result.Result, err = repo.ListWhere(ctx, where, page)
+	}
 	if err != nil {
-		return empty, nil, err
+		return empty, err
 	}
 	dups, ok := s.findingRepo.(findingDuplicatesRepo)
 	if !ok {
-		return result, nil, nil
+		return result, nil
 	}
 	// The count is an enhancement: when it cannot be computed the list stands
 	// without it.
 	visible, err := filterspec.Compile(&filterspec.Spec{}, vulnerability.FindingFields, actor)
 	if err != nil {
 		s.logger.Debug("compile duplicate visibility failed", "error", err)
-		return result, nil, nil
+		return result, nil
 	}
 	ids := make([]shared.ID, 0, len(result.Data))
 	for _, f := range result.Data {
@@ -214,9 +230,10 @@ func (s *VulnerabilityService) ListFindingsWithDuplicatesBySpec(ctx context.Cont
 	counts, err := dups.CountDuplicatesOfWhere(ctx, visible, ids)
 	if err != nil {
 		s.logger.Debug("count duplicates failed", "error", err)
-		return result, nil, nil
+		return result, nil
 	}
-	return result, counts, nil
+	result.Duplicates = counts
+	return result, nil
 }
 
 // GetFindingStatsBySpec computes the findings stats for a decoded filter, as
@@ -409,6 +426,7 @@ func (s *FindingActionsService) GetRelatedCVEsBySpec(
 
 type findingFacetRepo interface {
 	CountFacetsWhere(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
+	CountFacetsWhereCapped(ctx context.Context, w *filterspec.Where, preds []string) ([]int64, error)
 }
 
 // QuickViewCount is one quick view with its count for the caller.
@@ -593,7 +611,7 @@ type PracticeCounts struct {
 // caller's scoped WHERE, so a count never reaches outside the caller's
 // tenant, data scope or pentest membership, and each count equals the total
 // of the same list with that practice.
-func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCaller, spec *filterspec.Spec) (*PracticeCounts, error) {
+func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCaller, spec *filterspec.Spec, capped bool) (*PracticeCounts, error) {
 	repo, ok := s.findingRepo.(findingFacetRepo)
 	if !ok {
 		return nil, errNoFindingWhereRepo
@@ -618,7 +636,11 @@ func (s *VulnerabilityService) CountPractices(ctx context.Context, c FilterCalle
 	if err != nil {
 		return nil, err
 	}
-	counts, err := repo.CountFacetsWhere(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
+	count := repo.CountFacetsWhere
+	if capped {
+		count = repo.CountFacetsWhereCapped
+	}
+	counts, err := count(ctx, withAITLP(where, c.PentestAIAllowTLP), preds)
 	if err != nil {
 		return nil, err
 	}
