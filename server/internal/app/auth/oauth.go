@@ -183,7 +183,7 @@ func (s *OAuthService) SetIdentityRepo(repo useridentity.Repository) {
 func (s *OAuthService) SetDomainOwnerLookup(l DomainOwnerLookup) { s.domainOwner = l }
 
 func (s *OAuthService) accounts() federatedAccounts {
-	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSocial}
+	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSocial, domainOwner: s.domainOwner}
 }
 
 // Canonical issuers of the social providers' account bindings. Google's
