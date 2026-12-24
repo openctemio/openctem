@@ -19,7 +19,7 @@ export const TRIAGE_WINDOW = 25
 /** The most findings one session keeps (a session is a sitting, not a backlog). */
 export const TRIAGE_MAX_ITEMS = 500
 /** The default queue: findings still to be decided, in priority order. */
-export const TRIAGE_DEFAULT_QUERY = 'status=new'
+export const TRIAGE_DEFAULT_QUERY = 'status=new&informational=false'
 /** Where Exit goes when the stored path is missing or not a findings list. */
 export const TRIAGE_LIST_PATH = '/findings'
 

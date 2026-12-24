@@ -212,6 +212,8 @@ export interface FindingWhyItMattersProps {
   compact?: boolean
   /** The page: a block of the tab panel (no card, section title). The drawer keeps the card. */
   flat?: boolean
+  /** `false` where the due date is shown beside it: leaves out the window, which is one more read per asset. */
+  sla?: boolean
   className?: string
 }
 
@@ -219,6 +221,7 @@ export function FindingWhyItMatters({
   finding,
   compact,
   flat,
+  sla = true,
   className,
 }: FindingWhyItMattersProps) {
   const { t } = useTranslation()
@@ -247,7 +250,7 @@ export function FindingWhyItMatters({
       {pc && cfg && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <PriorityClassBadge priorityClass={pc} showWord showTooltip={false} />
-          {!closed && (
+          {sla && !closed && (
             <PriorityClassSla
               priorityClass={pc}
               assetId={slaAsset}
@@ -266,7 +269,7 @@ export function FindingWhyItMatters({
         <p className="mt-1.5 text-sm text-muted-foreground">{priorityReasonText(reason, t)}</p>
       )}
       <PrioritySourceLinks finding={finding} reason={reason} />
-      {pc && !closed && (
+      {sla && pc && !closed && (
         <SlaBasis priorityClass={pc} assetId={slaAsset} severity={finding.severity} />
       )}
       {isAttributionCapped(reason) && (

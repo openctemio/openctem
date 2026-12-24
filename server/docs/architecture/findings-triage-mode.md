@@ -15,6 +15,8 @@ Status: shipped (web). No API endpoint of its own.
 /findings/triage?<findings list query>       findings:read + findings:status (route guard)
 ```
 
+- Opened without a query the queue is the Needs triage view (`status=new`
+  without informational findings), the same one the Triage button starts.
 - The query is the findings list API query (`GET /api/v1/findings`) without
   paging. Param names that are not lower snake case are dropped, never
   forwarded.
@@ -37,8 +39,9 @@ Status: shipped (web). No API endpoint of its own.
 
 ## Finding view
 
-The centre column shows the finding's facts, its description, then its code
-location (file, lines, branch, commit, the snippet with the finding's line
+The centre column shows the finding's facts, its description, why it has its
+priority and what fixes it (the drawer's two blocks, filled from the same
+read), then its code location (file, lines, branch, commit, the snippet with the finding's line
 highlighted, a link to the file at the commit) through the same
 `FindingCodeLocation` component as the finding drawer and the Overview tab.
 Snippets are scanner text rendered as text; a secret's snippet arrives masked.

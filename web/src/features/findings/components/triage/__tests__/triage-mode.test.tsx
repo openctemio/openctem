@@ -385,6 +385,33 @@ describe('TriageMode', () => {
     })
   })
 
+  it('opened without a query it is the Needs triage queue of the button', async () => {
+    window.history.replaceState(null, '', '/findings/triage')
+    seed(1)
+    await ready()
+    expect(fetchTriageWindow).toHaveBeenCalledWith('status=new&informational=false', 1)
+  })
+
+  it('says why the finding has its priority and what fixes it', async () => {
+    seed(1)
+    findings.set(
+      id(1),
+      api(1, {
+        priority_class: 'P1',
+        priority_class_reason: 'high severity, reachable',
+        remediation: { recommendation: 'Use Argon2id for stored passwords.' },
+      } as Partial<ApiFinding>)
+    )
+    await ready()
+    const why = document.querySelector('[data-slot="finding-why"]')
+    expect(why).toHaveTextContent('High severity, reachable.')
+    // The due date is a fact of its own here; the window would cost a read.
+    expect(why?.querySelector('[data-slot="priority-class-sla"]')).toBeNull()
+    expect(document.querySelector('[data-slot="finding-fix"]')).toHaveTextContent(
+      'Use Argon2id for stored passwords.'
+    )
+  })
+
   it('moving on costs one read per finding', async () => {
     seed(6)
     await ready()
