@@ -283,7 +283,7 @@ func (b Busy) Round(d time.Duration) int {
 }
 
 func (r rig) finds() {
-	const each = 120 * time.Millisecond // of one call; more at once make answers come faster
+	const each = 240 * time.Millisecond // of one call; more at once make answers come faster
 	start := func(t *testing.T) Busy { t.Helper(); return Busy{T: t, S: r.s, Pass: r.pass, Conn: name()} }
 	grown := func(t *testing.T, steps ...int) Busy {
 		t.Helper()
