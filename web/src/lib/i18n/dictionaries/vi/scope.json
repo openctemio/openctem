@@ -404,7 +404,7 @@
   "scope.exclusion.dialog.reason": "Lý do",
   "scope.exclusion.dialog.reasonHint": "Bắt buộc. Được lưu trong nhật ký kiểm toán.",
   "scope.exclusion.dialog.reasonPlaceholder": "Vì sao các lượt quét không được chạm tới? Ví dụ: cổng thanh toán, đóng băng thay đổi PCI.",
-  "scope.exclusion.dialog.siteTargets": "Công cụ web bỏ qua cả máy chủ, nên thêm {count} mục tiêu.",
+  "scope.exclusion.dialog.siteTargets": "Công cụ web bỏ qua cả máy chủ, gồm {count} mục tiêu khác.",
   "scope.exclusion.dialog.testingNote": "Kiểm thử bắt đầu ở trạng thái Bị chặn. Người phê duyệt loại trừ có thể sau đó cho phép kiểm thử chỉ đọc hoặc đầy đủ trong thời gian giới hạn.",
   "scope.exclusion.dialog.title": "Đưa ra ngoài phạm vi",
   "scope.exclusion.dialog.what": "Đối tượng",

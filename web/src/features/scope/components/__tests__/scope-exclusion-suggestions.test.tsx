@@ -103,7 +103,7 @@ describe('ScopeExclusionDialog, URL of a whole site', () => {
     api.post.mockResolvedValue({ items: [{ whole_site: true, site_targets: 3 }] })
     await type('https://app.example.com')
     expect(await screen.findByTestId('exclusion-site-targets')).toHaveTextContent(
-      'Web tools leave out the whole host, not only this site: 3 more targets.'
+      'Web tools leave out the whole host, including 3 other targets.'
     )
     expect(api.post).toHaveBeenLastCalledWith('/api/v1/scope/exclusions/bulk/preview', {
       items: [{ exclusion_type: 'url', pattern: 'https://app.example.com' }],
