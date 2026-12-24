@@ -356,17 +356,17 @@ function Palette({
   )
 }
 
+/** The label on a yes/no branch of a condition; other links carry none. */
+function branchLabel(handle: string | null | undefined): string | undefined {
+  return handle === 'no' ? 'No' : handle === 'yes' ? 'Yes' : undefined
+}
+
 /**
  * The Automations canvas: a palette built from the catalog, the graph (a
  * list below 900px) and an inspector for the selected step. Connections into
  * a trigger or closing a loop are refused while dragging; steps no trigger
  * reaches are listed. The API checks the same on save and on validate.
  */
-/** The label on a yes/no branch of a condition; other links carry none. */
-function branchLabel(handle: string | null | undefined): string | undefined {
-  return handle === 'no' ? 'No' : handle === 'yes' ? 'Yes' : undefined
-}
-
 export function AutomationCanvas({
   nodes,
   edges,

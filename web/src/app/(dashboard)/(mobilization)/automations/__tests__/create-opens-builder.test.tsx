@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { toast } from 'sonner'
+
 import WorkflowsPage from '../page'
 
 // The delete mutation is keyed by the workflow id: record the id it was built
@@ -134,5 +136,32 @@ describe('Automations create', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create workflow' }))
     await waitFor(() => expect(created).toHaveBeenCalled())
     await waitFor(() => expect(setParam).toHaveBeenCalledWith('tab', 'builder'))
+  })
+
+  it('says so when the automation exists but the builder cannot open it', async () => {
+    vi.mocked(toast.error).mockClear()
+    // A graph the builder cannot read (a step without a position).
+    created.mockResolvedValue({
+      id: 'w10',
+      tenant_id: 't1',
+      name: 'Odd one',
+      is_active: false,
+      total_runs: 0,
+      successful_runs: 0,
+      failed_runs: 0,
+      created_at: '2026-10-01T00:00:00Z',
+      updated_at: '2026-10-01T00:00:00Z',
+      nodes: [{ id: 'n1', node_key: 'trigger_1', node_type: 'trigger', name: 'T', config: {} }],
+      edges: [],
+    })
+    render(<WorkflowsPage />)
+    await userEvent.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText(/Name/), 'Odd one')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create workflow' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    const shown = String(vi.mocked(toast.error).mock.calls.at(-1)![0])
+    expect(shown).not.toMatch(/Could not create/)
+    expect(shown).toMatch(/created/i)
   })
 })

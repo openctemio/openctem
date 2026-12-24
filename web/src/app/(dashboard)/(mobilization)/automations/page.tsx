@@ -529,6 +529,7 @@ export default function WorkflowsPage() {
       return
     }
 
+    let created: Workflow | undefined
     try {
       // Create workflow with a default manual trigger node
       const request: CreateWorkflowRequest = {
@@ -550,7 +551,7 @@ export default function WorkflowsPage() {
         edges: [],
       }
 
-      const created = await createWorkflow(request)
+      created = await createWorkflow(request)
       toast.success(
         t('automations.toast.created', 'Workflow "{name}" created successfully', {
           name: newWorkflowName,
@@ -560,12 +561,26 @@ export default function WorkflowsPage() {
       setIsCreateDialogOpen(false)
       setNewWorkflowName('')
       setNewWorkflowDescription('')
-      // The dialog promised the builder: open it on the new automation.
-      if (created?.id) await handleEditInBuilder(created)
     } catch (err) {
       toast.error(
         getErrorMessage(err, t('automations.toast.createFailed', 'Could not create workflow'))
       )
+      return
+    }
+    // The dialog promised the builder: open it on the new automation. The
+    // automation exists by now, so a failure here is not a failed create.
+    if (created?.id) {
+      try {
+        await handleEditInBuilder(created)
+      } catch (err) {
+        console.error('Failed to open the new workflow in the builder:', err)
+        toast.error(
+          t(
+            'automations.toast.openFailed',
+            'The automation was created, but the builder could not open it.'
+          )
+        )
+      }
     }
   }
 

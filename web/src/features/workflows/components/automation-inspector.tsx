@@ -107,6 +107,46 @@ function JsonField({
   )
 }
 
+/** The keys of a stored configuration that a step's own fields do not show. */
+function unlistedKeys(ac: Record<string, unknown>, known: readonly string[]) {
+  return Object.fromEntries(Object.entries(ac).filter(([k]) => !known.includes(k)))
+}
+
+/**
+ * Settings the step's fields do not cover stay in the stored configuration, so
+ * they are shown here (and kept when a field changes) instead of vanishing.
+ */
+function OtherSettings({
+  ac,
+  known,
+  onChange,
+}: {
+  ac: Record<string, unknown>
+  known: readonly string[]
+  onChange: (next: Record<string, unknown>) => void
+}) {
+  const { t } = useTranslation()
+  const extra = unlistedKeys(ac, known)
+  if (Object.keys(extra).length === 0) return null
+  return (
+    <JsonField
+      key={JSON.stringify(extra)}
+      id="automation-other-settings"
+      label={t('automations.inspector.otherSettings', 'Other settings (JSON)')}
+      value={extra}
+      onChange={(v) =>
+        onChange({
+          ...Object.fromEntries(Object.entries(ac).filter(([k]) => known.includes(k))),
+          ...unlistedKeys(v, known),
+        })
+      }
+    />
+  )
+}
+
+const ASSIGN_KEYS = ['user_id'] as const
+const TICKET_KEYS = ['provider', 'owner', 'repo', 'project_key', 'issue_type'] as const
+
 function SavedScanSelect({ value, onChange }: { value?: string; onChange: (id: string) => void }) {
   const { t } = useTranslation()
   const { data, isLoading } = useScanConfigs({ per_page: 100, sort: 'name' })
@@ -291,12 +331,14 @@ function AssignUserField({
 }) {
   const { t } = useTranslation()
   const { currentTenant } = useTenant()
-  const { members } = useMembers(userId ? currentTenant?.id : undefined, {
+  const { members, isLoading } = useMembers(userId ? currentTenant?.id : undefined, {
     userIds: userId ? [userId] : undefined,
     limit: 1,
   })
   const known = userId ? members.find((m) => m.user_id === userId) : undefined
   const label = t('automations.inspector.assignee', 'Assign to')
+  // A person who left the organization is a former member, never an id.
+  const unknownName = isLoading ? t('common.loading', 'Loading…') : t('actor.former', 'Former member')
   return (
     <div className="space-y-1.5">
       <Label htmlFor="automation-assignee">{label}</Label>
@@ -308,7 +350,7 @@ function AssignUserField({
         disabled={disabled}
         value={
           userId
-            ? { id: userId, name: known?.name || known?.email || userId, email: known?.email }
+            ? { id: userId, name: known?.name || known?.email || unknownName, email: known?.email }
             : null
         }
         onChange={(u) => onChange(u?.id)}
@@ -363,7 +405,9 @@ function TicketFields({
           disabled={disabled}
           onValueChange={(v) => {
             // The other system's fields do not apply: start that one clean.
-            onChange(v === 'github' ? { provider: 'github' } : {})
+            // Settings the fields never covered stay.
+            const extra = unlistedKeys(ac, TICKET_KEYS)
+            onChange(v === 'github' ? { ...extra, provider: 'github' } : extra)
           }}
         >
           <SelectTrigger id="automation-ticket-system">
@@ -500,13 +544,23 @@ function ActionFields({
           <RequestFields type={type} ac={ac} disabled={readOnly} onChange={setAc} />
         </>
       ) : type === 'assign_user' ? (
-        <AssignUserField
-          userId={typeof ac.user_id === 'string' && ac.user_id ? ac.user_id : undefined}
-          disabled={readOnly}
-          onChange={(id) => setAc(id ? { ...ac, user_id: id } : {})}
-        />
+        <>
+          <AssignUserField
+            userId={typeof ac.user_id === 'string' && ac.user_id ? ac.user_id : undefined}
+            disabled={readOnly}
+            onChange={(id) => {
+              const { user_id: _drop, ...rest } = ac
+              void _drop
+              setAc(id ? { ...rest, user_id: id } : rest)
+            }}
+          />
+          <OtherSettings ac={ac} known={ASSIGN_KEYS} onChange={setAc} />
+        </>
       ) : type === 'create_ticket' ? (
-        <TicketFields ac={ac} disabled={readOnly} onChange={setAc} />
+        <>
+          <TicketFields ac={ac} disabled={readOnly} onChange={setAc} />
+          <OtherSettings ac={ac} known={TICKET_KEYS} onChange={setAc} />
+        </>
       ) : type === 'update_ticket' ? (
         <p className="text-xs text-muted-foreground">
           {t(

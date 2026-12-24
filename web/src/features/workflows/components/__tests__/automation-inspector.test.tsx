@@ -350,4 +350,97 @@ describe('inspector parsers', () => {
     expect(screen.queryByLabelText('Settings (JSON)')).toBeNull()
     expect(screen.getByText(/status to its linked ticket/)).toBeInTheDocument()
   })
+
+  it('shows a person who is no longer a member as a former member, never the id', () => {
+    render(
+      <AutomationInspector
+        node={node('action', {
+          action_type: 'assign_user',
+          action_config: { user_id: 'u-0f3c1d2e-gone' },
+        })}
+        catalog={stepCatalog}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    const button = screen.getByRole('button', { name: /Assign to/ })
+    expect(button).toHaveTextContent('Former member')
+    expect(button).not.toHaveTextContent('u-0f3c1d2e-gone')
+  })
+
+  it('keeps and shows settings the fields do not cover (create ticket)', async () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('action', {
+          action_type: 'create_ticket',
+          action_config: { project_key: 'SEC', labels: ['a'] },
+        })}
+        catalog={stepCatalog}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    const other = screen.getByLabelText('Other settings (JSON)') as HTMLTextAreaElement
+    expect(JSON.parse(other.value)).toEqual({ labels: ['a'] })
+    const project = screen.getByLabelText('Jira project key')
+    await userEvent.clear(project)
+    await userEvent.type(project, 'OPS')
+    await userEvent.tab()
+    expect(onChange.mock.calls.at(-1)![0].config.action_config).toEqual({
+      project_key: 'OPS',
+      labels: ['a'],
+    })
+  })
+
+  it('keeps and shows settings the picker does not cover (assign user)', async () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('action', {
+          action_type: 'assign_user',
+          action_config: { user_id: 'u-ana', note: 'x' },
+        })}
+        catalog={stepCatalog}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    const other = screen.getByLabelText('Other settings (JSON)') as HTMLTextAreaElement
+    expect(JSON.parse(other.value)).toEqual({ note: 'x' })
+    await userEvent.click(screen.getByRole('button', { name: /Assign to/ }))
+    await userEvent.click(await screen.findByText('Bo Tran'))
+    expect(onChange.mock.calls.at(-1)![0].config.action_config).toEqual({
+      user_id: 'u-bo',
+      note: 'x',
+    })
+  })
+
+  it('shows no extra field when the settings are all covered', () => {
+    render(
+      <AutomationInspector
+        node={node('action', {
+          action_type: 'create_ticket',
+          action_config: { project_key: 'SEC', issue_type: 'Bug' },
+        })}
+        catalog={stepCatalog}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.queryByLabelText('Other settings (JSON)')).toBeNull()
+  })
+
+  it('shows the values of the step you select, not the previous one', () => {
+    const a = node('action', { action_type: 'create_ticket', action_config: { project_key: 'AAA' } })
+    const b = { ...node('action', { action_type: 'create_ticket', action_config: { project_key: 'BBB' } }), id: 'other-step' }
+    const { rerender } = render(
+      <AutomationInspector node={a} catalog={stepCatalog} onChange={() => {}} onDelete={() => {}} />
+    )
+    expect(screen.getByLabelText('Jira project key')).toHaveValue('AAA')
+    rerender(
+      <AutomationInspector node={b} catalog={stepCatalog} onChange={() => {}} onDelete={() => {}} />
+    )
+    expect(screen.getByLabelText('Jira project key')).toHaveValue('BBB')
+  })
 })
