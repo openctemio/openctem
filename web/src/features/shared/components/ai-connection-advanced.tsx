@@ -32,6 +32,7 @@ import {
   type AIConnectionDraft,
   type ExtraHeader,
 } from '@/lib/ai-connection'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { MAX_AI_PARALLEL, validParallel } from '@/lib/ai-parallel'
 import { cn } from '@/lib/utils'
 
@@ -79,6 +80,7 @@ export function AIConnectionAdvanced({
   className,
 }: AIConnectionAdvancedProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const id = useId()
   const [open, setOpen] = useState(false)
   const [other, setOther] = useState(false)
@@ -184,7 +186,7 @@ export function AIConnectionAdvanced({
                   disabled={disabled}
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="x-gateway-key"
+                  placeholder={example('x-gateway-key')}
                 />
               )}
             </SettingsField>
@@ -268,8 +270,7 @@ export function AIConnectionAdvanced({
                 rows={4}
                 spellCheck={false}
                 className="font-mono text-xs"
-                // i18n-ok: the first line of a PEM text
-                placeholder="-----BEGIN CERTIFICATE-----"
+                placeholder={example('-----BEGIN CERTIFICATE-----')}
               />
             )}
           </SettingsField>

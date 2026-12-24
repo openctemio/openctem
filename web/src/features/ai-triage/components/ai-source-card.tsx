@@ -138,7 +138,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
       setKey('')
     }
   })
-  const resetChoice = choice.reset
+  const showSavedChoice = choice.reset
   const serverModels = useAIModels(provider, baseUrl)
 
   // The saved values: on load, after a save and on Discard.
@@ -151,8 +151,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setKey('')
     setRemoveKey(false)
     setTested(undefined)
-    resetChoice()
-  }, [settings, resetChoice])
+    showSavedChoice()
+  }, [settings, showSavedChoice])
   useEffect(reset, [reset])
 
   const own = source === 'own'

@@ -20,6 +20,7 @@ import {
   validPresetPart,
   type PresetChoice,
 } from '@/lib/ai-presets'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { SettingsField } from './settings-fields'
 
 const PRESET = 'preset:'
@@ -141,6 +142,7 @@ export function AIPresetFields({
   className?: string
 }) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const { preset, part, setPart } = choice
   if (!preset) return null
   const address = requestAddress(preset.provider, presetAddress(preset, part), model)
@@ -182,7 +184,7 @@ export function AIPresetFields({
               disabled={disabled}
               autoComplete="off"
               spellCheck={false}
-              placeholder={preset.part === 'awsRegion' ? 'eu-west-1' : 'my-resource'}
+              placeholder={example(preset.part === 'awsRegion' ? 'eu-west-1' : 'my-resource')}
             />
           )}
         </SettingsField>

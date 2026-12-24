@@ -22,6 +22,7 @@ import {
   AIProviderOptions,
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import {
   AIFormatTaken,
   AIModelNames,
@@ -144,7 +145,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
       setAllowPrivate(false)
     }
   })
-  const resetChoice = choice.reset
+  const showSavedChoice = choice.reset
   const serverModels = useAIModels(provider, baseUrl)
 
   // The provider the form starts from: the saved one, or the first offered
@@ -166,8 +167,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setTestFailed('')
     setFormat('')
     setTested(undefined)
-    resetChoice()
-  }, [settings, resetChoice])
+    showSavedChoice()
+  }, [settings, showSavedChoice])
   useEffect(reset, [reset])
 
   const compat = isOwnAddress(provider)
@@ -528,9 +529,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         )}
         {testFailed && (
           <SettingsBlock>
-            <p className="text-dense text-destructive" role="alert">
-              {testFailed}
-            </p>
+            <FieldError id={`${id}-test-error`} error={testFailed} />
           </SettingsBlock>
         )}
       </SettingsSection>
