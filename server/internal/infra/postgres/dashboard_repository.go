@@ -879,7 +879,10 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		summary.RegressionRatePct = float64(summary.RegressionCount) * 100.0 / float64(totalResolved)
 	}
 
-	// Top 5 risks: open findings ordered by priority class, EPSS score.
+	// Top 5 risks: open findings by priority class, then severity, as "Fix
+	// next" ranks them, then EPSS score. A Low finding never comes before a
+	// Critical one of the same class. The first three sort keys are
+	// idx_findings_tenant_priority_sort, so only ties are sorted.
 	// title is nullable (most scanner findings only carry a message); scanning
 	// a NULL into a string failed the whole summary with a 500.
 	// Top risks are row data: they follow the viewer's own row scope, never
@@ -892,7 +895,9 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		FROM findings f
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = $1
 		WHERE f.tenant_id = $1 AND NOT f.branch_only` + findingExcl(ctx, "f.asset_id") + ` AND ` + topIn("f.asset_id") + ` AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
-		ORDER BY f.priority_class ASC NULLS LAST, f.epss_score DESC NULLS LAST
+		ORDER BY f.priority_class ASC NULLS LAST,
+			CASE f.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 ELSE 6 END,
+			f.epss_score DESC NULLS LAST, f.id
 		LIMIT 5
 	`
 
