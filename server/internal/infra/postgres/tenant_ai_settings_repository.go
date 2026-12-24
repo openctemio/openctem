@@ -246,13 +246,15 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 var _ tenant.AIRealDataRepository = (*TenantAISettingsRepository)(nil)
 
 // AllowRealData writes the permission of the connection in use. The update
-// holds only while the organization uses exactly the provider, address and model the
+// holds only while the settings are the ones that were read (updated_at) and
+// the organization uses exactly the provider, address and model the
 // permission names (its own), or the platform's model (for the mark it names,
-// which counts only while it is in force), so a change made after the person
-// confirmed is never covered by it. The choice about secret values is taken
+// which counts only while it is in force). A change made after the person
+// confirmed, also of the sign-in, the extra headers or the authority, is never
+// covered by it. The choice about secret values is taken
 // from the row at the moment of the write, so one that was just turned off is
 // not brought back.
-func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID shared.ID, g tenant.AIRealDataGrant) error {
+func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID shared.ID, g tenant.AIRealDataGrant, read *time.Time) error {
 	id := tenant.AIConnectionOwn
 	if g.Mark != "" {
 		id = tenant.AIConnectionPlatform
@@ -266,8 +268,8 @@ func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID
 		UPDATE tenant_ai_settings SET masking = masking || jsonb_build_object('connections', jsonb_build_object($2::text,
 			$3::jsonb || CASE WHEN masking#>ARRAY['connections', $2::text] @> ($3::jsonb - 'updated_at' - 'updated_by' || '{"secrets":true}'::jsonb)
 				THEN '{"secrets":true}'::jsonb ELSE '{}'::jsonb END))
-		 WHERE tenant_id = $1 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5 AND model = $6))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL, g.Model)
+		 WHERE tenant_id = $1 AND updated_at = $7 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5 AND model = $6))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL, g.Model, utc(read))
 	if err != nil {
 		return fmt.Errorf("save AI real data permission: %w", err)
 	}
@@ -279,8 +281,9 @@ func (r *TenantAISettingsRepository) AllowRealData(ctx context.Context, tenantID
 
 // SetRealSecrets changes the choice about secret values inside a permission
 // that is stored for exactly this connection, and nothing else. Turning it on
-// also needs that connection to be in use.
-func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantID shared.ID, c tenant.AIConnection, on bool) (bool, error) {
+// also needs that connection to be in use, in the settings that were read
+// (updated_at): the permission can have been given again for others since.
+func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantID shared.ID, c tenant.AIConnection, on bool, read *time.Time) (bool, error) {
 	const q = `
 		UPDATE tenant_ai_settings SET masking = jsonb_set(masking, ARRAY['connections', $2::text, 'secrets'], to_jsonb($6::boolean))
 		 WHERE tenant_id = $1 AND masking#>ARRAY['connections', $2::text] IS NOT NULL
@@ -288,13 +291,21 @@ func (r *TenantAISettingsRepository) SetRealSecrets(ctx context.Context, tenantI
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'base_url'], '') = $4
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'model'], '') IN ('', $7)
 		   AND COALESCE(masking#>>ARRAY['connections', $2::text, 'mark'], '') = $5
-		   AND (NOT $6::boolean OR (source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4 AND model = $7))))`
-	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on, c.Model)
+		   AND (NOT $6::boolean OR (updated_at = $8 AND source = $2::text AND ($2::text = 'platform' OR (provider = $3 AND base_url = $4 AND model = $7))))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(c.ID), string(c.Provider), c.BaseURL, c.Mark, on, c.Model, utc(read))
 	if err != nil {
 		return false, fmt.Errorf("save AI real data permission: %w", err)
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// utc is t for a comparison with a timestamp column; nil matches no row.
+func utc(t *time.Time) sql.NullTime {
+	if t == nil {
+		return sql.NullTime{}
+	}
+	return sql.NullTime{Time: t.UTC(), Valid: true}
 }
 
 // StopRealData removes the permission.

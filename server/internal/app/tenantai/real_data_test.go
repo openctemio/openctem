@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
@@ -21,7 +22,7 @@ const ownURL = "https://llm.example.com/v1"
 
 // The fake answers like the repository: only the connection in use, and a
 // choice about secrets only inside a stored permission.
-func (f *fakeMaskingRepo) AllowRealData(_ context.Context, id shared.ID, g tenant.AIRealDataGrant) error {
+func (f *fakeMaskingRepo) AllowRealData(_ context.Context, id shared.ID, g tenant.AIRealDataGrant, _ *time.Time) error {
 	if f.conn == nil || f.conn.Provider != g.Provider || f.conn.BaseURL != g.BaseURL {
 		return tenant.ErrAIConnectionChanged
 	}
@@ -32,7 +33,7 @@ func (f *fakeMaskingRepo) AllowRealData(_ context.Context, id shared.ID, g tenan
 	return nil
 }
 
-func (f *fakeMaskingRepo) SetRealSecrets(_ context.Context, id shared.ID, c tenant.AIConnection, on bool) (bool, error) {
+func (f *fakeMaskingRepo) SetRealSecrets(_ context.Context, id shared.ID, c tenant.AIConnection, on bool, _ *time.Time) (bool, error) {
 	p := f.byTenant[id]
 	if !p.RealData(c).Allowed {
 		return false, nil

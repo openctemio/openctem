@@ -27,7 +27,8 @@ let one connection have the real data, and every other connection keeps masking.
   after a step-up that no organization policy turns off (critical tier, like
   revealing a stored secret). The confirmation says in one sentence what
   leaves and to which address, and the request names that address: when the saved
-  one differs by then, it is refused.
+  one differs by then, it is refused. So is a request while another
+  administrator changes the settings of the connection, whichever part.
 - **R5.** With it on, names, addresses, e-mail addresses and code go out as they
   are, within the data class and TLP limits, which do not change.
 - **R6.** Secrets (keys, passwords, tokens, cookies, session ids) stay masked
@@ -101,6 +102,10 @@ let one connection have the real data, and every other connection keeps masking.
 19. **Turned off while another saves** (R8). Given real data is on, when one
     administrator turns it off while another turns secret values on, then the
     second gets 409 and both stay off.
+20. **Changed while another confirms** (R4, R7). When the sign-in, the extra
+    headers, the authority or the model changes between the check of a
+    confirmation and its write, then it gets 409 and nothing is stored, for real
+    data and for secret values.
 
 ## Permissions and isolation
 

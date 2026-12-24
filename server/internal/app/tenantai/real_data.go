@@ -80,25 +80,22 @@ func (s *MaskingService) SetConnections(settings tenant.AISettingsRepository, gr
 // SetLooseningNotifier wires the notice to owners and administrators.
 func (s *MaskingService) SetLooseningNotifier(n LooseningNotifier) { s.notifier = n }
 
-// connection is where the organization's AI requests go now (zero: AI is off,
-// or the settings are not wired).
-func (s *MaskingService) connection(ctx context.Context, tenantID shared.ID) (tenant.AIConnection, tenant.AIInternalModel, error) {
+// current is the organization's AI settings now; their Connection is where its
+// AI requests go (zero: AI is off, or the settings are not wired).
+func (s *MaskingService) current(ctx context.Context, tenantID shared.ID) (tenant.AISettings, error) {
 	if s.settings == nil {
-		return tenant.AIConnection{}, tenant.AIInternalModel{}, nil
+		return tenant.AISettings{}, nil
 	}
-	set, err := s.settings.Get(ctx, tenantID, tenant.AISettings{})
-	if err != nil {
-		return tenant.AIConnection{}, tenant.AIInternalModel{}, err
-	}
-	return set.Connection(), set.Internal, nil
+	return s.settings.Get(ctx, tenantID, tenant.AISettings{})
 }
 
 // view is the policy with the connection in use.
 func (s *MaskingService) view(ctx context.Context, tenantID shared.ID, p tenant.AIMaskingPolicy) (MaskingView, error) {
-	c, internal, err := s.connection(ctx, tenantID)
+	set, err := s.current(ctx, tenantID)
 	if err != nil {
 		return MaskingView{}, err
 	}
+	c, internal := set.Connection(), set.Internal
 	v := maskingView(p)
 	v.Connection = ConnectionView{ID: string(c.ID), Provider: string(c.Provider), BaseURL: c.BaseURL, Model: c.Model,
 		MayHaveRealData: c.MayHaveRealData(), AIRealData: p.RealData(c), Mark: c.Mark}
@@ -146,10 +143,11 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	if s.settings == nil || s.grants == nil {
 		return MaskingView{}, ErrRealDataUnavailable
 	}
-	conn, internal, err := s.connection(ctx, tid)
+	set, err := s.current(ctx, tid)
 	if err != nil {
 		return MaskingView{}, err
 	}
+	conn, internal := set.Connection(), set.Internal
 	switch {
 	case !conn.MayHaveRealData():
 		return MaskingView{}, ErrRealDataNotOffered
@@ -167,7 +165,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 			return MaskingView{}, ErrRealDataFirst
 		}
 		// The store decides: real data may have been turned off since the read.
-		changed, err := s.grants.SetRealSecrets(ctx, tid, conn, true)
+		changed, err := s.grants.SetRealSecrets(ctx, tid, conn, true, set.UpdatedAt)
 		if err != nil {
 			return MaskingView{}, err
 		}
@@ -177,7 +175,7 @@ func (s *MaskingService) allow(ctx context.Context, tenantID string, in RealData
 	} else {
 		now := s.now().UTC().Truncate(time.Microsecond)
 		g := tenant.AIRealDataGrant{Provider: conn.Provider, BaseURL: conn.BaseURL, Model: conn.Model, Mark: conn.Mark, UpdatedAt: &now, UpdatedBy: actx.ActorID}
-		if err := s.grants.AllowRealData(ctx, tid, g); err != nil {
+		if err := s.grants.AllowRealData(ctx, tid, g, set.UpdatedAt); err != nil {
 			return MaskingView{}, err
 		}
 	}
@@ -237,7 +235,7 @@ func (s *MaskingService) StopRealData(ctx context.Context, tenantID string, secr
 		return s.view(ctx, tid, cur)
 	}
 	if secretsOnly {
-		changed, err := s.grants.SetRealSecrets(ctx, tid, tenant.AIConnection{ID: id, Provider: had.Provider, BaseURL: had.BaseURL, Model: had.Model, Mark: had.Mark}, false)
+		changed, err := s.grants.SetRealSecrets(ctx, tid, tenant.AIConnection{ID: id, Provider: had.Provider, BaseURL: had.BaseURL, Model: had.Model, Mark: had.Mark}, false, nil)
 		if err != nil {
 			return MaskingView{}, err
 		}
