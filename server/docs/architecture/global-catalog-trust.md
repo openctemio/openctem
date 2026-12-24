@@ -218,8 +218,9 @@ are corrected once:
    brings their CVE.
 
 The reporting organization keeps its own text on its findings, which never
-read it from the catalog row. The down migration restores the archived
-content. A later contract migration drops the archive.
+read it from the catalog row. Migration `drop_unused_tables` dropped the
+archive; the pre-upgrade backup keeps its rows. After that migration, going
+back past `catalog_report_stubs` restores no text.
 
 ## What users notice
 
