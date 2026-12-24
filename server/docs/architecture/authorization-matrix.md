@@ -1730,6 +1730,17 @@ from exactly three sources:
 | **Explicit grant**: one user, one asset | `team:groups:write` (`/api/v1/assets/{id}/access-grants`); a member without full data access who creates an asset gets one automatically (source `creator`) | `asset_access_grants` (migration `000372`) |
 | **Ownership**: a `primary` or `secondary` *user* owner set by a person | `team:groups:write` on top of `assets:write` / `assets:delete` (an asset's Owners tab) | `v_asset_owner_scope` (migration `003053`) |
 
+**Asset groups named by a scan**: creating, importing or changing a scan, and
+the routing, workflow and approval previews, accept only an asset group the
+caller can read (`scan.Service.RequireReadableGroup`). Any other id is answered
+like one that does not exist: 404, and the approval preview leaves it out. A
+group already on the scan stays when the scan is saved again. API keys follow
+their own data scope.
+
+**Approving a scan** needs sight of every target of the request at that moment
+([scan-approval.md](scan-approval.md)); rejecting does not. Which target names
+a reader is shown is in [scan-run-names.md](scan-run-names.md).
+
 **Private program assets** (RFC-065 §15.3): the program-only assets of
 private bug-bounty programs, and their findings, are seen only by the
 programs' members and the organization's owners. An administrator or

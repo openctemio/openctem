@@ -574,7 +574,7 @@ func (h *CommandHandler) gateScanCommand(w http.ResponseWriter, r *http.Request,
 		sensorID = &id
 	}
 
-	gated, err := h.scanGate.GateCommandPayload(r.Context(), tid, sensorID, input.Payload)
+	gated, err := h.scanGate.GateCommandPayload(scanapp.WithAuditActor(r.Context(), middleware.GetUserID(r.Context())), tid, sensorID, input.Payload)
 	if err != nil {
 		if errors.Is(err, scanapp.ErrCommandApprovalRequired) {
 			deny("scan approval is on for this organization")
