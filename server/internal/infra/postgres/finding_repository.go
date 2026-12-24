@@ -4035,6 +4035,13 @@ func (r *FindingRepository) MarkDuplicateTargetsSeen(ctx context.Context, tenant
 // transaction and records each reopened finding in result.
 func (r *FindingRepository) autoReopenTx(ctx context.Context, query string, tenantID shared.ID, fingerprints []string, observedAt time.Time, result map[string]vulnerability.ReopenedFinding, more ...any) error {
 	return r.db.withFindingTransition(ctx, autoReopenTransition, func(tx *sql.Tx) error {
+		if len(more) > 0 {
+			// The statement for a CI run is large enough to be JIT-compiled:
+			// seconds of compiling for a few milliseconds of work.
+			if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+				return fmt.Errorf("set jit: %w", err)
+			}
+		}
 		rows, err := tx.QueryContext(ctx, query, append([]any{tenantID.String(), pq.Array(fingerprints), vulnerability.SeenAgainWindow.Seconds(), observedAt}, more...)...)
 		if err != nil {
 			return fmt.Errorf("failed to batch auto-reopen findings: %w", err)
