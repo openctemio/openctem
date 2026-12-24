@@ -162,7 +162,7 @@ func (m *Masker) MaskText(text string) string {
 	//    secret query values as SECRET tokens.
 	for _, ix := range urlRE.FindAllStringIndex(text, -1) {
 		a, b := ix[0], trimURLEnd(text, ix[0], ix[1])
-		if s.free(a, b) {
+		if s.free(a, b) && !startsInSecret(secrets, a) {
 			if repl, ok := m.maskURL(text[a:b]); ok {
 				s.add(a, b, func() string { return repl })
 			}
@@ -202,6 +202,18 @@ func (m *Masker) MaskText(text string) string {
 func overlapsSecret(secrets []safetext.SecretSpan, a, b int) bool {
 	for _, sp := range secrets {
 		if a < sp.End && sp.Start < b {
+			return true
+		}
+	}
+	return false
+}
+
+// startsInSecret reports whether a secret begins before text[a] and goes on
+// behind it. A link inside a secret is left to the secret: claiming it would
+// block the secret span, and the rest of the secret would reach the model.
+func startsInSecret(secrets []safetext.SecretSpan, a int) bool {
+	for _, sp := range secrets {
+		if sp.Start < a && a < sp.End {
 			return true
 		}
 	}

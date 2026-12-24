@@ -171,7 +171,7 @@ func TestReal_CookieValueWithAnEqualsSignRemoved(t *testing.T) {
 // The domain of a cookie is a host name like any other.
 func TestMaskText_CookieDomainIsAHost(t *testing.T) {
 	out := newMasker(t, FullPolicy()).MaskText("Set-Cookie: sid=abcdef77; Domain=payroll.example.com; Path=/")
-	if strings.Contains(out, "payroll") || strings.Contains(out, "abcdef77") || !strings.Contains(out, "; Domain=") || !strings.Contains(out, "; Path=/") {
+	if strings.Contains(out, "example.com") || strings.Contains(out, "abcdef77") || !strings.Contains(out, "; Domain=") || !strings.Contains(out, "; Path=/") {
 		t.Errorf("got %q", out)
 	}
 }
