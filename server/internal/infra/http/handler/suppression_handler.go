@@ -255,6 +255,8 @@ func (h *SuppressionHandler) CreateRule(w http.ResponseWriter, r *http.Request) 
 		"user_id", userID,
 		"tenant_id", tenantID,
 	)
+	h.auditRuleCreated(r, rule)
+	h.auditApprovedAlone(r, rule)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -379,6 +381,7 @@ func (h *SuppressionHandler) UpdateRule(w http.ResponseWriter, r *http.Request) 
 		"updated_by", userID,
 		"tenant_id", tenantID,
 	)
+	h.auditApprovedAlone(r, rule)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(toSuppressionRuleResponse(rule))
@@ -694,6 +697,38 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 	if err := h.auditService.LogEvent(r.Context(), actx, event); err != nil {
 		h.logger.Warn("failed to audit suppression approval", "error", err)
 	}
+}
+
+// auditRuleCreated records who requested a rule and what it matches.
+func (h *SuppressionHandler) auditRuleCreated(r *http.Request, rule *suppression.Rule) {
+	event := ruleEvent(auditdom.ActionSuppressionRuleCreated, rule).
+		WithMessage("Suppression rule requested").
+		WithMetadata("rule_id", rule.RuleID()).
+		WithMetadata("tool_name", rule.ToolName()).
+		WithMetadata("path_pattern", rule.PathPattern()).
+		WithMetadata("status", string(rule.Status()))
+	if a := rule.AssetID(); a != nil {
+		event = event.WithMetadata("asset_id", a.String())
+	}
+	recordConfigAudit(r.Context(), h.auditService, h.logger, configAuditContext(r), event)
+}
+
+// auditApprovedAlone records that a create or an edit put the rule in force
+// without another person, as the organization's approval levels allow.
+func (h *SuppressionHandler) auditApprovedAlone(r *http.Request, rule *suppression.Rule) {
+	if rule.Status() != suppression.RuleStatusApproved {
+		return
+	}
+	recordConfigAudit(r.Context(), h.auditService, h.logger, configAuditContext(r),
+		ruleEvent(auditdom.ActionSuppressionRuleApprovedAlone, rule).
+			WithMessage("Suppression rule in force without another person's approval: the approval levels let its requester decide"))
+}
+
+func ruleEvent(action auditdom.Action, rule *suppression.Rule) auditapp.AuditEvent {
+	return auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, rule.ID().String()).
+		WithResourceName(rule.Name()).
+		WithMetadata("suppression_type", string(rule.SuppressionType())).
+		WithSeverity(auditdom.SeverityForAction(action))
 }
 
 // auditRuleDeleted records the deletion in the tenant audit log. The

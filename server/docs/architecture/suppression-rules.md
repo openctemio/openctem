@@ -67,6 +67,11 @@ Rules follow the organization's approval policy (RFC-111,
   otherwise; edit the end).
 - CI inline-ignore requests are created with `reason_code = risk_accepted`.
 
+The audit log also has `suppression_rule.created` (who requested the rule and
+what it matches) and, when the levels let the requester put it in force without
+another person, at creation or by an edit, `suppression_rule.approved_alone`
+(High). A request made by a pipeline is recorded in the rule's own trail only.
+
 ### A rule in force follows the levels of today
 
 The tier a rule was approved under says how many people stand behind it

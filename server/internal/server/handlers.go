@@ -955,7 +955,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Compliance: handler.NewComplianceHandler(svc.Compliance, log),
 
 		// Attack Simulation & Control Testing
-		Simulation: handler.NewSimulationHandler(svc.Simulation, log),
+		Simulation: func() *handler.SimulationHandler {
+			h := handler.NewSimulationHandler(svc.Simulation, log)
+			h.SetAuditService(svc.Audit)
+			return h
+		}(),
 
 		// Threat Actor Intelligence
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),

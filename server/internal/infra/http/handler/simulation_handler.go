@@ -8,9 +8,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/simulation"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -20,8 +22,12 @@ import (
 // SimulationHandler handles attack simulation and control test HTTP endpoints.
 type SimulationHandler struct {
 	service *compliance.SimulationService
+	audit   *auditapp.AuditService
 	logger  *logger.Logger
 }
+
+// SetAuditService wires the audit log for the results of control tests.
+func (h *SimulationHandler) SetAuditService(a *auditapp.AuditService) { h.audit = a }
 
 // NewSimulationHandler creates a new simulation handler.
 func NewSimulationHandler(svc *compliance.SimulationService, log *logger.Logger) *SimulationHandler {
@@ -314,7 +320,7 @@ func (h *SimulationHandler) RecordControlTestResult(w http.ResponseWriter, r *ht
 		return
 	}
 
-	ct, err := h.service.RecordControlTestResult(r.Context(), compliance.RecordControlTestResultInput{
+	ct, before, err := h.service.RecordControlTestResult(r.Context(), compliance.RecordControlTestResultInput{
 		TenantID:   tenantID,
 		ControlID:  ctID,
 		Status:     req.Status,
@@ -326,6 +332,16 @@ func (h *SimulationHandler) RecordControlTestResult(w http.ResponseWriter, r *ht
 		h.handleError(w, err)
 		return
 	}
+	// The evidence and the notes stay on the test: the log says only that
+	// they are there.
+	recordConfigAudit(r.Context(), h.audit, h.logger, configAuditContext(r),
+		auditapp.NewChangeEvent(auditdom.ActionControlTestResultRecorded, auditdom.ResourceTypeControlTest, ct.ID().String(),
+			map[string]any{"status": string(before)}, map[string]any{"status": string(ct.Status())}).
+			WithResourceName(ct.Name()).
+			WithMessage("Control test result recorded").
+			WithMetadata("status", string(ct.Status())).
+			WithMetadata("has_evidence", req.Evidence != "").
+			WithSeverity(auditdom.SeverityForAction(auditdom.ActionControlTestResultRecorded)))
 
 	writeJSON(w, http.StatusOK, toControlTestResponse(ct))
 }
