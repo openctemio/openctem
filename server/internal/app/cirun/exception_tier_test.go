@@ -103,3 +103,21 @@ func TestNameShortExceptions(t *testing.T) {
 		t.Fatalf("reasons %+v", v.Reasons)
 	}
 }
+
+// A verdict strangers read says nothing about the organization's exceptions.
+func TestPublicVerdict_LeavesOutTheException(t *testing.T) {
+	v := &Verdict{GateVerdict: cirun.Evaluate(cirun.GateInput{Policy: cirun.DefaultGatePolicy(), Now: time.Now(), BaselineKnown: true,
+		Findings: []cirun.RunFinding{{ID: shared.NewID(), Fingerprint: "fp", RuleID: "py.md5", Severity: "critical", Status: "new", ExceptionShort: true}}})}
+	found := false
+	for _, r := range v.Reasons {
+		found = found || strings.Contains(r.Message, "exception")
+	}
+	if !found {
+		t.Fatalf("the organization's own verdict does not say it: %+v", v.Reasons)
+	}
+	for _, r := range publicVerdict(&cirun.Run{PullRequest: "1"}, v, "").Reasons {
+		if r.ExceptionShort || r.Exception != "" || strings.Contains(r.Message, "exception") {
+			t.Fatalf("public reason %+v", r)
+		}
+	}
+}

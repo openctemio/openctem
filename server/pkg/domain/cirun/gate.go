@@ -424,6 +424,14 @@ type GateReason struct {
 // exception matches without enough approvals.
 const exceptionShortNote = "; an exception matches it, but a second approval of that exception is missing"
 
+// WithoutException is r without a word about the exception that lacks an
+// approval, for a verdict strangers read.
+func (r GateReason) WithoutException() GateReason {
+	r.Message = strings.TrimSuffix(r.Message, exceptionShortNote)
+	r.ExceptionShort, r.Exception = false, ""
+	return r
+}
+
 // GateSummary counts the run's findings.
 type GateSummary struct {
 	Evaluated   int `json:"evaluated"`

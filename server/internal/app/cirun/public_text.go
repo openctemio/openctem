@@ -43,7 +43,8 @@ func JobVerdict(run *cirun.Run, v *Verdict) *Verdict {
 
 // publicVerdict is a copy of v fit for strangers: each reason about a finding
 // the pull request did not add keeps only its code and mode, a secret the
-// pull request adds is named by its kind, and an exception loses its reason.
+// pull request adds is named by its kind, an exception loses its reason, and no reason says that
+// an exception lacks an approval.
 // now is the code host's answer (publicRepository).
 func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 	out := *v
@@ -58,6 +59,7 @@ func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 		comparable = false
 	}
 	for i, r := range v.Reasons {
+		r = r.WithoutException()
 		switch {
 		case r.Code == cirun.ReasonOverride:
 			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, Message: "an exception for this commit is active"}
