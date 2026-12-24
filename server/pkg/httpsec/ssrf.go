@@ -17,6 +17,7 @@ package httpsec
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -630,6 +631,9 @@ func wrapClient(timeout time.Duration, tr *http.Transport, d guardedDialer, opts
 	if o.class == ClassAI && timeout > 0 {
 		// A model sends its headers when the whole answer is there.
 		tr.ResponseHeaderTimeout = timeout
+	}
+	if o.trust != nil {
+		tr.TLSClientConfig = &tls.Config{RootCAs: o.trust, MinVersion: tls.VersionTLS12}
 	}
 	return &http.Client{
 		Timeout:       timeout,
