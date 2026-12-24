@@ -77,7 +77,7 @@ func (s *VulnerabilityService) cveExposureQuery(ctx context.Context, c FilterCal
 	spec := &filterspec.Spec{Root: &filterspec.Node{Leaf: &filterspec.Leaf{
 		Field: "cve_id", Op: filterspec.OpIn, Values: []any{cveID},
 	}}}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return vulnerability.CVEExposureQuery{}, err
 	}

@@ -29,7 +29,18 @@ import { sessionEndReason } from '@/features/auth/lib/session-ended'
 import { coalesceGet } from './request-dedupe'
 import { noteRateLimited } from './rate-limit-backoff'
 import { readCsrfCookie } from '@/lib/csrf-client'
-import { isTenantChangedError, tenantRequestSignal } from '@/lib/tenant-epoch'
+import {
+  isTenantChangedError,
+  notifyTenantChanged,
+  tenantChangedTo,
+  tenantRequestSignal,
+} from '@/lib/tenant-epoch'
+import { pageOrganizationHeaders } from '@/lib/page-organization'
+import {
+  isOrganizationMismatch,
+  notifyOrganizationMismatch,
+  organizationMismatchMessage,
+} from './organization-mismatch'
 
 // ============================================
 // CONFIGURATION
@@ -63,8 +74,12 @@ const readCSRFToken = readCsrfCookie
  * receives the auth + csrf cookies. Without the header the backend rejects
  * the mutation with `403 csrf_token_missing_header`. GET/HEAD are passed
  * through untouched. See server/internal/infra/http/middleware/csrf.go.
+ *
+ * An API call refused because the session was for another organization than
+ * the page (alignOrganization) puts the session right too: a GET is then sent
+ * once more, a write is answered with the refusal and the person is told.
  */
-export function csrfFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export async function csrfFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const opts: RequestInit = { credentials: 'include', ...init }
   const headers = new Headers(opts.headers)
 
@@ -79,7 +94,33 @@ export function csrfFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   }
 
   opts.headers = headers
-  return fetch(input, opts)
+  const sentAt = Date.now()
+  const response = await fetch(input, opts)
+  if (response.status !== 409 || isServer() || !isApiCall(input)) return response
+  const code = (
+    (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: string } | null
+  )?.code
+  if (!isOrganizationMismatch({ statusCode: 409, code })) return response
+  const aligned = await alignOrganization(sentAt)
+  if (!isRead(opts.method)) {
+    if (aligned !== 'moved') notifyOrganizationMismatch()
+    return response
+  }
+  return aligned === 'aligned' ? fetch(input, opts) : response
+}
+
+/** A call of the /api/v1 proxy (never the renewal itself, which would wait for itself). */
+function isApiCall(input: RequestInfo | URL): boolean {
+  const raw = input instanceof Request ? input.url : String(input)
+  return new URL(raw, window.location.origin).pathname.startsWith('/api/v1/')
+}
+
+function isRead(method: string | undefined): boolean {
+  const m = (method || 'GET').toUpperCase()
+  return m === 'GET' || m === 'HEAD'
 }
 
 /**
@@ -166,6 +207,40 @@ async function tryRefreshToken(options?: { force?: boolean }): Promise<boolean> 
  */
 export function refreshSession(options?: { force?: boolean }): Promise<boolean> {
   return tryRefreshToken(options)
+}
+
+/** When this tab last put the session on the organization it renders (ms). */
+let alignedAt = 0
+
+/**
+ * After a 409 ORGANIZATION_MISMATCH: makes the tab and the session name one
+ * organization again.
+ *
+ * - `moved`: the browser is in another organization than this tab (another tab
+ *   switched). The tab resets to it, as for every such switch.
+ * - `aligned`: the browser is in the tab's organization and only the access
+ *   token was for another one; it has been renewed, once however many requests
+ *   were refused (a request sent before that renewal needs no second one).
+ * - `failed`: the renewal was refused; its answer decides what happens next.
+ */
+async function alignOrganization(sentAt: number): Promise<'moved' | 'aligned' | 'failed'> {
+  const moved = () => {
+    if (!tenantChangedTo()) return false
+    notifyTenantChanged()
+    return true
+  }
+  if (moved()) return 'moved'
+  if (sentAt >= alignedAt) {
+    // Forced: the renewal another tab just made may be the one that was for
+    // the other organization.
+    if (!(await tryRefreshToken({ force: true }))) {
+      if (moved()) return 'moved'
+      handleRefreshFailure()
+      return 'failed'
+    }
+    alignedAt = Date.now()
+  }
+  return moved() ? 'moved' : 'aligned'
 }
 
 /** Answers sent with the old token may still arrive just after a renewal. */
@@ -284,6 +359,7 @@ export async function apiClient<T = unknown>(
     _skipRefreshRetry = false,
     _skipStepUpRetry = false,
     _skipStaleRetry = false,
+    _skipOrganizationRetry = false,
     ...fetchOptions
   } = options
 
@@ -353,6 +429,7 @@ export async function apiClient<T = unknown>(
   try {
     // Make request
     // Include credentials to send cookies (important for proxy auth)
+    const sentAt = Date.now()
     const response = await fetch(url, {
       ...fetchOptions,
       headers,
@@ -429,6 +506,22 @@ export async function apiClient<T = unknown>(
         if (await tryRefreshToken()) {
           return apiClient<T>(endpoint, { ...options, _skipStaleRetry: true })
         }
+      }
+
+      // The session was for another organization than this page, so the web
+      // server sent nothing (src/lib/page-organization.ts). Put it right once;
+      // a read is then repeated, a write is left to the person.
+      if (isOrganizationMismatch(error) && !isServer()) {
+        const aligned = _skipOrganizationRetry ? 'failed' : await alignOrganization(sentAt)
+        if (aligned === 'moved') {
+          throw new ApiClientError('The organization changed', 'TENANT_CHANGED', 409, { url })
+        }
+        const read = isRead(fetchOptions.method)
+        if (aligned === 'aligned' && read) {
+          return apiClient<T>(endpoint, { ...options, _skipOrganizationRetry: true })
+        }
+        if (!read) notifyOrganizationMismatch()
+        throw new ApiClientError(organizationMismatchMessage(), error.code, 409)
       }
 
       // No organization is open for this session: the page does not exist for
@@ -760,11 +853,13 @@ export async function uploadFile<T = unknown>(
     // Setup request
     xhr.open('POST', url)
 
-    // XHR does not go through the fetch wrapper (src/lib/csrf-client.ts).
+    // XHR does not go through the fetch wrappers (src/lib/csrf-client.ts,
+    // src/lib/page-organization.ts).
     const csrfToken = readCSRFToken()
     if (csrfToken) {
       xhr.setRequestHeader('X-CSRF-Token', csrfToken)
     }
+    for (const [k, v] of Object.entries(pageOrganizationHeaders())) xhr.setRequestHeader(k, v)
 
     // Progress handler
     if (onProgress) {

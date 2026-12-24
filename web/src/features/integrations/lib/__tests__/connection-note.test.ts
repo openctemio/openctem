@@ -104,7 +104,7 @@ describe('connectionNote', () => {
     ]) {
       const row = { status: 'pending', status_code: code }
       expect(connectionNote(row, translator('en'), 'en')).toEqual({
-        text: 'Not checked yet, Jira did not answer. It is tried again.',
+        text: 'Not checked yet, Jira did not answer. Will retry.',
         tone: 'warning',
       })
     }

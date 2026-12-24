@@ -290,6 +290,10 @@ func TestEnrichAndClassifyBatch_OracleUnavailableLeavesReachabilityUntouched(t *
 
 type fakeReachOracle struct{ set map[string]bool }
 
+func (o *fakeReachOracle) ReachableForPentest(ctx context.Context, tenantID shared.ID) (map[string]bool, error) {
+	return o.ReachableFromPublic(ctx, tenantID)
+}
+
 func (o *fakeReachOracle) ReachableFromPublic(_ context.Context, _ shared.ID) (map[string]bool, error) {
 	return o.set, nil
 }

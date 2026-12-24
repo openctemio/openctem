@@ -26,6 +26,7 @@
     - ApprovalMaterialChangeController
     - VEXRequestNoticeController
     - ApprovalDigestController
+    - WorkEmailController
     - FindingPriorityController
     - FindingPriorityReconcileController
     - PriorityAuditRetentionController

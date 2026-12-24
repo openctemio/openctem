@@ -9,13 +9,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/easm"
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/edgeaddr"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -285,6 +290,97 @@ func (r *AttributionRepository) NamesResolvingTo(ctx context.Context, tenantID s
 		out[id] = names
 	}
 	return out, rows.Err()
+}
+
+var _ scopeapp.RecordedAddressReader = (*AttributionRepository)(nil)
+
+// RecordedAddresses returns the addresses the inventory records for the
+// tenant's live assets named in names, or under one of parents: the address
+// assets they resolve to (resolves_to), the addresses a machine has
+// (asset_ip_addresses, kept by triggers) and ip_addresses of every type: the
+// table leaves out names and services. An address may come more than once.
+// For exclusions only (AddressesOf serves the web-port cap). Both lists are in
+// lower case without a trailing dot. Most names are stored in that form and
+// are compared as they are, exact ones through the name index; the few others
+// (not every asset type stores its name in lower case) come from
+// idx_assets_name_other_form.
+//
+// A parent is matched by the end of the name, one test per length: LIKE with
+// a list of patterns reads the trigram index once per pattern, which took
+// minutes for 50 of them on 250,000 assets.
+//
+// The ids are given to the joins as an array: the planner cannot estimate the
+// names in another form and would read every link of the tenant for a few names.
+func (r *AttributionRepository) RecordedAddresses(ctx context.Context, tenantID shared.ID, names, parents []string) ([]scopedom.RecordedAddress, error) {
+	if len(names) == 0 && len(parents) == 0 {
+		return nil, nil
+	}
+	args := []any{tenantID.String(), pq.Array(names), pq.Array(asset.AddressPropertyKeys())}
+	byLen := map[int][]string{}
+	for _, p := range parents {
+		p = "." + p
+		n := utf8.RuneCountInString(p)
+		byLen[n] = append(byLen[n], p)
+	}
+	lens := slices.Sorted(maps.Keys(byLen))
+	under := ""
+	for _, n := range lens {
+		args = append(args, pq.Array(byLen[n]))
+		under += fmt.Sprintf(" OR right(n, %d) = ANY($%d::text[])", n, len(args))
+	}
+	//nolint:gosec // G202: built from constants, lengths and placeholders; every value is bound
+	rows, err := r.db.QueryContext(ctx, `
+		WITH src AS MATERIALIZED (
+			SELECT id, name, CASE WHEN properties ?| $3::text[] THEN properties END AS props
+			  FROM (SELECT * FROM (SELECT id, name, properties, name AS n FROM assets
+			                        WHERE tenant_id = $1 AND deleted_at IS NULL) stored
+			         WHERE n = ANY($2::text[])`+under+`
+			        UNION ALL
+			        SELECT * FROM (SELECT id, name, properties, rtrim(lower(name), '.') AS n FROM assets
+			                        WHERE tenant_id = $1 AND deleted_at IS NULL AND name <> rtrim(lower(name), '.')) other
+			         WHERE n = ANY($2::text[])`+under+`) a)
+		SELECT s.name, ip.name, COALESCE(rel.last_verified, rel.created_at), NULL
+		  FROM src s
+		  JOIN asset_relationships rel ON rel.tenant_id = $1 AND rel.source_asset_id = s.id AND rel.relationship_type = 'resolves_to'
+		       AND rel.source_asset_id = ANY(ARRAY(SELECT id FROM src))
+		  JOIN assets ip ON ip.tenant_id = $1 AND ip.id = rel.target_asset_id AND ip.asset_type = 'ip_address' AND ip.deleted_at IS NULL
+		UNION ALL
+		SELECT s.name, host(x.addr), NULL, NULL
+		  FROM src s JOIN asset_ip_addresses x ON x.tenant_id = $1 AND x.asset_id = s.id
+		       AND x.asset_id = ANY(ARRAY(SELECT id FROM src))
+		UNION ALL
+		SELECT s.name, NULL, NULL, (SELECT jsonb_object_agg(k, s.props->k) FROM unnest($3::text[]) k WHERE s.props ? k)::text
+		  FROM src s WHERE s.props IS NOT NULL`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("recorded addresses of names: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []scopedom.RecordedAddress
+	for rows.Next() {
+		var (
+			name       string
+			addr, prop sql.NullString
+			seen       sql.NullTime
+		)
+		if err := rows.Scan(&name, &addr, &seen, &prop); err != nil {
+			return nil, fmt.Errorf("recorded addresses of names: %w", err)
+		}
+		if addr.Valid {
+			out = append(out, scopedom.RecordedAddress{Name: name, Address: addr.String, SeenAt: seen.Time})
+			continue
+		}
+		var props map[string]any
+		if err := json.Unmarshal([]byte(prop.String), &props); err != nil {
+			return nil, fmt.Errorf("recorded addresses of %q: %w", name, err)
+		}
+		for _, a := range asset.IPAddresses(props) {
+			out = append(out, scopedom.RecordedAddress{Name: name, Address: a})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("recorded addresses of names: %w", err)
+	}
+	return out, nil
 }
 
 // AddressesOf maps each of the given names (matched case-insensitively) to

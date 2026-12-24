@@ -506,7 +506,7 @@ Mail classes:
 |---|---|---|---|
 | Account security | account setup and set-password links (account setup, first owner, owner recovery), verification, password reset, password changed, welcome, MFA turned off, recovery code used, sign-in and security notices, domain managed, SSO change pending, SAML certificate expiry, support access, ownership transfer, notice that an e-mail channel was stopped | platform relay only, always (a test lists every mail method and pins its class) | not applicable |
 | Organization, no credential and no exposure data | invitation notice, member suspended or reactivated | organization relay when active | falls back to the platform relay |
-| Organization content | scheduled reports | organization relay when active | does not fall back: the error is returned (the organization may have chosen its relay for data-handling reasons) |
+| Organization content | scheduled reports, e-mail about a person's own work | organization relay when active | does not fall back: the error is returned (the organization may have chosen its relay for data-handling reasons) |
 
 Because verification mail is account security mail, an organization relay never counts as "e-mail is
 available" for the sign-up verification decision.
@@ -1198,6 +1198,9 @@ the owner team:
 - findings are moved, split off, merged or claimed from another task: the owners
   of both tasks are told, with counts and task titles only (never finding
   titles).
+
+A person switches them off with **My remediation tasks** in Account >
+Notifications.
 
 `email_digest` (`none` / `daily` / `weekly`) is stored but no digest sender
 exists yet, and no in-app notification is emailed individually, so the in-app

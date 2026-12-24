@@ -87,7 +87,7 @@ func TestExposureFlow_OrganizationRead(t *testing.T) {
 	if !f.Since.Equal(since) || !facts.since.Equal(since) {
 		t.Errorf("since %v (facts %v), want %v", f.Since, facts.since, since)
 	}
-	if f.Fixed.Drill != "/findings?resolved_at_gte="+url.QueryEscape("2026-09-26T00:00:00Z")+"&status=resolved" {
+	if f.Fixed.Drill != "/findings?resolved_at_gte="+url.QueryEscape("2026-09-26T00:00:00Z")+"&state=fixed" {
 		t.Errorf("fixed drill %s", f.Fixed.Drill)
 	}
 	if f.InProgress.Drill != "/findings?status=in_progress" {

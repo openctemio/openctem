@@ -318,6 +318,7 @@ type Preferences struct {
 	minSeverity  string
 	updatedAt    time.Time
 	autoWatch    bool
+	workEmailOff bool
 }
 
 // PreferencesParams contains parameters for creating/updating preferences.
@@ -328,6 +329,8 @@ type PreferencesParams struct {
 	MinSeverity  string
 	// AutoWatch switches "watch what I take part in" (nil keeps the value).
 	AutoWatch *bool
+	// WorkEmail switches e-mail about their own work (nil keeps the value).
+	WorkEmail *bool
 }
 
 // DefaultPreferences returns default preferences.
@@ -375,6 +378,15 @@ func (p *Preferences) WithAutoWatch(v bool) *Preferences {
 // they take part in (default on).
 func (p *Preferences) AutoWatch() bool { return p.autoWatch }
 
+// WorkEmail reports whether the person wants e-mail about their own work.
+func (p *Preferences) WorkEmail() bool { return !p.workEmailOff }
+
+// WithWorkEmail sets the switch read from persistence.
+func (p *Preferences) WithWorkEmail(v bool) *Preferences {
+	p.workEmailOff = !v
+	return p
+}
+
 // Getters
 func (p *Preferences) TenantID() shared.ID  { return p.tenantID }
 func (p *Preferences) UserID() shared.ID    { return p.userID }
@@ -420,7 +432,7 @@ func IsValidType(t string) bool {
 		TypeMemberLifecycle, TypeCISecurity, TypeSensorSecurity, TypeScopeChange,
 		TypeScanWindowOverride, TypeScanApproval, TypeAttackSurfaceDigest, TypeCoverageGap,
 		TypeFindingApproval, TypeFindingApprovalDigest, TypeMCPAccessRequest,
-		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation:
+		TypeEmergingThreat, TypeEmergingThreatDigest, TypeOwnerConfirmation, TypeRemediationTask:
 		return true
 	}
 	return false

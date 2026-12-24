@@ -29,6 +29,8 @@ admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until
 admin_sessions.elevation_reason
+admin_sessions.fresh_step_up_action
+admin_sessions.fresh_step_up_at
 admin_sessions.ip
 admin_sessions.pending_idp_issuer
 admin_sessions.pending_idp_subject
@@ -69,6 +71,8 @@ ai_knowledge_sources.created_by
 ai_knowledge_sources.decided_at
 ai_knowledge_sources.decided_by
 ai_knowledge_sources.rejected_reason
+ai_queue_pauses.paused_by
+ai_queue_pauses.tenant_id
 ai_run_knowledge.chunk_id
 ai_run_knowledge.document_id
 ai_run_knowledge.source_id
@@ -102,12 +106,16 @@ ai_triage_budgets.block_threshold_pct
 ai_triage_budgets.warn_threshold_pct
 ai_triage_results.analysis_summary
 ai_triage_results.business_impact
+ai_triage_results.claimed_until
 ai_triage_results.completed_at
+ai_triage_results.connection
+ai_triage_results.due_at
 ai_triage_results.error_message
 ai_triage_results.exploitability
 ai_triage_results.exploitability_details
 ai_triage_results.false_positive_likelihood
 ai_triage_results.false_positive_reason
+ai_triage_results.lane
 ai_triage_results.llm_model
 ai_triage_results.llm_provider
 ai_triage_results.metadata
@@ -121,6 +129,7 @@ ai_triage_results.risk_score
 ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
 ai_triage_results.started_at
+ai_triage_results.wait_reason
 api_keys.created_by
 api_keys.description
 api_keys.expires_at
@@ -1835,6 +1844,8 @@ scans.scan_workflow_id
 scans.scan_zone_id
 scans.scanner_config
 scans.scanner_name
+scans.schedule_claim_for
+scans.schedule_claim_until
 scans.schedule_cron
 scans.schedule_day
 scans.schedule_rrule
@@ -2157,6 +2168,8 @@ tenant_feature_denies.expires_at
 tenant_feature_denies.set_by
 tenant_identity_providers.allowed_domains
 tenant_identity_providers.auto_provision
+tenant_identity_providers.client_secret_expires_on
+tenant_identity_providers.client_secret_notice_days
 tenant_identity_providers.created_at
 tenant_identity_providers.created_by
 tenant_identity_providers.default_role
@@ -2211,6 +2224,7 @@ tenant_trusts.home_tenant_id
 tenant_trusts.requested_by
 tenant_wordlists.created_by
 tenant_wordlists.updated_by
+tenants.active_since
 tenants.ci_builtin_enforce
 tenants.created_by
 tenants.deletion_due_at
@@ -2482,6 +2496,10 @@ web_watches.last_fetched_at
 web_watches.last_run_id
 web_watches.last_status
 web_watches.parent_id
+work_email_queue.done_at
+work_email_settings.enabled_at
+work_email_settings.notice_done_at
+work_email_settings.updated_by
 work_item_subscriptions.added_by
 work_item_subscriptions.finding_id
 work_item_subscriptions.task_id

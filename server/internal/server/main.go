@@ -413,6 +413,9 @@ func run() int {
 		if services.SAML != nil {
 			services.SAML.SetCertExpiryMailer(services.Email)
 		}
+		if services.SSO != nil {
+			services.SSO.SetSecretExpiryMailer(services.Email)
+		}
 	}
 
 	// Wire SMTP availability checker into auth service for smart email verification.
@@ -499,13 +502,6 @@ func run() int {
 		services.AccessRequest.SetIPHashKey(cfg.Encryption.Key)
 	}
 	wireSignupEvents(services, repos, redisClient, cfg, log)
-
-	// Wire AI triage job enqueuer if service is enabled
-	if services.AITriage != nil {
-		aiTriageEnqueuer := jobs.NewAITriageEnqueuerAdapter(jobClient)
-		services.AITriage.SetJobEnqueuer(aiTriageEnqueuer)
-		log.Info("AI triage job enqueuer wired")
-	}
 
 	// ==========================================================================
 	// Handlers

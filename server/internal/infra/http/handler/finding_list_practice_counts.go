@@ -47,7 +47,8 @@ type FindingListResponse struct {
 	// PracticeCounts is present with include=practice_counts: the list's
 	// filter with its practice condition left out, counted per practice for
 	// the same caller (tenant, data scope and pentest membership applied).
-	PracticeCounts *FindingPracticeCountsResponse `json:"practice_counts,omitempty"`
+	PracticeCounts    *FindingPracticeCountsResponse `json:"practice_counts,omitempty"`
+	OutOfScopeReasons OutOfScopeReasons              `json:"out_of_scope_reasons,omitempty"`
 }
 
 // findingListIncludes takes the include param out of q (it is a response

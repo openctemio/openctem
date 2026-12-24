@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * One campaign (/remediation/campaigns/[id]): its owner, due date and
+ * One campaign (/campaigns/[id]): its owner, due date and
  * progress, the tasks it holds, and the changes its status allows (start,
  * complete, reopen, cancel). Every change needs findings:remediation:write
  * and the campaign's can_edit (a restricted caller may change a campaign

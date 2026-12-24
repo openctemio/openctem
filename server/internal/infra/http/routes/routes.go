@@ -313,7 +313,9 @@ type Handlers struct {
 
 	// Notification handlers
 	Notification *handler.NotificationHandler // nil if not initialized (no database)
-	Outbox       *handler.OutboxHandler       // nil if not initialized (no database)
+	// WorkEmailSettings: e-mail about people's own work (nil without a database).
+	WorkEmailSettings *handler.WorkEmailSettingsHandler
+	Outbox            *handler.OutboxHandler // nil if not initialized (no database)
 
 	// Bootstrap handler (combines multiple endpoints into one)
 	Bootstrap *handler.BootstrapHandler // nil if not initialized (no database)
@@ -556,7 +558,9 @@ func Register(
 
 	// Initialize per-user read endpoint rate limiter to prevent enumeration and scraping.
 	// Applied to all GET requests on authenticated tenant-scoped routes via
-	// buildTokenTenantMiddlewares (package-level variable).
+	// buildTokenTenantMiddlewares (package-level variable). Reset on every
+	// Register so a previous router's limiter cannot leak into this one.
+	readRateLimitMiddleware = nil
 	if cfg.RateLimit.Enabled {
 		rl := middleware.NewReadEndpointRateLimiter(
 			middleware.ReadEndpointRateLimitConfigFrom(cfg.RateLimit), log)
@@ -840,6 +844,7 @@ func Register(
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerWorkEmailSettingsRoutes(router, h.WorkEmailSettings, authMiddleware, userSync)
 	registerSharedSensorsSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingCorrelationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerFindingViewSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -886,7 +891,7 @@ func Register(
 
 	// AI Triage routes (tenant from JWT token)
 	// Always registered - handler handles nil service gracefully (returns 503)
-	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync, aiTriageRateLimiter,
+	registerAITriageRoutes(router, h.AITriage, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage))
 	registerAIAnalysisRoutes(router, h.AIAnalysis, authMiddleware, userSync,
 		h.ModuleGate.RequireModule(moduledom.ModuleAITriage), aiTriageRateLimiter)

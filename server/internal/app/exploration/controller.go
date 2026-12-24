@@ -22,6 +22,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/exploration"
@@ -393,6 +394,10 @@ func (c *Controller) dispatchOne(ctx context.Context, l *exploration.Lead, subj 
 	switch {
 	case errors.Is(err, scanapp.ErrCoverageBusy):
 		return false, nil // the capability's run is still active: next pass
+	case errors.Is(err, scope.ErrDerivedUnavailable):
+		c.logger.Warn("exploration: step waits for its scope check", "tenant_id", l.TenantID.String(),
+			"lead_id", l.ID.String(), "error", logger.SanitizeError(err))
+		return false, nil // nothing is known about the target: next pass
 	case err != nil:
 		if reason := scanapp.CoverageReadinessForRefusal(err); reason != "" {
 			return true, c.block(ctx, l, reason, c.cfg.RefusalRetry)

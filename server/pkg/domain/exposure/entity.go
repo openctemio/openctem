@@ -229,14 +229,14 @@ func (e *ExposureEvent) Title() string {
 
 // Description returns the description.
 func (e *ExposureEvent) Description() string {
-	return e.description
+	return e.shownDescription()
 }
 
-// Details returns a copy of the details.
+// Details returns a copy of the details as they are read (shown.go).
 func (e *ExposureEvent) Details() map[string]any {
 	result := make(map[string]any, len(e.details))
 	for k, v := range e.details {
-		result[k] = v
+		result[k] = e.shownDetail(k, v)
 	}
 	return result
 }
@@ -429,5 +429,5 @@ func (e *ExposureEvent) RemoveDetail(key string) {
 // GetDetail gets a detail value by key.
 func (e *ExposureEvent) GetDetail(key string) (any, bool) {
 	v, ok := e.details[key]
-	return v, ok
+	return e.shownDetail(key, v), ok
 }

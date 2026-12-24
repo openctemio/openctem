@@ -41,9 +41,7 @@ export function ScopePicker({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            {t('threatModel.picker.title', 'Generate a threat model')}
-          </CardTitle>
+          <CardTitle>{t('threatModel.picker.title', 'Generate a threat model')}</CardTitle>
         </CardHeader>
         <CardContent>
           <EmptyState
@@ -68,9 +66,7 @@ export function ScopePicker({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('threatModel.picker.title', 'Generate a threat model')}
-        </CardTitle>
+        <CardTitle>{t('threatModel.picker.title', 'Generate a threat model')}</CardTitle>
         <CardDescription>
           {t(
             'threatModel.picker.description',

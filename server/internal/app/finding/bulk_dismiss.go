@@ -527,7 +527,7 @@ func (s *VulnerabilityService) bulkDismissSelection(ctx context.Context, in Bulk
 	if err != nil {
 		return nil, err
 	}
-	where, err := filterspec.Compile(vulnerability.WithBranchOnlyDefault(in.Spec), vulnerability.FindingFields, actor)
+	where, err := filterspec.Compile(vulnerability.WithFindingDefaults(in.Spec), vulnerability.FindingFields, actor)
 	if err != nil {
 		return nil, err
 	}

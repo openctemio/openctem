@@ -110,7 +110,7 @@ export function EASMTopRisks() {
       {/* The link shares the title's line; the description takes the card's
           whole width under both, so a phone never squeezes it beside the link. */}
       <CardHeader className={TITLE_LINK_HEADER_CLASS}>
-        <CardTitle className="self-center text-base">
+        <CardTitle className="self-center">
           {t('easmReview.overview.fixFirst', 'Fix first')}
         </CardTitle>
         <CardAction className="row-span-1">
@@ -265,9 +265,7 @@ export function EASMDiscoveryHealth() {
   return (
     <Card data-testid="easm-discovery-health">
       <CardHeader>
-        <CardTitle className="text-base">
-          {t('easmReview.overview.discoveryHealth', 'Discovery')}
-        </CardTitle>
+        <CardTitle>{t('easmReview.overview.discoveryHealth', 'Discovery')}</CardTitle>
         <CardDescription>
           {t(
             'easmReview.overview.discoveryHealthHint',

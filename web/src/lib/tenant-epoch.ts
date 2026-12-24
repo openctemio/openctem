@@ -27,6 +27,7 @@
 
 import { env } from '@/lib/env'
 import { resetRequestDedupe } from '@/lib/api/request-dedupe'
+import { getPageOrganizationId, setPageOrganizationId } from '@/lib/page-organization'
 
 /** Thrown instead of sending a request after the organization changed. */
 export class TenantChangedError extends Error {
@@ -42,16 +43,18 @@ export const TENANT_CHANGED_EVENT = 'openctem:tenant-changed'
 
 const CHANNEL_NAME = 'openctem:tenant'
 
-let activeTenantId: string | null = null
 let epochController = new AbortController()
 
-/** The organization this tab renders (null before the first read). */
+/**
+ * The organization this tab renders (null before the first read). Every API
+ * request states it (src/lib/page-organization.ts).
+ */
 export function setActiveTenantId(id: string | null): void {
-  activeTenantId = id
+  setPageOrganizationId(id)
 }
 
 export function getActiveTenantId(): string | null {
-  return activeTenantId
+  return getPageOrganizationId()
 }
 
 /** The organization id the session cookie names, or null. */
@@ -79,12 +82,14 @@ export function readTenantCookieId(): string | null {
  * such requests on its own.
  */
 export function tenantChangedTo(): string | null {
+  const activeTenantId = getPageOrganizationId()
   if (!activeTenantId) return null
   const cookieId = readTenantCookieId()
   return cookieId && cookieId !== activeTenantId ? cookieId : null
 }
 
-function notifyChanged(): void {
+/** Starts the tab's reset when the session belongs to another organization. */
+export function notifyTenantChanged(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(TENANT_CHANGED_EVENT))
 }
 
@@ -97,7 +102,7 @@ function notifyChanged(): void {
  */
 export function tenantRequestSignal(method: string): AbortSignal | undefined {
   if (tenantChangedTo()) {
-    notifyChanged()
+    notifyTenantChanged()
     throw new TenantChangedError()
   }
   const m = method.toUpperCase()
@@ -240,7 +245,7 @@ export function loadedByHistory(): boolean {
 
 /** Test hook: forget the module state. */
 export function resetTenantEpochForTests(): void {
-  activeTenantId = null
+  setPageOrganizationId(null)
   epochController = new AbortController()
   try {
     window.sessionStorage.removeItem(VISITS_KEY)

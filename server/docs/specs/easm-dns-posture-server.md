@@ -28,7 +28,8 @@ Collecting:
   organizations. Without this, slow zones of one organization could make another's jobs expire.
 - **S5.** The job signer signs a DNS posture lookup for one domain only: a canonical name
   that is registered at a registry. It refuses a public suffix (`co.uk`), a name below a registered domain,
-  an address and a single label. A hosting provider's suffix (`github.io`) is a registered domain. The
+  an address, a single label and an internal zone such as `corp.lan`: a shared sensor asks the resolver of
+  the installation's operator. Internal names are not checked through a sensor and say so. A hosting provider's suffix (`github.io`) is a registered domain. The
   sensor also takes a name below one, which the platform does not use.
 - **S6.** The e-mail check, DNSSEC, CAA and DKIM are for registrable domains, as the e-mail check is today.
   A wildcard record (`*.example.com`) is checked through a name it answers for, since a job names hosts only.
@@ -50,6 +51,10 @@ Choosing and waiting:
   sensor, the match is kept with the finding, the name becomes due, and the next DNS check confirms
   it. Until then the finding says that it waits for the next DNS check. Receiving scan results never waits
   for a sensor.
+  - A match that could not be judged for 14 days stops waiting. The finding then says "This takeover could
+    not be confirmed by a DNS check", with the reason, and keeps saying it until a later check decides or
+    a new match arrives. Such matches are counted. The finding never looks as if nobody had checked it.
+  - A name that is not under a public domain gets that text at once, because no later check can judge it.
 
 Judging:
 
@@ -63,6 +68,13 @@ Judging:
   that gives the same text as a selector that cannot exist is not a key.
 - **S13.** Facts about a domain (DNSSEC state, soonest signature end, authorities allowed, DKIM keys) are
   kept with the time first seen and last checked. A value that changes starts a new "first seen".
+- **S14.** Nothing excluded from scope is asked directly. Lookups through the platform's resolver go on for
+  an excluded name. A question to a name server is left out when the name, the server's own name or the
+  address that would be dialled is excluded, and always when the exclusions cannot be read. The check
+  then says "not checked, excluded from scope": it raises nothing and closes nothing.
+  - Through a sensor, the job always carries the exclusions that apply, and the sensor compares the address
+    it is about to dial. A sensor that does not know that field is not given the job; the field is never
+    silently ignored. "Through a sensor" is not offered before this works.
 
 ## Acceptance scenarios
 
@@ -91,6 +103,11 @@ Judging:
 10. **Takeover** (S9): given Through a sensor and a takeover match on a name at a listed provider, then
     results are accepted at once, the finding says that it waits for the next DNS check, and after that check the takeover is open with the same
     fingerprint as Direct gives.
+   - **Given up**: no sensor for 14 days: the finding says that the takeover could not be confirmed and why,
+     the match is counted once, and a later check that can judge it still confirms it.
+   - **Internal name**: `db.corp.lan` says so at once and never waits.
+   - **Judged and not a takeover**: the alias stays in the organization, or ends at a host that is not on
+     the provider list: the finding says neither text, as today.
 11. **Broken chain** (S10): DS without a matching key: nothing after the first check, high after the
     second, resolved after the first good one. The zone is down: nothing. The resolver does not
     validate: `not checked`. A resolver with an exception for the domain: `not checked`.
@@ -129,6 +146,9 @@ Judging:
 - Migration with DNSSEC, the first that needs it: table `easm_dns_facts` with organization, domain
   asset, kind, value (JSON), first seen and last checked; key on the first three; removed with the asset.
   A new empty table: no lock on existing tables and no backfill.
+- Migration with pull request 3b: table `easm_takeover_sightings` with organization, asset, template, what
+  matched, sensor, command, when it was seen, its state (waiting or not confirmed) and the reason; key on
+  the first three, removed with the asset. New and empty: no backfill, no lock on existing tables.
 - Existing data: unchanged. Exposures keep their fingerprints when the way changes.
 - Size: up to four rows per registrable domain. 10,000 domains give 40,000 rows, read by key.
 - Time: a job with 50 names asks about 150 questions, 8 seconds at the sensor's 20 questions a second.
@@ -161,7 +181,9 @@ Each pull request ships alone and changes one thing.
 |---|---|---|
 | 1 | The platform's DNS client can ask what the collector asks (DNSSEC flags, DS, DNSKEY, CAA, signatures). Today's rules read collected answers. Still Direct only, no visible change but one: a name server in a private range is never asked, also when the operator opened that range; the asset then says "Not checked" and why, and open exposures stay open | S1, S2, S3, S6 |
 | 2 | Lookup jobs carry DNS posture; signer rule; limit on jobs in flight. The platform keeps the capability from a shared sensor's heartbeat (its manifest and config report are refused, so nothing may depend on them). Not used by anything yet | S4, S5 |
-| 3 | The setting, the waiting state, look-alikes and takeover | S7, S8, S9 |
+| 3a | One switch in front of the DNS checks, look-alikes and the name check after a scan; what happens while nothing can be asked. Always Direct, not used yet | S7, S8, first part |
+| 3b | A takeover match that waits for the next DNS check, and what the finding says when none can confirm it | S9 |
+| 3c | The setting and what the pages say while waiting. Last, when everything already obeys the switch | S7, S8 |
 | 4 | Facts table, DNSSEC facts and exposures | S10, S13 |
 | 5 | CAA facts | S11, first part |
 | 6 | DKIM facts, rules and selectors | S12 |
@@ -204,8 +226,11 @@ Filled in by each pull request.
 |---|---|
 | S1, S2 | `internal/app/easmdns`: `TestCollectedAnswersJudgeTheSame`, `TestMissingAnswerIsNotNoRecord`, `TestManyNameServers`, `TestPrivateNameServerKeepsTheExposure`; `pkg/dnsprobe`: `TestAsk_RecordedZones`, `TestAsk_ServerPolicy` |
 | S3, S6 | `internal/app/easmdns`: `TestNamesAreAskedPerDomain`, `TestCutCollectionConcludesNothing`, `TestNothingAskedNothingDecided`, `TestWildcardRecordIsStillChecked`, `TestEmailAsksRegisteredDomainsOnly` |
-| S4, S5 | |
-| S7 to S9 | |
+| S4 | `internal/app/lookupjob`: `TestAskTakesTurns`, `TestAskGivesUpItsTurn`; `internal/infra/postgres`: `TestLookupJobRepository_CreateBelow_DB` |
+| S5 | `internal/signer`: `TestSign_LookupRules`; `internal/infra/http/routes`: `TestDNSPosture_HeartbeatToJob_DB`; `internal/app/easmdns`: `TestThroughSensorIsTheSameAsDirect`, `TestThroughSensorChecksTheAnswer`, `TestInternalNamesNeverReachASharedSensor`; `tests/integration`: `TestMigrationLookupJobsDNSPosture` |
+| S7, S8 (first part) | `internal/app/easmdns`: `TestRoutedAsksOnlyTheChosenWay`, `TestNoSensorLeavesNamesDue`, `TestSensorGoesAwayHalfWay`, `TestNoAnswerInTime`, `TestInternalNameHasItsOwnOutcome`; `internal/app/easm`: `TestLookalikesWaitForTheSensor`, `TestCutLookalikeCollectionDecidesNothing`; `internal/app/ingest`: `TestProbeUnless`; `internal/infra/postgres`: `TestEASMDNSRepository_UncheckedIsNoFailure_DB` |
+| S14 | `internal/app/easmdns`: `TestExcludedIsNeverAskedDirectly`, `TestNameServerOnAnExcludedServersAddress`, `TestUnreadableExclusionsAskNobodyDirectly`, `TestExclusionKeepsTheExposure`, `TestNotExcludedIsStillJudged`, `TestHeldBackIsNotSilent`, `TestAliasOfAnExcludedNameIsNotAsked`; `internal/server`: `TestNameServersAreAskedDirectly_DB` |
+| S7 to S9 (rest) | |
 | S10, S13 | |
 | S11 | |
 | S12 | |

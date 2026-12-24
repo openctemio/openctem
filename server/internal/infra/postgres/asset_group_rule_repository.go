@@ -590,16 +590,7 @@ func (r *AssetGroupRepository) ListUsedRules(ctx context.Context, tenantID share
 
 // EditorActive implements assetgroup.RuleStore.
 func (r *AssetGroupRepository) EditorActive(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
-	var ok bool
-	err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM tenant_members
-			WHERE tenant_id = $1 AND user_id = $2 AND status = 'active'
-			  AND (expires_at IS NULL OR expires_at > NOW()))`,
-		tenantID.String(), userID.String()).Scan(&ok)
-	if err != nil {
-		return false, fmt.Errorf("check rule editor: %w", err)
-	}
-	return ok, nil
+	return mayActNow(ctx, r.db, tenantID, userID)
 }
 
 // ExcludedIDs implements assetgroup.RuleStore.

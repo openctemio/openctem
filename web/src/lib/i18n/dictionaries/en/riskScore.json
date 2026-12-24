@@ -176,6 +176,7 @@
   "riskScore.why.exposure": "Exposure: {value} ({factor}%)",
   "riskScore.why.formula": "Findings {findings} × exposure {exposure}% × criticality {criticality}%",
   "riskScore.why.formulaControls": "Findings {findings} × exposure {exposure}% × criticality {criticality}% × (1 − {reduction}% controls)",
+  "riskScore.why.hiddenFindings": "The score also counts findings you may not open",
   "riskScore.why.hide": "Hide explanation",
   "riskScore.why.howItWorks": "The worst severity sets the findings score; more findings of the same severity add less each time. Known-exploited findings count one severity higher.",
   "riskScore.why.kev": "KEV",

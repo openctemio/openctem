@@ -281,6 +281,10 @@ func registerScopeRoutes(
 		// targets, limited per member and per organization.
 		r.POST("/check", h.CheckScope, append([]Middleware{middleware.Require(permission.ScopeRead)}, scopeCheckLimit()...)...)
 
+		// Whether the last scope change is still being applied: for whoever
+		// sees the lists it changes.
+		r.GET("/effects", h.GetEffects, middleware.RequireAny(permission.FindingsRead, permission.AssetsRead))
+
 		// Scope settings (RFC-054 §6.3). Changing them widens or narrows the
 		// friction on widening: approvers only, with step-up.
 		r.GET("/settings", h.GetSettings, middleware.Require(permission.ScopeRead))

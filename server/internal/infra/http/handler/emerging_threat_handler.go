@@ -26,6 +26,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
+// stateFilterOpen is the state filter for new, acknowledged and remediating.
+const stateFilterOpen = "open"
+
 // EmergingThreatHandler serves /api/v1/emerging-threats.
 type EmergingThreatHandler struct {
 	service   *threatalertapp.Service
@@ -73,8 +76,13 @@ type EmergingThreatSummary struct {
 	LastEventKind string                 `json:"last_event_kind"`
 	EventAt       *time.Time             `json:"event_at"`
 	SourceAt      *time.Time             `json:"source_at"`
-	CreatedAt     time.Time              `json:"created_at"`
-	UpdatedAt     time.Time              `json:"updated_at"`
+	// CreatedAt is when the threat was first found to touch the
+	// organization. ClosedAt and StateReason say when and why a closed alert
+	// closed (null and empty while it is open).
+	CreatedAt   time.Time  `json:"created_at"`
+	ClosedAt    *time.Time `json:"closed_at"`
+	StateReason string     `json:"state_reason"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // EmergingThreatListResponse is a page of alerts and the viewer's counts.
@@ -152,7 +160,6 @@ type EmergingThreatDetail struct {
 	CVSSScore       *float64              `json:"cvss_score"`
 	PublishedAt     *time.Time            `json:"published_at"`
 	KEVDateAdded    string                `json:"kev_date_added"`
-	StateReason     string                `json:"state_reason"`
 	StateNote       string                `json:"state_note"`
 	StateChangedAt  *time.Time            `json:"state_changed_at"`
 	SuppressedUntil *time.Time            `json:"suppressed_until"`
@@ -192,14 +199,14 @@ func toEmergingSummary(a *threatalert.Alert) EmergingThreatSummary {
 		KEVRansomware: a.KEVRansomware, EPSS: a.EPSS, ConfirmedHosts: a.Confirmed, LikelyHosts: a.Likely,
 		PossibleHosts: a.Possible, InternetFacingHosts: a.InternetFacing, CriticalHosts: a.Critical, Product: a.Product, ProductCount: a.ProductCount,
 		ETSBreakdown: parts, LastEventKind: a.LastEventKind, EventAt: a.EventAt, SourceAt: a.SourceAt,
-		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+		CreatedAt: a.CreatedAt, ClosedAt: a.ClosedAt(), StateReason: a.StateReason, UpdatedAt: a.UpdatedAt}
 }
 
 func toEmergingDetail(d *threatalert.Detail) EmergingThreatDetail {
 	out := EmergingThreatDetail{EmergingThreatSummary: toEmergingSummary(&d.Alert), Rejected: d.Vuln.Rejected,
 		RecommendedAction: threatalert.ActionFor(&d.Alert, d.Vuln),
 		Description:       threatalert.PlainText(d.Vuln.Description, 1000), CVSSScore: d.Vuln.CVSSScore,
-		PublishedAt: d.Vuln.Published, StateReason: d.Alert.StateReason, StateNote: d.Alert.StateNote,
+		PublishedAt: d.Vuln.Published, StateNote: d.Alert.StateNote,
 		StateChangedAt: d.Alert.StateChangedAt, SuppressedUntil: d.Alert.SuppressedUntil, CanSuppress: d.AllInScope,
 		Assets: make([]EmergingThreatAsset, 0, len(d.Assets)), Timeline: make([]EmergingThreatEvent, 0, len(d.Timeline)),
 		Exploitation: string(advisory.Stronger(advisory.ExploitNone, d.Vuln.Exploitation)), ExploitationSources: d.Vuln.ExploitationSources,
@@ -294,10 +301,11 @@ func (h *EmergingThreatHandler) writeErr(w http.ResponseWriter, err error) {
 
 // List handles GET /api/v1/emerging-threats.
 // @Summary      List emerging-threat alerts
-// @Description  One alert per vulnerability that newly affects the organization (new CVE, KEV addition, EPSS jump), with the Emerging Threat Score and the level that decided delivery. Only alerts with at least one asset in the caller's data scope; the counts are hosts in scope (confirmed_hosts, likely_hosts, possible_hosts: a host that serves several ports is one). state=open (default) is new, acknowledged and remediating; state=all lists every state.
+// @Description  One alert per vulnerability that newly affects the organization (new CVE, KEV addition, EPSS jump), with the Emerging Threat Score and the level that decided delivery. Only alerts with at least one asset in the caller's data scope; the counts are hosts in scope (confirmed_hosts, likely_hosts, possible_hosts: a host that serves several ports is one). state=open (default) is new, acknowledged and remediating; state=all lists every state. view picks one tab instead; a state outside it answers 400. For a caller with a limited data scope the level, score, tier and product are those the hosts in scope give. The summary counts the three views (affected, unsure, closed) and, within the open view asked for, the levels and the other figures.
 // @Tags         Emerging threats
 // @Produce      json
 // @Security     BearerAuth
+// @Param        view      query string false "affected (open, a confirmed or likely host in scope), unsure (open, only hosts of unknown version) or closed; every alert is in exactly one"
 // @Param        level     query string false "immediate, digest or listed"
 // @Param        state     query string false "open (default), all, new, acknowledged, remediating, not_affected or resolved"
 // @Param        tier      query string false "confirmed or possible"
@@ -315,7 +323,7 @@ func (h *EmergingThreatHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f := threatalert.ListFilter{Level: threatalert.Level(q.Get("level")), Tier: threatalert.Tier(q.Get("tier")),
+	f := threatalert.ListFilter{View: threatalert.View(q.Get("view")), Level: threatalert.Level(q.Get("level")), Tier: threatalert.Tier(q.Get("tier")),
 		InternetOnly: q.Get("exposure") == "internet", KEVOnly: q.Get("kev") == queryParamTrue, Search: truncateQuery(q.Get("search"), 100)}
 	if f.Level != "" && !f.Level.IsValid() {
 		apierror.BadRequest("level must be immediate, digest or listed").WriteJSON(w)
@@ -325,10 +333,19 @@ func (h *EmergingThreatHandler) List(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("tier must be confirmed or possible").WriteJSON(w)
 		return
 	}
-	switch st := q.Get("state"); st {
-	case "", "open":
+	if f.View != "" && !f.View.IsValid() {
+		apierror.BadRequest("view must be affected, unsure or closed").WriteJSON(w)
+		return
+	}
+	switch st := q.Get("state"); {
+	case f.View != "" && (st == "" || (st == stateFilterOpen && f.View != threatalert.ViewClosed)):
+		// The view names its states.
+	case f.View != "" && !f.View.Holds(threatalert.State(st)):
+		apierror.BadRequest("the view " + string(f.View) + " has no alert in that state").WriteJSON(w)
+		return
+	case st == "" || st == stateFilterOpen:
 		f.States = []threatalert.State{threatalert.StateNew, threatalert.StateAcknowledged, threatalert.StateRemediating}
-	case sectionAll:
+	case st == sectionAll:
 	default:
 		if !threatalert.State(st).IsValid() {
 			apierror.BadRequest("state must be open, all, new, acknowledged, remediating, not_affected or resolved").WriteJSON(w)

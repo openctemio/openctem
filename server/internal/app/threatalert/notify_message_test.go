@@ -30,7 +30,8 @@ func (o oneAdmin) ActiveAdminIDs(context.Context, shared.ID) ([]shared.ID, error
 
 func newCapPlanner() (*Planner, *capInApp) {
 	c := &capInApp{}
-	p := &Planner{logger: logger.NewNop(), inApp: c, admins: oneAdmin{shared.NewID()}}
+	admin := shared.NewID()
+	p := &Planner{logger: logger.NewNop(), inApp: c, admins: oneAdmin{admin}, scopes: scopedPeople{admin: nil}}
 	return p, c
 }
 

@@ -74,8 +74,20 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 	if target == "" || target == vulnerability.FindingStatusResolved {
 		proof = s.proofToClose(ctx, tenantID)
 	}
+	var fixers map[shared.ID]Fixer
+	if (target == "" || target == vulnerability.FindingStatusResolved) && a.IsPerson() {
+		ids := make([]shared.ID, 0, len(findings))
+		for _, f := range findings {
+			ids = append(ids, f.ID())
+		}
+		var err error
+		if fixers, err = s.Fixers(ctx, tenantID, a.UserID, ids); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range findings {
 		facts := transitionFactsOf(f)
+		facts.Fixer, facts.OtherVerifier = fixers[f.ID()].UserID, fixers[f.ID()].OtherVerifier
 		facts.ProofToClose = proof
 		facts.TaskOwnerOnly = taskOnly[f.ID()]
 		facts.CanClaimFix = s.fixAppliers == nil || claimable[f.ID()]
@@ -90,7 +102,7 @@ func (s *VulnerabilityService) transitionFacts(ctx context.Context, tenantID sha
 }
 
 // proofToClose is the organization's "Proof needed to close" level. No
-// reader wired, or a read failure, asks for the most proof ("high").
+// reader wired, or a read failure, is empty: the strictest rule.
 func (s *VulnerabilityService) proofToClose(ctx context.Context, tenantID shared.ID) string {
 	if s.closureSettings == nil {
 		return ""
@@ -427,7 +439,8 @@ func readResolveEvidence(ctx context.Context, db *sql.DB, tenantID, findingID sh
 func (s *VulnerabilityService) recheckClosedWithoutProof(ctx context.Context, f *vulnerability.Finding, to vulnerability.FindingStatus,
 	closure vulnerability.Closure, facts vulnerability.TransitionFacts,
 ) {
-	if to != vulnerability.FindingStatusResolved || closure.Verification != vulnerability.VerificationAttested || s.proofOfFix == nil {
+	if to != vulnerability.FindingStatusResolved || s.proofOfFix == nil ||
+		(closure.Verification != vulnerability.VerificationAttested && closure.Verification != vulnerability.VerificationClosedByFixer) {
 		return
 	}
 	tier := vulnerability.FindingRiskTier(facts.Severity, facts.PriorityClass, facts.IsKEV)

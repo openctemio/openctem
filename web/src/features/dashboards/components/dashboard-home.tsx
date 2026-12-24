@@ -32,6 +32,7 @@ import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { useIsBelowSm } from '@/hooks/use-mobile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { OutOfScopeLine } from '@/features/shared/components/out-of-scope-line'
 import { EmptyState, PageHeader, PageStack } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
@@ -670,6 +671,10 @@ export function DashboardHome() {
                 onCustomize={canCustomize ? () => setCustomizing(true) : undefined}
               />
             )}
+            <OutOfScopeLine
+              open={data.data?.out_of_scope?.open}
+              critical={data.data?.out_of_scope?.critical}
+            />
           </>
         )}
       </PageStack>

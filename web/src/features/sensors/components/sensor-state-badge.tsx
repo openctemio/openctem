@@ -13,7 +13,7 @@ import {
   type FleetThresholds,
 } from '../lib/sensor-state'
 
-function ago(iso: string | undefined | null, now: number, tr?: Tr): string | null {
+function ago(iso: string | undefined | null, now: number, tr: Tr): string | null {
   if (!iso) return null
   if (Number.isNaN(new Date(iso).getTime())) return null
   // A heartbeat a few seconds "in the future" (clock skew) reads as just now.
@@ -27,8 +27,8 @@ function ago(iso: string | undefined | null, now: number, tr?: Tr): string | nul
 export function sensorStateDetail(
   sensor: Pick<Sensor, 'last_seen_at' | 'created_at'> & Parameters<typeof sensorState>[0],
   now: number = Date.now(),
-  thresholds?: FleetThresholds,
-  tr?: Tr
+  thresholds: FleetThresholds | undefined,
+  tr: Tr
 ): string | null {
   const state = sensorState(sensor, now, thresholds)
   const seen = ago(sensor.last_seen_at, now, tr)
@@ -36,27 +36,17 @@ export function sensorStateDetail(
     case 'online':
     case 'degraded':
     case 'refused':
-      return seen
-        ? tr
-          ? tr('sensors.state.detail.heartbeat', undefined, { ago: seen })
-          : `heartbeat ${seen}`
-        : null
+      return seen ? tr('sensors.state.detail.heartbeat', 'heartbeat {ago}', { ago: seen }) : null
     case 'late':
     case 'stale':
     case 'offline':
       return seen
-        ? tr
-          ? tr('sensors.state.detail.lastHeartbeat', undefined, { ago: seen })
-          : `last heartbeat ${seen}`
+        ? tr('sensors.state.detail.lastHeartbeat', 'last heartbeat {ago}', { ago: seen })
         : null
     case 'idle':
-      return seen
-        ? tr
-          ? tr('sensors.state.detail.lastRun', undefined, { ago: seen })
-          : `last run ${seen}`
-        : null
+      return seen ? tr('sensors.state.detail.lastRun', 'last run {ago}', { ago: seen }) : null
     case 'never_connected':
-      return tr ? tr('sensors.state.detail.noHeartbeat') : 'no heartbeat yet'
+      return tr('sensors.state.detail.noHeartbeat', 'no heartbeat yet')
     default:
       return null
   }

@@ -50,10 +50,43 @@ they only ask about names that are the tenant's (research/84 F9):
   against third parties;
 - a `rejected` name is never checked.
 
+**Exclusions.** An exclusion means "do not test this system". A lookup through the platform's resolver
+does not touch the system, so an inventory name is still looked up when it is excluded. Nothing excluded
+is asked **directly**, which only the lame delegation check does (below): not about an excluded name,
+and no name server that is excluded by its own name, by an alias, or by the address that would be
+dialled. When the exclusions cannot be read, no name server is asked directly. The delegation is then
+not judged: the outcome is `excluded` (`unknown` when the exclusions could not be read), the asset's
+Coverage says "Not checked", an open exposure stays open and none is raised.
+
 The filter is one tenant-scoped query (`DueTargets` in
 `easm_dns_repository.go`), matched the same way as the scope coverage count.
 A name that leaves the scope simply stops being due; its open exposures stay
 as they are until a person or a later in-scope check resolves them.
+
+**One way, no fallback.** Everything that asks DNS for these checks goes through one switch
+(`easmdns.Routed`, `internal/server/dns_way.go`): the checks, look-alikes, and the check of names a scan
+left out. Today it always says "directly". When the chosen way cannot answer, nothing is asked another
+way: the run ends, the names that are left stay due, and what was found before stays with its date. One
+domain without an answer in time goes to the end of the line; two in a row end the run. An undecided
+check counts as no failure of the asset, so no alert or pause follows from it.
+
+**Look-alike domains** follow the same rule. A candidate whose answers are incomplete, or whose name server
+question fails, keeps its last known answer and is checked again. When only the question for its addresses
+or its mail servers fails, the last known answer to that question stays and the rest is saved.
+
+**Through a platform sensor (built, not used yet).** `ThroughSensor` collects the same answers with a
+lookup job (`check.dns_posture@1`, the mechanism of
+[certificate lookups](certificate-transparency-monitoring.md)):
+
+- the job names one organization and one registered domain. The job signer refuses a public suffix, a
+  name below a registered domain, an address and every name that is not registered at a public registry
+  (`corp.lan`); the sensor asks only about names at or below the domain. Such internal names are not
+  checked on this way, and the check says so;
+- only a platform-owned sensor serves it. The platform learns the capability from the sensor's
+  heartbeat, since it refuses such a sensor's manifest and config report;
+- the answer is replayed against what was asked: other answers are dropped, a broken one is an error;
+- at most two jobs wait or run at once on the installation, counted in `sensor_lookup_jobs` for all
+  replicas, and organizations take turns. An asker waits 200 seconds from when its job has a place.
 
 ## Dangling DNS
 
@@ -120,6 +153,15 @@ space, or no record). A missing target that now answers from a third party
 keeps `dangling_cname` open and raises a suspected `subdomain_takeover`; a
 takeover template match on a name whose CNAME chain ends at a listed provider
 is confirmed without an earlier DNS-only record (`provider_unclaimed_page`).
+
+**Addresses in a takeover exposure.** It names the public addresses the name
+answers from and says "a private address" for others. The rule is
+`contract/addrscope`, for IPv4 and IPv6. Rows stored earlier keep their values
+and are read the same way (`pkg/domain/exposure/shown.go`), a search included;
+the next check writes them the new way. The names of the alias chain and its
+target stay as DNS gave them: they are what makes a takeover understandable. The
+scan preview follows the same rule for addresses, and still says which zone a
+target goes to, because that is its purpose.
 Flow diagram and response classes: [easm.md](easm.md#4p-dangling-dns-lifecycle-built).
 
 ```mermaid
@@ -212,7 +254,8 @@ address is not judged at all, so a private name server is never called lame.
 When that leaves nothing to judge (also when the parent zone's own servers are
 private, as in a split zone), the outcome is `private_name_server`: the asset's
 Coverage says "Not checked", names the server (never its address), and an open
-exposure stays open.
+exposure stays open. When a name server is left out because of an exclusion, the
+delegation is not judged at all, also when other servers could be asked.
 
 ## Scale and politeness
 

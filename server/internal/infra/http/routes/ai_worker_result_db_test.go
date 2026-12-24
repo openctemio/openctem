@@ -125,9 +125,9 @@ func (h *aiWorkerHarness) auditCount(action string) int {
 
 const (
 	sgConfirm  = `{"kind":"verdict","payload":{"verdict":"true_positive","reason":"Reproduced from the response."},"confidence":0.92,"evidence":[{"ref":"bundle:finding.title"}]}`
-	sgLowerSev = `{"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}`
+	sgLowerSev = `{"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"},{"ref":"bundle:finding.internet_accessible","quote":"false"}]}`
 	sgSummary  = `{"kind":"summary","payload":{"text":"Upgrade TLS."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]}`
-	sgFP       = `{"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.title"}]}`
+	sgFP       = `{"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture."},"confidence":0.95,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]}`
 )
 
 func TestAIWorkerResult_AppliedOnceWithProvenance_DB(t *testing.T) {
@@ -145,16 +145,16 @@ func TestAIWorkerResult_AppliedOnceWithProvenance_DB(t *testing.T) {
 		t.Fatal("the result was not taken")
 	}
 	got := outcomes(d)
-	// Confirming adds risk information and applies (auto-apply); lowering
-	// the severity is never automatic: a request a person decides.
-	if got["verdict"] != aianalysis.ActionApplied || got["severity"] != aianalysis.ActionRequested || got["summary"] != aianalysis.ActionCommented {
+	// Confirming adds risk information and applies (auto-apply); lowering the
+	// severity stays a comment: a worker's model cannot be asked a second time.
+	if got["verdict"] != aianalysis.ActionApplied || got["severity"] != aianalysis.ActionCommented || got["summary"] != aianalysis.ActionCommented {
 		t.Fatalf("outcomes %v %+v", got, d.Actions)
 	}
 	if status, sev := h.findingState(f); status != "confirmed" || sev != "medium" {
 		t.Fatalf("finding %s/%s, want confirmed/medium (the downgrade waits for a person)", status, sev)
 	}
-	if n := h.count(`SELECT count(*) FROM finding_severity_requests WHERE finding_id = $1 AND status = 'pending' AND requested_by = $2`, f, a.ID.String()); n != 1 {
-		t.Fatalf("%d pending severity requests by the AI agent, want 1", n)
+	if n := h.count(`SELECT count(*) FROM finding_severity_requests WHERE finding_id = $1 AND status = 'pending' AND requested_by = $2`, f, a.ID.String()); n != 0 {
+		t.Fatalf("%d pending severity requests by the AI agent, want none", n)
 	}
 
 	r := h.runRow(run.ID)
@@ -196,7 +196,9 @@ func TestAIWorkerResult_AppliedOnceWithProvenance_DB(t *testing.T) {
 	}
 }
 
-func TestAIWorkerResult_FalsePositiveIsOnlyARequest_DB(t *testing.T) {
+// A worker's opinion that lowers a finding files nothing: the platform cannot
+// ask its model a second time. A person reads the comment and decides.
+func TestAIWorkerResult_FalsePositiveIsOnlyAComment_DB(t *testing.T) {
 	h := newAIWorkerHarness(t)
 	h.autoApplyTriage()
 	a := h.aiAgentOnWorkers("triage")
@@ -205,21 +207,20 @@ func TestAIWorkerResult_FalsePositiveIsOnlyARequest_DB(t *testing.T) {
 	run := h.askScheduled(a, f)
 	h.hold(run, worker)
 	d := h.deliver(run, worker, resultDoc(run.ID.String(), "completed", "["+sgFP+"]"))
-	if got := outcomes(d); got["verdict"] != aianalysis.ActionRequested {
-		t.Fatalf("outcomes %v", got)
+	if got := d.Actions; len(got) != 1 || got[0].Outcome != aianalysis.ActionCommented || got[0].Reason != "worker_opinion" {
+		t.Fatalf("actions %+v, want a comment", got)
 	}
 	if status, _ := h.findingState(f); status != "new" {
 		t.Fatalf("an AI false positive changed the status to %s", status)
 	}
-	var status, by string
-	if err := h.db.QueryRowContext(context.Background(), `SELECT status, requested_by FROM finding_status_approvals WHERE finding_id = $1`, f).Scan(&status, &by); err != nil {
-		t.Fatal(err)
+	if n := h.count(`SELECT count(*) FROM finding_comments WHERE finding_id = $1 AND content LIKE '%Please decide: this is the opinion of an AI worker%'`, f); n != 1 {
+		t.Fatalf("%d comments that ask a person, want 1", n)
 	}
-	if status != "pending" || by != a.ID.String() {
-		t.Fatalf("FP request %s by %s, want pending by the AI agent", status, by)
+	if n := h.count(`SELECT count(*) FROM finding_status_approvals WHERE finding_id = $1`, f); n != 0 {
+		t.Fatalf("%d requests filed", n)
 	}
 	if r := h.runRow(run.ID); r.Outcome != aidom.OutcomeProposed {
-		t.Fatalf("run outcome %s, want proposed", r.Outcome)
+		t.Fatalf("run outcome %s, want proposed (a person decides)", r.Outcome)
 	}
 }
 

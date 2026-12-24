@@ -59,6 +59,17 @@ import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
 import { RoutingRulesDialog } from '@/features/integrations/components/routing-rules-dialog'
+import { HealthStatus } from '@/components/ui/health-status'
+import {
+  useTicketingStatusList,
+  type ConnectionStatus,
+} from '@/features/integrations/api/use-ticketing-status'
+import {
+  CONNECTION_STATE_HEALTH,
+  connectionCause,
+  listState,
+  needsAttention,
+} from '@/features/integrations/lib/connection-state'
 import { JiraChangesSection } from '@/features/integrations/components/jira-changes-line'
 import { TicketChangesDialog } from '@/features/integrations/components/ticket-changes-dialog'
 import { JiraWebhookDialog } from '@/features/integrations/components/jira-webhook-dialog'
@@ -144,13 +155,29 @@ function getProjectKey(integration: Integration): string {
 // Status badge
 // ─────────────────────────────────────────────────────────
 
-function StatusBadge({ integration }: { integration: Integration }) {
+function StatusBadge({
+  integration,
+  status,
+}: {
+  integration: Integration
+  status?: ConnectionStatus
+}) {
   const { t } = useTranslation()
   if (!isSupported(integration)) {
     return (
       <Badge variant="outline">
         {t('ticketingIntegration.status.notSupported', 'Not supported')}
       </Badge>
+    )
+  }
+  if (status) {
+    const state = listState(status)
+    return (
+      <HealthStatus
+        state={CONNECTION_STATE_HEALTH[state]}
+        value={state}
+        label={t(`ticketingIntegration.state.${state}`)}
+      />
     )
   }
   return <IntegrationHealth status={integration.status} />
@@ -936,7 +963,8 @@ function TicketingRowActions({ integration }: { integration: Integration }) {
 }
 
 function useColumns(
-  profilesOf: (integrationId: string) => MappingProfile[]
+  profilesOf: (integrationId: string) => MappingProfile[],
+  statusOf: Map<string, ConnectionStatus>
 ): ColumnDef<Integration>[] {
   const { t } = useTranslation()
   return useMemo<ColumnDef<Integration>[]>(
@@ -949,19 +977,20 @@ function useColumns(
             primary={row.original.name}
             secondary={
               isSupported(row.original)
-                ? row.original.status === 'error'
-                  ? connectionProblem(
-                      row.original,
-                      t,
-                      t(
-                        'ticketingIntegration.actions.couldNotConnect',
-                        '{name} could not connect',
-                        {
-                          name: row.original.name,
-                        }
-                      )
-                    ).message
-                  : row.original.description
+                ? (connectionCause(statusOf.get(row.original.id), t) ??
+                  (row.original.status === 'error'
+                    ? connectionProblem(
+                        row.original,
+                        t,
+                        t(
+                          'ticketingIntegration.actions.couldNotConnect',
+                          '{name} could not connect',
+                          {
+                            name: row.original.name,
+                          }
+                        )
+                      ).message
+                    : row.original.description))
                 : t(
                     'ticketingIntegration.unsupportedNote',
                     'This provider has no client yet, so this connection does nothing.'
@@ -976,7 +1005,9 @@ function useColumns(
         // The row's state: a phone card shows it on its title line.
         meta: { kind: 'status' },
         header: t('ticketMapping.connection.columnState', 'State'),
-        cell: ({ row }) => <StatusBadge integration={row.original} />,
+        cell: ({ row }) => (
+          <StatusBadge integration={row.original} status={statusOf.get(row.original.id)} />
+        ),
       },
       {
         id: 'project',
@@ -1014,7 +1045,7 @@ function useColumns(
         ),
       },
     ],
-    [t, profilesOf]
+    [t, profilesOf, statusOf]
   )
 }
 
@@ -1400,6 +1431,11 @@ export default function TicketingIntegrationPage() {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const params = useSearchParams()
+  const { data: statusData } = useTicketingStatusList()
+  const statusOf = useMemo(
+    () => new Map((statusData?.connections ?? []).map((c) => [c.integration_id, c])),
+    [statusData]
+  )
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const {
@@ -1426,7 +1462,7 @@ export default function TicketingIntegrationPage() {
     () => (id: string) => profilesByConnection.get(id) ?? [],
     [profilesByConnection]
   )
-  const columns = useColumns(profilesOf)
+  const columns = useColumns(profilesOf, statusOf)
 
   // A link from the old mapping list (?new=1&integration=&kind=&project=&type=):
   // only a person who may create mappings gets the dialog.
@@ -1436,7 +1472,9 @@ export default function TicketingIntegrationPage() {
   // The shared strip groups; an unsupported row does nothing, so it needs
   // attention rather than counting as pending.
   const groupOf = (c: (typeof connections)[number]): IntegrationStatusGroup | null =>
-    isSupported(c) ? integrationStatusGroup(c.status) : 'attention'
+    !isSupported(c) || needsAttention(statusOf.get(c.id))
+      ? 'attention'
+      : integrationStatusGroup(c.status)
 
   const connectButton = (
     <Can route="POST /api/v1/integrations">
@@ -1461,7 +1499,7 @@ export default function TicketingIntegrationPage() {
           {connectButton}
         </PageHeader>
 
-        <div id="field-mapping" className="scroll-mt-20">
+        <PageStack id="field-mapping" className="scroll-mt-20">
           <IntegrationList
             rows={connections}
             isLoading={isLoading}
@@ -1492,7 +1530,7 @@ export default function TicketingIntegrationPage() {
               />
             )}
           </IntegrationList>
-        </div>
+        </PageStack>
 
         {preset && createOpen && (
           <CreateMappingDialog open onOpenChange={setCreateOpen} initial={preset} />

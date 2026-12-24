@@ -249,7 +249,7 @@ widget has `widget_type` `metric` or `note` and a `config` of this form
   | `certificates.expiry` | category: certificates expired, or expiring within 7, 8-30 and 31-90 days | none | `assets` |
   | `surface.posture` | posture: grade A to F, score, the six category deductions, the next grade and how many fix-plan steps reach it; building until the first computation, not measured with no surface asset; module `attack_surface`, `assets:read` on a personal read; opens `/attack-surface/posture` | none | `easm_posture_assets`, see [easm-posture.md](easm-posture.md) |
   | `exceptions.expiring` | category: accepted findings whose acceptance ends within 7, 8-30 days or later | none | `findings` |
-  | `intel.emerging_threats` | category: open emerging-threat alerts affecting the scope, by level (immediate, digest, listed); module `threat_intel` | none | `threat_alerts` + `threat_alert_assets`, see "Emerging threats" |
+  | `intel.emerging_threats` | category: open emerging-threat alerts affecting the scope, by level (immediate, digest, listed) and `unsure` (no known version); module `threat_intel` | none | `threat_alerts` + `threat_alert_assets`, see "Emerging threats" |
 
 - **Shapes and visualizations.** scalar: stat, progress; ratio: progress,
   stat; duration: stat; category: bar, column, table, donut, stat; time
@@ -781,12 +781,13 @@ we act on now". It is computed into the snapshot like every widget. Code:
   the read's data scope (`threat_alert_assets`, `filterspec.ScopeSQL`). A
   personal read uses the owner's data scope, so a scoped member counts only
   the alerts the list shows them; an organization read counts every alert.
-- **Rows.** `immediate`, `digest`, `listed` (in this order, ordinal): the
-  open alerts (new, acknowledged, remediating) of each level. A row opens
-  `/emerging-threats?level=<level>&state=open`, whose total equals the row;
-  an empty row has no link. The list page reads and writes its filters
-  (`level`, `state`, `tier`, `exposure`, `search`, `page`, `per_page`) in the
-  URL with the list API's names (`web/src/features/emerging-threats/url-filters.ts`).
+- **Rows.** `immediate`, `digest`, `listed`, `unsure` (in this order,
+  ordinal): the open alerts with a confirmed or likely host in scope, by level,
+  then the open alerts whose hosts in scope all have an unknown version. A row
+  opens `/emerging-threats?view=affected&level=<level>` or `?view=unsure`,
+  whose total equals the row; an empty row has no link. The list page reads and
+  writes its filters (`view`, `level`, `state`, `exposure`, `search`, `page`,
+  `per_page`) in the URL with the list API's names (`web/src/features/emerging-threats/url-filters.ts`).
 - **Not measured** `no_threat_alerts`: no alert in any state has ever
   affected an asset in the scope, so "no open alert" is not shown as an
   all-clear. Alerts seen but none open is a real empty figure. The decision
@@ -1009,7 +1010,7 @@ scoped read never does (the same rule as the findings list).
 
 | Table | Grain | Columns |
 |---|---|---|
-| `dash_asset_state` (F1) | asset × dimension combination | `lens` (open, fixed, dispositioned), `severity`, `priority_class` (`none` = unclassified), `sla_state` (ok, warning, breached, none), `source`, `kev`, `reachable`, `age_band` (0-30, 31-60, 61-90, 90+ for open findings, `na` otherwise), `pentest_campaign_id` → `finding_count`, `epss_sum` |
+| `dash_asset_state` (F1) | asset × dimension combination | `lens` (open, fixed, dispositioned, obsolete, out_of_scope), `severity`, `priority_class` (`none` = unclassified), `sla_state` (ok, warning, breached, none), `source`, `kev`, `reachable`, `age_band` (0-30, 31-60, 61-90, 90+ for open findings, `na` otherwise), `pentest_campaign_id` → `finding_count`, `epss_sum` |
 | `dash_asset_day` (F2) | asset × UTC day × severity × priority × `pentest_campaign_id` (as in F1), monthly partitions on `day` | `opened`, `fixed`, `dispositioned`, `reopened`, `net_open_delta`, `fixed_within_sla`, `fix_hours_hist` (12 log2 buckets: under 1 h, 1-2 h, ... 1024 h and more) |
 | `dash_asset_rank` (F3) | asset × list kind × partition, top 10 | kinds `fix_next` (priority, severity, newest), `sla_due` (earliest SLA deadline), `oldest` (first detected); `finding_id`, `priority_class`, `severity`, `sort_at` |
 | `dash_dirty_assets` | one row per pending mark | `tenant_id`, `asset_id`, `reasons` (bits), `marked_at` |
@@ -1060,6 +1061,22 @@ asset_id, day)`; `dash_asset_rank (tenant_id, kind, asset_id, rank)`;
 Row-level security policies exist on all five tables in shadow mode, like the
 other tenant tables; isolation is enforced by `tenant_id` in every query.
 
+### Out of scope and obsolete findings
+
+Two states of `dash_asset_state` hold what no other figure counts:
+
+- `out_of_scope`: an open finding whose asset is out of scope
+  ([out-of-scope.md](out-of-scope.md)). It is in no widget, trend or rank list. Every dashboard read carries its
+  total for the read's own scope as `out_of_scope` (`open`, `critical` and the findings list that shows them), and
+  the page prints one line under the widgets: "Out of scope: 28 open findings (3 critical)". The line needs
+  `findings:read`, and is absent when nothing is hidden.
+- `obsolete`: a finding that went away without a fix (`ClosureReason.IsObsolete`). It leaves the open count on its
+  close date and is never counted as fixed, in the state, the daily flow or the time to fix.
+
+The live dashboard queries (executive summary, statistics, program and cycle metrics, risk snapshots) leave
+out-of-scope findings out the same way, and the executive summary returns `out_of_scope_open` and
+`out_of_scope_critical`. Risk snapshots already stored are history and are not rewritten.
+
 ### Change marking
 
 AFTER triggers append `(tenant_id, asset_id, reasons)` to
@@ -1068,8 +1085,8 @@ AFTER triggers append `(tenant_id, asset_id, reasons)` to
 | Table | Trigger | Reason bit |
 |---|---|---|
 | `findings` | insert and delete: statement-level over the transition table, one row per distinct asset | 1 |
-| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, epss_score, resolved_at, last_reopened_at), and the old asset of a moved finding | 1 |
-| `assets` | insert, delete, update of asset_type, criticality, status, is_crown_jewel, exposure, is_internet_accessible, deleted_at, program_only, environment | 2 |
+| `findings` | update: statement-level over the old and new transition tables; marks the findings whose fact inputs changed (status, severity, priority_class, sla_status, sla_deadline, source, is_in_kev, is_reachable, first_detected_at, pentest_campaign_id, asset_id, branch_only, asset_out_of_scope, epss_score, resolved_at, last_reopened_at), and the old asset of a moved finding | 1 |
+| `assets` | insert, delete, update of asset_type, criticality, status, is_crown_jewel, exposure, is_internet_accessible, deleted_at, program_only, environment, and going out of scope or back | 2 |
 | `asset_group_members` | insert, update, delete (statement-level) | 4 |
 | `asset_owners` | insert, update, delete (statement-level) | 8 |
 | (time) | `dash_mark_aged_assets` | 16 |

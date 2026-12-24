@@ -143,7 +143,11 @@ func TestFindingActions_StatusSideEffects_DB(t *testing.T) {
 	})
 
 	t.Run("verify", func(t *testing.T) {
+		// The owner fixed it this time: memberA is the second person.
 		h.exec(`UPDATE findings SET status = 'fix_applied' WHERE id = $1`, fa.String())
+		h.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source)
+			VALUES ($1, $2, 'status_changed', 'user', $3, '{"old_status":"in_progress","new_status":"fix_applied"}'::jsonb, 'api')`,
+			h.tenant.String(), fa.String(), h.owner.String())
 		h.completeChecklistViaAPI(h.memberA, fa)
 		before := h.statusActivities(fa, h.memberA)
 		rec.reset()

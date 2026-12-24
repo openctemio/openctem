@@ -139,7 +139,7 @@ function LensCard({ lens }: { lens: OverviewLens }) {
           <div className="flex min-w-0 items-start gap-2.5">
             <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 space-y-1">
-              <CardTitle className="text-base">
+              <CardTitle>
                 {empty ? (
                   lens.label
                 ) : (
@@ -151,7 +151,7 @@ function LensCard({ lens }: { lens: OverviewLens }) {
               {lens.description && <CardDescription>{lens.description}</CardDescription>}
             </div>
           </div>
-          <span className="text-lg font-semibold tabular-nums">{formatNumber(lens.total)}</span>
+          <span className="tabular-nums text-section">{formatNumber(lens.total)}</span>
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-0">

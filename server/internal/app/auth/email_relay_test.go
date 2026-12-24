@@ -176,6 +176,9 @@ func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 	organizationMail := []string{
 		"SendMemberReactivatedEmail", "SendMemberSuspendedEmail", "SendReport",
 		"SendTeamInvitationEmail",
+		// Organization content (how much work someone has): like a report, it
+		// never falls back to the platform relay.
+		"SendWorkMail",
 	}
 	var got []string
 	typ := reflect.TypeOf(&EmailService{})

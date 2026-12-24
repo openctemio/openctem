@@ -118,8 +118,8 @@ records verification `covered_scan`; a `source_reported` one records `source_rep
 
 ## Proof needed to close
 
-`proof_to_close` in the same section (`none`, `critical`, `high`; empty is
-`none`) decides which tiers a person's resolve needs proof for
+`proof_to_close` in the same section (`none`, `critical`, `high`, `every`; empty
+is `none`) decides which tiers a person's resolve needs proof for
 (finding-status-lifecycle.md, "Evidence by risk"). The plan's `requirement`
 follows it: a tier the level does not cover asks for a note only. It applies
 at once; lowering it needs a recent authentication and tells the owners and

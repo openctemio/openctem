@@ -210,7 +210,7 @@ export function OrganizationSummary({
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">
+          <h2 className="text-section">
             {t('admin.org.summary.recent', 'Recent administrator actions on this organization')}
           </h2>
           <Button

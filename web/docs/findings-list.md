@@ -353,10 +353,11 @@ practice!=compliance`). The client never builds query text itself.
 
 ## Request budget
 
-A cold load of `/findings` sends at most 5 API requests: the session bootstrap, the support-access banner, one
-stats response (the organization total, for the empty state), one quick-views response and the list. The source
-catalog loads when the Source filter opens (or a source is already picked). Refresh sends each request once.
-`e2e/request-budget.json` holds the number.
+A cold load of `/findings` sends at most 6 API requests: the session bootstrap, one stats response (the organization
+total, for the empty state), one quick-views response, the list, the number of findings the list leaves out because
+their asset is out of scope, and whether a scope change is still being applied. The source catalog loads when the
+Source filter opens (or a source is already picked). Refresh sends each request once. `e2e/request-budget.json` holds
+the number.
 
 ## First load
 

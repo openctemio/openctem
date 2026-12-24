@@ -12,6 +12,7 @@ package ingest
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -39,12 +40,14 @@ func (c *AssetCorrelator) CorrelateNetworkDevice(ctx context.Context, tenantID s
 		cfg.MaxIPsPerAsset = DefaultMaxIPsPerAsset
 	}
 	ips := ExtractAllIPs(properties, incomingName)
-	if len(ips) == 0 {
-		return &CorrelationResult{}, nil
-	}
 	if len(ips) > cfg.MaxIPsPerAsset {
 		c.logger.Warn("network device has too many IPs, skipping correlation",
 			"name", logger.SanitizeValue(incomingName), "ip_count", len(ips))
+		return &CorrelationResult{}, nil
+	}
+	// Addresses that do not identify a machine never match.
+	ips = slices.DeleteFunc(ips, func(ip string) bool { return !asset.AddressIdentifiesMachine(ip) })
+	if len(ips) == 0 {
 		return &CorrelationResult{}, nil
 	}
 	matched, err := c.repo.FindNetworkDevicesByIPs(ctx, tenantID, ips)

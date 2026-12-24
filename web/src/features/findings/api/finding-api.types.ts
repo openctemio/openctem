@@ -256,6 +256,8 @@ export interface ApiFinding {
     is_internet_accessible?: boolean
     /** Crown jewel (list rows and the single finding). */
     is_crown_jewel?: boolean
+    /** Why the asset is out of scope; do_not_scan hides nothing. Absent in scope. */
+    out_of_scope_kind?: string
   }
   branch_id?: string
   component_id?: string
@@ -469,6 +471,8 @@ export interface ApiFinding {
   has_data_flow?: boolean // Lightweight flag for list views
   /** Seen only on a branch that does not count as exposure (feature / MR branch). */
   branch_only?: boolean
+  /** Its asset is not ours, retired or archived: left out of lists and counts by default. */
+  asset_out_of_scope?: boolean
   data_flow?: ApiDataFlow // Full data when fetching single finding
 
   // Secret-specific fields
@@ -642,6 +646,8 @@ export interface ApiFindingListResponse {
   links?: PaginationLinks
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
+  /** With out_of_scope=only: how many findings each reason hides. */
+  out_of_scope_reasons?: Record<string, number>
 }
 
 /** practice_counts of GET /findings: the list's filter without its practice condition, per practice. */
@@ -825,6 +831,8 @@ export interface FindingApiFilters {
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */
   informational?: boolean
+  /** Findings on out-of-scope assets: left out unless `only` or `include`. */
+  out_of_scope?: 'only' | 'include'
   /** Accepted risks that lapse by then (`P30D` = 30 days ahead). Sent as `acceptance_expires_at_lte`. */
   acceptance_expires_at_lte?: string
   /** The state lens: open | fixed | dispositioned | closed | all (research 24, C2). Sent as `state`. */

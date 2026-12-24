@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/liveness"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -41,6 +42,7 @@ const (
 
 // Field names and columns used more than once.
 const (
+	fieldStatus   = "status"
 	fieldTag      = "tag"
 	fieldProvider = "provider"
 	colID         = "a.id"
@@ -432,6 +434,9 @@ func build(scanned bool) *filterspec.Registry {
 			}},
 		filterspec.Field{Name: "scope_status", Type: filterspec.TypeEnum, Enum: []string{ScopeStatusInScope, ScopeStatusNotCovered, ScopeStatusExcluded, ScopeStatusInternal},
 			Ops: onlyIn, SQL: ScopeStatusSQL("a"), Expensive: true},
+		filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: onlyEq, SQL: colID,
+			Doc:           "assets out of scope (exclude by default)",
+			EnumTemplates: scope.OutOfScopeFilterSQL("out_of_scope_hides(a.out_of_scope_kind)")},
 		filterspec.Field{Name: "monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStateNames(), Ops: onlyIn,
 			SQL: MonitoringStateSQL("a", fmt.Sprint(scanned)), Expensive: true},
 		filterspec.Field{Name: "liveness", Type: filterspec.TypeEnum, Enum: livenessNames(), Ops: onlyIn,

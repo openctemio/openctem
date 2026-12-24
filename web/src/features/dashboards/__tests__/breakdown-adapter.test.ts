@@ -82,20 +82,22 @@ describe('breakdown widgets', () => {
       shape: 'category',
       category: {
         rows: [
-          { key: 'immediate', value: 2, drill: '/emerging-threats?level=immediate&state=open' },
+          { key: 'immediate', value: 2, drill: '/emerging-threats?level=immediate&view=affected' },
           { key: 'digest', value: 0 },
-          { key: 'listed', value: 3, drill: '/emerging-threats?level=listed&state=open' },
+          { key: 'listed', value: 3, drill: '/emerging-threats?level=listed&view=affected' },
+          { key: 'unsure', value: 4, drill: '/emerging-threats?view=unsure' },
         ],
-        total: 5,
+        total: 9,
       },
     }
     const m = widgetModel(v, spec('intel.emerging_threats'), false)
-    expect(m.result).toMatchObject({ shape: 'category', ordinal: true, total: 5 })
+    expect(m.result).toMatchObject({ shape: 'category', ordinal: true, total: 9 })
     const rows = m.result && m.result.shape === 'category' ? m.result.rows : []
     expect(rows.map((r) => r.label_key)).toEqual([
       'emergingThreats.level.immediate',
       'emergingThreats.level.digest',
       'emergingThreats.level.listed',
+      'emergingThreats.level.unsure',
     ])
   })
 

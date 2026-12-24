@@ -193,7 +193,7 @@ function DomainCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+        <CardTitle className="flex flex-wrap items-center gap-2">
           {domain.domain}
           <Badge variant={domain.effective ? 'outline' : 'secondary'}>
             {domain.effective ? t('settings.domains.verified') : t('settings.domains.notEffective')}

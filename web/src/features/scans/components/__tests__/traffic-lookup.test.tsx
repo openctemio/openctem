@@ -85,7 +85,7 @@ describe('Was this us?', () => {
     wrap(<TrafficLookup />)
     expect(await screen.findByText('Not recorded, so we cannot say no')).toBeInTheDocument()
     expect(screen.getByText('2 tasks have no full run log.')).toBeInTheDocument()
-    expect(screen.getByText(/cannot see tasks about findings/)).toBeInTheDocument()
+    expect(screen.getByText(/tasks about findings, may be outside your access/)).toBeInTheDocument()
     expect(screen.queryByText('No, none of our scans match')).not.toBeInTheDocument()
   })
 

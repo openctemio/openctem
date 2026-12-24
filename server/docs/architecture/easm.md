@@ -1096,7 +1096,8 @@ is recorded and silent; an outbox failure releases the claim for the next
 tick. The digest is one `attack_surface_digest` outbox event (counts, up to 10
 named changes, link to `/attack-surface/changes?from=&to=`) plus an in-app
 notification (`attack_surface_digest`) to each active owner and
-administrator. Settings: `weekly_digest_enabled`, `digest_weekday` on
+administrator. Its names and counts cover the inventory without the assets only
+private programs list. Settings: `weekly_digest_enabled`, `digest_weekday` on
 `/api/v1/easm/settings` (omitted keeps them). Web: Attack surface › Changes,
 and the Weekly digest switch on the monitoring card.
 

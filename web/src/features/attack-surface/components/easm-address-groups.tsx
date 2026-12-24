@@ -842,7 +842,7 @@ export function AddressGroupsCard({
     <Frame data-testid="decide-card-addresses" className={embedded ? 'space-y-3' : undefined}>
       <Head className={embedded ? 'space-y-1' : 'pb-3'}>
         {!embedded && (
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <Network className="h-4 w-4 text-muted-foreground" aria-hidden />
             {plural(
               t,

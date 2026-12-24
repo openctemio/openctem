@@ -38,6 +38,8 @@
   "campaigns.new.title": "New campaign",
   "campaigns.new.type": "Type",
   "campaigns.noun": "campaigns",
+  "campaigns.page.back": "Back to campaigns",
+  "campaigns.page.title": "campaign",
   "campaigns.progress.hidden": "Not shown to you",
   "campaigns.progress.label": "{percent} done",
   "campaigns.progress.openTasks": "{percent}, {count, plural, one {# open task} other {# open tasks}}",

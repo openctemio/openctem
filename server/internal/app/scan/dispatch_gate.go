@@ -229,6 +229,11 @@ type DispatchTargets struct {
 	// (SplitRanges); their pieces are in Allowed (or refused later, each on
 	// its own).
 	Split []SplitTarget
+
+	// Derived are the exclusions of a name that left out a target of
+	// Excluded, or cut one of Split, because the name resolves to an address
+	// of it.
+	Derived map[string][]scopedom.RuleRef
 }
 
 // Zone returns the scan zone an allowed target routes to, or nil when it is
@@ -286,8 +291,8 @@ func NewTargetGate(exclusions ScopeExclusionFilter, attr AttributionGate, zones 
 //     AllowNonNetworkTargets keeps only the private-range rule, applied
 //     after the act scope;
 //   - active scope exclusions, matched as on a scan run (URL and host:port
-//     forms included); a failed or unwired lookup returns an error (fail
-//     closed);
+//     forms included), and the addresses excluded names resolve to; a
+//     failed or unwired lookup returns an error (fail closed);
 //   - ownership (AttributionGate): the inventory asset behind a target
 //     (in.Assets, or the asset a typed target names) must be authorized for
 //     active checks, and no target may be or sit under a rejected name; a
@@ -306,7 +311,7 @@ func (s *Service) ResolveDispatchTargets(ctx context.Context, in DispatchTargets
 	if s.scopeExclusions == nil {
 		return nil, ErrDispatchGateUnavailable
 	}
-	ctx = attribution.WithPlacement(ctx, in.Placement)
+	ctx = WithExclusionMemo(attribution.WithPlacement(ctx, in.Placement), in.TenantID)
 	targets := dedupeTargets(in.Targets)
 	out := &DispatchTargets{}
 	if len(targets) == 0 {
@@ -387,10 +392,21 @@ func (s *Service) ResolveDispatchTargets(ctx context.Context, in DispatchTargets
 			return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: %w", err)
 		}
 	}
+	byName, err := s.excludedByName(ctx, in.TenantID, ordered)
+	if err != nil {
+		return nil, err
+	}
 	kept := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		if excluded[c.ID] {
 			out.Excluded = append(out.Excluded, byID[c.ID])
+			continue
+		}
+		if refs := byName[byID[c.ID]]; len(refs) > 0 {
+			if out.Derived == nil {
+				out.Derived = map[string][]scopedom.RuleRef{}
+			}
+			out.Excluded, out.Derived[byID[c.ID]] = append(out.Excluded, byID[c.ID]), refs
 			continue
 		}
 		kept = append(kept, byID[c.ID])
@@ -947,6 +963,28 @@ func WithNameAddresses(r NameAddressReader) ServiceOption {
 	return func(s *Service) { s.nameAddresses = r }
 }
 
+// exclusionAddressesOf are the addresses behind each name for the exclusion
+// match: every one the inventory records for the asset of that name, by a
+// link or on the asset, whatever its type (AddressesOf serves the web-port
+// cap, which reads less).
+func (s *Service) exclusionAddressesOf(ctx context.Context, tenantID shared.ID, names []string) (map[string][]string, error) {
+	r, ok := s.nameAddresses.(scope.RecordedAddressReader)
+	if !ok {
+		return s.nameAddresses.AddressesOf(ctx, tenantID, names)
+	}
+	recorded, err := r.RecordedAddresses(ctx, tenantID, names, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(names))
+	for _, a := range recorded {
+		if !slices.Contains(out[a.Name], a.Address) {
+			out[a.Name] = append(out[a.Name], a.Address)
+		}
+	}
+	return out, nil
+}
+
 // maxExclusionAssetLookup bounds the ids of one asset lookup.
 const maxExclusionAssetLookup = 5000
 
@@ -977,7 +1015,7 @@ func (s *Service) resolvingExclusionValues(ctx context.Context, in DispatchTarge
 			}
 		}
 		if len(hosts) > 0 {
-			addrsOf, err := s.nameAddresses.AddressesOf(ctx, in.TenantID, hosts)
+			addrsOf, err := s.exclusionAddressesOf(ctx, in.TenantID, hosts)
 			if err != nil {
 				return nil, fmt.Errorf("scope exclusion check failed, nothing dispatched: addresses behind names: %w", err)
 			}

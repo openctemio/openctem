@@ -30,12 +30,6 @@ test('the test sign-in posts its token to the app, cut off from the console', as
       posted.push({ url: r.url(), body: r.postData() ?? '' })
     }
   })
-  let started = { url: '', token: '' }
-  page.on('response', async (res) => {
-    if (/\/sso\/identity-provider-tests$/.test(res.url()) && res.ok()) {
-      started = (await res.json()) as typeof started
-    }
-  })
 
   await page.goto('/')
   const id = await page.evaluate(async () => {
@@ -54,10 +48,14 @@ test('the test sign-in posts its token to the app, cut off from the console', as
   await steps.getByPlaceholder('Client secret value').fill('typed-secret')
   await expect(run).toBeEnabled()
 
-  const [request] = await Promise.all([
+  // The pop-up can reach the provider before the console's answer is read here:
+  // wait for that answer too.
+  const [request, answer] = await Promise.all([
     context.waitForEvent('request', (r) => new URL(r.url()).hostname === 'example.okta.com'),
+    page.waitForResponse((res) => /\/sso\/identity-provider-tests$/.test(res.url()) && res.ok()),
     run.click(),
   ])
+  const started = (await answer.json()) as { url: string; token: string }
   // The provider is reached by the redirect of that post, not by the console.
   expect(request.redirectedFrom()?.url()).toBe(started.url)
   const asked = new URL(request.url())
