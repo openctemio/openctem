@@ -13,9 +13,14 @@
 #           the console sign-in with its authenticator enrolment, elevation,
 #           the first organization and its owner, the owner's password and
 #           authenticator, scope, the Add sensor command (rendered by the API)
+#           The console port stays on host A's loopback, as installed; the
+#           test opens https://localhost:8443 through a forward to it, like
+#           the SSH tunnel the installer's summary prints
 #   host B  that command, as pasted; approve through the API (lookup, pick
 #           the fingerprint the host printed, step-up code), trust
 #   scan    a Web scan of a synthetic HTTP server on host B's network
+#   host C  the one-line install command, once on each of Docker's two image
+#           stores, up to the approved sensor online
 #   kit     the recovery kit the installer wrote: every key on host A is
 #           deleted and restored from it (recovery.sh); then the administrator
 #           signs in with the same authenticator and the sensor comes back
@@ -88,7 +93,7 @@ done
 command -v python3 >/dev/null || die "python3 is required"
 
 id="$(date -u +%H%M%S)-$$"
-net="oce2e-$id-net" A="oce2e-$id-a" B="oce2e-$id-b"
+net="oce2e-$id-net" A="oce2e-$id-a" B="oce2e-$id-b" C="oce2e-$id-c"
 work="$(mktemp -d "${TMPDIR:-/tmp}/oce2e.XXXXXX")"
 chmod 700 "$work"
 srv_pid=""
@@ -96,14 +101,14 @@ finish() {
 	local rc=$?
 	[[ -n "$srv_pid" ]] && kill "$srv_pid" 2>/dev/null
 	if [[ $rc -ne 0 ]]; then
-		for h in "$A" "$B"; do
+		for h in "$A" "$B" "$C"; do
 			docker exec "$h" true 2>/dev/null || continue
 			log "---- $h: last stack logs ----"
 			docker exec "$h" bash -c 'cd /root/install/openctem-compose-* 2>/dev/null && docker compose ps -a && docker compose logs --no-color --tail 40 api 2>&1 | tail -n 60; docker ps -a; docker logs --tail 60 openctem-sensor 2>&1' 2>&1 | sed 's/^/  /' >&2 || :
 		done
 	fi
 	if [[ -n "$keep" ]]; then
-		log "kept the hosts: $A $B (remove: $0 --cleanup $id); work dir $work"
+		log "kept the hosts: $A $B $C (remove: $0 --cleanup $id); work dir $work"
 	else
 		cleanup_id "$id"
 		rm -rf "$work"
@@ -115,11 +120,11 @@ mask() { [[ -n "${GITHUB_ACTIONS:-}" && -n "$1" ]] && printf '::add-mask::%s\n' 
 now() { date +%s; }
 
 T0=$(now)
-log "hosts: $A, $B on $net"
+log "hosts: $A, $B, $C on $net"
 docker network create --label "openctem-e2e=$id" "$net" >/dev/null
-for h in "$A" "$B"; do
+for h in "$A" "$B" "$C"; do
 	mem=6g
-	[[ "$h" == "$B" ]] && mem=3g
+	[[ "$h" == "$A" ]] || mem=3g
 	# Privileged only for the nested daemon of this throwaway host; its
 	# /var/lib/docker is an anonymous volume (removed with the container).
 	docker run -d --name "$h" --hostname "${h##*-}-host" --label "openctem-e2e=$id" \
@@ -128,7 +133,7 @@ for h in "$A" "$B"; do
 	docker cp "$here/host-prep.sh" "$h:/usr/local/bin/host-prep.sh"
 done
 pids=()
-for h in "$A" "$B"; do docker exec "$h" bash /usr/local/bin/host-prep.sh & pids+=($!); done
+for h in "$A" "$B" "$C"; do docker exec "$h" bash /usr/local/bin/host-prep.sh & pids+=($!); done
 for p in "${pids[@]}"; do wait "$p" || die "host preparation failed"; done
 ipA="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$A")"
 ipB="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$B")"
@@ -167,9 +172,15 @@ fi
 # The administrators: generated per run.
 rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 admin_email="admin-$rnd@example.com"
-# The console port is published on loopback by default; the test reaches it
-# from this machine, so it is published on host A's address (--set works with
-# every release's installer).
+# The console stays on host A's loopback, as the docs install it. The gateway
+# configuration comes with the bundle: a tree's own has the console on
+# localhost, a release's since v0.36.2; an earlier release publishes the port
+# on host A's address instead (--set works with every release's installer).
+console="https://localhost:8443" console_via="$ipA:18443" console_set=""
+if [[ "$mode" == release && "$(printf '%s\n' v0.36.1 "$version" | sort -V | tail -n 1)" == v0.36.1 ]]; then
+	log "$version has no console on localhost: the console port is published"
+	console="https://$ipA:8443" console_via="" console_set=" --set OPENCTEM_ADMIN_BIND=$ipA"
+fi
 # The images of v0.32.0 to v0.35.1 have no recovery-kit command, so a branch
 # tested with them cannot test the kit. Every later release must pass.
 kit="/root/recovery-kit.age" kit_pass="/root/recovery-passphrase.txt" kit_args=""
@@ -181,7 +192,7 @@ else
 	log "the images of $version cannot write a recovery kit: it is not tested"
 	kit=""
 fi
-install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt --set OPENCTEM_ADMIN_BIND=$ipA$kit_args"
+install_args="--yes --host $ipA --admin-email $admin_email --backup-admin-email breakglass-$rnd@example.com --no-sensor --credentials-file /root/first-admin.txt$console_set$kit_args"
 python3 "$here/firstday.py" install-script --block "$snip/install/one-command.sh" \
 	--mode "$mode" ${base:+--base-url "$base"} --install-args "$install_args" >"$work/install.sh"
 docker cp "$work/install.sh" "$A:/root/docs-install.sh"
@@ -192,11 +203,21 @@ docker cp "$work/install.sh" "$A:/root/docs-install.sh"
 log "install (docs block, $mode mode) on host A"
 T_INSTALL0=$(now)
 docker exec -w /root "$A" bash -c 'mkdir -p install && cd install && bash -e /root/docs-install.sh' </dev/null 2>&1 |
-	sed -e 's/^/  A| /' >&2
+	tee "$work/install.log" | sed -e 's/^/  A| /' >&2
 [[ "${PIPESTATUS[0]}" -eq 0 ]] || die "the documented install failed"
 T_INSTALL=$(now)
 install_s=$((T_INSTALL - T_INSTALL0))
 log "install took ${install_s}s"
+
+if [[ -n "$console_via" ]]; then
+	# The summary's own words lead to the console.
+	grep -qF "ssh -L 8443:127.0.0.1:8443 you@$ipA" "$work/install.log" && grep -qF "https://localhost:8443/" "$work/install.log" ||
+		die "the installer's summary does not say how to open the console"
+	# What sshd does for that tunnel: a connection from host A itself to its
+	# loopback port, for a client elsewhere.
+	docker cp "$here/forward.py" "$A:/usr/local/bin/forward.py"
+	docker exec -d "$A" python3 /usr/local/bin/forward.py "$ipA" 18443 127.0.0.1 8443
+fi
 
 bundle="/root/install/openctem-compose-$version"
 docker exec "$A" cat /root/first-admin.txt >"$work/first-admin.txt"
@@ -214,9 +235,9 @@ docker exec -d "$B" bash -c "mkdir -p /srv/www && printf '<html><head><title>e2e
 log "first day through the API"
 set +e
 GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" python3 "$here/firstday.py" run \
-	--app "https://$ipA" --console "https://$ipA:8443" --ca "$work/ca.crt" \
+	--app "https://$ipA" --console "$console" --console-via "$console_via" --ca "$work/ca.crt" \
 	--credentials "$work/first-admin.txt" --admin-email "$admin_email" \
-	--host-b "$B" --target "http://$ipB:8080" --scope "$ipB/32" \
+	--host-b "$B" --host-c "$C" --target "http://$ipB:8080" --scope "$ipB/32" \
 	--snippets "$snip" --strict-snippets "$([[ "$mode" == release || "${E2E_STRICT_SNIPPETS:-}" == 1 ]] && echo 1 || echo 0)" \
 	--host-a "$A" --bundle "$bundle" --kit "$kit" --kit-passphrase "$kit_pass" \
 	${E2E_FULL_TEMPLATES:+--full-templates} \

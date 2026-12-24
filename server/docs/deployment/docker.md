@@ -274,7 +274,17 @@ no console route and refuses to proxy the console API, and the console has no
 tenant route.
 
 From a VPS, use your VPN or an SSH tunnel: `ssh -L 8443:127.0.0.1:8443
-you@server`, then open `https://localhost:8443/`. A platform identity
+you@server`, then open `https://localhost:8443/` (use the console's port on
+both sides). In port mode the console answers two names on its port: its own
+and `localhost`. Any other host name, an IP address included, gets no TLS
+session or 421. `localhost` has a certificate of the built-in CA in every TLS
+mode, so a browser that does not trust that CA warns once. Security keys and
+an identity provider's sign-in belong to the console's own address
+(`OPENCTEM_ADMIN_PUBLIC_URL`): on `localhost` sign in with an authenticator
+code. In TLS mode `http`, the console answers `OPENCTEM_HOSTNAME`, the name in
+`OPENCTEM_ADMIN_PUBLIC_URL` and `localhost`; your proxy passes the name on in
+`Host`, or in `X-Forwarded-Host` when it is listed in
+`OPENCTEM_TRUSTED_PROXIES`. There, use the proxy, not a tunnel. A platform identity
 provider's redirect URI is `<console origin>/login/callback`.
 
 The all-in-one image runs the console too: publish it on loopback with

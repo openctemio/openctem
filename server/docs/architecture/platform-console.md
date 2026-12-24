@@ -365,6 +365,13 @@ break-glass account. Design and threat model:
   `alert=admin_roster_change`.
 - Four-eyes approvals (see the section below): the actions that hand over or
   loosen control of the platform need a second super admin.
+- Names: the console's site answers its own name and, on a port of its own,
+  `localhost` (an SSH tunnel). Both come from the installation's settings
+  (`gateway/entrypoint.sh`), never from a request; every other `Host` gets 421
+  and never reaches the console (`gateway/admin/*.names`, `modes/http.admin`).
+  Its cookies carry no `Domain`, so those set on `localhost` stay there, where
+  the main site does not answer. No HSTS on `localhost`: a browser would apply
+  it to every port. WebAuthn stays bound to `ADMIN_PUBLIC_URL`.
 - Network: private client networks by default at the gateway and the API.
   The Compose console port binds to loopback by default (`OPENCTEM_ADMIN_BIND`
   to publish it on one private or VPN address). A peer on the deployment's own

@@ -1,0 +1,15 @@
+# The console through an SSH tunnel: https://localhost:<OPENCTEM_ADMIN_PORT>.
+# A certificate of the built-in CA in every TLS mode (no public CA signs
+# localhost). The same gates as the console's own name (console_site).
+{$OPENCTEM_ADMIN_LOCAL_ADDRESS} {
+	tls internal
+	# No HSTS here, not even the upstream's: a browser applies it to every
+	# port, so it would bind the administrator's other local sites.
+	header {
+		-Strict-Transport-Security
+		defer
+	}
+	import console_site
+}
+
+import others.names
