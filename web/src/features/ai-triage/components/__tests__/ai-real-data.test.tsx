@@ -9,7 +9,8 @@ import { AIRealData } from '../ai-real-data'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const allow = vi.fn()
 const stop = vi.fn()
-vi.mock('../../api/use-ai-masking', () => ({
+vi.mock('../../api/use-ai-masking', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/use-ai-masking')>()),
   allowRealData: (...a: unknown[]) => allow(...a),
   stopRealData: (...a: unknown[]) => stop(...a),
 }))
