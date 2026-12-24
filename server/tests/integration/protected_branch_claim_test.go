@@ -76,6 +76,9 @@ func (r *refClaimRig) scan(t *testing.T, ref string, protected bool, f ...ctis.F
 		codes = append(codes, fmt.Sprint(m["code"], " ", m["rule_id"], " ", m["message"]))
 	}
 	slices.Sort(codes)
+	if b, ok := v["baseline"].(map[string]any); ok {
+		delete(b, "set_at") // the time of the test
+	}
 	return fmt.Sprint(ref, ": ", v["verdict"], " ", v["summary"], " ", v["baseline"], " ", codes)
 }
 
