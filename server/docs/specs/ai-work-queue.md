@@ -90,7 +90,10 @@ and when a person knows where their request stands.
   provider that is away are reasons to wait, shown as such, not failures.
   A run whose own call ended that way is tried again behind the others, later
   each time (30 seconds more, up to 2 minutes): the provider can fail on this
-  one finding, and must stay free for the rest.
+  one finding, and must stay free for the rest. When it fails on it
+  again by an error of its server although it answered others in between, it is this
+  finding: that costs a try and holds nobody up, and after three such tries the run ends
+  with that reason. An outage costs no try.
 - **R15.** An administrator of the organization can pause and continue its AI work;
   a platform administrator that of the platform's connection. People who wait
   for an answer on the screen are told; they are not queued.
@@ -176,9 +179,10 @@ two API replicas on one database.
     first late answers no more than 2 or 3 calls run at once, and all 30 are
     answered.
 21. **A day passes** (R14): a run that waited 24 hours ends with that reason.
-22. **One finding the provider fails on** (R14): its call ends with an error of the
-    provider's server, or as overload, each time. The 20 requests behind it are answered
-    within minutes; it keeps waiting and has lost no try.
+22. **Findings the provider fails on** (R14): of 500 requests 10 get an error of the provider's server
+    each time. Each of the 10 ends as failed after four calls, with its reason; the others are answered,
+    in less than twice the time it takes without the 10. A request refused as overload each time keeps
+    waiting behind the others and loses no try.
 23. **Away for half an hour, 50 waiting** (R14): once the provider is back and the connection's
     wait of at most 5 minutes is over, all are answered within 2 minutes and the time of their calls.
 
@@ -299,7 +303,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 | R8, R13 | `TestAIQueue_WithdrawAllAndCancel`, `TestRequest_PlaceAndCancel` |
 | R9 | `TestRequest_NothingChanged`, `TestRequest_OnlyTheFindingsOwnResult` |
 | R10, R11 | `TestQueueWorker_RightsRightBeforeTheCall`, `TestQueueWorker_RightsNotReadable` |
-| R14, R15 | `TestAIQueue_Pause`, `TestAIQueue_AControlStaysInItsOrganization`, `TestAIQueue_ChangedWhileAClaimWaits`, `TestRequest_Paused`, `TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst`, `TestQueueWorker_AnsweredSoonAfterAnOutage` |
+| R14, R15 | `TestAIQueue_Pause`, `TestAIQueue_AControlStaysInItsOrganization`, `TestAIQueue_ChangedWhileAClaimWaits`, `TestRequest_Paused`, `TestQueueWorker_ARefusedCallLetsOthersGoFirst`, `TestQueueWorker_FindingsTheProviderFailsOnEnd`, `TestQueueWorker_AnsweredSoonAfterAnOutage` |
 | R16 | the store tests in `internal/infra/llm/placestest` |
 | R17, R18, R21 | `TestAIQueue_State`, `TestRequest_PlaceAndCancel`, `TestRequest_OthersOnTheConnection`, `TestAIQueueRoutes_OthersOnTheConnection_DB` |
 | R19 | `TestCollectorReportsTheSnapshot` |

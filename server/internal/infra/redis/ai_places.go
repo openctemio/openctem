@@ -34,6 +34,10 @@ const (
 	aiPacePrefix = "ai:pace:"
 	// aiLimitTTL forgets that a connection was slow, a day after its last call.
 	aiLimitTTL = 24 * time.Hour
+	// aiFailedPrefix keeps, for each finding the provider failed on, how many answers
+	// it had given then ('#' counts them), for the day a run may wait.
+	aiFailedPrefix = "ai:failed:"
+	aiFailedTTL    = 25 * time.Hour
 	// aiHoldTTL forgets a hold nobody asked about.
 	aiHoldTTL = time.Hour
 )
@@ -102,8 +106,24 @@ return math.max(hold, told)
 
 var aiUp = goredis.NewScript(aiNow + `
 local opened = tonumber(redis.call('HGET', KEYS[1], 'opened') or '0')
-if opened > 0 and now - tonumber(ARGV[1]) > opened then redis.call('DEL', KEYS[1]) end
+redis.call('HDEL', KEYS[2], ARGV[2])
+if opened == 0 or now - tonumber(ARGV[1]) > opened then
+  redis.call('DEL', KEYS[1])
+  if redis.call('EXISTS', KEYS[2]) == 1 then redis.call('HINCRBY', KEYS[2], '#', 1) end
+end
 return 0
+`)
+
+// aiFailedOn: KEYS failures; ARGV finding, ttl ms. Answers 1 when others were
+// answered since it failed on this one before; -1 then stays in its place.
+var aiFailedOn = goredis.NewScript(`
+local first = redis.call('EXISTS', KEYS[1]) == 0
+local answers = tonumber(redis.call('HGET', KEYS[1], '#') or '0')
+local before = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or answers)
+local itself = answers > before
+redis.call('HSET', KEYS[1], '#', answers, ARGV[1], itself and -1 or answers)
+if first then redis.call('PEXPIRE', KEYS[1], ARGV[2]) end
+return itself and 1 or 0
 `)
 
 // aiAlone ends a script for a call that failed after the hold (KEYS[2]) began: it
@@ -275,6 +295,12 @@ func (s *AIPlaces) Down(ctx context.Context, conn string, ago, told time.Duratio
 }
 
 // Up implements llm.PlaceStore.
-func (s *AIPlaces) Up(ctx context.Context, conn string, ago time.Duration) error {
-	return aiUp.Run(ctx, s.client.Client(), []string{aiHoldPrefix + conn}, ago.Milliseconds()).Err()
+func (s *AIPlaces) Up(ctx context.Context, conn, finding string, ago time.Duration) error {
+	return aiUp.Run(ctx, s.client.Client(), []string{aiHoldPrefix + conn, aiFailedPrefix + conn}, ago.Milliseconds(), finding).Err()
+}
+
+// FailedOn implements llm.PlaceStore.
+func (s *AIPlaces) FailedOn(ctx context.Context, conn, finding string) (bool, error) {
+	n, err := aiFailedOn.Run(ctx, s.client.Client(), []string{aiFailedPrefix + conn}, finding, aiFailedTTL.Milliseconds()).Int()
+	return n == 1, err
 }

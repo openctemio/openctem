@@ -126,15 +126,15 @@ func TestTextEdits_NoPartOfATokenWhereTheStoredTextWasCut(t *testing.T) {
 		"token": {token, "q7Rk"}, "signed token": {jwt, "eHl6"}, "private key": {key, "MIIabc"}, "access key": {"AKIAIOSFODNN7EXAMPLE", "IOSF"},
 	} {
 		for at := 1; at < len(tc.secret); at += 1 + len(tc.secret)/25 {
-			end, _ := evidencedom.Normalize(evidencedom.Item{Text: strings.Repeat("x ", (evidencedom.MaxTextBytes-at)/2) +
-				strings.Repeat("\n", (evidencedom.MaxTextBytes-at)%2) + tc.secret + strings.Repeat(" more", 9)})
+			before := strings.Repeat("x ", (evidencedom.MaxTextBytes-at)/2)
+			end, _ := evidencedom.Normalize(evidencedom.Item{Text: before + strings.Repeat("\n", (evidencedom.MaxTextBytes-at)%2) + tc.secret + strings.Repeat(" more", 9)})
 			begin := storeCut + "\n" + tc.secret[at:] + " and the rest"
 			for side, text := range map[string]string{"end": end.Text, "begin": begin} {
 				got := apply(text, textEdits(text), -1, -1).text
 				if strings.Contains(got, tc.part) {
 					t.Fatalf("%s, %s, cut at %d: %q", name, side, at, got[max(0, len(got)-200):])
 				}
-				if side == "end" && !strings.HasSuffix(got, cutMark+"\n"+storeCut) || side == "begin" && !strings.HasSuffix(got, "and the rest") {
+				if side == "end" && !strings.HasPrefix(got, before) || side == "begin" && !strings.HasSuffix(got, "and the rest") {
 					t.Fatalf("%s, %s, cut at %d: more than the word is gone: %q", name, side, at, got[max(0, len(got)-200):])
 				}
 			}

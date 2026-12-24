@@ -635,6 +635,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 	// read for it. Without one the row goes on waiting as it is.
 	// A run of the queue has its place and its claim already.
 	_, claimed := aitriagedom.ClaimOf(ctx)
+	ctx = llm.WithFinding(ctx, findingID.String())
 	acquire := s.triageRepo.AcquireTriageSlot
 	if claimed {
 		acquire = s.claimedContext
@@ -869,6 +870,9 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				// question, and asks again.
 				if ofCheck(ctx) && errors.Is(err, llm.ErrUnavailable) {
 					return nil, s.failTriage(ctx, result, FailUnavailable)
+				}
+				if llm.FailsOnItself(err) { // no outage: it ends after its tries
+					return nil, fail(FailUnavailable)
 				}
 				return nil, s.releaseToWait(ctx, result, wait.After+behindOthers(ctx, err))
 			}

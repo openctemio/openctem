@@ -621,41 +621,77 @@ func TestQueueWorker_AModelThatNeverAnswers(t *testing.T) {
 	})
 }
 
-// A finding whose call the provider answers with an error of its server, or as
-// overload, each time looks like a provider that is away. It is tried again
-// behind the others, or it would hold every request of the connection for a day.
-func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
-	for name, fails := range map[string]error{"server error": llm.ErrUnavailable, "overloaded": llm.ErrRateLimited} {
-		t.Run(name, func(t *testing.T) {
+// A finding whose call is refused for overload each time is tried again behind
+// the others, or it would hold up everything else its person asked for, for a day.
+// It loses no try: the provider said that it has too much to do.
+func TestQueueWorker_ARefusedCallLetsOthersGoFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
+		person := shared.NewID()
+		bad := r.press(aitriagedom.LaneChosen, person)
+		r.model.fail = func(int64) error {
+			r.q.mu.Lock()
+			defer r.q.mu.Unlock()
+			if bad.row.Status() == aitriagedom.TriageStatusProcessing {
+				return llm.ErrRateLimited
+			}
+			return nil
+		}
+		others := make([]*memRun, 0, 20) // more than run at the same time
+		for range cap(others) {
+			others = append(others, r.press(aitriagedom.LaneChosen, person))
+		}
+		w := r.replica(t.Context())
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		r.q.mu.Lock()
+		for i, x := range others {
+			assert.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), "request %d behind it", i)
+		}
+		assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status())
+		assert.Zero(t, bad.Failed)
+		r.q.mu.Unlock()
+		w.Stop()
+	})
+}
+
+// Findings the provider fails on each time, while it answers the others: each ends
+// with its reason after four calls, the first of which can be an outage and costs
+// no try, and the rest is hardly later for it.
+func TestQueueWorker_FindingsTheProviderFailsOnEnd(t *testing.T) {
+	const all, breaks = 500, "this one breaks the server"
+	took := map[int]time.Duration{}
+	for _, bad := range []int{0, 1, 10} {
+		t.Run(strconv.Itoa(bad), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
-				bad := r.press(aitriagedom.LanePress, shared.NewID())
-				r.model.fail = func(int64) error {
-					r.q.mu.Lock()
-					defer r.q.mu.Unlock()
-					if bad.row.Status() == aitriagedom.TriageStatusProcessing {
-						return fails
+				r := newWorkerRig(t, &smallModel{size: 5, takes: 5 * time.Second, breaksOn: breaks})
+				var failing []*memRun
+				began := time.Now()
+				for i := range all {
+					x := r.press(aitriagedom.LanePress, shared.NewID())
+					if bad > 0 && i%(all/bad) == 0 {
+						r.findings[x.Finding].SetTitle(breaks)
+						failing = append(failing, x)
 					}
-					return nil
-				}
-				others := make([]*memRun, 0, 20) // more than run at the same time
-				for range cap(others) {
-					others = append(others, r.press(aitriagedom.LanePress, shared.NewID()))
 				}
 				w := r.replica(t.Context())
-				time.Sleep(5 * time.Minute)
-				synctest.Wait()
-				r.q.mu.Lock()
-				for i, x := range others {
-					assert.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), "request %d behind it", i)
+				r.until(2*time.Hour, r.settled)
+				took[bad] = time.Since(began)
+				t.Logf("%d of %d fail each time: all ended after %s, %d calls", bad, all, took[bad], r.model.calls.Load())
+				require.Len(t, failing, bad)
+				for _, x := range r.q.runs {
+					if slices.Contains(failing, x) {
+						require.Equal(t, FailUnavailable, x.row.ErrorMessage())
+						continue
+					}
+					require.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), x.row.ErrorMessage())
 				}
-				assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status(), "the provider can be away: no try is lost")
-				assert.Zero(t, bad.Failed)
-				r.q.mu.Unlock()
+				require.LessOrEqual(t, r.model.calls.Load(), int64(all+aitriagedom.MaxClaims*bad))
 				w.Stop()
 			})
 		})
 	}
+	require.Less(t, took[10], 2*took[0])
 }
 
 // After half an hour without the provider nobody waits much longer than the

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,6 +30,8 @@ type smallModel struct {
 	calls     atomic.Int64
 	// fail, when set, answers call n (from 0) with an error.
 	fail func(n int64) error
+	// breaksOn: a question with this text gets an error of the server each time.
+	breaksOn string
 	// hangs: no answer until the caller gives up.
 	hangs bool
 	// says is the answer; empty = an ordinary one.
@@ -55,6 +58,9 @@ func (m *smallModel) Complete(ctx context.Context, r llm.CompletionRequest) (*ll
 	time.Sleep(m.takes)
 	if n > m.size {
 		return nil, llm.ErrTimeout
+	}
+	if m.breaksOn != "" && strings.Contains(r.UserPrompt, m.breaksOn) {
+		return nil, llm.ErrUnavailable
 	}
 	if m.fail != nil {
 		if err := m.fail(call); err != nil {

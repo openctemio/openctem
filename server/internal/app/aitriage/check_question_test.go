@@ -101,8 +101,10 @@ func newQuestionRig(t *testing.T, severity vulnerability.Severity, model *script
 	return &questionRig{egressHarness: h, kept: k, model: model, f: f, row: row}
 }
 
-func (r *questionRig) ask(t *testing.T) error {
-	return r.svc.ProcessTriage(aitriagedom.WithClaim(t.Context(), aitriagedom.ClaimedRun{Run: r.row.ID(), Tenant: r.tenantID, Finding: r.f.ID(), Claim: 1, Check: true}),
+func (r *questionRig) ask(t *testing.T) error { return r.askOf(t.Context()) }
+
+func (r *questionRig) askOf(ctx context.Context) error {
+	return r.svc.ProcessTriage(aitriagedom.WithClaim(ctx, aitriagedom.ClaimedRun{Run: r.row.ID(), Tenant: r.tenantID, Finding: r.f.ID(), Claim: 1, Check: true}),
 		r.row.ID(), r.tenantID, r.f.ID())
 }
 
@@ -219,7 +221,7 @@ func TestCheckQuestion_ServerErrorEndsIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{err: tc.err}, webEvidence(true))
 			r.svc.llmFactory = fakeFactory{p: llm.WithPlaces(r.model, llm.NewMemoryPlaces(), "c", 5)}
-			err := r.ask(t)
+			err := r.askOf(aitriagedom.WithRetriesLeft(t.Context(), true))
 			row := r.triage.rows[r.row.ID()]
 			require.Equal(t, tc.code, row.ErrorMessage())
 			require.Empty(t, r.kept.all)

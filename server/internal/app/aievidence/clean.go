@@ -258,7 +258,7 @@ func storedCuts(s string) []edit {
 		end := runeBack(rest, min(len(rest)-len(word), maxStoredWord))
 		out = append(out, edit{start: len(storeCut), end: len(storeCut) + end, mark: "\n" + cutMark})
 		// The lines of a private key without its beginning.
-		if m := keyEndRE.FindStringIndex(rest); m != nil && !strings.Contains(rest[:m[0]], "-----BEGIN ") {
+		if m := keyEndRE.FindStringIndex(rest); len(m) > 0 && !strings.Contains(rest[:m[0]], "-----BEGIN ") {
 			out = append(out, edit{start: len(storeCut), end: len(storeCut) + m[1], mark: secretMark})
 		}
 	}

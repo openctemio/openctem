@@ -105,8 +105,7 @@ func (r *AITriageBudgetRepository) IncrementUsed(
 	).Scan(&newUsed)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("%w: tenant=%s period=%s", aitriage.ErrNoBudgetRow,
-			tenantID, periodStart.Format("2006-01-02"))
+		return 0, fmt.Errorf("%w: month of %s", aitriage.ErrNoBudgetRow, periodStart.Format("2006-01-02"))
 	}
 	if err != nil {
 		return 0, fmt.Errorf("budget increment: %w", err)

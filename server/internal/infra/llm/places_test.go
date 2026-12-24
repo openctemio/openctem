@@ -60,7 +60,7 @@ func TestPlaces_TheHoldGrowsAndEnds(t *testing.T) {
 		_ = s.Leave(ctx, "x", "probe")
 	}
 	c.pass(time.Second)
-	_ = s.Up(ctx, "x", 0)
+	_ = s.Up(ctx, "x", "", 0)
 	for _, tk := range []string{"a", "b", "c"} {
 		if after, _, _ := s.Enter(ctx, "x", tk, 5, true, llm.PlaceTTL); after > 0 {
 			t.Error("still held after an answer")
