@@ -639,6 +639,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 3: Separate new vs existing findings
 	newFindings := make([]*vulnerability.Finding, 0)
 	newFindingsMeta := make([]findingMeta, 0) // Track metadata for error reporting
+	traced := make(map[string]struct{})       // Findings whose data flow is stored already
 	existingFingerprints := make([]string, 0)
 	existingNewData := make([]*vulnerability.Finding, 0) // Built findings for enrichment
 	unenrichedFingerprints := make([]string, 0)          // Fingerprints where buildFinding failed
@@ -844,6 +845,20 @@ func (p *FindingProcessor) processBatch(
 
 			recordChecks()
 			if len(createdFindings) > 0 {
+				// Their data flows first: what runs for a new finding (a
+				// ticket rule) reads them. Step 7a leaves these alone.
+				traces := make([]vulnerability.FindingTrace, 0)
+				for i := range newFindingsMeta {
+					if _, ok := createdIndex[i]; !ok {
+						continue
+					}
+					if t, ok := reportTrace(report, newFindingsMeta[i].fingerprint, &newFindingsMeta[i].finding); ok {
+						traces = append(traces, t)
+						traced[t.Fingerprint] = struct{}{}
+					}
+				}
+				p.persistDataFlows(ctx, tenantID, traces)
+
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
 		}
@@ -1004,12 +1019,15 @@ func (p *FindingProcessor) processBatch(
 	p.storeScannerEvidence(ctx, tenantID, evidence)
 
 	// Step 7a: data flows (taint traces), matched by fingerprint like step 7,
-	// so a new finding gets its trace and a re-sighted one has its trace
-	// replaced when the report's trace differs from the stored one. A report
+	// so a re-sighted finding has its trace replaced (a new one got it in
+	// step 4) when the report's trace differs from the stored one. A report
 	// without a trace leaves the stored one alone. Best-effort.
 	traces := make([]vulnerability.FindingTrace, 0)
 	for i := range validFindings {
-		if t, ok := findingTrace(validFindings[i].fingerprint, traceCommit(report, &validFindings[i].finding), validFindings[i].finding.DataFlow); ok {
+		if _, done := traced[validFindings[i].fingerprint]; done {
+			continue
+		}
+		if t, ok := reportTrace(report, validFindings[i].fingerprint, &validFindings[i].finding); ok {
 			traces = append(traces, t)
 		}
 	}
@@ -2587,6 +2605,11 @@ func (p *FindingProcessor) persistDataFlows(ctx context.Context, tenantID shared
 	if n > 0 {
 		p.logger.Debug("stored data flows", "findings", n)
 	}
+}
+
+// reportTrace is the trace a report has for one of its findings.
+func reportTrace(report *ctis.Report, fingerprint string, f *ctis.Finding) (vulnerability.FindingTrace, bool) {
+	return findingTrace(fingerprint, traceCommit(report, f), f.DataFlow)
 }
 
 // findingTrace is the stored form of a report finding's data flow; ok is

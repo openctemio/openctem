@@ -222,7 +222,8 @@ func (s *GitHubTicketService) CreateTicketFromFinding(ctx context.Context, in Gi
 	}
 	if number == 0 {
 		title := issueTitle(finding, s.findingAssetName(ctx, tenantID, finding))
-		body := buildIssueBody(finding, DataFlowSection{}) + "\n\n" + bodyMarker + "\n"
+		flow, _ := s.dataFlows.Section(ctx, finding)
+		body := buildIssueBody(finding, flow) + "\n\n" + bodyMarker + "\n"
 		labels := []string{"openctem", "security", string(finding.Severity())}
 		number, htmlURL, err = client.CreateIssue(ctx, owner, repo, title, body, labels)
 		if err != nil {
@@ -435,7 +436,7 @@ func issueTitle(finding *vulnerability.Finding, assetName string) string {
 // path, a sensor report). One-line values go into code spans and the
 // description into a fenced code block, inside which GitHub renders no links,
 // images, HTML, @mentions or #references (RFC-040 §5.4).
-func buildIssueBody(finding *vulnerability.Finding, _ DataFlowSection) string {
+func buildIssueBody(finding *vulnerability.Finding, flow DataFlowSection) string {
 	var b strings.Builder
 
 	// Severity and status are domain enums, not scanner text.
@@ -444,6 +445,14 @@ func buildIssueBody(finding *vulnerability.Finding, _ DataFlowSection) string {
 
 	if loc := findingLocation(finding); loc != "" {
 		fmt.Fprintf(&b, "**Location:** %s\n", safetext.MarkdownInline(safetext.RedactSecrets(loc), safetext.MaxInlineRunes))
+	}
+	if !flow.Empty() {
+		// One closed code block: the numbers stay as written and no step can
+		// add markup. The link is the platform's own, outside the block.
+		fmt.Fprintf(&b, "\n**%s:**\n%s\n", flow.Heading, safetext.MarkdownBlock(safetext.RedactSecrets(strings.Join(flow.Lines, "\n")), safetext.MaxDescriptionRunes))
+		if e := flow.end(); e != "" {
+			b.WriteString(e + "\n")
+		}
 	}
 	b.WriteString("\n")
 

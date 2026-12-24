@@ -39,7 +39,7 @@ import (
 // values are escaped, the description goes into a {noformat} block, and URLs
 // are defanged, so the text cannot add links, mentions, images or macros to
 // the ticket (RFC-040 §5.4).
-func ticketDescription(f *vulnerability.Finding, _ ticketing.DataFlowSection) string {
+func ticketDescription(f *vulnerability.Finding, flow ticketing.DataFlowSection) string {
 	inline := func(s string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(s), safetext.MaxInlineRunes)
 	}
@@ -48,6 +48,16 @@ func ticketDescription(f *vulnerability.Finding, _ ticketing.DataFlowSection) st
 		inline(ticketing.OutboundTitle(f)), inline(string(f.Severity())), inline(string(f.Status())))
 	if f.FilePath() != "" {
 		fmt.Fprintf(&b, "*Location:* %s:%d\n", inline(vulnerability.DisplayPath(f.FilePath())), f.StartLine())
+	}
+	if !flow.Empty() {
+		fmt.Fprintf(&b, "*%s:*\n", inline(flow.Heading))
+		for _, l := range flow.Lines {
+			b.WriteString(inline(l) + "\n")
+		}
+		if flow.Footer != "" {
+			// The link is the platform's own: sent as is.
+			b.WriteString(strings.TrimSpace(inline(flow.Footer)+" "+flow.Link) + "\n")
+		}
 	}
 
 	switch ticketing.FindingContent(f) {
@@ -65,6 +75,12 @@ func ticketDescription(f *vulnerability.Finding, _ ticketing.DataFlowSection) st
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 	}
 	return withMobilizationBrief(b.String(), f)
+}
+
+// dataFlow is the section of the ticket about the finding's data flow.
+func (s *SyncService) dataFlow(ctx context.Context, f *vulnerability.Finding) ticketing.DataFlowSection {
+	section, _ := s.dataFlows.Section(ctx, f)
+	return section
 }
 
 // ticketSummary is the Jira summary (plain text, one line, at most 255
@@ -995,7 +1011,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		result, err = jiraClient.CreateIssue(ctx, CreateIssueInput{
 			ProjectKey:  projectKey,
 			Summary:     ticketSummary(finding, s.findingAssetName(ctx, tenantID, finding)),
-			Description: ticketDescription(finding, ticketing.DataFlowSection{}),
+			Description: ticketDescription(finding, s.dataFlow(ctx, finding)),
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,

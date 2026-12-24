@@ -758,7 +758,7 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		if a := f.AssignedTo(); a != nil {
 			user, _ = s.objects.User(ctx, tenantID, *a)
 		}
-		return FindingValues(f, asset, user, s.webBase), findingState(f), nil
+		return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
 	}
 	task, err := s.objects.Task(ctx, tenantID, objectID)
 	if err != nil {

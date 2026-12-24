@@ -323,7 +323,7 @@ func (o *OptionsService) preview(ctx context.Context, tenantID, integrationID sh
 	if err != nil {
 		return nil, err
 	}
-	plain := strings.NewReplacer("{noformat}", "", "*", "").Replace(ticketDescription(f, ticketing.DataFlowSection{}))
+	plain := strings.NewReplacer("{noformat}", "", "*", "").Replace(ticketDescription(f, o.sync.dataFlow(ctx, f)))
 	return &TicketPreview{Level: string(ticketmap.MinFull), Fields: []TicketField{
 		{Name: "Summary", Value: ticketSummary(f, o.sync.findingAssetName(ctx, tenantID, f))},
 		{Name: "Description", Value: PreviewText(plain)},

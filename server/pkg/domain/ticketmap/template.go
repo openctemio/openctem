@@ -34,7 +34,7 @@ type tmplFilter struct {
 }
 
 // Filters is the fixed filter list (documented in the RFC and the editor).
-var Filters = []string{"join", "truncate", "date", "default", "upper", "lower", "first", "count"}
+var Filters = []string{"join", "truncate", "date", "default", "upper", "lower", "first", "count", "prefix"}
 
 func knownFilter(n string) bool {
 	for _, f := range Filters {
@@ -189,6 +189,12 @@ func applyFilters(v Value, filters []tmplFilter) string {
 		case "default":
 			if cur.IsEmpty() {
 				cur = Text(f.arg)
+			}
+		case "prefix":
+			// Only before a value: a line of its own that leaves no empty
+			// line behind when there is nothing to say.
+			if !cur.IsEmpty() {
+				cur = Text(f.arg + cur.String())
 			}
 		case "upper":
 			cur = Text(strings.ToUpper(cur.String()))
