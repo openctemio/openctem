@@ -372,8 +372,9 @@ break-glass account. Design and threat model:
   TLS mode `http` in port mode with neither `OPENCTEM_HOSTNAME` nor
   `OPENCTEM_ADMIN_PUBLIC_URL` set has no name to check: it answers every name
   and the entrypoint warns. The console's cookies carry no `Domain` and the
-  main site does not answer on `localhost`. No HSTS on `localhost`: a browser
-  would apply it to every port. WebAuthn stays bound to `ADMIN_PUBLIC_URL`.
+  main site is not on `localhost`: port 443 answers that name with 421, unless
+  the platform itself is installed as `localhost`. No HSTS on `localhost`: a
+  browser would apply it to every port. WebAuthn stays bound to `ADMIN_PUBLIC_URL`.
 - Known limit of `localhost`: a browser keeps cookies per host name, not per
   port. After a sign-in through the tunnel, every other service the
   administrator opens on `localhost` receives the console's session cookie when
