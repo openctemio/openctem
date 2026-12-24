@@ -574,7 +574,10 @@ export function PairingReview({
 function AskedAgain() {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [])
+  useEffect(() => {
+    // Not returned: browsers may answer with a promise, which is no clean-up.
+    ref.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
   return (
     <Alert ref={ref}>
       <AlertTriangle className="h-4 w-4" />
