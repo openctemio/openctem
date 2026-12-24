@@ -74,8 +74,20 @@ func seedActUser(t *testing.T, db *sql.DB) shared.ID {
 	return id
 }
 
+// seedActMember makes the user a member of the organization, once.
+func seedActMember(t *testing.T, db *sql.DB, tenant, user shared.ID) {
+	t.Helper()
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO tenant_members (user_id, tenant_id, role)
+		SELECT $1::uuid, $2::uuid, 'member' WHERE NOT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1::uuid AND tenant_id = $2::uuid)`,
+		user.String(), tenant.String()); err != nil {
+		t.Fatalf("seed membership: %v", err)
+	}
+}
+
 func grantScope(t *testing.T, db *sql.DB, tenant, user, asset shared.ID) {
 	t.Helper()
+	// Whoever has assets in their data scope is a member of the organization.
+	seedActMember(t, db, tenant, user)
 	if _, err := db.ExecContext(context.Background(),
 		`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
 		user.String(), tenant.String(), asset.String()); err != nil {

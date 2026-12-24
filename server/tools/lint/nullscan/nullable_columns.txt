@@ -29,6 +29,8 @@ admin_recovery_codes.used_at
 admin_sessions.elevated_role
 admin_sessions.elevated_until
 admin_sessions.elevation_reason
+admin_sessions.fresh_step_up_action
+admin_sessions.fresh_step_up_at
 admin_sessions.ip
 admin_sessions.pending_idp_issuer
 admin_sessions.pending_idp_subject
@@ -69,6 +71,8 @@ ai_knowledge_sources.created_by
 ai_knowledge_sources.decided_at
 ai_knowledge_sources.decided_by
 ai_knowledge_sources.rejected_reason
+ai_queue_pauses.paused_by
+ai_queue_pauses.tenant_id
 ai_run_knowledge.chunk_id
 ai_run_knowledge.document_id
 ai_run_knowledge.source_id
@@ -102,12 +106,16 @@ ai_triage_budgets.block_threshold_pct
 ai_triage_budgets.warn_threshold_pct
 ai_triage_results.analysis_summary
 ai_triage_results.business_impact
+ai_triage_results.claimed_until
 ai_triage_results.completed_at
+ai_triage_results.connection
+ai_triage_results.due_at
 ai_triage_results.error_message
 ai_triage_results.exploitability
 ai_triage_results.exploitability_details
 ai_triage_results.false_positive_likelihood
 ai_triage_results.false_positive_reason
+ai_triage_results.lane
 ai_triage_results.llm_model
 ai_triage_results.llm_provider
 ai_triage_results.metadata
@@ -121,6 +129,7 @@ ai_triage_results.risk_score
 ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
 ai_triage_results.started_at
+ai_triage_results.wait_reason
 api_keys.created_by
 api_keys.description
 api_keys.expires_at
@@ -2146,8 +2155,11 @@ technique_applicability.edge_type
 technique_applicability.min_credential
 technique_applicability.min_network
 technique_applicability.requires_persistence
+tenant_ai_settings.answer_seconds
 tenant_ai_settings.autonomy
+tenant_ai_settings.calls_per_minute
 tenant_ai_settings.enabled_at
+tenant_ai_settings.headers_enc
 tenant_ai_settings.key_enc
 tenant_ai_settings.key_updated_at
 tenant_ai_settings.key_updated_by

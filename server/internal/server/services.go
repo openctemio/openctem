@@ -164,6 +164,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/vulnmatch"
 	wordlistapp "github.com/openctemio/openctem/server/internal/app/wordlist"
 	"github.com/openctemio/openctem/server/internal/app/workmail"
+	"github.com/openctemio/openctem/server/internal/app/workrights"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/extensionhost"
 	"github.com/openctemio/openctem/server/internal/infra/bountysource"
@@ -375,7 +376,13 @@ func (m assetOwnerMatcher) FindUserIDByEmail(ctx context.Context, tenantID share
 // tracker issues (no caller scope: the background sync and the inbound
 // webhook act for the organization).
 type taskIssueReader struct {
-	repo *postgres.RemediationTaskRepository
+	repo taskMemberRepo
+}
+
+// taskMemberRepo is the part of the task repository taskIssueReader reads.
+type taskMemberRepo interface {
+	GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error)
+	ListMembers(ctx context.Context, tenantID, taskID shared.ID, f remediationdom.MemberFilter, page pagination.Pagination) (pagination.Result[remediationdom.TaskMember], error)
 }
 
 func (r taskIssueReader) GetTask(ctx context.Context, tenantID, taskID shared.ID) (*remediationdom.Task, error) {
@@ -399,7 +406,11 @@ func (r taskIssueReader) OpenMemberIDs(ctx context.Context, tenantID, taskID sha
 // task; a larger task is refused (fail closed) rather than half checked.
 const maxEgressTaskMembers = 10000
 
+// EgressMemberIDs lists every finding of the task for the outbound gate. The
+// member list narrows to the recorded viewer; the gate must see all of them,
+// whoever asks.
 func (r taskIssueReader) EgressMemberIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error) {
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	const pageSize = 500
 	var ids []shared.ID
 	for page := 1; ; page++ {
@@ -428,6 +439,14 @@ func httpDataScopeCaller(ctx context.Context) datascope.Caller {
 		IsOwner: middleware.IsOwner(ctx),
 		APIKey:  middleware.ReadsOnOwnScope(ctx),
 	}
+}
+
+// scanOwnerActivity answers for a scan's owner with the rule for every stored
+// person (datascope.Enforcer.AssertMayAct).
+type scanOwnerActivity struct{ repo *postgres.DataScopeRepository }
+
+func (a scanOwnerActivity) IsActiveTenantMember(ctx context.Context, tenantID, userID shared.ID) (bool, error) {
+	return a.repo.MayActNow(ctx, tenantID, userID)
 }
 
 // membershipAdminLookup decides admin status outside a request (WebSocket
@@ -1051,6 +1070,9 @@ type Services struct {
 	AITriage *aitriage.AITriageService
 	// AIRequesterRights: may a person still have an AI triage of a finding.
 	AIRequesterRights aitriage.RequesterRights
+	// AIQueueWorker runs what waits in the AI work queue on this replica.
+	AIQueueWorker *aitriage.QueueWorker
+	aiQueue       *postgres.AIWorkQueue
 	// AIAnalysis manages AI agents (service accounts that triage like a
 	// person, with accountable owners) and their runs.
 	AIAnalysis *aianalysis.Service
@@ -1456,7 +1478,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
-	s.Scope.SetZones(repos.ScanZone) // the scan zones a pattern replacement reports on
+	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
 	s.Scope.SetCoverage(scopeCoverage, s.DataScope)
@@ -1640,6 +1663,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Vulnerability.SetBranchLookup(repos.Branch)          // a finding branch must belong to its asset
 	// Bulk changes by filter run as operations the caller reads back.
 	s.Vulnerability.SetOperationStore(postgres.NewOperationRepository(&postgres.DB{DB: deps.DB}))
+	// They outlive their request: the author's rights are read again before
+	// each chunk.
+	s.Vulnerability.SetWorkRights(workrights.New(s.DataScope, repos.Tenant, workflowPermissionReader{roles: repos.Role}, middleware.BindWorkRights))
 	// Bulk dismiss of findings: idempotency, the daily budget and undo.
 	s.Vulnerability.SetBulkDismissStore(postgres.NewFindingBulkDismissRepository(&postgres.DB{DB: deps.DB}))
 	s.FindingActivity = activity.NewFindingActivityService(repos.FindingActivity, repos.Finding, log)
@@ -2241,6 +2267,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			places = redis.NewAIPlaces(deps.RedisClient)
 		}
 		llmFactory.SetPlaces(places)
+		s.aiQueue = postgres.NewAIWorkQueue(&postgres.DB{DB: deps.DB})
+		llmFactory.SetPause(aiPaused(s.aiQueue))
 		if s.PlatformAI != nil {
 			llmFactory.SetPlatformSource(s.PlatformAI)
 			s.PlatformAI.SetTester(platformAITester(llmFactory))
@@ -2288,6 +2316,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AIMasking = tenantai.NewMaskingService(repos.TenantAISettings, s.Vulnerability, repos.Asset, repos.Tenant,
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
+		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)
 		}
@@ -2344,6 +2373,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// (docs/architecture/ai-autonomy.md).
 		s.AIExecutor.SetAutonomy(s.TenantAI)
 		s.AITriage.SetUseCases(s.TenantAI)
+		s.AITriage.SetAutonomy(s.TenantAI)
 		if s.PlatformAI != nil {
 			s.AIExecutor.SetOwnProviderPolicy(s.PlatformAI.OrgProviderAllowed)
 		}
@@ -3283,7 +3313,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// A scheduled run acts as the scan owner: refused without one, paused
 	// when the owner is no longer an active member (RFC-050 W2).
-	s.Scan.SetOwnerActivity(repos.AccessControl)
+	s.Scan.SetOwnerActivity(scanOwnerActivity{repos.DataScope})
 	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
 	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
 	s.Scan.SetOrganizationAccess(s.DataScope)
@@ -3445,6 +3475,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.AIRequesterRights = aiRequesterRights{auth: workflowAuthorizer, campaigns: s.DataScope, findings: repos.Finding}
 	if s.AITriage != nil {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
+		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
+		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
 	}
 
 	// Versions the migration backfilled carry a placeholder digest; store the
@@ -4617,7 +4649,7 @@ func NewJobClient(cfg *config.Config, log *logger.Logger) (*jobs.Client, error) 
 // their tasks are enqueued whether or not SMTP is on, and SMTP_ENABLED
 // defaults to false. Returning early here (as this used to)
 // left those queues with no consumer in a default deployment.
-func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageService *aitriage.AITriageService, log *logger.Logger) (*jobs.Worker, error) {
+func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiQueue *aitriage.QueueWorker, log *logger.Logger) (*jobs.Worker, error) {
 	redisAddr := fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port)
 	redisTLS, err := redis.TLSConfig(&cfg.Redis)
 	if err != nil {
@@ -4634,8 +4666,9 @@ func NewJobWorker(cfg *config.Config, emailService *auth.EmailService, aiTriageS
 
 	// Build worker options
 	var opts []jobs.WorkerOption
-	if aiTriageService != nil {
-		opts = append(opts, jobs.WithAITriageProcessor(aiTriageService))
+	if aiQueue != nil {
+		// Tasks from before the queue: each puts its row into the queue.
+		opts = append(opts, jobs.WithAITriageProcessor(aiQueue))
 	}
 
 	worker, err := jobs.NewWorker(workerCfg, emailService, log, opts...)

@@ -13,6 +13,7 @@ import { SCAN_WINDOW_NEVER_OPENS, WindowWaits } from '@/features/scan-windows'
 import { post } from '@/lib/api/client'
 import { scanEndpoints } from '@/lib/api/endpoints'
 import type { components } from '@/lib/api/generated/api.types'
+import { NamesHidden } from '../names-hidden'
 import { ExcludedTargetsList } from '../excluded-targets-list'
 
 type S = components['schemas']
@@ -281,7 +282,9 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
             ? t('scans.wfPreview.uncovered', undefined, { count: targets.uncovered_targets })
             : ''}
           .
-          {targets.error?.message && targets.error.code !== SCAN_WINDOW_NEVER_OPENS
+          {targets.error?.message &&
+          !targets.text_hidden &&
+          targets.error.code !== SCAN_WINDOW_NEVER_OPENS
             ? ` ${targets.error.message}`
             : ''}
         </p>
@@ -292,6 +295,7 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
           total={targets.excluded_targets ?? 0}
         />
       )}
+      <NamesHidden count={targets?.names_hidden} text={targets?.text_hidden} />
     </div>
   )
 }

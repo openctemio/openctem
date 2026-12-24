@@ -1,6 +1,9 @@
 package stage
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // webStages are the stages whose tools request web paths: a job of theirs
 // keeps to the tenant's path exclusions through its web scope
@@ -9,6 +12,17 @@ var webStages = map[Key]bool{CrawlWeb: true, EnumerateWebPaths: true, VulnTempla
 
 // IsWebStage reports whether a stage's tools request web paths.
 func IsWebStage(k Key) bool { return webStages[k] }
+
+// OpensSites reports whether a stage's tools open the web site of a target: a
+// web stage, or one that only loads its first page.
+func OpensSites(k Key) bool {
+	return webStages[k] || k == ProbeHTTP || k == CaptureScreenshot || k == MonitorWebContent
+}
+
+// SiteTool is OpensSites decided by the tool alone.
+func SiteTool(tool string) bool {
+	return slices.ContainsFunc(ForTool(tool), func(s Stage) bool { return OpensSites(s.Key) })
+}
 
 // WebTool reports whether a tool implements a web stage. It is decided by
 // the tool alone, so a web tool in a step outside the stage catalog (a

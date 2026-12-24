@@ -352,58 +352,6 @@ func (h *DefaultNotificationHandler) Send(ctx context.Context, input *Notificati
 	return nil, fmt.Errorf("no notification service configured")
 }
 
-// resolveString resolves a string value from config using SAFE interpolation.
-// SEC-WF03: Uses safeInterpolateNotification to prevent SSTI attacks.
-func (h *DefaultNotificationHandler) resolveString(config map[string]any, key string, input *NotificationInput) string {
-	value, ok := config[key].(string)
-	if !ok {
-		return ""
-	}
-
-	// Use safe interpolation instead of template execution
-	return h.safeInterpolateNotification(value, input)
-}
-
-// SEC-WF03: safeInterpolateNotification performs simple variable substitution.
-// This prevents SSTI attacks by not allowing arbitrary template functions.
-// SEC-WF14: NodeKey is sanitized to prevent log injection.
-func (h *DefaultNotificationHandler) safeInterpolateNotification(s string, input *NotificationInput) string {
-	// SEC-WF14: Sanitize NodeKey to prevent injection attacks
-	safeNodeKey := sanitizeForLogging(input.NodeKey)
-
-	// Only substitute known safe variables using simple string replacement
-	replacements := map[string]string{
-		"{{.tenant_id}}":   input.TenantID.String(),
-		"{{.run_id}}":      input.RunID.String(),
-		"{{.workflow_id}}": input.WorkflowID.String(),
-		"{{.node_key}}":    safeNodeKey,
-	}
-
-	result := s
-	for placeholder, value := range replacements {
-		result = strings.ReplaceAll(result, placeholder, value)
-	}
-
-	// Also handle common patterns with spaces
-	for placeholder, value := range replacements {
-		spaced := strings.Replace(placeholder, "{{.", "{{ .", 1)
-		spaced = strings.Replace(spaced, "}}", " }}", 1)
-		result = strings.ReplaceAll(result, spaced, value)
-	}
-
-	// Handle nested trigger data access (limited depth)
-	// e.g., {{.trigger.severity}} -> actual value
-	if input.TriggerData != nil {
-		for k, v := range input.TriggerData {
-			strVal := fmt.Sprintf("%v", v)
-			result = strings.ReplaceAll(result, fmt.Sprintf("{{.trigger.%s}}", k), strVal)
-			result = strings.ReplaceAll(result, fmt.Sprintf("{{ .trigger.%s }}", k), strVal)
-		}
-	}
-
-	return result
-}
-
 // uuidPtrFromID converts a shared.ID to a *uuid.UUID pointer.
 func uuidPtrFromID(id shared.ID) *uuid.UUID {
 	parsed, err := uuid.Parse(id.String())

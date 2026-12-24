@@ -19,6 +19,10 @@ func (r *fullDataScopeRepo) AssetIDsInScope(context.Context, shared.ID, shared.I
 func (r *fullDataScopeRepo) FindingAssetID(context.Context, shared.ID, shared.ID) (shared.ID, error) {
 	return shared.ID{}, shared.ErrNotFound
 }
+func (*fullDataScopeRepo) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) {
+	return true, nil
+}
+
 func (r *fullDataScopeRepo) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	r.fullDataCalls++
 	return true, nil

@@ -2,6 +2,7 @@ import path from 'path'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
 import { isFindingsList } from '../helpers/findings-list'
+import { isAssetsList } from '../helpers/assets-list'
 
 /**
  * Asset vocabulary and the phone card (research/271).
@@ -49,7 +50,7 @@ interface ListedAsset {
 /** Opens /assets (sorted by open findings) and returns the list response rows. */
 async function openAssets(page: Page): Promise<ListedAsset[]> {
   const listed = page.waitForResponse(
-    (r) => /\/api\/v1\/assets\?/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
+    (r) => isAssetsList(r.url()) && r.request().method() === 'GET' && r.ok(),
     { timeout: 45_000 }
   )
   await page.goto('/assets?sort=-finding_count')

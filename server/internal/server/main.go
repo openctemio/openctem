@@ -503,13 +503,6 @@ func run() int {
 	}
 	wireSignupEvents(services, repos, redisClient, cfg, log)
 
-	// Wire AI triage job enqueuer if service is enabled
-	if services.AITriage != nil {
-		aiTriageEnqueuer := jobs.NewAITriageEnqueuerAdapter(jobClient)
-		services.AITriage.SetJobEnqueuer(aiTriageEnqueuer)
-		log.Info("AI triage job enqueuer wired")
-	}
-
 	// ==========================================================================
 	// Handlers
 	// ==========================================================================

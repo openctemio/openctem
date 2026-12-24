@@ -18,12 +18,18 @@ let hasModule = true
 let result: Record<string, unknown> | null = null
 let config: Partial<AIConfig> | undefined
 let perms: string[] = []
+let lastInterval: number | undefined
 const trigger = vi.fn()
 const mutateConfig = vi.fn()
 const toastError = vi.fn()
+const toastInfo = vi.fn()
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a), info: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: (...a: unknown[]) => toastError(...a),
+    info: (...a: unknown[]) => toastInfo(...a),
+  },
 }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useHasModule: () => ({ hasModule, isLoading: false }),
@@ -37,7 +43,10 @@ vi.mock('@/context/permission-provider', () => ({
 vi.mock('../../api', () => ({
   useAIConfig: () => ({ data: config, isLoading: false, mutate: mutateConfig }),
   useRequestTriage: () => ({ trigger }),
-  useTriageResult: () => ({ data: result, mutate: vi.fn() }),
+  useTriageResult: (_id: string, config?: { refreshInterval?: number }) => {
+    lastInterval = config?.refreshInterval
+    return { data: result, mutate: vi.fn() }
+  },
 }))
 
 describe('AITriageButton', () => {
@@ -75,7 +84,29 @@ describe('AITriageButton', () => {
     trigger.mockResolvedValue({ jobId: 'j1', status: 'pending' })
     render(<AITriageButton findingId="f1" />)
     await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
-    await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick' }))
+    await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: false }))
+  })
+
+  it('asks the model once more when a result is already shown', async () => {
+    result = { status: 'completed', createdAt: new Date().toISOString() }
+    trigger.mockResolvedValue({ jobId: 'j1', status: 'pending', unchanged: false })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /Re-analyze/ }))
+    await waitFor(() => expect(trigger).toHaveBeenCalledWith({ mode: 'quick', again: true }))
+  })
+
+  it('says so when nothing changed since the last analysis, and does not wait', async () => {
+    trigger.mockResolvedValue({ jobId: 'j1', status: 'completed', unchanged: true })
+    const done = vi.fn()
+    const asked = vi.fn()
+    render(<AITriageButton findingId="f1" onTriageCompleted={done} onTriageRequested={asked} />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() => expect(done).toHaveBeenCalled())
+    expect(toastInfo).toHaveBeenCalledWith(
+      'Nothing changed since the last analysis',
+      expect.anything()
+    )
+    expect(asked).not.toHaveBeenCalled()
   })
 
   it.each(['pending', 'processing'])(
@@ -86,6 +117,16 @@ describe('AITriageButton', () => {
       expect(screen.getByRole('button')).toBeDisabled()
     }
   )
+
+  it('asks no more often than the told waiting time allows', async () => {
+    trigger.mockImplementation(async () => {
+      result = { status: 'pending', waitSeconds: 300 }
+      return { jobId: 'j1', status: 'pending', unchanged: false }
+    })
+    render(<AITriageButton findingId="f1" />)
+    await userEvent.click(screen.getByRole('button', { name: /AI triage/ }))
+    await waitFor(() => expect(lastInterval).toBe(50_000))
+  })
 
   it('explains a refusal by the AI data policy and refreshes availability on AI_DISABLED', async () => {
     trigger.mockRejectedValueOnce(new ApiClientError('raw', 'AI_POLICY_RESTRICTED', 403))

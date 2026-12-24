@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/dashboard"
 	"github.com/openctemio/openctem/server/pkg/domain/liveness"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
@@ -41,6 +42,7 @@ const (
 
 // Field names and columns used more than once.
 const (
+	fieldStatus   = "status"
 	fieldTag      = "tag"
 	fieldProvider = "provider"
 	colID         = "a.id"
@@ -357,6 +359,16 @@ func build(scanned bool) *filterspec.Registry {
 					(ao.user_id = ANY({arg}) AND ao.user_id IN (SELECT user_id FROM tenant_members WHERE tenant_id = {tenant}))
 					OR (ao.group_id = ANY({arg}) AND ao.group_id IN (SELECT id FROM groups WHERE tenant_id = {tenant}))))`,
 			}},
+		// owned_by=me: the acting person is a primary or secondary owner by
+		// name (the kinds that give data scope); a group's ownership and the
+		// stakeholder, informed and regulatory kinds do not count. "me" is
+		// the only value, so the filter never names another person, and a
+		// request without a person is refused (server/docs/specs/assets-i-own.md).
+		filterspec.Field{Name: "owned_by", Type: filterspec.TypeEnum, Enum: []string{"me"}, Ops: onlyEq, SQL: colID,
+			Doc: "owned by (me: the signed-in person is a primary or secondary owner by name)",
+			EnumTemplates: map[string]string{"me": `EXISTS (SELECT 1 FROM asset_owners mo WHERE mo.asset_id = a.id
+				AND mo.user_id = {user} AND mo.ownership_type IN ('primary', 'secondary')
+				AND mo.user_id IN (SELECT user_id FROM tenant_members WHERE tenant_id = {tenant}))`}},
 		filterspec.Field{Name: "has_owner", Type: filterspec.TypeBool, Ops: onlyEq, SQL: colID,
 			BoolTemplate: `EXISTS (SELECT 1 FROM asset_owners ao WHERE ao.asset_id = a.id
 				AND (ao.group_id IS NULL OR ao.group_id IN (SELECT id FROM groups WHERE tenant_id = {tenant}))
@@ -432,6 +444,9 @@ func build(scanned bool) *filterspec.Registry {
 			}},
 		filterspec.Field{Name: "scope_status", Type: filterspec.TypeEnum, Enum: []string{ScopeStatusInScope, ScopeStatusNotCovered, ScopeStatusExcluded, ScopeStatusInternal},
 			Ops: onlyIn, SQL: ScopeStatusSQL("a"), Expensive: true},
+		filterspec.Field{Name: scope.OutOfScopeFilter, Type: filterspec.TypeEnum, Enum: scope.OutOfScopeFilterValues(), Ops: onlyEq, SQL: colID,
+			Doc:           "assets out of scope (exclude by default)",
+			EnumTemplates: scope.OutOfScopeFilterSQL("out_of_scope_hides(a.out_of_scope_kind)")},
 		filterspec.Field{Name: "monitoring_state", Type: filterspec.TypeEnum, Enum: monitoringStateNames(), Ops: onlyIn,
 			SQL: MonitoringStateSQL("a", fmt.Sprint(scanned)), Expensive: true},
 		filterspec.Field{Name: "liveness", Type: filterspec.TypeEnum, Enum: livenessNames(), Ops: onlyIn,

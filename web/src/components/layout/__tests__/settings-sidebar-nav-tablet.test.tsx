@@ -30,7 +30,9 @@ vi.mock('@/hooks/use-settings-nav', () => ({
   settingsSections: (items: unknown[]) => [{ section: undefined, label: undefined, items }],
 }))
 vi.mock('../sidebar-nav-view', () => ({
-  SidebarViewSwitch: ({ label }: { label: string }) => <a href="/x">{label}</a>,
+  SidebarViewSwitch: ({ label, href }: { label: string; href: string }) => (
+    <a href={href}>{label}</a>
+  ),
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -76,5 +78,18 @@ describe('SettingsSidebarNav on a tablet (768-1023 px)', () => {
     view()
     expect(screen.getByText('Members')).toBeTruthy()
     expect(screen.queryByTestId('settings-sections-button')).toBeNull()
+  })
+})
+
+describe('the way back from the settings', () => {
+  it.each([
+    ['/findings?severity=high', '/findings?severity=high'],
+    ['/..//other.example', '/'],
+    ['//other.example', '/'],
+  ])('a remembered page %j opens %j', async (kept, want) => {
+    window.sessionStorage.setItem('openctem:settings-return-to', kept)
+    view()
+    expect(await screen.findByRole('link', { name: 'Back to app' })).toHaveAttribute('href', want)
+    window.sessionStorage.clear()
   })
 })

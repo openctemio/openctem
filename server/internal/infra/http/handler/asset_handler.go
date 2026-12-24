@@ -32,6 +32,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/liveness"
 	"github.com/openctemio/openctem/server/pkg/domain/savedview"
+	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tagdom "github.com/openctemio/openctem/server/pkg/domain/tag"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -357,6 +358,11 @@ type AssetResponse struct {
 	// not_monitored, pending_decision, unvalidated, irrelevant, inactive,
 	// out_of_scope); only with ?with_triage=true on the list.
 	MonitoringState string `json:"monitoring_state,omitempty" enums:"monitored,not_monitored,pending_decision,unvalidated,irrelevant,inactive,out_of_scope"`
+	// OutOfScopeKind is why the asset is out of scope, on a list; absent in
+	// scope. OutOfScope: that reason hides it from default lists and figures
+	// (do_not_scan does not).
+	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan"`
+	OutOfScope     bool   `json:"out_of_scope,omitempty"`
 	// Edge: the asset is a CDN, edge, SaaS-hosting or cloud-shared address,
 	// or a name or service served through one (pkg/domain/edgeaddr). The
 	// platform labels it and never refuses to scan it by itself; the
@@ -771,6 +777,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
@@ -796,6 +803,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -950,6 +958,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
@@ -975,6 +984,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  attribution_not  query  []string  false  "attribution: none of (comma list)"  collectionFormat(csv)  Enums(all, unknown, unconfirmed, approved, attributed, provider_address, confirmed, discovered, needs_review, candidate, dependency, monitor_only, rejected)
 // @Param  covered_by  query  []string  false  "scope entry that confirmed the asset: any of (comma list)"  collectionFormat(csv)
 // @Param  scope_status  query  []string  false  "scope status: any of (comma list)"  collectionFormat(csv)  Enums(in_scope, not_covered, excluded, internal)
+// @Param  out_of_scope  query  string  false  "assets out of scope (exclude by default) equals"  Enums(exclude, only, include)
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
@@ -1086,7 +1096,8 @@ type AssetListResponse struct {
 	// TotalCapped: more than total (10,000) assets match.
 	TotalCapped bool `json:"total_capped,omitempty"`
 	// NextCursor starts the next keyset page.
-	NextCursor string `json:"next_cursor,omitempty"`
+	NextCursor        string            `json:"next_cursor,omitempty"`
+	OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 }
 
 // Deprecation dates of the params GET /assets took before the list query
@@ -1198,6 +1209,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	for i, a := range result.Data {
 		resp := toAssetResponse(a)
 		resp.PrimaryOwner = toOwnerBriefResponse(owners[a.ID().String()])
+		resp.OutOfScopeKind, resp.OutOfScope = a.OutOfScope()
 		data[i] = resp
 	}
 	ptrs := make([]*AssetResponse, len(data))
@@ -1210,6 +1222,12 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 	h.addMonitoringStates(r, tenantID, ptrs)
 	h.addTechnologies(r, tenantID, listTechnologiesPerAsset, ptrs)
 	h.addIPContexts(r, caller, ptrs, result.Data)
+	var reasons OutOfScopeReasons
+	if scope.AsksForOutOfScopeOnly(lq.Spec) {
+		reasons = outOfScopeReasons(ctx, h.logger, func(ctx context.Context) (map[scope.OutOfScopeKind]int64, error) {
+			return h.service.CountOutOfScopeReasons(ctx, caller, lq)
+		})
+	}
 	meta := ListResponse[AssetResponse]{Total: result.Total, Page: result.Page, PerPage: result.PerPage,
 		TotalPages: result.TotalPages, Links: NewPaginationLinks(r, result.Page, result.PerPage, result.TotalPages)}
 
@@ -1233,14 +1251,15 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 		}
 		writeJSON(w, http.StatusOK, struct {
 			ListResponse[AssetWithRepositoryResponse]
-			TotalCapped bool   `json:"total_capped,omitempty"`
-			NextCursor  string `json:"next_cursor,omitempty"`
+			TotalCapped       bool              `json:"total_capped,omitempty"`
+			NextCursor        string            `json:"next_cursor,omitempty"`
+			OutOfScopeReasons OutOfScopeReasons `json:"out_of_scope_reasons,omitempty"`
 		}{ListResponse[AssetWithRepositoryResponse]{Data: repos, Total: meta.Total, Page: meta.Page, PerPage: meta.PerPage,
-			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor})
+			TotalPages: meta.TotalPages, Links: meta.Links}, result.Capped, result.NextCursor, reasons})
 		return
 	}
 	meta.Data = data
-	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor})
+	writeJSON(w, http.StatusOK, AssetListResponse{ListResponse: meta, TotalCapped: result.Capped, NextCursor: result.NextCursor, OutOfScopeReasons: reasons})
 }
 
 // Create handles POST /api/v1/assets
@@ -2224,6 +2243,7 @@ type AssetStatsResponse struct {
 // @Param        lenses        query     string  false  "Filter by registry lenses (comma-separated)"
 // @Param        tags          query     string  false  "Filter by tags (comma-separated, overlap)"
 // @Param        attribution   query     string  false  "Attribution filter, the same values as the list (comma-separated; none = every state)"
+// @Param        out_of_scope  query     string  false  "Assets out of scope, as on the list: exclude (default), only or include"  Enums(exclude, only, include)
 // @Success      200  {object}  AssetStatsResponse
 // @Failure      401  {object}  map[string]string
 // @Failure      500  {object}  map[string]string
@@ -2243,7 +2263,7 @@ func (h *AssetHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 	// Use service method with SQL aggregation for efficient stats
 	aggStats, err := h.service.GetAssetStats(r.Context(), tenantID,
-		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, countByFields...)
+		middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()), typesFilter, lensesFilter, tagsFilter, subTypeFilter, attributionFilter, query.Get(scope.OutOfScopeFilter), countByFields...)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

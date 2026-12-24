@@ -253,10 +253,18 @@ func (s *Service) refuseExcluded(ctx context.Context, tenantID shared.ID, target
 	if err != nil {
 		return fmt.Errorf("scope exclusion check failed, scan command not created: %w", err)
 	}
+	byName, err := s.excludedByName(ctx, tenantID, targets)
+	if err != nil {
+		return err
+	}
 	var names []string
 	for _, c := range candidates {
-		if excluded[c.ID] {
-			names = append(names, c.Values[0])
+		t := c.Values[0]
+		switch refs := byName[t]; {
+		case excluded[c.ID]:
+			names = append(names, t)
+		case len(refs) > 0:
+			names = append(names, fmt.Sprintf("%s (%s)", t, refs[0].ResolvedText()))
 		}
 	}
 	if len(names) > 0 {

@@ -50,7 +50,9 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
   organization's own mail server is never replaced by the platform's.
 - **R14.** The bell shows a notice to whoever may open the finding, including an
   assignee who does not hold its asset.
-- **R15.** A finding hidden as out of scope counts as held: it sends no e-mail. A
+- **R15.** A held finding sends no e-mail, nor does one hidden as out of scope (its
+  asset is not ours, retired or archived; "do not scan" hides nothing). What was
+  left out is not sent later when the asset comes back; new reminders are. A
   paused deadline sends neither a due nor an overdue e-mail.
 
 ## Acceptance scenarios
@@ -94,7 +96,9 @@ Solved when they get a short e-mail, can turn it off, and are never flooded.
 11. **Hidden or paused** (R15)
     - Given a queued event on a finding
     - When the finding is hidden as out of scope before sending
-    - Then that item is not in any e-mail
+    - Then that item is not in any e-mail, also not after the asset comes back
+    - And its next reminder comes as always
+    - And a finding whose asset is marked "do not scan" gets its e-mails
     - And a finding whose deadline is paused sends no due or overdue e-mail
 12. **No mail server** (R13)
     - Given 200 people of an organization without a mail server who wait longest

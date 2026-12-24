@@ -18,6 +18,7 @@
     "/remediation": 6,
     "/scans": 7,
     "/findings": 6,
+    "/my-work": 6,
     "/account/security": 8,
     "/settings/ai": 7,
     "/settings/members": 7,
@@ -31,6 +32,7 @@
   "$comment_outOfScope": "/findings sends two more requests than its list needs. GET /api/v1/scope/effects says whether a scope change is still being applied: it changes within a session, right after the person's own change, so the bootstrap would be out of date when they open the list. The list filter with out_of_scope=only counts what the list leaves out: it depends on the filter and on the reader's own data scope, so neither the bootstrap nor the cache holds it. The count is to move into the list response, and this number then goes down again.",
   "$comment_counts": "/scope reads its strip, tab and approval counts from two one-row lists with include=status_counts (entries, exclusions) next to its table; /compliance reads every framework card's stats from the frameworks list (include=stats); /sensors reads the fleet and its stats in one poll-mode request (changed_since), which its 15 s refresh repeats with only the changed sensors.",
   "$comment_posture": "/attack-surface sends the bootstrap, the suggestion count, the summary, the stats, the monitoring settings and the posture score (GET /api/v1/attack-surface/posture, one precomputed row per organization). The score is per organization and changes on the posture refresh schedule, so neither the bootstrap nor the cache holds it; folding it into the summary would couple two cards that refresh on different schedules.",
+  "$comment_myWork": "/my-work sends one more request than the default: the header's \"Assets I own\" count is the total of the asset list read with owned_by=me and one row per page, the same read the list makes, so the two numbers agree. It is per person (the person's own owner rows within their data scope) and changes whenever an owner is named or removed, so neither the bootstrap nor the cache holds it. It starts only after the page's own counts and rows have arrived, is left out without assets:read, and is measured at 6 with it.",
   "$comment_attention": "/assets and every Needs attention page read the tab's number from ONE request, GET /api/v1/assets/attention/summary: the count of each reason (the five asset reasons with the filter their own list sends, the relationship suggestions, the duplicate reviews), each over the caller's data scope, so a number never covers assets the reader cannot open. /assets/attention adds the selected reason's rows beside the list.",
   "sessionOnlyFromBootstrap": [
     "/api/v1/users/me",

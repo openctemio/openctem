@@ -19,9 +19,14 @@ var _ scan.ScheduleStore = (*ScanRepository)(nil)
 // scheduler has been running. It is shared by the replicas, not exclusive.
 const scheduleWatchLease = "scan-schedule-watch"
 
+// scheduleWatchEndedSQL is true when the stored watch is over (every replica
+// was silent for longer than the gap) or cannot be real: a watch that starts in
+// the future would count every occurrence as missed.
+var scheduleWatchEndedSQL = `(controller_leases.expires_at < NOW() OR ` + impossibleLeaseSQL + `)`
+
 // WatchSchedule implements scan.ScheduleStore. The row's acquired_at is the
-// start of the current watch: it moves only when every replica was silent
-// for longer than gap.
+// start of the current watch: it moves only when that watch ended
+// (scheduleWatchEndedSQL).
 func (r *ScanRepository) WatchSchedule(ctx context.Context, holder string, gap time.Duration) (time.Time, error) {
 	var since time.Time
 	err := r.db.QueryRowContext(ctx, `
@@ -29,8 +34,8 @@ func (r *ScanRepository) WatchSchedule(ctx context.Context, holder string, gap t
 		VALUES ($1, $2, 1, NOW() + make_interval(secs => $3), NOW())
 		ON CONFLICT (name) DO UPDATE
 		SET holder = EXCLUDED.holder,
-		    epoch = controller_leases.epoch + CASE WHEN controller_leases.expires_at < NOW() THEN 1 ELSE 0 END,
-		    acquired_at = CASE WHEN controller_leases.expires_at < NOW() THEN NOW() ELSE controller_leases.acquired_at END,
+		    epoch = controller_leases.epoch + CASE WHEN `+scheduleWatchEndedSQL+` THEN 1 ELSE 0 END,
+		    acquired_at = CASE WHEN `+scheduleWatchEndedSQL+` THEN NOW() ELSE controller_leases.acquired_at END,
 		    expires_at = EXCLUDED.expires_at
 		RETURNING acquired_at`,
 		scheduleWatchLease, holder, gap.Seconds()).Scan(&since)

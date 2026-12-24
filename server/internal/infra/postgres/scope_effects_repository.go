@@ -106,6 +106,19 @@ func assetScopeCauseSQL(a string) string {
 		scopeClosingExclusionsSQL(a)+`), '{}')`)
 }
 
+// scopeEffectsPossibleSQL is "a pass may have something to do for the tenant
+// tid": something puts its assets out of scope, or something may come back.
+func scopeEffectsPossibleSQL(tid string) string {
+	return `(EXISTS (SELECT 1 FROM scope_exclusions x WHERE x.tenant_id = ` + tid + ` AND x.status = 'active')
+		   OR EXISTS (SELECT 1 FROM asset_attributions x WHERE x.tenant_id = ` + tid + ` AND x.state = 'rejected')
+		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = ` + tid + ` AND x.status = 'archived')
+		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = ` + tid + ` AND x.out_of_scope_kind IS NOT NULL)
+		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = ` + tid + ` AND x.asset_out_of_scope)
+		   OR EXISTS (SELECT 1 FROM exposure_events x WHERE x.tenant_id = ` + tid + ` AND x.asset_out_of_scope)
+		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = ` + tid + ` AND x.status = 'resolved'
+		              AND x.closure_reason = 'out_of_scope'))`
+}
+
 // TenantsWithScopeEffects lists the tenants a pass may have something to do
 // for: an exclusion in effect, a "not ours" decision or an archived asset
 // puts assets out of scope; a flagged asset, finding or exposure, or a
@@ -113,14 +126,7 @@ func assetScopeCauseSQL(a string) string {
 func (r *ScopeEffectsRepository) TenantsWithScopeEffects(ctx context.Context) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT t.id::text FROM tenants t
-		WHERE EXISTS (SELECT 1 FROM scope_exclusions x WHERE x.tenant_id = t.id AND x.status = 'active')
-		   OR EXISTS (SELECT 1 FROM asset_attributions x WHERE x.tenant_id = t.id AND x.state = 'rejected')
-		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = t.id AND x.status = 'archived')
-		   OR EXISTS (SELECT 1 FROM assets x WHERE x.tenant_id = t.id AND x.out_of_scope_kind IS NOT NULL)
-		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = t.id AND x.asset_out_of_scope)
-		   OR EXISTS (SELECT 1 FROM exposure_events x WHERE x.tenant_id = t.id AND x.asset_out_of_scope)
-		   OR EXISTS (SELECT 1 FROM findings x WHERE x.tenant_id = t.id AND x.status = 'resolved'
-		              AND x.closure_reason = 'out_of_scope')
+		WHERE `+scopeEffectsPossibleSQL("t.id")+`
 		ORDER BY t.id`)
 	if err != nil {
 		return nil, fmt.Errorf("list tenants with scope effects: %w", err)

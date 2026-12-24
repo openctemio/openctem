@@ -242,7 +242,8 @@ const notTheirsSQL = `(q.kind IN ('assigned', 'due_soon', 'overdue') AND NOT CAS
 						WHERE g.id = t.assignee_group_id AND g.tenant_id = t.tenant_id AND g.is_active)))
 			ELSE false END)`
 
-// LeaveOut returns the entries about a finding that is held or gone, those
+// LeaveOut returns the entries about a finding that is held, hidden as out of
+// scope or gone, those
 // whose notice the person read since the event, and those about an assignment
 // or a deadline that is no longer theirs.
 func (r *WorkMailRepository) LeaveOut(ctx context.Context, p workmail.Person, entries []workmail.Entry) (map[shared.ID]bool, error) {
@@ -255,7 +256,7 @@ func (r *WorkMailRepository) LeaveOut(ctx context.Context, p workmail.Person, en
 		WHERE q.tenant_id = $1 AND q.user_id = $2 AND q.id = ANY($3::uuid[])
 		  AND ((q.item_kind = 'finding' AND NOT EXISTS (
 				SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.id = q.item_id
-				  AND `+vulnerability.NotHeldSQL("f.verification_state")+`))
+				  AND NOT f.asset_out_of_scope AND `+vulnerability.NotHeldSQL("f.verification_state")+`))
 			OR EXISTS (
 				SELECT 1 FROM notifications n
 				LEFT JOIN notification_reads nr ON nr.notification_id = n.id AND nr.user_id = q.user_id
@@ -369,7 +370,7 @@ var dueSoonSQL = `
 			  AND f.sla_deadline >= s.enabled_at + make_interval(days => $2)
 			  AND f.sla_breach_notified_at IS NULL AND f.sla_deadline IS NOT NULL AND NOT f.branch_only
 			  AND f.status <> 'fix_applied' AND ` + vulnerability.OpenStatusSQL("f.status") + `
-			  AND ` + vulnerability.NotHeldSQL("f.verification_state")
+			  AND NOT f.asset_out_of_scope AND ` + vulnerability.NotHeldSQL("f.verification_state")
 
 // overdueSQL is the findings of $1, in organization $2, whose breach was just announced.
 var overdueSQL = `
@@ -379,7 +380,7 @@ var overdueSQL = `
 			JOIN work_email_settings s ON s.tenant_id = f.tenant_id AND f.sla_deadline >= s.enabled_at
 			WHERE f.id = ANY($1::uuid[]) AND f.tenant_id = $2 AND f.sla_deadline <= now() AND NOT f.branch_only
 			  AND f.status <> 'fix_applied' AND ` + vulnerability.OpenStatusSQL("f.status") + `
-			  AND ` + vulnerability.NotHeldSQL("f.verification_state")
+			  AND NOT f.asset_out_of_scope AND ` + vulnerability.NotHeldSQL("f.verification_state")
 
 // queueDeadlinesSQL queues the findings of due for the assignee or the members
 // of the assigned team who can get e-mail now: active, with an address, and
@@ -412,7 +413,8 @@ func queueDeadlinesSQL(due string) string {
 }
 
 // EnqueueDueSoon queues the findings that are due within dueWindowDays. One
-// that is held, or whose fix is already claimed, is left out.
+// that is held or hidden as out of scope, or whose fix is already claimed, is
+// left out.
 func (r *WorkMailRepository) EnqueueDueSoon(ctx context.Context, now time.Time) (int64, error) {
 	res, err := r.db.ExecContext(ctx, queueDeadlinesSQL(dueSoonSQL), now, dueWindowDays)
 	if err != nil {

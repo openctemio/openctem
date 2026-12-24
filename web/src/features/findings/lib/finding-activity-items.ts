@@ -64,6 +64,20 @@ function severityLabel(v: unknown, t: ActivityT): string | undefined {
   return known ? t(`severity.${v}`, known.label) : v
 }
 
+const UNSURE: Record<string, string> = {
+  no_independent_evidence:
+    'Nothing besides the finding’s own text speaks for a false positive, so the AI is unsure.',
+  second_look_disagrees:
+    'Asked again without the finding’s own text, the AI did not call it a false positive, so it is unsure.',
+  second_look_missing:
+    'The AI could not be asked a second time, so it is unsure about a false positive.',
+}
+
+/** Why an AI's false-positive opinion does not count (a code from the API). */
+function unsureText(code: string | undefined, t: ActivityT): string | undefined {
+  return code && code in UNSURE ? t(`findings.activity.aiUnsure.${code}`, UNSURE[code]) : undefined
+}
+
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined
 }
@@ -347,7 +361,10 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
               { severity: sev }
             )
           : t('findings.activity.event.aiTriage', 'finished AI triage'),
-        detail: str(m.ai_recommendation),
+        detail:
+          [unsureText(str(m.false_positive_unsure), t), str(m.ai_recommendation)]
+            .filter(Boolean)
+            .join(' ') || undefined,
       }
     }
     case 'ai_triage_failed':

@@ -106,7 +106,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT AVG(GREATEST(EXTRACT(EPOCH FROM (resolved_at - LEAST(first_detected_at, created_at))), 0) / 3600.0)::double precision
 		  FROM findings
-		 WHERE tenant_id = $1 AND NOT branch_only
+		 WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
 		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`
@@ -121,7 +121,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	var opened int64
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM findings
-		 WHERE tenant_id = $1 AND NOT branch_only AND created_at >= $2 AND created_at < $3`+scope.asset("asset_id")+`
+		 WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope AND created_at >= $2 AND created_at < $3`+scope.asset("asset_id")+`
 	`, tid, start, end, cid).Scan(&opened); err != nil {
 		return nil, fmt.Errorf("compute findings_opened: %w", err)
 	}
@@ -131,7 +131,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	var resolved int64
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM findings
-		 WHERE tenant_id = $1 AND NOT branch_only
+		 WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
 		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`
@@ -140,11 +140,14 @@ func (r *CTEMCycleMetricsRepository) Compute(
 	}
 	out[ctemcycle.MetricFindingsResolved] = float64(resolved)
 
-	// p_class_churn — count of priority-class transitions in the window.
+	// p_class_churn — count of priority-class transitions in the window, not
+	// of findings whose asset is out of scope.
 	var churn int64
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM priority_class_audit_log pl
 		 WHERE pl.tenant_id = $1 AND pl.created_at >= $2 AND pl.created_at < $3`+scope.finding("pl.finding_id")+`
+		   AND NOT EXISTS (SELECT 1 FROM findings hf
+		                    WHERE hf.id = pl.finding_id AND hf.tenant_id = pl.tenant_id AND hf.asset_out_of_scope)
 	`, tid, start, end, cid).Scan(&churn); err != nil {
 		return nil, fmt.Errorf("compute p_class_churn: %w", err)
 	}
@@ -164,7 +167,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		    )
 		  ) AS with_ev
 		FROM findings f
-		WHERE f.tenant_id = $1 AND NOT f.branch_only
+		WHERE f.tenant_id = $1 AND NOT f.branch_only AND NOT f.asset_out_of_scope
 		  AND `+vulnerability.RemediatedSQL("f")+`
 		  AND f.resolved_at IS NOT NULL
 		  AND f.resolved_at >= $2 AND f.resolved_at < $3`+scope.asset("f.asset_id")+`
@@ -183,7 +186,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		SELECT COUNT(*)
 		  FROM assets a
 		 WHERE a.tenant_id = $1
-		   AND a.deleted_at IS NULL
+		   AND a.deleted_at IS NULL AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		   AND a.asset_type = ANY($4)
 		   AND a.first_seen >= $2 AND a.first_seen < $3
 		   AND NOT EXISTS (SELECT 1 FROM asset_attributions rj
@@ -201,7 +204,7 @@ func (r *CTEMCycleMetricsRepository) Compute(
 		SELECT COUNT(*) FILTER (WHERE priority_class = 'P0'),
 		       COUNT(*) FILTER (WHERE priority_class = 'P1')
 		  FROM findings
-		 WHERE tenant_id = $1 AND NOT branch_only
+		 WHERE tenant_id = $1 AND NOT branch_only AND NOT asset_out_of_scope
 		   AND `+remediatedSQL+`
 		   AND resolved_at IS NOT NULL
 		   AND resolved_at >= $2 AND resolved_at < $3`+scope.asset("asset_id")+`

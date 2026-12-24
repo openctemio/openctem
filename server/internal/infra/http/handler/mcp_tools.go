@@ -97,7 +97,8 @@ type mcpFindingDTO struct {
 	EPSSScore       *float64  `json:"epss_score,omitempty"`
 	SLAStatus       string    `json:"sla_status,omitempty"`
 	FirstDetectedAt time.Time `json:"first_detected_at"`
-	// AssetOutOfScope: the finding's asset is out of scope now.
+	// AssetOutOfScope: the finding is hidden now, because its asset is not
+	// the organization's, retired or archived.
 	AssetOutOfScope bool `json:"asset_out_of_scope,omitempty"`
 }
 
@@ -311,7 +312,7 @@ const mcpFindingListSchema = `{"type":"object","properties":{` +
 	`"created_before":{"type":"string"},` +
 	`"updated_after":{"type":"string","description":"only findings updated since. To poll for changes also send out_of_scope=include: without it a finding that arrived while its asset was out of scope is missed, also after the asset is back"},` +
 	`"updated_before":{"type":"string"},` +
-	`"out_of_scope":{"type":"string","description":"findings on out-of-scope assets: exclude (default), only or include; include marks them asset_out_of_scope"},` +
+	`"out_of_scope":{"type":"string","description":"findings hidden because their asset is not ours, retired or archived: exclude (default), only or include; include marks them asset_out_of_scope. Findings of assets that only must not be scanned are always listed"},` +
 	`"sort":{"type":"string","description":"field, - prefix for descending (e.g. -epss_score); default priority, severity, newest"},` +
 	`"page":{"type":"integer","description":"page number, from 1"},` +
 	`"limit":{"type":"integer","description":"rows per page (default 25, max 100)"}}}`

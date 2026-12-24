@@ -15,6 +15,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { settingsSections, useSettingsNav } from '@/hooks/use-settings-nav'
 import { activeSettingsItem, isSettingsShellPath } from '@/config/settings-nav'
 import { searchSettings } from '@/config/settings-search'
+import { validateRedirectUrl } from '@/lib/redirect'
 import { GroupedNav, type GroupedNavSection } from './grouped-nav'
 import { SidebarViewSwitch } from './sidebar-nav-view'
 
@@ -39,9 +40,8 @@ export function useRememberAppPath() {
 
 function readReturnPath(): string {
   try {
-    const p = sessionStorage.getItem(RETURN_KEY)
-    // Only same-app absolute paths; never a protocol-relative or external URL.
-    if (p && p.startsWith('/') && !p.startsWith('//')) return p
+    // Only a page of this site.
+    return validateRedirectUrl(sessionStorage.getItem(RETURN_KEY))
   } catch {
     // ignore
   }

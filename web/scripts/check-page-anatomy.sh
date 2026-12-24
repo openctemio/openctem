@@ -153,7 +153,7 @@ hits="$(printf '%s\n' "$added" | grep -E "/app/.*page\.tsx:.*from '@/components/
 
 hits="$(grep -rlE '<PageHeader\b' src console/src --include='*.tsx' 2>/dev/null | grep -v '/__tests__/' | while IFS= read -r f; do
   grep -qE '<PageStack\b' "$f" && continue
-  grep -E '<PageHeader\b' "$f" | grep -q 'anatomy-ok:' && continue
+  grep -E '<PageHeader\b' "$f" | grep 'anatomy-ok:' >/dev/null && continue
   # A header handed to a component that owns the stack (a render prop, a
   # section header) is marked once in the file.
   grep -q 'anatomy-ok: inside a PageStack' "$f" && continue

@@ -10,7 +10,7 @@
 //   - The key is encrypted with APP_ENCRYPTION_KEY, never returned (only
 //     "set", its last four characters and when and by whom it was set) and
 //     never audited. A stored key is only ever sent to the endpoint it was
-//     entered for: changing the provider or the base URL drops it.
+//     entered for: changing the provider, the base URL or the sign-in drops it.
 //   - An own provider's base URL is public-only and https-only (the platform
 //     toggle for private addresses never applies), vetted at save time and at
 //     every connection by the SSRF-safe client.
@@ -22,9 +22,14 @@
 package tenantai
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"sync"
@@ -50,20 +55,28 @@ const (
 )
 
 // Providers an organization can bring.
-var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible}
+var Providers = []string{"claude", "openai", "gemini", llm.ProviderOpenAICompatible, llm.ProviderAnthropicCompatible,
+	llm.ProviderOpenAIResponses, llm.ProviderGeminiCompatible}
 
 // Errors of the service.
 var (
 	ErrInvalid               = fmt.Errorf("%w: invalid AI settings", shared.ErrValidation)
 	ErrOwnProviderNotAllowed = aitriage.ErrOwnProviderNotAllowed
 	ErrTooManyTests          = errors.New("too many connection tests; wait a moment")
-	ErrNoActor               = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
+	// ErrTooManySaves: a save looks the address up, so it is limited like a test.
+	ErrTooManySaves = errors.New("too many changes of the address; wait a moment")
+	// ErrAddressRefused is the one answer for an address the platform does not
+	// connect to, whatever the reason.
+	ErrAddressRefused = fmt.Errorf("%w: this address cannot be used", ErrInvalid)
+	ErrKeyAgain       = fmt.Errorf("%w: enter the key again: it was entered for another address, sign-in or set of extra headers", ErrInvalid)
+	// ErrHeadersAgain: like the key, extra headers belong to one destination.
+	ErrHeadersAgain = fmt.Errorf("%w: enter the extra headers again: they were entered for another address or sign-in", ErrInvalid)
+	ErrNoActor      = fmt.Errorf("%w: turning AI triage on needs a signed-in administrator", shared.ErrValidation)
 )
 
-var (
-	modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\-]{0,127}$`)
-	keyRE   = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
-)
+var keyRE = regexp.MustCompile(`^[\x21-\x7e]{8,512}$`)
+
+func validModel(m string) bool { return llm.ValidModel(m) }
 
 // OrgPolicy is the platform policy on organizations' own providers.
 type OrgPolicy interface {
@@ -117,6 +130,15 @@ type View struct {
 	KeyLast4  string
 	// MaxParallel is the chosen number (0: none), Parallel the one that applies.
 	MaxParallel, Parallel int
+	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
+	SignIn                   string
+	PerMinute, AnswerSeconds int
+	// HeaderNames are the names of the extra headers, never their values.
+	HeaderNames []string
+	// CAPEM are the connection's own certificate authorities, Authorities how they
+	// are shown.
+	CAPEM       string
+	Authorities []llm.Authority
 	// KeyUpdatedAt / KeyUpdatedBy: when and by whom the key was set.
 	KeyUpdatedAt *time.Time
 	KeyUpdatedBy string
@@ -138,6 +160,112 @@ type Update struct {
 	// MaxParallel is how many calls the own provider gets at the same time
 	// (0: the default of its kind).
 	MaxParallel *int
+	// SignIn, PerMinute and AnswerSeconds: see tenant.AISettings.
+	SignIn        *string
+	PerMinute     *int
+	AnswerSeconds *int
+	// Headers are the extra headers of an own address: nil keeps the stored
+	// ones, any other value replaces them all (an empty one removes them).
+	Headers *map[string]string
+	// CAPEM: see tenant.AISettings.
+	CAPEM *string
+}
+
+// headers settles the extra headers of next. SECURITY: their values are secrets
+// like the key, so stored ones go only where they were entered for; dropped
+// reports that they were left out because of that.
+func (s *Service) headers(in Update, cur tenant.AISettings, next *tenant.AISettings) (dropped bool, err error) {
+	next.HeadersEnc, next.HeaderNames = "", nil
+	if !next.Provider.OwnAddress() {
+		return false, nil
+	}
+	if in.Headers == nil {
+		if cur.HeadersEnc == "" {
+			return false, nil
+		}
+		if cur.Provider != next.Provider || cur.BaseURL != next.BaseURL || cur.SignIn != next.SignIn || cur.CAPEM != next.CAPEM {
+			return true, nil
+		}
+		next.HeadersEnc, next.HeaderNames = cur.HeadersEnc, cur.HeaderNames
+		return false, nil
+	}
+	h, err := llm.ValidateHeaders(string(next.Provider), next.SignIn, *in.Headers)
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
+	}
+	if len(h) == 0 {
+		return false, nil
+	}
+	next.HeaderNames = llm.HeaderNames(h)
+	// The same ones again are no change: their ciphertext stays.
+	if old, err := s.openHeaders(cur); err == nil && maps.Equal(old, h) {
+		next.HeadersEnc = cur.HeadersEnc
+		return false, nil
+	}
+	raw, err := json.Marshal(h)
+	if err != nil {
+		return false, fmt.Errorf("encode AI headers: %w", err)
+	}
+	if next.HeadersEnc, err = s.encryptor.EncryptString(string(raw)); err != nil {
+		return false, fmt.Errorf("encrypt AI headers: %w", err)
+	}
+	return false, nil
+}
+
+func (s *Service) openHeaders(a tenant.AISettings) (map[string]string, error) {
+	if a.HeadersEnc == "" {
+		return nil, nil
+	}
+	plain, err := s.encryptor.DecryptString(a.HeadersEnc)
+	if err != nil {
+		return nil, err
+	}
+	return llm.ParseHeaders(plain)
+}
+
+// Limits of a connection's numbers.
+const (
+	maxPerMinute     = 6000
+	minAnswerSeconds = int(llm.MinAnswerTime / time.Second)
+	maxAnswerSeconds = int(llm.MaxAnswerTime / time.Second)
+)
+
+// connection applies the sign-in and the limits of in to a.
+func (in Update) connection(a *tenant.AISettings) error {
+	if in.SignIn != nil {
+		s, err := llm.ValidateSignIn(*in.SignIn)
+		if err != nil {
+			return fmt.Errorf("%w: the sign-in: %s", ErrInvalid, urlReason(err))
+		}
+		a.SignIn = s
+	}
+	if in.CAPEM != nil {
+		if _, _, err := llm.ParseAuthorities(*in.CAPEM); err != nil {
+			return fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
+		}
+		a.CAPEM = strings.TrimSpace(*in.CAPEM)
+	}
+	if !a.Provider.OwnAddress() {
+		a.SignIn, a.CAPEM = "", ""
+	}
+	if in.PerMinute != nil {
+		if *in.PerMinute < 0 || *in.PerMinute > maxPerMinute {
+			return fmt.Errorf("%w: requests a minute must be from 1 to %d", ErrInvalid, maxPerMinute)
+		}
+		a.PerMinute = *in.PerMinute
+	}
+	if n := in.AnswerSeconds; n != nil {
+		if *n != 0 && (*n < minAnswerSeconds || *n > maxAnswerSeconds) {
+			return fmt.Errorf("%w: the time for an answer must be from %d to %d seconds", ErrInvalid, minAnswerSeconds, maxAnswerSeconds)
+		}
+		a.AnswerSeconds = *n
+	}
+	return nil
+}
+
+// sameDestination reports whether a key entered for a may be used by b.
+func sameDestination(a, b tenant.AISettings) bool {
+	return a.Provider == b.Provider && a.BaseURL == b.BaseURL && a.SignIn == b.SignIn && a.HeadersEnc == b.HeadersEnc && a.CAPEM == b.CAPEM
 }
 
 // stamp is the current time at the precision the database keeps.
@@ -165,6 +293,8 @@ func (s *Service) view(ctx context.Context, a tenant.AISettings) View {
 		KeySet: a.APIKey != "", KeyLast4: a.KeyLast4, KeyUpdatedAt: a.KeyUpdatedAt, KeyUpdatedBy: a.KeyUpdatedBy,
 		UpdatedAt: a.UpdatedAt, UpdatedBy: a.UpdatedBy, OwnProviderAllowed: s.ownAllowed(ctx),
 		MaxParallel: a.MaxParallel, Parallel: llm.PlacesFor(a.MaxParallel, string(a.Provider)),
+		SignIn: a.SignIn, PerMinute: a.PerMinute, AnswerSeconds: a.AnswerSeconds, HeaderNames: a.HeaderNames,
+		CAPEM: a.CAPEM, Authorities: llm.Authorities(a.CAPEM),
 	}
 }
 
@@ -231,7 +361,7 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 	if in.Model != nil {
 		m := strings.TrimSpace(*in.Model)
-		if m != "" && !modelRE.MatchString(m) {
+		if m != "" && !validModel(m) {
 			return View{}, fmt.Errorf("%w: the model name has an unexpected shape", ErrInvalid)
 		}
 		next.ModelOverride = m
@@ -242,13 +372,23 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 		next.MaxParallel = *in.MaxParallel
 	}
-	if next.Provider != tenant.LLMProviderOpenAICompatible {
+	if !next.Provider.OwnAddress() {
 		next.BaseURL = ""
+	}
+	if err := in.connection(&next); err != nil {
+		return View{}, err
+	}
+	if next.BaseURL != "" && next.BaseURL != cur.BaseURL {
+		next.BaseURL = strings.TrimRight(next.BaseURL, "/")
+	}
+	headersDropped, err := s.headers(in, cur, &next)
+	if err != nil {
+		return View{}, err
 	}
 
 	// SECURITY: a stored key is sent only to the endpoint it was entered for.
 	keyChanged := false
-	if next.Provider != cur.Provider || next.BaseURL != cur.BaseURL {
+	if !sameDestination(cur, next) {
 		if cur.APIKey != "" && in.APIKey == nil {
 			keyChanged = true
 		}
@@ -270,6 +410,16 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 		}
 	}
 
+	if next.SignIn == llm.SignInNone {
+		next.APIKey, next.KeyLast4, next.KeyUpdatedAt, next.KeyUpdatedBy = "", "", nil, ""
+	} else if next.Mode == tenant.AIModeBYOK && keyChanged && in.APIKey == nil {
+		// It would go on without a key; the administrator should know why.
+		return View{}, ErrKeyAgain
+	}
+	if next.Mode == tenant.AIModeBYOK && headersDropped {
+		return View{}, ErrHeadersAgain
+	}
+
 	// An own provider that is selected must be complete and its URL safe.
 	if next.Mode == tenant.AIModeBYOK {
 		if err := s.checkComplete(ctx, next); err != nil {
@@ -279,17 +429,23 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	if next.BaseURL != "" && (next.BaseURL != cur.BaseURL || (next.Mode == tenant.AIModeBYOK && cur.Mode != tenant.AIModeBYOK)) {
 		// A new URL is vetted even while the source is not "own", so a stored
 		// URL is never an unsafe one.
+		if !s.allow("save", tenantID, actx.ActorID) {
+			return View{}, ErrTooManySaves
+		}
 		norm, err := llm.ValidateBaseURL(ctx, next.BaseURL, false)
 		if err != nil {
+			if s.addressRefused(err) {
+				return View{}, ErrAddressRefused
+			}
 			return View{}, fmt.Errorf("%w: %s", ErrInvalid, urlReason(err))
 		}
 		next.BaseURL = norm
 	}
 
-	// Saving another source, provider or address ends the permission to send
+	// Saving another source, destination or model ends the permission to send
 	// real data (the store does it); the audit row says so.
 	realDataEnded := false
-	if next.Mode != cur.Mode || next.Provider != cur.Provider || next.BaseURL != cur.BaseURL {
+	if next.Mode != cur.Mode || !sameDestination(cur, next) || next.ModelOverride != cur.ModelOverride {
 		if m, ok := s.repo.(tenant.AIMaskingRepository); ok {
 			p, err := m.GetMasking(ctx, tid)
 			if err != nil {
@@ -306,21 +462,37 @@ func (s *Service) Save(ctx context.Context, tenantID string, in Update, actx aud
 	}
 
 	if changed := cur.OptedIn() != next.OptedIn() || cur.Mode != next.Mode || cur.Provider != next.Provider ||
-		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel || keyChanged; changed {
+		cur.BaseURL != next.BaseURL || cur.ModelOverride != next.ModelOverride || cur.MaxParallel != next.MaxParallel ||
+		cur.SignIn != next.SignIn || cur.PerMinute != next.PerMinute || cur.AnswerSeconds != next.AnswerSeconds ||
+		cur.HeadersEnc != next.HeadersEnc || cur.CAPEM != next.CAPEM || keyChanged; changed {
 		actx.TenantID = tenantID
 		event := auditapp.NewSuccessEvent(audit.ActionAISettingsUpdated, audit.ResourceTypeTenant, tenantID).
 			WithChanges(auditapp.DiffChanges(
 				map[string]any{"enabled": cur.OptedIn(), "source": source(cur.Mode), "provider": string(cur.Provider),
-					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel},
+					"base_url": cur.BaseURL, "model": cur.ModelOverride, "key_set": cur.APIKey != "", "max_parallel": cur.MaxParallel,
+					"sign_in": cur.SignIn, "calls_per_minute": cur.PerMinute, "answer_seconds": cur.AnswerSeconds,
+					"header_names": strings.Join(cur.HeaderNames, ", "), "ca_sha256": caFP(cur.CAPEM)},
 				map[string]any{"enabled": next.OptedIn(), "source": source(next.Mode), "provider": string(next.Provider),
-										"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel})).
-			WithMetadata("key_changed", keyChanged). // never the key
+					"base_url": next.BaseURL, "model": next.ModelOverride, "key_set": next.APIKey != "", "max_parallel": next.MaxParallel,
+					"sign_in": next.SignIn, "calls_per_minute": next.PerMinute, "answer_seconds": next.AnswerSeconds,
+													"header_names": strings.Join(next.HeaderNames, ", "), "ca_sha256": caFP(next.CAPEM)})).
+			WithMetadata("headers_changed", cur.HeadersEnc != next.HeadersEnc). // names above, never a value
+			WithMetadata("key_changed", keyChanged).                            // never the key
 			WithMetadata("real_data_ended", realDataEnded).
 			WithMessage(auditMessage(cur, next, keyChanged)).
 			WithSeverity(audit.SeverityCritical)
 		s.logAudit(ctx, actx, event)
 	}
 	return s.view(ctx, next), nil
+}
+
+// caFP is the fingerprint of the connection's own certificate authorities.
+func caFP(text string) string {
+	if text == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 func auditMessage(cur, next tenant.AISettings, keyChanged bool) string {
@@ -352,9 +524,9 @@ func (s *Service) checkComplete(ctx context.Context, a tenant.AISettings) error 
 	if a.Provider == "" {
 		return fmt.Errorf("%w: choose a provider to use your own", ErrInvalid)
 	}
-	if a.Provider == tenant.LLMProviderOpenAICompatible {
+	if a.Provider.OwnAddress() {
 		if a.BaseURL == "" || a.ModelOverride == "" {
-			return fmt.Errorf("%w: an OpenAI-compatible provider needs a base URL and a model", ErrInvalid)
+			return fmt.Errorf("%w: a provider at your own address needs a base URL and a model", ErrInvalid)
 		}
 		return nil // the key is optional for it
 	}
@@ -378,31 +550,43 @@ func (s *Service) logAudit(ctx context.Context, actx auditapp.AuditContext, even
 type TestResult struct {
 	OK   bool
 	Code string
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool
+	// NoUsage: the server does not report tokens; they are estimated.
+	NoUsage bool
+	// Models, Model and Window: see llm.Checked.
+	Models []string
+	Model  string
+	Window string
+	// Format is the provider kind that answers at the address, when the chosen one
+	// does not; see llm.Checked.
+	Format string
 }
 
-// Test codes.
+// Test codes: these, and the names of llm.Problem.
 const (
-	TestOK             = "ok"
-	TestBlockedAddress = "blocked_address"
-	TestInvalidURL     = "invalid_url"
-	TestKeyRequired    = "key_required"
-	TestNotConfigured  = "not_configured"
-	TestAuthFailed     = "auth_failed"
-	TestRateLimited    = "rate_limited"
-	TestTimeout        = "timeout"
-	TestUnreachable    = "unreachable"
-	TestProviderError  = "provider_error"
-	// TestModelNotAvailable: the provider does not have the model, or the key
-	// may not use it.
-	TestModelNotAvailable = "model_not_available"
+	TestOK                = "ok"
+	TestInvalidURL        = "invalid_url"
+	TestKeyRequired       = "key_required"
+	TestNotConfigured     = "not_configured"
+	TestChooseModel       = "choose_model" // the address works; no model was given
+	TestBlockedAddress    = llm.ProblemBlockedAddress
+	TestAuthFailed        = llm.ProblemAuthFailed
+	TestRateLimited       = llm.ProblemRateLimited
+	TestTimeout           = llm.ProblemTimeout
+	TestProviderError     = llm.ProblemOther
+	TestModelNotAvailable = llm.ProblemModelNotAvailable
+	TestAccessDenied      = llm.ProblemAccessDenied
+	TestQuota             = llm.ProblemQuota
+	TestWrongAddress      = llm.ProblemWrongAddress
+	TestNotAnAIAnswer     = llm.ProblemNotAnAIAnswer
+	TestCertificate       = llm.ProblemCertificate
+	TestNotSupported      = llm.ProblemNotSupported
 )
 
-// testPrompt is the whole of what a test sends: no finding data.
-const testPrompt = "Reply with OK."
-
-// Test calls the provider with one tiny prompt. The values to test are the
+// Test calls the provider without finding data (llm.Check). The values to test are the
 // ones in "in" (what is on the form) over the stored ones; the stored key is
-// used only when the provider and base URL are the stored ones. The call is
+// used only when the provider, base URL, sign-in and extra headers are the stored ones. The call is
 // server-side, SSRF-guarded and rate limited per organization.
 func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx auditapp.AuditContext) (TestResult, error) {
 	tid, err := shared.IDFromString(tenantID)
@@ -412,41 +596,55 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	if !s.ownAllowed(ctx) {
 		return TestResult{}, ErrOwnProviderNotAllowed
 	}
-	if !s.allow(tenantID) {
+	if !s.allow("test", tenantID, actx.ActorID) {
 		return TestResult{}, ErrTooManyTests
 	}
 	cur, err := s.repo.Get(ctx, tid, tenant.AISettings{})
 	if err != nil {
 		return TestResult{}, err
 	}
-	provider, baseURL, model := string(cur.Provider), cur.BaseURL, cur.ModelOverride
+	next := cur
 	if in.Provider != nil {
-		provider = strings.TrimSpace(*in.Provider)
+		next.Provider = tenant.LLMProvider(strings.TrimSpace(*in.Provider))
 	}
 	if in.BaseURL != nil {
-		baseURL = strings.TrimSpace(*in.BaseURL)
+		next.BaseURL = strings.TrimSpace(*in.BaseURL)
 	}
 	if in.Model != nil {
-		model = strings.TrimSpace(*in.Model)
+		next.ModelOverride = strings.TrimSpace(*in.Model)
 	}
-	res := s.runTest(ctx, cur, in, provider, baseURL, model)
+	if !next.Provider.OwnAddress() {
+		next.BaseURL = ""
+	}
+	if err := in.connection(&next); err != nil {
+		return TestResult{}, err
+	}
+	dropped, err := s.headers(in, cur, &next)
+	if err != nil {
+		return TestResult{}, err
+	}
+	res := TestResult{Code: TestKeyRequired}
+	if !dropped {
+		res = s.runTest(ctx, cur, next, in)
+	}
 
 	actx.TenantID = tenantID
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
-		WithMetadata("provider", provider).WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
+		WithMetadata("provider", string(next.Provider)).WithMetadata("base_url", llm.ShownAddress(next.BaseURL)).
+		WithMetadata("saved_values", in.APIKey == nil && next.ModelOverride == cur.ModelOverride && sameDestination(cur, next)).
+		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
 		WithMessage("The organization's own AI provider was tested"))
 	return res, nil
 }
 
-func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update, provider, baseURL, model string) TestResult {
-	if !tenant.LLMProvider(provider).IsValid() || (model != "" && !modelRE.MatchString(model)) {
+func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in Update) TestResult {
+	provider, baseURL, model := string(next.Provider), next.BaseURL, next.ModelOverride
+	if !next.Provider.IsValid() || (model != "" && !validModel(model)) {
 		return TestResult{Code: TestNotConfigured}
-	}
-	if tenant.LLMProvider(provider) != tenant.LLMProviderOpenAICompatible {
-		baseURL = ""
 	}
 	var key string
 	switch {
+	case next.SignIn == llm.SignInNone:
 	case in.APIKey != nil && strings.TrimSpace(*in.APIKey) != "":
 		key = strings.TrimSpace(*in.APIKey)
 		if !keyRE.MatchString(key) {
@@ -455,7 +653,7 @@ func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update,
 	case in.APIKey != nil: // explicit empty: no key
 	case cur.APIKey != "":
 		// SECURITY: never send the stored key to another endpoint.
-		if string(cur.Provider) != provider || cur.BaseURL != baseURL {
+		if !sameDestination(cur, next) {
 			return TestResult{Code: TestKeyRequired}
 		}
 		plain, err := s.encryptor.DecryptString(cur.APIKey)
@@ -465,71 +663,95 @@ func (s *Service) runTest(ctx context.Context, cur tenant.AISettings, in Update,
 		}
 		key = plain
 	}
-	if tenant.LLMProvider(provider) == tenant.LLMProviderOpenAICompatible {
-		if baseURL == "" || model == "" {
+	if next.Provider.OwnAddress() {
+		if baseURL == "" {
 			return TestResult{Code: TestNotConfigured}
 		}
 		norm, err := llm.ValidateBaseURL(ctx, baseURL, false)
 		if err != nil {
-			return TestResult{Code: urlCode(err)}
+			if s.addressRefused(err) {
+				return TestResult{Code: TestBlockedAddress}
+			}
+			return TestResult{Code: TestInvalidURL}
 		}
 		baseURL = norm
 	} else if key == "" {
 		return TestResult{Code: TestKeyRequired}
 	}
-	// SECURITY: AllowPrivate is never set for an organization.
-	p, err := s.builder.BuildPlatformProvider(llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL})
+	headers, err := s.openHeaders(next)
 	if err != nil {
+		s.log.Error("the extra headers of an organization's AI connection do not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
 		return TestResult{Code: TestNotConfigured}
 	}
-	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	roots, _, err := llm.ParseAuthorities(next.CAPEM)
+	if err != nil {
+		s.log.Error("the certificate authority of an organization's AI connection does not read")
+		return TestResult{Code: TestNotConfigured}
+	}
+	// SECURITY: AllowPrivate is never set for an organization.
+	spec := llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
+		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second,
+		// SECURITY: a stored key or header is for the provider it was entered for.
+		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil)}
+	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(spec))
 	defer cancel()
-	if _, err := p.Complete(cctx, llm.CompletionRequest{UserPrompt: testPrompt, MaxTokens: 1}); err != nil {
-		return TestResult{Code: testCode(err)}
+	got, err := llm.Check(cctx, s.builder.BuildPlatformProvider, spec)
+	switch {
+	case errors.Is(err, llm.ErrProviderNotConfigured), errors.Is(err, llm.ErrInvalidProvider):
+		return TestResult{Code: TestNotConfigured}
+	case err != nil:
+		return TestResult{Code: s.testCode(err, provider, baseURL), Models: got.Models, Format: got.Format}
+	case got.ChooseModel:
+		return TestResult{Code: TestChooseModel, Models: got.Models}
 	}
-	return TestResult{OK: true, Code: TestOK}
+	return TestResult{OK: true, Code: TestOK, JSONRefused: got.FormatRefused, NoUsage: got.UsageEstimated,
+		Models: got.Models, Model: got.Model, Window: got.Window}
 }
 
-func urlCode(err error) string {
-	if strings.Contains(err.Error(), "not allowed") || strings.Contains(err.Error(), "blocked") {
+// addressRefused reports an address the platform does not connect to. SECURITY: the
+// reason goes to the log only, the organization reads the same for each.
+func (s *Service) addressRefused(err error) bool {
+	if !errors.Is(err, llm.ErrAddressNotAllowed) {
+		return false
+	}
+	s.log.Warn("the address of an organization's AI connection is refused", "error", logger.SanitizeError(err))
+	return true
+}
+
+// testCode is the fixed code of a provider error. SECURITY: as long as nothing
+// answered, an organization reads one code (see addressRefused).
+func (s *Service) testCode(err error, provider, baseURL string) string {
+	p := llm.Problem(err, provider, baseURL)
+	switch p {
+	case llm.ProblemNameNotFound, llm.ProblemBlockedAddress, llm.ProblemProxy, llm.ProblemConnectionRefused,
+		llm.ProblemUnreachable, llm.ProblemNoConnection:
+		s.log.Warn("an organization's AI connection does not connect", "problem", p, "error", logger.SanitizeError(err))
 		return TestBlockedAddress
 	}
-	return TestInvalidURL
+	return p
 }
 
-// testCode maps a provider error to a fixed code.
-func testCode(err error) string {
-	if strings.Contains(strings.ToLower(err.Error()), "ssrf guard") {
-		return TestBlockedAddress
-	}
-	switch aitriage.FailureCode(err) {
-	case aitriage.FailAuth:
-		return TestAuthFailed
-	case aitriage.FailRateLimited:
-		return TestRateLimited
-	case aitriage.FailModelNotAvailable:
-		return TestModelNotAvailable
-	case aitriage.FailTimeout:
-		return TestTimeout
-	case aitriage.FailUnavailable:
-		return TestUnreachable
-	default:
-		return TestProviderError
-	}
-}
-
-// allow spends one connection test of the organization: a burst of 3, then
-// one every 5 seconds.
-func (s *Service) allow(tenantID string) bool {
+// allow spends one try of the person and one of the organization: a burst of 3,
+// then one every 5 seconds. A save counts for the person only.
+func (s *Service) allow(what, tenantID, actorID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l, ok := s.limiters[tenantID]
-	if !ok {
-		if len(s.limiters) > 10000 {
-			s.limiters = map[string]*rate.Limiter{}
-		}
-		l = rate.NewLimiter(rate.Every(5*time.Second), 3)
-		s.limiters[tenantID] = l
+	if len(s.limiters) > 10000 {
+		s.limiters = map[string]*rate.Limiter{}
 	}
-	return l.Allow()
+	keys := []string{what + ":person:" + cmp.Or(actorID, tenantID)}
+	if what == "test" {
+		keys = append(keys, what+":organization:"+tenantID)
+	}
+	for _, k := range keys {
+		l, ok := s.limiters[k]
+		if !ok {
+			l = rate.NewLimiter(rate.Every(5*time.Second), 3)
+			s.limiters[k] = l
+		}
+		if !l.Allow() {
+			return false
+		}
+	}
+	return true
 }

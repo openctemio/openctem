@@ -148,13 +148,13 @@ func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) 
 	}
 	if !job.Bindable {
 		return shared.NewDomainError(scanrundom.FailureWebScopeUnsupported, fmt.Sprintf(
-			"a path exclusion applies to the target of this %s job, and a %s job of %s cannot keep to a web scope; it is not dispatched",
-			cmd.Type, cmd.Type, job.Tool), shared.ErrValidation)
+			"%s applies to the target of this %s job, and a %s job of %s cannot keep to a web scope; it is not dispatched",
+			ws.ruleText(), cmd.Type, cmd.Type, job.Tool), shared.ErrValidation)
 	}
 	fields[commanddom.PayloadKeyWebScope] = ws
 	if webScopeNeedsConfinement[job.Tool] || job.Verify || job.Discovery {
 		fields[commanddom.PayloadKeyRequiredFeatures] = withFeature(fields[commanddom.PayloadKeyRequiredFeatures], sensordom.CapabilityNetConfined)
-		if err := g.requireConfinedSensor(ctx, cmd.TenantID); err != nil {
+		if err := g.requireConfinedSensor(ctx, cmd.TenantID, job.Tool, ws); err != nil {
 			return err
 		}
 	}
@@ -205,7 +205,7 @@ func discoveryLimit(n int) int {
 
 // requireConfinedSensor refuses a job that needs a confined sensor when the
 // organization has none (NO_CONFINED_SENSOR): it could never be taken.
-func (g *WebJobGuard) requireConfinedSensor(ctx context.Context, tenantID shared.ID) error {
+func (g *WebJobGuard) requireConfinedSensor(ctx context.Context, tenantID shared.ID, tool string, ws *WebScope) error {
 	if g.confined == nil {
 		return nil
 	}
@@ -215,8 +215,9 @@ func (g *WebJobGuard) requireConfinedSensor(ctx context.Context, tenantID shared
 	}
 	if !ok {
 		return shared.NewDomainError(scanrundom.FailureNoConfinedSensor,
-			"this job has a web scope, and its tool keeps to one only on a sensor whose tool network is confined; "+
-				"no sensor of the organization reports that (run the sensor with its seccomp profile)", shared.ErrValidation)
+			fmt.Sprintf("%s limits the paths this job may request, and %s keeps to that only on a sensor whose tool network is confined; "+
+				"no sensor of the organization reports that. Run a sensor with its seccomp profile, or leave the host out of this scan",
+				ws.ruleText(), tool), shared.ErrValidation)
 	}
 	return nil
 }
