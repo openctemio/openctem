@@ -463,14 +463,14 @@ Prefixes the API owns: `APP_`, `BRAND_`, `SERVER_`, `DB_`, `REDIS_`, `LOG_`, `AU
 | `AI_MAX_TOKENS` | int | `4096` |  |  | Maximum tokens per request. |
 | `AI_PLATFORM_MAX_PARALLEL` | int | `0` |  |  | Requests the platform provider gets at the same time, over every organization and API replica, when its key comes from the environment. `0`: 5 (2 for an OpenAI-compatible server). |
 | `AI_PLATFORM_MODEL` | string | `claude-sonnet-5-6` |  |  | Model name passed to the provider. Unset: a current model of AI_PLATFORM_PROVIDER (the default shown is for claude). |
-| `AI_PLATFORM_PROVIDER` | string | `claude` |  |  | Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (`openai_compatible`, with a base URL) is set in the console, not here. |
-| `AI_RATE_LIMIT_RPM` | int | `60` |  |  | Completions per minute per API key. `0` or less turns the cap off. |
-| `AI_RATE_LIMIT_TENANT_RPM` | int | `20` |  |  | Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. `0` turns it off. Organizations with their own key have their own allowance. |
+| `AI_PLATFORM_PROVIDER` | string | `claude` |  |  | Provider used for organizations in platform mode: `claude`, `openai` or `gemini`. A self-hosted or gateway model (any provider at your own address) is set in the console, not here. |
+| `AI_RATE_LIMIT_RPM` | int | `60` |  |  | Completions per minute per API key. `0` or less turns the cap off. The default does not hold back the triage queue at a server of one's own; a value set here does. |
+| `AI_RATE_LIMIT_TENANT_RPM` | int | `20` |  |  | Each organization's share of the platform key's completions per minute (a bucket per organization in front of `AI_RATE_LIMIT_RPM`), so one organization cannot starve the others. The default does not hold back the triage queue at a server of one's own, where organizations take turns; a value set here does. `0` turns it off. Organizations with their own key have their own allowance. |
 | `AI_TEMPERATURE` | float | `0.1` |  |  | Sampling temperature (0.0 to 1.0). |
 | `AI_TIMEOUT_SECONDS` | int | `60` |  |  | Timeout of one provider call. |
 | `AI_TRIAGE_BUDGET_DEFAULT_TOKENS` | int | `2000000` |  |  | Monthly platform AI token budget of an organization, set on its month's budget row when the row is created. `0` means unlimited. |
 | `AI_TRIAGE_BUDGET_ENABLED` | bool | `true` |  |  | Enforce the per-organization monthly token budget (the tokens of an organization count whichever key pays for them, so an organization on its own provider is stopped at the cap too). |
-| `AI_TRIAGE_BUDGET_STRICT` | bool | `false` |  |  | With the budget on: refuse triage when the budget store cannot be read (otherwise log and continue). |
+| `AI_TRIAGE_BUDGET_STRICT` | bool | `false` |  |  | With the budget on: refuse a person's AI request too when the budget store cannot be read (otherwise it goes on and is logged). AI work that nobody asked for is always refused then. |
 | `AI_TRIAGE_RECOVERY_BATCH_SIZE` | int | `50` |  |  | Jobs recovered per run. |
 | `AI_TRIAGE_RECOVERY_ENABLED` | bool | `true` |  |  | Mark triage jobs stuck in pending or processing as failed (stuck_timeout). Transient provider errors are retried by the job queue before that. |
 | `AI_TRIAGE_RECOVERY_INTERVAL` | duration | `5m` |  |  | How often stuck jobs are looked for. |
@@ -603,7 +603,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `MIGRATIONS_IMAGE` | string | `ghcr.io/openctemio/migrations` |  |  | Image repository of the migrations job. |
 | `GATEWAY_IMAGE` | string | `ghcr.io/openctemio/openctem-gateway` |  |  | Image repository of the gateway (Caddy with the layer4 module). |
 | `GATEWAY_VERSION` | string | `OPENCTEM_VERSION` |  |  | Tag of the gateway image. Leave unset to use the release tag. |
-| `OPENCTEM_ADMIN_PUBLIC_URL` | string | empty |  |  | Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL. |
+| `OPENCTEM_ADMIN_PUBLIC_URL` | string | empty |  |  | Public origin of the platform console (for example `https://console.example.com`), the origin security keys are registered for in the console. Empty uses the application's public URL. In TLS mode `http` the gateway also answers the console under this name. |
 | `BACKUP_STATUS_DIR` | string | `./backup-status` |  |  | Host directory the backup script writes its status file to; the Health page reads it from there. |
 | `PG_SHARED_BUFFERS` | string | `1GB` |  |  | PostgreSQL `shared_buffers` of the bundled database: about 25% of the host's RAM. |
 | `PG_EFFECTIVE_CACHE_SIZE` | string | `3GB` |  |  | PostgreSQL `effective_cache_size` of the bundled database: about 70% of the host's RAM. |
@@ -617,7 +617,7 @@ Read by `server/deploy/docker-compose.yml` from its `.env` file.
 | `UI_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `CONSOLE_VERSION` | string | `OPENCTEM_VERSION` |  |  | Per-image tag override. Leave unset. |
 | `GATEWAY_BIND` | string | `0.0.0.0` |  |  | Host interface the gateway port is published on. |
-| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
+| `OPENCTEM_ADMIN_BIND` | string | `127.0.0.1` |  |  | Host address the console port is published on, with `OPENCTEM_ADMIN_SITE=port`. Default loopback: reach the console with an SSH tunnel, at `https://localhost:<OPENCTEM_ADMIN_PORT>`. A private or VPN IPv4 address of the host publishes it on that network (`setup.sh --admin-bind`); a published container port is not filtered by the host firewall. The plain-HTTP overlay (`docker-compose.plain-http.yml`) publishes the console port with the same bind and port. IPv6 and `0.0.0.0` are not recommended: an IPv6 publish reaches the gateway through Docker's port proxy, which the console refuses. |
 | `GATEWAY_HTTPS_PORT` | string | `443` |  |  | Published HTTPS port. |
 | `GATEWAY_HTTP_PORT` | string | `80` |  |  | Port published by the overlays. |
 | `TLS_CERT_DIR` | string | `./certs` |  |  | Host directory mounted at `/certs` (mode `files`). |

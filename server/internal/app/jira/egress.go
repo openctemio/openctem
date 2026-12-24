@@ -56,7 +56,8 @@ func (s *SyncService) statusPushAllowed(ctx context.Context, tenantID, findingID
 
 // taskEgressMembers loads every member of a task (primary and related, any
 // status) for the gate: the issue carries the task, so every finding behind
-// it counts.
+// it counts. A finding that cannot be loaded is an error
+// (ticketing.ErrFindingsNotChecked).
 func (s *SyncService) taskEgressMembers(ctx context.Context, tenantID, taskID shared.ID) ([]*vulnerability.Finding, error) {
 	if s.taskReader == nil {
 		return nil, nil
@@ -65,17 +66,8 @@ func (s *SyncService) taskEgressMembers(ctx context.Context, tenantID, taskID sh
 	if err != nil {
 		return nil, fmt.Errorf("list the task's findings: %w", err)
 	}
-	out := make([]*vulnerability.Finding, 0, len(ids))
-	for start := 0; start < len(ids); start += egressBatch {
-		end := min(start+egressBatch, len(ids))
-		fs, err := s.findingRepo.GetByIDs(ctx, tenantID, ids[start:end])
-		if err != nil {
-			return nil, fmt.Errorf("load the task's findings: %w", err)
-		}
-		out = append(out, fs...)
-	}
-	return out, nil
+	return ticketing.LoadFindings(ctx, s.findingRepo, tenantID, ids)
 }
 
-// egressBatch bounds one finding read of the task gate.
+// egressBatch bounds one finding read of the move gate.
 const egressBatch = 500

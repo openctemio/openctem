@@ -33,6 +33,10 @@ type fakeLLM struct {
 	last  llm.CompletionRequest
 	// second answers the question asked again without the finding's own text.
 	second string
+	// during, when set, runs while the model answers.
+	during func()
+	// duringSecond is the same for the second question.
+	duringSecond func()
 }
 
 func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -40,10 +44,17 @@ func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.C
 	defer f.mu.Unlock()
 	f.calls++
 	f.last = req
+	again := strings.Contains(req.SystemPrompt, "lists facts about one finding")
+	if run := f.during; run != nil && !again {
+		run()
+	}
+	if run := f.duringSecond; run != nil && again {
+		run()
+	}
 	if f.err != nil {
 		return nil, f.err
 	}
-	if strings.Contains(req.SystemPrompt, "lists facts about one finding") {
+	if again {
 		return &llm.CompletionResponse{Content: f.second, PromptTokens: 5, CompletionTokens: 5, TotalTokens: 10}, nil
 	}
 	return &llm.CompletionResponse{Content: f.resp, PromptTokens: 10, CompletionTokens: 10, TotalTokens: 20}, nil
@@ -51,6 +62,11 @@ func (f *fakeLLM) Complete(_ context.Context, req llm.CompletionRequest) (*llm.C
 func (f *fakeLLM) Name() string    { return "fake" }
 func (f *fakeLLM) Model() string   { return "fake-model" }
 func (f *fakeLLM) Validate() error { return nil }
+
+// changesOn lets changes without a person through.
+type changesOn struct{}
+
+func (changesOn) AutomaticChangesPaused(context.Context, shared.ID) (bool, error) { return false, nil }
 
 type fakeFactory struct{ p llm.Provider }
 
@@ -289,6 +305,7 @@ func newEgressHarness(t *testing.T) *egressHarness {
 	h.queue = &memQueue{turns: aitriagedom.NewTurns(0), store: h.triage}
 	h.svc.SetQueue(h.queue, func() {})
 	h.svc.SetEgressPolicy(aipolicy.New(fakeOrgPolicy{}, fakeCampaignRepo{byID: h.camps}))
+	h.svc.SetAutonomy(changesOn{})
 	return h
 }
 

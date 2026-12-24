@@ -10,6 +10,7 @@ import {
   routePatternOf,
   setClientErrorRoute,
 } from '@/lib/client-errors'
+import { reportRouteError } from '@/lib/error-reporting'
 
 describe('client error reporting', () => {
   let beacon: ReturnType<typeof vi.fn>
@@ -138,6 +139,23 @@ describe('client error reporting', () => {
     resetClientErrorThrottle()
     window.dispatchEvent(new ErrorEvent('error', { message: 'after' }))
     expect(beacon).toHaveBeenCalledTimes(2)
+  })
+
+  it('says where an error was caught, from a fixed list', async () => {
+    const remove = installClientErrorListeners()
+    const origins = async () => ((await sentBodies()) as { origin?: string }[]).map((b) => b.origin)
+    window.dispatchEvent(new ErrorEvent('error', { message: 'x', error: new TypeError('x') }))
+    resetClientErrorThrottle()
+    const rejection = new Event('unhandledrejection') as PromiseRejectionEvent
+    Object.defineProperty(rejection, 'reason', { value: new TypeError('x') })
+    window.dispatchEvent(rejection)
+    // A section's boundary caught it: the shell stayed up.
+    reportRouteError(new TypeError('x'), '/scoping')
+    resetClientErrorThrottle()
+    // The root boundary caught it: the whole app was replaced.
+    reportRouteError(new TypeError('x'), '/')
+    expect(await origins()).toEqual(['event', 'promise', 'page', 'app'])
+    remove()
   })
 
   it('never throws when the request fails', () => {

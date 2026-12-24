@@ -153,7 +153,7 @@ func (h *aiWorkerHarness) ask(a *aidom.AIAgent, org, findingID string) (*aianaly
 	fid, _ := shared.IDFromString(findingID)
 	owner, _ := shared.IDFromString(h.owner.id)
 	return h.wexec.Analyze(context.Background(), aianalysis.AnalyzeRequest{
-		TenantID: tid, FindingID: fid, Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner,
+		TenantID: tid, FindingID: fid, Kind: "triage.v1", AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: aidom.TriggerOnDemand,
 	})
 }
 

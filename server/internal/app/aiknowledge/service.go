@@ -55,17 +55,16 @@ type AIAgentLookup interface {
 
 // Service manages knowledge sources and retrieves knowledge.
 type Service struct {
-	repo      kdom.Repository
-	aiAgents  AIAgentLookup
-	second    SecondApproverPolicy
-	audit     *auditapp.AuditService
-	sanitizer *aiprompt.Sanitizer
-	logger    *logger.Logger
+	repo     kdom.Repository
+	aiAgents AIAgentLookup
+	second   SecondApproverPolicy
+	audit    *auditapp.AuditService
+	logger   *logger.Logger
 }
 
 // New wires the service. agents may be nil (preview search refused).
 func New(repo kdom.Repository, aiAgents AIAgentLookup, audit *auditapp.AuditService, log *logger.Logger) *Service {
-	return &Service{repo: repo, aiAgents: aiAgents, audit: audit, sanitizer: aiprompt.NewSanitizer(),
+	return &Service{repo: repo, aiAgents: aiAgents, audit: audit,
 		logger: log.With("service", "ai_knowledge")}
 }
 
@@ -309,7 +308,7 @@ func (s *Service) AddDocument(ctx context.Context, a Actor, sourceID shared.ID, 
 	by := a.UserID
 	doc := &kdom.Document{ID: shared.NewID(), TenantID: a.TenantID, SourceID: sourceID, LineageID: lineage, Title: title,
 		ContentSHA256: "sha256:" + hex.EncodeToString(sum[:]), Bytes: len(text), CreatedBy: &by}
-	if s.injected(title, chunks) {
+	if injected(title, chunks) {
 		doc.Quarantined, doc.QuarantineReason = true, kdom.QuarantinePromptInjection
 	}
 	if err := s.repo.AddDocument(ctx, kdom.NewDocument{Document: doc, Chunks: chunks}); err != nil {
@@ -321,13 +320,10 @@ func (s *Service) AddDocument(ctx context.Context, a Actor, sourceID shared.ID, 
 	return doc, nil
 }
 
-// injected reports text that matches a known prompt-injection pattern (the
-// same patterns the prompt builder filters).
-func (s *Service) injected(title string, chunks []kdom.Chunk) bool {
-	hit := func(v string) bool {
-		clean := s.sanitizer.SanitizeForPrompt(v)
-		return strings.Contains(clean, aiprompt.FilteredMarker) && !strings.Contains(v, aiprompt.FilteredMarker)
-	}
+// injected reports text that matches a known prompt-injection pattern or
+// hides text (the cleaner the prompt builder uses).
+func injected(title string, chunks []kdom.Chunk) bool {
+	hit := func(v string) bool { return aiprompt.Clean(v).Suspicious }
 	if hit(title) {
 		return true
 	}

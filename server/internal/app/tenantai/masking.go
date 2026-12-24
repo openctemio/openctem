@@ -10,8 +10,10 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -50,6 +52,16 @@ type TenantReader interface {
 	GetByID(ctx context.Context, id shared.ID) (*tenant.Tenant, error)
 }
 
+// OwnNames tells which of these names are the organization's own. known is false
+// when that cannot be said now.
+type OwnNames interface {
+	OwnNames(ctx context.Context, tenantID shared.ID, names []string) (own []string, known bool, err error)
+}
+
+// SetOwnNames wires the look-up. Without it every name in a line of code that
+// looks like a host is masked.
+func (s *MaskingService) SetOwnNames(o OwnNames) { s.ownNames = o }
+
 // MaskingService reads and changes the masking policy and previews it.
 type MaskingService struct {
 	repo     tenant.AIMaskingRepository
@@ -63,6 +75,7 @@ type MaskingService struct {
 	settings tenant.AISettingsRepository
 	grants   tenant.AIRealDataRepository
 	notifier LooseningNotifier
+	ownNames OwnNames
 	log      *logger.Logger
 	now      func() time.Time
 }
@@ -238,10 +251,11 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	if _, err := rand.Read(key); err != nil {
 		return MaskingPreview{}, fmt.Errorf("masking key: %w", err)
 	}
-	conn, _, err := s.connection(ctx, tid)
+	set, err := s.current(ctx, tid)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
+	conn := set.Connection()
 	// The preview shows what the connection in use gets, but never a secret,
 	// whether or not secret values are sent.
 	masker := policy.MaskerPolicyFor(conn).SecretsMasked()
@@ -310,6 +324,16 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 		}
 		bin.Asset = &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
 			Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}
+	}
+	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
+		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
+		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
+		switch {
+		case err != nil: // more is masked, nothing is lost
+			s.log.Warn("own names not read, identifiers in code are masked", "error", err)
+		case known:
+			bin.CheckedNames, bin.OwnNames = names, own
+		}
 	}
 	return bin, nil
 }
