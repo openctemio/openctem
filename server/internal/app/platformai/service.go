@@ -165,23 +165,28 @@ func (st stored) usable() bool {
 // Platform is the configuration the AI client uses.
 type Platform = llm.Spec
 
-// open is the stored configuration with its key and its extra headers.
+// open is the stored configuration with its key, its extra headers and its
+// certificate authorities, and the only way from what is stored to a connection.
 // SECURITY: an error is never "go on without them": the request could then reach
 // another receiver behind the same address.
 func (s *Service) open(st stored) (Platform, error) {
-	key := ""
+	p := Platform{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate,
+		SignIn: st.SignIn, AnswerTime: time.Duration(st.AnswerSeconds) * time.Second}
+	var err error
 	if st.KeyEncrypted != "" {
-		var err error
-		if key, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
+		if p.APIKey, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
 			return Platform{}, errors.New("the key does not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
 		}
 	}
-	p, err := st.spec(key)
-	if err != nil {
-		return Platform{}, fmt.Errorf("the certificate authority does not read: %w", err)
-	}
 	if p.Headers, err = s.openHeaders(st); err != nil {
 		return Platform{}, errors.New("the extra headers do not decrypt (was APP_ENCRYPTION_KEY rotated without rekey?)")
+	}
+	if st.CAPEM != "" {
+		// SECURITY: authorities that do not read are an error, never "trust the
+		// system's instead".
+		if p.Roots, _, err = llm.ParseAuthorities(st.CAPEM); err != nil {
+			return Platform{}, fmt.Errorf("the certificate authority does not read: %w", err)
+		}
 	}
 	return p, nil
 }
@@ -240,22 +245,6 @@ func (s *Service) headers(in Input, prev stored, next *stored) (dropped bool, er
 		return false, fmt.Errorf("encrypt AI headers: %w", err)
 	}
 	return false, nil
-}
-
-// spec is the stored configuration with its key, without the extra headers.
-func (st stored) spec(key string) (Platform, error) {
-	p := Platform{Provider: st.Provider, Model: st.Model, APIKey: key, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate,
-		SignIn: st.SignIn, AnswerTime: time.Duration(st.AnswerSeconds) * time.Second}
-	if st.CAPEM != "" {
-		// SECURITY: authorities that do not read are an error, never "trust the
-		// system's instead".
-		roots, _, err := llm.ParseAuthorities(st.CAPEM)
-		if err != nil {
-			return Platform{}, err
-		}
-		p.Roots = roots
-	}
-	return p, nil
 }
 
 // caFP is the fingerprint of the connection's own certificate authorities.

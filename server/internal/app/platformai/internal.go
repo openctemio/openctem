@@ -199,13 +199,7 @@ func (s *Service) InternalPlatform(ctx context.Context, mark string) (llm.Spec, 
 	if st.Internal == nil || st.Internal.ID != mark || !st.Enabled || !st.usable() || !st.mayBeInternal() {
 		return llm.Spec{}, llm.ErrConnectionChanged
 	}
-	var key string
-	if st.KeyEncrypted != "" {
-		if key, err = s.encryptor.DecryptString(st.KeyEncrypted); err != nil {
-			return llm.Spec{}, fmt.Errorf("decrypt platform AI key: %w", err)
-		}
-	}
-	return st.spec(key)
+	return s.open(st)
 }
 
 var _ llm.InternalSource = (*Service)(nil)

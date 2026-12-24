@@ -52,7 +52,8 @@ Solved when an administrator can connect such a gateway with the same short form
 7. **Kept** (R6). A change that leaves the headers out, or sends the same ones again, keeps them and the key.
 8. **Another destination** (R8). Another address without the header values, or other headers without the key: refused,
    on both pages; a test sends nothing.
-9. **Mark and real data** (R8). Headers added, changed or removed: both end, and the audit row says so without a
+9. **Mark and real data** (R8). A request to the model marked as internal carries the headers; when they do not
+   decrypt nothing is sent. Headers added, changed or removed: both end, and the audit row says so without a
    value.
 10. **Second approval** (R8). Another value under the same name asks for it. The same headers do not.
 11. **Not readable** (R9). Headers that do not decrypt: no request.

@@ -76,8 +76,8 @@ type Spec struct {
 	Headers map[string]string
 	// AnswerTime is how long an answer may take (0: the default).
 	AnswerTime time.Duration
-	// Roots are the certificate authorities trusted for this connection only
-	// (nil: the system's). Honored only for the platform's provider.
+	// Roots are the certificate authorities trusted for this connection only,
+	// the platform's or an organization's at an own address (nil: the system's).
 	Roots *x509.CertPool
 	// AllowPrivate is honored only for the platform's provider (a console
 	// toggle); an organization's URL is always public-only.
