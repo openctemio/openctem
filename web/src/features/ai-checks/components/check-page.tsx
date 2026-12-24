@@ -195,8 +195,12 @@ export function AICheckPage({ id }: { id: string }) {
               {t('aiWork.action.continue', 'Continue')}
             </Button>
           )}
-          {lead &&
-            (lead.href ? (
+        </PageHeader>
+        {notice && <CheckNoticeBand notice={notice} />}
+        {/* The next step, in words also on a phone, where header actions are icons. */}
+        {lead && (
+          <div>
+            {lead.href ? (
               <Button asChild>
                 <Link href={lead.href}>{lead.label}</Link>
               </Button>
@@ -204,9 +208,9 @@ export function AICheckPage({ id }: { id: string }) {
               <Button type="button" disabled={busy} onClick={lead.run}>
                 {lead.label}
               </Button>
-            ))}
-        </PageHeader>
-        {notice && <CheckNoticeBand notice={notice} />}
+            )}
+          </div>
+        )}
 
         {remade && (shown === 'preparing' || shown === 'assign') && (
           <p className="text-sm font-medium" role="alert" data-testid="ai-check-remade">

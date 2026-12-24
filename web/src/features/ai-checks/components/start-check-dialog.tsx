@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Label } from '@/components/ui/label'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { createAICheck } from '../api/use-ai-checks'
@@ -109,15 +110,18 @@ export function StartCheckDialog({
               {t('aiWork.start.again', 'Ask again about findings that already have an answer')}
             </Label>
           </div>
-          {tooMany && (
-            <p className="text-destructive text-sm" role="alert">
-              {t(
-                'aiWork.start.tooMany',
-                'At most {max, plural, one {# finding} other {# findings}} at a time. Narrow the filter first.',
-                { max: AI_CHECK_MAX }
-              )}
-            </p>
-          )}
+          <FieldError
+            id="ai-check-too-many"
+            error={
+              tooMany
+                ? t(
+                    'aiWork.start.tooMany',
+                    'At most {max, plural, one {# finding} other {# findings}} at a time. Narrow the filter first.',
+                    { max: AI_CHECK_MAX }
+                  )
+                : null
+            }
+          />
         </DialogBody>
         <DialogSubmitError message={error} testId="ai-check-error" />
         <DialogFooter>

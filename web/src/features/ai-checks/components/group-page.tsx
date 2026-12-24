@@ -138,18 +138,11 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
               <Severities counts={group.severities} />
             </span>
           }
-        >
-          {mayDecide && isFalse && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!canPress}
-              onClick={() => decide('real')}
-            >
-              {t('aiWork.group.areReal', 'They are real')}
-            </Button>
-          )}
-          {mayDecide && all.verdict !== 'cannot_tell' && (
+        />
+
+        {/* The decision, in words also on a phone, where header actions are icons. */}
+        {mayDecide && all.verdict !== 'cannot_tell' && (
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               disabled={!canPress}
@@ -160,8 +153,18 @@ export function GroupPage({ id, groupKey }: { id: string; groupKey: string }) {
                 ? t('aiWork.decide.falseTitle', 'Mark as false positive')
                 : t('aiWork.decide.realTitle', 'Confirm as real')}
             </Button>
-          )}
-        </PageHeader>
+            {isFalse && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!canPress}
+                onClick={() => decide('real')}
+              >
+                {t('aiWork.group.areReal', 'They are real')}
+              </Button>
+            )}
+          </div>
+        )}
 
         {notAsked(all) && <p className="text-sm font-medium">{whyLabel(t, all.why)}</p>}
         {block && !(notAsked(all) && block.kind === 'cannot_tell') && (

@@ -11,6 +11,8 @@ import { toast } from 'sonner'
 import { Main } from '@/components/layout'
 import { useBreadcrumbTitle } from '@/components/layout/breadcrumb-title'
 import Link from '@/components/link'
+import { ListChecks } from 'lucide-react'
+
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
@@ -133,7 +135,10 @@ export function OneByOnePage({ id }: { id: string }) {
           }
         >
           <Button asChild variant="outline">
-            <Link href={results}>{t('aiWork.results.title', 'Answers of the AI')}</Link>
+            <Link href={results}>
+              <ListChecks aria-hidden />
+              {t('aiWork.results.title', 'Answers of the AI')}
+            </Link>
           </Button>
         </PageHeader>
         {check && !mayDecide ? (
