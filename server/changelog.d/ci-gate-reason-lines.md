@@ -8,3 +8,4 @@
 - After a decision reopens a merge request, the counts and the notice to the owners cover every finding that blocked, also those the list left out.
 - API: a verdict's reason can carry `count`, `package`, `package_version`, `fixed_version` and `fixed_count`; its summary `not_shown` and `not_shown_blocking`; new reason code `not_shown`. A script that reads one finding per reason must read `count`.
 - No migration. Pipelines need no new runner. Verdicts stored before stay as they are.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/specs/ci-gate-reason-lines.md, server/docs/architecture/ci-runner-identity.md

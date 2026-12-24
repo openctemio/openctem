@@ -4,3 +4,4 @@
 - A version that is the installed one or older is not a fix. A version of another release line is one. When no fix is known, the console and the job log say "not known" instead of "no fix".
 - **Upgrade note:** where this setting is on, merge requests may start to fail, because more vulnerabilities count as having a fix. To keep pipelines green while the list is worked off, set the gate to warn. Where the setting is off, nothing changes. No migration.
 - In the lists, a finding stored before this version keeps the answer it had.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/specs/ci-gate-reason-lines.md
