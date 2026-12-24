@@ -24,6 +24,8 @@ type gateway struct {
 	got  []*http.Request
 	body []map[string]any
 	next []answer
+	// takes is how long each answer takes.
+	takes time.Duration
 }
 
 type answer struct {
@@ -49,6 +51,7 @@ func (g *gateway) RoundTrip(r *http.Request) (*http.Response, error) {
 	if tr := httptrace.ContextClientTrace(r.Context()); tr != nil && tr.WroteRequest != nil && !a.unsent {
 		tr.WroteRequest(httptrace.WroteRequestInfo{})
 	}
+	time.Sleep(g.takes)
 	if a.err != nil {
 		return nil, a.err
 	}
