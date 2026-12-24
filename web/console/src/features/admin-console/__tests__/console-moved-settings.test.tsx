@@ -10,6 +10,7 @@ import {
   setRegion,
   useRegionSettings,
 } from '../api/use-platform-settings'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { CaptchaSettingsForm } from '../components/captcha-settings-form'
 import { AlertWebhookForm } from '../components/alert-webhook-form'
 import { PlatformAIForm } from '../components/platform-ai-form'
@@ -141,6 +142,24 @@ describe('Alert webhook', () => {
       reason: 'page the on-call',
     })
     expect(vi.mocked(saveAlertWebhook).mock.calls[0][0].secret).toBeUndefined()
+  })
+
+  it.each([
+    ['ALERT_HOST_NOT_FOUND', /server name was not found/],
+    ['ALERT_HOST_BLOCKED', /private address that is not open yet.*Private networks/],
+  ])('says in plain words why an address was refused: %s', async (code, text) => {
+    vi.mocked(saveAlertWebhook).mockRejectedValue(new AdminApiError('server words', 400, code))
+    render(
+      <AlertWebhookForm
+        settings={{ enabled: false, url_set: false, url_host: '', secret_set: false, version: 0 }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    await userEvent.type(screen.getByLabelText('Webhook address'), 'https://hoks.example.com/x')
+    await confirmWithReason('page the on-call')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByText('server words')).toBeNull()
   })
 })
 
