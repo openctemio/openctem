@@ -1,6 +1,9 @@
 package aievidence
 
 import (
+	"maps"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -230,6 +233,43 @@ func TestCompose_CutWithoutAKnownPlace(t *testing.T) {
 		e := compose(f, c.rec, aipolicy.ClassRestricted, nil)
 		if possible, _ := e.FalsePositivePossible(f, false); possible != c.possible {
 			t.Errorf("%s: possible %v, %v", name, possible, e.Missing)
+		}
+	}
+}
+
+// All values are found in one pass as each one is on its own.
+func TestFinder_FindsWhatEachValueFinds(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // samples
+	text := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ab1 "[r.IntN(4)]
+		}
+		return string(b)
+	}
+	for range 3000 {
+		h := &hidden{values: map[string]bool{}}
+		for range 1 + r.IntN(12) {
+			h.values[text(fewestBytes+r.IntN(12))] = true
+		}
+		s := text(r.IntN(80))
+		want, got := make([]bool, len(s)), make([]bool, len(s))
+		for v := range h.values {
+			for i := range s {
+				if strings.HasPrefix(s[i:], v) && (len(v) >= 12 || begins(s, i) && ends(s, i+len(v))) {
+					for j := range v {
+						want[i+j] = true
+					}
+				}
+			}
+		}
+		for _, e := range h.finder().edits(s) {
+			for j := e.start; j < e.end; j++ {
+				got[j] = true
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q of %q: %v, want %v", slices.Collect(maps.Keys(h.values)), s, got, want)
 		}
 	}
 }

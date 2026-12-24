@@ -3,9 +3,11 @@ package aievidence
 import (
 	"encoding/base64"
 	"html"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -203,39 +205,76 @@ func hiddenValues(rec evidencedom.ForAI, bodies *bodyCache) *hidden {
 	return h
 }
 
-// ordered puts the longest value first, so one that holds another goes whole.
-func (h *hidden) ordered() []string {
-	out := make([]string, 0, len(h.values))
-	for v := range h.values {
-		out = append(out, v)
-	}
-	slices.SortFunc(out, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(b) - len(a)
+// finder searches a text for all values in one pass: a sign-in can hold thousands.
+type finder struct {
+	sorted []string
+	// shorter is the longest other value that a value begins with, or -1.
+	shorter []int
+	// heads are the values that begin with the same four bytes.
+	heads map[string][2]int
+}
+
+func (h *hidden) finder() *finder {
+	f := &finder{sorted: slices.Sorted(maps.Keys(h.values)), heads: map[string][2]int{}}
+	f.shorter = make([]int, len(f.sorted))
+	for i, v := range f.sorted {
+		at := i - 1
+		for at >= 0 && !strings.HasPrefix(v, f.sorted[at]) {
+			at = f.shorter[at]
 		}
-		return strings.Compare(a, b)
-	})
-	return out
+		f.shorter[i] = at
+		head, ok := f.heads[v[:fewestBytes]]
+		if !ok {
+			head[0] = i
+		}
+		f.heads[v[:fewestBytes]] = [2]int{head[0], i + 1}
+	}
+	return f
 }
 
 // edits are the places of the values in a text.
-func (h *hidden) edits(s string, values []string) []edit {
+func (f *finder) edits(s string) []edit {
 	var out []edit
-	for _, v := range values {
-		for from := 0; ; {
-			i := strings.Index(s[from:], v)
-			if i < 0 {
-				break
-			}
-			i += from
-			from = i + len(v)
+	done := 0
+	for i := 0; i+fewestBytes <= len(s); i++ {
+		head, ok := f.heads[s[i:i+fewestBytes]]
+		if !ok {
+			continue
+		}
+		// Every value the rest begins with is the last one not behind it in the
+		// order, or one that value begins with.
+		rest := s[i:]
+		at := head[0] + sort.Search(head[1]-head[0], func(n int) bool { return f.sorted[head[0]+n] > rest }) - 1
+		same := 0
+		if at >= head[0] {
+			same = common(f.sorted[at], rest)
+		}
+		for ; at >= head[0]; at = f.shorter[at] {
+			n := len(f.sorted[at])
 			// A short value can be a part of a word: "1234" of "123456".
-			if len(v) >= 12 || begins(s, i) && ends(s, from) {
-				out = append(out, edit{start: i, end: from, mark: loginMark})
+			if n > same || n < 12 && !(begins(s, i) && ends(s, i+n)) {
+				continue
 			}
+			if i+n > done {
+				out = append(out, edit{start: i, end: i + n, mark: loginMark})
+				done = i + n
+			}
+			break
 		}
 	}
 	return out
+}
+
+// common counts the bytes two texts begin with alike.
+func common(value, rest string) int {
+	if strings.HasPrefix(rest, value) {
+		return len(value)
+	}
+	n := 0
+	for n < len(value) && n < len(rest) && value[n] == rest[n] {
+		n++
+	}
+	return n
 }
 
 var escapedRE = regexp.MustCompile(`(?:%[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|\\[nrt])$`)

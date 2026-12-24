@@ -38,9 +38,9 @@ type composer struct {
 	finding *vulnerability.Finding
 	// recorded is when the text at hand was recorded.
 	recorded time.Time
-	// hidden are the login values of the finding, values the same in order.
+	// hidden are the login values of the finding, values searches for them.
 	hidden *hidden
-	values []string
+	values *finder
 	bodies *bodyCache
 	// short: a fact was cut.
 	short bool
@@ -48,14 +48,14 @@ type composer struct {
 
 // apply makes the edits in a text of the finding.
 func (c *composer) apply(s string, edits []edit, at, end int) cleaned {
-	return apply(s, append(dated(edits, c.recorded), c.hidden.edits(s, c.values)...), at, end)
+	return apply(s, append(dated(edits, c.recorded), c.values.edits(s)...), at, end)
 }
 
 // compose builds the evidence of one finding from its records.
 func compose(f *vulnerability.Finding, rec evidencedom.ForAI, ceiling aipolicy.Class, hosts []string) Evidence {
 	c := &composer{ceiling: ceiling, finding: f, recorded: f.LastSeenAt(), bodies: &bodyCache{kept: map[[2]string]bodyRead{}}}
 	c.hidden = hiddenValues(rec, c.bodies)
-	c.values = c.hidden.ordered()
+	c.values = c.hidden.finder()
 	c.packageFacts(f, rec.Package)
 	item := pickExchange(rec.Items)
 	for _, r := range rec.Items {
