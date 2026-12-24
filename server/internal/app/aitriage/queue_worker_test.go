@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/llm"
@@ -597,6 +598,43 @@ func TestQueueWorker_OneBadFindingHoldsNobodyUp(t *testing.T) {
 		require.EqualValues(t, 5+aitriagedom.MaxClaims, r.model.calls.Load())
 		w.Stop()
 	})
+}
+
+// A finding whose call the provider answers with an error of its server, or as
+// overload, each time looks like a provider that is away. It is tried again
+// behind the others, or it would hold every request of the connection for a day.
+func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
+	for name, fails := range map[string]error{"server error": llm.ErrUnavailable, "overloaded": llm.ErrRateLimited} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
+				bad := r.press(aitriagedom.LanePress, shared.NewID())
+				r.model.fail = func(int64) error {
+					r.q.mu.Lock()
+					defer r.q.mu.Unlock()
+					if bad.row.Status() == aitriagedom.TriageStatusProcessing {
+						return fails
+					}
+					return nil
+				}
+				others := make([]*memRun, 0, 5)
+				for range 5 {
+					others = append(others, r.press(aitriagedom.LanePress, shared.NewID()))
+				}
+				w := r.replica(t.Context())
+				time.Sleep(5 * time.Minute)
+				synctest.Wait()
+				r.q.mu.Lock()
+				for i, x := range others {
+					assert.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), "request %d behind it", i)
+				}
+				assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status(), "the provider can be away: no try is lost")
+				assert.Zero(t, bad.Failed)
+				r.q.mu.Unlock()
+				w.Stop()
+			})
+		})
+	}
 }
 
 // A replica that stops gives its runs back, and another one does them.

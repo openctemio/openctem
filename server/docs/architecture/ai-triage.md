@@ -85,6 +85,8 @@ platform administrator sets up a provider in the console) or
   the others.
 - Requests that may wait: 100 per person and 1,000 per organization (see The
   queue); past that a request is refused with the numbers (429).
+  A request the provider fails on (a server error, or overload) waits and is tried again
+  behind the others.
 
 ## Flow
 
