@@ -294,6 +294,19 @@ describe('AI source', () => {
     )
   })
 
+  it('says what a new header row needs, and calls it a mistake only once something is typed', async () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await openAdvanced()
+    await userEvent.click(screen.getByRole('button', { name: 'Add a header' }))
+    const text = () => screen.getByText(/Each header needs its own name/)
+    expect(text()).not.toHaveClass('text-destructive')
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText('Header name 1'), 'x-route')
+    expect(text()).toHaveClass('text-destructive')
+    await userEvent.type(screen.getByLabelText('Value 1'), 'a')
+    expect(screen.queryByText(/Each header needs its own name/)).not.toBeInTheDocument()
+  })
+
   it('takes the authority of a private certificate, with the key again, and shows the saved one', async () => {
     const saved = {
       ...gateway,
