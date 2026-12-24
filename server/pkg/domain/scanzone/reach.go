@@ -49,13 +49,13 @@ func withinPrivate(p netip.Prefix) bool {
 // holders are the zones a target p is routed to: those with the narrowest
 // range that contains all of it (more than one when they tie).
 func holders(zones []*Zone, p netip.Prefix) []*Zone {
-	best, out := -1, []*Zone(nil)
+	best := 0
 	for _, z := range zones {
-		switch bits := z.Covers(p); {
-		case bits < 0 || bits < best:
-		case bits > best:
-			best, out = bits, []*Zone{z}
-		default:
+		best = max(best, z.Covers(p))
+	}
+	var out []*Zone
+	for _, z := range zones {
+		if bits := z.Covers(p); bits >= 0 && bits == best {
 			out = append(out, z)
 		}
 	}
