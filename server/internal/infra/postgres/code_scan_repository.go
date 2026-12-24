@@ -191,7 +191,7 @@ func (r *CodeScanRepository) Branches(ctx context.Context, tenantID shared.ID, a
 	if len(assetIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT b.repository_id, b.id, b.name, b.is_default, COALESCE(b.last_commit_sha, ''),
+	rows, err := r.db.QueryContext(ctx, `SELECT b.repository_id, b.id, b.name, b.is_default AND b.id IS NOT DISTINCT FROM `+defaultBranchIDSQL("b.repository_id")+`, COALESCE(b.last_commit_sha, ''),
 			b.baseline_state, COALESCE(b.baseline_commit, ''), b.baseline_at, COALESCE(b.baseline_error, ''),
 			b.last_full_scan_at, COALESCE(b.last_full_scan_trigger, '')
 		FROM repository_branches b
@@ -228,14 +228,16 @@ func (r *CodeScanRepository) Branches(ctx context.Context, tenantID shared.ID, a
 	return out, rows.Err()
 }
 
-// EnsureDefaultBranch records the default branch when no branch of that name
-// is known and the repository has no default branch yet: a second default
-// would make every rule about the default branch read either one. The repository must be the tenant's and have its repository row.
+// EnsureDefaultBranch records the repository row's default branch when the
+// repository has no default branch and none of that name is known. The row
+// says "main" when nobody named one: that is recorded only for a repository
+// with a clone address, which an import or a person gave together with it.
+// The repository must be the tenant's and have its repository row.
 func (r *CodeScanRepository) EnsureDefaultBranch(ctx context.Context, tenantID, assetID shared.ID, name string) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO repository_branches (repository_id, name, branch_type, is_default)
-		SELECT ar.asset_id, $3, 'main', true FROM asset_repositories ar
+	_, err := r.db.ExecContext(ctx, `INSERT INTO repository_branches (repository_id, name, branch_type, is_default, default_source)
+		SELECT ar.asset_id, $3::text, 'main', true, 'inferred' FROM asset_repositories ar
 		JOIN assets a ON a.id = ar.asset_id AND a.tenant_id = $1
-		WHERE ar.asset_id = $2
+		WHERE ar.asset_id = $2 AND ($3::text <> 'main' OR COALESCE(ar.clone_url, '') <> '')
 		  AND NOT EXISTS (SELECT 1 FROM repository_branches d WHERE d.repository_id = $2 AND d.is_default)
 		ON CONFLICT (repository_id, name) DO NOTHING`, tenantID.String(), assetID.String(), name)
 	return err

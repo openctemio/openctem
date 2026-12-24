@@ -96,9 +96,9 @@ type BranchStore interface {
 // BaselineReader reads which findings are open on a branch.
 type BaselineReader interface {
 	FingerprintsOpenOnBranch(ctx context.Context, tenantID, branchID shared.ID, fingerprints []string) ([]string, error)
-	// BranchCountsAsExposure: the branch is default, protected, or of type
-	// main or release (a release line, never a feature branch).
-	BranchCountsAsExposure(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
+	// BranchMayBeBaseline: the branch is the default or a protected one
+	// that a person or the code host's own list named (never by its name).
+	BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
 }
 
 // ReportIngester applies a run's report (internal/app/ingest).
@@ -744,7 +744,8 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name())
+	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), protectedPush(c))
+	s.recordProtectedClaim(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), defaultBranch, c)
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)

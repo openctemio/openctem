@@ -2089,15 +2089,30 @@ func (r *FindingRepository) AutoResolveStaleBranchOccurrences(ctx context.Contex
 	return int64(len(ids)), err
 }
 
-// BranchCountsAsExposure reports whether a branch of the tenant may serve as
-// a gate baseline: the default branch or a protected one (protection comes
-// from the code host or an administrator). A branch type guessed from the
+// BranchCountsAsExposure reports whether a branch of the tenant counts: the
+// default branch or a protected one (protection comes from the code host or
+// an administrator). A branch type guessed from the
 // name (main, release/...) never counts: anyone who can push can create
 // "release/x". Unlike branch_counts_as_exposure it does not count every
 // branch of a repository whose default branch is unknown.
 func (r *FindingRepository) BranchCountsAsExposure(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
 	var ok bool
 	err := r.db.QueryRowContext(ctx, `SELECT b.is_default OR b.is_protected
+		FROM repository_branches b JOIN assets a ON a.id = b.repository_id
+		WHERE b.id = $2 AND a.tenant_id = $1`, tenantID.String(), branchID.String()).Scan(&ok)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// BranchMayBeBaseline reports whether the CI gate may compare a run with the
+// branch: the default branch or one that an administrator or the code host's
+// own list marked protected. A mark that only a CI token gave never changes
+// what a run is compared with.
+func (r *FindingRepository) BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `SELECT b.is_default OR (b.is_protected AND b.protected_source IS DISTINCT FROM 'claim')
 		FROM repository_branches b JOIN assets a ON a.id = b.repository_id
 		WHERE b.id = $2 AND a.tenant_id = $1`, tenantID.String(), branchID.String()).Scan(&ok)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -18,7 +18,8 @@ import (
 // (an import, or a person who described the repository). Another value was
 // never filled in by the platform and always counts.
 //
-//   - default branch: the branch marked default, else the row's.
+//   - default branch: the one every reader takes (defaultBranchIDSQL), else
+//     the row's.
 //   - visibility: what the signed token of the last CI run said (the newest
 //     20 runs are looked at), else the row's.
 //   - last scan: the newest over the repository and its branches.
@@ -40,8 +41,9 @@ func (r *RepositoryExtensionRepository) KnownFacts(ctx context.Context, tenantID
 			GREATEST(ar.last_scanned_at, br.scanned_at)
 		FROM asset_repositories ar
 		JOIN assets a ON a.id = ar.asset_id AND a.tenant_id = $1
+		CROSS JOIN LATERAL (SELECT `+defaultBranchIDSQL("ar.asset_id")+` AS id) def
 		LEFT JOIN LATERAL (
-			SELECT MAX(b.name) FILTER (WHERE b.is_default) AS default_name,
+			SELECT MAX(b.name) FILTER (WHERE b.id = def.id) AS default_name,
 				MAX(GREATEST(b.last_scanned_at, b.last_full_scan_at)) AS scanned_at
 			FROM repository_branches b WHERE b.repository_id = ar.asset_id
 		) br ON true

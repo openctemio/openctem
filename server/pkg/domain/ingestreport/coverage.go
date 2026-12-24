@@ -46,6 +46,9 @@ type CoverageQuery struct {
 	AssetIDs  []shared.ID
 	ToolName  string
 	ProfileID string
+	// Branch is the default branch a repository run scanned: the run proves
+	// nothing about another branch. "" when its reports do not name it.
+	Branch string
 	// SeenScanIDs are this run's report ids: a finding whose scan_id is one of
 	// them was reported by this run and stays open.
 	SeenScanIDs []string

@@ -17,8 +17,8 @@ Migration `001138_finding_branch_only`. RFC-051 §5 (CI uploads).
 branch is
 
 - the repository's default branch (`is_default`), or
-- protected (`is_protected`, read from the code host by repository import or
-  set by an administrator), or
+- protected (`is_protected`, read from the code host by repository import,
+  signed in the token of a GitLab run (above), or set by an administrator), or
 - in a repository with **no known default branch yet**: nothing is hidden
   until the platform knows which branch is the baseline.
 
@@ -30,6 +30,86 @@ repository shows it.
 
 A branch that no longer exists counts (fail open: a finding is never hidden by
 a missing row). Feature, hotfix, develop and other branches do not count.
+
+## Which branch is the default
+
+A repository has one default branch. Every reader of "the" default branch (the
+CI gate and its baseline, reopening, the package list, code scanning, the
+branch API) takes the same one (`defaultBranchIDSQL`). When more than one row
+is marked, the order is: a mark whose source is known, then a branch that was
+reported on, then the oldest.
+
+Who may name it, strongest first:
+
+1. a person (`admin`): never changed by a run;
+2. the code host (`connection`, `provider`): replaces everything below;
+3. a scan report or CI run of the default branch (`inferred`), stored once;
+4. the CI trust configuration's default branch: used to judge a run while
+   none of the above is stored. It covers many repositories and says `main`
+   when left empty, so it is not stored on a repository by itself.
+
+A repository row also says `main` when nobody named a default branch. That
+alone is **not** a default branch: a branch `main` marked default without a
+source, never reported on, in a repository without a clone address counts as
+"not known". The next verified CI run takes such a mark off
+(`ClearAssumedDefault`, under the repository's default branch lock): the
+branch row stays, no finding is changed, and the change is in the audit log
+(`branch.set_default`) and in the repository's history. If two marked branches
+were both reported on, the run changes nothing: the order above decides until
+a person sets one.
+
+**A default branch renamed at the code host** moves the mark in one write: the
+new branch gets it, the old one loses it, the rows and the findings of both
+stay, and the change is in the audit log and in the repository's history. The
+next run on the new default reopens what stayed closed and lists what was left
+out. The platform learns it from
+
+- the GitLab connection, at a run. The answer is kept for an hour; a push on
+  another branch that GitLab signed as protected asks again, at most once a
+  minute;
+- the repository sync, also when the branches cannot be listed;
+- the signed GitHub webhook of the integration (`push` and `repository`
+  events; each names the default branch).
+
+A default a person chose stays. When it was never scanned, the verdict says so
+and names the branch that was, with the date.
+
+Without any of these nobody tells the platform. A GitLab token still signs that
+the pushed branch is protected (`ref_protected`), and the new default usually
+is: the branch is then marked protected with the source `claim`
+(`repository_branches.protected_source`, migration
+`repository_branch_protected_source`). What comes back there reopens and what
+is new there is listed. Such a mark
+
+- never moves the default branch and is never put on it;
+- is no baseline of the CI gate, so no verdict changes;
+- closes no finding: a scan of the branch only marks its own copies fixed,
+  and the next scan of the default branch closes the finding;
+- never replaces what a person said, and a later token of the same branch
+  takes off only a mark a token gave. It also goes when the branch stops
+  being the default.
+
+GitHub tokens sign nothing of the kind: without the webhook or the sync, a
+person sets the default branch.
+
+**Closing needs exactly one default branch.** While it is not known, or more
+than one is marked, no scan closes a finding of the repository, on any branch;
+a finding that comes back still opens. The CI verdict says so (`closing_off`,
+informational) with what to do, and the log names the run. A full scan also
+closes only findings whose own branch is the one it scanned, and none that
+another counting branch has open. A finding whose own branch is gone follows
+the default branch when a scan of it reports the finding; one never reported
+there stays open, because no scan of the default branch proves it fixed.
+
+What happens while the default branch is **not known**:
+
+| Reader | Behaviour |
+|---|---|
+| CI gate | the trust configuration's branch is the comparison. Without a scan of it every finding counts as new, and the verdict says so with the reason `no_baseline` and what to do |
+| Closing | nothing closes; the verdict says so |
+| Reopening | a finding a scan closed as fixed that any branch reports again reopens. A request, a fork and a tag are never the default branch and reopen nothing |
+| Lists and counts | findings of every branch count (above); one that was left out while another branch was marked default counts from the next report of it |
+| Packages | packages are added to the repository's list, none is removed |
 
 ## The mark
 
@@ -264,6 +344,10 @@ each check on `idx_ci_run_findings_tenant_fingerprint`; its branch sweep:
 
 ## Tests
 
+- `tests/integration/one_default_branch_test.go`,
+  `internal/infra/postgres/default_branch_db_test.go`: one default branch for
+  every reader, the repair by a run (also of crossing runs), a person's
+  choice, and the table of a default branch that is not known.
 - `internal/infra/postgres/finding_branch_only_db_test.go`: marking by branch
   kind, promotion (and its SLA restart) by a counting sighting and by branch
   reclassification, the default list, expiry with its activity, and the

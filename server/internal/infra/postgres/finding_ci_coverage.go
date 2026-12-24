@@ -74,8 +74,8 @@ func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context
 	return r.sweptOccurrences(ctx, tenantID, branchID, rows)
 }
 
-// CIRunCoverageStaleFindings returns the open default-branch findings of the
-// tool on the repository that the run did not report and whose last
+// CIRunCoverageStaleFindings returns the open findings of the tool on the
+// default branch the run scanned that the run did not report and whose last
 // sighting was a judged CI run of the same pipeline (nothing saw them after
 // it) that ran the same rules (rulesKeptSQL), how many open default-branch findings of the tool the repository has
 // (for the blinding guard), and how many otherwise stale findings stay open
@@ -89,9 +89,13 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 		WITH open_findings AS (
 			SELECT f.id, f.tenant_id, f.branch_id, f.fingerprint, f.last_seen_at, f.source
 			FROM findings f
+			-- A run proves the branch it scanned, not another one that is
+			-- marked default too.
 			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
+				AND rb.name = (SELECT cr.branch FROM ci_runs cr WHERE cr.tenant_id = $1 AND cr.id = $4)
 			WHERE f.tenant_id = $1
 				AND f.asset_id = $2
+				AND `+oneDefaultBranchSQL("$2::uuid")+`
 				AND `+ciToolMatchSQL+`
 				AND f.source = ANY($6::text[])
 				AND f.status IN `+autoResolveFromSQL+`

@@ -420,6 +420,13 @@ func TestDecideRepoCoverage(t *testing.T) {
 			md.Branch = &ctis.BranchInfo{Name: "feat/x"}
 			c.Reports[0].Header = coverageHeader(t, "semgrep", md)
 		}, coverageNotDefaultBranch},
+		{"two branches in one run", func(c *ingestreport.CommandCoverage) {
+			md := mainFull
+			md.Branch = &ctis.BranchInfo{Name: "develop", IsDefaultBranch: true}
+			second := c.Reports[0]
+			second.Header = coverageHeader(t, "semgrep", md)
+			c.Reports = append(c.Reports, second)
+		}, coverageNotDefaultBranch},
 		{"no branch: not a repository run", func(c *ingestreport.CommandCoverage) {
 			c.Reports[0].Header = coverageHeader(t, "semgrep", ctis.ReportMetadata{CoverageType: "full"})
 		}, coverageNotRepositoryScan},
@@ -433,6 +440,9 @@ func TestDecideRepoCoverage(t *testing.T) {
 				t.Fatalf("reason = %q, want %q", got, tc.want)
 			}
 		})
+	}
+	if got := decideRepoCoverage(repoRun()).query.Branch; got != "main" {
+		t.Fatalf("the run closes findings of branch %q, want main", got)
 	}
 	// The non-repository decision hands such a run over.
 	if got := decideCoverage(repoRun()).reason; got != coverageRepositoryScan {

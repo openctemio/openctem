@@ -128,6 +128,10 @@ func (m *branchSvcMockRepository) GetDefaultBranch(_ context.Context, _ shared.I
 	return nil, branch.ErrNotFound
 }
 
+func (m *branchSvcMockRepository) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, src branch.DefaultSource) (bool, error) {
+	return true, m.SetDefaultBranch(ctx, repositoryID, branchID, src)
+}
+
 func (m *branchSvcMockRepository) SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, src branch.DefaultSource) (bool, error) {
 	for _, b := range m.branches {
 		if b.IsDefault() {

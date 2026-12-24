@@ -67,9 +67,13 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 		WITH open_findings AS (
 			SELECT f.id, f.tenant_id, f.scan_id, f.branch_id, f.source
 			FROM findings f
+			-- A scan proves the branch it scanned, not another one that is
+			-- marked default too.
 			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
+				AND ($8 = '' OR rb.name = $8)
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
+				AND f.asset_id IN (SELECT ra.id FROM unnest($2::uuid[]) AS ra(id) WHERE `+oneDefaultBranchSQL("ra.id")+`)
 				-- Only the tool that saw the finding last may close it
 				-- (interim guard).
 				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
@@ -110,7 +114,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 		SELECT c.id::text, c.open_total, c.stale,
 			c.stale AND `+openOnOtherCountingBranchSQL("c")+` AS kept
 		FROM judged c`,
-		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String())
+		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String(), q.Branch)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("repository coverage stale findings: %w", err)
 	}
@@ -176,6 +180,7 @@ func (r *FindingRepository) ResolveRepoCoverageStale(ctx context.Context, tenant
 			AND f.id = ANY($2)
 			AND f.branch_id = rb.id
 			AND rb.is_default = true
+			AND `+oneDefaultBranchSQL("rb.repository_id")+`
 			AND f.status IN `+autoResolveFromSQL+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`

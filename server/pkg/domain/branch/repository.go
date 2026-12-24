@@ -60,6 +60,11 @@ type Repository interface {
 	// repository without a default branch; set is false when it has one.
 	SetDefaultBranchIfNone(ctx context.Context, repositoryID, branchID shared.ID, source DefaultSource) (set bool, err error)
 
+	// ReplaceDefaultBranch is SetDefaultBranch for an answer of the code
+	// host: it never replaces a default an administrator chose. replaced is
+	// false then, and when the branch already is the one default.
+	ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source DefaultSource) (replaced bool, err error)
+
 	// Count returns the number of branches matching the filter.
 	Count(ctx context.Context, filter Filter) (int64, error)
 
