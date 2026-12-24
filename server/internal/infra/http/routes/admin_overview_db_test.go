@@ -38,6 +38,8 @@ func newOverviewHarness(t *testing.T) *chainHarness {
 			func(ctx context.Context) (postgres.OpsSnapshot, error) { return postgres.ReadOpsSnapshot(ctx, db.DB) },
 			postgres.NewAdminRepository(db), 0, logger.NewNop()).
 			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
+		h.AdminAuth = handler.NewAdminAuthHandler(logger.NewNop()).
+			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
 	})
 }
 
@@ -207,6 +209,19 @@ func TestAdminOverviewWaitingApprovals(t *testing.T) {
 		}
 		return got.Requests
 	}
+	// The console menu's number comes with the session, so it costs no request.
+	inSession := func(c *consoleAdmin) int64 {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/auth/validate", nil, false)
+		if code != http.StatusOK {
+			t.Fatalf("validate: %d %s", code, body)
+		}
+		var got handler.ValidateResponse
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.ApprovalsWaiting
+	}
 	ownerH, supportH := newOverviewHarness(t), newOverviewHarness(t)
 	owner, support := ownerH.newAdmin(admin.AdminRoleSuperAdmin), supportH.newAdmin(admin.AdminRoleOpsAdmin)
 	owner.verify()
@@ -231,6 +246,12 @@ func TestAdminOverviewWaitingApprovals(t *testing.T) {
 	}
 	if after.ApprovalsOldestSeconds < 7000 {
 		t.Fatalf("oldest waiting approval = %ds, want about 2 hours", after.ApprovalsOldestSeconds)
+	}
+	if n := inSession(owner); n != after.ApprovalsWaiting {
+		t.Fatalf("the session says %d wait, the overview %d", n, after.ApprovalsWaiting)
+	}
+	if n := inSession(support); n != 0 {
+		t.Fatalf("the session of an administrator who cannot approve says %d wait, want 0", n)
 	}
 	if got := read(support); got.ApprovalsWaiting != 0 || got.ApprovalsOldestSeconds != 0 {
 		t.Fatalf("an administrator who cannot approve sees %+v, want none", got)

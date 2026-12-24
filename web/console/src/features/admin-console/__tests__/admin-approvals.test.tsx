@@ -36,6 +36,8 @@ vi.mock('../api/use-admin-approvals', () => ({
   cancelAdminApproval: vi.fn(),
   requestAdminApproval: vi.fn(),
 }))
+const refreshSession = vi.hoisted(() => vi.fn())
+vi.mock('../api/use-admin-session', () => ({ useRefreshAdminSession: () => refreshSession }))
 vi.mock('../api/use-admin-users', () => ({ useAdminUsers: () => ({ data: undefined }) }))
 vi.mock('../api/use-platform-settings', () => ({
   useSecondApproval: () => ({ data: mocks.second.current, mutate: vi.fn() }),
@@ -192,6 +194,8 @@ describe('Approvals page', () => {
       expect(approveAdminApproval).toHaveBeenCalledWith('theirs', 'Confirmed by phone call')
     )
     await waitFor(() => expect(mutate).toHaveBeenCalled())
+    // The number in the menu comes with the session: it is read again.
+    expect(refreshSession).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: /^withdraw$/i }))
     await waitFor(() => expect(cancelAdminApproval).toHaveBeenCalledWith('mine'))
