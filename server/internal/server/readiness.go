@@ -31,7 +31,7 @@ func readinessSources(tools *toolapp.Service, sensors *postgres.SensorRepository
 		out := make(map[string]sensordom.ToolStatus, len(res.Tools))
 		for _, t := range res.Tools {
 			if t.InCatalog {
-				out[t.Name] = readinessToolStatus(t)
+				out[t.Name] = readinessToolStatus(t.ToolAvailability)
 			}
 		}
 		return out, nil
