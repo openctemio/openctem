@@ -69,27 +69,51 @@ func (r *SensorPairingRepository) GetInstanceTokenUnscoped(ctx context.Context, 
 
 // StartWithInstanceTokenUnscoped spends the token and inserts the pairing
 // request bound to it, in one transaction. The first request that presents
-// a token wins it; any later one (and an unknown or expired token) gets
-// false with nothing written.
-func (r *SensorPairingRepository) StartWithInstanceTokenUnscoped(ctx context.Context, tokenHash string, p *sensordom.Pairing, now time.Time) (*sensordom.InstanceEnrollmentToken, bool, error) {
+// a token wins it; after that only the same key may repeat its start
+// (repeatInstanceStart). The token row is locked first, so starts with one
+// token run one after the other.
+func (r *SensorPairingRepository) StartWithInstanceTokenUnscoped(ctx context.Context, tokenHash string, p *sensordom.Pairing, now time.Time) (*sensordom.InstanceEnrollmentToken, sensordom.EnrollmentRefusal, error) {
 	facts, err := json.Marshal(p.HostFacts)
 	if err != nil {
-		return nil, false, err
+		return nil, sensordom.EnrollmentUnknown, err
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, false, fmt.Errorf("begin instance enrollment: %w", err)
+		return nil, sensordom.EnrollmentUnknown, fmt.Errorf("begin instance enrollment: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	t, err := scanInstanceToken(tx.QueryRowContext(ctx, `UPDATE instance_enrollment_tokens
-		SET used_at = $2, used_from = $3::inet
-		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2
-		RETURNING `+instanceTokenColumns, tokenHash, now, heartbeatIP(p.SourceIP)))
+	t, err := scanInstanceToken(tx.QueryRowContext(ctx, `SELECT `+instanceTokenColumns+`
+		FROM instance_enrollment_tokens WHERE token_hash = $1 FOR UPDATE`, tokenHash))
 	if errors.Is(err, sensordom.ErrPairingNotFound) {
-		return nil, false, nil
+		return nil, sensordom.EnrollmentUnknown, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, sensordom.EnrollmentUnknown, err
+	}
+	refusal := sensordom.EnrollmentOK
+	switch {
+	case !now.Before(t.ExpiresAt):
+		return t, sensordom.EnrollmentExpired, nil
+	case t.UsedAt != nil:
+		refusal, err = repeatInstanceStart(ctx, tx, t, p, facts, now)
+	default:
+		refusal, err = firstInstanceStart(ctx, tx, t, p, facts, now)
+	}
+	if err != nil || refusal != sensordom.EnrollmentOK {
+		return t, refusal, err
+	}
+	if err := tx.Commit(); err != nil {
+		return t, sensordom.EnrollmentUnknown, fmt.Errorf("commit instance enrollment: %w", err)
+	}
+	tid := t.ID
+	p.InstanceTokenID, p.RequestedName = &tid, t.Name
+	return t, sensordom.EnrollmentOK, nil
+}
+
+func firstInstanceStart(ctx context.Context, tx *sql.Tx, t *sensordom.InstanceEnrollmentToken, p *sensordom.Pairing, facts []byte, now time.Time) (sensordom.EnrollmentRefusal, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE instance_enrollment_tokens SET used_at = $2, used_from = $3::inet
+		WHERE id = $1`, t.ID.String(), now, heartbeatIP(p.SourceIP)); err != nil {
+		return sensordom.EnrollmentUnknown, fmt.Errorf("spend instance token: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sensor_pairings
 		(id, mode, status, public_key, thumbprint, commitment, platform_nonce, host_facts, source_ip,
@@ -99,16 +123,36 @@ func (r *SensorPairingRepository) StartWithInstanceTokenUnscoped(ctx context.Con
 		nullString(t.Name), t.ID.String(), p.CreatedAt, p.ExpiresAt); err != nil {
 		if isUniqueViolation(err) {
 			// The key has another open request: the token stays unspent.
-			return nil, false, nil
+			return sensordom.EnrollmentKeyBusy, nil
 		}
-		return nil, false, fmt.Errorf("create instance pairing: %w", err)
+		return sensordom.EnrollmentUnknown, fmt.Errorf("create instance pairing: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, false, fmt.Errorf("commit instance enrollment: %w", err)
+	return sensordom.EnrollmentOK, nil
+}
+
+// repeatInstanceStart gives the open request of a used token to p when the
+// same key starts again. A token has one row for ever
+// (ux_sensor_pairings_instance_token), so the row takes p's id and its new
+// secrets: nothing answers to the replaced id any more.
+func repeatInstanceStart(ctx context.Context, tx *sql.Tx, t *sensordom.InstanceEnrollmentToken, p *sensordom.Pairing, facts []byte, now time.Time) (sensordom.EnrollmentRefusal, error) {
+	old, err := lockRepeatable(ctx, tx, `instance_token_id`, t.ID, p.Thumbprint)
+	if err != nil {
+		return sensordom.EnrollmentUnknown, err
 	}
-	tid := t.ID
-	p.InstanceTokenID, p.RequestedName = &tid, t.Name
-	return t, true, nil
+	switch {
+	case old == nil || !now.Before(old.expiresAt):
+		return sensordom.EnrollmentUsed, nil
+	case old.repeats >= sensordom.MaxStartRepeats:
+		return sensordom.EnrollmentRepeatLimit, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sensor_pairings
+		SET id = $2, commitment = $3, platform_nonce = $4, sensor_nonce = NULL, sas = NULL,
+		    host_facts = $5, source_ip = $6::inet, repeats = repeats + 1
+		WHERE id = $1 AND tenant_id IS NULL`, old.id.String(), p.ID.String(), p.Commitment, p.PlatformNonce, facts, heartbeatIP(p.SourceIP)); err != nil {
+		return sensordom.EnrollmentUnknown, fmt.Errorf("replace instance pairing: %w", err)
+	}
+	old.replacedBy(p)
+	return sensordom.EnrollmentOK, nil
 }
 
 // ApproveInstanceUnscoped approves a revealed request bound to an instance
