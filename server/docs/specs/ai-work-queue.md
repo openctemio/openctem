@@ -89,7 +89,7 @@ and when a person knows where their request stands.
 - **R14.** A run waits at most 24 hours. Used-up budget, a paused queue and a
   provider that is away are reasons to wait, shown as such, not failures.
   A run whose own call ended that way is tried again behind the others, later
-  each time (30 seconds more, up to 10 minutes): the provider can fail on this
+  each time (30 seconds more, up to 2 minutes): the provider can fail on this
   one finding, and must stay free for the rest.
 - **R15.** An administrator of the organization can pause and continue its AI work;
   a platform administrator that of the platform's connection. People who wait
@@ -179,6 +179,8 @@ two API replicas on one database.
 22. **One finding the provider fails on** (R14): its call ends with an error of the
     provider's server, or as overload, each time. The 5 requests behind it are answered
     within minutes; it keeps waiting and has lost no try.
+23. **Away for half an hour, 50 waiting** (R14): once the provider is back and the connection's
+    wait of at most 5 minutes is over, all are answered within 2 minutes and the time of their calls.
 
 ## Permissions and isolation
 
@@ -297,7 +299,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 | R8, R13 | `TestAIQueue_WithdrawAllAndCancel`, `TestRequest_PlaceAndCancel` |
 | R9 | `TestRequest_NothingChanged`, `TestRequest_OnlyTheFindingsOwnResult` |
 | R10, R11 | `TestQueueWorker_RightsRightBeforeTheCall`, `TestQueueWorker_RightsNotReadable` |
-| R14, R15 | `TestAIQueue_Pause`, `TestAIQueue_AControlStaysInItsOrganization`, `TestAIQueue_ChangedWhileAClaimWaits`, `TestRequest_Paused`, `TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst` |
+| R14, R15 | `TestAIQueue_Pause`, `TestAIQueue_AControlStaysInItsOrganization`, `TestAIQueue_ChangedWhileAClaimWaits`, `TestRequest_Paused`, `TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst`, `TestQueueWorker_AnsweredSoonAfterAnOutage` |
 | R16 | the store tests in `internal/infra/llm/placestest` |
 | R17, R18, R21 | `TestAIQueue_State`, `TestRequest_PlaceAndCancel`, `TestRequest_OthersOnTheConnection`, `TestAIQueueRoutes_OthersOnTheConnection_DB` |
 | R19 | `TestCollectorReportsTheSnapshot` |

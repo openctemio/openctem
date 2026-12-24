@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -631,6 +632,36 @@ func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
 				assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status(), "the provider can be away: no try is lost")
 				assert.Zero(t, bad.Failed)
 				r.q.mu.Unlock()
+				w.Stop()
+			})
+		})
+	}
+}
+
+// After half an hour without the provider nobody waits much longer than the
+// connection does, however many wait and however often their own calls failed.
+func TestQueueWorker_AnsweredSoonAfterAnOutage(t *testing.T) {
+	const outage = 30 * time.Minute
+	for _, waiting := range []int{1, 3, 50} {
+		t.Run(strconv.Itoa(waiting), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				began := time.Now()
+				r := newWorkerRig(t, &smallModel{size: 5, takes: time.Second, fail: func(int64) error {
+					if time.Since(began) < outage {
+						return llm.ErrUnavailable
+					}
+					return nil
+				}})
+				for range waiting {
+					r.press(aitriagedom.LanePress, shared.NewID())
+				}
+				w := r.replica(t.Context())
+				r.until(outage+llm.HoldMax+behindOthersMax+time.Minute, r.settled)
+				t.Logf("%d waiting: all answered %s after the provider was back, %d calls", waiting, time.Since(began)-outage, r.model.calls.Load())
+				for _, x := range r.q.runs {
+					require.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), x.row.ErrorMessage())
+					require.Zero(t, x.Failed)
+				}
 				w.Stop()
 			})
 		})
