@@ -19,7 +19,7 @@ func TestMigrationDropUnusedTables(t *testing.T) {
 	exists := func(table string) bool {
 		t.Helper()
 		var ok bool
-		if err := db.QueryRow(`SELECT to_regclass('public.' || $1) IS NOT NULL`, table).Scan(&ok); err != nil {
+		if err := db.QueryRowContext(t.Context(), `SELECT to_regclass('public.' || $1) IS NOT NULL`, table).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok
@@ -42,7 +42,7 @@ func TestMigrationDropUnusedTables(t *testing.T) {
 	testdb.Migrate(t, db, dir, drop, drop, true)
 	want("after down", true)
 
-	if _, err := db.Exec(`INSERT INTO taxonomy_entries (namespace, external_id, title) VALUES ('CWE', 'CWE-79', 'kept text')`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO taxonomy_entries (namespace, external_id, title) VALUES ('CWE', 'CWE-79', 'kept text')`); err != nil {
 		t.Errorf("a valid entry was refused: %v", err)
 	}
 	for name, q := range map[string]string{
@@ -52,19 +52,19 @@ func TestMigrationDropUnusedTables(t *testing.T) {
 		"an archive row without its vulnerability": `INSERT INTO vulnerability_report_content_archive (vulnerability_id, cve_id, title, severity, reference_urls, affected_versions)
 			VALUES ('00000000-0000-0000-0000-000000000001', 'CVE-2099-0201', 't', 'low', '[]', '[]')`,
 	} {
-		if _, err := db.Exec(q); err == nil {
+		if _, err := db.ExecContext(t.Context(), q); err == nil {
 			t.Errorf("%s was accepted after the down migration", name)
 		}
 	}
 
 	// One more step back: the older down migration reads the archive. It is
 	// empty now, so the catalog row keeps what it has.
-	if _, err := db.Exec(`INSERT INTO vulnerabilities (cve_id, title, severity, origin) VALUES ('CVE-2099-0202', 'catalog title', 'high', 'nvd')`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO vulnerabilities (cve_id, title, severity, origin) VALUES ('CVE-2099-0202', 'catalog title', 'high', 'nvd')`); err != nil {
 		t.Fatal(err)
 	}
 	testdb.Migrate(t, db, dir, stubs, stubs, true)
 	var title, origin string
-	if err := db.QueryRow(`SELECT title, origin FROM vulnerabilities WHERE cve_id = 'CVE-2099-0202'`).Scan(&title, &origin); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT title, origin FROM vulnerabilities WHERE cve_id = 'CVE-2099-0202'`).Scan(&title, &origin); err != nil {
 		t.Fatal(err)
 	}
 	if title != "catalog title" || origin != "nvd" {
