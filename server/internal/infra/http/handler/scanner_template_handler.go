@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -475,7 +474,7 @@ func (h *ScannerTemplateHandler) Download(w http.ResponseWriter, r *http.Request
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	w.Header().Set("Content-Disposition", contentDisposition("attachment", filename))
 	w.Write(content)
 }
 
