@@ -1,13 +1,14 @@
 package postgres
 
 // The out-of-scope flag (RFC-054 §23): assets.out_of_scope_kind says an
-// asset is out of scope and why, findings.asset_out_of_scope and
-// exposure_events.asset_out_of_scope copy it, so a list or a count leaves
-// hidden work out with one boolean. This file is the flag's only writer,
-// next to the insert trigger that copies it onto new rows.
+// asset is out of scope and why. Which reasons hide is decided by the SQL
+// function out_of_scope_hides alone; findings.asset_out_of_scope and
+// exposure_events.asset_out_of_scope copy its answer, so a list or a count
+// leaves hidden work out with one boolean. This file is the only writer of
+// both, next to the triggers that copy the answer onto new and moved rows.
 //
 // The match is the inventory scope filter's (assetlist.ScopeExcludedSQL):
-// an exclusion hides exactly the assets the inventory shows as excluded.
+// an exclusion marks exactly the assets the inventory shows as excluded.
 // The flag hides; it never authorizes a scan (the gate matches the
 // exclusions itself) and never changes what a member may read.
 //
@@ -19,7 +20,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -44,8 +44,9 @@ var scopeFlagExclusionsSQL = `SELECT se.id, se.kind, se.exclusion_type, ` + asse
 
 // scopeFlagWantSQL is, for every live asset of the tenant ($1), its kind now
 // (old) and the kind it should have (want), with the exclusions and the
-// decision that say so. An asset with several reasons takes the most final
-// one.
+// decision that say so. Of several reasons one that hides wins, whichever
+// those are (out_of_scope_hides says), then the most final one. With hiding
+// switched off ($3 false) only a reason that does not hide counts.
 //
 // Matching every asset against every exclusion is assets x exclusions
 // pattern matches. Here a name exclusion joins on equality instead: an asset
@@ -81,11 +82,14 @@ var scopeFlagWantSQL = `
 		FROM hit GROUP BY asset_id),
 	want AS (
 		SELECT h.id, h.name, h.out_of_scope_kind AS old, c.causes, rej.asset_id IS NOT NULL AS not_ours,
-			CASE WHEN NOT $3::boolean THEN NULL
-			     WHEN rej.asset_id IS NOT NULL OR 'not_ours' = ANY(c.kinds) THEN 'not_ours'
-			     WHEN 'retired' = ANY(c.kinds) THEN 'retired'
-			     WHEN 'do_not_scan' = ANY(c.kinds) THEN 'do_not_scan'
-			     WHEN h.status = 'archived' THEN 'archived' END AS want
+			CASE WHEN c.asset_id IS NOT NULL OR rej.asset_id IS NOT NULL OR h.status = 'archived' THEN (
+				SELECT r.kind FROM (VALUES
+					(1, 'not_ours', rej.asset_id IS NOT NULL OR 'not_ours' = ANY(c.kinds)),
+					(2, 'retired', 'retired' = ANY(c.kinds)),
+					(3, 'archived', h.status = 'archived'),
+					(4, 'do_not_scan', 'do_not_scan' = ANY(c.kinds))) r(rank, kind, holds)
+				WHERE r.holds AND ($3::boolean OR NOT out_of_scope_hides(r.kind))
+				ORDER BY out_of_scope_hides(r.kind) DESC, r.rank LIMIT 1) END AS want
 		FROM host h
 		LEFT JOIN cause c ON c.asset_id = h.id
 		LEFT JOIN (SELECT DISTINCT asset_id FROM asset_attributions WHERE tenant_id = $1 AND state = 'rejected') rej
@@ -97,6 +101,7 @@ type scopeFlagMove struct {
 	assetID   shared.ID
 	name      string
 	from, to  string // a scope.OutOfScopeKind, or "" for in scope
+	hides     bool   // the reason it has now hides it
 	causes    []string
 	notOurs   bool
 	open      int // open findings the move hides or shows
@@ -107,11 +112,10 @@ type scopeFlagMove struct {
 // SyncAssetFlags brings the out-of-scope flag of up to limit assets of the
 // tenant in line with its exclusions, decisions and archived assets, writes
 // one audit row per asset that moved (with its cause and how many open
-// findings it hides or shows) in the same transaction, and returns how many
-// moved.
+// findings it has) in the same transaction, and returns how many moved.
 //
-// hide false is the installation's switch being off: nothing is out of scope
-// for the flag, so every flag is cleared.
+// hide false is the installation's switch being off: every reason that hides
+// is cleared.
 func (r *ScopeEffectsRepository) SyncAssetFlags(ctx context.Context, tenantID shared.ID, limit int, hide bool) (scope.FlagMoves, error) {
 	var res scope.FlagMoves
 	if limit <= 0 {
@@ -141,7 +145,7 @@ func (r *ScopeEffectsRepository) SyncAssetFlags(ctx context.Context, tenantID sh
 				out_of_scope_since = CASE WHEN cand.want IS NULL THEN NULL ELSE COALESCE(a.out_of_scope_since, now()) END
 			FROM cand
 			WHERE a.id = cand.id AND a.tenant_id = $1
-			RETURNING a.id::text, cand.name, COALESCE(cand.old, ''), COALESCE(cand.want, ''),
+			RETURNING a.id::text, cand.name, COALESCE(cand.old, ''), COALESCE(cand.want, ''), out_of_scope_hides(cand.want),
 				COALESCE(cand.causes, '{}'), cand.not_ours, cand.since::text`, tenantID.String(), limit, hide)
 		if err != nil {
 			return err
@@ -179,7 +183,7 @@ func scanScopeFlagMoves(rows *sql.Rows) ([]*scopeFlagMove, error) {
 			m  scopeFlagMove
 			id string
 		)
-		if err := rows.Scan(&id, &m.name, &m.from, &m.to, pq.Array(&m.causes), &m.notOurs, &m.sinceText); err != nil {
+		if err := rows.Scan(&id, &m.name, &m.from, &m.to, &m.hides, pq.Array(&m.causes), &m.notOurs, &m.sinceText); err != nil {
 			return nil, err
 		}
 		aid, err := shared.IDFromString(id)
@@ -240,14 +244,17 @@ func auditScopeFlagMoves(ctx context.Context, tx *sql.Tx, tenantID shared.ID, mo
 	levels, messages, metas := make([]string, n), make([]string, n), make([]string, n)
 	for i, m := range moves {
 		action, level, msg := audit.ActionAssetOutOfScope, audit.SeverityMedium, "Asset is out of scope ("+m.to+")"
-		if m.to == "" {
+		switch {
+		case m.to == "":
 			action, msg = audit.ActionAssetBackInScope, "Asset is back in scope"
-		} else if m.openCrit > 0 {
+		case !m.hides:
+			msg += "; its findings stay in view"
+		case m.openCrit > 0:
 			level = audit.SeverityHigh
 		}
 		meta := map[string]any{
 			auditKeyActor: scopeEffectsActor, auditKeyActorKind: string(vulnerability.ActorTypeSystem),
-			auditKeySource: scopeEffectsSource, "from": m.from, "to": m.to,
+			auditKeySource: scopeEffectsSource, "from": m.from, "to": m.to, "hidden": m.hides,
 			"exclusions": scopeCauses(m.causes), "not_ours_decision": m.notOurs,
 			"open_findings": m.open, "critical_findings": m.openCrit,
 		}
@@ -334,13 +341,13 @@ func scopeFlagOnly(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// scopeFlagSetSQL flags rows of table whose asset is out of scope, by asset
+// scopeFlagSetSQL flags rows of table whose asset is hidden, by asset
 // from $3 on. table is one of the two constants of SyncFlagCopies.
 func scopeFlagSetSQL(table string) string {
 	return `WITH cand AS (
 			SELECT x.id FROM assets a
 			JOIN ` + table + ` x ON x.asset_id = a.id AND x.tenant_id = a.tenant_id
-			WHERE a.tenant_id = $1 AND a.out_of_scope_kind IS NOT NULL AND a.id >= $3 AND NOT x.asset_out_of_scope
+			WHERE a.tenant_id = $1 AND out_of_scope_hides(a.out_of_scope_kind) AND a.id >= $3 AND NOT x.asset_out_of_scope
 			ORDER BY a.id LIMIT $2
 			FOR NO KEY UPDATE OF x SKIP LOCKED),
 		moved AS (
@@ -349,7 +356,7 @@ func scopeFlagSetSQL(table string) string {
 		SELECT count(*), max(asset_id::text) FROM moved`
 }
 
-// scopeFlagClearSQL clears flagged rows whose asset is in scope, by asset from
+// scopeFlagClearSQL clears flagged rows whose asset is not hidden, by asset from
 // $3 on. The asset is read by its key, one lookup per flagged row: as an anti
 // join on the out-of-scope assets the planner, which expects almost none,
 // walks that whole list for every row (14 s instead of 40 ms at 20,000 rows).
@@ -357,7 +364,7 @@ func scopeFlagClearSQL(table string) string {
 	return `WITH cand AS (
 			SELECT x.id FROM ` + table + ` x
 			WHERE x.tenant_id = $1 AND x.asset_out_of_scope AND x.asset_id >= $3
-			  AND COALESCE((SELECT a.out_of_scope_kind IS NULL FROM assets a
+			  AND COALESCE((SELECT NOT out_of_scope_hides(a.out_of_scope_kind) FROM assets a
 			                WHERE a.id = x.asset_id AND a.tenant_id = $1), true)
 			ORDER BY x.asset_id LIMIT $2
 			FOR NO KEY UPDATE OF x SKIP LOCKED),
@@ -389,8 +396,11 @@ func (r *ScopeEffectsRepository) ScopePassStart(ctx context.Context) (time.Time,
 }
 
 // FinishScopePass records how the pass that started at started ended: failed,
-// or finished with nothing left to do. A pass that ran its share and left
-// work changes nothing here: the change is still being applied.
+// finished with nothing left to do, or stopped with work left. Every pass is
+// recorded, also a scheduled one that nobody asked for and one that found
+// nothing to do: otherwise the state reads as if nothing ever ran. A pass that
+// left work counts as a change still being applied, so the first passes after
+// an upgrade show as such.
 func (r *ScopeEffectsRepository) FinishScopePass(ctx context.Context, tenantID shared.ID, started time.Time, done, failed bool) error {
 	var err error
 	switch {
@@ -399,9 +409,14 @@ func (r *ScopeEffectsRepository) FinishScopePass(ctx context.Context, tenantID s
 			INSERT INTO scope_effect_state (tenant_id, failed_at) VALUES ($1, clock_timestamp())
 			ON CONFLICT (tenant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at`, tenantID.String())
 	case done:
-		_, err = r.db.ExecContext(ctx, `UPDATE scope_effect_state SET applied_at = $2, failed_at = NULL
-			WHERE tenant_id = $1 AND (applied_at IS NULL OR applied_at < $2)
-			  AND (failed_at IS NOT NULL OR requested_at > COALESCE(applied_at, '-infinity'))`, tenantID.String(), started)
+		_, err = r.db.ExecContext(ctx, `
+			INSERT INTO scope_effect_state AS s (tenant_id, applied_at) VALUES ($1, $2)
+			ON CONFLICT (tenant_id) DO UPDATE SET applied_at = EXCLUDED.applied_at, failed_at = NULL
+			WHERE s.applied_at IS NULL OR s.applied_at < EXCLUDED.applied_at`, tenantID.String(), started)
+	default:
+		_, err = r.db.ExecContext(ctx, `
+			INSERT INTO scope_effect_state AS s (tenant_id, requested_at) VALUES ($1, $2)
+			ON CONFLICT (tenant_id) DO UPDATE SET requested_at = GREATEST(s.requested_at, EXCLUDED.requested_at)`, tenantID.String(), started)
 	}
 	if err != nil {
 		return fmt.Errorf("record scope pass: %w", err)
@@ -410,15 +425,15 @@ func (r *ScopeEffectsRepository) FinishScopePass(ctx context.Context, tenantID s
 }
 
 // ScopeEffectState says whether the tenant's last out-of-scope change is still
-// being applied, and whether the last pass failed.
+// being applied, and whether the last pass failed. Until a first pass has
+// finished, whatever could put an asset out of scope counts as such a change:
+// after an upgrade the lists are not right yet, and nothing may say they are.
 func (r *ScopeEffectsRepository) ScopeEffectState(ctx context.Context, tenantID shared.ID) (scope.EffectState, error) {
 	var st scope.EffectState
 	err := r.db.QueryRowContext(ctx, `
-		SELECT COALESCE(requested_at > COALESCE(applied_at, '-infinity'), false), failed_at IS NOT NULL
-		FROM scope_effect_state WHERE tenant_id = $1`, tenantID.String()).Scan(&st.Applying, &st.Failing)
-	if errors.Is(err, sql.ErrNoRows) {
-		return st, nil
-	}
+		SELECT CASE WHEN s.applied_at IS NULL THEN s.requested_at IS NOT NULL OR `+scopeEffectsPossibleSQL("t.id")+`
+			ELSE COALESCE(s.requested_at > s.applied_at, false) END, s.failed_at IS NOT NULL
+		FROM (SELECT $1::uuid AS id) t LEFT JOIN scope_effect_state s ON s.tenant_id = t.id`, tenantID.String()).Scan(&st.Applying, &st.Failing)
 	if err != nil {
 		return st, fmt.Errorf("read scope effect state: %w", err)
 	}

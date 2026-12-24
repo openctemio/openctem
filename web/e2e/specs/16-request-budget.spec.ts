@@ -1,7 +1,9 @@
+import { EventEmitter } from 'events'
 import fs from 'fs'
 import path from 'path'
 import type { Page, Request } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { watchNotices } from '../helpers/live-notices'
 import budget from '../request-budget.json'
 
 /**
@@ -50,15 +52,21 @@ function isApi(req: Request): boolean {
   return (type === 'fetch' || type === 'xhr') && new URL(req.url()).pathname.startsWith('/api/v1/')
 }
 
-/** Loads `route` and returns the API requests (method + path?query) until quiet. */
+/**
+ * Loads `route` and returns the API requests (method + path?query) until quiet,
+ * without the reads caused by a notice that was pushed meanwhile.
+ */
 async function apiRequestsOfLoad(page: Page, route: string): Promise<string[]> {
   const seen: string[] = []
   let pending = 0
   let last = Date.now()
+  const notices = watchNotices(page)
   const onRequest = (req: Request) => {
     if (!isApi(req)) return
     const url = new URL(req.url())
-    seen.push(`${req.method()} ${url.pathname}${url.search}`)
+    if (!notices.causedRead(req.method(), url.pathname)) {
+      seen.push(`${req.method()} ${url.pathname}${url.search}`)
+    }
     pending++
     last = Date.now()
   }
@@ -80,6 +88,7 @@ async function apiRequestsOfLoad(page: Page, route: string): Promise<string[]> {
       await page.waitForTimeout(100)
     }
   } finally {
+    notices.stop()
     page.off('request', onRequest)
     page.off('requestfinished', onDone)
     page.off('requestfailed', onDone)
@@ -160,6 +169,32 @@ async function sampleRoute(page: Page, route: string, b: DynamicBudget): Promise
 }
 
 const routeBudgets = budget.routes as Record<string, number>
+
+test('a read counts unless a pushed notice caused it', { tag: ['@budget'] }, () => {
+  const page = new EventEmitter()
+  const socket = new EventEmitter()
+  const notices = watchNotices(page as unknown as Page)
+  const push = (message: unknown) =>
+    socket.emit('framereceived', { payload: JSON.stringify(message) })
+  const count = () => notices.causedRead('GET', '/api/v1/notifications/unread-count')
+  const notice = { type: 'event', channel: 'user:t:u', data: { type: 'notification' } }
+
+  page.emit('websocket', socket)
+  expect(count(), 'the page asked by itself').toBe(false)
+  push({ type: 'subscribed', channel: 'user:t:u' })
+  push({ type: 'event', channel: 'tenant:t', data: { type: 'scan_progress' } })
+  socket.emit('framereceived', { payload: 'not json' })
+  expect(count(), 'no notice among the frames').toBe(false)
+
+  push(notice)
+  expect(notices.causedRead('GET', '/api/v1/findings'), 'another address').toBe(false)
+  expect(notices.causedRead('PUT', '/api/v1/notifications/unread-count'), 'a write').toBe(false)
+  expect(count(), 'the read after a notice').toBe(true)
+  expect(count(), 'a second read after one notice').toBe(false)
+
+  notices.stop()
+  expect(page.listenerCount('websocket')).toBe(0)
+})
 
 // The pages are checked in PARTS tests of every PARTS-th page each, so the
 // suite's sharding spreads them over the CI shards instead of one test taking

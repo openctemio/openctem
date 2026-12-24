@@ -17,6 +17,8 @@
  */
 
 import { parseSnapshot, snapshotFromSummary, type SessionSnapshot } from '@/lib/auth/session-claims'
+import { ORGANIZATION_MISMATCH_CODE } from '@/lib/page-organization'
+import { notifyTenantChanged } from '@/lib/tenant-epoch'
 
 export const AUTH_REFRESH_LOCK = 'openctem:auth-refresh'
 
@@ -171,6 +173,8 @@ export function refreshSessionShared(
       code: body.error?.code,
     }
     if (response.status === 401) deadSession = outcome
+    // Another tab switched: nothing was renewed for this tab's organization.
+    if (outcome.code === ORGANIZATION_MISMATCH_CODE) notifyTenantChanged()
     return outcome
   })
   inFlight = run

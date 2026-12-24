@@ -1,0 +1,11 @@
+{
+  "workEmail.hint": "Email people when work is assigned to them, answered or due.",
+  "workEmail.notNow": "Not now",
+  "workEmail.notice": "People can now get an email about their own work. It is off for your organization.",
+  "workEmail.saveFailed": "Could not save the setting",
+  "workEmail.section": "People",
+  "workEmail.title": "Personal email",
+  "workEmail.turnOn": "Turn on",
+  "workEmail.turnedOff": "Personal email is off",
+  "workEmail.turnedOn": "Personal email is on"
+}

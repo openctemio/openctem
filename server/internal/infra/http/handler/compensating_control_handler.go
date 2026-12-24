@@ -84,8 +84,10 @@ func (h *CompensatingControlHandler) WithDataScope(e *datascope.Enforcer) *Compe
 	return h
 }
 
-// requireActOnLinks refuses (403, written) a change to a control that is
-// linked to assets or findings outside the caller's data scope.
+// requireActOnLinks refuses (written) a change to a control the caller may
+// not make: 404 unless the control is the organization's, 403 when it is
+// linked to assets or findings outside the caller's data scope. What cannot be
+// read refuses as well.
 func (h *CompensatingControlHandler) requireActOnLinks(w http.ResponseWriter, r *http.Request, tenantID, controlID string) bool {
 	if h.dataScope == nil {
 		return true
@@ -95,22 +97,67 @@ func (h *CompensatingControlHandler) requireActOnLinks(w http.ResponseWriter, r 
 		apierror.NotFound("compensating control not found").WriteJSON(w)
 		return false
 	}
-	assets := h.loadControlAssetIDs(r.Context(), controlID)
-	findings := h.loadControlFindingIDs(r.Context(), controlID)
-	err = h.dataScope.RequireActOnAssets(r.Context(), tid, assets)
-	if err == nil {
-		err = h.dataScope.RequireActOnFindings(r.Context(), tid, findings)
+	if !h.requireControl(w, r, tenantID, controlID) {
+		return false
 	}
+	err = h.actOnLinks(r.Context(), tid, controlID)
 	switch {
 	case err == nil:
 		return true
 	case errors.Is(err, datascope.ErrActOutOfScope):
 		apierror.Forbidden("this control is linked to assets or findings outside your data scope").WriteJSON(w)
 	default:
-		h.logger.Error("compensating control scope check", "error", err)
+		h.logger.Error("compensating control scope check", "error", logger.SanitizeError(err))
 		apierror.InternalServerError("internal error").WriteJSON(w)
 	}
 	return false
+}
+
+// controlExists reports whether the organization has a control with this id.
+// A malformed id is an unknown id.
+func (h *CompensatingControlHandler) controlExists(ctx context.Context, tenantID, controlID string) (exists bool, err error) {
+	if _, ok := parseUUIDList([]string{controlID}); !ok {
+		return false, nil
+	}
+	err = h.db.QueryRowContext(ctx,
+		"SELECT EXISTS(SELECT 1 FROM compensating_controls WHERE tenant_id = $1 AND id = $2)",
+		tenantID, controlID,
+	).Scan(&exists)
+	return exists, err
+}
+
+// requireControl answers 404 (written) unless the organization has the
+// control, and 500 when that cannot be read.
+func (h *CompensatingControlHandler) requireControl(w http.ResponseWriter, r *http.Request, tenantID, controlID string) bool {
+	exists, err := h.controlExists(r.Context(), tenantID, controlID)
+	switch {
+	case err != nil:
+		h.logger.Error("compensating control lookup", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("internal error").WriteJSON(w)
+	case !exists:
+		apierror.NotFound("compensating control not found").WriteJSON(w)
+	default:
+		return true
+	}
+	return false
+}
+
+// actOnLinks is the data scope rule behind requireActOnLinks: nil when the
+// caller may act on everything the control is linked to,
+// datascope.ErrActOutOfScope for a link outside the data scope.
+func (h *CompensatingControlHandler) actOnLinks(ctx context.Context, tenantID shared.ID, controlID string) error {
+	assets, err := h.loadControlAssetIDs(ctx, tenantID.String(), controlID)
+	if err != nil {
+		return err
+	}
+	findings, err := h.loadControlFindingIDs(ctx, tenantID.String(), controlID)
+	if err != nil {
+		return err
+	}
+	if err := h.dataScope.RequireActOnAssets(ctx, tenantID, assets); err != nil {
+		return err
+	}
+	return h.dataScope.RequireActOnFindings(ctx, tenantID, findings)
 }
 
 // parseUUIDList parses UUID strings; ok is false when any is not a UUID.
@@ -159,33 +206,11 @@ func (h *CompensatingControlHandler) enqueueReclassifyForControl(
 	if h.publisher == nil {
 		return
 	}
-	rows, err := h.db.QueryContext(ctx,
-		`SELECT asset_id FROM compensating_control_assets WHERE control_id = $1`,
-		controlID,
-	)
+	assetIDs, err := h.loadControlAssetIDs(ctx, tenantID.String(), controlID)
 	if err != nil {
-		h.logger.Warn("load control assets for reclassify failed",
-			"control_id", controlID, "error", err)
-		return
-	}
-	defer func() { _ = rows.Close() }()
-
-	assetIDs := make([]shared.ID, 0, 8)
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			continue
-		}
-		id, err := shared.IDFromString(raw)
-		if err != nil {
-			continue
-		}
-		assetIDs = append(assetIDs, id)
-	}
-	if err := rows.Err(); err != nil {
 		// A partial set would skip some assets: publish nothing.
-		h.logger.Warn("read control assets for reclassify failed",
-			"control_id", controlID, "error", err)
+		h.logger.Warn("load control assets for reclassify failed",
+			"control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
 		return
 	}
 	if len(assetIDs) == 0 {
@@ -517,7 +542,12 @@ func (h *CompensatingControlHandler) Delete(w http.ResponseWriter, r *http.Reque
 
 	// B2: capture the protected asset set BEFORE the cascade delete
 	// drops the link rows. Without this we'd have nothing to sweep.
-	protectedAssetIDs := h.loadControlAssetIDs(r.Context(), id)
+	protectedAssetIDs, err := h.loadControlAssetIDs(r.Context(), tenantID, id)
+	if err != nil {
+		h.logger.Error("compensating control delete: read assets", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
 	before := h.controlView(r.Context(), tenantID, id)
 
 	res, err := h.db.ExecContext(r.Context(),
@@ -547,47 +577,26 @@ func (h *CompensatingControlHandler) Delete(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// loadControlAssetIDs reads the current asset link set for a control.
-// Errors are logged and treated as empty — sweep is advisory.
-func (h *CompensatingControlHandler) loadControlAssetIDs(ctx context.Context, controlID string) []shared.ID {
-	rows, err := h.db.QueryContext(ctx,
-		`SELECT asset_id FROM compensating_control_assets WHERE control_id = $1`,
-		controlID,
-	)
-	if err != nil {
-		h.logger.Warn("load control assets failed", "control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
-		return nil
-	}
-	defer func() { _ = rows.Close() }()
-
-	ids := make([]shared.ID, 0, 8)
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			continue
-		}
-		id, err := shared.IDFromString(raw)
-		if err != nil {
-			continue
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		h.logger.Warn("read control assets failed", "control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
-		return nil
-	}
-	return ids
+// loadControlAssetIDs reads the assets the organization's control is linked to.
+func (h *CompensatingControlHandler) loadControlAssetIDs(ctx context.Context, tenantID, controlID string) ([]shared.ID, error) {
+	return h.loadControlLinks(ctx, `SELECT l.asset_id FROM compensating_control_assets l
+		   JOIN compensating_controls c ON c.id = l.control_id
+		  WHERE c.tenant_id = $1 AND l.control_id = $2`, tenantID, controlID)
 }
 
-// loadControlFindingIDs reads the current finding link set for a control.
-func (h *CompensatingControlHandler) loadControlFindingIDs(ctx context.Context, controlID string) []shared.ID {
-	rows, err := h.db.QueryContext(ctx,
-		`SELECT finding_id FROM compensating_control_findings WHERE control_id = $1`,
-		controlID,
-	)
+// loadControlFindingIDs reads the findings the organization's control is linked to.
+func (h *CompensatingControlHandler) loadControlFindingIDs(ctx context.Context, tenantID, controlID string) ([]shared.ID, error) {
+	return h.loadControlLinks(ctx, `SELECT l.finding_id FROM compensating_control_findings l
+		   JOIN compensating_controls c ON c.id = l.control_id
+		  WHERE c.tenant_id = $1 AND l.control_id = $2`, tenantID, controlID)
+}
+
+// loadControlLinks returns every linked id or an error, never a part of them:
+// the data scope check passes on an empty set.
+func (h *CompensatingControlHandler) loadControlLinks(ctx context.Context, query, tenantID, controlID string) ([]shared.ID, error) {
+	rows, err := h.db.QueryContext(ctx, query, tenantID, controlID)
 	if err != nil {
-		h.logger.Warn("load control findings failed", "control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
-		return nil
+		return nil, fmt.Errorf("load control links: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -595,17 +604,18 @@ func (h *CompensatingControlHandler) loadControlFindingIDs(ctx context.Context, 
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
-			continue
+			return nil, fmt.Errorf("scan control link: %w", err)
 		}
-		if id, err := shared.IDFromString(raw); err == nil {
-			ids = append(ids, id)
+		id, err := shared.IDFromString(raw)
+		if err != nil {
+			return nil, fmt.Errorf("parse control link: %w", err)
 		}
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
-		h.logger.Warn("load control findings rows failed", "control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
-		return nil
+		return nil, fmt.Errorf("read control links: %w", err)
 	}
-	return ids
+	return ids, nil
 }
 
 // RecordTest records a test result for a compensating control.
@@ -696,12 +706,7 @@ func (h *CompensatingControlHandler) LinkAssets(w http.ResponseWriter, r *http.R
 	}
 
 	// Verify control belongs to tenant
-	var exists bool
-	if err := h.db.QueryRowContext(r.Context(),
-		"SELECT EXISTS(SELECT 1 FROM compensating_controls WHERE tenant_id = $1 AND id = $2)",
-		tenantID, id,
-	).Scan(&exists); err != nil || !exists {
-		apierror.NotFound("compensating control not found").WriteJSON(w)
+	if !h.requireControl(w, r, tenantID, id) {
 		return
 	}
 
@@ -775,12 +780,7 @@ func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http
 	}
 
 	// Verify control belongs to tenant
-	var exists bool
-	if err := h.db.QueryRowContext(r.Context(),
-		"SELECT EXISTS(SELECT 1 FROM compensating_controls WHERE tenant_id = $1 AND id = $2)",
-		tenantID, id,
-	).Scan(&exists); err != nil || !exists {
-		apierror.NotFound("compensating control not found").WriteJSON(w)
+	if !h.requireControl(w, r, tenantID, id) {
 		return
 	}
 

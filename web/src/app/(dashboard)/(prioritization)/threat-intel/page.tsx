@@ -173,7 +173,7 @@ function InfoCard({ title, icon: Icon, description, links }: InfoCardProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-muted-foreground" />
           {title}
         </CardTitle>
@@ -337,7 +337,7 @@ function CVELookup() {
           {result.epss && (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
                   {t('threatIntel.lookup.epssScore')}
                 </CardTitle>
@@ -346,7 +346,7 @@ function CVELookup() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div>
                     <p className="text-sm text-muted-foreground">{t('threatIntel.lookup.score')}</p>
-                    <p className="text-2xl font-semibold tabular-nums">
+                    <p className="tabular-nums text-figure">
                       {formatEpssScore(result.epss.score, 2)}
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -357,7 +357,7 @@ function CVELookup() {
                     <p className="text-sm text-muted-foreground">
                       {t('threatIntel.lookup.percentile')}
                     </p>
-                    <p className="text-2xl font-semibold tabular-nums">
+                    <p className="tabular-nums text-figure">
                       {formatEpssPercentile(result.epss.percentile)}
                     </p>
                     {/* No rank for this score: no "top —" hint under the dash. */}
@@ -373,7 +373,7 @@ function CVELookup() {
                     <p className="text-sm text-muted-foreground">
                       {t('threatIntel.lookup.modelVersion')}
                     </p>
-                    <p className="text-lg font-medium">{result.epss.model_version}</p>
+                    <p className="font-medium text-body">{result.epss.model_version}</p>
                     <p className="text-xs text-muted-foreground">
                       {t('threatIntel.lookup.scoreDate', undefined, {
                         date: formatDate(new Date(result.epss.score_date)),
@@ -390,7 +390,7 @@ function CVELookup() {
           {result.kev ? (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
+                <CardTitle className="flex items-center gap-2">
                   <AlertOctagon className="h-4 w-4 text-muted-foreground" />
                   {t('threatIntel.lookup.kevEntry')}
                 </CardTitle>

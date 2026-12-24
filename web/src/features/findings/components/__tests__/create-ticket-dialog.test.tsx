@@ -156,7 +156,7 @@ describe('CreateTicketDialog', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the campaign' })).toHaveAttribute(
       'href',
-      '/pentest/campaigns/c1'
+      '/campaigns/c1'
     )
     expect(screen.queryByRole('button', { name: 'Create ticket' })).not.toBeInTheDocument()
   })

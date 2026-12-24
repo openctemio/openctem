@@ -45,6 +45,24 @@ describe('TighteningSwitches', () => {
     ).toHaveAttribute('href', '/settings/approvals')
   })
 
+  it('recommends proof for critical findings only while a note is enough', () => {
+    const proof = (state: string, tightened: boolean) => (
+      <TighteningSwitches
+        switches={[
+          { id: 'findings.proof_to_close', group: 'findings', state, tightened, link: '/settings' },
+          { id: 'findings.fp_level', group: 'findings', state: 'off', tightened: false, link: '/' },
+        ]}
+      />
+    )
+    const { rerender } = render(proof('none', false))
+    expect(screen.getAllByText(/We recommend/)).toHaveLength(1)
+    rerender(proof('every', true))
+    expect(screen.queryByText(/We recommend/)).toBeNull()
+    expect(screen.getByTestId('switch-state-findings.proof_to_close')).toHaveTextContent(
+      'Tightened: for every finding'
+    )
+  })
+
   it('renders nothing without switches', () => {
     const { container } = render(<TighteningSwitches switches={[]} />)
     expect(container).toBeEmptyDOMElement()

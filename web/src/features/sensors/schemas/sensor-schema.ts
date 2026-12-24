@@ -46,6 +46,7 @@ export interface CreateSensorFormData {
 
 // Create sensor schema
 export const createSensorSchema = z.object({
+  // i18n-ok: nothing imports this schema
   name: z.string().min(1, 'Name is required').max(255, 'Name must be less than 255 characters'),
   type: sensorTypeSchema,
   description: z.string().max(1000).optional(),

@@ -58,7 +58,7 @@ func (w *writeRecordingFindings) BulkUpdateStatusByFilter(context.Context, share
 func TestAITriage_ModelCannotChangeSeverityOrPriority(t *testing.T) {
 	ctx := context.Background()
 	h := newEgressHarness(t)
-	rec := &writeRecordingFindings{fakeFindings: fakeFindings{byID: h.findings}}
+	rec := &writeRecordingFindings{fakeFindings: fakeFindings{mu: &h.findingsMu, byID: h.findings}}
 	h.svc.findingRepo = rec
 
 	h.llm.resp = `{"severity_assessment":"critical","severity_justification":"j","risk_score":99,

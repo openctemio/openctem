@@ -607,12 +607,16 @@ func newSafeHTTPClient(timeout time.Duration, d guardedDialer, opts ...ClientOpt
 	return wrapClient(timeout, newGuardedTransport(d), d, opts)
 }
 
+// headerWait is how long a client waits for the response headers (a variable for
+// tests).
+var headerWait = 15 * time.Second
+
 // newGuardedTransport is the direct, guarded transport of a client.
 func newGuardedTransport(d guardedDialer) *http.Transport {
 	tr := &http.Transport{
 		DialContext:           d.dialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 15 * time.Second,
+		ResponseHeaderTimeout: headerWait,
 		IdleConnTimeout:       30 * time.Second,
 	}
 	registerGuardedTransport(tr)
@@ -622,9 +626,14 @@ func newGuardedTransport(d guardedDialer) *http.Transport {
 // wrapClient builds the client around the routed transport (egress
 // routes, egress_transport.go) of tr.
 func wrapClient(timeout time.Duration, tr *http.Transport, d guardedDialer, opts []ClientOption) *http.Client {
+	o := resolveOptions(opts)
+	if o.class == ClassAI && timeout > 0 {
+		// A model sends its headers when the whole answer is there.
+		tr.ResponseHeaderTimeout = timeout
+	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     newRoutedTransport(tr, d, resolveOptions(opts)),
+		Transport:     newRoutedTransport(tr, d, o),
 		CheckRedirect: CheckRedirect,
 	}
 }

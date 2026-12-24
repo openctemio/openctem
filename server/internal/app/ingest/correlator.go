@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -157,6 +158,9 @@ func (c *AssetCorrelator) CorrelateHostRecent(
 			"name", logger.SanitizeValue(incomingName), "ip_count", len(ips))
 		return &CorrelationResult{}, nil
 	}
+
+	// Addresses that do not identify a machine never match.
+	ips = slices.DeleteFunc(ips, func(ip string) bool { return !asset.AddressIdentifiesMachine(ip) })
 
 	// Guard: no IPs → can't correlate
 	if len(ips) == 0 {

@@ -42,6 +42,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { BranchOnlyBadge } from '../branch-only-badge'
+import { OutOfScopeBadge } from '@/features/shared/components/out-of-scope-badge'
 import { ExploitSignals } from '../exploit-signals'
 import { Button } from '@/components/ui/button'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
@@ -219,6 +220,7 @@ export function FindingHeader({
             )}
             <Tag icon={TypeIcon} label={findingTypeText(t, finding.findingType)} />
             {finding.branchOnly && <BranchOnlyBadge />}
+            <OutOfScopeBadge hidden={finding.assetOutOfScope} kind={finding.assetOutOfScopeKind} />
             {finding.cve && (
               <Badge variant="outline">
                 <CveLink id={finding.cve} />

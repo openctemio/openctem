@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanworkflow"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
@@ -388,6 +389,8 @@ func (s *Service) scheduleRunnableSteps(ctx context.Context, run *scanrun.Run, t
 			// pending and is planned when the ingest commits (OnCommandIngested).
 			s.logger.Info("chained step waits for its predecessors' ingest",
 				"run_id", run.ID.String(), "step_key", step.StepKey)
+		case errors.Is(err, errStageScopeWait):
+			s.logScopeWait(run, step, err)
 		case errors.Is(err, errStageAlreadyPlanned):
 			// Another planner (a concurrent completion) planned it.
 		case errors.As(err, &tooClose):
@@ -543,6 +546,19 @@ func (s *Service) queueStepForExecutionWithSettings(ctx context.Context, run *sc
 		return err
 	}
 
+	// Before the plan: a chained step whose own targets are all excluded
+	// sites still runs on what its predecessors find.
+	kept, err := s.dropExcludedSites(ctx, run, step.StepKey, resolved, stepTargets)
+	var none *noInputsError
+	switch {
+	case errors.As(err, &none) && chained:
+		stepTargets = &scanapp.StepTargets{Targets: []string{}}
+	case err != nil:
+		return err
+	default:
+		stepTargets = kept
+	}
+
 	// Whether the step's jobs go to platform sensors decides whether
 	// ownership confirmation applies to the targets the hop router gates.
 	wantsPlatform := scanrun.ScanZoneFromContext(run.Context) == nil && s.stepUsesPlatform(ctx, run, step, settings.SensorPreference)
@@ -570,8 +586,12 @@ func (s *Service) dispatchStep(ctx context.Context, run *scanrun.Run, step *scan
 	stepRun *scanrun.StepRun, stepTargets *scanapp.StepTargets, wantsPlatform, splitForStream bool,
 ) error {
 	ctx = scanapp.WithExclusionMemo(ctx, run.TenantID)
+	stepTargets, err := s.dropExcludedSites(ctx, run, step.StepKey, resolved, stepTargets)
+	if err != nil {
+		return err
+	}
 	// A path discovery step keeps the origins the shared gate lets through.
-	stepTargets, err := s.admitPathDiscovery(ctx, run, step, stepTargets, run.Context)
+	stepTargets, err = s.admitPathDiscovery(ctx, run, step, stepTargets, run.Context)
 	if err != nil {
 		return err
 	}
@@ -876,6 +896,9 @@ func (s *Service) stepCommand(ctx context.Context, run *scanrun.Run, step *scanw
 	// sensor cuts its ranges around them again (RFC-088).
 	if src, ok := s.targetGate.(JobExclusionSource); ok {
 		excl, err := src.JobExclusions(ctx, run.TenantID, chunkTargets(chunk, run.Context))
+		if errors.Is(err, scope.ErrDerivedUnavailable) {
+			return nil, fmt.Errorf("step %s: %w: %w", step.StepKey, errStageScopeWait, err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("step %s: %w", step.StepKey, err)
 		}
@@ -2459,6 +2482,12 @@ func (s *Service) QueueRunStep(ctx context.Context, run *scanrun.Run, step *scan
 		if errors.Is(qerr, errStageAlreadyPlanned) {
 			return nil // queued by a concurrent call
 		}
+		if errors.Is(qerr, errStageScopeWait) {
+			// Still pending: the caller advances the run, and the stall
+			// repair after it, until the check can be made.
+			s.logScopeWait(run, step, qerr)
+			return scanapp.ErrStepSettled
+		}
 		var noInputs *noInputsError
 		if errors.As(qerr, &noInputs) {
 			// Nothing to do (a host discovery step of a run of names):
@@ -2484,6 +2513,12 @@ func (s *Service) QueueRunStep(ctx context.Context, run *scanrun.Run, step *scan
 	}
 	s.notifyRun(run.TenantID, run.ID)
 	return nil
+}
+
+// logScopeWait says why a step stays pending.
+func (s *Service) logScopeWait(run *scanrun.Run, step *scanworkflow.Step, err error) {
+	s.logger.Warn("step not queued: the scope check could not be made; it is tried again",
+		"run_id", run.ID.String(), "step_key", logger.SanitizeValue(step.StepKey), "error", logger.SanitizeError(err))
 }
 
 // settleNoInputs completes a step that has nothing to do, without a

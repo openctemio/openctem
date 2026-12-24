@@ -9,10 +9,14 @@ ai_knowledge_documents
 ai_knowledge_source_teams
 ai_knowledge_sources
 ai_mask_maps
+ai_queue_pauses
+ai_queue_turns
 ai_run_knowledge
 ai_runs
 ai_triage_budgets
+ai_triage_marks
 ai_triage_results
+ai_triage_waiters
 api_keys
 api_spec_operations
 api_specs
@@ -406,4 +410,8 @@ web_endpoints
 web_path_discovery_runs
 web_snapshots
 web_watches
+work_email_due_sent
+work_email_queue
+work_email_sends
+work_email_settings
 work_item_subscriptions

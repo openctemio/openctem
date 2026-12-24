@@ -90,6 +90,8 @@
   "scope.bulk.unsent": "{count} not sent",
   "scope.businessServices.loadError": "business services",
   "scope.businessUnits.loadError": "business units",
+  "scope.change.applying": "Applying your scope change",
+  "scope.change.failing": "Scope change not applied yet, trying again",
   "scope.check.allowed": "Allowed",
   "scope.check.checking": "Checking…",
   "scope.check.column": "Scope",

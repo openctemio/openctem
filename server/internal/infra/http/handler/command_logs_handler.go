@@ -7,8 +7,8 @@ package handler
 //
 // Who may read them: the command's own gate (commands:read). A command about
 // a finding (a retest, a validate job) also needs findings:read and the
-// finding inside the caller's data scope; otherwise it is not found, never
-// forbidden, so its existence is not disclosed.
+// finding inside the caller's data scope and pentest campaigns; otherwise it
+// is not found, never forbidden, so its existence is not disclosed.
 
 import (
 	"context"
@@ -26,19 +26,22 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-// findingScope checks a finding against the caller's data scope
-// (*datascope.Enforcer).
+// findingScope checks a finding against the caller's data scope and pentest
+// campaigns (*datascope.Enforcer).
 type findingScope interface {
 	AssertFinding(ctx context.Context, tenantID, findingID shared.ID) error
+	// AssertFindingCampaign: the caller is in the finding's pentest campaign,
+	// or it has none.
+	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
 // SetFindingScope makes the logs of a command about a finding readable only
-// to a caller whose data scope holds that finding.
+// to a caller who may open that finding.
 func (h *CommandHandler) SetFindingScope(s findingScope) { h.findingScope = s }
 
 // GetLogs handles GET /api/v1/commands/{id}/logs
 // @Summary      A command's logs
-// @Description  The log lines the sensor sent for the command, oldest first, at most 5000, for every command kind. Kept 14 days. A command of another organization, or about a finding outside the caller's data scope, is not found.
+// @Description  The log lines the sensor sent for the command, oldest first, at most 5000, for every command kind. Kept 14 days. A command of another organization, or about a finding outside the caller's data scope or pentest campaigns, is not found.
 // @Tags         Commands
 // @Produce      json
 // @Param        id   path      string  true  "Command ID"
@@ -95,7 +98,7 @@ func (h *CommandHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 // the content it carries about a finding (its payload and result): true for a
 // command about no finding; for one about a finding (an AI analysis job, a
 // retest's command, a validate job), findings:read and the finding in the
-// caller's data scope. Without the subject resolver, the kinds that always
+// caller's data scope and pentest campaigns. Without the subject resolver, the kinds that always
 // carry a finding (analyze, validate) are not readable (fail closed).
 func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*commanddom.Command) ([]bool, error) {
 	out := make([]bool, len(cmds))
@@ -134,7 +137,7 @@ func (h *CommandHandler) findingContentReadable(ctx context.Context, cmds []*com
 }
 
 // mayReadFinding: findings:read, and the finding in the caller's data
-// scope (no enforcer wired: the permission alone). A zero id (an unreadable
+// scope and pentest campaigns (no enforcer wired: the permission alone). A zero id (an unreadable
 // subject) is never readable.
 func (h *CommandHandler) mayReadFinding(ctx context.Context, tenantID, findingID shared.ID) bool {
 	if findingID.IsZero() || !middleware.HasPermission(ctx, permission.FindingsRead.String()) {
@@ -143,5 +146,6 @@ func (h *CommandHandler) mayReadFinding(ctx context.Context, tenantID, findingID
 	if h.findingScope == nil {
 		return true
 	}
-	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil
+	return h.findingScope.AssertFinding(ctx, tenantID, findingID) == nil &&
+		h.findingScope.AssertFindingCampaign(ctx, tenantID, findingID) == nil
 }

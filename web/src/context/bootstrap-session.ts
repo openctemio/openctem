@@ -55,6 +55,8 @@ export interface BootstrapSessionData {
   announcements?: PlatformAnnouncement[]
   /** A limit or module deny applies to the organization (owners and admins). */
   limits_apply?: boolean
+  /** An administrator still has to decide about personal email (those who may). */
+  work_email_notice?: boolean
   /** The caller's sidebar pins with their live counts (GET /me/pins). */
   pins?: NavPinsResponse
   /** The active platform support grants (GET /organization/support-access/active). */
@@ -91,6 +93,12 @@ export function invalidateBootstrapSla(): Promise<unknown> {
  * without a call on every page.
  */
 export const LIMITS_APPLY_KEY = 'bootstrap:limits_apply'
+
+/**
+ * SWR key of the bootstrap's work_email_notice: read from the cache only, so
+ * the shell's personal email notice costs no request on any page.
+ */
+export const WORK_EMAIL_NOTICE_KEY = 'bootstrap:work_email_notice'
 
 /** The platform notices the announcement banner reads. */
 export const ANNOUNCEMENTS_URL = '/api/v1/announcements'
@@ -163,6 +171,7 @@ export async function seedSessionCache(data: BootstrapSessionData): Promise<void
     seed(OWNERSHIP_INVITATIONS_URL, data.ownership_invitations)
   if (Array.isArray(data.pins?.data)) seed(NAV_PINS_URL, data.pins)
   seed(LIMITS_APPLY_KEY, data.limits_apply === true)
+  seed(WORK_EMAIL_NOTICE_KEY, data.work_email_notice === true)
   if (data.support_access && Array.isArray(data.support_access.data))
     seed(tenantEndpoints.supportAccessActive(), data.support_access)
   if (data.ai_config) seed(AI_CONFIG_ENDPOINT, transformAIConfig(data.ai_config))

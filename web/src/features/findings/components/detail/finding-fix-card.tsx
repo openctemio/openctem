@@ -250,7 +250,7 @@ export function FindingFixCard({
       if (g.ecosystem) how.push(g.ecosystem)
       body = (
         <>
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base font-medium">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-medium text-body">
             {t('findings.fixCard.upgrade', 'Upgrade')}{' '}
             <span className="font-semibold">{g.packageName}</span>
             <Version tone="from">{g.from}</Version>
@@ -316,7 +316,7 @@ export function FindingFixCard({
     case 'no-fix':
       body = (
         <>
-          <p className="text-base font-medium">
+          <p className="font-medium text-body">
             {t('findings.fixCard.noFixTitle', 'No fixed version of {package} yet', {
               package: g.packageName,
             })}
@@ -334,7 +334,7 @@ export function FindingFixCard({
     case 'rotate-secret':
       body = (
         <>
-          <p className="text-base font-medium">
+          <p className="font-medium text-body">
             {g.service
               ? t('findings.fixCard.rotateService', 'Revoke and rotate the {service} credential', {
                   service: g.service,
@@ -354,7 +354,7 @@ export function FindingFixCard({
     case 'misconfig':
       body = (
         <>
-          <p className="text-base font-medium">
+          <p className="font-medium text-body">
             {g.resource ? (
               <>
                 {t('findings.fixCard.reconfigure', 'Reconfigure')}{' '}

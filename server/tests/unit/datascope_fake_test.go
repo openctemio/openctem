@@ -26,6 +26,8 @@ func (t tenantAssets) FindingAssetID(context.Context, shared.ID, shared.ID) (sha
 	return shared.ID{}, shared.ErrNotFound
 }
 
+func (tenantAssets) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil }
+
 func (t tenantAssets) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
 	return false, nil
 }
@@ -83,6 +85,10 @@ func (m scopeRowsFromMock) AssetIDsInScope(ctx context.Context, _ shared.ID, use
 
 func (scopeRowsFromMock) FindingAssetID(context.Context, shared.ID, shared.ID) (shared.ID, error) {
 	return shared.ID{}, shared.ErrNotFound
+}
+
+func (scopeRowsFromMock) MayActNow(context.Context, shared.ID, shared.ID) (bool, error) {
+	return true, nil
 }
 
 func (scopeRowsFromMock) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {

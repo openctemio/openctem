@@ -80,7 +80,7 @@ func (h *BusinessServiceHandler) requireActOnLinks(w http.ResponseWriter, r *htt
 		   JOIN business_services bs ON bs.id = bsa.service_id
 		  WHERE bs.tenant_id = $1 AND bsa.service_id = $2`, tenantID, serviceID)
 	if err != nil {
-		h.logger.Error("business service link scan", "error", err)
+		h.logger.Error("business service links", "error", err)
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return false
 	}
@@ -88,12 +88,17 @@ func (h *BusinessServiceHandler) requireActOnLinks(w http.ResponseWriter, r *htt
 	var ids []shared.ID
 	for rows.Next() {
 		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			continue
+		var id shared.ID
+		if err = rows.Scan(&raw); err == nil {
+			id, err = shared.IDFromString(raw)
 		}
-		if id, perr := shared.IDFromString(raw); perr == nil {
-			ids = append(ids, id)
+		if err != nil {
+			// The check below passes on a link it does not know of.
+			h.logger.Error("business service link scan", "error", err)
+			apierror.InternalServerError("internal error").WriteJSON(w)
+			return false
 		}
+		ids = append(ids, id)
 	}
 	if err := rows.Err(); err != nil {
 		h.logger.Error("business service link rows", "error", err)
@@ -124,10 +129,19 @@ func (h *BusinessServiceHandler) requireWritable(w http.ResponseWriter, r *http.
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return false
 	}
-	if ok, err := serviceVisibleExists(r.Context(), h.db, tenantID, serviceID, scope, true); err != nil || !ok {
-		if err != nil {
-			h.logger.Error("business service write visibility", "error", err)
-		}
+	return h.requireVisible(w, r, tenantID, serviceID, scope, true)
+}
+
+// requireVisible answers 404 (written) unless serviceVisibleExists, and 500
+// when that cannot be read.
+func (h *BusinessServiceHandler) requireVisible(w http.ResponseWriter, r *http.Request, tenantID, serviceID string, scope *shared.DataScope, orUnlinked bool) bool {
+	ok, err := serviceVisibleExists(r.Context(), h.db, tenantID, serviceID, scope, orUnlinked)
+	if err != nil {
+		h.logger.Error("business service visibility", "error", err)
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return false
+	}
+	if !ok {
 		apierror.NotFound("business service").WriteJSON(w)
 		return false
 	}
@@ -610,11 +624,7 @@ func (h *BusinessServiceHandler) ListAssets(w http.ResponseWriter, r *http.Reque
 		apierror.InternalServerError("internal error").WriteJSON(w)
 		return
 	}
-	if ok, err := serviceVisibleExists(r.Context(), h.db, tenantID, id, scope, false); err != nil || !ok {
-		if err != nil {
-			h.logger.Error("business service list assets visibility", "error", err)
-		}
-		apierror.NotFound("business service").WriteJSON(w)
+	if !h.requireVisible(w, r, tenantID, id, scope, false) {
 		return
 	}
 

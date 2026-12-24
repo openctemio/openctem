@@ -137,9 +137,23 @@ not report is a candidate, and gets exactly one outcome:
 | proposed | the closing mode asks a person, or the mass-close guard held the close (Ready to close) |
 
 Human sources and branch occurrences are never candidates. A compliance
-result is never closed by absence: a `PASSED` result of the same check on the
-same host resolves the open `FAILED` finding (closed `compliance_passed`);
-`WARNING` and `ERROR` never resolve it. A passed check is not stored as a
+result is never closed by absence: a `PASSED` result of the same check of the
+same benchmark on the same host resolves the open `FAILED` finding (closed
+`compliance_passed`); `WARNING` and `ERROR` never resolve it. The benchmark is
+the one the file names (`compliance-benchmark-name`). Results of two benchmarks
+with one control number share a finding: it closes with the pass that leaves
+no benchmark failing on it, in either order, by the recorded check states (an
+error or a not-applicable is not a pass). When the failure or the pass names
+no benchmark, the finding stays open (kept `guard`). A name that carries a
+version is another benchmark after the version changes. When no result of the
+finding's benchmark is recorded, nothing closes. To close a finding stored
+without a benchmark name, import a file that names the benchmark and shows the
+check as failed, then one that shows it as passed, or close it by hand. Check
+results are recorded since v0.21.0. A failure in a second benchmark that was
+imported before that and not again since is not known: the finding closes when
+the benchmark it is stored with passes. When one upload holds a
+failed and a passed result of the check, in one file or in several, the failed
+one wins. A passed check is not stored as a
 finding and is not a sighting of the failure (receipt outcome
 `compliance_passed`).
 

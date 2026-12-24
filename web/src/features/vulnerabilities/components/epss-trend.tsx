@@ -40,9 +40,7 @@ export function EpssTrendCard({ points }: { points: EpssPoint[] | undefined }) {
   return (
     <Card data-slot="epss-trend-card" className="min-w-0">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">
-          {t('vulnPage.epssTrend.title', 'Exploit prediction over 30 days')}
-        </CardTitle>
+        <CardTitle>{t('vulnPage.epssTrend.title', 'Exploit prediction over 30 days')}</CardTitle>
         {change != null && (
           <CardAction className="self-center">
             <span className="text-xs tabular-nums text-muted-foreground">

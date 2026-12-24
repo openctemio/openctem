@@ -258,7 +258,7 @@ func (r *ProviderAddressMoveRepository) LoadScopeEntries(ctx context.Context, te
 // not archived, and not in the review queue or rejected.
 func (r *ProviderAddressMoveRepository) InventoryCount(ctx context.Context, tenantID shared.ID) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM assets a WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND a.status <> 'archived'
+	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM assets a WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND a.status <> 'archived' AND NOT out_of_scope_hides(a.out_of_scope_kind)
 		AND NOT EXISTS (SELECT 1 FROM asset_attributions iv WHERE iv.tenant_id = $1 AND iv.asset_id = a.id AND iv.state IN ('needs_review', 'candidate', 'rejected'))`,
 		tenantID.String()).Scan(&n)
 	if err != nil {

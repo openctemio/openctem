@@ -601,7 +601,7 @@ func (p *FindingProcessor) processBatch(
 			switch {
 			case o.Result == compliancecheck.ResultPass:
 				output.CompliancePassed = append(output.CompliancePassed, CompliancePass{Fingerprint: fm.fingerprint,
-					AssetID: fm.assetID, ObservedAt: o.ObservedAt})
+					BenchmarkKey: compliancecheck.BenchmarkKey(firstExtra(&fm.finding, benchmarkNameKeys)), AssetID: fm.assetID, ObservedAt: o.ObservedAt})
 				output.addOutcome(ingestreceipt.OutcomeCompliancePassed, 1)
 				continue
 			case !o.Result.OpensFinding():

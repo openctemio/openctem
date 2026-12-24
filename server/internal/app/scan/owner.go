@@ -102,6 +102,17 @@ func (s *Service) OwnerState(ctx context.Context, sc *scan.Scan) string {
 	return OwnerStateOK
 }
 
+// pauseAfterOwnerRefusal pauses sc when a scheduled run was refused because
+// nobody owns it (refuseOwnerlessSchedule).
+func (s *Service) pauseAfterOwnerRefusal(ctx context.Context, sc *scan.Scan, refused error) {
+	switch {
+	case errors.Is(refused, ErrScanHasNoOwner):
+		s.pauseForOwner(ctx, sc, OwnerStateMissing)
+	case errors.Is(refused, ErrScanOwnerInactive):
+		s.pauseForOwner(ctx, sc, OwnerStateInactive)
+	}
+}
+
 // pauseForOwner pauses sc after a scheduled run was refused for its owner.
 // The administrators are told once: when this call moved the scan from
 // active to paused. A paused scan has no due runs, so no further refusal

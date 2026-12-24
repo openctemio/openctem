@@ -217,7 +217,7 @@ func Build(q *Query, src string, pr Principal, opts BuildOptions) (*Plan, error)
 	p.filter = spec
 	p.raw = liftTextDoc(doc, ent)
 	eff := *spec
-	if m := ent.mandatoryNode(); m != nil {
+	if m := ent.mandatoryNode(spec); m != nil {
 		if spec.Root == nil {
 			eff.Root = m
 		} else {

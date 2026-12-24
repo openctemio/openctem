@@ -16,6 +16,7 @@ describe('transition reasons', () => {
       'ticket_cannot_close',
       'pentest_module',
       'evidence_required',
+      'fix_claimer',
       'checklist_required',
       'not_found',
       'not_in_lifecycle',

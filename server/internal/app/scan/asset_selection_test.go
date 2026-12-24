@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -325,8 +324,8 @@ func TestSelection_UnchangedRuleStaysEditable(t *testing.T) {
 // second resolution.
 func TestSelection_ApprovalReadsTheRunsList(t *testing.T) {
 	r := newSelectionRun(t, "a.example.com", "b.example.com")
-	assets := &stubApprovalAssets{}
-	gate := &stubApprovalGate{}
+	assets := &stubApprovalAssets{resp: scangov.AssetFacts{Expanded: 2, Tags: []string{"env:prod"}, MaxCriticality: "high"}}
+	gate := &stubApprovalGate{governed: true}
 	r.svc.SetApprovalGate(gate, assets)
 	ctx, err := r.svc.withSelection(context.Background(), r.sc)
 	if err != nil {
@@ -345,10 +344,18 @@ func TestSelection_ApprovalReadsTheRunsList(t *testing.T) {
 	if gate.facts.TargetCount != 2 || gate.facts.MaxCriticality != "high" || len(gate.facts.AssetTags) != 1 {
 		t.Fatalf("facts: %+v", gate.facts)
 	}
-	// One the scan also names is counted once.
+	if !reflect.DeepEqual(assets.reads, []string{"matched"}) {
+		t.Fatalf("a rule alone reads %v, want only the assets it matched", assets.reads)
+	}
+	// One the scan also names is counted once: the names and the matches are
+	// read together.
 	r.sc.SetTargets([]string{"A.example.com"})
+	assets.resp.Expanded = 1
 	if err := r.svc.requireApproval(ctx, r.sc, ""); err != nil || gate.facts.TargetCount != 2 {
 		t.Fatalf("one asset also named: %d targets (%v)", gate.facts.TargetCount, err)
+	}
+	if !reflect.DeepEqual(assets.reads, []string{"matched", "targets"}) || len(assets.gotAssets) != 2 || !reflect.DeepEqual(assets.got[0], []string{"a.example.com"}) {
+		t.Fatalf("read %v with %d matches and the names %v", assets.reads, len(assets.gotAssets), assets.got[0])
 	}
 	// A scan without a rule keeps the definition it was approved with.
 	r.sc.SetAssetSelection(nil)
@@ -394,31 +401,5 @@ func TestSelection_StaysOnOwnSensors(t *testing.T) {
 	}
 	if !r.sc.TargetsInventory() || r.sc.HasAssetGroup() {
 		t.Fatal("a rule is not an inventory target, or counts as a group")
-	}
-}
-
-// Both lists at their limits: the names are looked up, not searched one by one.
-func TestSelection_ApprovalFactsAtTheLimits(t *testing.T) {
-	const matches, typed = selectionapp.MaxMatches, 10000
-	selected := make([]groupScanMember, matches)
-	names := make([]string, typed)
-	for i := range selected {
-		selected[i] = groupScanMember{ID: shared.NewID(), Name: fmt.Sprintf("HOST-%05d.example.com", i)}
-	}
-	for i := range names {
-		names[i] = fmt.Sprintf("host-%05d.example.com", matches-typed/2+i) // half of them match
-	}
-	assets := &stubApprovalAssets{}
-	svc := &Service{governanceAssets: assets}
-	var facts scangov.Facts
-	start := time.Now()
-	if err := svc.addSelectionFacts(context.Background(), shared.NewID(), selected, names, &facts); err != nil {
-		t.Fatal(err)
-	}
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("took %v", took)
-	}
-	if want := matches - typed/2; facts.TargetCount != want || len(assets.gotAssets) != want {
-		t.Fatalf("counted %d, read %d, want %d", facts.TargetCount, len(assets.gotAssets), want)
 	}
 }

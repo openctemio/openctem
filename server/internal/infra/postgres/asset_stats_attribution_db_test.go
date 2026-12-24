@@ -79,7 +79,7 @@ func TestAssetStats_AttributionCountsWhatTheListShows(t *testing.T) {
 				attr = []string{"approved", "provider_address"}
 			}
 		}
-		stats, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", attr)
+		stats, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", attr, "")
 		if err != nil {
 			t.Fatalf("stats %q: %v", v, err)
 		}
@@ -90,14 +90,14 @@ func TestAssetStats_AttributionCountsWhatTheListShows(t *testing.T) {
 
 	// The inventory default: unrecorded, confirmed, discovered, dependency
 	// and monitor_only; no review queue, no rejected, no provider address.
-	approved, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", []string{"approved"})
+	approved, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", []string{"approved"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if approved.Total != 5 {
 		t.Errorf("approved total %d, want 5", approved.Total)
 	}
-	all, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", nil)
+	all, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestAssetStats_AttributionCountsWhatTheListShows(t *testing.T) {
 		t.Errorf("unfiltered total %d, want 9 (one tenant, no deleted asset)", all.Total)
 	}
 
-	if _, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", []string{"nope"}); err == nil {
+	if _, err := repo.GetAggregateStats(ctx, tenant, asset.AccessScope{}, nil, nil, nil, "", []string{"nope"}, ""); err == nil {
 		t.Error("an unknown attribution value was accepted")
 	}
 }

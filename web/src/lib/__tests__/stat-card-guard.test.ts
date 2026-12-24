@@ -31,7 +31,7 @@ function tsxFiles(dir: string): string[] {
 }
 
 /** A `CardTitle` whose class list (a string or a `cn(...)` call) sets a figure size. */
-const BIG_NUMBER_TITLE = /<CardTitle\b[^>]*\btext-(2xl|3xl|4xl)\b/
+const BIG_NUMBER_TITLE = /<CardTitle\b[^>]*\btext-(2xl|3xl|4xl|figure|figure-lead)\b/
 
 describe('key figures', () => {
   const drawsBigNumber = (rel: string) =>

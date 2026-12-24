@@ -46,11 +46,20 @@ type ScanHandler struct {
 	approvals *ScanApprovalHandler
 	// dataScope narrows the coverage figures to the caller's data scope.
 	dataScope *datascope.Enforcer
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 	// capabilities answers GET /scans/capabilities; nil reads the service.
 	capabilities scanCapabilityReader
 	// idem holds the Idempotency-Key of "Run now" and quick scan
 	// (idempotent_start.go); nil refuses a request that sends a key.
 	idem idempotency.Store
+}
+
+// SetReaderNames limits the target names in scans and runs to the reader's
+// data scope.
+func (h *ScanHandler) SetReaderNames(n *ReaderNames) *ScanHandler {
+	h.readerNames = n
+	return h
 }
 
 // SetIdempotencyStore wires the key store of "Run now" and quick scan.
@@ -365,6 +374,9 @@ type ScanDetailResponse struct {
 	// SkippedTargets: targets left out when the scan was saved, with the
 	// scope refusal code of each.
 	SkippedTargets []scan.SkippedTarget `json:"skipped_targets,omitempty"`
+	// TargetsHidden counts the targets left out because they are outside the
+	// reader's data scope.
+	TargetsHidden int `json:"targets_hidden,omitempty"`
 	// AssetSelection is the rule that chooses assets at every run; absent
 	// when the scan has none.
 	AssetSelection json.RawMessage `json:"asset_selection,omitempty" swaggertype:"object"`
@@ -840,6 +852,11 @@ func (h *ScanHandler) writeScanList(w http.ResponseWriter, r *http.Request, rout
 		items[i] = buildScanResponse(s, name, reveal)
 	}
 	h.enrichScanResponses(ctx, tenantID, result.Data, items)
+	if err := h.readerNames.forScans(ctx, tenantID, items...); err != nil {
+		h.logger.Error("failed to limit the scans to the reader's data scope", "error", err)
+		apierror.InternalServerError("failed to read the scans").WriteJSON(w)
+		return
+	}
 
 	resp := map[string]any{
 		"data":        items,
@@ -855,7 +872,7 @@ func (h *ScanHandler) writeScanList(w http.ResponseWriter, r *http.Request, rout
 
 // UpdateScan handles PUT /api/v1/scans/{id}
 // @Summary      Update scan
-// @Description  Update an existing scan configuration. New targets that name a range wider than a /16 need confirm_large_range: true (400 LARGE_RANGE_UNCONFIRMED without it).
+// @Description  Update an existing scan configuration. New targets that name a range wider than a /16 need confirm_large_range: true (400 LARGE_RANGE_UNCONFIRMED without it). A caller with a limited data scope changes somebody else's scan only when every asset of its groups is in their scope (403 SCAN_GROUPS_OUT_OF_SCOPE).
 // @Tags         Scans
 // @Accept       json
 // @Produce      json
@@ -863,6 +880,7 @@ func (h *ScanHandler) writeScanList(w http.ResponseWriter, r *http.Request, rout
 // @Param        request  body      UpdateScanRequest  true  "Update data"
 // @Success      200  {object}  ScanDetailResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
@@ -897,6 +915,19 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	guard, err := h.readerNames.guardScan(r.Context(), tenantID, scanID, h.service.GetScan)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	if guard != nil && req.Targets != nil {
+		all, err := guard.keepHidden(r.Context(), *req.Targets)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		req.Targets = &all
+	}
 	input := scansvc.UpdateScanInput{
 		TenantID:            tenantID,
 		ScanID:              scanID,
@@ -936,6 +967,9 @@ func (h *ScanHandler) UpdateScan(w http.ResponseWriter, r *http.Request) {
 
 	s, err := h.service.UpdateScan(h.auditCtx(r), input)
 	if err != nil {
+		if guard != nil {
+			err = withoutNames(err)
+		}
 		h.handleServiceError(w, err)
 		return
 	}
@@ -980,6 +1014,7 @@ func (h *ScanHandler) DeleteScan(w http.ResponseWriter, r *http.Request) {
 // @Param        id   path      string  true  "Scan ID"
 // @Success      200  {object}  ScanDetailResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
@@ -990,7 +1025,7 @@ func (h *ScanHandler) ActivateScan(w http.ResponseWriter, r *http.Request) {
 
 	s, err := h.service.ActivateScan(h.auditCtx(r), tenantID, scanID)
 	if err != nil {
-		h.handleServiceError(w, err)
+		h.handleStoredScanError(w, r, scanID, err)
 		return
 	}
 
@@ -1159,6 +1194,11 @@ func (h *ScanHandler) handleBulkAction(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 
+	if reader, err := h.readerNames.limited(r.Context(), tenantID); err != nil || reader != nil {
+		for i := range result.Failed {
+			result.Failed[i].Error = textWithoutNames(result.Failed[i].Error)
+		}
+	}
 	resp := BulkActionResponse{
 		Successful: result.Successful,
 		Failed:     result.Failed,
@@ -1243,7 +1283,8 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 		// The run of a repeat belongs to this scan (it is part of the
 		// key's body): the caller must still reach its targets.
 		return h.service.CheckStartInDataScope(r.Context(), tenantID, scanID)
-	}, func(err error) { h.handleServiceError(w, err) })
+	}, func(status int, answer []byte) { h.giveRun(w, r, status, answer) },
+		func(err error) { h.handleStoredScanError(w, r, scanID, err) })
 }
 
 // --- Stats Handlers ---
@@ -1355,6 +1396,7 @@ func (h *ScanHandler) CoverageStatus(w http.ResponseWriter, r *http.Request) {
 // @Param        request  body      CloneScanRequest true  "New scan name"
 // @Success      201  {object}  ScanDetailResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error  "SCAN_CLONE_NAMES_HIDDEN: a target or a rule value is outside the caller's data scope"
 // @Failure      404  {object}  apierror.Error
 // @Failure      500  {object}  apierror.Error
 // @Security     BearerAuth
@@ -1377,9 +1419,10 @@ func (h *ScanHandler) CloneScan(w http.ResponseWriter, r *http.Request) {
 	if src, err := h.service.GetScan(r.Context(), tenantID, scanID); err == nil && src.AssetSelection != nil && !requireAssetsRead(w, r) {
 		return
 	}
-	s, err := h.service.CloneScan(r.Context(), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()))
+	s, err := h.service.CloneScan(r.Context(), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()),
+		h.readerNames.admitClone(r.Context(), tenantID))
 	if err != nil {
-		h.handleServiceError(w, err)
+		h.handleStoredScanError(w, r, scanID, err)
 		return
 	}
 
@@ -1501,6 +1544,11 @@ func (h *ScanHandler) ListScanRuns(w http.ResponseWriter, r *http.Request) {
 		for _, run := range runs {
 			responses = append(responses, withTriggerName(toRunResponse(run), names))
 		}
+		if err := h.readerNames.forRuns(r.Context(), tenantID, responses...); err != nil {
+			h.logger.Error("failed to limit the runs to the reader's data scope", "error", err)
+			apierror.InternalServerError("failed to read the runs").WriteJSON(w)
+			return
+		}
 		if !attachRunVias(w, r, h.logger, h.labels, responses) {
 			return
 		}
@@ -1539,8 +1587,7 @@ func (h *ScanHandler) GetLatestScanRun(w http.ResponseWriter, r *http.Request) {
 	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	h.writeRun(w, r, resp)
 }
 
 // GetScanRun handles GET /api/v1/scans/{id}/runs/{runId}
@@ -1572,8 +1619,36 @@ func (h *ScanHandler) GetScanRun(w http.ResponseWriter, r *http.Request) {
 	if !attachRunVias(w, r, h.logger, h.labels, []*RunResponse{resp}) {
 		return
 	}
+	h.writeRun(w, r, resp)
+}
+
+// writeRun writes one run of a scan as its reader may see it.
+func (h *ScanHandler) writeRun(w http.ResponseWriter, r *http.Request, run *RunResponse) {
+	h.writeRunStatus(w, r, http.StatusOK, run)
+}
+
+func (h *ScanHandler) writeRunStatus(w http.ResponseWriter, r *http.Request, status int, run *RunResponse) {
+	if err := h.readerNames.forRun(r.Context(), run.TenantID, run); err != nil {
+		// Fail closed without failing: the run may have just been started.
+		h.logger.Error("failed to limit the run to the reader's data scope", "error", err)
+		run.nameNothing()
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(run)
+}
+
+// giveRun writes the answer of a run start as the caller may see it now: a
+// stored answer is complete, and a repeat can come after the caller's data
+// scope changed.
+func (h *ScanHandler) giveRun(w http.ResponseWriter, r *http.Request, status int, answer []byte) {
+	var run RunResponse
+	if err := json.Unmarshal(answer, &run); err != nil || run.ID == "" {
+		// Not a run (the answer was too large to store): name nothing.
+		writeJSON(w, status, struct{}{})
+		return
+	}
+	h.writeRunStatus(w, r, status, &run)
 }
 
 // SetViaLabels wires the labels of runs AI agents and API keys started.
@@ -1691,6 +1766,11 @@ func (h *ScanHandler) toScanResponse(ctx context.Context, s *scan.Scan) *ScanDet
 	resp := buildScanResponse(s, createdByName, canSeeScanConfigSecrets(ctx))
 	resp.OwnerState = h.service.OwnerState(ctx, s)
 	h.enrichScanResponses(ctx, s.TenantID.String(), []*scan.Scan{s}, []*ScanDetailResponse{resp})
+	if err := h.readerNames.forScans(ctx, s.TenantID.String(), resp); err != nil {
+		// Fail closed: the scan without its targets.
+		h.logger.Error("failed to limit the scan to the reader's data scope", "error", err)
+		resp.nameNothing()
+	}
 	return resp
 }
 
@@ -1932,6 +2012,17 @@ func (h *ScanHandler) handleValidationError(w http.ResponseWriter, err error) {
 	apierror.BadRequest("Validation error").WriteJSON(w)
 }
 
+// handleStoredScanError is handleServiceError for acting on the stored scan
+// scanID: a caller with a limited data scope is not told the names of somebody
+// else's targets.
+func (h *ScanHandler) handleStoredScanError(w http.ResponseWriter, r *http.Request, scanID string, err error) {
+	guard, gerr := h.readerNames.guardScan(r.Context(), middleware.GetTenantID(r.Context()), scanID, h.service.GetScan)
+	if guard != nil || gerr != nil {
+		err = withoutNames(err)
+	}
+	h.handleServiceError(w, err)
+}
+
 // handleServiceError converts service errors to API errors.
 func (h *ScanHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if _, isFilter := filterspec.AsError(err); isFilter {
@@ -2092,7 +2183,7 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 			return shared.ErrNotFound
 		}
 		return h.service.CheckStartInDataScope(r.Context(), tenantID, first.ScanID)
-	}, func(err error) { h.handleServiceError(w, err) })
+	}, giveAsIs(w), func(err error) { h.handleServiceError(w, err) })
 }
 
 // quickScan starts the quick scan of req.
@@ -2223,8 +2314,13 @@ func (h *ScanHandler) ExportConfig(w http.ResponseWriter, r *http.Request) {
 	// An export is a file that leaves the platform (shared, attached,
 	// committed), so it never carries a credential-looking value, whoever
 	// asks: writers still see and edit the values on the scan itself.
+	keepTargets, err := h.readerNames.targetFilter(r.Context(), tenantID)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
 	data, err := h.service.ExportConfigWithOptions(h.auditCtx(r), tid, sid, scansvc.ExportOptions{
-		RedactSecrets: true,
+		RedactSecrets: true, KeepTargets: keepTargets,
 	})
 	if err != nil {
 		h.handleServiceError(w, err)

@@ -26,6 +26,7 @@ func TestTenableSCConnectorScan(t *testing.T) {
 	pg := &postgres.DB{DB: db}
 	tenant, other := seedLifecycleTenant(ctx, t, db), seedLifecycleTenant(ctx, t, db)
 	member, admin := seedActUser(t, db), seedActUser(t, db)
+	seedActMember(t, db, tenant, admin)
 	mine := seedActAsset(t, db, tenant, "mine.example.com")
 	seedActAsset(t, db, tenant, "theirs.example.com")
 	grantScope(t, db, tenant, member, mine)

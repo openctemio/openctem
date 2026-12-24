@@ -182,7 +182,7 @@ export function pairingErrorMessage(err: unknown, fallback: string, tr?: Tr): st
     if (e.code === 'FINGERPRINT_MISMATCH')
       return pick(
         'sensors.pair.err.fingerprintMismatch',
-        'That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: open its new link.'
+        'That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: use that one.'
       )
     if (e.code === 'INVALID_RANGES')
       return pick('sensors.pair.err.invalidRanges', INVALID_RANGES_MESSAGE)

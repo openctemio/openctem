@@ -52,6 +52,9 @@ type Service struct {
 	// caller's data scope.
 	coverage  CoverageCounter
 	dataScope DataScopeResolver
+	// recorded reads the addresses of excluded names (derived_addresses.go).
+	recorded RecordedAddressReader
+	derived  derivedCache // the last read of recorded, per tenant
 	// exclusionMatches backs the bulk exclusion preview (bulk_exclusions.go).
 	exclusionMatches ExclusionMatchCounter
 	// entryImpact backs the bulk entry change preview (entry_impact.go).
@@ -1389,8 +1392,9 @@ func (s *Service) effectiveExclusions(ctx context.Context, tenantID shared.ID) (
 func (s *Service) isAssetExcluded(assetValues []string, exclusions []*scopedom.Exclusion) bool {
 	for _, raw := range assetValues {
 		for _, av := range exclusionMatchForms(raw) {
+			v := scopedom.ParseExclusionValue(av)
 			for _, exclusion := range exclusions {
-				if exclusion.Matches(av) {
+				if exclusion.MatchesValue(v) {
 					return true
 				}
 			}

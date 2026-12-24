@@ -133,7 +133,7 @@ function ContentRow({ c, now }: { c: SensorContent; now: number }) {
   return (
     <li className="px-3 py-2.5 text-sm" data-content={c.name} data-state={state}>
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate font-medium">{contentLabel(c.name)}</span>
+        <span className="min-w-0 truncate font-medium">{contentLabel(c.name, t)}</span>
         <SensorTag tone={meta.tone}>{contentStateLabel(state, t)}</SensorTag>
       </div>
       {c.managed ? (

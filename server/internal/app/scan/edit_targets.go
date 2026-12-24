@@ -76,6 +76,9 @@ func (s *Service) applyTargetEdit(ctx context.Context, sc *scan.Scan, in UpdateS
 		if err != nil {
 			return err
 		}
+		if err := s.refuseForeignScanOutOfScope(ctx, sc, nil, groupIDs); err != nil {
+			return err
+		}
 	}
 
 	if len(targets) == 0 && groupID.IsZero() && len(groupIDs) == 0 && sc.AssetSelection == nil {

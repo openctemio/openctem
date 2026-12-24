@@ -346,6 +346,14 @@ func exploitationPoints(v Vuln) (int, string) {
 	return best.p, best.basis
 }
 
+// PublicExploitBases are the exploitation bases of a breakdown that prove a
+// public exploit (EPSS alone is a prediction). A basis is the strongest
+// evidence, and none of these ranks below EPSS, so a vulnerability with a
+// public exploit always has one of them.
+func PublicExploitBases() []string {
+	return []string{BasisKEV, BasisVendorConfirmed, BasisInTheWild, BasisWeaponised, BasisPoCPublic, BasisSSVCActive}
+}
+
 // PublicExploit reports whether working exploitation of the vulnerability
 // is public: KEV, or a reviewed card stating a public proof of concept or
 // stronger. EPSS alone is a prediction, not evidence.
@@ -602,6 +610,18 @@ type Alert struct {
 	ResolvedAt     *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+// ClosedAt is when the alert closed: resolved, or marked not affected (nil
+// while it is open).
+func (a *Alert) ClosedAt() *time.Time {
+	if a.State.IsOpen() {
+		return nil
+	}
+	if a.State == StateResolved && a.ResolvedAt != nil {
+		return a.ResolvedAt
+	}
+	return a.StateChangedAt
 }
 
 // Counts sets the host counts from the affected assets.

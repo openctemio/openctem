@@ -1,5 +1,6 @@
 {
   "assetCoverage.capability.capture.screenshot": "Screenshots",
+  "assetCoverage.capability.check.dns_posture": "DNS posture lookup",
   "assetCoverage.capability.check.takeover": "Takeover check",
   "assetCoverage.capability.container.image": "Container image scan",
   "assetCoverage.capability.crawl.web": "Web crawl",
@@ -48,6 +49,7 @@
   "assetCoverage.reason.excluded": "excluded from scope",
   "assetCoverage.reason.feature_off": "screenshots are off for this organization; turn them on in the attack surface monitoring settings",
   "assetCoverage.reason.host_budget": "this host's request budget of the run is used by other origins on it",
+  "assetCoverage.reason.internal_domain": "not a public domain, so it is not looked up through a platform sensor",
   "assetCoverage.reason.inventory_changed": "no new endpoints since the last run",
   "assetCoverage.reason.no_eligible_sensor": "no sensor can take the work",
   "assetCoverage.reason.no_named_twin": "the same address and port is served by a named web service, which is scanned instead",

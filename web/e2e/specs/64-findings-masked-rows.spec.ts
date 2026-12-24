@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/authenticated-page'
 import type { Page } from '@playwright/test'
+import { isFindingsList } from '../helpers/findings-list'
 
 /**
  * A findings row and a phone card never show a secret or an e-mail address in
@@ -44,21 +45,19 @@ const ROW = {
 }
 
 async function stubList(page: Page) {
-  await page.route(
-    (url) => url.pathname === '/api/v1/findings',
-    (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: [ROW],
-          total: 1,
-          page: 1,
-          per_page: 20,
-          total_pages: 1,
-          pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
-        }),
-      })
+  await page.route(isFindingsList, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [ROW],
+        total: 1,
+        page: 1,
+        per_page: 20,
+        total_pages: 1,
+        pagination: { page: 1, per_page: 20, total: 1, total_pages: 1 },
+      }),
+    })
   )
 }
 

@@ -192,7 +192,7 @@ func suspectedTakeoverEvent(tenantID shared.ID, t Target, o OpenDangling, d Dang
 		"previous_target":      o.Target,
 		"target":               d.Target,
 		"cname_chain":          d.Chain,
-		"ip_addresses":         d.Addresses,
+		"ip_addresses":         exposuredom.PublicAddresses(d.Addresses),
 		"dangling_exposure_id": o.ExposureID,
 	}
 	if d.Provider != nil {
@@ -205,7 +205,7 @@ func suspectedTakeoverEvent(tenantID shared.ID, t Target, o OpenDangling, d Dang
 	}
 	now := d.Target
 	if now == "" {
-		now = strings.Join(d.Addresses, ", ")
+		now = exposuredom.AddressText(d.Addresses)
 	}
 	ev.UpdateDescription(fmt.Sprintf("%s was dangling (pointing at %s) and now answers from %s, which is not the organization's. "+
 		"Someone may have claimed it. Check what the name serves; resolve this only once the content is the organization's.",

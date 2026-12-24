@@ -35,6 +35,9 @@ const FAILURES: Record<string, string> = {
   nothing_to_send:
     'Nothing in this finding may be sent to AI under the triage use case’s data setting.',
   waited_too_long: 'The AI model had no free place for a day. Try again.',
+  requester_gone: 'Nobody who asked for this can still change the finding, so it was not analyzed.',
+  canceled: 'The request was canceled.',
+  joined_other_run: 'Another analysis of this finding answered this request.',
   answer_cut:
     'The AI’s answer was cut off before it was complete, so nothing was kept. Try again, or use another model.',
   model_not_available:
@@ -66,6 +69,10 @@ const REQUEST_ERRORS: Record<string, string> = {
   AI_USE_CASE_OFF:
     'AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.',
   CONFLICT: 'An analysis is already running for this finding.',
+  AI_QUEUE_FULL_PERSON:
+    'You already have as many requests waiting as one person may have. Wait for some of them, then try again.',
+  AI_QUEUE_FULL_ORG:
+    'Your organization already has as many requests waiting as it may have. Try again later.',
   RATE_LIMIT_EXCEEDED: 'Too many AI triage requests. Wait a minute and try again.',
 }
 
@@ -73,4 +80,20 @@ const REQUEST_ERRORS: Record<string, string> = {
 export function triageRequestErrorMessage(t: T, code: string | undefined): string | undefined {
   if (!code || !(code in REQUEST_ERRORS)) return undefined
   return t(`findings.aiTriage.requestError.${code}`, REQUEST_ERRORS[code])
+}
+
+const NOT_FILED: Record<string, string> = {
+  requester_rights: 'No request was sent: the person who asked can no longer change this finding.',
+  rights_not_checked:
+    'No request was sent: the rights of the person who asked could not be checked.',
+  pentest: 'No request was sent: a pentest finding is decided in its campaign.',
+}
+
+/** Why a verdict stayed a suggestion; '' when there is nothing to say. */
+export function notFiledMessage(
+  t: (key: string, fallback: string) => string,
+  reason: string | undefined
+): string {
+  const text = reason && Object.hasOwn(NOT_FILED, reason) ? NOT_FILED[reason] : ''
+  return text && t(`findings.aiTriage.notFiled.${reason}`, text)
 }

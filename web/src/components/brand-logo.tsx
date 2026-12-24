@@ -78,11 +78,7 @@ export function BrandLogoFull({ className }: { className?: string }) {
   if (brand.name === UPSTREAM_NAME)
     return <LogoFull className={className} aria-label={brand.name} />
   return (
-    <span
-      className="text-3xl font-semibold tracking-tight sm:text-4xl"
-      role="img"
-      aria-label={brand.name}
-    >
+    <span className="text-figure-lead tracking-tight" role="img" aria-label={brand.name}>
       {brand.name}
     </span>
   )

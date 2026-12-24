@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -359,7 +360,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 
 	// $1 tenant, $2 audience, $3 audience_id, $4 type, $5 severity,
 	// $6 resource_type, $7 resource_id. A finding or asset notice reaches only
-	// owners/admins, full-data roles and members whose scope covers the asset
+	// owners/admins, full-data roles, the finding's assignee and members whose scope covers the asset
 	// (fail closed: no scope row, no push), the same rule the inbox applies;
 	// a private program asset (RFC-065 §15.3) reaches only owners and the
 	// program's members, so its title and body are never pushed to anyone
@@ -367,9 +368,10 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 	query := `
 		SELECT tm.user_id
 		FROM tenant_members tm
+		JOIN users pu ON pu.id = tm.user_id AND pu.status = 'active'
 		LEFT JOIN notification_preferences np ON np.tenant_id = tm.tenant_id AND np.user_id = tm.user_id
 		WHERE tm.tenant_id = $1
-		  AND tm.status = 'active'
+		  AND tm.status = 'active' AND (tm.expires_at IS NULL OR tm.expires_at > now())
 		  AND (
 			$2::text = 'all'
 			OR ($2::text = 'user' AND tm.user_id = $3::uuid)
@@ -419,7 +421,8 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 				OR EXISTS (
 					SELECT 1 FROM user_accessible_assets uaa
 					WHERE uaa.user_id = tm.user_id AND uaa.tenant_id = $1
-					  AND uaa.asset_id = ` + notificationAssetExpr("$6::text", "$7::uuid", "$1") + `)))
+					  AND uaa.asset_id = ` + notificationAssetExpr("$6::text", "$7::uuid", "$1") + `)
+				OR tm.user_id = ` + notificationAssigneeExpr("$6::text", "$7::uuid", "$1") + `))
 		  )`
 
 	rows, err := r.db.QueryContext(ctx, query,
@@ -532,7 +535,7 @@ func (r *NotificationRepository) DeleteOlderThan(ctx context.Context, age time.D
 // GetPreferences returns user notification preferences.
 func (r *NotificationRepository) GetPreferences(ctx context.Context, tenantID, userID shared.ID) (*notification.Preferences, error) {
 	query := `
-		SELECT tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch
+		SELECT tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch, work_email
 		FROM notification_preferences
 		WHERE tenant_id = $1 AND user_id = $2`
 
@@ -544,10 +547,11 @@ func (r *NotificationRepository) GetPreferences(ctx context.Context, tenantID, u
 		minSeverity    sql.NullString
 		updatedAt      time.Time
 		autoWatch      bool
+		workEmail      bool
 	)
 
 	err := r.db.QueryRowContext(ctx, query, tenantID, userID).Scan(
-		&tID, &uID, &inAppEnabled, &emailDigest, &mutedTypesJSON, &minSeverity, &updatedAt, &autoWatch,
+		&tID, &uID, &inAppEnabled, &emailDigest, &mutedTypesJSON, &minSeverity, &updatedAt, &autoWatch, &workEmail,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -563,7 +567,7 @@ func (r *NotificationRepository) GetPreferences(ctx context.Context, tenantID, u
 		}
 	}
 
-	return notification.ReconstitutePref(tID, uID, inAppEnabled, emailDigest, mutedTypes, minSeverity.String, updatedAt).WithAutoWatch(autoWatch), nil
+	return notification.ReconstitutePref(tID, uID, inAppEnabled, emailDigest, mutedTypes, minSeverity.String, updatedAt).WithAutoWatch(autoWatch).WithWorkEmail(workEmail), nil
 }
 
 // AutoWatchEnabled reports whether the person is watched automatically on the
@@ -603,8 +607,8 @@ func (r *NotificationRepository) UpsertPreferences(
 	}
 
 	query := `
-		INSERT INTO notification_preferences (tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW(), COALESCE($7, TRUE))
+		INSERT INTO notification_preferences (tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch, work_email)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), COALESCE($7, TRUE), COALESCE($8, TRUE))
 		ON CONFLICT (tenant_id, user_id)
 		DO UPDATE SET
 			in_app_enabled = $3,
@@ -612,8 +616,9 @@ func (r *NotificationRepository) UpsertPreferences(
 			muted_types = $5,
 			min_severity = $6,
 			auto_watch = COALESCE($7, notification_preferences.auto_watch),
+			work_email = COALESCE($8, notification_preferences.work_email),
 			updated_at = NOW()
-		RETURNING tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch`
+		RETURNING tenant_id, user_id, in_app_enabled, email_digest, muted_types, min_severity, updated_at, auto_watch, work_email`
 
 	var (
 		tID, uID          shared.ID
@@ -623,10 +628,11 @@ func (r *NotificationRepository) UpsertPreferences(
 		retMinSeverity    sql.NullString
 		updatedAt         time.Time
 		autoWatch         bool
+		workEmail         bool
 	)
 
-	err := r.db.QueryRowContext(ctx, query, tenantID, userID, params.InAppEnabled, params.EmailDigest, mutedTypesJSON, minSev, params.AutoWatch).Scan(
-		&tID, &uID, &inAppEnabled, &emailDigest, &retMutedTypesJSON, &retMinSeverity, &updatedAt, &autoWatch,
+	err := r.db.QueryRowContext(ctx, query, tenantID, userID, params.InAppEnabled, params.EmailDigest, mutedTypesJSON, minSev, params.AutoWatch, params.WorkEmail).Scan(
+		&tID, &uID, &inAppEnabled, &emailDigest, &retMutedTypesJSON, &retMinSeverity, &updatedAt, &autoWatch, &workEmail,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to upsert preferences: %w", err)
@@ -639,7 +645,7 @@ func (r *NotificationRepository) UpsertPreferences(
 		}
 	}
 
-	return notification.ReconstitutePref(tID, uID, inAppEnabled, emailDigest, retMutedTypes, retMinSeverity.String, updatedAt).WithAutoWatch(autoWatch), nil
+	return notification.ReconstitutePref(tID, uID, inAppEnabled, emailDigest, retMutedTypes, retMinSeverity.String, updatedAt).WithAutoWatch(autoWatch).WithWorkEmail(workEmail), nil
 }
 
 // ============================================
@@ -723,15 +729,26 @@ func notificationAssetExpr(typeExpr, idExpr, tenantExpr string) string {
 }
 
 // notificationScopeCond hides finding and asset notifications whose asset is
-// outside the reader's data scope, and a remediation task notification
+// outside the reader's data scope (a finding's assignee still sees those about
+// it), and a remediation task notification
 // unless at least one of the task's active member findings is in scope (the
 // rule TaskService.GetTask applies); other notifications are unaffected.
 func notificationScopeCond(scope *shared.DataScope, args []any) (string, []any) {
-	cond, args := dataScopeCond(notificationAssetExpr("n.resource_type", "n.resource_id", "n.tenant_id"), scope, args)
+	cond, scopeArgs := filterspec.AssigneeScopeSQL(notificationAssetExpr("n.resource_type", "n.resource_id", "n.tenant_id"),
+		notificationAssigneeExpr("n.resource_type", "n.resource_id", "n.tenant_id"), scope, len(args)+1)
+	args = append(args, scopeArgs...)
 	taskCond, args := dataScopeCond("tf.asset_id", scope, args)
 	return `(COALESCE(n.resource_type, '') NOT IN ('finding', 'asset', 'remediation_task')` +
 		` OR (n.resource_type IN ('finding', 'asset') AND ` + cond + `)` +
 		` OR (n.resource_type = 'remediation_task' AND EXISTS (` + taskMemberInScopeSQL("n.tenant_id", "n.resource_id", taskCond) + `)))`, args
+}
+
+// notificationAssigneeExpr is the assignee of the finding a notice is about
+// (NULL for anything else): they may open it without holding its asset. A
+// pentest finding only as a member of its campaign, like the finding itself.
+func notificationAssigneeExpr(typeExpr, idExpr, tenantExpr string) string {
+	return `(SELECT nf.assigned_to FROM findings nf WHERE ` + typeExpr + ` = 'finding' AND nf.id = ` + idExpr + ` AND nf.tenant_id = ` + tenantExpr +
+		` AND ` + vulnerability.FindingMemberVisibilitySQL("nf", tenantExpr, "nf.assigned_to") + `)`
 }
 
 // taskMemberInScopeSQL selects a row when one active member finding of the

@@ -134,7 +134,7 @@ describe('Campaigns page', () => {
     const hrefs = Array.from(document.querySelectorAll('a[data-slot="campaign-name"]')).map((a) =>
       a.getAttribute('href')
     )
-    expect(hrefs).toEqual(['/pentest/campaigns/c1', '/remediation/campaigns/f1'])
+    expect(hrefs).toEqual(['/campaigns/c1', '/campaigns/f1'])
   })
 
   // Owner report 2026-12-22: the list did not look like the others.
@@ -148,7 +148,7 @@ describe('Campaigns page', () => {
     const cell = link.closest('td')!
     expect(cell.textContent).toBe('Payments web app, Q1 pentest')
     fireEvent.click(link)
-    expect(state.push).toHaveBeenCalledWith('/pentest/campaigns/c1')
+    expect(state.push).toHaveBeenCalledWith('/campaigns/c1')
     state.push.mockReset()
     fireEvent.click(link, { ctrlKey: true })
     expect(state.push).not.toHaveBeenCalled()

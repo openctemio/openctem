@@ -149,8 +149,10 @@ func (r *AITriageRepository) Update(ctx context.Context, result *aitriage.Triage
 			analysis_summary = $22,
 			metadata = $23,
 			updated_at = $24
-		WHERE id = $25 AND tenant_id = $26
+		WHERE id = $25 AND tenant_id = $26 AND ($27 = 0 OR (claims = $27 AND status = 'processing'))
 	`
+	// A worker whose claim ended must not write over the one that has the run now.
+	claim, _ := aitriage.ClaimOf(ctx)
 
 	res, err := r.db.ExecContext(ctx, query,
 		result.Status(),
@@ -179,6 +181,7 @@ func (r *AITriageRepository) Update(ctx context.Context, result *aitriage.Triage
 		result.UpdatedAt(),
 		result.ID(),
 		result.TenantID(),
+		claim.Claim,
 	)
 
 	if err != nil {
@@ -406,27 +409,6 @@ func (r *AITriageRepository) SumTokensByTenantThisMonth(ctx context.Context, ten
 	}
 
 	return sum, nil
-}
-
-// HasPendingOrProcessing checks if a finding has a pending or processing triage job.
-// Used for deduplication to prevent multiple concurrent triage requests for the same finding.
-func (r *AITriageRepository) HasPendingOrProcessing(ctx context.Context, tenantID, findingID shared.ID) (bool, error) {
-	query := `
-		SELECT EXISTS(
-			SELECT 1
-			FROM ai_triage_results
-			WHERE tenant_id = $1
-			  AND finding_id = $2
-			  AND status IN ('pending', 'processing')
-		)
-	`
-
-	var exists bool
-	if err := r.db.QueryRowContext(ctx, query, tenantID, findingID).Scan(&exists); err != nil {
-		return false, fmt.Errorf("failed to check pending/processing jobs: %w", err)
-	}
-
-	return exists, nil
 }
 
 // =============================================================================
