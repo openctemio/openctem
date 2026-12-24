@@ -2,11 +2,18 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	codescanapp "github.com/openctemio/openctem/server/internal/app/codescan"
+	"github.com/openctemio/openctem/server/internal/infra/http/handler"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/codescan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -125,5 +132,96 @@ func TestCodeScanSettingsAndRebaseline(t *testing.T) {
 	}
 	if got := audits("code_scan.rebaseline_requested"); got != 2 {
 		t.Fatalf("re-baselines audited %d times, want 2", got)
+	}
+}
+
+// A full scan asked for a repository without a clone address whose default
+// branch nobody named: no branch is made up, and the answer says what is
+// missing and what to do, never nothing. Another repository is not held back.
+func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
+	sqldb := setupTestDB(t)
+	t.Cleanup(func() { _ = sqldb.Close() })
+	ctx, log := context.Background(), logger.NewNop()
+	db := &postgres.DB{DB: sqldb}
+	svc := codescanapp.NewService(postgres.NewCodeScanRepository(db), auditapp.NewAuditService(postgres.NewAuditRepository(db), log), log)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sqldb.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant := shared.NewID()
+	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, tenant.String(), "csd-"+tenant.String())
+	t.Cleanup(func() {
+		_, _ = sqldb.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, tenant.String())
+	})
+	// The default branch is what the column says when nobody named one.
+	repository := func(cloneURL string) shared.ID {
+		id := shared.NewID()
+		exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`, id.String(), tenant.String(), "acme/"+id.String())
+		exec(`INSERT INTO asset_repositories (asset_id, default_branch, clone_url) VALUES ($1, 'main', NULLIF($2, ''))`, id.String(), cloneURL)
+		exec(`INSERT INTO repository_branches (repository_id, name) VALUES ($1, 'develop'), ($1, 'feature/x')`, id.String())
+		return id
+	}
+	h := handler.NewCIAdminHandler(nil, nil, log)
+	h.SetCodeScanService(svc)
+	ask := func(id shared.ID) (int, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, tenant.String()))
+		r.SetPathValue("id", id.String())
+		w := httptest.NewRecorder()
+		h.RebaselineCodeScanRepository(w, r)
+		out := map[string]any{}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return w.Code, out
+	}
+	made := func(id shared.ID) (n int) {
+		t.Helper()
+		if err := sqldb.QueryRowContext(ctx, `SELECT count(*) FROM repository_branches WHERE repository_id = $1 AND (name = 'main' OR is_default)`, id.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	protect := func(branches ...string) {
+		t.Helper()
+		if _, err := svc.UpdateTemplate(ctx, tenant, codescanapp.SettingsInput{ProtectedBranches: branches, Capabilities: []string{"sast"},
+			Schedule: "weekly", Routing: "auto", Enabled: true}, codescanapp.Actor{Email: "admin@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unknown, imported := repository(""), repository("https://example.com/acme/api.git")
+
+	// Only the default branch is protected: refused with what to do.
+	protect("{default}")
+	code, out := ask(unknown)
+	if msg := fmt.Sprint(out); code != http.StatusConflict || !strings.Contains(msg, codescan.DefaultBranchNotKnown) {
+		t.Errorf("nothing to scan: %d %v, want 409 with what to do", code, out)
+	}
+	if n := made(unknown); n != 0 {
+		t.Errorf("%d default branches made up", n)
+	}
+	if code, out := ask(imported); code != http.StatusAccepted || out["queued"] != 1.0 || out["notice"] != nil {
+		t.Errorf("the repository after it: %d %v, want its default branch queued", code, out)
+	}
+
+	// Develop is protected too: it is queued, and the answer says what was
+	// left out. So it does when develop is queued already.
+	protect("{default}", "develop")
+	for _, want := range []float64{1, 0} {
+		if code, out := ask(unknown); code != http.StatusAccepted || out["queued"] != want || out["notice"] != codescan.DefaultBranchNotKnown {
+			t.Errorf("develop: %d %v, want %v queued and what was left out", code, out, want)
+		}
+	}
+	if n := made(unknown); n != 0 {
+		t.Errorf("%d default branches made up", n)
+	}
+
+	// Somebody names it: nothing is left out any more.
+	exec(`INSERT INTO repository_branches (repository_id, name, is_default, default_source) VALUES ($1, 'trunk', true, 'admin')`, unknown.String())
+	if code, out := ask(unknown); code != http.StatusAccepted || out["queued"] != 1.0 || out["notice"] != nil {
+		t.Errorf("after the default branch was set: %d %v", code, out)
 	}
 }

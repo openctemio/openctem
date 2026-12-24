@@ -86,7 +86,10 @@ type CodeScanRepositoryResponse struct {
 
 // CodeScanRebaselineResponse says how many branches were queued.
 type CodeScanRebaselineResponse struct {
-	Queued     int                        `json:"queued"`
+	Queued int `json:"queued"`
+	// Notice says what was left out and what to do: the default branch is
+	// protected and not known.
+	Notice     string                     `json:"notice,omitempty"`
 	Repository CodeScanRepositoryResponse `json:"repository"`
 }
 
@@ -331,7 +334,7 @@ func (h *CIAdminHandler) ResetCodeScanRepository(w http.ResponseWriter, r *http.
 
 // RebaselineCodeScanRepository handles POST /api/v1/ci/code-scanning/repositories/{id}/baseline
 // @Summary      Re-baseline a repository now
-// @Description  Audited. Queues a full scan of every known protected branch of the repository (its default branch is recorded first when no branch is known); branches already queued or running stay as they are. 409 when no known branch is protected, 400 when code scanning is off for the repository, 404 outside the caller's data scope.
+// @Description  Audited. Queues a full scan of every known protected branch of the repository (its default branch is recorded first when no branch is known); branches already queued or running stay as they are. 409 when no known branch is protected, or when only the default branch is and it is not known yet; when other branches were queued, notice says that the default branch was left out. 400 when code scanning is off for the repository, 404 outside the caller's data scope.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -351,5 +354,9 @@ func (h *CIAdminHandler) RebaselineCodeScanRepository(w http.ResponseWriter, r *
 		h.writeErr(w, err, "re-baseline repository", "Repository")
 		return
 	}
-	ciWriteJSON(w, http.StatusAccepted, CodeScanRebaselineResponse{Queued: n, Repository: toCodeScanRepository(st)})
+	out := CodeScanRebaselineResponse{Queued: n, Repository: toCodeScanRepository(st)}
+	if st.MissesDefault() {
+		out.Notice = codescan.DefaultBranchNotKnown
+	}
+	ciWriteJSON(w, http.StatusAccepted, out)
 }

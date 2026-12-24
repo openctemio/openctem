@@ -6,6 +6,7 @@ package codescan
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -98,6 +99,12 @@ func (r RepositoryStatus) Summary() map[string]int {
 		}
 	}
 	return out
+}
+
+// MissesDefault is true when the settings protect the default branch and the
+// repository has none that is known: a full scan leaves it out.
+func (r RepositoryStatus) MissesDefault() bool {
+	return r.Settings.ProtectsDefault() && !slices.ContainsFunc(r.Branches, func(b BranchStatus) bool { return b.IsDefault })
 }
 
 // Repository returns one repository's code scanning. The caller has checked
@@ -199,7 +206,9 @@ func (s *Service) ResetRepository(ctx context.Context, tenantID, assetID shared.
 // Rebaseline queues a full scan of the repository's protected branches (the
 // default branch is recorded first when no branch is known yet). It returns
 // how many branches were queued; branches already queued or running are
-// left as they are.
+// left as they are. A default branch that is not known is never made up: with
+// no other protected branch the request is refused with what to do, else the
+// others are queued and the returned status misses its default.
 func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a Actor) (int, *RepositoryStatus, error) {
 	ref, err := s.repo.GetRepository(ctx, tenantID, assetID)
 	if err != nil {
@@ -223,6 +232,9 @@ func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a
 			ids = append(ids, b.ID)
 		}
 	}
+	if len(ids) == 0 && st.MissesDefault() {
+		return 0, nil, codescan.ErrDefaultBranchNotKnown
+	}
 	if len(ids) == 0 {
 		return 0, nil, codescan.ErrNoProtectedBranch
 	}
@@ -230,8 +242,11 @@ func (s *Service) Rebaseline(ctx context.Context, tenantID, assetID shared.ID, a
 	if err != nil {
 		return 0, nil, err
 	}
-	s.logAudit(ctx, tenantID, a, auditdom.ActionCodeScanRebaselineRequested, ref.Name,
-		fmt.Sprintf("Full scan of %d protected branch(es) of repository '%s' requested", n, ref.Name), codescan.Settings{})
+	msg := fmt.Sprintf("Full scan of %d protected branch(es) of repository '%s' requested", n, ref.Name)
+	if st.MissesDefault() {
+		msg += ". Left out: the default branch, which is not known"
+	}
+	s.logAudit(ctx, tenantID, a, auditdom.ActionCodeScanRebaselineRequested, ref.Name, msg, codescan.Settings{})
 	st, err = s.Repository(ctx, tenantID, assetID)
 	return n, st, err
 }
