@@ -9,10 +9,14 @@ import { connectionProblem } from './connection-status'
 
 const P = 'ticketingIntegration.connection'
 
-/** The sign of a line: never good for something that was not checked. */
+/**
+ * The sign of a line: never good for something that was not checked, and a
+ * question mark ('unknown') only for what is not known.
+ */
 export function lineSign(line: StatusLine): { state: HealthState; key: string } {
-  if (line.code === 'none') return { state: 'unknown', key: `${P}.sign.none` }
-  if (line.code === 'solved') return { state: 'unknown', key: `${P}.sign.solved` }
+  if (line.code === 'none') return { state: 'off', key: `${P}.sign.none` }
+  if (line.code === 'solved') return { state: 'off', key: `${P}.sign.solved` }
+  if (line.code === 'off_ignored') return { state: 'off', key: `${P}.sign.off` }
   const state: Record<StatusLine['result'], HealthState> = {
     good: 'ok',
     problem: line.id === 'login' ? 'down' : 'warn',
@@ -122,6 +126,10 @@ export function lineFix(line: StatusLine, t: Translate): LineFix | null {
       return null
   }
 }
+
+/** The words of the token button: add, enter again or update, as in the row menu. */
+export const tokenLabel = (line: StatusLine, t: Translate): string =>
+  connectionProblem(line, t, '').actionLabel ?? t('ticketingIntegration.token.action')
 
 /** The mapping that made the refused ticket, when there is exactly one. */
 export function refusedMapping(line: StatusLine, projects: ConnectionProject[]): string | null {

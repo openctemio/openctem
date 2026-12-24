@@ -35,6 +35,7 @@ import {
   lineSign,
   lineText,
   refusedMapping,
+  tokenLabel,
   type LineFix,
 } from '../lib/connection-lines'
 import { CONNECTION_STATE_HEALTH } from '../lib/connection-state'
@@ -48,8 +49,7 @@ import {
 } from './ticketing-row-actions'
 
 const P = 'ticketingIntegration.connection'
-const FIX_LABEL: Record<LineFix, string> = {
-  token: 'ticketingIntegration.token.action',
+const FIX_LABEL: Record<Exclude<LineFix, 'token'>, string> = {
   project: `${P}.fix.project`,
   to_jira: `${P}.fix.change`,
   from_jira: 'ticketingIntegration.changes.onButton',
@@ -232,7 +232,7 @@ function ConnectionLine({
   const button =
     fix && onFix ? (
       <Button variant="outline" size="sm" onClick={() => onFix(fix)}>
-        {t(FIX_LABEL[fix])}
+        {fix === 'token' ? tokenLabel(line, t) : t(FIX_LABEL[fix])}
       </Button>
     ) : mapping ? (
       <OpenMapping id={mapping} />
