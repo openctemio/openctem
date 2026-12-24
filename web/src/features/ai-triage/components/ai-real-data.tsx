@@ -9,10 +9,11 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate } from '@/lib/app-locale'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { toDisplayText } from '@/lib/untrusted-text'
 
 import {
+  AI_ERR_CONNECTION_CHANGED,
   allowRealData,
   stopRealData,
   type AIMaskingConnection,
@@ -31,16 +32,26 @@ import {
  * for a connection that can never have real data.
  */
 export function AIRealData({
-  connection,
+  connection: current,
   canEdit,
   onSaved,
+  onChanged,
 }: {
   connection?: AIMaskingConnection
   canEdit: boolean
   onSaved: (next: AIMaskingPolicy) => void
+  /** The connection is not the one shown any more: read it again. */
+  onChanged: () => void
 }) {
   const { t } = useTranslation()
-  const [asking, setAsking] = useState<AIRealChoice | null>(null)
+  // The question keeps the connection it was asked about, also when the page
+  // reads a newer one meanwhile: the person answers for what they were shown.
+  const [question, setQuestion] = useState<{
+    choice: AIRealChoice
+    connection: AIMaskingConnection
+  } | null>(null)
+  const asking = question?.choice ?? null
+  const connection = question?.connection ?? current
   const [control, setControl] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -66,7 +77,14 @@ export function AIRealData({
       onSaved(await action())
       toast.success(done)
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      if (err instanceof ApiClientError && err.code === AI_ERR_CONNECTION_CHANGED) {
+        toast.error(
+          t('settings.ai.masking.real.changed', 'The connection has changed. Look at it again.')
+        )
+        onChanged()
+      } else {
+        toast.error(getErrorMessage(err))
+      }
     } finally {
       setSaving(false)
     }
@@ -74,7 +92,7 @@ export function AIRealData({
   const change = (choice: AIRealChoice, on: boolean) => {
     if (on) {
       setControl(false)
-      setAsking(choice)
+      setQuestion({ choice, connection })
       return
     }
     void run(() => stopRealData(choice), t('settings.ai.masking.real.off', 'Masked again'))
@@ -87,7 +105,7 @@ export function AIRealData({
         ? t('settings.ai.masking.real.on', 'Real data on')
         : t('settings.ai.masking.real.secretsOn', 'Secret values on')
     )
-    setAsking(null)
+    setQuestion(null)
   }
 
   const row = (choice: AIRealChoice, checked: boolean, label: string, desc: string) => (
@@ -143,13 +161,13 @@ export function AIRealData({
             t('settings.ai.masking.real.secrets', 'Secret values too'),
             t(
               'settings.ai.masking.real.secretsDesc',
-              'Passwords, keys and tokens go out too; the platform removes them from every answer.'
+              'Also sends passwords and keys in a title or description, never those in code.'
             )
           )}
       </div>
       <ConfirmDialog
         open={asking !== null}
-        onOpenChange={(open) => !open && setAsking(null)}
+        onOpenChange={(open) => !open && setQuestion(null)}
         title={
           asking === 'secrets'
             ? t('settings.ai.masking.real.confirmSecrets', 'Send secret values too?')
@@ -159,7 +177,7 @@ export function AIRealData({
           asking === 'secrets'
             ? t(
                 'settings.ai.masking.real.confirmSecretsDesc',
-                'Passwords, keys and tokens found in findings go to {address}.',
+                'Passwords, keys and tokens in a title or description go to {address}, those in code to no model.',
                 { address }
               )
             : t(

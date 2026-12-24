@@ -777,6 +777,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)
@@ -957,6 +958,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  business_unit  query  []string  false  "business unit: any of (comma list)"  collectionFormat(csv)
 // @Param  asset_group  query  []string  false  "asset group: any of (comma list)"  collectionFormat(csv)
 // @Param  owner  query  []string  false  "owner: any of (comma list)"  collectionFormat(csv)
+// @Param  owned_by  query  string  false  "owned by (me: the signed-in person is a primary or secondary owner by name) equals"  Enums(me)
 // @Param  has_owner  query  boolean  false  "has owner equals"
 // @Param  health  query  string  false  "inventory health gap (missing_details: a field its type recommends is empty; missing_link: a link its type expects is absent) equals"  Enums(missing_details, missing_link)
 // @Param  owner_confirmation  query  string  false  "owner confirmation (due: owners were asked and have not answered; disputed: an owner said the asset is not theirs; open: due or disputed) equals"  Enums(due, disputed, open)

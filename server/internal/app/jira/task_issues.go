@@ -159,10 +159,11 @@ func (s *SyncService) CreateTaskIssue(ctx context.Context, in CreateTaskIssueInp
 			return nil, err
 		}
 		if !handled {
+			text := ticketing.OutboundTaskText(task, members)
 			res, err = client.CreateIssue(ctx, CreateIssueInput{
 				ProjectKey:  project,
-				Summary:     taskIssueSummary(task),
-				Description: s.taskIssueDescription(task),
+				Summary:     taskIssueSummary(text),
+				Description: s.taskIssueDescription(task, text),
 				IssueType:   issueType.Name,
 				IssueTypeID: issueType.ID,
 				Labels:      []string{"openctem", "openctem-task"},
@@ -369,27 +370,27 @@ func isPermanent(err error) bool {
 }
 
 // taskIssueSummary is the issue summary: the task title, one line, capped.
-func taskIssueSummary(t *remediation.Task) string {
-	return safetext.SingleLine(safetext.RedactSecrets(t.Title), safetext.MaxTitleRunes)
+func taskIssueSummary(text ticketing.TaskText) string {
+	return safetext.SingleLine(safetext.RedactSecrets(text.Title), safetext.MaxTitleRunes)
 }
 
 // taskIssueDescription is the issue description: what the task fixes, how
 // many findings, the deadline and a link back. It names no finding (the data
 // level is a summary): the findings are in OpenCTEM, behind its data scope.
-func (s *SyncService) taskIssueDescription(t *remediation.Task) string {
+func (s *SyncService) taskIssueDescription(t *remediation.Task, text ticketing.TaskText) string {
 	inline := func(v string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(v), safetext.MaxInlineRunes)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "*Remediation task:* %s\n", inline(t.Title))
-	if t.ActionTitle != "" {
-		fmt.Fprintf(&b, "*Fix:* %s\n", inline(t.ActionTitle))
+	fmt.Fprintf(&b, "*Remediation task:* %s\n", inline(text.Title))
+	if text.Action != "" {
+		fmt.Fprintf(&b, "*Fix:* %s\n", inline(text.Action))
 	}
 	fmt.Fprintf(&b, "*Findings:* %d\n", t.Counts.Total)
 	if t.Deadline != nil {
 		fmt.Fprintf(&b, "*Due:* %s\n", t.Deadline.UTC().Format("2006-01-02"))
 	}
-	if desc := strings.TrimSpace(t.Description); desc != "" {
+	if desc := strings.TrimSpace(text.Description); desc != "" {
 		b.WriteString("\n")
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 		b.WriteString("\n")

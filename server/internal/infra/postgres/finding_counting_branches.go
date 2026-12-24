@@ -32,6 +32,7 @@ func openOnOtherCountingBranchSQL(alias string) string {
 
 // AutoFixStaleBranchOccurrences is AutoResolveStaleBranchOccurrences that
 // returns the findings whose occurrence on the branch it marked auto_fixed.
+// An occurrence last reported with other rules stays open (rulesKeptSQL).
 func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, tenantID, branchID shared.ID, toolName, scanID string) ([]shared.ID, error) {
 	// Guard: with an empty scan id the `last_seen_scan_id IS DISTINCT FROM $4`
 	// test matches occurrences last seen under any non-empty scan (and the ones
@@ -45,36 +46,43 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 	if autoResolvePaused(ctx, r.db, tenantID.String()) {
 		return nil, nil
 	}
-	const query = `
-		UPDATE finding_branch_occurrences o
-		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
-		FROM findings f
-		WHERE o.finding_id = f.id
-		  AND o.tenant_id = $1
-		  AND f.tenant_id = $1
-		  AND o.branch_id = $2
-		  AND o.status = 'open'
-		  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
-		  AND o.last_seen_scan_id IS DISTINCT FROM $4
-		RETURNING o.finding_id::text
-	`
 	// WriteRows: an API key's upload carries a label.
-	rows, err := r.db.WriteRows(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
+	rows, err := r.db.WriteRows(ctx, `
+		WITH gone AS MATERIALIZED (
+			SELECT o.id, o.finding_id, f.source, o.last_seen_scan_id
+			FROM finding_branch_occurrences o
+			JOIN findings f ON f.id = o.finding_id
+			WHERE o.tenant_id = $1
+			  AND f.tenant_id = $1
+			  AND o.branch_id = $2
+			  AND o.status = 'open'
+			  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+			  AND o.last_seen_scan_id IS DISTINCT FROM $4
+		), reports AS MATERIALIZED (
+			SELECT d.scan_id, d.source, `+rulesKeptSQL("d.source", "d.prev", "d.cur")+` AS kept
+			FROM (
+				SELECT g.scan_id, g.source, `+reportToolSQL("g.scan_id")+` AS prev, `+reportToolSQL("$4")+` AS cur
+				FROM (SELECT DISTINCT last_seen_scan_id::text AS scan_id, source FROM gone) g
+				OFFSET 0
+			) d
+		), judged AS MATERIALIZED (
+			SELECT g.id, g.finding_id, p.kept
+			FROM gone g JOIN reports p ON p.scan_id IS NOT DISTINCT FROM g.last_seen_scan_id AND p.source = g.source
+		), fixed AS (
+			UPDATE finding_branch_occurrences o
+			SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
+			FROM judged j
+			WHERE o.id = j.id AND j.kept = ''
+			  AND o.status = 'open' AND o.last_seen_scan_id IS DISTINCT FROM $4
+			RETURNING o.finding_id
+		)
+		SELECT finding_id::text, '' FROM fixed
+		UNION ALL
+		SELECT finding_id::text, kept FROM judged WHERE kept <> ''`, tenantID.String(), branchID.String(), toolName, scanID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to auto-resolve stale branch occurrences: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	var out []shared.ID
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, fmt.Errorf("scan auto-fixed branch occurrence: %w", err)
-		}
-		if id, err := shared.IDFromString(s); err == nil {
-			out = append(out, id)
-		}
-	}
-	return out, rows.Err()
+	return r.sweptOccurrences(ctx, tenantID, branchID, rows)
 }
 
 // ResolveFixedOnEveryCountingBranch resolves, among findingIDs (whose

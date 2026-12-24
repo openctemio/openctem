@@ -108,7 +108,8 @@ func TestMarkInternal_EndsWithTheAddress(t *testing.T) {
 	}{
 		"address":           {func(i *Input) { i.BaseURL = "http://10.0.0.6:11434/v1" }, true},
 		"provider":          {func(i *Input) { i.Provider, i.BaseURL, i.APIKey = "claude", "", cst.Strp(apiKey) }, true},
-		"model":             {func(i *Input) { i.Model = "llama4" }, false},
+		"model":             {func(i *Input) { i.Model = "llama4" }, true},
+		"format":            {func(i *Input) { i.Provider = "anthropic_compatible" }, true},
 		"key":               {func(i *Input) { i.APIKey = cst.Strp(apiKey) }, false},
 		"the same settings": {func(*Input) {}, false},
 	} {
@@ -132,7 +133,9 @@ func TestMarkInternal_EndsWithTheAddress(t *testing.T) {
 				return
 			}
 			// The old address again, marked again: another mark.
-			got, err = svc.Update(ctx, cst.SuperAdmin(t), ownServer(), got.Version, "", "")
+			back := ownServer()
+			back.APIKey = cst.Strp("") // it has none
+			got, err = svc.Update(ctx, cst.SuperAdmin(t), back, got.Version, "", "")
 			if err != nil {
 				t.Fatal(err)
 			}

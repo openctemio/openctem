@@ -78,14 +78,18 @@ type OperationItemResponse struct {
 
 // OperationResponse is an operation (GET /api/v1/operations/{id}).
 type OperationResponse struct {
-	ID         string                  `json:"id"`
-	Kind       string                  `json:"kind" enums:"findings_bulk_status,findings_bulk_assign"`
-	Status     string                  `json:"status" enums:"running,succeeded,failed,interrupted"`
-	Total      int                     `json:"total"`
-	Processed  int                     `json:"processed"`
-	Succeeded  int                     `json:"succeeded"`
-	Skipped    int                     `json:"skipped"`
-	Failed     int                     `json:"failed"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind" enums:"findings_bulk_status,findings_bulk_assign"`
+	Status    string `json:"status" enums:"running,succeeded,failed,interrupted,stopped"`
+	Total     int    `json:"total"`
+	Processed int    `json:"processed"`
+	Succeeded int    `json:"succeeded"`
+	Skipped   int    `json:"skipped"`
+	Failed    int    `json:"failed"`
+	// Remaining is how many were not reached (total less processed).
+	Remaining int `json:"remaining"`
+	// StopReason says why a stopped operation stopped.
+	StopReason string                  `json:"stop_reason,omitempty" enums:"person_inactive,permission_lost"`
 	Items      []OperationItemResponse `json:"items"`
 	Error      string                  `json:"error,omitempty"`
 	CreatedAt  time.Time               `json:"created_at"`
@@ -107,6 +111,7 @@ func toOperationResponse(op *operation.Operation) OperationResponse {
 	return OperationResponse{
 		ID: op.ID.String(), Kind: string(op.Kind), Status: string(op.Status), Total: op.Total,
 		Processed: op.Processed, Succeeded: op.Succeeded, Skipped: op.Skipped, Failed: op.Failed,
+		Remaining: max(op.Total-op.Processed, 0), StopReason: op.StopReason,
 		Items: items, Error: op.Error, CreatedAt: op.CreatedAt, UpdatedAt: op.UpdatedAt, FinishedAt: op.FinishedAt,
 		Self: "/api/v1/operations/" + op.ID.String(),
 	}
@@ -292,7 +297,8 @@ func bulkByFilterHash(verb string, req BulkByFilterRequest) string {
 // @Summary      Read an operation
 // @Description  A long-running operation the caller started (a bulk change by filter): status, counts and the
 // @Description  items that did not succeed (at most 200). Only its creator reads it; anyone else gets 404. A
-// @Description  running operation that stopped making progress reads as interrupted.
+// @Description  running operation that stopped making progress reads as interrupted. stopped: the caller's access changed
+// @Description  while it ran (stop_reason, error in words); what was changed stays, remaining was not reached.
 // @Tags         Operations
 // @Produce      json
 // @Security     BearerAuth
