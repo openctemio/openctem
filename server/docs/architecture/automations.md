@@ -184,6 +184,26 @@ length): never a body, headers or a secret.
   deliveries 180 days; the `automation-run-retention` controller (every 6
   hours, one replica) deletes older finished runs in batches.
 
+### Which steps run
+
+One rule (`internal/app/automation/steps_reached.go`) decides for a live run,
+a simulate run and the preview, once every step before a step is finished:
+
+- **Nothing comes from a skipped step.** A step behind a line that was not
+  taken is skipped, and so is every step only it leads to, however far behind
+  the condition it stands. Two conditions one after the other must both hold.
+- **A condition's other answer stops the step.** When a condition that was
+  reached points to the step with the line it did not take, the step is
+  skipped, also when another line leads to it. Two conditions that point to
+  one step must both hold, too.
+- **Of the lines that are left, one is enough.** A step that both sides of a
+  condition lead to, over steps of their own, runs on either side.
+
+Such a step is recorded as skipped with the reason `branch_not_taken`. A run
+that goes on after a pause reads what ran and what was skipped from the stored
+steps, so it follows the same rule, and the changes it made before the pause
+still count towards its cap.
+
 ### Preview and validate
 
 Both take the draft in the body (`nodes`, `edges`) or, without one, the saved

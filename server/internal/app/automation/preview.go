@@ -152,7 +152,7 @@ func (s *WorkflowService) Preview(ctx context.Context, in DraftInput, limit int)
 		}
 		res.Subjects++
 		res.SampleIDs = append(res.SampleIDs, sub.id)
-		if err := s.previewOne(ctx, w, trigger, sub, agg, res); err != nil {
+		if err := s.previewOne(ctx, w, sub, agg, res); err != nil {
 			return nil, err
 		}
 	}
@@ -240,29 +240,31 @@ func (s *WorkflowService) previewSubjects(ctx context.Context, tenantID shared.I
 }
 
 // previewOne walks the graph for one subject, in memory.
-func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workflow, trigger *automationdom.Node, sub previewSubject, agg *traceSum, res *PreviewResult) error {
-	reached := map[string]bool{trigger.NodeKey: true}
-	condResult := map[string]bool{}
-	agg.add(trigger.NodeKey, automationdom.StepTrace{In: 1, Out: 1})
+func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workflow, sub previewSubject, agg *traceSum, res *PreviewResult) error {
+	done := previewSteps{ran: map[string]bool{}, conditions: map[string]bool{}}
+	for _, t := range w.GetTriggerNodes() {
+		done.ran[t.NodeKey] = true
+		agg.add(t.NodeKey, automationdom.StepTrace{In: 1, Out: 1})
+	}
 	cond := &DefaultConditionEvaluator{}
 	for _, node := range topoOrder(w) {
 		if node.NodeType == automationdom.NodeTypeTrigger {
 			continue
 		}
-		if !nodeReached(w, node.NodeKey, reached, condResult) {
+		if !stepReached(w, node.NodeKey, done) {
 			var t automationdom.StepTrace
 			t.Skip(automationdom.SkipBranchNotTaken, 1)
 			agg.add(node.NodeKey, t)
 			continue
 		}
-		reached[node.NodeKey] = true
+		done.ran[node.NodeKey] = true
 		switch node.NodeType {
 		case automationdom.NodeTypeCondition:
 			ok, err := cond.Evaluate(ctx, node.Config.ConditionExpr, map[string]any{"trigger": sub.trigger, "context": map[string]any{}, "upstream": map[string]any{}})
 			if err != nil {
 				return shared.NewDomainError("CONDITION_INVALID", fmt.Sprintf("condition %s: %v", node.NodeKey, err), shared.ErrValidation)
 			}
-			condResult[node.NodeKey] = ok
+			done.conditions[node.NodeKey] = ok
 			t := automationdom.StepTrace{In: 1}
 			if ok {
 				t.Out = 1
@@ -284,27 +286,6 @@ func (s *WorkflowService) previewOne(ctx context.Context, w *automationdom.Workf
 		}
 	}
 	return nil
-}
-
-// nodeReached reports whether every edge into key comes from a reached node
-// on its taken branch (the executor's rule).
-func nodeReached(w *automationdom.Workflow, key string, reached, condResult map[string]bool) bool {
-	in := false
-	for _, e := range w.Edges {
-		if e.TargetNodeKey != key {
-			continue
-		}
-		in = true
-		if !reached[e.SourceNodeKey] {
-			return false
-		}
-		if r, isCond := condResult[e.SourceNodeKey]; isCond {
-			if (e.SourceHandle == "yes" && !r) || (e.SourceHandle == "no" && r) {
-				return false
-			}
-		}
-	}
-	return in
 }
 
 // topoOrder is the nodes in an order where every edge goes forward (the

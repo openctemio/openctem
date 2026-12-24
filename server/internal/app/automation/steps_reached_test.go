@@ -263,7 +263,7 @@ func previewTrace(t *testing.T, wf *automationdom.Workflow, trigger map[string]a
 	acts := &reachActs{}
 	sum := newTraceSum(wf)
 	s := &WorkflowService{evaluator: acts}
-	err := s.previewOne(context.Background(), wf, wf.GetTriggerNodes()[0], previewSubject{id: "x", trigger: trigger},
+	err := s.previewOne(context.Background(), wf, previewSubject{id: "x", trigger: trigger},
 		sum, &PreviewResult{})
 	if err != nil {
 		t.Fatal(err)

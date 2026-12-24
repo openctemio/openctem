@@ -321,6 +321,10 @@ func (e *WorkflowExecutor) ExecuteWithTenant(ctx context.Context, runID shared.I
 			if nr.Output != nil {
 				workflowExecCtx.Context[fmt.Sprintf("node.%s.output", nr.NodeKey)] = nr.Output
 			}
+			// Its changes still count towards the cap.
+			if run.Mode == automationdom.ModeLive && nr.Status == automationdom.NodeRunStatusCompleted && isSideEffect(nr.NodeType) {
+				workflowExecCtx.changes++
+			}
 		}
 	}
 
@@ -467,8 +471,9 @@ func (e *WorkflowExecutor) executeDownstream(ctx context.Context, execCtx *Execu
 
 		// Execute ready nodes
 		for _, node := range readyNodes {
-			// Check if we should skip based on condition results
-			if e.shouldSkipNode(execCtx, node) {
+			// A step whose way was not taken is skipped, and so is what
+			// only it leads to.
+			if !stepReached(wf, node.NodeKey, execCtx) {
 				if err := e.skipNode(ctx, execCtx, node, "condition not met"); err != nil {
 					e.logger.Error("failed to skip node", "node_key", logger.SanitizeValue(node.NodeKey), "error", logger.SanitizeError(err))
 				}
@@ -545,39 +550,10 @@ func (e *WorkflowExecutor) findReadyNodes(execCtx *ExecutionContext) []*automati
 	return ready
 }
 
-// shouldSkipNode checks if a node should be skipped based on condition results.
-func (e *WorkflowExecutor) shouldSkipNode(execCtx *ExecutionContext, node *automationdom.Node) bool {
-	wf := execCtx.Workflow
-
-	// Check incoming edges from condition nodes
-	for _, edge := range wf.Edges {
-		if edge.TargetNodeKey != node.NodeKey {
-			continue
-		}
-
-		sourceNode := wf.GetNodeByKey(edge.SourceNodeKey)
-		if sourceNode == nil || sourceNode.NodeType != automationdom.NodeTypeCondition {
-			continue
-		}
-
-		// Get the condition result
-		sourceNR := execCtx.NodeRunsByKey[edge.SourceNodeKey]
-		if sourceNR == nil || sourceNR.ConditionResult == nil {
-			continue
-		}
-
-		conditionResult := *sourceNR.ConditionResult
-
-		// Check if the edge matches the condition result
-		if edge.SourceHandle == "yes" && !conditionResult {
-			return true // Skip: condition was false but this is the "yes" branch
-		}
-		if edge.SourceHandle == "no" && conditionResult {
-			return true // Skip: condition was true but this is the "no" branch
-		}
-	}
-
-	return false
+// isSideEffect reports whether a step of this kind changes something, which
+// the change cap counts.
+func isSideEffect(t automationdom.NodeType) bool {
+	return t == automationdom.NodeTypeAction || t == automationdom.NodeTypeNotification
 }
 
 // executeNode executes a single node.
@@ -592,7 +568,7 @@ func (e *WorkflowExecutor) executeNode(ctx context.Context, execCtx *ExecutionCo
 	}
 	// A live run stops before the change past its cap, until a publisher
 	// lets it continue; the step stays pending.
-	sideEffect := node.NodeType == automationdom.NodeTypeAction || node.NodeType == automationdom.NodeTypeNotification
+	sideEffect := isSideEffect(node.NodeType)
 	if sideEffect && execCtx.Run.Mode == automationdom.ModeLive && !execCtx.capConfirmed && execCtx.changes >= execCtx.maxChanges {
 		return errRunPaused
 	}
@@ -680,7 +656,8 @@ func (e *WorkflowExecutor) executeNode(ctx context.Context, execCtx *ExecutionCo
 	return execErr
 }
 
-// skipNode marks a node as skipped.
+// skipNode marks a node as skipped: it is finished, so the steps after it are
+// looked at, but nothing comes from it (stepReached).
 func (e *WorkflowExecutor) skipNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node, reason string) error {
 	nodeRun := execCtx.NodeRunsByKey[node.NodeKey]
 	if nodeRun == nil {
