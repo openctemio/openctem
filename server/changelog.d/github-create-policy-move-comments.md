@@ -1,8 +1,0 @@
-### Changed: GitHub workflow issues follow the create policy; task moves comment on the task's issue
-
-- **Upgrade note: existing GitHub workflows change.** A workflow's GitHub `create_ticket` step now follows a create policy, as Jira already does. Until you change it, the default applies: findings below medium severity and below priority P2 no longer get an issue (known exploited ones always do), and at most 200 issues are filed a day per connection. To keep filing more, open Settings > Integrations > SCM, choose "When to create issues" on the GitHub connection, and lower the severity or raise the daily limit.
-- A finding held back leaves the workflow step without an issue; the run view shows the step as Held with the reason (Jira too). GitHub holds are not stored, the next workflow run decides again. The policy's "create from" status applies to GitHub too: a finding not yet at that status shows "waiting for its status", and a workflow on a finding's status change files the issue once it gets there.
-- Settings > Integrations > SCM: "When to create issues" on a GitHub connection edits that policy (`/integrations/{id}/ticket-create-policy` now accepts a GitHub connection).
-- Moving, splitting, merging or detaching findings of a remediation task now comments on the task's Jira issue (counts and task titles only, in the background). Nothing is posted on either issue when a finding of either task, or one taken out, may not leave for a tracker.
-- No migration.
-- Docs: server/docs/architecture/ticket-create-policy.md, server/docs/architecture/remediation-tasks.md, server/docs/architecture/automations.md
