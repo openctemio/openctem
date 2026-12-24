@@ -32,8 +32,9 @@ const (
 	nameNode     = "node_key"
 	// keyAssets is the list of assets of an event; a message gets their names.
 	keyAssets = "assets"
-	// keyLink is the text of the step that holds its link.
-	keyLink = "url"
+	// keySeverity and keyLink are texts of the step: its severity and its link.
+	keySeverity = "severity"
+	keyLink     = "url"
 )
 
 // triggerValues are the single values of an event a message may name: of any
@@ -73,7 +74,7 @@ const (
 )
 
 // noticeRunes are the caps of the step's short texts.
-var noticeRunes = map[string]int{"title": 300, "severity": 50, keyLink: 2000}
+var noticeRunes = map[string]int{"title": 300, keySeverity: 50, keyLink: 2000}
 
 // resolveString is the text config holds under key with its placeholders
 // filled in. Secrets are masked in each value before it is cut, and again in
@@ -219,7 +220,7 @@ func placeholderWarnings(n *automationdom.Node) []Problem {
 		return nil
 	}
 	texts := make([]string, 0, 4)
-	for _, key := range []string{"title", "body", "severity", keyLink} {
+	for _, key := range []string{"title", "body", keySeverity, keyLink} {
 		s, _ := n.Config.NotificationConfig[key].(string)
 		texts = append(texts, s)
 	}
