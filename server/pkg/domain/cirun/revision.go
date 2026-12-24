@@ -102,6 +102,7 @@ type JudgeSnapshot struct {
 	// The run's own failures: a re-judge never clears them.
 	ScanFailures        int               `json:"scan_failures"`
 	UploadsNotApplied   int               `json:"uploads_not_applied"`
+	UploadErrors        []string          `json:"upload_errors,omitempty"`
 	NoResults           bool              `json:"no_results"`
 	FailedCapabilities  []CapabilityState `json:"failed_capabilities,omitempty"`
 	FindingsOverCap     bool              `json:"findings_over_cap"`
@@ -162,7 +163,7 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 		AllNew:         in.NewFingerprints == nil,
 		BaselineBranch: in.BaselineBranch, BaselineKnown: in.BaselineKnown, BaselineSetAt: in.BaselineSetAt,
 		BaselineEstablished: in.BaselineEstablished, BaselineDueAt: in.BaselineDueAt, DefaultBranch: in.DefaultBranch, ClosingOff: in.ClosingOff, OtherScanned: in.OtherScanned,
-		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, NoResults: in.NoResults,
+		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, UploadErrors: in.UploadErrors, NoResults: in.NoResults,
 		FailedCapabilities: in.FailedCapabilities, FindingsOverCap: in.FindingsOverCap,
 		MissingCapabilities: in.MissingCapabilities,
 	}
@@ -226,7 +227,7 @@ func (s JudgeSnapshot) Input(findings []RunFinding, override *GateOverride, now 
 		PolicySource: s.PolicySource, Findings: findings, NewFingerprints: newSet,
 		BaselineBranch: s.BaselineBranch, BaselineKnown: s.BaselineKnown, BaselineSetAt: s.BaselineSetAt,
 		BaselineEstablished: s.BaselineEstablished, BaselineDueAt: s.BaselineDueAt, DefaultBranch: s.DefaultBranch, ClosingOff: s.ClosingOff, OtherScanned: s.OtherScanned,
-		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, NoResults: s.NoResults,
+		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, UploadErrors: s.UploadErrors, NoResults: s.NoResults,
 		FailedCapabilities: s.FailedCapabilities, FindingsOverCap: s.FindingsOverCap,
 		MissingCapabilities: s.MissingCapabilities, Override: override, Now: now, FindingURL: findingURL,
 	}

@@ -908,16 +908,17 @@ func (r *IngestJobRepository) FindRecentUpload(ctx context.Context, tenantID sha
 }
 
 // SourceState counts a source's unfinished and dead jobs.
-func (r *IngestJobRepository) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (int, int, error) {
-	var pending, dead int
+func (r *IngestJobRepository) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (int, []string, error) {
+	var pending int
+	var dead []string
 	err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FILTER (WHERE status IN ('pending', 'processing')),
-		       COUNT(*) FILTER (WHERE status = 'dead')
+		       COALESCE(ARRAY_AGG(COALESCE(public_error, '') ORDER BY created_at, id) FILTER (WHERE status = 'dead'), '{}')
 		FROM ingest_jobs
 		WHERE tenant_id = $1 AND kind = $2 AND source_ref = $3`,
-		tenantID.String(), string(kind), sourceRef).Scan(&pending, &dead)
+		tenantID.String(), string(kind), sourceRef).Scan(&pending, pq.Array(&dead))
 	if err != nil {
-		return 0, 0, fmt.Errorf("upload source state: %w", err)
+		return 0, nil, fmt.Errorf("upload source state: %w", err)
 	}
 	return pending, dead, nil
 }

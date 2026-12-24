@@ -89,6 +89,9 @@ services:
       OPENCTEM_ADMIN_SITE: ${OPENCTEM_ADMIN_SITE:-port}
       OPENCTEM_ADMIN_HOST: ${OPENCTEM_ADMIN_HOST:-}
       OPENCTEM_ADMIN_PORT: ${OPENCTEM_ADMIN_PORT:-8443}
+      # Plain HTTP mode: the name your proxy serves the console under. Only
+      # the console's own names and localhost are answered.
+      OPENCTEM_ADMIN_PUBLIC_URL: ${OPENCTEM_ADMIN_PUBLIC_URL:-}
       # The main site's published port: the entrypoint refuses a console port
       # equal to it (both are published on this host).
       GATEWAY_HTTPS_PORT: ${GATEWAY_HTTPS_PORT:-443}

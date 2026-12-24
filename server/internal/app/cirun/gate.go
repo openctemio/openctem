@@ -35,9 +35,9 @@ type EvaluateInput struct {
 	ClientIP     string
 	UserAgent    string
 
-	// uploadsNotApplied counts the run's uploads that failed for good
-	// (read from the ingest queue, never from the job).
-	uploadsNotApplied int
+	// uploadsNotApplied are the error codes of the run's uploads that failed
+	// for good (read from the ingest queue, never from the job).
+	uploadsNotApplied []string
 }
 
 // Verdict is a gate verdict with its links.
@@ -283,7 +283,8 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Policy:    policy, PolicySource: source, Findings: findings, NewFingerprints: cmp.newSet,
 		BaselineBranch: cmp.branch, BaselineKnown: cmp.known, BaselineSetAt: cmp.baselineAt, BaselineEstablished: cmp.established, BaselineDueAt: cmp.dueAt, ScanFailures: in.ScanFailures,
 		FailedCapabilities:  failedCaps,
-		UploadsNotApplied:   in.uploadsNotApplied,
+		UploadsNotApplied:   len(in.uploadsNotApplied),
+		UploadErrors:        in.uploadsNotApplied,
 		FindingsOverCap:     overCap,
 		MissingCapabilities: missing,
 		DefaultBranch:       defaultBranchRun(run),
@@ -338,7 +339,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	s.auditVerdict(ctx, run, in, v)
 	// A clean, trusted run closes what it proved fixed (coverage_close.go).
 	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
-		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
+		uploadsNotApplied: len(in.uploadsNotApplied), overCap: overCap})
 	return v, nil
 }
 

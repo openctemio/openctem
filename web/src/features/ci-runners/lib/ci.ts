@@ -504,6 +504,7 @@ export const REASON_LABEL: Record<string, string> = {
   epss: 'EPSS',
   severity: 'Severity',
   scan_failure: 'Scan failure',
+  upload_not_applied: 'Results not stored',
   missing_capability: 'Expected scan missing',
   capability_failed: 'Scan did not reach the platform',
   override: 'Break-glass',

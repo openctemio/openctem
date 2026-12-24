@@ -489,15 +489,30 @@ The same body sent to the run again is the same upload
 
 `GET .../results/{report_id}?wait=10` answers `queued`, `processing`,
 `applied` (with the counts and `known`) or `failed` with a fixed
-`error_code` (`unreadable`, `too_large`, `report_out_of_scope`,
-`run_evaluated`, `payload_unavailable`, `apply_failed`).
+`error_code` (`unreadable`, `not_storable`, `too_large`, `report_out_of_scope`,
+`run_evaluated`, `payload_unavailable`, `apply_failed`). `not_storable` is a
+report that was valid when it was accepted and was refused when it was stored:
+a fault of the platform, with the reason in the server log.
 
 The verdict waits for the run's uploads: `POST .../evaluate` waits up to 10 s
 (`cirunapp.Config.GateUploadWait`) and answers `503 INGEST_PENDING` with
 `Retry-After` while one is still being applied; the runner asks again. Saving
 a verdict is refused while any upload of the run is pending (the update
 checks `ingest_jobs`), so a verdict never covers part of the results. An
-upload that failed for good fails the run with `upload_not_applied`.
+upload that failed for good fails the run with `upload_not_applied`, whose
+message says in words why the results were not stored and what to do.
+
+Before a report is stored the platform cuts it to what the run may write: only
+the run's repository, and off the default branch not the package list
+([software components](software-components.md)). What is taken out takes its
+references with it (`ingest.DropDanglingRefs`), since a finding that names a
+package no longer in the report makes the whole report invalid. The finding
+keeps its own package, versions and dependency chain.
+
+`GET /repositories/{id}/branches` says per branch whether its number of
+findings can be compared with the default branch's (`comparable`,
+`not_comparable_reason`): a pull or merge request scans only its change, and a
+run whose results were not all stored shows fewer findings than the code has.
 
 ### Exchange rate limit
 
