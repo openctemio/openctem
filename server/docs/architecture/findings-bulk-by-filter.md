@@ -61,10 +61,14 @@ POST /api/v1/findings/bulk/by-filter/assignee   findings:bulk_update + findings:
    with `by_filter`, the operation id, the verb, the target, the count, the
    filter's field:operator shape and a hash of the request, never filter
    values) is written when it starts and when it ends.
-5. Findings are applied 100 at a time. Each chunk recompiles the filter as the
-   caller restricted to the chunk's ids, so a finding that left the filter or
-   the caller's scope since the count is skipped ("no longer matches the
-   filter"). The chunk then goes through the same service as a bulk change by
+5. Findings are applied 100 at a time. Before each chunk the caller's
+   membership, permissions and data access are read again
+   ([work-rights.md](work-rights.md)): the chunk runs with that answer, and a
+   change whose author lost access or a permission it needs ends as `stopped`
+   (the chunk in progress may finish, what was changed stays). The filter is
+   then recompiled as the caller restricted to the chunk's ids, so a finding
+   that left the filter or the caller's scope since the count is skipped ("no
+   longer matches the filter, or is outside what you can see"). The chunk then goes through the same service as a bulk change by
    ids: per-finding transition and lifecycle rules, the data scope check,
    pentest findings left to the pentest module, and one audit row per changed
    finding.
@@ -78,12 +82,14 @@ POST /api/v1/findings/bulk/by-filter/assignee   findings:bulk_update + findings:
 | Mass closure by mistake or with a stolen session | Step-up and a note on closing statuses; cap 10,000; tenant budget checked under a per-tenant lock; one running operation per person | step-up route list; budget 429; concurrent and in-flight creates refused over the budget; running 409 |
 | Four-eyes bypass | False positive, acceptance and duplicate are never by filter; the status is parsed like the bulk service and the step-up gate (case, whitespace) | 400 BULK_NOT_ALLOWED for every spelling |
 | A finding leaves the filter or the scope after the count | Each chunk re-applies the filter as the caller to its ids | the finding that left is skipped and not written |
+| The author is disabled, demoted, or loses a permission or data while the change runs | Rights read again before every chunk; the chunk runs with them, not with those of the request; a failed read is tried again, then ends the operation as failed | each loss after the first chunk: nothing more is changed, or only what is still theirs; given back in between: goes on |
 | A crash in a background run takes the API down | The run recovers a panic and ends the operation as failed | panic in the request and in the background ends failed |
 | Double submit | Idempotency key replays the operation | replay returns the same operation |
 | Replaying someone else's key | Keys are bound to tenant and creator | another person's or another organization's key is a new operation |
 | Reading another person's progress | Operation reads bound to tenant and creator | other member 404; another organization's operation 404 for its own creator |
 
 Tests: `server/internal/infra/http/routes/findings_bulk_by_filter_db_test.go`,
+`server/internal/infra/http/routes/bulk_by_filter_rights_db_test.go`,
 `server/internal/app/finding/bulk_by_filter_test.go`,
 `server/internal/infra/postgres/operation_repository_test.go`.
 

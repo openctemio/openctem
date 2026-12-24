@@ -24,6 +24,7 @@ func newSelfVerifyHarness(t *testing.T, level string) *gsHarness {
 			h.tenant.String(), level)
 	}
 	h.vuln.SetOperationStore(postgres.NewOperationRepository(&postgres.DB{DB: h.db}))
+	h.vuln.SetWorkRights(testWorkRights(h.db, h.enforcer))
 	h.vuln.SetVerifierDirectory(postgres.NewScopeActorRepository(&postgres.DB{DB: h.db}))
 	h.exec(`UPDATE findings SET status = 'in_progress', severity = 'low', assigned_to = $2 WHERE id = $1`,
 		h.findingA.String(), h.memberA.String())

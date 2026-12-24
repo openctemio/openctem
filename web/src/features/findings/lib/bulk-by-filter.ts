@@ -8,7 +8,7 @@
  */
 
 import { get, post } from '@/lib/api/client'
-import type { BulkFindingResult } from './bulk-result'
+import type { BulkFindingResult, BulkSummary } from './bulk-result'
 
 /** The server's cap for one change by filter. */
 export const BULK_BY_FILTER_MAX = 10_000
@@ -34,13 +34,17 @@ export function selectionFilter(params: URLSearchParams): Record<string, string>
 /** An operation as `GET /api/v1/operations/{id}` returns it. */
 export interface BulkOperation {
   id: string
-  status: 'running' | 'succeeded' | 'failed' | 'interrupted'
+  status: 'running' | 'succeeded' | 'failed' | 'interrupted' | 'stopped'
   total: number
   processed?: number
   succeeded: number
   skipped: number
   failed: number
   items?: { id: string; outcome: string; reason?: string }[]
+  /** How many were not reached when it ended. */
+  remaining?: number
+  /** Why a stopped operation stopped: the caller's access changed meanwhile. */
+  stop_reason?: string
   error?: string
 }
 
@@ -90,5 +94,34 @@ export function operationAsBulkResult(op: BulkOperation): BulkFindingResult {
     errors: (op.items ?? [])
       .filter((i) => i.outcome !== 'succeeded')
       .map((i) => `${i.id}: ${i.reason ?? i.outcome}`),
+  }
+}
+
+/**
+ * What a stopped operation did, for its toast: how many findings it changed,
+ * how many it did not reach, and why. What was changed stays.
+ */
+export function summarizeStopped(
+  op: BulkOperation,
+  t: (key: string, fallback?: string, params?: Record<string, string | number>) => string
+): BulkSummary {
+  const left = op.remaining ?? op.total - (op.processed ?? 0)
+  return {
+    kind: 'warning',
+    message: t(
+      'findings.bulk.stopped',
+      'Stopped: {changed} of {total} findings changed, {left} not reached',
+      { changed: op.succeeded, total: op.total, left }
+    ),
+    description:
+      op.stop_reason === 'permission_lost'
+        ? t(
+            'findings.bulk.stoppedPermission',
+            'You no longer have a permission this change needs. The changes already made stay.'
+          )
+        : t(
+            'findings.bulk.stoppedAccess',
+            'You no longer have access to this organization. The changes already made stay.'
+          ),
   }
 }
