@@ -274,3 +274,8 @@ func OutboundTarget(f *vulnerability.Finding, assetName string) string {
 func OutboundDisplayTitle(f *vulnerability.Finding, assetName string) string {
 	return vulnerability.DisplayTitle(OutboundTitle(f), OutboundTarget(f, assetName))
 }
+
+// OutboundLocation is where a finding is, as a tracker may receive it.
+func OutboundLocation(f *vulnerability.Finding) string {
+	return vulnerability.DisplayPath(f.FilePath())
+}
