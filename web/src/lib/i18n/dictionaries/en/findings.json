@@ -2809,7 +2809,7 @@
   "findings.typeDetails.cause": "Cause",
   "findings.typeDetails.chain": "Chain",
   "findings.typeDetails.chainId": "{chain} (ID {id})",
-  "findings.typeDetails.characters": "{count} characters",
+  "findings.typeDetails.characters": "{count, plural, one {# character} other {# characters}}",
   "findings.typeDetails.checked": "checked {date}",
   "findings.typeDetails.commit1": "{count} commit",
   "findings.typeDetails.commitN": "{count, plural, one {# commit} other {# commits}}",

@@ -2366,7 +2366,7 @@
   "findings.row.viewDetails": "Xem chi tiết",
   "findings.secretLines.limits": "Bí mật đã được ẩn. Một giá trị ngẫu nhiên không có tên, một từ thông thường hoặc giá trị trông như tên biến có thể vẫn hiện.",
   "findings.secretLines.notInFiles": "Chỉ có trong lịch sử, không còn trong các tệp hiện tại.",
-  "findings.secretLines.off": "Lần quét này đã tắt gửi mã nguồn.",
+  "findings.secretLines.off": "Lượt quét này đã tắt gửi mã nguồn.",
   "findings.secretLines.scanAgain": "Quét lại để xem các dòng xung quanh.",
   "findings.secretLines.unreadable": "Không đọc được các dòng này.",
   "findings.secretLines.wholeFile": "Cả tệp là một khóa riêng.",
