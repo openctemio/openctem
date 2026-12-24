@@ -40,6 +40,10 @@ and when a person knows where their request stands.
 - **R6.** Inside a lane, organizations that share the connection take turns, then
   the people of an organization. Of one person, the oldest first. A person who
   chose 100 findings is one person.
+- **R22.** Connections take turns too. Each server starts one run for each connection
+  with work, then the next round, and goes on after the connection served last.
+  A connection that is paused, has no free place or no work costs the others no
+  turn. R4 to R6 decide which run of a connection it is.
 - **R7.** At most 100 waiting per person and 1,000 per organization. What passes
   the limit is refused with the number and the limit; of a selection, nothing is
   queued unless all of it fits. The refusal at 10 requests a minute goes.
@@ -181,6 +185,12 @@ two API replicas on one database.
     within minutes; it keeps waiting and has lost no try.
 23. **Away for half an hour, 50 waiting** (R14): once the provider is back and the connection's
     wait of at most 5 minutes is over, all are answered within 2 minutes and the time of their calls.
+24. **Several connections** (R22): two connections with 60 waiting runs and 100 places
+    each keep every worker busy, half each. A run on a third one starts with the
+    first worker that gets free.
+25. **No turn is lost** (R22): of four connections one is paused and one has no free
+    place. The other two take turns without a gap. When the one served last has no
+    work any more, the next one follows.
 
 ## Permissions and isolation
 
@@ -295,6 +305,7 @@ Worker and requests: `internal/app/aitriage`. Store, on a real database:
 |---|---|
 | R1, R2, R3 | `TestAIQueue_*` (claim, dead worker, taken up), `TestQueueWorker_TaskFromBefore` |
 | R4, R5, R6 | `TestQueue*` in `pkg/domain/aitriage`, `TestQueueWorker_ThirtyPeople` |
+| R22 | `TestQueueWorker_ConnectionsTakeTurns`, `TestQueueWorker_NoTurnIsLost`, `TestQueueWorker_TheConnectionServedLastIsGone`, `TestQueueWorker_ARoundEnds` |
 | R7 | `TestAIQueue_Marks`, `TestQueueWorker_MarkedFindings`, `TestRequest_Full` |
 | R8, R13 | `TestAIQueue_WithdrawAllAndCancel`, `TestRequest_PlaceAndCancel` |
 | R9 | `TestRequest_NothingChanged`, `TestRequest_OnlyTheFindingsOwnResult` |

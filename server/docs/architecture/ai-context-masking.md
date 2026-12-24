@@ -65,6 +65,9 @@ What a check is about often stands beside a secret or looks like an address. For
   comment, markup, patterns, here documents) are masked like any text.
 - **Cookies.** The name stays, and of a cookie that is set `Path`, `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite`,
   `Priority` and `Partitioned` in their standard form. The value and anything unknown is a secret, `Domain` a host.
+- **Links.** A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
+  fragment of a link is a secret there too. `pkg/safetext/linksample` holds the samples every place that masks text is
+  tested with.
 - **Versions.** In the version lines of a package (`Masker.MaskPackage`) `2.2.8.1` is no address.
 - **Protocols.** `SSH-2.0` and other banners with a version are no tickets.
 - **Marks of the cleaner** of recorded evidence stay as they are.

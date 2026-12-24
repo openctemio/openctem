@@ -2,6 +2,7 @@ package safetext
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -43,70 +44,25 @@ var secretShapes = []*regexp.Regexp{
 	regexp.MustCompile(`\bya29\.[0-9A-Za-z\-_]{20,}`),
 }
 
-// secretAssignmentRE matches `key = value` / `key: value` where the key
-// names a secret; the key and separator stay, the value goes. A quoted key
-// (a JSON body: `"password": "x"`) and a query parameter
+// secretKeyRE matches the `key =` / `key:` in front of a value, where the key
+// names a secret. A quoted key (a JSON body: `"password": "x"`), one in a JSON
+// text inside another (`\"password\": \"x\"`) and a query parameter
 // (`access_token=x`) count too.
-var secretAssignmentRE = regexp.MustCompile(
-	`(?i)\b(api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|(?:access|refresh|id|auth)[_-]?token|secret|password|passwd|pwd|token|auth)\b(["']?\s*[:=]\s*)(['"]?)([^\s'"]{4,})(['"]?)`,
+var secretKeyRE = regexp.MustCompile(
+	`(?i)\b(?:api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key|(?:access|refresh|id|auth)[_-]?token|secret|password|passwd|pwd|token|auth)\b\\?["']?\s*[:=]\s*`,
 )
 
-// cookieRE matches a Cookie / Set-Cookie header line, also as a verbose HTTP
-// client prints it ("> Cookie:", "< Set-Cookie:"); the header name stays, the
-// whole value (session ids, attributes) goes. cookieQuotedRE is the same
-// header as a quoted JSON member ("Cookie": "sid=...").
-var (
-	cookieRE       = regexp.MustCompile(`(?im)^([ \t]*(?:[<>][ \t]*)?(?:set-)?cookie[ \t]*:[ \t]*)[^\r\n]+`)
-	cookieQuotedRE = regexp.MustCompile(`(?i)(["'](?:set-)?cookie["'][ \t]*:[ \t]*["'])[^"'\r\n]+`)
-)
+// minAssigned is the length from which the value of a secret key is masked.
+const minAssigned = 4
+
+// maxQuoted bounds the search for a closing quote, so a text full of open ones
+// is still read in one go.
+const maxQuoted = 4096
 
 // bearerRE matches an Authorization header value (any of the token schemes,
 // a quoted JSON member too) or a "Bearer <token>". The placeholder is a
 // token too, so a second pass leaves masked text as it is.
 var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)(\[REDACTED\]|[A-Za-z0-9\-._~+/]{8,}=*)`)
-
-// RedactSecrets removes secret material from text before it leaves the
-// platform for a third-party system (Jira, GitHub issues). It is the one
-// redactor every ticket provider uses. Private key blocks are removed whole
-// (header, body and footer), so no line of the key survives.
-//
-// Characters nobody sees (zero-width, bidi and other controls) do not hide a
-// secret: every sender removes them later, which would make it whole again.
-// When only the text without them holds a secret, that text is masked.
-func RedactSecrets(text string) string {
-	if text == "" {
-		return text
-	}
-	if strings.ContainsFunc(text, isHiding) {
-		seen := strings.Map(func(r rune) rune {
-			if isHiding(r) {
-				return -1
-			}
-			return r
-		}, text)
-		if out := redact(seen); out != seen {
-			return out
-		}
-	}
-	return redact(text)
-}
-
-// isHiding reports a character Clean removes (it turns a CR into a line
-// break, so a CR hides nothing).
-func isHiding(r rune) bool { return r != '\r' && isInvisibleControl(r) }
-
-func redact(text string) string {
-	out := pemBlockRE.ReplaceAllString(text, RedactionPlaceholder)
-	out = pemOpenRE.ReplaceAllString(out, RedactionPlaceholder)
-	out = cookieRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
-	out = cookieQuotedRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
-	out = bearerRE.ReplaceAllString(out, "${1}"+RedactionPlaceholder)
-	out = secretAssignmentRE.ReplaceAllString(out, "${1}${2}${3}"+RedactionPlaceholder+"${5}")
-	for _, re := range secretShapes {
-		out = re.ReplaceAllString(out, RedactionPlaceholder)
-	}
-	return out
-}
 
 // SecretSpan is one secret value FindSecrets found: text[Start:End] is the
 // value (a header name or assignment key around it is not part of the span),
@@ -122,37 +78,139 @@ var shapeKinds = []string{
 	"slack_token", "google_api_key", "google_oauth_token",
 }
 
-// FindSecrets reports where RedactSecrets would remove secret material,
-// without changing the text, so a caller can replace each value with its own
-// placeholder (the AI context masker). Spans may overlap; callers resolve
-// overlaps. Same rules as RedactSecrets.
+// RedactSecrets removes secret material from text before it leaves the
+// platform for a third-party system (Jira, GitHub issues). It is the one
+// redactor every ticket provider uses. Private key blocks are removed whole
+// (header, body and footer), so no line of the key survives. It replaces
+// exactly what FindSecrets finds.
+func RedactSecrets(text string) string {
+	spans := FindSecrets(text)
+	if len(spans) == 0 {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	pos := 0
+	for _, s := range spans {
+		b.WriteString(text[pos:s.Start])
+		b.WriteString(RedactionPlaceholder)
+		pos = s.End
+	}
+	b.WriteString(text[pos:])
+	return b.String()
+}
+
+// FindSecrets reports the secret values in text without changing it, so a
+// caller can replace each value with its own placeholder (the AI context
+// masker). The spans are in order and do not overlap.
+//
+// Characters nobody sees (zero-width, bidi and other controls) do not hide a
+// secret: senders and readers drop them, which would make it whole again. The
+// text is searched as written and without them; the positions are always those
+// of text, and a span includes the hidden characters inside the value.
 func FindSecrets(text string) []SecretSpan {
 	if text == "" {
 		return nil
 	}
+	spans := find(text)
+	if strings.ContainsFunc(text, isHidden) {
+		seen, back := withoutHidden(text)
+		for _, s := range find(seen) {
+			spans = append(spans, SecretSpan{Start: back.position(s.Start), End: back.position(s.End-1) + 1, Kind: s.Kind})
+		}
+	}
+	return joinSpans(spans)
+}
+
+// find searches text as it is written.
+func find(text string) []SecretSpan {
 	var out []SecretSpan
-	add := func(re *regexp.Regexp, group int, kind string) {
+	add := func(re *regexp.Regexp, kind string, group int) {
 		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-			s, e := m[2*group], m[2*group+1]
-			if s >= 0 && e > s {
+			if s, e := m[2*group], m[2*group+1]; s >= 0 && e > s {
 				out = append(out, SecretSpan{Start: s, End: e, Kind: kind})
 			}
 		}
 	}
-	add(pemBlockRE, 0, "private_key")
-	add(pemOpenRE, 0, "private_key")
-	// The header name stays: the value is everything after the prefix group.
-	for _, re := range []*regexp.Regexp{cookieRE, cookieQuotedRE} {
-		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
-			if m[3] < m[1] {
-				out = append(out, SecretSpan{Start: m[3], End: m[1], Kind: "cookie"})
+	add(pemBlockRE, "private_key", 0)
+	// An open block is one without a footer: behind a footer it would take the
+	// text that follows.
+	blocks := len(out)
+	add(pemOpenRE, "private_key", 0)
+	out = append(out[:blocks:blocks], notStartingIn(out[blocks:], out[:blocks])...)
+	cookies := findCookies(text)
+	out = append(out, cookies...)
+	add(bearerRE, "authorization", 2)
+	// The cookie reader knows where the value of a cookie named "token" ends;
+	// an assignment would take the ";" behind it too.
+	out = append(out, notStartingIn(findAssigned(text), cookies)...)
+	for i, re := range secretShapes {
+		add(re, shapeKinds[i], 0)
+	}
+	return out
+}
+
+// findAssigned finds the values of keys that name a secret. A quoted value
+// reaches to the same quote on its line, spaces included; without a closing
+// quote, or without quotes, it ends at the first space or quote.
+func findAssigned(text string) []SecretSpan {
+	var out []SecretSpan
+	for _, m := range secretKeyRE.FindAllStringIndex(text, -1) {
+		start := m[1]
+		end := -1
+		if q, size := quoteAt(text, start); size > 0 {
+			start += size
+			end = closingQuote(text, start, lineEnd(text, start, min(len(text), start+maxQuoted)), q)
+		}
+		if end < 0 || utf8.RuneCountInString(text[start:end]) < minAssigned {
+			end = len(text)
+			if i := strings.IndexFunc(text[start:], endsWord); i >= 0 {
+				end = start + i
 			}
 		}
+		if utf8.RuneCountInString(text[start:end]) >= minAssigned {
+			out = append(out, SecretSpan{Start: start, End: end, Kind: "credential"})
+		}
 	}
-	add(bearerRE, 2, "authorization")
-	add(secretAssignmentRE, 4, "credential")
-	for i, re := range secretShapes {
-		add(re, 0, shapeKinds[i])
+	return out
+}
+
+func endsWord(r rune) bool {
+	return r == '"' || r == '\'' || r == ' ' || r >= '\t' && r <= '\r' && r != '\v'
+}
+
+// notStartingIn returns the spans that do not start inside one of others. Both
+// lists are in order.
+func notStartingIn(spans, others []SecretSpan) []SecretSpan {
+	kept := spans[:0]
+	i := 0
+	for _, s := range spans {
+		for i < len(others) && others[i].End <= s.Start {
+			i++
+		}
+		if i < len(others) && others[i].Start <= s.Start {
+			continue
+		}
+		kept = append(kept, s)
+	}
+	return kept
+}
+
+// joinSpans sorts the spans and joins those that overlap. A joined span has
+// the kind of the first one; a private key stays one.
+func joinSpans(spans []SecretSpan) []SecretSpan {
+	sort.SliceStable(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	var out []SecretSpan
+	for _, s := range spans {
+		last := len(out) - 1
+		if last < 0 || s.Start >= out[last].End {
+			out = append(out, s)
+			continue
+		}
+		out[last].End = max(out[last].End, s.End)
+		if s.Kind == "private_key" {
+			out[last].Kind = s.Kind
+		}
 	}
 	return out
 }
