@@ -57,6 +57,7 @@
   "queryInput.problem.unknown_value_field": "Not a value of {field}.",
   "queryInput.problem.wrong_entity": "This box searches another list.",
   "queryInput.results": "{count, plural, one {# result} other {# results}}",
+  "queryInput.resultsCapped": "{count}+ results",
   "queryInput.run": "Apply query",
   "queryInput.suggestions": "Search suggestions",
   "queryInput.tryValues": "Try: {values}.",

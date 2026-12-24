@@ -5,6 +5,7 @@
  * - a later page with no cached page 1 (a direct link) asks itself
  * - the grouped view asks for one row with the counts
  * - an fq filter (POST /findings/search) has no counts
+ * - every request asks for a total that stops at 10,000 (count=capped)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -72,7 +73,12 @@ describe('usePracticeCountsList', () => {
 
   it('reads page 1 counts on a later page without asking again', () => {
     const cache = new Map()
-    const first = buildFindingsEndpoint({ ...base, page: 1, include: 'practice_counts' })
+    const first = buildFindingsEndpoint({
+      ...base,
+      page: 1,
+      include: 'practice_counts',
+      count: 'capped',
+    })
     cache.set(first, { data: page(1, true) })
     const { result } = setup({ ...base, page: 2 }, false, cache)
     expect(result.current.listFilters.include).toBeUndefined()
@@ -93,6 +99,14 @@ describe('usePracticeCountsList', () => {
     const url = String(mockGet.mock.calls[0][0])
     expect(url).toContain('include=practice_counts')
     expect(url).toContain('per_page=1')
+    expect(url).toContain('count=capped')
+  })
+
+  it('asks for a capped total on every page and for an fq filter', () => {
+    for (const f of [{ page: 1 }, { page: 3 }, { page: 1, fq: 'severity:high' }]) {
+      const { result } = setup({ ...base, ...f })
+      expect(result.current.listFilters.count).toBe('capped')
+    }
   })
 
   it('has no counts for an fq filter', () => {

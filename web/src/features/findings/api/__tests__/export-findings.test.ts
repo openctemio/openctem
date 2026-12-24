@@ -65,5 +65,7 @@ describe('exportTruncated', () => {
     expect(exportTruncated(10000, 10000)).toBe(false)
     expect(exportTruncated(undefined, 10000)).toBe(false)
     expect(exportTruncated(25000, undefined)).toBe(false)
+    // A list that stopped counting at the export's own cap holds more than it.
+    expect(exportTruncated(10000, 10000, true)).toBe(true)
   })
 })

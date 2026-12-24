@@ -150,6 +150,8 @@ export interface QueryInputProps {
   recentScope?: string
   /** The result count of the current filter, shown under the box. */
   resultCount?: number | null
+  /** The list stopped counting at resultCount: "10,000+ results". */
+  resultCountCapped?: boolean
   /** A text area for long queries (custom query dialogs). */
   multiline?: boolean
   placeholder?: string
@@ -189,6 +191,7 @@ export function QueryInput({
   checked,
   recentScope,
   resultCount,
+  resultCountCapped = false,
   multiline,
   placeholder,
   id,
@@ -674,7 +677,9 @@ export function QueryInput({
         <span>{t('queryInput.pending')}</span>
       ) : typeof resultCount === 'number' && value.trim() !== '' ? (
         <span>
-          {t('queryInput.results', undefined, { count: formatCount(resultCount, locale) })}
+          {t(resultCountCapped ? 'queryInput.resultsCapped' : 'queryInput.results', undefined, {
+            count: formatCount(resultCount, locale),
+          })}
         </span>
       ) : (
         <span>{t('queryInput.hint')}</span>

@@ -644,6 +644,8 @@ export interface ApiFindingListResponse {
   per_page: number
   total_pages: number
   links?: PaginationLinks
+  /** With count=capped: more findings match than `total` (10,000) says. */
+  total_capped?: boolean
   /** Present with include=practice_counts (use-practice-counts.ts). */
   practice_counts?: ApiPracticeCounts
   /** With out_of_scope=only: how many findings each reason hides. */
@@ -827,6 +829,8 @@ export interface FindingApiFilters {
   practice_not?: string
   /** Response options of the list: `practice_counts` adds the practice switch's counts. */
   include?: string
+  /** `capped`: the list stops counting at 10,000 (`total_capped`). The findings list only. */
+  count?: 'capped'
   /** An approval request for the finding is pending (or, with false, is not). Sent as `pending_approval`. */
   pending_approval?: boolean
   /** Informational findings (info and none) only, or (false) none of them. Sent as `informational`. */

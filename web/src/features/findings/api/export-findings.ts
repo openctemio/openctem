@@ -183,7 +183,15 @@ export async function downloadFindingsExport(
   return { filename, maxRows: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : undefined }
 }
 
-/** True when the list holds more findings than the export could carry. */
-export function exportTruncated(listTotal: number | undefined, maxRows: number | undefined) {
-  return typeof listTotal === 'number' && typeof maxRows === 'number' && listTotal > maxRows
+/**
+ * True when the list holds more findings than the export could carry.
+ * `listCapped`: the list counted only up to `listTotal` and more match.
+ */
+export function exportTruncated(
+  listTotal: number | undefined,
+  maxRows: number | undefined,
+  listCapped = false
+) {
+  if (typeof listTotal !== 'number' || typeof maxRows !== 'number') return false
+  return listCapped ? listTotal >= maxRows : listTotal > maxRows
 }

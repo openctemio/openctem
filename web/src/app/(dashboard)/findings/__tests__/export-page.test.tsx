@@ -9,7 +9,7 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver
 
 const listCalls: Array<Record<string, unknown>> = []
-const listTotal = { value: 25000 }
+const listTotal: { value: number; capped?: boolean } = { value: 25000 }
 const statsCalls: Array<Record<string, unknown> | undefined> = []
 const routerPush = vi.fn()
 
@@ -31,7 +31,13 @@ vi.mock('@/features/findings/api/use-findings-api', async (orig) => ({
   useFindingsApi: (filters: Record<string, unknown>) => {
     listCalls.push(filters)
     return {
-      data: { data: [], total: listTotal.value, page: 1, per_page: 20 },
+      data: {
+        data: [],
+        total: listTotal.value,
+        total_capped: listTotal.capped,
+        page: 1,
+        per_page: 20,
+      },
       error: undefined,
       isLoading: false,
       mutate: vi.fn(),
@@ -141,6 +147,7 @@ Element.prototype.scrollIntoView ??= () => {}
 beforeEach(() => {
   perms.exportAllowed = true
   listTotal.value = 25000
+  listTotal.capped = undefined
   exportCalls.length = 0
   exportResult.value = { filename: 'f.csv', maxRows: 10000 }
   toasts.success.mockClear()
@@ -200,6 +207,32 @@ describe('Findings export', () => {
     await waitFor(() => expect(toasts.warning).toHaveBeenCalled())
     expect(String(toasts.warning.mock.calls[0][0])).toContain('10,000')
     expect(String(toasts.warning.mock.calls[0][0])).toContain('25,000')
+  })
+
+  it('says the export stops when the list itself stopped counting at the cap', async () => {
+    listTotal.value = 10000
+    listTotal.capped = true
+    await exportCsv()
+    await waitFor(() => expect(toasts.warning).toHaveBeenCalled())
+    expect(toasts.warning.mock.calls[0][0]).toBe('Exported the first 10,000 findings. More match.')
+  })
+
+  it('shows a total that stopped counting as "10,000+", and asks for no other', () => {
+    listTotal.value = 10000
+    listTotal.capped = true
+    listCalls.length = 0
+    const { container } = render(<FindingsPage />)
+    const count = container.querySelector('[data-slot="list-count"]')
+    expect(count).toHaveTextContent('10,000+')
+    expect(count).toHaveTextContent('10,000+ findings')
+    expect(listCalls.length).toBeGreaterThan(0)
+    expect(listCalls.every((f) => f.count === 'capped')).toBe(true)
+  })
+
+  it('shows an exact 10,000 without the plus', () => {
+    listTotal.value = 10000
+    const { container } = render(<FindingsPage />)
+    expect(container.querySelector('[data-slot="list-count"]')).not.toHaveTextContent('10,000+')
   })
 
   it('explains a refused export', async () => {

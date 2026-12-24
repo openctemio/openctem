@@ -38,6 +38,9 @@ export function toPracticeCounts(raw: ApiPracticeCounts): PracticeCounts {
  * page 3), so turning a page counts nothing again. The grouped view, which
  * loads no flat page, asks for one row with the counts. An fq filter has no
  * counts: POST /findings/search answers the rows only.
+ *
+ * Every request asks for a total that stops at 10,000 (count=capped): the
+ * list says "10,000+" and never waits for a count of a whole organization.
  */
 export function usePracticeCountsList(
   apiFilters: FindingApiFilters,
@@ -49,6 +52,7 @@ export function usePracticeCountsList(
     ...apiFilters,
     page: 1,
     include: INCLUDE_PRACTICE_COUNTS,
+    count: 'capped',
   })
   const cached = active
     ? (cache?.get(firstPage)?.data as ApiFindingListResponse | undefined)?.practice_counts
@@ -56,18 +60,23 @@ export function usePracticeCountsList(
   const onFirstPage = (apiFilters.page ?? 1) === 1
   const include = active && !opts.grouped && (onFirstPage || !cached)
   const listFilters = useMemo(
-    () => (include ? { ...apiFilters, include: INCLUDE_PRACTICE_COUNTS } : apiFilters),
+    (): FindingApiFilters => ({
+      ...apiFilters,
+      ...(include ? { include: INCLUDE_PRACTICE_COUNTS } : {}),
+      count: 'capped',
+    }),
     [apiFilters, include]
   )
   // The grouped view: one row and the counts.
   const grouped = active && opts.grouped
   const groupedFilters = useMemo(
-    () => ({
+    (): FindingApiFilters => ({
       ...apiFilters,
       page: 1,
       per_page: 1,
       sort: undefined,
       include: INCLUDE_PRACTICE_COUNTS,
+      count: 'capped',
     }),
     [apiFilters]
   )

@@ -1407,12 +1407,17 @@ function FindingsContent() {
             }
       )
       const listTotal = findingsResponse?.total
-      if (exportTruncated(listTotal, maxRows)) {
+      const listCapped = findingsResponse?.total_capped === true
+      if (exportTruncated(listTotal, maxRows, listCapped)) {
         toast.warning(
-          t('findings.export.truncated', 'Exported the first {max} of {total} findings', {
-            max: formatNumber(maxRows ?? 0),
-            total: formatNumber(listTotal ?? 0),
-          }),
+          listCapped
+            ? t('findings.export.truncatedMore', 'Exported the first {max} findings. More match.', {
+                max: formatNumber(maxRows ?? 0),
+              })
+            : t('findings.export.truncated', 'Exported the first {max} of {total} findings', {
+                max: formatNumber(maxRows ?? 0),
+                total: formatNumber(listTotal ?? 0),
+              }),
           {
             description: t(
               'findings.export.truncatedHint',
@@ -2181,8 +2186,15 @@ function FindingsContent() {
 
   // The grouped views do not load the flat page; the tab count is the same number.
   const total = findingsResponse?.total ?? 0
+  // The server stopped counting: more match than `total` says ("10,000+").
+  const totalCapped = findingsResponse?.total_capped === true
   // The pager offers only pages the server answers (beyond that: narrow the filter).
   const reachable = reachableRows(total)
+  const totalLabel = totalCapped
+    ? t('findings.view.totalCapped', '{count}+ findings', { count: formatNumber(total) })
+    : t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
+        count: total,
+      })
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -2323,7 +2335,11 @@ function FindingsContent() {
           }),
         noun: (count) => t('findings.bulk.selectedNoun', 'findings selected', { count }),
         onSelectionChange: setBulkSelection,
-        matching: matchingFilter && total > 0 ? { total, max: BULK_BY_FILTER_MAX } : undefined,
+        // A capped total means more than the limit match: the bar then says to narrow.
+        matching:
+          matchingFilter && total > 0
+            ? { total: totalCapped ? total + 1 : total, max: BULK_BY_FILTER_MAX }
+            : undefined,
         actions: bulkActions,
         more: bulkMore,
       }
@@ -2573,6 +2589,7 @@ function FindingsContent() {
     onApply: (r, on) =>
       replaceUrlSearch(withQueryMode(applyTextFilter(searchParams, FILTER_BAR_SKIP_PARAMS, r), on)),
     resultCount: findingsLoading ? null : total,
+    resultCountCapped: totalCapped,
     recentScope: 'findings',
     testId: 'findings-query-editor',
   })
@@ -2967,13 +2984,12 @@ function FindingsContent() {
         !groupBy && (
           <ListCount
             total={total}
+            capped={totalCapped}
             // A failed load shows no count (the alert below says what failed).
             loading={(findingsLoading && !findingsResponse) || listLoadFailed}
             failed={countUnknown}
             onRetry={() => void mutateFindings()}
-            label={t('findings.view.total', '{count, plural, one {# finding} other {# findings}}', {
-              count: total,
-            })}
+            label={totalLabel}
           />
         )
       }
@@ -3286,7 +3302,7 @@ function FindingsContent() {
           getRowId={(f) => f.id}
           manualPagination
           rowCount={countUnknown ? undefined : reachable.rows}
-          rowCountCapped={reachable.capped}
+          rowCountCapped={totalCapped || reachable.capped}
           pagination={pagination}
           onPaginationChange={setPagination}
           pageSizeOptions={PAGE_SIZES}
@@ -3425,11 +3441,17 @@ function FindingsContent() {
               open={filterSheetOpen}
               onOpenChange={setFilterSheetOpen}
               title={t('findings.filters.title', 'Finding filters')}
-              resultLabel={t(
-                'findings.filters.show',
-                'Show {count, plural, one {# finding} other {# findings}}',
-                { count: total }
-              )}
+              resultLabel={
+                totalCapped
+                  ? t('findings.filters.showCapped', 'Show {count}+ findings', {
+                      count: formatNumber(total),
+                    })
+                  : t(
+                      'findings.filters.show',
+                      'Show {count, plural, one {# finding} other {# findings}}',
+                      { count: total }
+                    )
+              }
             >
               {/* On a phone the toolbar has no room for the fixed scopes: they
                   open this sheet. */}

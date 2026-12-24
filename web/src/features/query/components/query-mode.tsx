@@ -156,6 +156,8 @@ export interface ListQueryModeOptions {
   onApply: (result: ParseResult, active: boolean) => void
   /** The list's total, read out under the field. */
   resultCount?: number | null
+  /** The list stopped counting at resultCount: "10,000+ results". */
+  resultCountCapped?: boolean
   /** Fields the completion lists first (the open tab's own fields). */
   preferFields?: string[]
   /** Recent queries are kept per scope (an entity and tab). */
@@ -195,8 +197,18 @@ export function useListQueryMode(opts: ListQueryModeOptions): {
   query: ListSearchQuery
 } {
   const { t } = useTranslation()
-  const { entity, fq, params, active, resultCount, preferFields, recentScope, ariaLabel, testId } =
-    opts
+  const {
+    entity,
+    fq,
+    params,
+    active,
+    resultCount,
+    resultCountCapped,
+    preferFields,
+    recentScope,
+    ariaLabel,
+    testId,
+  } = opts
   const applied = useFilterText(entity, fq, params, active, opts.base)
   const [draft, setDraftState] = useState<string | null>(null)
   // The server's refusal of a text the mode switch tried to apply, or of a
@@ -301,6 +313,7 @@ export function useListQueryMode(opts: ListQueryModeOptions): {
             disabled={draft === null}
             autoFocus={switched}
             resultCount={resultCount}
+            resultCountCapped={resultCountCapped}
             preferFields={preferFields}
             recentScope={recentScope}
             ariaLabel={ariaLabel ?? t('queryInput.mode.label')}
