@@ -113,6 +113,7 @@
   "aiWork.noGround.never": "bí mật bị lộ, phát hiện do người viết và nội dung ra lệnh cho AI cần người xem.",
   "aiWork.noGround.not_recorded": "công cụ quét không ghi lại gì cho thấy điều đó.",
   "aiWork.noGround.other": "lý do khác.",
+  "aiWork.noGround.value_hidden": "giá trị đã được che, nên AI không phân biệt được giá trị mẫu với giá trị đang dùng.",
   "aiWork.notice.answers_fail.text": "Chúng không được tính là kết quả. Kiểm tra kết nối AI rồi chạy tiếp để hỏi lại.",
   "aiWork.notice.answers_fail.title": "Đã dừng: quá nhiều câu trả lời không dùng được",
   "aiWork.notice.budget.text": "AI tự chạy tiếp vào tháng sau, hoặc sớm hơn khi quản trị viên nền tảng tăng hạn mức.",
@@ -268,5 +269,6 @@
   "aiWork.why.other": "AI chưa kết luận được.",
   "aiWork.why.quote_not_sent": "AI trích một đoạn không có trong phát hiện.",
   "aiWork.why.text_gives_orders": "Nội dung phát hiện tìm cách ra lệnh cho AI. Cần người xem.",
-  "aiWork.why.two_answers": "Hỏi hai lần, AI trả lời hai kiểu khác nhau."
+  "aiWork.why.two_answers": "Hỏi hai lần, AI trả lời hai kiểu khác nhau.",
+  "aiWork.why.value_hidden": "Giá trị đã được che, nên AI không phân biệt được giá trị mẫu với giá trị đang dùng."
 }

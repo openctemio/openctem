@@ -21,6 +21,8 @@ export function NoFalsePositiveNote({ check }: { check: AICheck }) {
   if (rows.length === 0) return null
   const count = rows.reduce((sum, r) => sum + r.findings, 0)
   const toAsk = check.counts.total - check.counts.left_out - check.counts.answered
+  // These are not asked at all: "Real" is no possible answer for them.
+  const notAsked = rows.some((r) => r.reason === 'value_hidden')
   const helps = rows.some((r) => SETTINGS.has(r.reason))
   const all = helps
     ? t(
@@ -36,7 +38,7 @@ export function NoFalsePositiveNote({ check }: { check: AICheck }) {
       data-testid="ai-check-no-false-positive"
     >
       <p className="font-medium">
-        {count >= toAsk
+        {count >= toAsk && !notAsked
           ? all
           : t(
               'aiWork.noFalse.some',
