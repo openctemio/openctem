@@ -1456,6 +1456,9 @@ type AITriageConfig struct {
 	// allowance: a bucket per organization in front of the shared one, so
 	// one organization cannot starve the others. 0 turns it off.
 	RateLimitTenantRPM int
+	// RateLimitSet and RateLimitTenantSet: the environment names the number, it is
+	// not the default. Somebody chose it, so it holds for every call.
+	RateLimitSet, RateLimitTenantSet bool
 	// PlatformMaxParallel is how many calls the environment's platform provider
 	// gets at the same time (0: the default of its kind).
 	PlatformMaxParallel int
@@ -1481,11 +1484,8 @@ type AITriageConfig struct {
 	// Per-tenant monthly LLM token budget for platform AI (RFC-008). On by
 	// default: the platform's key is a shared cost.
 	BudgetEnabled bool
-	// BudgetStrict controls the fail-mode when the budget repo is
-	// unreachable. In production (strict=true) a repo outage blocks
-	// triage — we refuse to run without a running counter. In dev/
-	// staging (strict=false) we log and proceed. Defaults to false
-	// to match "flag off = zero behaviour change" on first deploy.
+	// BudgetStrict: when the budget counter cannot be read, a person's
+	// request is refused too. Work nobody asked for is refused either way.
 	BudgetStrict bool
 	// BudgetDefaultTokensPerMonth is the ceiling of a month's budget row
 	// when it is created (one row per organization and month). 0 =
@@ -1943,6 +1943,8 @@ func LoadWithExtensionKeys(extensionKeys []string) (*Config, error) {
 			GeminiAPIKey:                getEnv("GEMINI_API_KEY", ""),
 			RateLimitRPM:                getEnvInt("AI_RATE_LIMIT_RPM", 60),
 			RateLimitTenantRPM:          getEnvInt("AI_RATE_LIMIT_TENANT_RPM", 20),
+			RateLimitSet:                os.Getenv("AI_RATE_LIMIT_RPM") != "",
+			RateLimitTenantSet:          os.Getenv("AI_RATE_LIMIT_TENANT_RPM") != "",
 			PlatformMaxParallel:         getEnvInt("AI_PLATFORM_MAX_PARALLEL", 0),
 			TimeoutSeconds:              getEnvInt("AI_TIMEOUT_SECONDS", 60),
 			MaxTokens:                   getEnvInt("AI_MAX_TOKENS", 4096),

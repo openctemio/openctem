@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	_ "github.com/lib/pq"
@@ -170,8 +171,8 @@ func TestFindingTypeDetails_OddScannerValuesDoNotFailTheInsert(t *testing.T) {
 	if d.ComplianceResult != "" {
 		t.Errorf("a result the CHECK rejects should be stored empty, got %q", d.ComplianceResult)
 	}
-	if len(d.MisconfigPolicyID) != 100 {
-		t.Errorf("long policy id should be clipped to 100, got %d", len(d.MisconfigPolicyID))
+	if want := vulnerability.ShortenHashed(strings.Repeat("x", 300), 100); d.MisconfigPolicyID != want || utf8.RuneCountInString(want) != 100 {
+		t.Errorf("a long policy id should be shortened to 100 characters with its hash, got %q", d.MisconfigPolicyID)
 	}
 
 	// A finding with no type at all gets the column's default.

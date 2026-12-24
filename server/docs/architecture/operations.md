@@ -17,7 +17,7 @@ being findings work):
 ```json
 {
   "id": "0190...", "kind": "findings_bulk_status", "status": "running",
-  "total": 4200, "processed": 1300, "succeeded": 1290, "skipped": 6, "failed": 4,
+  "total": 4200, "processed": 1300, "succeeded": 1290, "skipped": 6, "failed": 4, "remaining": 2900,
   "items": [{"id": "<finding id>", "outcome": "failed", "reason": "..."}],
   "error": "", "created_at": "...", "updated_at": "...", "finished_at": null,
   "self": "/api/v1/operations/0190..."
@@ -25,7 +25,10 @@ being findings work):
 ```
 
 - `status`: `running`, `succeeded`, `failed` (the run stopped on an error,
-  `error` says why) or `interrupted`.
+  `error` says why), `interrupted`, or `stopped` (the creator's access changed
+  while it ran; `stop_reason` is `person_inactive` or `permission_lost`, and
+  `error` says it in words). Items already processed stay done.
+- `remaining`: how many items were not reached (`total` less `processed`).
 - `items`: the items that did not succeed, at most 200.
 - Poll every 1–2 seconds while `running`. Responses are `Cache-Control: no-store`.
 
@@ -47,8 +50,8 @@ being findings work):
   per-tenant advisory lock, so people creating at the same moment, on any
   replica, cannot overrun it together.
 - **Runner.** The run happens in the API process that took the request, with
-  the request's identity (tenant, user, data scope, permissions) and a
-  30-minute deadline. A panic in the run ends the operation as `failed` with a
+  the creator's rights as they are before each chunk
+  ([work-rights.md](work-rights.md)) and a 30-minute deadline. A panic in the run ends the operation as `failed` with a
   generic `error` (details go to the log only); it never stops the process. It is not queued across replicas; a durable runner is
   planned with the other kinds.
 - **Erasure.** Rows are deleted with their tenant or their creator's account.

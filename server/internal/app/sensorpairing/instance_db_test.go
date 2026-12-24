@@ -242,9 +242,10 @@ func TestInstanceEnrollment_RefusedUniformly_DB(t *testing.T) {
 		WHERE created_by_email = 'bootstrap' AND reason = 'bundled scanner' ORDER BY created_at DESC LIMIT 1`).Scan(&used); err != nil || used != nil {
 		t.Fatalf("expired token used_at %v (%v)", used, err)
 	}
-	// Refusals write no redemption row.
+	// Refusals write no redemption row; the refused start with the known,
+	// expired token is recorded as refused.
 	for _, a := range sink.actions() {
-		if a != admin.AuditActionInstanceTokenCreate {
+		if a != admin.AuditActionInstanceTokenCreate && a != admin.AuditActionInstanceTokenRefused {
 			t.Fatalf("refused redemption wrote %s", a)
 		}
 	}
