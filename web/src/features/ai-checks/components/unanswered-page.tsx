@@ -28,6 +28,7 @@ export function UnansweredPage({ id }: { id: string }) {
   const list = useListParams({})
   const { data: check } = useAICheck(id)
   useVisit(check)
+  const model = check?.model
   const { data, error, isLoading, isValidating, mutate } = useUnanswered(id, {
     page: list.page,
     perPage: list.perPage,
@@ -65,10 +66,10 @@ export function UnansweredPage({ id }: { id: string }) {
         meta: { kind: 'text', label: why },
         header: why,
         // The reason says what to do, so it takes a second line.
-        cell: ({ row }) => <CellText>{whyText(t, row.original)}</CellText>,
+        cell: ({ row }) => <CellText>{whyText(t, row.original, model)}</CellText>,
       },
     ]
-  }, [t])
+  }, [t, model])
 
   return (
     <Main>
@@ -107,7 +108,7 @@ export function UnansweredPage({ id }: { id: string }) {
               meta={[
                 <SeverityBadge key="s" severity={f.severity} />,
                 <span key="k">{kindLabel(t, f.kind)}</span>,
-                <span key="w">{whyText(t, f)}</span>,
+                <span key="w">{whyText(t, f, model)}</span>,
               ]}
             />
           )}
@@ -136,11 +137,11 @@ function FindingName({ item }: { item: UnansweredItem }) {
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-function whyText(t: Translate, item: UnansweredItem): string {
+function whyText(t: Translate, item: UnansweredItem, model?: string): string {
   if (item.outcome === 'left_out')
     return t('aiWork.without.leftOut', 'Not asked: {reason}', {
       reason: leftOutLabel(t, item.reason),
     })
   if (item.reason === 'no_answer') return t('aiWork.without.noAnswer', 'The AI gave no answer.')
-  return triageFailureMessage(t, item.reason)
+  return triageFailureMessage(t, item.reason, model)
 }

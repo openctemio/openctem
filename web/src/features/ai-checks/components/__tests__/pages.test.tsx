@@ -1221,6 +1221,25 @@ describe('the findings without an answer', () => {
     )
   })
 
+  it('names the model where the reason is about the model', async () => {
+    serve({
+      [base]: aiCheck(),
+      [`${base}/unanswered?page=1&per_page=25`]: {
+        data: [
+          {
+            ...{ finding_id: 'a', title: 'SQL query', location: '', kind: 'code' },
+            ...{ severity: 'high', outcome: 'failed', reason: 'model_unfit' },
+          },
+        ],
+        ...{ total: 1, page: 1, per_page: 25 },
+      },
+    })
+    show(<UnansweredPage id="c1" />)
+    expect(
+      (await screen.findAllByText(/The model model-1 often leaves out/)).length
+    ).toBeGreaterThan(0)
+  })
+
   it('is reached from the numbers of the work', async () => {
     serve({ [base]: aiCheck() })
     show(<AICheckPage id="c1" />)
