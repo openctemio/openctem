@@ -146,7 +146,7 @@ export function ItemsViz({
   const { t, locale } = useTranslation()
   const rows = result.rows.slice(0, limit)
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1">
+    <div className="@container flex min-h-0 flex-1 flex-col gap-1">
       <ul className="flex flex-col divide-y">
         {rows.map((r) => {
           // A finding with no severity or the stored "none" still gets a dot
@@ -155,52 +155,67 @@ export function ItemsViz({
           const sev = rawSev && isSeverity(rawSev) ? rawSev : null
           const sevLabel = sev ? t(`severity.${sev}`, sev) : t('severity.unknown', 'Unknown')
           const body = (
-            <div className="flex items-center gap-2 py-1.5 text-sm">
-              <span
-                className="inline-flex size-2 shrink-0 items-center"
-                title={sevLabel}
-                data-testid="items-severity-dot"
-              >
+            <div
+              data-testid="items-row"
+              className="flex flex-col gap-0.5 py-1.5 text-sm @xl:flex-row @xl:items-center @xl:gap-2"
+            >
+              <div className="flex min-w-0 items-center gap-2 @xl:flex-1">
                 <span
-                  className={cn(
-                    'size-2 rounded-full',
-                    sev ? SEVERITY_DOT_COLORS[sev] : 'bg-muted-foreground/40'
-                  )}
-                  aria-hidden
-                />
-                <span className="sr-only">{sevLabel}</span>
-              </span>
-              {r.priority &&
-                (isPriorityClass(r.priority) ? (
-                  <PriorityBadge priorityClass={r.priority} />
-                ) : (
-                  <Badge variant="outline" className="shrink-0 tabular-nums">
-                    {r.priority}
-                  </Badge>
-                ))}
-              {r.kev && <KevBadge label={t('dashboardKit.items.kev', 'KEV')} />}
-              {/* The finding's title and its asset are names: they may end in
-                  an ellipsis, with the whole name as their title. */}
-              {r.title?.trim() ? (
-                <span data-cut-tooltip title={r.title} className="min-w-0 flex-1 truncate">
-                  {r.title}
-                </span>
-              ) : (
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                  {t('dashboardKit.items.untitled', 'Untitled finding')}
-                </span>
-              )}
-              {r.asset && (
-                <span
-                  data-cut-tooltip
-                  title={r.asset}
-                  className="hidden max-w-[10rem] truncate text-xs text-muted-foreground sm:inline"
+                  className="inline-flex size-2 shrink-0 items-center"
+                  title={sevLabel}
+                  data-testid="items-severity-dot"
                 >
-                  {r.asset}
+                  <span
+                    className={cn(
+                      'size-2 rounded-full',
+                      sev ? SEVERITY_DOT_COLORS[sev] : 'bg-muted-foreground/40'
+                    )}
+                    aria-hidden
+                  />
+                  <span className="sr-only">{sevLabel}</span>
                 </span>
-              )}
-              <EpssBar score={r.epss} className="hidden shrink-0 sm:inline-flex" />
-              <DueLabel dueAt={r.due_at} />
+                {r.priority &&
+                  (isPriorityClass(r.priority) ? (
+                    <PriorityBadge priorityClass={r.priority} />
+                  ) : (
+                    <Badge variant="outline" className="shrink-0 tabular-nums">
+                      {r.priority}
+                    </Badge>
+                  ))}
+                {r.kev && <KevBadge label={t('dashboardKit.items.kev', 'KEV')} />}
+                {/* The title is what people need: it keeps the most room and
+                    never gives way to the host, the EPSS bar or the due text. */}
+                {r.title?.trim() ? (
+                  <span
+                    data-cut-tooltip
+                    title={r.title}
+                    className="min-w-0 flex-1 line-clamp-2 break-words @xl:line-clamp-1 @xl:min-w-[8rem]"
+                  >
+                    {r.title}
+                  </span>
+                ) : (
+                  <span className="min-w-0 flex-1 line-clamp-2 text-muted-foreground @xl:line-clamp-1 @xl:min-w-[8rem]">
+                    {t('dashboardKit.items.untitled', 'Untitled finding')}
+                  </span>
+                )}
+              </div>
+              {/* Host, EPSS bar and due text: under the title in a narrow card,
+                  after it in a wide one, and they give way first. */}
+              <div className="flex min-w-0 items-center gap-2 ps-4 @xl:ps-0">
+                {r.asset && (
+                  <span
+                    data-cut-tooltip
+                    title={r.asset}
+                    className="min-w-0 flex-1 truncate text-xs text-muted-foreground @xl:max-w-[10rem] @xl:flex-none"
+                  >
+                    {r.asset}
+                  </span>
+                )}
+                <EpssBar score={r.epss} className="hidden shrink-0 @3xl:inline-flex" />
+                <span className="ms-auto shrink-0 @xl:ms-0">
+                  <DueLabel dueAt={r.due_at} />
+                </span>
+              </div>
             </div>
           )
           return (
