@@ -37,12 +37,13 @@ const VIEWS = [
   },
 ]
 const quickViews = { data: { views: VIEWS, include_informational: false } as unknown }
-const findingQueue = vi.fn((_params?: string, _sort?: string, _enabled?: boolean) => ({
+const emptyQueue = (_params?: string, _sort?: string, _enabled?: boolean) => ({
   data: { data: [] as unknown[], total: 0 },
   error: undefined,
   isLoading: false,
   mutate: vi.fn(),
-}))
+})
+const findingQueue = vi.fn(emptyQueue)
 let approvalRows: unknown[] = []
 const approvalQueue = vi.fn((_queue: string, _perPage: number) => ({
   data: {
@@ -131,8 +132,9 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
   ApprovalFindingSummary: ({ findingTitle }: { findingTitle?: string }) => <p>{findingTitle}</p>,
 }))
 
+const ownedCount = vi.fn((_enabled: boolean) => 3 as number | undefined)
 vi.mock('../components/owned-assets-link', () => ({
-  useOwnedAssetCount: () => 3,
+  useOwnedAssetCount: (enabled: boolean) => ownedCount(enabled),
   OwnedAssetsLinkButton: ({ count }: { count: number }) => (
     <a href="/assets?owned_by=me">Assets I own {count}</a>
   ),
@@ -169,6 +171,8 @@ const request = (over: Record<string, unknown> = {}) => ({
 describe('My Work page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    findingQueue.mockImplementation(emptyQueue)
+    ownedCount.mockImplementation(() => 3)
     search.value = ''
     locale = 'en'
     approvalRows = []
@@ -186,6 +190,36 @@ describe('My Work page', () => {
     expect(link.getAttribute('href')).toBe('/assets?owned_by=me')
     // Not a tab: the tab row is unchanged.
     expect(screen.queryByRole('tab', { name: /Assets I own/ })).toBeNull()
+  })
+
+  it("reads the owned asset count only after the page's own content", () => {
+    // The open queue's rows are still on their way: no count read yet.
+    findingQueue.mockImplementation(() => ({
+      data: undefined as unknown as { data: unknown[]; total: number },
+      error: undefined,
+      isLoading: true,
+      mutate: vi.fn(),
+    }))
+    ownedCount.mockImplementation(() => undefined)
+    const { rerender } = renderPage()
+    expect(ownedCount).toHaveBeenCalled()
+    expect(ownedCount.mock.calls.every(([enabled]) => enabled === false)).toBe(true)
+    expect(screen.queryByRole('link', { name: /Assets I own/ })).toBeNull()
+
+    // The rows arrived: the count read may start, and stays on.
+    findingQueue.mockImplementation(() => ({
+      data: { data: [], total: 0 },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    }))
+    ownedCount.mockImplementation(() => 3)
+    rerender(
+      <TooltipProvider>
+        <MyWorkPage />
+      </TooltipProvider>
+    )
+    expect(ownedCount.mock.calls.at(-1)?.[0]).toBe(true)
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {

@@ -6,7 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, renderHook, screen } from '@testing-library/react'
 import en from '@/lib/i18n/dictionaries/en/myWork.json'
 import vi_ from '@/lib/i18n/dictionaries/vi/myWork.json'
 
@@ -50,7 +50,7 @@ vi.mock('@/features/assets/hooks/use-assets', async (orig) => ({
   useAssets: (f?: Record<string, unknown>) => useAssets(f),
 }))
 
-import { OwnedAssetsLink } from '../components/owned-assets-link'
+import { OwnedAssetsLink, useOwnedAssetCount } from '../components/owned-assets-link'
 import { toSearchFilters } from '@/features/assets/lib/inventory-search-filters'
 
 describe('Assets I own link', () => {
@@ -100,6 +100,12 @@ describe('Assets I own link', () => {
     perms.clear()
     const { container } = render(<OwnedAssetsLink />)
     expect(container.textContent).toBe('')
+    for (const [f] of useAssets.mock.calls) expect(f?.skip).toBe(true)
+  })
+
+  it('makes no read until the page lets it start', () => {
+    const { result } = renderHook(() => useOwnedAssetCount(false))
+    expect(result.current).toBeUndefined()
     for (const [f] of useAssets.mock.calls) expect(f?.skip).toBe(true)
   })
 
