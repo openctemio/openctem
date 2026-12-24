@@ -603,13 +603,15 @@ func TestQueueWorker_OneBadFindingHoldsNobodyUp(t *testing.T) {
 
 // A finding whose call the provider answers with an error of its server, or as
 // overload, each time looks like a provider that is away. It is tried again
-// behind the others, or it would hold every request of the connection for a day.
+// behind the others, or it would hold up everything else its person asked for, for
+// a day. Requests of other people have their own turns.
 func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
 	for name, fails := range map[string]error{"server error": llm.ErrUnavailable, "overloaded": llm.ErrRateLimited} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
-				bad := r.press(aitriagedom.LanePress, shared.NewID())
+				person := shared.NewID()
+				bad := r.press(aitriagedom.LaneChosen, person)
 				r.model.fail = func(int64) error {
 					r.q.mu.Lock()
 					defer r.q.mu.Unlock()
@@ -620,7 +622,7 @@ func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
 				}
 				others := make([]*memRun, 0, 20) // more than run at the same time
 				for range cap(others) {
-					others = append(others, r.press(aitriagedom.LanePress, shared.NewID()))
+					others = append(others, r.press(aitriagedom.LaneChosen, person))
 				}
 				w := r.replica(t.Context())
 				time.Sleep(5 * time.Minute)
