@@ -97,7 +97,7 @@ func (p *Planner) flush(ctx context.Context, rs *runState, tenantID shared.ID) (
 	if err != nil {
 		return sent, err
 	}
-	if state.LastFoldAt != nil && now.Sub(*state.LastFoldAt) < time.Hour {
+	if foldedThisHour(state.LastFoldAt, now) {
 		return sent, nil // the rest waits for the next hour
 	}
 	p.sendSummary(ctx, pol, tenantID, rest, false)
@@ -106,6 +106,11 @@ func (p *Planner) flush(ctx context.Context, rs *runState, tenantID shared.ID) (
 		return sent, err
 	}
 	return sent + 1, p.store.MarkNotified(ctx, tenantID, ids(rest), threatalert.LevelImmediate, false, now)
+}
+
+// foldedThisHour reports whether the last summary is less than an hour old.
+func foldedThisHour(last *time.Time, now time.Time) bool {
+	return last != nil && now.Sub(*last) < time.Hour
 }
 
 func ids(as []*threatalert.Alert) []shared.ID {
