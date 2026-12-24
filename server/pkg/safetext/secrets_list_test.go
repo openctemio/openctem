@@ -12,7 +12,8 @@ import (
 
 // secretCase is one entry of testdata/secrets.json, the one list of what is a
 // secret and what is not. It runs through RedactSecrets and FindSecrets here
-// and through the AI masker in pkg/aimask.
+// and through the AI masker in pkg/aimask. The values are made up; the key ids are
+// written with an escape, so that the file holds nothing shaped like a key.
 type secretCase struct {
 	Name string   `json:"name"`
 	In   string   `json:"in"`
