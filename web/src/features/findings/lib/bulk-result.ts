@@ -225,6 +225,7 @@ export const FIX_REFUSAL_CODES = [
   'not_fix_applied',
   'evidence_required',
   'checklist_required',
+  'fix_claimer',
   'missing_permission',
   'lifecycle_refused',
   'note_required',
@@ -250,6 +251,11 @@ export function fixRefusalText(t: Translate, code: string | undefined): string {
       return t(
         'findings.fixRefusal.checklist_required',
         'Needs the verification checklist completed, or a retest that confirms the fix'
+      )
+    case 'fix_claimer':
+      return t(
+        'findings.fixRefusal.fix_claimer',
+        'You marked this fix applied. Someone else verifies it'
       )
     case 'missing_permission':
       return t('findings.fixRefusal.missing_permission', 'You do not have permission')

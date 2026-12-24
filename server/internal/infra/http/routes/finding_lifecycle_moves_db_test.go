@@ -175,19 +175,24 @@ func TestFindingLifecycle_CannotBypassTheEngine_DB(t *testing.T) {
 	}
 
 	// The listed close does not skip the platform: no findings:verify, 403;
-	// a high finding without its checklist or a retest, refused.
+	// a high finding by the person who fixed it, or by someone else without
+	// its checklist or a retest, refused.
 	if code, body := patch(rgMemberPerms, map[string]any{"status": "resolved", "sub_status_id": fx.bounty.String(), "resolution": "paid"}); code != http.StatusForbidden {
 		t.Fatalf("listed close without findings:verify: %d %.300s", code, body)
 	}
-	if code, body := patch(rgVerifierPerms(), map[string]any{"status": "resolved", "sub_status_id": fx.bounty.String(), "resolution": "paid"}); code != http.StatusBadRequest || !strings.Contains(body, "checklist") {
+	paid := map[string]any{"status": "resolved", "sub_status_id": fx.bounty.String(), "resolution": "paid"}
+	if code, body := patch(rgVerifierPerms(), paid); code != http.StatusForbidden || !strings.Contains(body, "VERIFIER_IS_FIX_CLAIMER") {
+		t.Fatalf("listed close of a high finding by its fixer: %d %.300s", code, body)
+	}
+	if code, body := h.doPerms(h.owner, rgVerifierPerms(), http.MethodPatch, "/api/v1/findings/"+fa.String()+"/status", paid); code != http.StatusBadRequest || !strings.Contains(body, "checklist") {
 		t.Fatalf("listed close of a high finding without evidence: %d %.300s", code, body)
 	}
 	if h.statusOf(fa) != "fix_applied" {
 		t.Fatalf("a refused close moved the finding to %s", h.statusOf(fa))
 	}
-	// A medium finding: the verifier closes it onto the bound closure reason.
+	// A medium finding: another verifier closes it onto the bound closure reason.
 	h.exec(`UPDATE findings SET severity = 'medium' WHERE id = $1`, fa.String())
-	if code, body := patch(rgVerifierPerms(), map[string]any{"status": "resolved", "sub_status_id": fx.bounty.String(), "resolution": "paid the reporter"}); code != http.StatusOK {
+	if code, body := h.doPerms(h.owner, rgVerifierPerms(), http.MethodPatch, "/api/v1/findings/"+fa.String()+"/status", map[string]any{"status": "resolved", "sub_status_id": fx.bounty.String(), "resolution": "paid the reporter"}); code != http.StatusOK {
 		t.Fatalf("close as bounty paid: %d %.300s", code, body)
 	}
 	var reason string
