@@ -405,7 +405,11 @@ func (r taskIssueReader) OpenMemberIDs(ctx context.Context, tenantID, taskID sha
 // task; a larger task is refused (fail closed) rather than half checked.
 const maxEgressTaskMembers = 10000
 
+// EgressMemberIDs lists every finding of the task for the outbound gate. The
+// member list narrows to the recorded viewer; the gate must see all of them,
+// whoever asks.
 func (r taskIssueReader) EgressMemberIDs(ctx context.Context, tenantID, taskID shared.ID) ([]shared.ID, error) {
+	ctx = shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true})
 	const pageSize = 500
 	var ids []shared.ID
 	for page := 1; ; page++ {
