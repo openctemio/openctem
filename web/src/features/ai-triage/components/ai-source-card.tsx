@@ -342,7 +342,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
         {own && (
           <div className="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor={`${id}-provider`}>
                 {t('settings.ai.source.provider', 'Provider')}
               </Label>
@@ -362,7 +362,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 />
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid content-start gap-1.5">
               <Label htmlFor={`${id}-model`}>{t('settings.ai.source.model', 'Model')}</Label>
               <Input
                 id={`${id}-model`}

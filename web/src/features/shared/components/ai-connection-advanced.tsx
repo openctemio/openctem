@@ -310,6 +310,8 @@ function ExtraHeaders({ id, saved, value, onChange, disabled }: ExtraHeadersProp
   const { t } = useTranslation()
   const rows = value ?? []
   const keeps = value === null && saved.length > 0
+  // A row somebody just added is not a mistake yet.
+  const started = !validHeaders(rows.filter((r) => r.name !== '' || r.value !== ''))
   const nameLabel = t('settings.aiConnection.header', 'Header name')
   const valueLabel = t('settings.aiConnection.headerValue', 'Value')
   const change = (at: number, patch: Partial<ExtraHeader>) =>
@@ -373,7 +375,7 @@ function ExtraHeaders({ id, saved, value, onChange, disabled }: ExtraHeadersProp
         </div>
       ))}
       {!validHeaders(value) && (
-        <p className="text-sm text-destructive">
+        <p className={cn('text-sm', started ? 'text-destructive' : 'text-muted-foreground')}>
           {t(
             'settings.aiConnection.headersError',
             'Each header needs its own name (letters, digits, - and _) and a value.'
