@@ -34,7 +34,8 @@ func TestWriteSignedInReturnsCSRFToken(t *testing.T) {
 	for _, c := range rec.Result().Cookies() {
 		// The console may answer on localhost next to its own name: its cookies
 		// stay with the host that set them, under the admin path.
-		if c.Domain != "" || !strings.HasPrefix(c.Path, "/api/v1/admin") {
+		// (MaxAge below 0 only clears a cookie of an older release.)
+		if c.Domain != "" || (c.MaxAge >= 0 && !strings.HasPrefix(c.Path, "/api/v1/admin")) {
 			t.Errorf("cookie %s: domain %q path %q", c.Name, c.Domain, c.Path)
 		}
 		if c.Name == middleware.AdminCSRFCookie && c.Path == "/api/v1/admin" {
