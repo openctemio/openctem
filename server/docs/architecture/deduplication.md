@@ -172,9 +172,14 @@ A value longer than the platform stores never loses the finding
   broken one. A CVSS vector over 255 characters is left out of its column and
   stays in the list of scores.
 - The complete rule id, correlation id, resource name and link are in the
-  finding's source data, up to 4,096 characters each.
+  finding's source data (`complete.*`), up to 4,096 characters each. A longer one
+  is cut there, with a mark.
+- **A title and a rule name** are cut at 500 characters with a mark
+  (`text_caps.go`); no complete copy is kept.
 
-The receipt counts these findings (`address_shortened`, `value_shortened`).
+The receipt counts these findings (`address_shortened`, `value_shortened`), and
+those whose complete value was not kept (`complete_value_not_kept`: every
+address over 16 KB, and any other value over 4,096 characters).
 
 ### Recipe versions and the re-key
 

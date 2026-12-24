@@ -23,13 +23,18 @@ export const RECEIPT_OUTCOME_CODES = [
   'split',
   'address_shortened',
   'value_shortened',
+  'complete_value_not_kept',
 ] as const
 
 /**
  * Codes that only say something about findings counted elsewhere: no part of
  * the reconciliation (ingestreceipt.IsNote).
  */
-const RECEIPT_NOTE_CODES: ReadonlySet<string> = new Set(['address_shortened', 'value_shortened'])
+const RECEIPT_NOTE_CODES: ReadonlySet<string> = new Set([
+  'address_shortened',
+  'value_shortened',
+  'complete_value_not_kept',
+])
 
 export type ReceiptOutcomeCode = (typeof RECEIPT_OUTCOME_CODES)[number]
 
@@ -68,7 +73,12 @@ export function receiptOutcomeLabel(t: T, code: ReceiptOutcomeCode): string {
     case 'value_shortened':
       return t(
         'findings.receipts.outcome.value_shortened',
-        'Stored with another value shortened, complete in the source data'
+        'Stored with another value shortened'
+      )
+    case 'complete_value_not_kept':
+      return t(
+        'findings.receipts.outcome.complete_value_not_kept',
+        'Of these, the complete value was too long to keep'
       )
   }
 }

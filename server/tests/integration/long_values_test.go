@@ -101,8 +101,8 @@ func TestLongAddress_OverTheBoundStaysApart(t *testing.T) {
 	one, two := webAt(long+"/one"), webAt(long+"/two")
 	out := s.send(one, two, webAt("https://www.example.com/x"))
 	s.want("findings", "3", countFindings)
-	if out.Outcomes["address_shortened"] != 2 {
-		t.Fatalf("outcomes %v, want two shortened addresses", out.Outcomes)
+	if out.Outcomes["address_shortened"] != 2 || out.Outcomes["complete_value_not_kept"] != 2 {
+		t.Fatalf("outcomes %v, want two shortened addresses, not kept whole", out.Outcomes)
 	}
 	s.want("receipt", "2", `SELECT sum((outcomes->>'address_shortened')::int)::text FROM ingest_receipts WHERE tenant_id = $1`)
 	for _, f := range []ctis.Finding{one, two} {
@@ -186,11 +186,29 @@ func TestLongValues_AreStoredShortenedAndKeptWhole(t *testing.T) {
 		FROM findings WHERE tenant_id = $1`)
 	s.want("the long link", "0 1", `SELECT count(*) FILTER (WHERE hosted_viewer_uri LIKE '%vvv%') || ' ' || count(*) FILTER (WHERE source_extra->>'complete.hosted_viewer_uri' = $2)
 		FROM findings WHERE tenant_id = $1`, link)
-	if out.Outcomes["value_shortened"] != 2 {
-		t.Fatalf("outcomes %v, want two shortened values", out.Outcomes)
+	if out.Outcomes["value_shortened"] != 2 || out.Outcomes["complete_value_not_kept"] != 0 {
+		t.Fatalf("outcomes %v, want two shortened values, both kept whole", out.Outcomes)
 	}
 	s.send(fs...)
 	s.want("after the second scan", "3", countFindings)
+}
+
+// The source data has a limit, too: what is cut there says so and is counted,
+// and the other source data of the finding does not push it out.
+func TestLongValues_OverTheSourceDataLimit(t *testing.T) {
+	s := newLongScans(t)
+	f := webAt("https://www.example.com/x")
+	f.RuleID = strings.Repeat("r", vulnerability.MaxInteropSourceExtraValue+1)
+	f.SourceExtra = map[string]string{}
+	for i := range 10 {
+		f.SourceExtra[fmt.Sprintf("a%d", i)] = strings.Repeat("x", vulnerability.MaxInteropSourceExtraValue)
+	}
+	out := s.send(f)
+	if out.Outcomes["value_shortened"] != 1 || out.Outcomes["complete_value_not_kept"] != 1 {
+		t.Fatalf("outcomes %v, want one shortened value, not kept whole", out.Outcomes)
+	}
+	s.want("the kept value", fmt.Sprintf("%d %s", vulnerability.MaxInteropSourceExtraValue, ingest.TruncationMarker),
+		`SELECT length(source_extra->>'complete.rule_id') || ' ' || right(source_extra->>'complete.rule_id', length($2)) FROM findings WHERE tenant_id = $1`, ingest.TruncationMarker)
 }
 
 func TestLongValues_ReportHeaderDoesNotStopTheReport(t *testing.T) {

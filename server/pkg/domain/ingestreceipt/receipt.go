@@ -423,19 +423,22 @@ const (
 	// OutcomeValueShortened: findings with another value too long for its
 	// column (a rule id, a link). A note, as above.
 	OutcomeValueShortened = "value_shortened"
+	// OutcomeCompleteNotKept: findings of the two above whose complete value
+	// was too long for the source data as well. A note, as above.
+	OutcomeCompleteNotKept = "complete_value_not_kept"
 )
 
 // IsNote reports whether an outcome code only says something about findings
 // other counts hold already.
 func IsNote(code string) bool {
-	return code == OutcomeAddressShortened || code == OutcomeValueShortened
+	return code == OutcomeAddressShortened || code == OutcomeValueShortened || code == OutcomeCompleteNotKept
 }
 
 // AllOutcomes lists the outcome codes, in display order.
 func AllOutcomes() []string {
 	return []string{OutcomeMerged, OutcomeExposure, OutcomeSourceMitigated, OutcomeUnresolvedRef,
 		OutcomeOutOfContract, OutcomeReservedTool, OutcomeCompliancePassed, OutcomeComplianceState, OutcomeQuarantined, OutcomeSourceRetired, OutcomeSplit,
-		OutcomeAddressShortened, OutcomeValueShortened}
+		OutcomeAddressShortened, OutcomeValueShortened, OutcomeCompleteNotKept}
 }
 
 // Unaccounted is how many received findings no count and no outcome

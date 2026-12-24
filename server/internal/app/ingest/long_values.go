@@ -12,8 +12,9 @@ import (
 
 // Values longer than their column (docs/architecture/deduplication.md, "Long
 // values"). Such a value used to fail the insert, and the finding was lost.
-// Now the finding is stored, the complete value is kept in its source data and
-// the receipt counts it.
+// Now the finding is stored, the complete value is kept in its source data (up
+// to vulnerability.MaxInteropSourceExtraValue characters, cut with a mark) and
+// the receipt counts it, and counts apart where the complete value was not kept.
 //
 // A value that names something (the rule, the tool, a correlation) ends in a
 // hash of the complete one, so two long names never become one. A link is left
@@ -31,7 +32,7 @@ const (
 	maxASVSControlIDLen  = 50
 	maxASVSSectionLen    = 200
 	maxCVSSVectorLen     = 255
-	completeValuePrefix  = "complete."
+	completeValuePrefix  = vulnerability.CompleteValuePrefix
 	completeAddressHash  = completeValuePrefix + "location.path.sha256"
 	completeRuleID       = completeValuePrefix + "rule_id"
 	completeCorrelation  = completeValuePrefix + "correlation_id"
@@ -58,7 +59,10 @@ func shortenLongValues(report *ctis.Report) map[string]int {
 	}
 	out := map[string]int{}
 	for i := range report.Findings {
-		address, other := shortenFindingValues(&report.Findings[i])
+		address, other, lost := shortenFindingValues(&report.Findings[i])
+		if lost {
+			out[ingestreceipt.OutcomeCompleteNotKept]++
+		}
 		if address {
 			out[ingestreceipt.OutcomeAddressShortened]++
 		}
@@ -71,11 +75,12 @@ func shortenLongValues(report *ctis.Report) map[string]int {
 
 // shortenFindingValues does it for one finding. The address stays complete
 // here: the identity is made from it, and StoredPath shortens it when stored.
-func shortenFindingValues(f *ctis.Finding) (address, other bool) {
+// lost: a complete value was itself too long for the source data.
+func shortenFindingValues(f *ctis.Finding) (address, other, lost bool) {
 	complete := map[string]string{}
 	if l := f.Location; l != nil {
 		if stored := vulnerability.StoredPath(l.Path); stored != l.Path {
-			address = true
+			address, lost = true, true
 			complete[completeAddressHash] = vulnerability.HashText(l.Path)
 		}
 		l.Branch = vulnerability.ShortenHashed(l.Branch, maxBranchNameLen)
@@ -101,8 +106,12 @@ func shortenFindingValues(f *ctis.Finding) (address, other bool) {
 		if extra == nil {
 			extra = make(map[string]string, len(complete))
 		}
-		maps.Copy(extra, complete)
+		for k, v := range complete {
+			kept := (&textCapper{}).str(v, vulnerability.MaxInteropSourceExtraValue)
+			lost = lost || kept != v
+			extra[k] = kept
+		}
 		f.SourceExtra = extra
 	}
-	return address, other
+	return address, other, lost
 }
