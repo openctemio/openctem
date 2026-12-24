@@ -105,7 +105,7 @@ The count reads one organization's tasks by when they ended (`idx_commands_run_l
 - Another organization's run is not found; a lookup only ever reads the caller's organization.
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
   a caller without `findings:read` or with a restricted data scope, and a run about a finding is
-  read under the finding's rules.
+  read under the finding's rules, its pentest campaign included.
 - A caller with a limited data scope sees host rows and lookups only for hosts in their scope
   ([target names in scans and runs](scan-run-names.md)).
 - The lookup takes one host name or one IP address; no wildcard, prefix or pattern search.
