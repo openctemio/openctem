@@ -1,0 +1,152 @@
+package aitriage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+type fakePlatform struct{ to string }
+
+func (*fakePlatform) PlatformAI(context.Context) (provider, model, apiKey string, ok bool) {
+	return "openai_compatible", "m", "k", true
+}
+
+func (p *fakePlatform) Destination(context.Context) (string, error) { return p.to, nil }
+
+// A trial counts for the destination it was made with. Each of these leads to
+// another one, or to another model there.
+func TestPlaceForCheck_AnotherDestinationIsAnotherTrial(t *testing.T) {
+	h := newEgressHarness(t)
+	now := time.Now()
+	own := tenant.AISettings{Mode: tenant.AIModeBYOK, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: "https://ai.example.com/v1",
+		ModelOverride: "m", SignIn: "bearer", HeadersEnc: "one", CAPEM: "one", PerMinute: 10, MaxParallel: 2, EnabledAt: &now, EnabledBy: "admin"}
+	place := func(s tenant.AISettings) string {
+		t.Helper()
+		h.ai.mu.Lock()
+		h.ai.s = s
+		h.ai.mu.Unlock()
+		p, err := h.svc.PlaceForCheck(t.Context(), h.tenantID)
+		require.NoError(t, err)
+		require.Empty(t, p.Held)
+		require.NotEmpty(t, p.Fingerprint)
+		return p.Fingerprint
+	}
+	first := place(own)
+	for name, change := range map[string]func(*tenant.AISettings){
+		"provider":      func(s *tenant.AISettings) { s.Provider = tenant.LLMProviderAnthropicCompatible },
+		"address":       func(s *tenant.AISettings) { s.BaseURL = "https://other.example.com/v1" },
+		"model":         func(s *tenant.AISettings) { s.ModelOverride = "n" },
+		"sign-in":       func(s *tenant.AISettings) { s.SignIn = "none" },
+		"extra headers": func(s *tenant.AISettings) { s.HeadersEnc = "two" },
+		"authority":     func(s *tenant.AISettings) { s.CAPEM = "two" },
+	} {
+		s := own
+		change(&s)
+		require.NotEqual(t, first, place(s), name)
+	}
+	// Speed is no destination, and another key opens the same one.
+	s := own
+	s.PerMinute, s.MaxParallel, s.APIKey = 20, 4, "another"
+	require.Equal(t, first, place(s))
+
+	platform := &fakePlatform{to: "a"}
+	h.svc.SetPlatformAISource(platform)
+	s = tenant.AISettings{Mode: tenant.AIModePlatform, EnabledAt: &now, EnabledBy: "admin"}
+	first = place(s)
+	require.Equal(t, first, place(s))
+	platform.to = "b"
+	require.NotEqual(t, first, place(s), "the platform's destination")
+
+	set := aidom.DefaultUseCaseSetting()
+	set.Ceiling = "restricted"
+	h.svc.SetUseCases(fakeUseCases{set: set})
+	require.NotEqual(t, place(s), first)
+}
+
+// A press asks up to three questions, one after another. None of them is ended
+// while the connection still has time for its answer.
+func TestMaxClaimTime_HoldsEveryQuestion(t *testing.T) {
+	require.GreaterOrEqual(t, aitriagedom.MaxClaimTime, 3*llm.MaxAnswerTime+2*time.Minute)
+}
+
+// What a check can still use this month ends where the budget refuses the next
+// call, which can be below the limit.
+func TestMonth_EndsWhereTheBudgetRefuses(t *testing.T) {
+	h := newEgressHarness(t)
+	month := func(row *BudgetRow, on bool) *aicheck.Month {
+		t.Helper()
+		h.svc.SetBudgetService(NewBudgetService(&budgetRepoMock{row: row}, BudgetServiceConfig{Enabled: on}, nopLog()))
+		m, err := h.svc.Month(t.Context(), h.tenantID)
+		require.NoError(t, err)
+		return m
+	}
+	end := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	require.Equal(t, &aicheck.Month{Left: 400, RenewsAt: end}, month(&BudgetRow{TokenLimit: 1000, TokensUsed: 500, BlockThresholdPct: 90, PeriodEnd: end}, true))
+	require.Equal(t, &aicheck.Month{Left: 0, RenewsAt: end}, month(&BudgetRow{TokenLimit: 1000, TokensUsed: 950, BlockThresholdPct: 90, PeriodEnd: end}, true))
+	require.Nil(t, month(&BudgetRow{TokensUsed: 950}, true), "no limit")
+	require.Nil(t, month(&BudgetRow{TokenLimit: 1000}, false), "budgets are off")
+}
+
+// The evidence switch is part of what a trial was made with.
+func TestPlaceForCheck_TheEvidenceSwitchIsAnotherTrial(t *testing.T) {
+	h := newEgressHarness(t)
+	place := func(off bool) string {
+		t.Helper()
+		h.svc.SetCheckQuestions(nil, fakeEvidence{off: off})
+		p, err := h.svc.PlaceForCheck(t.Context(), h.tenantID)
+		require.NoError(t, err)
+		require.NotEmpty(t, p.Fingerprint)
+		return p.Fingerprint
+	}
+	require.NotEqual(t, place(true), place(false))
+	require.Equal(t, place(true), place(true))
+	h.svc.SetCheckQuestions(nil, fakeEvidence{err: errors.New("database away")})
+	_, err := h.svc.PlaceForCheck(t.Context(), h.tenantID)
+	require.Error(t, err, "not known is not off")
+}
+
+// A name that does not resolve for a while is a model that does not answer: a
+// check waits and goes on by itself. An address that may not be used needs a person.
+func TestPlaceForCheck_TheAddressDoesNotResolve(t *testing.T) {
+	h := newEgressHarness(t)
+	for err, held := range map[error]aicheck.Held{
+		llm.ErrUnavailable:           aicheck.HeldAway,
+		llm.ErrAddressNotAllowed:     aicheck.HeldNotAllowed,
+		llm.ErrProviderNotConfigured: aicheck.HeldNotAllowed,
+	} {
+		h.svc.llmFactory = fakeFactory{err: fmt.Errorf("factory: %w", err)}
+		p, perr := h.svc.PlaceForCheck(t.Context(), h.tenantID)
+		require.NoError(t, perr)
+		require.Equal(t, held, p.Held, err)
+	}
+}
+
+// The question of a check, and a press, wait for the name to resolve again.
+func TestProcessTriage_TheAddressDoesNotResolve(t *testing.T) {
+	r := newQuestionRig(t, vulnerability.SeverityLow, &scripted{}, webEvidence(true))
+	r.svc.llmFactory = fakeFactory{err: llm.ErrUnavailable}
+	ask := func() error {
+		ctx := aitriagedom.WithClaim(t.Context(), aitriagedom.ClaimedRun{Run: r.row.ID(), Tenant: r.tenantID, Finding: r.f.ID(), Claim: 1, Check: true})
+		return r.svc.ProcessTriage(aitriagedom.WithRetriesLeft(ctx, true), r.row.ID(), r.tenantID, r.f.ID())
+	}
+	var waits *aitriagedom.WaitsError
+	require.ErrorAs(t, ask(), &waits)
+	require.Equal(t, aitriagedom.WaitProviderAway, waits.Reason)
+	require.NotEqual(t, aitriagedom.TriageStatusFailed, r.row.Status())
+
+	r.svc.llmFactory = fakeFactory{err: llm.ErrAddressNotAllowed}
+	require.False(t, errors.As(ask(), &waits))
+	require.Equal(t, aitriagedom.TriageStatusFailed, r.triage.rows[r.row.ID()].Status())
+}

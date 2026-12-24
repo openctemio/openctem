@@ -216,7 +216,8 @@ func (r *AITriageRepository) GetByID(ctx context.Context, tenantID, id shared.ID
 	return r.scanOne(r.db.QueryRowContext(ctx, query, id, tenantID))
 }
 
-// GetByFindingID retrieves the latest triage result for a finding.
+// GetByFindingID retrieves the latest triage result for a finding. A question of
+// an AI check is none: it has an answer of its own.
 func (r *AITriageRepository) GetByFindingID(ctx context.Context, tenantID, findingID shared.ID) (*aitriage.TriageResult, error) {
 	query := `
 		SELECT
@@ -230,7 +231,7 @@ func (r *AITriageRepository) GetByFindingID(ctx context.Context, tenantID, findi
 			related_cves, related_cwes, raw_response, analysis_summary,
 			metadata, created_at, updated_at
 		FROM ai_triage_results
-		WHERE finding_id = $1 AND tenant_id = $2
+		WHERE finding_id = $1 AND tenant_id = $2 AND lane IS DISTINCT FROM ` + aiQueueOfChecks + `
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
@@ -238,11 +239,35 @@ func (r *AITriageRepository) GetByFindingID(ctx context.Context, tenantID, findi
 	return r.scanOne(r.db.QueryRowContext(ctx, query, findingID, tenantID))
 }
 
-// ListByFindingID retrieves all triage results for a finding (history).
+// LastAnswer retrieves the finding's latest completed result. The question of an
+// AI check is none.
+func (r *AITriageRepository) LastAnswer(ctx context.Context, tenantID, findingID shared.ID) (*aitriage.TriageResult, error) {
+	query := `
+		SELECT
+			id, tenant_id, finding_id,
+			triage_type, requested_by, requested_at,
+			status, started_at, completed_at, error_message,
+			llm_provider, llm_model, prompt_tokens, completion_tokens,
+			severity_assessment, severity_justification, risk_score,
+			exploitability, exploitability_details, business_impact,
+			priority_rank, remediation_steps, false_positive_likelihood, false_positive_reason,
+			related_cves, related_cwes, raw_response, analysis_summary,
+			metadata, created_at, updated_at
+		FROM ai_triage_results
+		WHERE finding_id = $1 AND tenant_id = $2 AND status = 'completed' AND lane IS DISTINCT FROM ` + aiQueueOfChecks + `
+		ORDER BY created_at DESC
+		LIMIT 1
+	`
+
+	return r.scanOne(r.db.QueryRowContext(ctx, query, findingID, tenantID))
+}
+
+// ListByFindingID retrieves all triage results for a finding (history),
+// without the questions of AI checks.
 func (r *AITriageRepository) ListByFindingID(ctx context.Context, tenantID, findingID shared.ID, limit, offset int) ([]*aitriage.TriageResult, int, error) {
 	countQuery := `
 		SELECT COUNT(*) FROM ai_triage_results
-		WHERE finding_id = $1 AND tenant_id = $2
+		WHERE finding_id = $1 AND tenant_id = $2 AND lane IS DISTINCT FROM ` + aiQueueOfChecks + `
 	`
 
 	var total int
@@ -262,7 +287,7 @@ func (r *AITriageRepository) ListByFindingID(ctx context.Context, tenantID, find
 			related_cves, related_cwes, raw_response, analysis_summary,
 			metadata, created_at, updated_at
 		FROM ai_triage_results
-		WHERE finding_id = $1 AND tenant_id = $2
+		WHERE finding_id = $1 AND tenant_id = $2 AND lane IS DISTINCT FROM ` + aiQueueOfChecks + `
 		ORDER BY created_at DESC
 		LIMIT $3 OFFSET $4
 	`
@@ -892,6 +917,7 @@ func (r *AITriageRepository) AcquireTriageSlot(ctx context.Context, tenantID, re
 
 // FindStuckJobs finds triage jobs that started and did not end for too long.
 // A job that waits is not stuck, however long the queue is.
+// Nor is one that a worker of the queue holds, however long the model takes.
 // Used by recovery job to mark them as failed.
 // stuckDuration: how long a job must be stuck before being considered for recovery.
 func (r *AITriageRepository) FindStuckJobs(ctx context.Context, stuckDuration time.Duration, limit int) ([]*aitriage.TriageResult, error) {
@@ -908,6 +934,7 @@ func (r *AITriageRepository) FindStuckJobs(ctx context.Context, stuckDuration ti
 			metadata, created_at, updated_at
 		FROM ai_triage_results
 		WHERE status = 'processing' AND started_at < NOW() - $1::interval
+		  AND (claimed_until IS NULL OR claimed_until < NOW())
 		ORDER BY requested_at ASC
 		LIMIT $2
 	`

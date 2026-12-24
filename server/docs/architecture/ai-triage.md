@@ -64,7 +64,12 @@ platform administrator sets up a provider in the console) or
   the installation (a platform administrator sets it up in the console), or
   the monthly allowance used up. A refused request (for example
   `AI_POLICY_RESTRICTED`) and a failed triage show a translated message for
-  their code; one toast per run.
+  their code; one toast per run. After a failure it reads "Retry AI triage"
+  and always asks the model.
+- The Overview tab and the AI card of triage mode keep the last completed answer while a newer
+  run waits, runs or has failed (`last_answer` in `GET /findings/{id}/ai-triage`).
+  A failed run is one line above it: when, why, and "Try again"
+  ([spec](../specs/ai-triage-failed-try.md)).
 - The Overview tab shows the false-positive likelihood (older activity rows,
   which stored the model's confidence that the finding is real, are shown as
   the inverse band).
@@ -82,7 +87,11 @@ platform administrator sets up a provider in the console) or
   cap counts every organization's tokens, with the platform key or its own.
   This is deliberate: an organization on its own provider is also stopped at
   the cap, so an administrator can use it as a spend limit on the organization's
-  own account. The cap is set by the platform administrator.
+  own account. A platform administrator sets it for one organization in the
+  console (Organizations, the organization, Limits;
+  `/api/v1/admin/tenants/{tenantId}/ai-budget`, table `ai_budget_limits`); it
+  holds from the next request to the AI and in the months after. Without it the
+  installation's default applies.
 - Provider rate limit: `AI_RATE_LIMIT_RPM` per provider key, and each
   organization's own bucket in front of the platform key's
   (`AI_RATE_LIMIT_TENANT_RPM`, default 20), so one organization cannot starve
@@ -340,7 +349,7 @@ claims a run, so nothing is claimed that cannot be sent.
   `DELETE /findings/{id}/ai-triage/waiting` (for everybody; owner or administrator).
   A run that started is not canceled. A run others joined goes on for them.
 - **Administrators**: `GET` and `PUT /organization/settings/ai/queue` show what
-  waits and runs by lane, the longest wait, the places and the marked findings,
+  waits and runs by lane, the longest wait, the places and the marked findings (including hidden ones),
   and pause or continue the organization's AI work. A pause also tells people who
   ask the assistant.
 - **Audit**: `ai_triage.requested`, `.canceled`, `.queue_paused`,
@@ -377,6 +386,28 @@ verdict (likelihood at least 0.9, no validation warning) on a medium or low
 finding becomes a pending false-positive request that a person approves or
 rejects; in `suggest` (the default) the result card is the suggestion.
 
+A likelihood is an opinion, so two more questions come before that request.
+First the same without the finding's own text; another opinion makes the result
+unsure. Then: does the evidence show a false positive? That question does not
+hold the first answer. The request is filed only when the answer is "likely
+false positive" with a quote from the evidence of the finding's kind; the quote
+goes into the request. If not, the result stays a suggestion (`not_filed`:
+`no_evidence`, or `no_answer` when the question could not be asked or answered).
+What a scanner recorded is evidence only while an administrator allows it for the
+connection ([AI evidence](../specs/ai-evidence.md)). Findings whose evidence the
+connection may not get never get such a request.
+
+Every result ends in one of three answers, as a check of many findings gives:
+Real, Likely false positive, Cannot tell. The server decides it, never the model.
+Real needs a quote that was sent. An analysis that leans to a false positive (a
+likelihood of 0.5 or more) asks the evidence question for the person who waits,
+also when no request can follow; only its answer can be Likely false positive. An
+automatic run asks nothing for that, and says Cannot tell. The answer is stored
+with the run (`answer`), names what was cut, and changes nothing by itself. Only a
+finding with a code location that the AI quotes gets a request on its own; for a
+web, network or cloud finding the answer and its evidence are shown, and a person
+files the request.
+
 The person who asked is checked again right before that request is filed: an
 active member with `findings:write` and `ai_triage:trigger`, the finding in their
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
@@ -384,6 +415,17 @@ be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
 gets such a request (`pentest`): it is decided in its campaign. An automatic run
 has no person to check.
+
+What an administrator can turn off is read again at the same moment, because the
+model takes its time: AI of the organization, the module, the use case and its
+mode, the platform's AI, the pause of the AI work. Turned off or paused, the answer
+is kept as a suggestion (`ai_off`, `paused`), files nothing and starts no
+automation; its tokens are counted. While only changes without a person are held
+([ai-autonomy.md](ai-autonomy.md)) nothing is filed either, and automations get the
+result with `needs_review: true`, which skips every rule with an action. What cannot
+be read counts as turned off (`switches_not_checked`). When the model is asked a
+second time (below), all of this and the person's rights are read once more after
+that answer, and only the last read counts.
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
@@ -411,6 +453,34 @@ why. A person decides every request.
 
 AI agents (service accounts that triage like a person, with accountable
 owners) are described in [AI agents](ai-analysis.md).
+
+## Checks of many findings
+
+A person can have the AI check up to 20,000 findings
+([specification](../specs/ai-check-findings.md)). A check uses the same queue in
+its last lane, the same data policy, masking and budget, and asks one short
+question for each group of equal findings. The answers are kept apart from the
+triage results (`ai_triage_verdicts`, `ai_check_findings`) and change nothing:
+people decide groups of them through the dismissal and the status change of
+several findings (`internal/app/aicheck/decider.go`), with their approvals,
+sign-in check and undo.
+
+`internal/app/aicheck/engine.go` moves checks along. Each step can be repeated, so
+a restart loses nothing and asks nothing twice. When it makes a check stand still,
+it tells the person and the administrators and writes an audit entry with the
+reason.
+
+While a check is prepared, each finding also gets the reason why its answer
+cannot be "likely false positive" (`ai_check_findings.no_ground`): the evidence
+switch of the connection, the data level, nothing recorded, never, or a hidden
+value. The last is for a finding in code or configuration about a password, key or
+token whose lines hold a value that was masked (`internal/app/aiquestion/credential.go`): no model is
+asked, and the answer is Cannot tell for a person
+(`GET .../answer-groups?why=value_hidden` lists them). The estimate
+gives the counts for each kind before the start. `ai_checks.prepared_with` keeps
+what the estimate went by; when the AI settings are others at the start, the check
+is prepared again. Both settings are closed on a new installation, so there a
+check can only answer Real or Cannot tell until an administrator opens them.
 
 ## Providers
 

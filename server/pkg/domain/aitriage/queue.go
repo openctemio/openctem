@@ -21,6 +21,8 @@ const (
 	LaneChosen Lane = 2
 	// LaneAutomatic: nobody asked, a policy did.
 	LaneAutomatic Lane = 3
+	// LaneCheck: a question of an AI check of many findings.
+	LaneCheck Lane = 4
 )
 
 const (
@@ -31,6 +33,9 @@ const (
 	// it goes back to the queue, MaxClaims how often it is run in all.
 	ClaimLease = 2 * time.Minute
 	MaxClaims  = 3
+	// MaxClaimTime ends a claimed run whose worker lives and whose model does not
+	// answer. It holds three questions of ten minutes and what is around them.
+	MaxClaimTime = 35 * time.Minute
 	// lowerLaneEvery: every fifth run comes from a lower lane.
 	lowerLaneEvery = 5
 )
@@ -85,7 +90,8 @@ func (t *Turns) ServedPerson(tenant, person shared.ID, at int64) {
 
 // Next picks whose run comes next and takes it off w; -1 when nothing waits.
 // The first lane goes first, except that every fifth run comes from the lower
-// lane whose oldest run waited longest. In a lane the organization that was
+// lane whose oldest run waited longest; from the lane of the checks only when no
+// person waits. In a lane the organization that was
 // served longest ago is next, and in it the person.
 func (t *Turns) Next(w []Waiting) int {
 	lane := Lane(0)
@@ -102,6 +108,9 @@ func (t *Turns) Next(w []Waiting) int {
 		var oldest time.Time
 		top := lane
 		for _, g := range w {
+			if g.Lane == LaneCheck && top < LaneAutomatic {
+				continue
+			}
 			if g.Count > 0 && g.Lane > top && (oldest.IsZero() || g.Oldest.Before(oldest)) {
 				lane, oldest = g.Lane, g.Oldest
 			}
@@ -209,6 +218,8 @@ type ClaimedRun struct {
 	Failed int
 	// Automatic: a policy asked for it, so it runs without a person too.
 	Automatic bool
+	// Check: it is a question of an AI check. Its answer changes nothing by itself.
+	Check bool
 }
 
 type claimKey struct{}
@@ -323,6 +334,8 @@ func (l Lane) String() string {
 		return "one"
 	case LaneChosen:
 		return "chosen"
+	case LaneCheck:
+		return "check"
 	default:
 		return "automatic"
 	}

@@ -26,8 +26,6 @@ type memBudget struct {
 	used  map[shared.ID]int64
 }
 
-func (m *memBudget) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }
-
 func (m *memBudget) GetOrCreate(_ context.Context, id shared.ID, start, end time.Time, _ int64) (*BudgetRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -114,3 +112,5 @@ func TestAITriage_MonthlyCapAppliesToOwnProvider(t *testing.T) {
 		})
 	}
 }
+
+func (m *memBudget) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }

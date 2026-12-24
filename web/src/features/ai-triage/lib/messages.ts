@@ -97,6 +97,8 @@ const NOT_FILED: Record<string, string> = {
   rights_not_checked:
     'No request was sent: the rights of the person who asked could not be checked.',
   pentest: 'No request was sent: a pentest finding is decided in its campaign.',
+  no_evidence: 'No request was sent: the AI found no evidence for a false positive.',
+  no_answer: 'No request was sent: the AI could not check the evidence.',
   ai_off: 'No request was sent: AI triage was turned off while the AI answered.',
   paused: 'No request was sent: AI was paused by an administrator.',
   switches_not_checked: 'No request was sent: the AI settings could not be checked.',

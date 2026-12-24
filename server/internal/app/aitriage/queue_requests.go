@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -87,14 +86,14 @@ func personOf(userID *string) (*shared.ID, error) {
 // for it has changed since: the finding's fields, the masking, the data class,
 // the model, the prompt. nil: a new call would say something new.
 func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, a *asking) *TriageResultResponse {
-	const recent = 20
-	results, _, err := s.triageRepo.ListByFindingID(ctx, tenantID, f.ID(), recent, 0)
+	last, err := s.triageRepo.LastAnswer(ctx, tenantID, f.ID())
 	if err != nil {
-		s.logger.Warn("AI triage: last result not read; asking again", "error", err)
+		if !errors.Is(err, shared.ErrNotFound) {
+			s.logger.Warn("AI triage: last result not read; asking again", "error", err)
+		}
 		return nil
 	}
-	i := slices.IndexFunc(results, func(r *aitriagedom.TriageResult) bool { return r.Status() == aitriagedom.TriageStatusCompleted })
-	if i < 0 || results[i].Input() == "" {
+	if last.Input() == "" {
 		return nil
 	}
 	useCase, err := s.triageSetting(ctx, tenantID)
@@ -105,10 +104,10 @@ func (s *AITriageService) lastAnswer(ctx context.Context, tenantID shared.ID, f 
 	if err != nil {
 		return nil
 	}
-	if in, err := s.inputHash(ctx, tenantID, f, useCase, provider, a.settings.Connection()); err != nil || in != results[i].Input() {
+	if in, err := s.inputHash(ctx, tenantID, f, useCase, provider, a.settings.Connection()); err != nil || in != last.Input() {
 		return nil
 	}
-	return s.toTriageResultResponse(results[i])
+	return s.toTriageResultResponse(last)
 }
 
 // fenceTag is the random part of a prompt.
@@ -379,7 +378,8 @@ type QueueOverview struct {
 	Paused   bool                      `json:"paused"`
 	PausedAt *time.Time                `json:"paused_at,omitempty"`
 	Lanes    []aitriagedom.LaneFigures `json:"lanes"`
-	// Marked: findings of automatic triage that wait for room in the queue.
+	// Marked: findings of automatic triage that wait for room in the queue,
+	// including hidden ones.
 	Marked int `json:"marked"`
 	// PlacesUsed is only told for a connection the reader has alone.
 	PlacesUsed *int `json:"places_used,omitempty"`

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -29,21 +28,27 @@ type smallModel struct {
 	calls     atomic.Int64
 	// fail, when set, answers call n (from 0) with an error.
 	fail func(n int64) error
+	// hangs: no answer until the caller gives up.
+	hangs bool
 	// says is the answer; empty = an ordinary one.
 	says string
-	// second answers the question asked again without the finding's own text.
-	second string
+	// ground answers the question of an AI check, and that of a press for evidence.
+	ground string
 }
 
 func (*smallModel) Name() string    { return "small" }
 func (*smallModel) Model() string   { return "small-1" }
 func (*smallModel) Validate() error { return nil }
-func (m *smallModel) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+func (m *smallModel) Complete(ctx context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	n := m.now.Add(1)
 	defer m.now.Add(-1)
 	for top := m.most.Load(); n > top && !m.most.CompareAndSwap(top, n); top = m.most.Load() {
 	}
 	call := m.calls.Add(1) - 1
+	if m.hangs {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	time.Sleep(m.takes)
 	if n > m.size {
 		return nil, llm.ErrTimeout
@@ -53,10 +58,14 @@ func (m *smallModel) Complete(_ context.Context, req llm.CompletionRequest) (*ll
 			return nil, err
 		}
 	}
-	if m.second != "" && strings.Contains(req.SystemPrompt, "lists facts about one finding") {
-		return &llm.CompletionResponse{Content: m.second, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	content := cmp.Or(m.says, validTriageJSON)
+	switch {
+	case m.ground != "" && asksForGround(r):
+		content = m.ground
+	case asksAgain(r):
+		content = agrees
 	}
-	return &llm.CompletionResponse{Content: cmp.Or(m.says, validTriageJSON), PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
+	return &llm.CompletionResponse{Content: content, PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}, nil
 }
 
 // queue runs the attempts of a row as the job queue does: a waiting attempt
