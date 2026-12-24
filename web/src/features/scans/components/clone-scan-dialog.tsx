@@ -63,7 +63,7 @@ export function CloneScanDialog({ scan, open, onOpenChange, onSuccess }: CloneSc
   if (!scan) return null
 
   const assetGroupCount = scan.asset_group_ids?.length || (scan.asset_group_id ? 1 : 0)
-  const targetCount = scan.targets?.length || 0
+  const targetCount = (scan.targets?.length ?? 0) + (scan.targets_hidden ?? 0)
   const targetParts = [
     assetGroupCount > 0 &&
       t(assetGroupCount > 1 ? 'scans.clone.groupMany' : 'scans.clone.groupOne', undefined, {

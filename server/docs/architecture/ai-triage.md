@@ -352,13 +352,21 @@ data scope, its pentest campaign open to them. If that no longer holds, or canno
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
 gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+has no person to check. When the model is asked a second time (below), the person
+is checked once more after its answer.
 
 The
 verdict never changes the priority class. A result with validation warnings
 (coerced output, prompt-injection markers in the finding, a proposed
 severity change) is flagged `needs_review`, audited, and side-effect
 workflows skip it.
+
+Before it is filed, the opinion must quote the code location
+(`aibundle.SupportsLowering`), and the model is asked a second time without the
+finding's own text (`internal/app/aisecond`): known tool, CWE and CVE, the kind of
+place in the code, the code without comments and long names, and platform facts.
+Both answers must agree; otherwise the result needs review and the timeline says
+why. A person decides every request.
 
 AI agents (service accounts that triage like a person, with accountable
 owners) are described in [AI agents](ai-analysis.md).

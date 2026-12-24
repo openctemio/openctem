@@ -221,7 +221,8 @@ func (r *EASMDNSRepository) SaveState(ctx context.Context, tenantID, assetID sha
 	// of it (coverage.IsPlatformSide).
 	state, failed := coverage.StateCovered, easmdns.Undecided(outcome)
 	reason := ""
-	if outcome == easmdns.OutcomePrivateServer || outcome == easmdns.OutcomeInternalDomain {
+	switch outcome {
+	case easmdns.OutcomePrivateServer, easmdns.OutcomeInternalDomain, easmdns.OutcomeExcluded:
 		reason = outcome
 	}
 	switch {

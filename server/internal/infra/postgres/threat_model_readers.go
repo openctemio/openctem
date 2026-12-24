@@ -83,7 +83,9 @@ func (r *AttackerProfileReader) ListAttackerProfiles(ctx context.Context, tenant
 
 // ListThreatFindings implements threatmodel.FindingReader: it returns the
 // status-relevant findings for the given assets, tenant-scoped, as neutral
-// FindingFact projections. Returns no rows (without querying) for an empty set.
+// FindingFact projections. Pentest findings are left out: a model is stored
+// once for everybody, and they are for the members of their campaign only.
+// Returns no rows (without querying) for an empty set.
 func (r *FindingRepository) ListThreatFindings(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) ([]threatmodel.FindingFact, error) {
 	if len(assetIDs) == 0 {
 		return nil, nil
@@ -98,7 +100,8 @@ func (r *FindingRepository) ListThreatFindings(ctx context.Context, tenantID sha
 		   FROM findings
 		  WHERE tenant_id = $1
 		    AND asset_id = ANY($2)
-		    AND NOT branch_only`,
+		    AND NOT branch_only
+		    AND source <> 'pentest'`,
 		tenantID.String(), pq.Array(ids))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list threat findings: %w", err)

@@ -67,6 +67,7 @@ import {
 } from '@/lib/api/scan-approval-hooks'
 import type { ScanIntensity } from '@/lib/api/scan-types'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { NamesHidden } from '../names-hidden'
 import { IntensityBadge } from '../intensity-badge'
 import { approversText } from './approval-requirement'
 
@@ -114,7 +115,7 @@ function RequestDetails({ req }: { req: ScanApprovalRequest }) {
         <p className="font-medium">{t('scans.approval.targets', 'Targets')}</p>
         <p className="text-muted-foreground">
           {t('scans.approval.targetsCount', '{targets} targets, {groups} asset groups', {
-            targets: targets.length,
+            targets: req.targets_total ?? targets.length,
             groups: groups.length,
           })}
         </p>
@@ -130,6 +131,10 @@ function RequestDetails({ req }: { req: ScanApprovalRequest }) {
             </li>
           )}
         </ul>
+        <NamesHidden
+          count={req.names_hidden}
+          rule={[req.definition.asset_selection, req.changes]}
+        />
       </div>
       <div className="space-y-1">
         <p className="font-medium">{t('scans.approval.what', 'What runs')}</p>

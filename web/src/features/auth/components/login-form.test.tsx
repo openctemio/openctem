@@ -201,9 +201,9 @@ describe('LoginForm two-factor step', () => {
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
   })
 
-  async function signIn() {
+  async function signIn(redirectTo = '/findings') {
     const user = userEvent.setup()
-    render(<LoginForm redirectTo="/findings" />)
+    render(<LoginForm redirectTo={redirectTo} />)
     await user.type(screen.getByLabelText('Email'), 'qa@acme.io')
     await user.type(screen.getByLabelText('Password'), 'Correct-Horse-9')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
@@ -257,6 +257,19 @@ describe('LoginForm two-factor step', () => {
     await waitFor(() => expect(href).toHaveBeenCalledWith('/findings'))
     expect(verifyMfaAction).toHaveBeenCalledWith({ code: '123456' })
   })
+
+  it.each(['/..//other.example/x', '/%2e%2e//other.example/x'])(
+    'opens the start page after signing in with %j',
+    async (redirectTo) => {
+      loginAction.mockResolvedValueOnce({
+        success: true,
+        user: { id: 'u1', name: 'QA', email: 'qa@acme.io' },
+        requiresTenantSelection: false,
+      })
+      await signIn(redirectTo)
+      await waitFor(() => expect(href).toHaveBeenCalledWith('/'))
+    }
+  )
 
   it('shows a wrong code inline and stays on the step', async () => {
     loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })

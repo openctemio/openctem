@@ -388,16 +388,34 @@ func (h *AdminConsoleHandler) GenerateRecoveryCodes(w http.ResponseWriter, r *ht
 	writeJSON(w, http.StatusOK, AdminRecoveryCodesResponse{Codes: codes})
 }
 
+// AdminStepUpOptionsRequest says what a security-key confirmation is for.
+type AdminStepUpOptionsRequest struct {
+	// Action is details.action of the refusal; empty for the step-up window.
+	Action string `json:"action,omitempty"`
+}
+
 // WebAuthnStepUpOptions handles POST /api/v1/admin/auth/step-up/webauthn/options.
 // @Summary Confirm with a security key: request
-// @Description Returns an assertion request that, once answered, confirms protected actions of this console session for five minutes.
+// @Description Returns an assertion request that, once answered, confirms protected actions of this console session for five minutes. An action that asks for a fresh confirmation names itself in the refusal (details.action); sent here, the answer confirms that action only, once, within a minute.
 // @Tags Admin Auth
+// @Accept json
 // @Produce json
+// @Param request body AdminStepUpOptionsRequest false "The action to confirm"
 // @Success 200 {object} object "PublicKeyCredentialRequestOptions under publicKey"
+// @Failure 400 {object} apierror.Error "Not an action name"
 // @Router /admin/auth/step-up/webauthn/options [post]
 func (h *AdminConsoleHandler) WebAuthnStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	a := middleware.MustGetAdminUser(r.Context())
-	opts, err := h.svc.BeginWebAuthnStepUp(r.Context(), a, middleware.GetAdminSession(r.Context()))
+	var req AdminStepUpOptionsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
+	opts, err := h.svc.BeginWebAuthnStepUp(r.Context(), a, middleware.GetAdminSession(r.Context()), req.Action)
+	if errors.Is(err, admin.ErrInvalidStepUpAction) {
+		apierror.BadRequest("action is not the name of an action").WriteJSON(w)
+		return
+	}
 	if err != nil {
 		h.writeFactorError(w, err, "step-up options")
 		return
@@ -407,7 +425,7 @@ func (h *AdminConsoleHandler) WebAuthnStepUpOptions(w http.ResponseWriter, r *ht
 
 // WebAuthnStepUp handles POST /api/v1/admin/auth/step-up/webauthn.
 // @Summary Confirm with a security key: answer
-// @Description Verifies the assertion and opens this session's five-minute step-up window; retry the protected action without a code. A refused assertion counts toward the lockout.
+// @Description Verifies the assertion and opens this session's five-minute step-up window, or confirms the one action the request named; retry the protected action without a code. A refused assertion counts toward the lockout.
 // @Tags Admin Auth
 // @Accept json
 // @Param request body object true "PublicKeyCredential (toJSON)"

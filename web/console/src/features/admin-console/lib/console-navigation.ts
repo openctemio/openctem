@@ -12,7 +12,8 @@ const PARSE_BASE = 'https://console.invalid'
  * Only a same-origin console path is allowed as a post-sign-in target: an
  * absolute path that resolves on this origin, never a scheme, another host
  * (`//host`), a backslash form or the sign-in pages themselves. The result is
- * rebuilt from the parsed path and query, so it can never name another origin.
+ * rebuilt from the parsed path and query and read once more as an address, the
+ * way the browser will read it: it must name this origin again.
  */
 export function safeConsolePath(raw: string | null | undefined): string {
   const next = raw ?? ''
@@ -25,7 +26,9 @@ export function safeConsolePath(raw: string | null | undefined): string {
   }
   if (url.origin !== PARSE_BASE) return CONSOLE_ROOT
   if (url.pathname === '/login' || url.pathname.startsWith('/login/')) return CONSOLE_ROOT
-  return url.pathname + url.search
+  const path = url.pathname + url.search
+  if (path.startsWith('//') || !URL.canParse(path, PARSE_BASE)) return CONSOLE_ROOT
+  return new URL(path, PARSE_BASE).origin === PARSE_BASE ? path : CONSOLE_ROOT
 }
 
 /** The ?next= of the current page, sanitized. */

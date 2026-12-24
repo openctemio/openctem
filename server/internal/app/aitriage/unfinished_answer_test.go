@@ -56,8 +56,8 @@ func TestAITriage_AnUnfinishedAnswerIsNoVerdict(t *testing.T) {
 			if tc.mode != "" {
 				h.ai.s.Mode, h.ai.s.Provider, h.ai.s.APIKey = tc.mode, tenant.LLMProviderClaude, "ciphertext"
 			}
-			mem := &memBudget{limit: 1000, used: map[shared.ID]int64{}}
-			h.svc.SetBudgetService(NewBudgetService(mem, BudgetServiceConfig{Enabled: true, DefaultTokensPerMonth: 1000}, logger.NewNop()))
+			mem := &memBudget{limit: 2000, used: map[shared.ID]int64{}}
+			h.svc.SetBudgetService(NewBudgetService(mem, BudgetServiceConfig{Enabled: true, DefaultTokensPerMonth: 2000}, logger.NewNop()))
 			model := &replyLLM{fakeLLM: fakeLLM{err: tc.err}, res: tc.res}
 			h.svc.llmFactory = fakeFactory{p: model}
 			f := h.finding(t, vulnerability.FindingSourceDAST, nil)

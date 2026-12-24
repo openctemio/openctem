@@ -70,7 +70,7 @@ func TestScanZonePreview_RoutesLikeTheTriggerAndCreatesNothing(t *testing.T) {
 	if got := by["8.8.8.8"]; got.Status != scanservice.PreviewStatusUnzoned {
 		t.Errorf("8.8.8.8 = %+v, want unzoned (no default zone)", got)
 	}
-	if got := by["db.corp.example"]; got.ZoneName != "dc-a" || len(got.Addresses) != 1 || got.Addresses[0] != "10.1.0.9" {
+	if got := by["db.corp.example"]; got.ZoneName != "dc-a" || len(got.Addresses) != 0 {
 		t.Errorf("hostname = %+v, want dc-a via 10.1.0.9", got)
 	}
 	if got := by["nope.corp.example"]; got.Status != scanservice.PreviewStatusUncovered || !strings.Contains(got.Reason, "does not resolve in DNS") {

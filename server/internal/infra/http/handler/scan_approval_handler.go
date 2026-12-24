@@ -36,7 +36,32 @@ type ScanApprovalHandler struct {
 	// actors names the requester, the decider and the approvers (current
 	// members of the tenant only). Nil leaves them unnamed.
 	actors MemberNamer
-	labels vialabel.Reader
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
+	labels      vialabel.Reader
+}
+
+// SetReaderNames limits the targets of approvals to the reader's data scope.
+func (h *ScanApprovalHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
+
+// limitNames shows the reader only target names in their data scope. If the
+// check fails no target is named.
+func (h *ScanApprovalHandler) limitNames(r *http.Request, status *ScanApprovalStatusResponse, requests ...*ScanApprovalRequestResponse) {
+	err := h.readerNames.forApprovals(r.Context(), middleware.GetTenantID(r.Context()), status, requests...)
+	if err == nil {
+		return
+	}
+	h.logger.Error("failed to limit approvals to the reader's data scope", "error", logger.SanitizeError(err))
+	for _, q := range requests {
+		q.NamesHidden, q.TargetsTotal = max(len(q.Definition.Targets), 1), len(q.Definition.Targets)
+		q.Definition.Targets, q.Changes = []string{}, []scangov.Change{}
+		for _, rule := range approvalRules(&q.Definition, nil) {
+			dropNames(rule, nothing)
+		}
+	}
+	if status != nil {
+		status.NamesHidden, status.Changes = max(len(status.Changes), 1), []scangov.Change{}
+	}
 }
 
 // SetViaLabels wires the labels of requests AI agents and API keys made.
@@ -114,6 +139,11 @@ type ScanApprovalRequestResponse struct {
 	// may see the organization's members); EligibleApproverCount always.
 	EligibleApproverCount int        `json:"eligible_approver_count"`
 	EligibleApprovers     []ActorRef `json:"eligible_approvers,omitempty"`
+	// NamesHidden counts the targets left out of the definition and its
+	// changes because they are outside the reader's data scope; TargetsTotal
+	// is then the number of all targets of the definition.
+	NamesHidden  int `json:"names_hidden,omitempty"`
+	TargetsTotal int `json:"targets_total,omitempty"`
 }
 
 // ScanApprovalResponse is one approval.
@@ -133,6 +163,9 @@ type ScanApprovalStatusResponse struct {
 	Approved   bool                         `json:"approved"`
 	Current    *ScanApprovalRequestResponse `json:"current,omitempty"`
 	Changes    []scangov.Change             `json:"changes"`
+	// NamesHidden counts the changed targets left out because they are
+	// outside the reader's data scope.
+	NamesHidden int `json:"names_hidden,omitempty"`
 }
 
 // ScanApprovalPreviewRequest is the part of a New Scan form the rules read.
@@ -284,7 +317,12 @@ func (h *ScanApprovalHandler) ScanStatus(w http.ResponseWriter, r *http.Request)
 		if !ok {
 			return
 		}
-		resp.Current = h.requestResponse(r, st.Current, via)
+		resp.Current = h.buildRequestResponse(r, st.Current)
+		resp.Current.Via = via
+		h.nameRequests(r, resp.Current)
+		h.limitNames(r, &resp, resp.Current)
+	} else {
+		h.limitNames(r, &resp)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -407,6 +445,7 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.nameRequests(r, out...)
+	h.limitNames(r, nil, out...)
 	writeJSON(w, http.StatusOK, map[string]any{"data": out, "total": total, "page": page, "per_page": per})
 }
 
@@ -614,6 +653,7 @@ func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Reques
 	out := h.buildRequestResponse(r, q)
 	out.Via = via
 	h.nameRequests(r, out)
+	h.limitNames(r, nil, out)
 	return out
 }
 

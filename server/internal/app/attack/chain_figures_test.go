@@ -7,6 +7,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -30,7 +31,7 @@ func TestHasRelationshipData_OnlyRelationshipsAPathFollows(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := buildExposureChains(nodes, tt.edges, nil, nil).Summary.HasRelationshipData; got != tt.want {
+			if got := buildExposureChains(nodes, tt.edges, nil).Summary.HasRelationshipData; got != tt.want {
 				t.Errorf("chains: %v, want %v", got, tt.want)
 			}
 			for _, restricted := range []bool{false, true} {
@@ -82,6 +83,10 @@ func TestExposureChains_EntryPointsAreTheStartsOfTheChains(t *testing.T) {
 // chainRisk is the number of known exploited findings per asset.
 type chainRisk map[string]int
 
-func (r chainRisk) KEVCriticalCountsByAsset(context.Context, shared.ID) (kev, critical map[string]int, err error) {
-	return r, nil, nil
+func (r chainRisk) KEVCriticalCountsByAsset(context.Context, shared.ID) (map[string]vulnerability.AssetRiskCounts, error) {
+	return riskCounts(r, nil), nil
+}
+
+func (chainRisk) PentestCountsByAsset(context.Context, shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
+	return nil, nil
 }

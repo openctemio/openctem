@@ -3,7 +3,7 @@
  * already on is only asked for a code, so the page must not say "Set up" and
  * then show no QR code (UI audit 2026-11-27, /two-factor-setup).
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 const start = vi.fn()
@@ -19,6 +19,8 @@ vi.mock('../actions/local-auth-actions', () => ({
 }))
 vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: vi.fn() }))
 
+import { navigateAfterSessionChange } from '@/lib/session-navigation'
+import { selectTenantAction, verifyMfaAction } from '../actions/local-auth-actions'
 import { TwoFactorSetup } from './two-factor-setup'
 
 describe('TwoFactorSetup heading', () => {
@@ -65,5 +67,23 @@ describe('TwoFactorSetup heading', () => {
     render(<TwoFactorSetup />)
     expect(await screen.findByRole('alert')).toHaveTextContent('No answer')
     expect(screen.getByRole('link', { name: 'Back to your account' })).toBeInTheDocument()
+  })
+})
+
+describe('TwoFactorSetup when it is done', () => {
+  it.each([
+    ['/findings?q=1', '/findings?q=1'],
+    ['/..//other.example/x', '/'],
+    ['/%2e%2e//other.example/x', '/'],
+  ])('with next=%j opens %j', async (next, want) => {
+    vi.mocked(navigateAfterSessionChange).mockClear()
+    start.mockResolvedValue({ success: true, purpose: 'verify' })
+    vi.mocked(verifyMfaAction).mockResolvedValue({ success: true } as never)
+    vi.mocked(selectTenantAction).mockResolvedValue({ success: true } as never)
+    render(<TwoFactorSetup next={next} org="11111111-1111-4111-8111-111111111111" />)
+    fireEvent.change(await screen.findByLabelText('Authentication code'), {
+      target: { value: '123456' },
+    })
+    await waitFor(() => expect(navigateAfterSessionChange).toHaveBeenCalledWith(want))
   })
 })

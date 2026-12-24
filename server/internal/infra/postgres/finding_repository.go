@@ -3216,13 +3216,18 @@ func (r *FindingRepository) CountByAssetID(ctx context.Context, tenantID, assetI
 }
 
 // KEVCriticalCountsByAsset returns, per asset, the number of OPEN findings that
-// are in CISA-KEV and that are critical severity. Used by exposure-chain analysis
-// to identify which assets are worth reaching in an attack path. Tenant-scoped.
-func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (kev, critical map[string]int, err error) {
+// are in CISA-KEV and that are critical severity, in total and without pentest
+// findings. Used by exposure-chain analysis to identify which assets are worth
+// reaching in an attack path. Tenant-scoped, and the same for every caller: the
+// result is cached for the organization and must be narrowed before a person
+// sees it (PentestCountsByAsset).
+func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.AssetRiskCounts, error) {
 	query := `
 		SELECT asset_id,
 			COUNT(*) FILTER (WHERE is_in_kev) AS kev_count,
-			COUNT(*) FILTER (WHERE severity = 'critical') AS critical_count
+			COUNT(*) FILTER (WHERE severity = 'critical') AS critical_count,
+			COUNT(*) FILTER (WHERE is_in_kev AND source <> 'pentest') AS shared_kev_count,
+			COUNT(*) FILTER (WHERE severity = 'critical' AND source <> 'pentest') AS shared_critical_count
 		FROM findings
 		WHERE tenant_id = $1
 			AND asset_id IS NOT NULL
@@ -3241,29 +3246,57 @@ func (r *FindingRepository) KEVCriticalCountsByAsset(ctx context.Context, tenant
 
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String())
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to count kev/critical findings by asset: %w", err)
+		return nil, fmt.Errorf("failed to count kev/critical findings by asset: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	kev = make(map[string]int)
-	critical = make(map[string]int)
+	out := make(map[string]vulnerability.AssetRiskCounts)
 	for rows.Next() {
 		var assetID string
-		var kevCount, critCount int
-		if err := rows.Scan(&assetID, &kevCount, &critCount); err != nil {
-			return nil, nil, fmt.Errorf("failed to scan kev/critical counts: %w", err)
+		var n vulnerability.AssetRiskCounts
+		if err := rows.Scan(&assetID, &n.KEV, &n.Critical, &n.SharedKEV, &n.SharedCritical); err != nil {
+			return nil, fmt.Errorf("failed to scan kev/critical counts: %w", err)
 		}
-		if kevCount > 0 {
-			kev[assetID] = kevCount
-		}
-		if critCount > 0 {
-			critical[assetID] = critCount
-		}
+		out[assetID] = n
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, fmt.Errorf("failed iterating kev/critical counts: %w", err)
+		return nil, fmt.Errorf("failed iterating kev/critical counts: %w", err)
 	}
-	return kev, critical, nil
+	return out, nil
+}
+
+// PentestCountsByAsset returns, per asset, the OPEN pentest findings the
+// finding viewer on ctx may see (findingViewerCond): the part of the counts
+// above and of the attack-path finding counts that differs between people.
+func (r *FindingRepository) PentestCountsByAsset(ctx context.Context, tenantID shared.ID) (map[string]vulnerability.PentestAssetCounts, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT f.asset_id,
+			COUNT(*) FILTER (WHERE NOT f.branch_only),
+			COUNT(*) FILTER (WHERE f.is_in_kev),
+			COUNT(*) FILTER (WHERE f.severity = 'critical')
+		FROM findings f
+		WHERE f.tenant_id = $1 AND f.source = 'pentest' AND f.asset_id IS NOT NULL
+			AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
+			AND `+findingViewerCond(ctx, "f", "$1", nil)+`
+		GROUP BY f.asset_id`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("failed to count pentest findings by asset: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]vulnerability.PentestAssetCounts)
+	for rows.Next() {
+		var assetID string
+		var n vulnerability.PentestAssetCounts
+		if err := rows.Scan(&assetID, &n.Open, &n.KEV, &n.Critical); err != nil {
+			return nil, fmt.Errorf("failed to scan pentest counts: %w", err)
+		}
+		out[assetID] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed iterating pentest counts: %w", err)
+	}
+	return out, nil
 }
 
 // CountOpenByAssetID returns the count of open findings for an asset.

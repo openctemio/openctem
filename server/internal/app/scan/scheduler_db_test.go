@@ -17,6 +17,7 @@ import (
 	_ "github.com/lib/pq"
 
 	scanapp "github.com/openctemio/openctem/server/internal/app/scan"
+	"github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
@@ -413,6 +414,57 @@ func TestScanScheduler_DB(t *testing.T) {
 		}
 		if len(w.starts) != 0 {
 			t.Fatalf("starts = %d, want none", len(w.starts))
+		}
+	})
+
+	run("a start whose scope check could not be made runs a little later", func(t *testing.T, w *schedWorld) {
+		tenantID, now := w.tenant(), time.Now().UTC()
+		later, soon := now.Add(12*time.Hour), now.Add(2*time.Minute).Truncate(time.Minute)
+		for name, tc := range map[string]struct {
+			due  time.Time
+			cron string
+			want func(next, polled time.Time) bool
+		}{
+			"the schedule comes later": {justDue(), fmt.Sprintf("0 %d * * *", later.Hour()), func(next, polled time.Time) bool {
+				d := next.Sub(polled.Add(scanrun.ScopeCheckRetry))
+				return d > -10*time.Second && d < 10*time.Second
+			}},
+			// Occurrences are at least MinScheduleInterval apart, so only a
+			// late start has its next one this close.
+			"the schedule comes first": {justDue().Add(-30 * time.Minute), fmt.Sprintf("%d * * * *", soon.Minute()), func(next, _ time.Time) bool { return next.Equal(soon) }},
+		} {
+			t.Run(name, func(t *testing.T) {
+				due := tc.due
+				id := w.hourly(tenantID, due)
+				w.exec(`UPDATE scans SET schedule_cron = $2 WHERE id = $1`, id.String(), tc.cron)
+				var s *scanapp.ScanScheduler
+				unread := true
+				s = w.scheduler(2, func(ctx context.Context, in scanapp.TriggerScanExecInput) (*scanrun.Run, error) {
+					if !unread {
+						return w.start(ctx, in)
+					}
+					sc, err := w.scans.GetByTenantAndID(ctx, tenantID, id)
+					if err != nil {
+						return nil, err
+					}
+					cause := fmt.Errorf("targets not checked: %w", scope.ErrDerivedUnavailable)
+					s.RefuseForTest(ctx, in, sc, cause)
+					return nil, cause
+				})
+				s.PollForTest()
+				st := w.state(id, due)
+				if st.runs != 1 || st.status != "blocked" || st.refusal != scanrun.RefusalScopeCheckUnavailable || st.next == nil || !tc.want(*st.next, time.Now()) {
+					t.Fatalf("%+v next %v, want a blocked run that says why and the next try", st, st.next)
+				}
+				// That try is an occurrence of its own, and starts.
+				unread = false
+				again := justDue().Add(time.Second)
+				w.exec(`UPDATE scans SET next_run_at = $2 WHERE id = $1`, id.String(), again)
+				s.PollForTest()
+				if st := w.state(id, again); st.runs != 1 || st.status != "pending" || st.allRuns != 2 {
+					t.Fatalf("the later try: %+v, want its run", st)
+				}
+			})
 		}
 	})
 

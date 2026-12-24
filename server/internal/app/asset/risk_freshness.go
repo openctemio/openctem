@@ -240,6 +240,9 @@ type RiskExplanation struct {
 	Breakdown    assetdom.RiskBreakdown
 	Contributors []assetdom.RiskContributor
 	RiskLevels   assetdom.RiskLevelMap
+	// CountsHiddenFindings: the stored score is higher than the breakdown
+	// because it also counts pentest findings the caller may not open.
+	CountsHiddenFindings bool
 }
 
 // riskContributorLimit is how many findings the explanation lists.
@@ -265,6 +268,9 @@ func (s *AssetService) ExplainRisk(ctx context.Context, tenantID, assetID string
 		Level:      config.Level(a.RiskScore()),
 		RiskLevels: config.RiskLevels,
 	}
+	if out.CountsHiddenFindings, err = s.scoreCountsHidden(ctx, engine, a, in, b.Score); err != nil {
+		return nil, err
+	}
 	if s.riskContributors != nil {
 		// The listed findings follow the findings list's rules: the
 		// caller's data scope and pentest campaign visibility.
@@ -282,4 +288,20 @@ func (s *AssetService) ExplainRisk(ctx context.Context, tenantID, assetID string
 		out.Contributors = c
 	}
 	return out, nil
+}
+
+// scoreCountsHidden reports whether the stored score of a is higher than the
+// caller's own breakdown because of open findings the caller may not see. The
+// breakdown over every finding is compared too, so a stored score that is
+// only out of date does not count.
+func (s *AssetService) scoreCountsHidden(ctx context.Context, engine *assetdom.RiskScoringEngine, a *assetdom.Asset, in assetdom.RiskInputs, own int) (bool, error) {
+	if s.riskReader == nil || a.RiskScore() <= own {
+		return false, nil
+	}
+	all, err := s.riskReader.GetByIDs(shared.WithFindingViewer(ctx, shared.FindingViewer{Admin: true}), a.TenantID(), []shared.ID{a.ID()})
+	if err != nil {
+		return false, fmt.Errorf("load asset for the score note: %w", err)
+	}
+	full := all[a.ID().String()]
+	return full != nil && engine.Explain(full, in).Score > own, nil
 }

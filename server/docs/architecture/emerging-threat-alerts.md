@@ -254,7 +254,9 @@ Planner (`internal/app/threatalert.Planner`, controller
    day, when something is pending (or the baseline is due): outbox
    `emerging_threat_digest`, in-app to administrators, e-mail to members
    whose `email_digest` preference is `daily` (or `weekly`, Mondays, seven
-   days), counted within each member's data scope (fail closed).
+   days). Console notices, urgent ones too, and mails are decided and counted
+   within the reader's data scope; a scope that cannot be resolved gets none
+   (fail closed).
 
 Matched findings: `vulnmatch.Service` queues the vulnerabilities of the
 findings it inserts (`SetAlertQueue`); they are announced by the alert.

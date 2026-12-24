@@ -11,6 +11,7 @@ import (
 )
 
 type stubApprovalAssets struct {
+	reads     []string // which inventory reads ran
 	gotAssets []shared.ID
 	got       [][]string
 	resp      scangov.AssetFacts
@@ -28,14 +29,15 @@ func (s *stubApprovalAssets) GroupRuleDigests(_ context.Context, _ shared.ID, id
 	return out, s.digErr
 }
 
-func (s *stubApprovalAssets) TargetAssetFacts(_ context.Context, _ shared.ID, names []string, _ []shared.ID, roots []string) (scangov.AssetFacts, error) {
-	s.got = [][]string{names, roots}
+func (s *stubApprovalAssets) TargetAssetFacts(_ context.Context, _ shared.ID, refs scangov.TargetRefs) (scangov.AssetFacts, error) {
+	s.reads = append(s.reads, "targets")
+	s.got, s.gotAssets = [][]string{refs.Names, refs.WildcardRoots}, refs.AssetIDs
 	return s.resp, nil
 }
 
 func (s *stubApprovalAssets) SelectedAssetFacts(_ context.Context, _ shared.ID, assetIDs []shared.ID) (scangov.AssetFacts, error) {
-	s.gotAssets = assetIDs
-	return scangov.AssetFacts{Expanded: len(assetIDs), Tags: []string{"env:prod"}, MaxCriticality: "high"}, nil
+	s.reads, s.gotAssets = append(s.reads, "matched"), assetIDs
+	return s.resp, nil
 }
 
 type stubApprovalGate struct {
@@ -94,13 +96,32 @@ func TestRequireApproval(t *testing.T) {
 	if err := s.requireApproval(context.Background(), sc, ""); err != nil {
 		t.Fatalf("no gate wired: %v", err)
 	}
-	g := &stubApprovalGate{err: scangov.ErrApprovalRequired}
+	g := &stubApprovalGate{err: scangov.ErrApprovalRequired, governed: true}
 	s.SetApprovalGate(g, nil)
 	if err := s.requireApproval(context.Background(), sc, ""); !errors.Is(err, scangov.ErrApprovalRequired) {
 		t.Fatalf("gate refusal: %v", err)
 	}
 	if g.facts.IntensityTier != 2 || g.def.Digest() == "" {
 		t.Fatalf("zap probes at T2: %+v", g.facts)
+	}
+}
+
+// With approvals off no run reads its targets for them; a mode that cannot be
+// read refuses the run.
+func TestRequireApproval_OffReadsNothing(t *testing.T) {
+	r := newSelectionRun(t, "a.example.com")
+	assets, gate := &stubApprovalAssets{}, &stubApprovalGate{err: scangov.ErrApprovalRequired}
+	r.svc.SetApprovalGate(gate, assets)
+	r.sc.SetTargets([]string{"a.example.com", "*.example.org"})
+	if err := r.svc.requireApproval(context.Background(), r.sc, ""); err != nil {
+		t.Fatalf("approvals off: %v", err)
+	}
+	if len(assets.reads) != 0 || len(r.sel.asked) != 0 {
+		t.Fatalf("approvals off, but read %v and resolved the rule %d times", assets.reads, len(r.sel.asked))
+	}
+	gate.governErr = errors.New("db down")
+	if err := r.svc.requireApproval(context.Background(), r.sc, ""); err == nil {
+		t.Fatal("a mode that cannot be read let the run start")
 	}
 }
 

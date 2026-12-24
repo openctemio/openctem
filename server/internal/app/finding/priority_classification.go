@@ -115,7 +115,11 @@ func (s *PriorityClassificationService) businessContextFor(ctx context.Context, 
 // the attack-surface service with a short TTL cache so per-finding classification
 // stays cheap.
 type ReachabilityOracle interface {
+	// ReachableFromPublic leaves out paths that exist only because of a pentest
+	// finding; ReachableForPentest has every path and is for the priority of
+	// pentest findings, which only the members of their campaign see.
 	ReachableFromPublic(ctx context.Context, tenantID shared.ID) (map[string]bool, error)
+	ReachableForPentest(ctx context.Context, tenantID shared.ID) (map[string]bool, error)
 }
 
 // SetReachabilityOracle wires attack-path reachability into classification.
@@ -126,12 +130,16 @@ func (s *PriorityClassificationService) SetReachabilityOracle(o ReachabilityOrac
 
 // reachableSet fetches the tenant's attack-path-reachable asset set; a nil oracle
 // or any error yields an empty set (classification degrades to the exposure-only
-// fallback — never blocks).
-func (s *PriorityClassificationService) reachableSet(ctx context.Context, tenantID shared.ID) map[string]bool {
+// fallback — never blocks). source is the source of the finding to classify.
+func (s *PriorityClassificationService) reachableSet(ctx context.Context, tenantID shared.ID, source vulnerability.FindingSource) map[string]bool {
 	if s.reachabilityOracle == nil {
 		return nil
 	}
-	set, err := s.reachabilityOracle.ReachableFromPublic(ctx, tenantID)
+	read := s.reachabilityOracle.ReachableFromPublic
+	if source == vulnerability.FindingSourcePentest {
+		read = s.reachabilityOracle.ReachableForPentest
+	}
+	set, err := read(ctx, tenantID)
 	if err != nil {
 		s.logger.Warn("attack-path reachability lookup failed", "tenant_id", tenantID.String(), "error", err.Error())
 		return nil
@@ -383,7 +391,7 @@ func (s *PriorityClassificationService) ClassifyFinding(
 
 	// Build priority context (with attack-path reachability + threat-model
 	// signal, if wired). Both oracle lookups are tenant-scoped and cached.
-	reachable := s.reachableSet(ctx, tenantID)
+	reachable := s.reachableSet(ctx, tenantID, finding.Source())
 	// Owner presence feeds the CTEM ownership floor, but only when the tenant
 	// opted in — otherwise we skip the lookup entirely (no floor, no query).
 	var hasOwner map[shared.ID]bool
@@ -769,7 +777,13 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 	// Attack-path reachability set + open-threat-path set, each computed once for
 	// the whole batch (one cached, tenant-scoped query apiece — no per-finding
 	// N+1).
-	reachable := s.reachableSet(ctx, tenantID)
+	reachableBySource := map[bool]map[string]bool{}
+	for _, f := range findings {
+		pentest := f.Source() == vulnerability.FindingSourcePentest
+		if _, ok := reachableBySource[pentest]; !ok {
+			reachableBySource[pentest] = s.reachableSet(ctx, tenantID, f.Source())
+		}
+	}
 	threatened := s.threatenedSet(ctx, tenantID)
 
 	// Owner presence for the whole batch — ONE tenant-scoped query over every
@@ -833,6 +847,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		// Business-aligned effective criticality from the preloaded batch map.
 		effCrit, critReason := asset.EffectiveCriticality(a.Criticality(), businessCtx[f.AssetID()])
 
+		reachable := reachableBySource[f.Source() == vulnerability.FindingSourcePentest]
 		pctx := s.buildPriorityContext(f, a, effCrit, reachable, threatened, hasOwner)
 		pctx.AttributionUnconfirmed = unconfirmed[f.AssetID()]
 		// Same rule as applyControlProtection, fed from the batch map above so

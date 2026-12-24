@@ -95,6 +95,8 @@ type RequestRepository interface {
 	Claim(ctx context.Context, tenantID shared.ID, limit int) ([]shared.ID, error)
 	// Settle records what happened to claimed requests.
 	Settle(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, outcome Outcome, runID *shared.ID) error
+	// Reopen makes claimed requests that no run took pending again.
+	Reopen(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) error
 	// Get returns the asset's request, nil when there is none.
 	Get(ctx context.Context, tenantID, assetID shared.ID) (*Request, error)
 }
