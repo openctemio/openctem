@@ -49,7 +49,7 @@ export function Delta({
       className={cn('flex items-center gap-1 text-xs', DELTA_TONE_CLASS[tone], className)}
     >
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="tabular-nums">{text}</span>
+      <span className="shrink-0 whitespace-nowrap tabular-nums">{text}</span>
       {against ? <span className="text-muted-foreground">{against}</span> : null}
       {verdict ? <span className="sr-only">({verdict})</span> : null}
     </Tag>

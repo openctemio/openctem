@@ -1468,8 +1468,8 @@ Each segment runs through the v1 pipeline with the v2 options:
   reports name one tool the sensors declare. Candidates are open
   default-branch findings of that tool on the assets the run touched **and**
   the command covers, not reported by the run, and last seen by a report of
-  the same tool **under the same scan profile** (the stand-in for "same
-  ruleset" until runs carry a ruleset digest; a finding last seen under
+  the same tool **under the same scan profile** that ran the same rules
+  (`branch-only-findings.md`, "The same rules"; a finding last seen under
   another profile, by a v1 report or by an upload is never a candidate). The
   blinding guard holds a close of more than `SENSOR_V2_BLINDING_MIN_FINDINGS`
   (100) and more than `SENSOR_V2_BLINDING_RATIO` (50 %) of the open findings

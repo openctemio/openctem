@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -172,8 +173,8 @@ func Prompt(req Request) string {
 		fact("code location (unknown names replaced)", neutralPath(file))
 	}
 	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
-	if f.Snippet() != "" && !secret && isCode(file) && allow(aipolicy.FieldFindingSnippet) {
-		if code := neutralNames(withoutWords(san.SanitizeCodeSnippet(f.Snippet()))); code != "" {
+	if stored := codesecret.Mask(f.Snippet(), f.FilePath()); stored != "" && !secret && isCode(file) && allow(aipolicy.FieldFindingSnippet) {
+		if code := neutralNames(withoutWords(codesecret.Mask(san.SanitizeCodeSnippet(stored), f.FilePath()))); code != "" {
 			wrapped, _ := fence.Wrap("\n" + req.Masker.MaskStrict(code) + "\n")
 			fact("code without comments", wrapped)
 		}
