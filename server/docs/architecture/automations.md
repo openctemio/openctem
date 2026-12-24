@@ -222,7 +222,8 @@ draft; both read only and need `automations:write`.
   `CONDITION_INVALID`, `CONDITION_UNKNOWN_FIELD` (warning), `CONFIG_MISSING`,
   `INTEGRATION_MISSING` (not set, or not an integration of this organization),
   `OWNER_LACKS_PERMISSION` (the caller would own the automation once they
-  publish it) and `NO_SIMULATION_SINCE_EDIT` (warning). Ten calls per 10
+  publish it), `PLACEHOLDER_UNKNOWN` (warning: a notification step names a value
+  that does not exist) and `NO_SIMULATION_SINCE_EDIT` (warning). Ten calls per 10
   seconds per user.
 
 ### The go-live gate

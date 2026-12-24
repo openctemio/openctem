@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -156,6 +157,58 @@ func placeholderValue(name string, in *NotificationInput) (string, bool) {
 		return valueText(v)
 	}
 	return "", false
+}
+
+// bracesRE matches anything an author may have meant as a placeholder.
+var bracesRE = regexp.MustCompile(`\{\{[^{}]*\}\}`)
+
+// placeholderKnown reports whether some event has the placeholder.
+func placeholderKnown(name string) bool {
+	switch name {
+	case "tenant_id", "run_id", "workflow_id", "node_key", "trigger.assets":
+		return true
+	}
+	path, ok := strings.CutPrefix(name, "trigger.")
+	if !ok {
+		return false
+	}
+	key, field, nested := strings.Cut(path, ".")
+	if fields, isObject := triggerObjects[key]; isObject {
+		return !nested || slices.Contains(fields, field)
+	}
+	return !nested && slices.Contains(triggerValues, key)
+}
+
+// unknownPlaceholders lists, once each, what is written like a placeholder
+// in text but is none: it is sent as written.
+func unknownPlaceholders(text string) []string {
+	var out []string
+	for _, p := range bracesRE.FindAllString(text, -1) {
+		m := placeholderRE.FindStringSubmatch(p)
+		if (m == nil || !placeholderKnown(m[1])) && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// placeholderWarnings tells the author of a notification step which names in
+// its texts are not known (one warning for the step).
+func placeholderWarnings(n *automationdom.Node) []Problem {
+	if n.Config.NotificationType == "" {
+		return nil
+	}
+	texts := make([]string, 0, 4)
+	for _, key := range []string{"title", "body", "severity", "url"} {
+		s, _ := n.Config.NotificationConfig[key].(string)
+		texts = append(texts, s)
+	}
+	unknown := unknownPlaceholders(strings.Join(texts, "\n"))
+	if len(unknown) == 0 {
+		return nil
+	}
+	return []Problem{{Code: "PLACEHOLDER_UNKNOWN", NodeKey: n.NodeKey,
+		Message: "not a known name, sent as written: " + safetext.SingleLine(strings.Join(unknown, ", "), 300)}}
 }
 
 // objectText is "id: 1, title: x": the listed fields the object has.
