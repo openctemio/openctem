@@ -556,7 +556,7 @@ describe('CIRunsView', () => {
     const library = {
       code: 'severity',
       severity: 'critical',
-      title: 'pillow 8.0.0: 72 known vulnerabilities, worst critical',
+      title: 'pillow 8.0.0: 72 blocking vulnerabilities, worst critical',
       message: 'move to 12.3.0',
       file: 'requirements.txt',
       finding_id: 'worst',
@@ -580,7 +580,7 @@ describe('CIRunsView', () => {
     window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
     render(<CIRunsView />)
     const blocking = await screen.findByRole('group', { name: 'Blocking' })
-    expect(within(blocking).getByText('pillow 8.0.0: 72 known vulnerabilities')).toBeInTheDocument()
+    expect(within(blocking).getByText('pillow 8.0.0: 72 vulnerabilities')).toBeInTheDocument()
     expect(within(blocking).getByText('Move to 12.3.0')).toBeInTheDocument()
     // The heading counts findings, not lines.
     expect(within(blocking).getByText('73')).toBeInTheDocument()

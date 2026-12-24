@@ -71,7 +71,7 @@ func TestReasonLinesOneLibraryDoesNotHideCode(t *testing.T) {
 	if lib.Count != 72 || lib.Severity != "critical" || lib.Package != "pillow" || lib.PackageVersion != "8.0.0" {
 		t.Fatalf("library line: %+v", lib)
 	}
-	for _, want := range []string{"pillow 8.0.0", "72 known vulnerabilities", "worst critical"} {
+	for _, want := range []string{"pillow 8.0.0", "72 blocking vulnerabilities", "worst critical"} {
 		if !strings.Contains(lib.Title, want) {
 			t.Errorf("title %q lacks %q", lib.Title, want)
 		}

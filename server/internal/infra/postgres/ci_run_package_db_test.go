@@ -83,13 +83,10 @@ func TestRunFindingsPackage(t *testing.T) {
 		t.Errorf("no package: %+v", f)
 	}
 
-	// The catalog row now belongs to another tenant.
-	for _, table := range []string{"software_versions", "software_products"} {
-		if _, err := db.ExecContext(ctx, `UPDATE `+table+` SET tenant_id = $1 WHERE tenant_id = $2`, other.String(), tenant.String()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if f := read()["known"]; f.Package != "" || f.PackageVersion != "" {
-		t.Errorf("another tenant's package was read: %+v", f)
+	// A finding cannot point at another tenant's package at all.
+	theirs := software(other.String(), name+"-theirs", "8.0.0")
+	if _, err := db.ExecContext(ctx, `UPDATE findings SET component_id = $1 WHERE tenant_id = $2 AND fingerprint = 'known'`,
+		theirs, tenant.String()); err == nil {
+		t.Error("a finding was linked to another tenant's package")
 	}
 }

@@ -953,7 +953,7 @@
   "scans.ci.runDetail.details": "Chi tiết",
   "scans.ci.runDetail.evaluated": "Đã đánh giá",
   "scans.ci.runDetail.installGitHub": "Cài GitHub App",
-  "scans.ci.runDetail.library": "{name}: {count} lỗ hổng đã biết",
+  "scans.ci.runDetail.library": "{name}: {count} lỗ hổng",
   "scans.ci.runDetail.libraryFix": "Nâng lên {version}",
   "scans.ci.runDetail.libraryFixSome": "Nâng lên {version}, sửa được {fixed} trên {count}",
   "scans.ci.runDetail.libraryNoFix": "Chưa biết phiên bản sửa lỗi",

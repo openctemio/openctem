@@ -953,7 +953,7 @@
   "scans.ci.runDetail.details": "Details",
   "scans.ci.runDetail.evaluated": "Judged",
   "scans.ci.runDetail.installGitHub": "Install the GitHub App",
-  "scans.ci.runDetail.library": "{name}: {count, plural, one {1 known vulnerability} other {# known vulnerabilities}}",
+  "scans.ci.runDetail.library": "{name}: {count, plural, one {1 vulnerability} other {# vulnerabilities}}",
   "scans.ci.runDetail.libraryFix": "Move to {version}",
   "scans.ci.runDetail.libraryFixSome": "Move to {version}, which fixes {fixed} of {count}",
   "scans.ci.runDetail.libraryNoFix": "The version that fixes it is not known",

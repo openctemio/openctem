@@ -22,7 +22,7 @@ func manyLines(n int) *Verdict {
 }
 
 var libraryLine = cirun.GateReason{Code: cirun.ReasonSeverity, Severity: "critical", File: "requirements.txt", Count: 72,
-	Title: "pillow 8.0.0: 72 known vulnerabilities, worst critical", Message: "move to 12.3.0",
+	Title: "pillow 8.0.0: 72 blocking vulnerabilities, worst critical", Message: "move to 12.3.0",
 	Package: "pillow", PackageVersion: "8.0.0", FixedVersion: "12.3.0"}
 
 func TestSummaryMarkdownSaysHowManyAreNotShown(t *testing.T) {
@@ -50,7 +50,7 @@ func TestSummaryMarkdownSaysHowManyAreNotShown(t *testing.T) {
 	if strings.Contains(got, "not shown") {
 		t.Errorf("everything is shown:\n%s", got)
 	}
-	if !strings.Contains(got, "72 known vulnerabilities, worst critical: move to 12\\.3\\.0") {
+	if !strings.Contains(got, "72 blocking vulnerabilities, worst critical: move to 12\\.3\\.0") {
 		t.Errorf("the library line lacks the version to move to:\n%s", got)
 	}
 }

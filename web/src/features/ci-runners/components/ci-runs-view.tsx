@@ -440,7 +440,7 @@ function libraryText(r: CIGateReason, t: ReturnType<typeof useTranslation>['t'])
       count > 1
         ? t(
             'scans.ci.runDetail.library',
-            '{name}: {count, plural, one {1 known vulnerability} other {# known vulnerabilities}}',
+            '{name}: {count, plural, one {1 vulnerability} other {# vulnerabilities}}',
             { name, count }
           )
         : r.title || name,

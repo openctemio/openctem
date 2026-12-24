@@ -167,7 +167,12 @@ func libraryLine(ls []findingLine) orderedLine {
 		r.Title = name + ": " + r.Title
 	} else {
 		r.Count = len(ls)
-		r.Title = fmt.Sprintf("%s: %d known vulnerabilities, worst %s", name, len(ls), strings.ToLower(r.Severity))
+		// The library can have more: only those this line stands for are counted.
+		kind := "vulnerabilities"
+		if r.Blocks() {
+			kind = "blocking vulnerabilities"
+		}
+		r.Title = fmt.Sprintf("%s: %d %s, worst %s", name, len(ls), kind, strings.ToLower(r.Severity))
 	}
 	switch {
 	case fix == "":
