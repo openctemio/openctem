@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/activity"
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -55,6 +56,27 @@ const FalsePositiveProposalThreshold = 0.9
 // member who may ask for a triage of this finding, and may they still see it?
 type RequesterRights interface {
 	MayTriage(ctx context.Context, tenantID, person, findingID shared.ID) (bool, error)
+}
+
+// personWaits reports whether a person asked for the run and waits for it: by how
+// it was started, never by a name on the row, which a rule may carry too. Of a
+// run a policy started somebody may be waiting since; not readable: nobody.
+func (s *AITriageService) personWaits(ctx context.Context, r *aitriagedom.TriageResult) bool {
+	c, claimed := aitriagedom.ClaimOf(ctx)
+	if !claimed {
+		return r.TriageType() != aitriagedom.TriageTypeAuto && r.RequestedBy() != nil
+	}
+	if !c.Automatic {
+		return true // the queue holds it because somebody asked
+	}
+	if s.queue == nil {
+		return false
+	}
+	people, err := s.queue.People(ctx, c)
+	if err != nil {
+		s.logger.Error("AI triage: people who wait not read", "result_id", r.ID().String(), "error", err)
+	}
+	return err == nil && len(people) > 0
 }
 
 // SetRequesterRights wires the check of the person who asked. Without it no
@@ -176,7 +198,6 @@ type AITriageService struct {
 	platformCfg        config.AITriageConfig
 	logger             *logger.Logger
 	outputValidator    *TriageOutputValidator
-	promptSanitizer    *PromptSanitizer
 	// budget is the per-tenant LLM token budget service (RFC-008).
 	// nil-safe: when unset, Check/Record short-circuit. Also behind
 	// platformCfg.BudgetEnabled — Phase 1 ships flag OFF.
@@ -320,7 +341,6 @@ func NewAITriageService(
 		platformCfg:     platformCfg,
 		logger:          log.With("service", "ai_triage"),
 		outputValidator: NewTriageOutputValidator(),
-		promptSanitizer: NewPromptSanitizer(),
 	}
 }
 
@@ -773,7 +793,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		// is more accurate but we don't have it until after the call.
 		// Under-estimating is OK — we Record the real count below.
 		estimated := estimateTokens(triageSystemPrompt) + estimateTokens(prompt) + s.platformCfg.MaxTokens
-		if err := s.budget.Check(ctx, tenantID, estimated); err != nil {
+		if err := s.budget.Check(ctx, tenantID, estimated, s.personWaits(ctx, result)); err != nil {
 			if errors.Is(err, ErrBudgetExceeded) {
 				s.logTriageBudgetExhausted(ctx, tenantID.String(), resultID.String(), findingID.String())
 				metrics.AITriageBudgetExhaustedTotal.WithLabelValues().Inc()
@@ -782,7 +802,7 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 				}
 				return s.failTriage(ctx, result, FailBudgetExhausted)
 			}
-			// ErrBudgetUnavailable (only returned when strict=true):
+			// ErrBudgetUnavailable (nobody asked, or strict):
 			// transient, the queue retries.
 			s.logger.Error("AI triage: budget service unavailable", "error", err, "result_id", resultID.String())
 			return fail(FailBudgetUnavailable)
@@ -1630,8 +1650,7 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	var b strings.Builder
 	m = orFullMasker(m)
 
-	san := s.promptSanitizer
-	fence := newPromptFence()
+	fence := aiprompt.NewFence()
 	suspicious := false
 	// Only fields within the triage use case's data class ceiling are sent
 	// (aipolicy is the one registry of field classes); sent reports that at
@@ -1650,9 +1669,13 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	}
 
 	fenced := func(v string, mask bool) string {
-		clean := san.SanitizeForPrompt(v)
-		if strings.Contains(clean, filteredMarker) && !strings.Contains(v, filteredMarker) {
-			suspicious = true
+		cleaned := aiprompt.Clean(v)
+		clean := cleaned.Text
+		suspicious = suspicious || cleaned.Suspicious
+		// Secrets are looked for in the text as it is sent. MaskText finds
+		// them itself; the other fields come from scanners too.
+		if !m.Policy().RealSecrets && (!mask || carriesSecret(f)) {
+			clean = safetext.RedactSecrets(clean)
 		}
 		if mask {
 			clean = m.MaskText(clean)
@@ -1676,11 +1699,12 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 		fmt.Fprintf(&b, "- **Title**: %s\n", masked(f.Title()))
 	}
 	if allow(aipolicy.FieldFindingDescription) {
-		// A secret finding's description can quote the credential; mask it
-		// before it leaves for the model provider.
+		// A secret finding's description can quote the credential: redacted
+		// here before the length limit could cut it in two, and in fenced.
 		desc := f.Description()
 		if carriesSecret(f) && !m.Policy().RealSecrets {
-			desc = safetext.RedactSecrets(desc)
+			seen, _ := safetext.CleanForModel(desc) // nothing invisible may split it
+			desc = safetext.RedactSecrets(seen)
 		}
 		fmt.Fprintf(&b, "- **Description**: %s\n", masked(desc))
 	}
@@ -1707,13 +1731,11 @@ func (s *AITriageService) buildTriagePromptSafe(f *vulnerability.Finding, ceilin
 	// line only, whatever the ceiling: masking is the producer's work and
 	// must not be the only thing between a live credential and an outside
 	// service.
-	// Masked where it is read, whatever wrote it, before the cleaning and
-	// after it.
 	if code := codesecret.Mask(f.Snippet(), f.FilePath()); code != "" && !carriesSecret(f) && allow(aipolicy.FieldFindingSnippet) {
-		code = codesecret.Mask(san.SanitizeCodeSnippet(code), f.FilePath())
+		cleaned := aiprompt.CleanStored(code, f.FilePath())
 		// Restricted data: every class masked, whatever the policy.
-		snippet, hit := fence.Wrap("\n```\n" + m.MaskStrict(code) + "\n```\n")
-		suspicious = suspicious || hit
+		snippet, hit := fence.Wrap("\n```\n" + m.MaskCode(cleaned.Text, f.FilePath()) + "\n```\n")
+		suspicious = suspicious || cleaned.Suspicious || hit
 		fmt.Fprintf(&b, "- **Code Snippet**:\n%s\n", snippet)
 	}
 

@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/internal/app/aisecond"
+	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
@@ -39,9 +40,12 @@ const (
 	// (docs/architecture/ai-use-cases.md).
 	RunErrUseCaseOff      = "use_case_off"
 	RunErrBudgetExhausted = "budget_exhausted"
-	RunErrProvider        = "provider_error"
-	RunErrInvalidOutput   = "invalid_output"
-	RunErrInternal        = "internal_error"
+	// RunErrBudgetUnread: nobody asked for the run and the token counter could
+	// not be read.
+	RunErrBudgetUnread  = "budget_unavailable"
+	RunErrProvider      = "provider_error"
+	RunErrInvalidOutput = "invalid_output"
+	RunErrInternal      = "internal_error"
 	// RunErrAsker: the person who asked lost a right the run needs.
 	RunErrAsker = "requester_not_allowed"
 	// RunErrAskerUnread: whether they still have it could not be read.
@@ -113,7 +117,7 @@ type UseCaseSettings interface {
 
 // TokenBudget is the organization's monthly AI token budget.
 type TokenBudget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int) error
+	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
 	Record(ctx context.Context, tenantID shared.ID, tokens int) error
 }
 
@@ -156,11 +160,9 @@ type BuiltinExecutor struct {
 	// autonomy caps and pauses changes without a person (nil: every such
 	// change is held, fail closed).
 	autonomy AutonomyGate
-	// sanitizer flags injection patterns in model output.
-	sanitizer *aiprompt.Sanitizer
-	cfg       ExecutorConfig
-	logger    *logger.Logger
-	now       func() time.Time
+	cfg      ExecutorConfig
+	logger   *logger.Logger
+	now      func() time.Time
 }
 
 // NewBuiltinExecutor builds the executor; SetAgents wires the AI agent
@@ -177,7 +179,7 @@ func NewBuiltinExecutor(findings FindingReader, commands FindingCommands, settin
 		cfg.Timeout = 150 * time.Second // an own server gets 120 seconds
 	}
 	return &BuiltinExecutor{findings: findings, commands: commands, settings: settings, llm: llmFactory, inputs: inputs,
-		bundles: bundles, maps: maps, sanitizer: aiprompt.NewSanitizer(), cfg: cfg,
+		bundles: bundles, maps: maps, cfg: cfg,
 		logger: log.With("component", "ai_builtin_executor"), now: time.Now}
 }
 
@@ -255,7 +257,7 @@ func askerOf(trigger aidom.Trigger, by *shared.ID) (*shared.ID, error) {
 	if by != nil && !by.IsZero() {
 		return by, nil
 	}
-	if trigger == aidom.TriggerOnDemand || trigger == aidom.TriggerMention {
+	if trigger.PersonWaits() {
 		return nil, &askerError{cause: aidom.ErrNotAllowed}
 	}
 	return nil, nil
@@ -375,8 +377,8 @@ func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*Run
 	if err != nil {
 		return nil, err
 	}
-	if req.Trigger == "" {
-		req.Trigger = aidom.TriggerOnDemand
+	if _, err := aidom.ParseTrigger(string(req.Trigger)); err != nil {
+		return nil, err // who starts a run says how: limits depend on it
 	}
 	p, err := e.principal(ctx, req.TenantID, req.AIAgentID, req.FindingID, req.Trigger, req.TriggeredBy)
 	if err != nil {
@@ -674,7 +676,10 @@ func (e *BuiltinExecutor) prepare(ctx context.Context, p *Principal, run *aidom.
 
 	if e.budget != nil {
 		estimate := (len(tpl.Text)+len(bundle.Text))/4 + e.cfg.MaxTokens
-		if err := e.budget.Check(ctx, run.TenantID, estimate); err != nil {
+		if err := e.budget.Check(ctx, run.TenantID, estimate, run.Trigger.PersonWaits()); err != nil {
+			if errors.Is(err, aitriage.ErrBudgetUnavailable) {
+				return nil, refused(RunErrBudgetUnread)
+			}
 			return nil, refused(RunErrBudgetExhausted)
 		}
 	}
@@ -731,8 +736,7 @@ type applyInput struct {
 	// removes secret values the model was given, which the stored mapping
 	// never holds (nil: read the stored mapping; a worker gets no secrets).
 	unmasker *aimask.Unmasker
-	// findQuote looks for a quote in the field it names, as the model saw it
-	// (nil: the bundle is not known here, as for a worker's result).
+	// findQuote looks for a quote in the field it names, as the model saw it.
 	findQuote func(ref, quote string) (string, bool)
 	// second asks the model again without free text before an opinion that
 	// lowers the finding is filed (package aisecond; nil: not possible here).
@@ -815,7 +819,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
 		invented := false
 		for _, x := range sg.Evidence {
-			if in.findQuote != nil && known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
+			if known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
 				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
 					invented = true
 				}
@@ -844,7 +848,7 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		if in.injection {
 			reasons = append(reasons, aidom.ReviewInjectionSuspected)
 		}
-		if e.outputInjection(sg.Payload) {
+		if outputInjection(sg.Payload) {
 			reasons = append(reasons, ReviewOutputInjection)
 		}
 		prov := base
@@ -866,34 +870,11 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 // prompt-injection pattern, so it may only become a comment.
 const ReviewOutputInjection = "output_injection_suspected"
 
-// outputInjection reports whether any string of a payload matches a known
-// prompt-injection pattern (the patterns the bundle sanitizer filters).
-func (e *BuiltinExecutor) outputInjection(raw json.RawMessage) bool {
+// outputInjection reports whether any string of a payload gives orders or
+// hides text (aiprompt.SuspiciousAnswer).
+func outputInjection(raw json.RawMessage) bool {
 	var v any
-	if json.Unmarshal(raw, &v) != nil {
-		return false
-	}
-	hit := false
-	var walk func(any)
-	walk = func(x any) {
-		switch t := x.(type) {
-		case string:
-			if !hit && strings.Contains(e.sanitizer.SanitizeForPrompt(t), aiprompt.FilteredMarker) &&
-				!strings.Contains(t, aiprompt.FilteredMarker) {
-				hit = true
-			}
-		case []any:
-			for _, y := range t {
-				walk(y)
-			}
-		case map[string]any:
-			for _, y := range t {
-				walk(y)
-			}
-		}
-	}
-	walk(v)
-	return hit
+	return json.Unmarshal(raw, &v) == nil && aiprompt.SuspiciousAnswer(v)
 }
 
 // actionLog is the run's action log (codes only), bounded.

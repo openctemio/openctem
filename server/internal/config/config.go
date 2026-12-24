@@ -1481,11 +1481,8 @@ type AITriageConfig struct {
 	// Per-tenant monthly LLM token budget for platform AI (RFC-008). On by
 	// default: the platform's key is a shared cost.
 	BudgetEnabled bool
-	// BudgetStrict controls the fail-mode when the budget repo is
-	// unreachable. In production (strict=true) a repo outage blocks
-	// triage — we refuse to run without a running counter. In dev/
-	// staging (strict=false) we log and proceed. Defaults to false
-	// to match "flag off = zero behaviour change" on first deploy.
+	// BudgetStrict: when the budget counter cannot be read, a person's
+	// request is refused too. Work nobody asked for is refused either way.
 	BudgetStrict bool
 	// BudgetDefaultTokensPerMonth is the ceiling of a month's budget row
 	// when it is created (one row per organization and month). 0 =

@@ -93,7 +93,7 @@ type MaskerSource interface {
 
 // Budget is the organization's monthly token budget (*aitriage.BudgetService).
 type Budget interface {
-	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int) error
+	Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error
 	Record(ctx context.Context, tenantID shared.ID, tokens int) error
 }
 

@@ -6,7 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -69,7 +73,7 @@ func TestBudgetService_Disabled_CheckSkipsRepo(t *testing.T) {
 	repo := &budgetRepoMock{}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: false}, nopLog())
 
-	if err := svc.Check(context.Background(), newTenantID(), 1000); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), 1000, true); err != nil {
 		t.Fatalf("Check() when disabled must return nil, got %v", err)
 	}
 	if repo.incrementCalls != 0 {
@@ -93,7 +97,7 @@ func TestBudgetService_Disabled_RecordSkipsRepo(t *testing.T) {
 func TestBudgetService_Enabled_UnlimitedPasses(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 0, TokensUsed: 99999}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
-	if err := svc.Check(context.Background(), newTenantID(), 100000); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), 100000, true); err != nil {
 		t.Errorf("TokenLimit=0 means unlimited; Check must pass, got %v", err)
 	}
 }
@@ -101,7 +105,7 @@ func TestBudgetService_Enabled_UnlimitedPasses(t *testing.T) {
 func TestBudgetService_Enabled_UnderLimit(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 100, BlockThresholdPct: 100}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
-	if err := svc.Check(context.Background(), newTenantID(), 50); err != nil {
+	if err := svc.Check(context.Background(), newTenantID(), 50, true); err != nil {
 		t.Errorf("100+50 < 1000; Check must pass, got %v", err)
 	}
 }
@@ -110,7 +114,7 @@ func TestBudgetService_Enabled_OverBlockThreshold(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 950, BlockThresholdPct: 100}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 100)
+	err := svc.Check(context.Background(), newTenantID(), 100, true)
 	if err == nil {
 		t.Fatal("950+100 >= 1000 should trigger ErrBudgetExceeded")
 	}
@@ -126,7 +130,7 @@ func TestBudgetService_Enabled_RespectsSoftBlockThreshold(t *testing.T) {
 	repo := &budgetRepoMock{row: &BudgetRow{TokenLimit: 1000, TokensUsed: 850, BlockThresholdPct: 90}}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 100)
+	err := svc.Check(context.Background(), newTenantID(), 100, true)
 	if err == nil {
 		t.Fatal("tokens_used+est=950 >= 1000*90/100=900 should block")
 	}
@@ -135,15 +139,21 @@ func TestBudgetService_Enabled_RespectsSoftBlockThreshold(t *testing.T) {
 	}
 }
 
-// Repo error, strict=false → Check returns nil (non-strict fail-open).
-// This is the dev/staging default so a transient DB blip doesn't
-// stall triage.
-func TestBudgetService_RepoError_NonStrict_PassesThrough(t *testing.T) {
+// Without a readable counter a person's request goes on, and a call nobody
+// asked for does not: a queue would go on spending with nothing to stop it.
+func TestBudgetService_RepoError_NonStrict(t *testing.T) {
 	repo := &budgetRepoMock{getErr: errors.New("db blip")}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true, Strict: false}, nopLog())
 
-	if err := svc.Check(context.Background(), newTenantID(), 500); err != nil {
-		t.Errorf("non-strict mode must pass through on repo error, got %v", err)
+	if err := svc.Check(context.Background(), newTenantID(), 500, true); err != nil {
+		t.Errorf("a person's request must go on, got %v", err)
+	}
+	if err := svc.Check(context.Background(), newTenantID(), 500, false); !errors.Is(err, ErrBudgetUnavailable) {
+		t.Errorf("an automatic call must be refused, got %v", err)
+	}
+	// No limit was read, so none may be assumed either.
+	if err := NewBudgetService(nil, BudgetServiceConfig{Enabled: true}, nopLog()).Check(context.Background(), newTenantID(), 500, false); !errors.Is(err, ErrBudgetUnavailable) {
+		t.Errorf("without a store: %v", err)
 	}
 }
 
@@ -153,7 +163,7 @@ func TestBudgetService_RepoError_Strict_FailsClosed(t *testing.T) {
 	repo := &budgetRepoMock{getErr: errors.New("db blip")}
 	svc := NewBudgetService(repo, BudgetServiceConfig{Enabled: true, Strict: true}, nopLog())
 
-	err := svc.Check(context.Background(), newTenantID(), 500)
+	err := svc.Check(context.Background(), newTenantID(), 500, true)
 	if err == nil {
 		t.Fatal("strict mode must fail on repo error")
 	}
@@ -286,5 +296,47 @@ func TestEstimateTokens_RoughHeuristic(t *testing.T) {
 		if got := estimateTokens(tc.in); got != tc.want {
 			t.Errorf("estimateTokens(%q) = %d, want %d", tc.in, got, tc.want)
 		}
+	}
+}
+
+// Who waits is read from how a run was started. A rule can start one in a
+// person's name; that name keeps no run going when nothing can be counted.
+func TestAITriage_CounterAwayStopsWhatNobodyWaitsFor(t *testing.T) {
+	person := shared.NewID()
+	for name, tc := range map[string]struct {
+		kind  aitriagedom.TriageType
+		lane  aitriagedom.Lane
+		waits []shared.ID
+		calls bool
+	}{
+		"a person pressed":                   {aitriagedom.TriageTypeManual, aitriagedom.LanePress, []shared.ID{person}, true},
+		"a rule, in a person's name":         {aitriagedom.TriageTypeAuto, aitriagedom.LaneAutomatic, nil, false},
+		"a rule, and a person joined it now": {aitriagedom.TriageTypeAuto, aitriagedom.LaneAutomatic, []shared.ID{person}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newEgressHarness(t)
+			h.svc.SetQueue(h.queue, func() {})
+			h.svc.SetRequesterRights(&rightsNow{may: true})
+			h.svc.SetBudgetService(NewBudgetService(&budgetRepoMock{getErr: errors.New("away")}, BudgetServiceConfig{Enabled: true}, nopLog()))
+			h.llm.resp = fpTriageAs(vulnerability.SeverityMedium)
+			f, err := vulnerability.NewFinding(h.tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityMedium, "msg")
+			require.NoError(t, err)
+			h.findings[f.ID()] = f
+			row, err := aitriagedom.NewTriageResult(h.tenantID, f.ID(), tc.kind, &person)
+			require.NoError(t, err)
+			require.NoError(t, h.triage.Create(context.Background(), row))
+			h.queue.add(row, tc.lane, tc.waits...)
+			claimed, err := h.queue.Claim(context.Background(), "", 1)
+			require.NoError(t, err)
+			require.Len(t, claimed, 1)
+			err = h.svc.ProcessTriage(aitriagedom.WithClaim(context.Background(), claimed[0]), row.ID(), h.tenantID, f.ID())
+			if tc.calls {
+				require.NoError(t, err)
+				require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+			} else {
+				require.Error(t, err)
+				require.NotEqual(t, aitriagedom.TriageStatusCompleted, row.Status())
+			}
+		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // What happens to a tool result before the model reads it: fields above the
@@ -158,7 +159,14 @@ type prepared struct {
 	part, leftOut bool
 }
 
-// prepareResult drops, remembers and masks one result.
+// visible is what a person sees of a text; it is what the model reads, what
+// is masked and what the answer is checked against.
+func visible(s string) string {
+	seen, _ := safetext.CleanForModel(s)
+	return seen
+}
+
+// prepareResult cleans, drops, remembers and masks one result.
 func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Masker, s *seen) (prepared, error) {
 	dec := json.NewDecoder(strings.NewReader(text))
 	dec.UseNumber()
@@ -166,6 +174,7 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 	if err := dec.Decode(&v); err != nil {
 		return prepared{}, err
 	}
+	v = mapStrings(v, visible)
 	restrictedOK := aipolicy.ClassRestricted.AtMost(ceiling)
 	v = dropFields(v, restrictedOK)
 	collect(v, rootTypes[tool.Name], "", s, m)
