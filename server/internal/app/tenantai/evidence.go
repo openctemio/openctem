@@ -105,17 +105,12 @@ func (s *MaskingService) StopEvidence(ctx context.Context, tenantID string, actx
 	if s.evidenceStore == nil {
 		return MaskingView{}, ErrEvidenceUnavailable
 	}
-	cur, err := s.repo.GetMasking(ctx, tid)
+	removed, err := s.evidenceStore.StopEvidence(ctx, tid)
 	if err != nil {
 		return MaskingView{}, err
 	}
-	// Written also when the read shows none: another administrator may have
-	// turned it on since.
-	if err := s.evidenceStore.StopEvidence(ctx, tid); err != nil {
-		return MaskingView{}, err
-	}
 	actx.TenantID = tenantID
-	for id, g := range cur.Evidence {
+	for id, g := range removed {
 		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAIEvidenceStopped, audit.ResourceTypeTenant, tenantID).
 			WithMetadata("connection", string(id)).WithMetadata(metaBaseURL, g.BaseURL).
 			WithMessage("The organization's AI model no longer gets what scanners recorded").WithSeverity(audit.SeverityMedium))

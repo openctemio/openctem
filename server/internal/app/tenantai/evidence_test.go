@@ -13,10 +13,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // The switch for what scanners recorded (docs/specs/ai-evidence.md).
@@ -31,11 +33,12 @@ func (f *fakeMaskingRepo) AllowEvidence(_ context.Context, id shared.ID, c tenan
 	return nil
 }
 
-func (f *fakeMaskingRepo) StopEvidence(_ context.Context, id shared.ID) error {
+func (f *fakeMaskingRepo) StopEvidence(_ context.Context, id shared.ID) (map[tenant.AIConnectionID]tenant.AIEvidenceGrant, error) {
 	p := f.byTenant[id]
+	was := p.Evidence
 	p.Evidence = nil
 	f.byTenant[id] = p
-	return nil
+	return was, nil
 }
 
 type storedEvidence struct{ err error }
@@ -167,5 +170,45 @@ func TestEvidence_NotOffered(t *testing.T) {
 	settings.rows[tid] = set
 	if _, err := s.AllowEvidence(context.Background(), tid.String(), ownEvidence, auditapp.AuditContext{}); !errors.Is(err, ErrEvidenceNotOffered) {
 		t.Errorf("no provider: %v", err)
+	}
+}
+
+// auditRows keeps the entries that were written.
+type auditRows struct {
+	audit.Repository
+	rows []*audit.AuditLog
+}
+
+func (a *auditRows) Create(_ context.Context, l *audit.AuditLog) error {
+	a.rows = append(a.rows, l)
+	return nil
+}
+
+func (*auditRows) ChainsInDatabase() bool { return true }
+
+// allowedMeanwhile: what a read shows is older than what is stored.
+type allowedMeanwhile struct{ *fakeMaskingRepo }
+
+func (allowedMeanwhile) GetMasking(context.Context, shared.ID) (tenant.AIMaskingPolicy, error) {
+	return tenant.AIMaskingPolicy{}, nil
+}
+
+// Another administrator turned it on a moment before: it ends, and the audit log
+// says so.
+func TestEvidence_StopIsAuditedByWhatItRemoved(t *testing.T) {
+	s, repo, _, tid, _, _ := realDataFixture(t, ownModel())
+	rows := &auditRows{}
+	s.audit = auditapp.NewAuditService(rows, logger.NewNop())
+	s.repo = allowedMeanwhile{repo}
+	s.SetEvidence(nil, repo)
+	c := *repo.conn
+	repo.byTenant[tid] = tenant.AIMaskingPolicy{Evidence: map[tenant.AIConnectionID]tenant.AIEvidenceGrant{c.ID: {Provider: c.Provider, BaseURL: c.BaseURL}}}
+	for range 2 { // the second one ends nothing
+		if _, err := s.StopEvidence(t.Context(), tid.String(), auditapp.AuditContext{ActorID: shared.NewID().String()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(rows.rows) != 1 || rows.rows[0].Action() != audit.ActionAIEvidenceStopped {
+		t.Fatalf("%d audit entries", len(rows.rows))
 	}
 }
