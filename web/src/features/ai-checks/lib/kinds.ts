@@ -41,6 +41,7 @@ const LEFT_OUT: Record<string, string> = {
   kind_not_chosen: 'not chosen after the trial',
   not_allowed_for_ai: 'your AI settings do not allow them',
   nothing_to_send: 'nothing in them to look at',
+  too_large: 'too large for the model',
   other: 'another reason',
 }
 

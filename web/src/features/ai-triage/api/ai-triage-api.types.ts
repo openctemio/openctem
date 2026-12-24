@@ -2,6 +2,8 @@
  * API types for AI Triage endpoints (snake_case matching backend)
  */
 
+import type { CheckAnswer } from '@/features/ai-checks/types'
+
 /**
  * API response for triage result
  */
@@ -31,6 +33,8 @@ export interface ApiTriageResult {
   error_code?: string
   /** Why no request was filed from the result. */
   not_filed?: string
+  /** One of three answers with its quotes; absent for older results. */
+  answer?: CheckAnswer
   /** Where a run stands that has not ended; the time is in seconds. */
   waiting?: { about_seconds?: number }
   /** The last completed result while this one, the latest, is not completed. */

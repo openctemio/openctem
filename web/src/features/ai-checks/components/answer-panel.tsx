@@ -13,6 +13,19 @@ import type { CheckAnswer } from '../types'
 
 export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
   const { t } = useTranslation()
+  return (
+    <section
+      className="bg-card rounded-lg border p-4"
+      aria-label={t('aiWork.answer.label', 'What the AI says')}
+    >
+      <AnswerBody answer={answer} badge />
+    </section>
+  )
+}
+
+/** The answer alone, for a place that has its own frame and says it is of the AI. */
+export function AnswerBody({ answer, badge = false }: { answer: CheckAnswer; badge?: boolean }) {
+  const { t } = useTranslation()
   const reasons = answer.reasons ?? []
   const missing = answer.missing ?? []
   const cut = [
@@ -21,12 +34,9 @@ export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
     ),
   ]
   return (
-    <section
-      className="bg-card space-y-3 rounded-lg border p-4"
-      aria-label={t('aiWork.answer.label', 'What the AI says')}
-    >
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <AIBadge source="ai_builtin" />
+        {badge && <AIBadge source="ai_builtin" />}
         <span className="text-sm font-semibold">{verdictLabel(t, answer.verdict)}</span>
       </div>
       {answer.changed && (
@@ -84,6 +94,6 @@ export function AnswerPanel({ answer }: { answer: CheckAnswer }) {
             : t('aiWork.answer.twiceDiffer', 'Asked twice, separately. The answers differ.')}
         </p>
       )}
-    </section>
+    </div>
   )
 }

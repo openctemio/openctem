@@ -79,7 +79,9 @@ export function ReadyScreen({
           </FactRow>
         )}
         <FactRow label={t('aiWork.time.label', 'Time it takes')} detail={timeDetail(t, check)}>
-          {roughTime(t, check.time?.seconds_left)}
+          {check.time?.seconds_left == null
+            ? t('aiWork.time.byTrial', 'The trial measures it')
+            : roughTime(t, check.time.seconds_left)}
         </FactRow>
         {estimate?.budget_left !== undefined && (
           <FactRow label={t('aiWork.ready.budget', 'Left for AI this month')}>
