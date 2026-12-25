@@ -39,6 +39,8 @@ number of rows, and says "Not known" when nothing was reported.
   findings. Without a recorded change it says so.
 - **R9.** The language is the one the server names (`language`). Without one nothing is shown.
 - **R10.** While a figure is loading or its read failed, the page shows that, never 0 and never "Not known".
+  The same for a list: "none" is said only when the server answered it. A branch in the address that is being looked up,
+  could not be read or does not exist is each said as such.
 - **R11.** "Last scan" is the newest scan of the repository or of any branch. A CI run is recorded
   on both, except when the repository has no details of its own yet; then only the branch knows.
 
@@ -78,6 +80,11 @@ number of rows, and says "Not known" when nothing was reported.
     22 medium, 3 low, 1 informational), then the figure, the card of the branch and its legend add up to the same 45, and
     the legend leaves no severity out.
 22. **Another language** (R8): the value of a recorded change reads in the language of the reader.
+23. **Default branch not read** (R3, R10): given its read failed, then the page says that it could not be read and does not
+    say that there are no critical or high findings. While it is read, neither is said.
+24. **Branch in the address** (R6, R10): given `?branch=gone`, then the findings tab says that the repository has no such
+    branch and leads back to all branches. A failed lookup shows the error with "Retry", one that is running a
+    placeholder. None of them says that there are no findings.
 
 ## Permissions and isolation
 
@@ -111,7 +118,8 @@ number of rows, and says "Not known" when nothing was reported.
 Wording: "Not known", "No package list received", "No changes yet", "{count} open findings".
 
 Requests: the overview asks for the counts, five findings, the branches, the components and the changes. The read of 20
-findings goes away.
+findings goes away. A branch list that holds every branch also answers how many passed and
+which was scanned last; only a repository with more than 100 branches costs two more requests.
 
 ## Out of scope
 

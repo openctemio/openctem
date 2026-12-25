@@ -167,6 +167,25 @@ describe('repository overview', () => {
     expect(screen.queryByText('No critical or high severity findings')).toBeNull()
   })
 
+  it('says when the default branch could not be read, and calls nothing clean (R3, R10)', async () => {
+    server.answers.findings = page([])
+    delete server.answers.default
+    show()
+    await waitFor(() => expect(screen.getAllByText('main could not be read.')).toHaveLength(2))
+    expect(screen.queryByText('No critical or high severity findings')).toBeNull()
+  })
+
+  it('waits for the default branch before it says anything about it (R3, R10)', async () => {
+    server.answers.findings = page([])
+    server.answers.default = new Promise(() => {})
+    show()
+    await within(await tile('Critical and high')).findByText('105')
+    await waitFor(() => expect(server.asked.some((u) => u.includes('exact_name'))).toBe(true))
+    expect(screen.queryByText(/No open critical or high severity findings are recorded/)).toBeNull()
+    expect(screen.queryByText('No critical or high severity findings')).toBeNull()
+    expect(screen.queryByText(/main has not been/)).toBeNull()
+  })
+
   it('names the branch its counts belong to, apart from the total (R4)', async () => {
     server.answers['findings/stats'] = stats(13, { critical: 1, high: 2, medium: 3, low: 7 })
     show()

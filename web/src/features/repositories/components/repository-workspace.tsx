@@ -29,6 +29,7 @@ import { Main } from '@/components/layout'
 import {
   DataTableRowActions,
   EmptyState,
+  ErrorState,
   DangerZone,
   DangerZoneItem,
   ListToolbar,
@@ -87,8 +88,7 @@ import {
 } from 'lucide-react'
 import {
   useRepository,
-  useRepositoryBranches,
-  LATEST_BRANCH,
+  useBranchFigures,
   useRepositoryBranchPage,
   type RepositoryView,
   type SCMProvider,
@@ -937,11 +937,14 @@ function BranchesTab({
 function FindingsTab({
   repositoryId,
   branches,
+  branchesLoading,
   branchFromUrl,
   onTotalChange,
 }: {
   repositoryId: string
   branches: BranchDetail[]
+  /** While the list is read a branch is not looked up by name. */
+  branchesLoading: boolean
   branchFromUrl?: string
   /** Reports the list's total, so the tab count always equals this header. */
   onTotalChange?: (total: number | null) => void
@@ -970,9 +973,12 @@ function FindingsTab({
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1)
   const pageSize = 20
 
-  // Sync branch from URL when it changes externally (e.g. click branch in Branches tab)
-  if (branchFromUrl && branchFromUrl !== branchFilter && branchFromUrl !== 'all') {
-    setBranchFilter(branchFromUrl)
+  // Follow the URL when it changes (a branch clicked in the Branches tab), not
+  // on every render: the filter would jump back before the URL has followed it.
+  const [seenBranch, setSeenBranch] = useState(branchFromUrl)
+  if (branchFromUrl !== seenBranch) {
+    setSeenBranch(branchFromUrl)
+    setBranchFilter(branchFromUrl || 'all')
   }
 
   // Update URL when filters change
@@ -995,12 +1001,13 @@ function FindingsTab({
   // 100). Until it is known nothing is listed: never the whole repository
   // under the name of one branch.
   const listed = branches.find((b) => b.name === branchFilter)
-  const { data: byName } = useRepositoryBranchPage(
+  const byName = useRepositoryBranchPage(
     repositoryId,
     { exact_name: branchFilter, per_page: '1' },
-    branchFilter !== 'all' && !listed
+    branchFilter !== 'all' && !listed && !branchesLoading
   )
-  const branchId = listed?.id ?? byName?.branches.find((b) => b.name === branchFilter)?.id
+  const branchId = listed?.id ?? byName.data?.branches.find((b) => b.name === branchFilter)?.id
+  const branchKnown = branchFilter === 'all' || !!branchId
 
   // Fetch findings from API with server-side filters
   const apiFilters = useMemo(() => {
@@ -1041,9 +1048,20 @@ function FindingsTab({
     debouncedSearch,
   ])
 
-  const { data: findingsData, isLoading: findingsLoading } = useFindingsApi(apiFilters, {
-    enabled: branchFilter === 'all' || !!branchId,
-  })
+  const {
+    data: findingsData,
+    error: findingsError,
+    mutate: mutateFindings,
+  } = useFindingsApi(apiFilters, { enabled: branchKnown })
+  const showAllBranches = (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => handleFilterChange(setBranchFilter, 'branch', 'all')}
+    >
+      {t('assets.repository.findings.showAllBranches', 'Show all branches')}
+    </Button>
+  )
 
   const findings: FindingDetail[] = useMemo(() => {
     if (!findingsData?.data) return []
@@ -1071,9 +1089,11 @@ function FindingsTab({
             <CardTitle className="flex items-center gap-2 shrink-0">
               <Shield className="h-4 w-4" />
               {t('assets.repository.findings.title', 'Findings')}
-              <Badge variant="secondary" className="ms-1">
-                {total}
-              </Badge>
+              {findingsData && (
+                <Badge variant="secondary" className="ms-1">
+                  {total}
+                </Badge>
+              )}
             </CardTitle>
           </div>
           <ListToolbar
@@ -1280,15 +1300,45 @@ function FindingsTab({
                 </div>
               </div>
             ))}
-            {filteredFindings.length === 0 && !findingsLoading && (
+            {/* An empty list says "none" only when the server answered it for this branch. */}
+            {!branchKnown && byName.error ? (
+              <>
+                <ErrorState
+                  title={t('assets.repository.findings.branchRead', 'the branch {name}', {
+                    name: branchFilter,
+                  })}
+                  error={byName.error}
+                  onRetry={() => void byName.mutate()}
+                />
+                {showAllBranches}
+              </>
+            ) : !branchKnown && byName.data ? (
               <EmptyState
                 card={false}
-                icon={Shield}
-                title={t('assets.repository.findings.noMatch', 'No findings match your filters')}
+                icon={GitBranch}
+                title={t(
+                  'assets.repository.findings.noSuchBranch',
+                  'This repository has no branch {name}',
+                  { name: branchFilter }
+                )}
+                action={showAllBranches}
               />
-            )}
-            {findingsLoading && (
-              <div className="space-y-3">
+            ) : findingsData ? (
+              filteredFindings.length === 0 && (
+                <EmptyState
+                  card={false}
+                  icon={Shield}
+                  title={t('assets.repository.findings.noMatch', 'No findings match your filters')}
+                />
+              )
+            ) : findingsError ? (
+              <ErrorState
+                title={t('assets.repository.findings.title', 'Findings')}
+                error={findingsError}
+                onRetry={() => void mutateFindings()}
+              />
+            ) : (
+              <div className="space-y-3" data-testid="findings-loading">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-24 w-full rounded-lg" />
                 ))}
@@ -1552,11 +1602,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
 
   // Fetch branches from API — skipped entirely when the `branches` module is
   // disabled (endpoint would 403 MODULE_NOT_ENABLED).
-  const {
-    data: branchesData,
-    isLoading: _branchesLoading,
-    mutate: mutateBranches,
-  } = useRepositoryBranches(repositoryData && branchesEnabled ? repositoryId : null)
+  const branchFigures = useBranchFigures(repositoryId, !!repositoryData && branchesEnabled)
+  const branchList = branchFigures.list
+  const branchesData = branchList.data?.branches
 
   // Transform API response to RepositoryView
   const repository = useMemo(() => {
@@ -1569,13 +1617,8 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
     { asset_id: repositoryId, out_of_scope: 'include', per_page: 1 },
     { enabled: !!repositoryData }
   )
-  const { data: branchPage, mutate: mutateBranchPage } = useRepositoryBranchPage(
-    repositoryId,
-    LATEST_BRANCH,
-    !!repositoryData && branchesEnabled
-  )
   // A repository without details of its own has the date on its branches only.
-  const lastScan = [repository?.last_scanned_at, branchPage?.branches[0]?.lastScannedAt]
+  const lastScan = [repository?.last_scanned_at, branchFigures.lastScannedAt]
     .filter((at): at is string => !!at)
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
 
@@ -1587,7 +1630,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
 
   // Map API branches to local BranchDetail shape
   const branches: BranchDetail[] = useMemo(() => {
-    if (!branchesData || !Array.isArray(branchesData)) return []
+    if (!branchesData) return []
     // The repository names its default branch: one, the same everywhere.
     return branchesData.map((b) => ({
       ...mapBranchToDetail(b),
@@ -1739,7 +1782,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                       {repository.primary_language}
                     </Badge>
                   )}
-                  {(lastScan || branchPage || !branchesEnabled) && (
+                  {(lastScan || branchFigures.lastScanKnown || !branchesEnabled) && (
                     <span className="flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5" />
                       {t('assets.repository.lastScan', 'Last scan: {time}', {
@@ -1854,8 +1897,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 defaultBranch={repository.default_branch}
                 initialName={defaultBranchFor}
                 onDone={() => {
-                  void mutateBranches()
-                  void mutateBranchPage()
+                  branchFigures.refresh()
                   void mutateRepo()
                 }}
               />
@@ -1870,8 +1912,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           canChange={can(Permission.AssetsWrite)}
           onAsk={askDefaultBranch}
           onDone={() => {
-            void mutateBranches()
-            void mutateBranchPage()
+            branchFigures.refresh()
             void mutateRepo()
           }}
         />
@@ -1892,7 +1933,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               <TabsTrigger value="branches" className="gap-2">
                 <GitBranch className="h-4 w-4" />
                 {t('assets.repository.overview.branches', 'Branches')}
-                <TabsCount value={branchPage?.total ?? branches.length} />
+                <TabsCount value={branchList.data?.total ?? 0} />
               </TabsTrigger>
             )}
             <TabsTrigger value="findings" className="gap-2">
@@ -1919,23 +1960,31 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           </TabsContent>
 
           <TabsContent value="branches">
-            {branchesEnabled && (
-              <BranchesTab
-                branches={branches}
-                total={branchPage?.total ?? branches.length}
-                repositoryName={repository.name}
-                repositoryId={repositoryId}
-                defaultBranchName={repository.default_branch}
-                onSetDefaultBranch={can(Permission.AssetsWrite) ? askDefaultBranch : undefined}
-                onViewBranchFindings={(branchName) => {
-                  setActiveTab('findings')
-                  // Branch filter will be picked up by FindingsTab
-                  const params = new URLSearchParams(window.location.search)
-                  params.set('tab', 'findings')
-                  params.set('branch', branchName)
-                  router.replace(`?${params.toString()}`, { scroll: false })
-                }}
+            {branchList.error && !branchList.data ? (
+              <ErrorState
+                title={t('assets.repository.overview.branches', 'Branches')}
+                error={branchList.error}
+                onRetry={() => void branchList.mutate()}
               />
+            ) : (
+              branchesEnabled && (
+                <BranchesTab
+                  branches={branches}
+                  total={branchList.data?.total ?? 0}
+                  repositoryName={repository.name}
+                  repositoryId={repositoryId}
+                  defaultBranchName={repository.default_branch}
+                  onSetDefaultBranch={can(Permission.AssetsWrite) ? askDefaultBranch : undefined}
+                  onViewBranchFindings={(branchName) => {
+                    setActiveTab('findings')
+                    // Branch filter will be picked up by FindingsTab
+                    const params = new URLSearchParams(window.location.search)
+                    params.set('tab', 'findings')
+                    params.set('branch', branchName)
+                    router.replace(`?${params.toString()}`, { scroll: false })
+                  }}
+                />
+              )
             )}
           </TabsContent>
 
@@ -1943,6 +1992,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
             <FindingsTab
               repositoryId={repositoryId}
               branches={branches}
+              branchesLoading={branchList.isLoading}
               branchFromUrl={urlBranch || undefined}
               onTotalChange={setTabFindingsTotal}
             />

@@ -28,7 +28,7 @@ import { SlaStatusBadge } from '@/features/sla/components/sla-status-badge'
 import { initials } from '@/lib/initials'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
-import { LATEST_BRANCH, useRepositoryBranchPage } from '../hooks/use-repositories'
+import { useBranchFigures, useRepositoryBranchPage } from '../hooks/use-repositories'
 import { FINDING_ROW, FINDING_ROW_BADGES, FINDING_ROW_TEXT } from '../lib/finding-row'
 import { commitReported } from '../lib/time-ago'
 import type { Branch } from '../types/repository.types'
@@ -83,18 +83,27 @@ export function RepositoryOverview({
     { enabled: readsFindings }
   )
   const components = useComponentsSummary({ asset_id: id })
-  const all = useRepositoryBranchPage(id, LATEST_BRANCH, branchesEnabled)
-  const passed = useRepositoryBranchPage(
-    id,
-    { scan_status: 'passed', per_page: '1' },
-    branchesEnabled
-  )
+  const { list: all, passed } = useBranchFigures(id, branchesEnabled)
+  // The same read as DefaultBranchNotice above the tabs: one request for both.
   const named = useRepositoryBranchPage(
     id,
     { exact_name: defaultBranch ?? '', per_page: '1' },
     branchesEnabled && !!defaultBranch
   )
   const main = named.data?.branches.find((b) => b.name === defaultBranch)
+  const readingMain = branchesEnabled && !!defaultBranch && !named.data && !named.error
+  /** Why there is no figure of the default branch; undefined while that is not known. */
+  const gap = !defaultBranch
+    ? t('assets.repository.defaultBranch.notKnown', 'Default branch not known')
+    : named.data
+      ? t('assets.repository.defaultBranch.notScannedYet', '{name} has not been scanned yet.', {
+          name: defaultBranch,
+        })
+      : named.error
+        ? t('assets.repository.overview.branchNotRead', '{name} could not be read.', {
+            name: defaultBranch,
+          })
+        : undefined
 
   const notKnown = t('assets.repository.overview.notKnown', 'Not known')
   /** A figure, its placeholder while it loads, or the empty cell when it could not be read. */
@@ -150,8 +159,8 @@ export function RepositoryOverview({
       label: t('assets.repository.overview.branches', 'Branches'),
       value: figure(all, (b) => b.total || notKnown),
       hint:
-        all.data?.total && passed.data
-          ? t('assets.repository.overview.passed', '{count} passed', { count: passed.data.total })
+        all.data?.total && passed !== undefined
+          ? t('assets.repository.overview.passed', '{count} passed', { count: passed })
           : undefined,
       onClick: onOpenBranches,
     })
@@ -206,10 +215,12 @@ export function RepositoryOverview({
                     sum={t('assets.repository.overview.open', '{count} open', { count: open })}
                   />
                 )}
-                <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  <GitBranch className="h-3.5 w-3.5" />
-                  <BranchGap name={defaultBranch} read={named} enabled={branchesEnabled} />
-                </p>
+                {gap && (
+                  <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                    <GitBranch className="h-3.5 w-3.5 shrink-0" />
+                    <BreakText>{gap}</BreakText>
+                  </p>
+                )}
               </div>
             )}
           </CardContent>
@@ -236,6 +247,8 @@ export function RepositoryOverview({
                     <FindingRow key={f.id} finding={f} />
                   ))}
                 </div>
+              ) : readingMain ? (
+                <Skeleton className="h-16 w-full" />
               ) : main && main.scanStatus !== 'not_scanned' ? (
                 <EmptyState
                   icon={CheckCircle}
@@ -252,9 +265,7 @@ export function RepositoryOverview({
                     'assets.repository.overview.noneRecorded',
                     'No open critical or high severity findings are recorded'
                   )}
-                  description={
-                    <BranchGap name={defaultBranch} read={named} enabled={branchesEnabled} />
-                  }
+                  description={gap}
                 />
               )
             ) : worst.error ? (
@@ -271,24 +282,6 @@ export function RepositoryOverview({
       )}
     </div>
   )
-}
-
-/** Why there is no figure of the default branch; nothing while that is being read. */
-function BranchGap({
-  name,
-  read,
-  enabled,
-}: {
-  name?: string
-  read: { data?: unknown; error?: unknown }
-  enabled: boolean
-}) {
-  const { t } = useTranslation()
-  if (!name) return t('assets.repository.defaultBranch.notKnown', 'Default branch not known')
-  if (!enabled || !read.data) return null
-  return t('assets.repository.defaultBranch.notScannedYet', '{name} has not been scanned yet.', {
-    name,
-  })
 }
 
 function NotScannedYet() {

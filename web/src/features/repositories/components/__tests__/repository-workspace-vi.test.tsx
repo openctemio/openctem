@@ -45,18 +45,6 @@ vi.mock('@/features/repositories', async (orig) => ({
     },
     mutate: vi.fn(),
   }),
-  useRepositoryBranches: () => ({
-    data: [
-      {
-        id: 'b1',
-        name: 'main',
-        type: 'main',
-        isDefault: true,
-        scanStatus: 'passed',
-        findingsSummary: { total: 6, bySeverity },
-      },
-    ],
-  }),
 }))
 
 // What the overview and the header read themselves.
@@ -198,6 +186,7 @@ describe('repository page in Vietnamese', () => {
       </I18nProvider>
     )
     if (tab === 'overview') await screen.findByRole('button', { name: /Hoạt động/ })
+    if (tab === 'branches') await screen.findByText('main')
     expect(english()).toEqual([])
     if (tab !== 'overview') return
     await userEvent.click(screen.getByRole('button', { name: /Hoạt động/ }))

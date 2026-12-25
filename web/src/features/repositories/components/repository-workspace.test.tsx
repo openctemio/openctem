@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   unlisted: [] as Record<string, unknown>[],
   search: '',
   denied: [] as string[],
+  findingsError: undefined as Error | undefined,
 }))
 const findingsApi = vi.hoisted(() => vi.fn())
 const api = vi.hoisted(() => ({
@@ -71,12 +72,6 @@ vi.mock('@/features/repositories', async (orig) => {
       isLoading: false,
       mutate: vi.fn(),
     }),
-    // One page, as the server answers without more words.
-    useRepositoryBranches: () => ({
-      data: state.branches.slice(0, 20),
-      isLoading: false,
-      mutate: vi.fn(),
-    }),
   }
 })
 
@@ -84,6 +79,8 @@ vi.mock('@/features/repositories', async (orig) => {
 vi.mock('@/features/findings/api/use-findings-api', () => ({
   useFindingsApi: (filters: unknown, config?: unknown) => {
     findingsApi(filters, config)
+    if ((config as { enabled?: boolean } | undefined)?.enabled === false) return {}
+    if (state.findingsError) return { error: state.findingsError, mutate: vi.fn() }
     return { data: { data: [], total: 203, total_pages: 11 }, isLoading: false }
   },
   useFindingStatsApi: () => ({ data: undefined }),
@@ -127,14 +124,32 @@ const branch = (over: Record<string, unknown> = {}) => ({
   findingsSummary: { total: 102, bySeverity: { critical: 0, high: 2, medium: 0, low: 0, info: 0 } },
   ...over,
 })
+const counts = (summary: unknown) => {
+  const { total, bySeverity } = summary as { total: number; bySeverity: Record<string, number> }
+  return {
+    findings_total: total,
+    findings_critical: bySeverity.critical ?? 0,
+    findings_high: bySeverity.high ?? 0,
+    findings_medium: bySeverity.medium ?? 0,
+    findings_low: bySeverity.low ?? 0,
+  }
+}
 /** The branch list of the server: exact name, branches only, last scan first. */
 const NOT_A_BRANCH = /^(pull|merge-requests|fork)\/|^tag:/
 const listBranches = async (url: string) => {
   const { pathname, searchParams: q } = new URL(url, 'http://localhost')
   if (!pathname.endsWith('/branches')) return { data: [], items: [], total: 0 }
   const exact = q.get('exact_name')
+  const listed = q.get('sort') === '-is_default' // the page's own list, up to 20 here
   const rows = [...state.branches, ...state.unlisted]
     .map((b) => ({
+      type: b.type,
+      is_protected: b.isProtected,
+      last_commit_sha: b.lastCommitSha,
+      last_commit_at: b.lastCommitAt,
+      comparable: b.comparable,
+      not_comparable_reason: b.notComparableReason,
+      ...counts(b.findingsSummary),
       id: b.id,
       name: b.name as string,
       is_default: b.isDefault,
@@ -146,7 +161,8 @@ const listBranches = async (url: string) => {
   if (q.get('sort') === '-last_scanned_at') {
     rows.sort((a, b) => Date.parse(b.last_scanned_at ?? '0') - Date.parse(a.last_scanned_at ?? '0'))
   }
-  return { data: rows.slice(0, Number(q.get('per_page') ?? 20)), total: rows.length }
+  const size = listed ? Math.min(20, state.branches.length) : Number(q.get('per_page') ?? 20)
+  return { data: rows.slice(0, size), total: rows.length }
 }
 /** Each test reads the server afresh. */
 const render = (ui: ReactElement) =>
@@ -164,6 +180,7 @@ const openTab = async (name: RegExp) => {
   const user = userEvent.setup()
   render(<RepositoryWorkspace repositoryId="r1" />)
   await user.click(screen.getByRole('tab', { name }))
+  await act(() => Promise.allSettled(api.get.mock.results.map((r) => r.value)))
   return user
 }
 
@@ -175,6 +192,7 @@ beforeEach(() => {
   state.search = ''
   findingsApi.mockClear()
   state.denied = []
+  state.findingsError = undefined
   Object.values(api).forEach((f) => f.mockReset())
   api.get.mockImplementation(listBranches)
   setAssetsStatus.mockReset()
@@ -638,6 +656,87 @@ describe('RepositoryWorkspace', () => {
     const list = findingsApi.mock.calls.filter(([f]) => f.page === 1)
     expect(list.length).toBeGreaterThan(0)
     for (const [, config] of list) expect(config).toEqual({ enabled: false })
+  })
+
+  const isFor = (url: string, name: string) => url.includes(`exact_name=${name}`)
+
+  it('says that a branch does not exist and leads back to all of them', async () => {
+    state.search = 'tab=findings&branch=gone'
+    state.branches = [branch()]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('This repository has no branch gone')).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+    findingsApi.mockClear()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show all branches' }))
+    // The whole list, also before the address has followed.
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ branch_id: expect.anything() }),
+        { enabled: true }
+      )
+    )
+    expect(screen.queryByText('This repository has no branch gone')).toBeNull()
+  })
+
+  it('says that a branch could not be read, and reads it again', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b9', name: 'late' })]
+    let broken = true
+    api.get.mockImplementation(async (url: string) => {
+      if (broken && isFor(url, 'late')) throw new Error('The database is away')
+      return listBranches(url)
+    })
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText("Couldn't load the branch late")).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+    broken = false
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenCalledWith(expect.objectContaining({ branch_id: 'b9' }), {
+        enabled: true,
+      })
+    )
+  })
+
+  it('shows that it is still looking for a branch', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    api.get.mockImplementation((url: string) =>
+      isFor(url, 'late') ? new Promise(() => {}) : listBranches(url)
+    )
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(api.get.mock.calls.some(([u]) => isFor(String(u), 'late'))).toBe(true)
+    )
+    expect(screen.getByTestId('findings-loading')).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+  })
+
+  it('does not call a findings list empty that could not be read', () => {
+    state.search = 'tab=findings'
+    state.findingsError = new Error('The database is away')
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText("Couldn't load findings")).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+  })
+
+  it('does not call the branches none when they could not be read', async () => {
+    api.get.mockRejectedValue(new Error('The database is away'))
+    await openTab(/Branches/)
+    expect(screen.getByText("Couldn't load branches")).toBeInTheDocument()
+    expect(screen.queryByText(/0 branches/)).toBeNull()
+  })
+
+  it('asks for the branches once when the list holds them all', async () => {
+    state.repository = { default_branch: 'uat' }
+    state.branches = [branch(), branch({ id: 'b2', name: 'develop', scanStatus: 'failed' })]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('1 passed')).toBeInTheDocument()
+    await bothRead()
+    const asked = api.get.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/branches?'))
+    // The list, the default branch, and the scanned ones the notice offers.
+    expect(asked).toHaveLength(3)
   })
 
   it('names the language the server sends', () => {

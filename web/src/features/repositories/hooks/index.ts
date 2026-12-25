@@ -7,7 +7,7 @@ export {
   useRepository,
   useRepositoryStats,
   useRepositoryBranches,
-  LATEST_BRANCH,
+  useBranchFigures,
   useRepositoryBranchPage,
   findBranch,
   // Repository mutations

@@ -213,19 +213,6 @@ async function fetchSCMConnection(url: string): Promise<SCMConnection> {
   return transformSCMConnection(response)
 }
 
-async function fetchRepositoryBranches(url: string): Promise<Branch[]> {
-  const response = await get<{ data: Record<string, unknown>[]; total: number }>(url)
-  // API returns paginated result — extract data array and transform
-  if (response && 'data' in response && Array.isArray(response.data)) {
-    return response.data.map(transformBranchResponse)
-  }
-  // Fallback: API might return array directly
-  if (Array.isArray(response)) {
-    return (response as unknown as Record<string, unknown>[]).map(transformBranchResponse)
-  }
-  return []
-}
-
 function transformBranchResponse(b: Record<string, unknown>): Branch {
   return {
     id: (b.id as string) || '',
@@ -356,28 +343,12 @@ export function useRepositoryStats(config?: SWRConfiguration) {
   })
 }
 
-/**
- * Fetch the branches of a repository: up to 100, the default branch first, then
- * by name (the server takes one sort field and adds the name).
- * Counts come from useRepositoryBranchPage, never from the length of this list.
- * Only fetches if user has assets:read permission
- */
-export function useRepositoryBranches(assetId: string | null, config?: SWRConfiguration) {
-  const { currentTenant } = useTenant()
-  const { can } = usePermissions()
-  const canReadAssets = can(Permission.AssetsRead)
+/** Up to 100 branches, the default one first, then by name (the server takes one sort field). */
+const BRANCH_LIST = { sort: '-is_default', per_page: '100' }
 
-  // Only fetch if user has permission
-  const shouldFetch = currentTenant && assetId && canReadAssets
-
-  const key = shouldFetch
-    ? `/api/v1/repositories/${assetId}/branches?sort=-is_default&per_page=100`
-    : null
-
-  return useSWR<Branch[]>(key, fetchRepositoryBranches, {
-    ...defaultConfig,
-    ...config,
-  })
+/** The branches a repository page lists, with the server's total. */
+export function useRepositoryBranches(assetId: string | null) {
+  return useRepositoryBranchPage(assetId ?? '', BRANCH_LIST, !!assetId)
 }
 
 /** The branch scanned last; the answer's total counts every branch. */
@@ -400,6 +371,37 @@ export function useRepositoryBranchPage(
     },
     defaultConfig
   )
+}
+
+const PASSED_BRANCHES = { scan_status: 'passed', per_page: '1' }
+
+/**
+ * What a repository page says about all branches: the list, the branch scanned
+ * last and how many passed. A list that holds every branch answers all of it;
+ * only a longer one asks the server for the other two.
+ */
+export function useBranchFigures(assetId: string, enabled = true) {
+  const list = useRepositoryBranches(enabled ? assetId : null)
+  const more = !!list.data && list.data.total > list.data.branches.length
+  const last = useRepositoryBranchPage(assetId, LATEST_BRANCH, more)
+  const passed = useRepositoryBranchPage(assetId, PASSED_BRANCHES, more)
+  const newest = list.data?.branches
+    .filter((b) => b.lastScannedAt)
+    .sort((a, b) => Date.parse(b.lastScannedAt!) - Date.parse(a.lastScannedAt!))[0]
+  return {
+    list,
+    /** Whether `lastScannedAt` is known, also when it is that there was no scan. */
+    lastScanKnown: more ? !!last.data : !!list.data,
+    lastScannedAt: more ? last.data?.branches[0]?.lastScannedAt : newest?.lastScannedAt,
+    passed: more
+      ? passed.data?.total
+      : list.data?.branches.filter((b) => b.scanStatus === 'passed').length,
+    refresh: () => {
+      void list.mutate()
+      void last.mutate()
+      void passed.mutate()
+    },
+  }
 }
 
 /** The branch of exactly this name, or undefined when the repository has none. */
