@@ -60,6 +60,11 @@ func (s OrganizationStatus) IsActive() bool { return s == OrganizationActive }
 // because its organization is suspended.
 const CodeOrganizationSuspended = "ORGANIZATION_SUSPENDED"
 
+// CodeOrganizationAccessDenied is the API error code of a request by somebody
+// who is not an active member of the organization of their session: they left,
+// were removed, or their membership is suspended.
+const CodeOrganizationAccessDenied = "ORGANIZATION_ACCESS_DENIED"
+
 // MessageOrganizationSuspended is the text members see. It says nothing about
 // why: the reason is for platform administrators only.
 const MessageOrganizationSuspended = "This organization is suspended; contact support"

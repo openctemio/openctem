@@ -76,6 +76,8 @@ import (
 //	                                            in the body
 //	/admin/tenants/{id}/limits
 //	                          any admin         ops_admin+ + step-up (audited)
+//	/admin/tenants/{id}/ai-budget
+//	                          any admin         ops_admin+ + step-up (audited)
 //	/admin/tenants/{id}/modules
 //	                          any admin         ops_admin+ + step-up + fresh code
 //	                                            in the body (deny; audited)
@@ -756,6 +758,14 @@ func registerAdminRoutes(
 			if h.IdleWorkspace != nil {
 				r.GET("/{tenantId}/idle", h.IdleWorkspace.Get, read...)
 				r.PUT("/{tenantId}/idle/policy", h.IdleWorkspace.SetPolicy, with([]Middleware{stepUp("organization.idle_policy"), scope})...)
+			}
+
+			// The monthly AI tokens of one organization: any admin reads,
+			// ops_admin+ changes them (audited by the handler).
+			if h.AdminAIBudget != nil {
+				r.GET("/{tenantId}/ai-budget", h.AdminAIBudget.Get, read...)
+				r.PUT("/{tenantId}/ai-budget", h.AdminAIBudget.Set, with([]Middleware{stepUp("organization.limit"), scope})...)
+				r.DELETE("/{tenantId}/ai-budget", h.AdminAIBudget.Remove, with([]Middleware{stepUp("organization.limit"), scope})...)
 			}
 
 			// Limits of one organization: any admin reads (with usage and the

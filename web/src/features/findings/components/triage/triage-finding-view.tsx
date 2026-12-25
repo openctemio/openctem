@@ -3,7 +3,8 @@
 /**
  * The centre of triage mode: what the finding is, how sure we are it is
  * still there, and the four facts a decision rests on (asset, exploitation,
- * SLA, owner), then its evidence. Every value from the finding is untrusted
+ * SLA, owner), why it has its priority and what fixes it (the drawer's two
+ * blocks, from the same read), then its evidence. Every value from the finding is untrusted
  * text and rendered as text. Evidence shows the masked snippet the finding
  * carries; the tool's evidence items load only when asked for (`e`), so
  * moving to the next finding costs one read.
@@ -27,6 +28,8 @@ import { ExploitSignals } from '../exploit-signals'
 import { PriorityClassBadge } from '../priority-class-badge'
 import { FindingStatusBadge } from '../finding-status-badge'
 import { FindingEvidenceItems } from '../detail/finding-evidence-items'
+import { FindingFixCard } from '../detail/finding-fix-card'
+import { FindingWhyItMatters } from '../detail/finding-why-it-matters'
 import {
   FindingCodeLocation,
   codeLocationOf,
@@ -250,6 +253,10 @@ export function TriageFindingView({
               })}
         </Fact>
       </dl>
+
+      {/* What the decision rests on: the drawer's blocks, no read of their own. */}
+      <FindingWhyItMatters finding={detail} compact flat sla={false} />
+      <FindingFixCard finding={detail} compact flat />
 
       <section aria-labelledby="triage-evidence-title" className="space-y-2">
         <h3 id="triage-evidence-title" className="sr-only">

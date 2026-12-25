@@ -28,6 +28,7 @@ import {
 } from '../api/use-findings-api'
 import { ApprovalDialog } from '../components/approval-dialog'
 import { SeverityChangeDialog } from '../components/severity-change-dialog'
+import { fetchTransitions } from '../api/triage-api'
 import type { TransitionDecision } from '../api/use-finding-transitions'
 import { subStatusName, useSubStatusCatalog } from '../api/use-finding-lifecycles'
 import {
@@ -48,6 +49,7 @@ import {
 } from '../types'
 import { useTranslation } from '@/context/i18n-provider'
 import { FINDINGS_CLOSED_STATUSES } from '@/features/findings/lib/list-defaults'
+import { hasWayBack } from '@/features/findings/lib/way-back'
 import {
   isFindingChanged,
   writeOverUnrelatedChange,
@@ -72,6 +74,15 @@ export interface UseFindingTriageOptions {
   onStatusChange?: (status: FindingStatus) => void
   onSeverityChange?: (severity: Severity) => void
   onAssigneeChange?: (assignee: FindingUser | null) => void
+}
+
+/** Whether the server offers the way back to `to` now. Unknown counts as no. */
+async function canGoBack(findingId: string, to: FindingStatus): Promise<boolean> {
+  try {
+    return hasWayBack((await fetchTransitions(findingId)).transitions, to)
+  } catch {
+    return false
+  }
 }
 
 export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingTriageOptions = {}) {
@@ -217,12 +228,15 @@ export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingT
       opts.onStatusChange?.(next)
       await invalidateFindingsCache()
       // No Undo on a closing move (resolve): reverting it is a reopen, which
-      // a person makes deliberately from the status control.
+      // a person makes deliberately from the status control. No Undo either
+      // where the lifecycle has no way back (confirmed to new): a button that
+      // always fails is worse than none.
       const closing = (FINDINGS_CLOSED_STATUSES as readonly string[]).includes(next)
       const statusMessage = t('findings.triage.statusUpdated', 'Status updated to {status}', {
         status: t(FINDING_STATUS_CONFIG[next].labelKey, FINDING_STATUS_CONFIG[next].label),
       })
-      if (isUndo || closing) toast.success(statusMessage, { duration: 3000 })
+      const undoable = !isUndo && !closing && (await canGoBack(finding.id, previous))
+      if (!undoable) toast.success(statusMessage, { duration: 3000 })
       else
         undoToast({
           message: statusMessage,

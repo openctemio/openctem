@@ -14,7 +14,8 @@
  * findings:verify and the server's `can_retest` (the Proof of fix section's
  * rule), Mark fix applied needs the status permission, an unlocked finding and
  * the lifecycle's allowed move (asked when clicked, as the status menu does),
- * Add to task needs the task permission and the remediation module. When the
+ * Add to task needs the task permission and the remediation module, and is never
+ * offered on a pentest finding (it is fixed through its campaign). When the
  * state's own action is not available the next one down applies.
  */
 
@@ -64,7 +65,8 @@ export function useFindingMainActionKind({
   const { hasPermission } = usePermissions()
   const canCreateTask = useCanMutate('POST /api/v1/remediation/tasks')
   const remediationEnabled = useModuleEnabled('remediation')
-  const canAddToTask = canCreateTask && remediationEnabled
+  // The API refuses a pentest finding in a task: its campaign is where it is fixed.
+  const canAddToTask = canCreateTask && remediationEnabled && finding.source !== 'pentest'
   const canMoveStatus =
     useCanMutate('PATCH /api/v1/findings/{id}/status') && !isTriageLocked(finding.source)
   const mayVerify = hasPermission('findings:verify')
