@@ -120,6 +120,7 @@ Wording: "Not known", "No package list received", "No changes yet", "{count} ope
 Requests: the overview asks for the counts, five findings, the branches, the components and the changes. The read of 20
 findings goes away. A branch list that holds every branch also answers how many passed and
 which was scanned last; only a repository with more than 100 branches costs two more requests.
+The other scanned branches are asked for only when the default one was never scanned.
 
 ## Out of scope
 

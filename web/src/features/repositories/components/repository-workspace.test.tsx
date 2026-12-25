@@ -167,15 +167,16 @@ const listBranches = async (url: string) => {
 /** Each test reads the server afresh. */
 const render = (ui: ReactElement) =>
   mount(<SWRConfig value={{ provider: () => new Map() }}>{ui}</SWRConfig>)
-/** Both reads behind the notice have answered. */
-const bothRead = async () => {
+/** The default branch, and what is read because of it, have answered. */
+const defaultRead = async () => {
   await waitFor(() => {
     const urls = api.get.mock.calls.map((c) => String(c[0]))
     expect(urls.some((u) => u.includes('exact_name'))).toBe(true)
-    expect(urls.some((u) => u.includes('can_be_default'))).toBe(true)
   })
   await act(() => Promise.allSettled(api.get.mock.results.map((r) => r.value)))
 }
+/** Whether the other scanned branches were asked for. */
+const askedForOthers = () => api.get.mock.calls.some(([u]) => String(u).includes('can_be_default'))
 const openTab = async (name: RegExp) => {
   const user = userEvent.setup()
   render(<RepositoryWorkspace repositoryId="r1" />)
@@ -322,6 +323,7 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     expect(
       await screen.findByText(/The default branch aaa was never scanned. uat was scanned on/)
     ).toHaveTextContent('After you correct the default branch, run a pipeline on it once.')
+    expect(askedForOthers()).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Make uat the default' }))
     expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
   })
@@ -330,8 +332,9 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     state.repository = { default_branch: 'develop' }
     state.branches = [branch(), branch({ id: 'b2', name: 'develop', isDefault: true })]
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
   })
 
   // The default was scanned and the code host agrees: no hint, but whoever may
@@ -458,7 +461,7 @@ describe('RepositoryWorkspace, values nobody reported', () => {
   it('does not call a scanned default never scanned because it is not listed', async () => {
     many({ name: 'main', isDefault: true })
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByText(/was never scanned/)).toBeNull()
   })
 
@@ -469,8 +472,25 @@ describe('RepositoryWorkspace, values nobody reported', () => {
       return listBranches(url)
     })
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByText(/was never scanned/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
+  })
+
+  it('claims nothing about the default branch while it is being read', async () => {
+    many({ name: 'main', isDefault: true, lastScannedAt: undefined })
+    api.get.mockImplementation((url: string) =>
+      url.includes('exact_name') ? new Promise(() => {}) : listBranches(url)
+    )
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toContain('25')
+    )
+    expect(api.get.mock.calls.some(([u]) => String(u).includes('exact_name=main'))).toBe(true)
+    expect(screen.queryByText(/was never scanned|has not been scanned/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
   })
 
   it('sets a scanned branch that is not listed by its id, without a question', async () => {
@@ -749,10 +769,10 @@ describe('RepositoryWorkspace', () => {
     state.branches = [branch(), branch({ id: 'b2', name: 'develop', scanStatus: 'failed' })]
     render(<RepositoryWorkspace repositoryId="r1" />)
     expect(await screen.findByText('1 passed')).toBeInTheDocument()
-    await bothRead()
+    await defaultRead()
     const asked = api.get.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/branches?'))
-    // The list, the default branch, and the scanned ones the notice offers.
-    expect(asked).toHaveLength(3)
+    // The list and the default branch: a scanned one needs no other to offer.
+    expect(asked).toHaveLength(2)
   })
 
   it('names the language the server sends', () => {
