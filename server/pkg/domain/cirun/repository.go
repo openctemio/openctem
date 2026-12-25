@@ -356,7 +356,15 @@ type UnverifiedRefusal struct {
 	FirstSeen time.Time
 	LastSeen  time.Time
 	Count     int
+	// Audience and Repository are what the last refused token says, only for
+	// signed refusals of the organization's own CI server ("" otherwise).
+	// Text from outside, at most MaxRefusedTokenText bytes.
+	Audience   string
+	Repository string
 }
+
+// MaxRefusedTokenText bounds each text kept of a refused token.
+const MaxRefusedTokenText = 255
 
 // MaxUnverifiedRefusals bounds the records kept per tenant. A full tenant
 // takes no new record (existing ones keep counting) until a record has not

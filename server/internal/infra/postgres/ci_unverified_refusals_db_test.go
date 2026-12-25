@@ -70,8 +70,16 @@ func TestUnverifiedRefusals_PerCauseAndPeriod_DB(t *testing.T) {
 	// Down: one row, the counts added, the cause seen last. Up again.
 	v := testdb.MigrationVersion(t, dir, "ci_unverified_refusals_per_cause")
 	testdb.Migrate(t, db, dir, v, math.MaxInt, true)
-	if g := get(); len(g) != 1 || g["audience"].Count != 105 || !g["audience"].FirstSeen.Equal(t0) {
-		t.Fatalf("after down: %+v", g)
+	// Plain SQL: the repository reads columns that later migrations add.
+	var rows, count int
+	var cause string
+	var first time.Time
+	if err := db.QueryRowContext(ctx, `SELECT count(*), max(cause), max(count), min(first_seen) FROM ci_unverified_refusals
+		WHERE tenant_id = $1`, tenant.String()).Scan(&rows, &cause, &count, &first); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 || cause != "audience" || count != 105 || !first.Equal(t0) {
+		t.Fatalf("after down: %d rows, %s %d since %s", rows, cause, count, first)
 	}
 	testdb.Migrate(t, db, dir, v, math.MaxInt, false)
 	if g := get(); len(g) != 1 || g["audience"].Count != 105 {

@@ -132,6 +132,12 @@ export function CIConnections() {
     () => signedRefusals(unverifiedList, configs, now),
     [unverifiedList, configs, now]
   )
+  // A list that did not load is not an empty one.
+  const unchecked = canWrite && (!!refusals.error || !!unverified.error)
+  const checkAgain = () => {
+    void refusals.mutate()
+    void unverified.mutate()
+  }
   // The open sheet lives in the URL, so a notification or a link can open it.
   const [openId, setOpenId] = useUrlFilter('connection', '')
   const [refusedParam, setRefusedParam] = useUrlFilter('refused', '')
@@ -185,6 +191,8 @@ export function CIConnections() {
             configs={configs}
             refused={canWrite ? recent.length : 0}
             signed={signed}
+            unchecked={unchecked}
+            onCheckAgain={checkAgain}
             onSeeWhy={() => setRefusedParam('1')}
           />
           <ul className="divide-y rounded-lg border" data-testid="ci-trust-list">
@@ -216,6 +224,7 @@ export function CIConnections() {
             (c) => c.id !== open.id && c.provider === open.provider && c.enabled !== false
           )}
           signed={signedRefusals(unverifiedList, [open], now)}
+          unchecked={unchecked}
           tab={sheetTab}
           onTab={(v) => {
             if (v !== 'rules') setFix(null)
@@ -258,11 +267,16 @@ function ConnectionsStatus({
   configs,
   refused,
   signed,
+  unchecked,
+  onCheckAgain,
   onSeeWhy,
 }: {
   configs: CITrustConfig[]
   refused: number
   signed: SignedRefusals
+  /** The refusals did not load: none shown does not mean none. */
+  unchecked: boolean
+  onCheckAgain: () => void
   onSeeWhy: () => void
 }) {
   const { t } = useTranslation()
@@ -271,7 +285,7 @@ function ConnectionsStatus({
   const sinceText = useRefusedSince()
   const refusedNow = sinceText(signed.now)
   const before = refusedSince(signed.before).count
-  const ok = working > 0 && refused === 0 && !refusedNow
+  const ok = working > 0 && refused === 0 && !refusedNow && !unchecked
   const seeWhy =
     'rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
   // One sentence that wraps like text on a phone: the icon, then the parts.
@@ -293,6 +307,15 @@ function ConnectionsStatus({
         </span>
       )}
       <span className="text-muted-foreground">.</span>
+      {unchecked && (
+        <span data-testid="ci-connections-unchecked">
+          {' '}
+          {t('scans.ci.status.unchecked', 'Refused jobs could not be checked.')}{' '}
+          <button type="button" onClick={onCheckAgain} className={seeWhy}>
+            {t('common.retry', 'Retry')}
+          </button>
+        </span>
+      )}
       {refusedNow && (
         <>
           {' '}
@@ -438,7 +461,7 @@ function ConnectionRow({
               {t('scans.ci.health.refusedCount', '{count} refused', { count: refused })}
             </span>
           )}
-          <ChevronRight className="size-4" aria-hidden />
+          <ChevronRight className="ml-auto size-4 shrink-0" aria-hidden />
         </span>
       </button>
     </li>
@@ -488,6 +511,7 @@ function TrustSheet({
   refusals,
   otherConnections,
   signed,
+  unchecked,
   tab,
   onTab,
   fix,
@@ -501,6 +525,7 @@ function TrustSheet({
   /** Another connection of the same provider is on. */
   otherConnections: boolean
   signed: SignedRefusals
+  unchecked: boolean
   tab: TrustSheetTab
   onTab: (tab: TrustSheetTab) => void
   fix: RefusalFix | null
@@ -565,6 +590,7 @@ function TrustSheet({
           config={config}
           refusals={refusals}
           signed={signed}
+          unchecked={unchecked}
           onFix={canWrite ? onFix : undefined}
         />
       ) : shown === 'rules' ? (
@@ -649,7 +675,8 @@ export function healthHeadline(
   refusals: CITokenRefusal[],
   now: number,
   t: TFn,
-  signedNow = ''
+  signedNow = '',
+  unchecked = false
 ): { ok: boolean; text: string } {
   if (signedNow) return { ok: false, text: signedNow }
   const { refused, allowed, unknown } = splitRefusals(refusals, config.rules)
@@ -664,6 +691,11 @@ export function healthHeadline(
           : '{count, plural, one {# kind} other {# kinds}} of job refused in the last {days, plural, one {# day} other {# days}}',
         { count: kinds, days: REFUSAL_NOTICE_DAYS }
       ),
+    }
+  if (unchecked)
+    return {
+      ok: false,
+      text: t('scans.ci.status.unchecked', 'Refused jobs could not be checked.'),
     }
   if (refused.length > 0 || unknown.length > 0)
     return {
@@ -694,18 +726,20 @@ function HealthPanel({
   config,
   refusals,
   signed,
+  unchecked,
   onFix,
 }: {
   config: CITrustConfig
   refusals: CITokenRefusal[]
   signed: SignedRefusals
+  unchecked: boolean
   onFix?: (fix: RefusalFix) => void
 }) {
   const { t, locale } = useTranslation()
   // The clock is read once per mount; a render must not change the answer.
   const [now] = useState(() => Date.now())
   const sinceText = useRefusedSince()
-  const headline = healthHeadline(config, refusals, now, t, sinceText(signed.now))
+  const headline = healthHeadline(config, refusals, now, t, sinceText(signed.now), unchecked)
   const before = refusedSince(signed.before).count
   const rules = config.rules
   const rulesOf = useCallback(() => rules, [rules])
@@ -743,6 +777,7 @@ function HealthPanel({
         </p>
       )}
       {refusals.length === 0 ? (
+        !unchecked &&
         signed.now.length + signed.before.length === 0 && (
           <p className="text-sm text-muted-foreground">
             {t('scans.ci.sheet.noRefusals', 'No job of this connection was refused recently.')}

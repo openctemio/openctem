@@ -72,7 +72,12 @@ type CIUnverifiedRefusalResponse struct {
 	// Difference how they differ (trailing_slash, case, scheme, host, path),
 	// for no_configuration.
 	NearestIssuer string `json:"nearest_issuer,omitempty"`
-	Difference    string `json:"difference,omitempty"`
+	// TokenAudience and TokenRepository are what the last refused token says,
+	// only for a signed refusal of a CI server of the organization's own.
+	// Text from outside: shown as text, never as a link.
+	TokenAudience   string `json:"token_audience,omitempty"`
+	TokenRepository string `json:"token_repository,omitempty"`
+	Difference      string `json:"difference,omitempty"`
 }
 
 // CIUnverifiedRefusalsResponse lists the records with the configured
@@ -84,7 +89,7 @@ type CIUnverifiedRefusalsResponse struct {
 
 // ListUnverifiedRefusals handles GET /api/v1/ci/trust-refusals/unverified
 // @Summary      List CI tokens refused before verification
-// @Description  Per issuer, reason and cause, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. No token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
+// @Description  Per issuer, reason and cause, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. For a signed refusal of the organization's own CI server also the audience and the repository of the last token; no other token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -124,6 +129,9 @@ func unverifiedRefusals(ctx context.Context, list []cirun.UnverifiedRefusal, con
 		item := CIUnverifiedRefusalResponse{Issuer: u.Issuer, Reason: u.Reason, Cause: u.Cause, FirstSeen: u.FirstSeen,
 			LastSeen: u.LastSeen, Count: u.Count,
 			Signed: u.Reason == cirunapp.UnverifiedNotVerified && cirunapp.VerifyCauseSigned(u.Cause)}
+		if item.Signed {
+			item.TokenAudience, item.TokenRepository = u.Audience, u.Repository
+		}
 		if u.Issuer != "" {
 			item.NearestIssuer, item.Difference = cirunapp.NearestIssuer(u.Issuer, issuers)
 		}
