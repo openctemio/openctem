@@ -88,10 +88,12 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 	gen := jwt.NewGenerator(jwt.TokenConfig{Secret: "ci-route-table-test-secret-0123456789abcd", Issuer: "test",
 		AccessTokenDuration: time.Hour, RefreshTokenDuration: time.Hour})
 	auth := middleware.UnifiedAuth(middleware.UnifiedAuthConfig{Provider: config.AuthProviderLocal, LocalValidator: gen})
+	// The fresh permissions decide alone; the ones in the token would add
+	// every read of its role.
 	setPerms := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			perms := strings.Split(r.Header.Get("X-Test-Perms"), ",")
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.PermissionsKey, perms)))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.FetchedPermissionsKey, perms)))
 		})
 	}
 	pass := func(next http.Handler) http.Handler { return next }
@@ -106,8 +108,8 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	// allowed reports whether the permission gate let the call through. A
-	// refusal counts only when it names permissions: any other 401, 403 or
-	// 404 means the call never reached the gate.
+	// refusal counts only when it names permissions: any other 401 or
+	// 403 means the call never reached the gate. A 404 is a zero handler's.
 	allowed := func(p permission.Permission, method, path string) (ok bool) {
 		defer func() {
 			if recover() != nil {
@@ -126,7 +128,7 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 		if len(ref.Details.MissingPermissions)+len(ref.Details.AnyOf) > 0 {
 			return false
 		}
-		if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound {
+		if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden {
 			t.Errorf("%s %s with %s never reached the permission gate: %d %s", method, path, p, rec.Code, rec.Body.String())
 		}
 		return true
