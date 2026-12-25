@@ -87,6 +87,10 @@ paste / CSV ──► bountyprogram.ParseScope ──► items (in / out / not s
   the program's terms (program URL, rules, in and out of scope, hashed)
   replaces it. A changed paste or changed rules need a new attestation; the
   server refuses a hash that does not match what it computes.
+- **An entry over the organization's own scope waits** when the data scope of
+  the person who puts it into effect is limited: somebody with access to all
+  assets approves it. The other entries of the program take effect (`own_scope.go`;
+  RFC-065 section 5.4, "Own scope").
 - **Ownership scope is untouched by programs.** The program routes create
   only program entries; the general scope routes refuse to create one and
   refuse widening one.

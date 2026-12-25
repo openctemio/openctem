@@ -69,6 +69,11 @@ var pacingKeys = strings.Fields(`
 	target targets
 `)
 
+// waitKeys are the pacing settings that decide whether a slow answer is still
+// seen. A run may wait longer or try more often than the earlier one, never
+// less (waitsSQL).
+var waitKeys = strings.Fields(`timeout timeout_ms retries`)
+
 func sqlKeyList(v []string) string { return `ARRAY['` + strings.Join(v, `','`) + `']` }
 
 // jobChecksSQL is what the command row alias c was told to check (jsonb), NULL
@@ -104,6 +109,31 @@ func jobAppliedSQL(c string) string {
 			(SELECT COALESCE(jsonb_object_agg(s.k, s.v->'value'), '{}') FROM jsonb_each(` + e + `) s(k, v) WHERE s.k <> ALL(` + sqlKeyList(pacingKeys) + `)) END`
 }
 
+// jobWaitsSQL is what command row c says about waitKeys (jsonb): what the
+// sensor applied where it said so, else what the job was told. told leaves out
+// the sensor's word, for a job that has not completed yet.
+func jobWaitsSQL(c string, told bool) string {
+	p := c + `.payload`
+	v := `COALESCE(NULLIF(` + p + `->'config'->w.k, 'null'), ` + p + `->'scanner_config'->w.k)`
+	if !told {
+		v = `COALESCE(NULLIF(` + c + `.result#>ARRAY['metadata', 'effective_settings', w.k, 'value'], 'null'), ` + v + `)`
+	}
+	return `(SELECT jsonb_strip_nulls(jsonb_object_agg(w.k, ` + v + `)) FROM unnest(` + sqlKeyList(waitKeys) + `) w(k))`
+}
+
+// waitsSQL is why the later run was not as patient as the earlier one, NULL
+// when it was. A setting neither job names is the default of both; one that
+// only one of them names cannot be compared.
+func waitsSQL(earlier, later string) string {
+	num := func(v string) string {
+		return `CASE WHEN ` + v + ` ~ '^[0-9]{1,9}(\.[0-9]{1,6})?$' THEN ` + v + `::numeric END`
+	}
+	return `(SELECT min(CASE WHEN ` + num("w.b") + ` < ` + num("w.a") + ` THEN '` + keptChecksChanged + `'
+			WHEN ` + num("w.b") + ` >= ` + num("w.a") + ` THEN NULL ELSE '` + keptChecksUnknown + `' END)
+		FROM (SELECT ` + earlier + `->>k AS a, ` + later + `->>k AS b FROM unnest(` + sqlKeyList(waitKeys) + `) k) w
+		WHERE w.a IS DISTINCT FROM w.b)`
+}
+
 // sameChecksSQL is why the run of command run (a text expression) does not
 // show that it repeated the checks of the job behind the report prevReport (a
 // text expression, the report's id), or an empty text when it does. $1 is the
@@ -114,15 +144,15 @@ func sameChecksSQL(prevReport, run string) string {
 	return `(SELECT CASE
 			WHEN pj.checks IS NULL OR rj.checks IS NULL OR (rj.done AND (pj.applied IS NULL) <> (rj.applied IS NULL)) THEN '` + keptChecksUnknown + `'
 			WHEN pj.checks <> rj.checks OR pj.applied <> rj.applied THEN '` + keptChecksChanged + `'
-			ELSE '' END
+			ELSE COALESCE(CASE WHEN rj.done THEN ` + waitsSQL("pj.waits", "rj.waits") + ` ELSE ` + waitsSQL("pj.told", "rj.told") + ` END, '') END
 		FROM (SELECT 1) one
 		LEFT JOIN LATERAL (
-			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied
+			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, ` + jobWaitsSQL("jc", false) + ` AS waits, ` + jobWaitsSQL("jc", true) + ` AS told
 			FROM ingest_reports jr JOIN commands jc ON jc.tenant_id = jr.tenant_id AND jc.id = jr.command_id
 			WHERE jr.tenant_id = $1 AND jr.report_id::text = ` + prevReport + `
 			ORDER BY jr.received_at DESC LIMIT 1) pj ON true
 		LEFT JOIN LATERAL (
-			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, jc.status = 'completed' AS done
+			SELECT ` + jobChecksSQL("jc") + ` AS checks, ` + jobAppliedSQL("jc") + ` AS applied, ` + jobWaitsSQL("jc", false) + ` AS waits, ` + jobWaitsSQL("jc", true) + ` AS told, jc.status = 'completed' AS done
 			FROM commands jc WHERE jc.tenant_id = $1 AND jc.id::text = ` + run + `) rj ON true)`
 }
 

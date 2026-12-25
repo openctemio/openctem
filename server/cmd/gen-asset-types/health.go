@@ -17,7 +17,7 @@ import (
 // healthFields is the closed set of details a type may recommend. Each one
 // has a "missing" predicate in pkg/domain/asset (HealthFields; a test keeps
 // the two equal).
-var healthFields = []string{"owner", "criticality", "environment", "data_classification"}
+var healthFields = []string{"owner", "criticality", "data_classification"}
 
 // expectedLinkCfg is one expected link as written in the YAML: a name (what
 // the asset misses when no alternative holds), the sub-types of a core type

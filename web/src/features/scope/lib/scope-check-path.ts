@@ -35,7 +35,13 @@ export interface CheckPath {
 }
 
 /** Platform and safety rules: no tenant entry lifts them. */
-const PLATFORM_CODES = new Set(['deny_list', 'invalid_target', 'guardrailed', 'provider_address'])
+const PLATFORM_CODES = new Set([
+  'deny_list',
+  'invalid_target',
+  'not_one_target',
+  'guardrailed',
+  'provider_address',
+])
 /** The organization's own "never touch" rules. */
 const OUT_CODES = new Set(['excluded', 'rejected', 'dependency'])
 const PROOF_CODES = new Set(['proof_required'])

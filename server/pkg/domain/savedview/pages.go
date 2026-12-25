@@ -233,6 +233,7 @@ const (
 	noViewsLookup    = "one question at a time: its answer is not a list to come back to"
 	noViewsPreset    = "a fixed preset of the Needs attention list (assets.attention holds its views)"
 	noViewsEntry     = "entry or account step outside the lists"
+	noViewsNoState   = "a list without filter, sort or search: a view would hold nothing"
 	noViewsAccount   = "the member's own account page"
 	// noViewsPersonal: every view is gated by the read permission of its
 	// page's list, and these pages have none (any member opens them).
@@ -259,6 +260,7 @@ var PagesWithoutViews = map[string]string{
 	"/ci-cd/github-app/callback":  noViewsEntry,
 	"/campaigns":                  noViewsMixedKinds,
 	"/my-work":                    noViewsPersonal,
+	"/ai-work":                    noViewsNoState,
 	"/notifications":              noViewsPersonal,
 	"/dashboards":                 noViewsDashboard,
 	"/reports":                    noViewsDashboard,

@@ -74,7 +74,7 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				AND ($8 = '' OR rb.name = $8)
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
-				AND f.asset_id IN (SELECT ra.id FROM unnest($2::uuid[]) AS ra(id) WHERE `+oneDefaultBranchSQL("ra.id")+`)
+				AND f.asset_id = ANY(`+withOneDefaultSQL(`SELECT DISTINCT unnest($2::uuid[])`)+`)
 				-- Only the tool that saw the finding last may close it
 				-- (interim guard).
 				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
@@ -151,6 +151,27 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 	return stale, open, kept, nil
 }
 
+// resolveRepoCoverageStaleSQL is the statement of ResolveRepoCoverageStale.
+var resolveRepoCoverageStaleSQL = `
+	UPDATE findings f
+	SET status = 'resolved',
+		resolution = 'auto_fixed',
+		closure_reason = 'fixed', verification = 'covered_scan',
+		resolved_at = NOW(),
+		updated_at = NOW()
+	FROM repository_branches rb
+	WHERE f.tenant_id = $1
+		AND f.id = ANY($2)
+		AND f.branch_id = rb.id
+		AND rb.is_default = true
+		AND rb.repository_id = ANY(` + withOneDefaultSQL(`SELECT DISTINCT dfb.repository_id FROM findings df
+			JOIN repository_branches dfb ON dfb.id = df.branch_id WHERE df.tenant_id = $1 AND df.id = ANY($2)`) + `)
+		AND f.status IN ` + autoResolveFromSQL + `
+		AND f.source NOT IN ` + coverageProtectedSources + `
+		AND NOT ` + secretFindingSQL("f") + `
+		AND NOT ` + openOnOtherCountingBranchSQL("f") + `
+	RETURNING f.id::text`
+
 // ResolveRepoCoverageStale closes the given default-branch findings as
 // verified by a scan, re-checking branch, status and source in the UPDATE so
 // a finding someone triaged since the candidates were read is left alone, and
@@ -169,24 +190,7 @@ func (r *FindingRepository) ResolveRepoCoverageStale(ctx context.Context, tenant
 		idStrs[i] = id.String()
 	}
 	resolved, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "not_found_in_full_scan", ActorType: "scanner",
-		ActorName: "system: default-branch scan", Message: "A full scan of the default branch no longer reported it"}, `
-		UPDATE findings f
-		SET status = 'resolved',
-			resolution = 'auto_fixed',
-			closure_reason = 'fixed', verification = 'covered_scan',
-			resolved_at = NOW(),
-			updated_at = NOW()
-		FROM repository_branches rb
-		WHERE f.tenant_id = $1
-			AND f.id = ANY($2)
-			AND f.branch_id = rb.id
-			AND rb.is_default = true
-			AND `+oneDefaultBranchSQL("rb.repository_id")+`
-			AND f.status IN `+autoResolveFromSQL+`
-			AND f.source NOT IN `+coverageProtectedSources+`
-			AND NOT `+secretFindingSQL("f")+`
-			AND NOT `+openOnOtherCountingBranchSQL("f")+`
-		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs))
+		ActorName: "system: default-branch scan", Message: "A full scan of the default branch no longer reported it"}, resolveRepoCoverageStaleSQL, tenantID.String(), pq.Array(idStrs))
 	if err != nil {
 		return nil, fmt.Errorf("resolve repository coverage-stale findings: %w", err)
 	}

@@ -1,6 +1,9 @@
 package aicheck
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Verdict is the answer for one finding.
 type Verdict string
@@ -90,6 +93,14 @@ type Kept struct {
 	// Cut names the fields that were too long, so that only the matching part was
 	// sent.
 	Cut []string
+	// First is the first answer by itself: Decided is "cannot tell" when the second
+	// one differs. Empty: no model was asked.
+	First Verdict
+	// Question is the version of the question; empty: none was asked.
+	Question string
+	// Model is the name the provider gave the model that answered, SecondModel the
+	// one of the second answer when it is another. Empty: not known.
+	Model, SecondModel string
 }
 
 func cannot(w Why) Decided { return Decided{Verdict: CannotTell, Why: w} }
@@ -152,4 +163,25 @@ func Second(first, second Decided) Decided {
 		return first
 	}
 	return cannot(WhyTwoAnswers)
+}
+
+// maxModelName is the most characters kept of a model's name.
+const maxModelName = 200
+
+// ModelName is the name a provider gave for its model, safe to store: without
+// characters nobody can see, and not longer than maxModelName.
+func ModelName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if r == unicode.ReplacementChar || !unicode.IsPrint(r) {
+			continue
+		}
+		if n == maxModelName {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimSpace(b.String())
 }

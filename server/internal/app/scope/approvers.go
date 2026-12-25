@@ -84,6 +84,8 @@ type ApprovalStatus struct {
 	// Eligible approvers: everyone who may approve scope entries except the
 	// requester and those who already approved.
 	Eligible []scopedom.Approver
+	// NeedsFullAccess: only somebody with access to all assets can approve it.
+	NeedsFullAccess bool
 	// SelfApprovalAvailable: the viewer may approve their own entry (they
 	// requested it, are an owner, hold the approval permission, and the
 	// eligible approvers cannot give the remaining approvals).
@@ -109,14 +111,23 @@ func (s *Service) ApprovalStatuses(ctx context.Context, tenantID shared.ID, targ
 	if err != nil {
 		return nil, fmt.Errorf("list scope approvers: %w", err)
 	}
-	for _, t := range pending {
-		out[t.ID().String()] = approvalStatus(t, all, viewer)
+	full := s.approversNeedFullAccess(ctx, tenantID, pending)
+	able, err := s.approversByReach(ctx, tenantID, pending, full, all)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range pending {
+		st := approvalStatus(t, all, able[i], viewer)
+		st.NeedsFullAccess = full[i]
+		out[t.ID().String()] = st
 	}
 	return out, nil
 }
 
-func approvalStatus(t *scopedom.Target, all []scopedom.Approver, viewer Actor) ApprovalStatus {
-	st := ApprovalStatus{Remaining: t.RemainingApprovals(), Eligible: scopedom.EligibleApprovers(t, all)}
+// approvalStatus: all are the organization's approvers, able those of them
+// who see everything t reaches.
+func approvalStatus(t *scopedom.Target, all, able []scopedom.Approver, viewer Actor) ApprovalStatus {
+	st := ApprovalStatus{Remaining: t.RemainingApprovals(), Eligible: scopedom.EligibleApprovers(t, able)}
 	st.SelfApprovalAvailable = selfApprovalAllowed(t, all, st, viewer)
 	return st
 }
@@ -138,7 +149,7 @@ func selfApprovalAllowed(t *scopedom.Target, all []scopedom.Approver, st Approva
 // with a fresh authenticator code and gives a reason. The route requires
 // attack_surface:scope:approve; the handler audits at high severity.
 func (s *Service) SelfApproveTarget(ctx context.Context, targetID, tenantID string, actor Actor, reason, code string) (*scopedom.Target, error) {
-	t, err := s.GetTarget(ctx, tenantID, targetID)
+	t, err := s.changeableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +172,12 @@ func (s *Service) SelfApproveTarget(ctx context.Context, targetID, tenantID stri
 	if err != nil {
 		return nil, fmt.Errorf("list scope approvers: %w", err)
 	}
-	if !approvalStatus(t, all, actor).SelfApprovalAvailable {
+	asked := []*scopedom.Target{t}
+	able, err := s.approversByReach(ctx, t.TenantID(), asked, s.approversNeedFullAccess(ctx, t.TenantID(), asked), all)
+	if err != nil {
+		return nil, err
+	}
+	if !approvalStatus(t, all, able[0], actor).SelfApprovalAvailable {
 		return nil, scopedom.ErrSelfApprovalNotAllowed
 	}
 	if strings.TrimSpace(reason) == "" {
@@ -231,15 +247,6 @@ func (s *Service) RemindApprovers(ctx context.Context, targetID, tenantID string
 	return t, n, nil
 }
 
-// notifyRequested tells the approvers and the administrators that an entry
-// waits for approval: in-app for every administrator and every eligible
-// approver, an email to each eligible approver, and the approval_requested
-// event on the organization's channels.
-func (s *Service) notifyRequested(ctx context.Context, t *scopedom.Target) {
-	s.NotifyAdminsMsg(ctx, t.TenantID(), "Scope entry awaiting approval", requestBody(t), requestMessage("scope.awaiting_approval", t))
-	s.notifyApprovers(ctx, t, "Scope entry awaiting your approval", false)
-}
-
 // requestMessage is requestBody as a message code: the entry's values, the
 // approvals still needed and the requester's reason.
 func requestMessage(code string, t *scopedom.Target) *notificationdom.Message {
@@ -258,7 +265,9 @@ func requestBody(t *scopedom.Target) string {
 // Best effort: the entry is saved and audited already.
 func (s *Service) notifyApprovers(ctx context.Context, t *scopedom.Target, title string, reminder bool) int {
 	body := requestBody(t)
-	s.enqueueChannel(ctx, t, string(integration.EventTypeApprovalRequested), title, body, notificationdom.SeverityMedium)
+	if !t.IsProgramEntry() { // a private program is not named on the channels
+		s.enqueueChannel(ctx, t, string(integration.EventTypeApprovalRequested), title, body, notificationdom.SeverityMedium)
+	}
 	if s.approvers == nil {
 		return 0
 	}
@@ -267,14 +276,16 @@ func (s *Service) notifyApprovers(ctx context.Context, t *scopedom.Target, title
 		s.logger.Warn("scope approvers: list", "error", logger.SanitizeError(err))
 		return 0
 	}
-	eligible := scopedom.EligibleApprovers(t, all)
+	asked := []*scopedom.Target{t}
+	able, err := s.approversByReach(ctx, t.TenantID(), asked, s.approversNeedFullAccess(ctx, t.TenantID(), asked), all)
+	if err != nil {
+		s.logger.Warn("scope approvers: data scope", "error", logger.SanitizeError(err))
+		return 0
+	}
+	eligible := scopedom.EligibleApprovers(t, able[0])
 	admins := map[string]bool{}
-	if !reminder && s.admins != nil {
-		if ids, err := s.admins.ActiveAdminIDs(ctx, t.TenantID()); err == nil {
-			for _, id := range ids {
-				admins[id.String()] = true
-			}
-		}
+	if !reminder {
+		admins = s.adminSet(ctx, t.TenantID())
 	}
 	code := "scope.awaiting_your_approval"
 	if reminder {
@@ -286,19 +297,8 @@ func (s *Service) notifyApprovers(ctx context.Context, t *scopedom.Target, title
 		if a.Email != "" {
 			emails = append(emails, a.Email)
 		}
-		if admins[a.UserID] || s.inApp == nil {
-			continue
-		}
-		uid, err := shared.IDFromString(a.UserID)
-		if err != nil {
-			continue
-		}
-		if err := s.inApp.Notify(ctx, notificationdom.NotificationParams{
-			TenantID: t.TenantID(), Audience: notificationdom.AudienceUser, AudienceID: &uid,
-			NotificationType: notificationdom.TypeScopeChange, Title: title, Body: body, Message: msg, Severity: "high",
-			ResourceType: "scope", URL: "/scope",
-		}); err != nil {
-			s.logger.Warn("scope approvers: in-app notification", "error", logger.SanitizeError(err))
+		if !admins[a.UserID] {
+			s.tellPerson(ctx, t.TenantID(), a.UserID, waitingNotice{title, body, msg})
 		}
 	}
 	if s.mail != nil && len(emails) > 0 {
@@ -324,15 +324,19 @@ func (s *Service) approvalMailBody(t *scopedom.Target) string {
 // enqueueChannel puts a scope event on the organization's notification
 // channels (best effort).
 func (s *Service) enqueueChannel(ctx context.Context, t *scopedom.Target, eventType, title, body, severity string) {
-	if s.channels == nil {
-		return
-	}
 	var agg *uuid.UUID
 	if id, err := uuid.Parse(t.ID().String()); err == nil {
 		agg = &id
 	}
+	s.enqueueNotice(ctx, t.TenantID(), agg, eventType, title, body, severity)
+}
+
+func (s *Service) enqueueNotice(ctx context.Context, tenantID shared.ID, agg *uuid.UUID, eventType, title, body, severity string) {
+	if s.channels == nil {
+		return
+	}
 	if err := s.channels.Enqueue(ctx, outbox.EnqueueParams{
-		TenantID: t.TenantID(), EventType: eventType, AggregateType: "scope_target", AggregateID: agg,
+		TenantID: tenantID, EventType: eventType, AggregateType: "scope_target", AggregateID: agg,
 		Title: title, Body: body, Severity: severity, URL: "/scope",
 	}); err != nil {
 		s.logger.Warn("scope notice: enqueue", "event_type", eventType, "error", logger.SanitizeError(err))
@@ -360,28 +364,10 @@ func (s *Service) NotifyExclusionApprovers(ctx context.Context, tenantID shared.
 		s.logger.Warn("scope exclusion approvers: list", "error", logger.SanitizeError(err))
 		return
 	}
-	admins := map[string]bool{}
-	if s.admins != nil {
-		if ids, err := s.admins.ActiveAdminIDs(ctx, tenantID); err == nil {
-			for _, id := range ids {
-				admins[id.String()] = true
-			}
-		}
-	}
+	admins := s.adminSet(ctx, tenantID)
 	for _, a := range all {
-		if admins[a.UserID] {
-			continue // told above
-		}
-		uid, err := shared.IDFromString(a.UserID)
-		if err != nil {
-			continue
-		}
-		if err := s.inApp.Notify(ctx, notificationdom.NotificationParams{
-			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
-			NotificationType: notificationdom.TypeScopeChange, Title: title, Body: body, Message: msg, Severity: "high",
-			ResourceType: "scope", URL: "/scope",
-		}); err != nil {
-			s.logger.Warn("scope exclusion approvers: in-app notification", "error", logger.SanitizeError(err))
+		if !admins[a.UserID] { // told above
+			s.tellPerson(ctx, tenantID, a.UserID, waitingNotice{title, body, msg})
 		}
 	}
 }

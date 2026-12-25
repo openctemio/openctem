@@ -33,6 +33,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -59,6 +60,7 @@ const RunContextKeySystemPolicy = "system_policy"
 const (
 	codeNoCompatibleTargets  = "NO_COMPATIBLE_TARGETS"
 	codeIncompatibleTargets  = "INCOMPATIBLE_TARGETS"
+	codeNotOneTarget         = scanrun.FailureNotOneTarget // no target is one value
 	maxIncompatibleTypeNames = 10
 )
 
@@ -182,6 +184,9 @@ func (s *Service) FilterStepTargets(ctx context.Context, tenantID shared.ID, too
 	types := contextTargetTypes(runContext)
 	out, err := s.filterStepTypes(ctx, tenantID, toolName, targets, types)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.gateStepOneTarget(ctx, tenantID, toolName, out); err != nil {
 		return nil, err
 	}
 	// A repository goes only to a tool that scans code

@@ -158,7 +158,7 @@ describe('VulnerabilitiesList', () => {
     ).toHaveAttribute('href', '/findings?cve_id=CVE-2024-3094&state=open&group=asset_id')
     expect(screen.getAllByText('5.6.2')[0]).toBeInTheDocument()
     expect(screen.getAllByText('3 of 8 in tasks')[0]).toBeInTheDocument()
-    expect(screen.getAllByText('No fix yet')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Fix not known')[0]).toBeInTheDocument()
     expect(screen.getAllByText('Not in a task')[0]).toBeInTheDocument()
     expect(screen.getByText(/Counts are in your data scope/)).toBeInTheDocument()
   })
@@ -200,7 +200,7 @@ describe('VulnerabilitiesList', () => {
     )
     expect(await screen.findByText('No vulnerability matches these filters')).toBeInTheDocument()
     expect(
-      screen.getByText('No fix yet', { selector: '[data-testid="filter-chip"] *' })
+      screen.getByText('Fix not known', { selector: '[data-testid="filter-chip"] *' })
     ).toBeInTheDocument()
   })
 

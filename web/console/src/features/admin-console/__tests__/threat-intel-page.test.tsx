@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import ThreatIntelFeedsPage from '../../../app/(console)/system/threat-intel/page'
@@ -7,6 +7,7 @@ import type { ThreatIntelFeed } from '../types'
 
 const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
+  enable: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
   feeds: { current: [] as ThreatIntelFeed[] },
@@ -25,6 +26,7 @@ vi.mock('../api/use-system', async (orig) => ({
     return { data: mocks.feeds.current, error: undefined, isLoading: false, mutate: mocks.mutate }
   },
   syncThreatIntel: mocks.sync,
+  setThreatIntelEnabled: mocks.enable,
 }))
 vi.mock('../api/use-feed-relay', async (orig) => ({
   ...(await orig<typeof import('../api/use-feed-relay')>()),
@@ -103,6 +105,23 @@ describe('Threat intelligence page: queued sync', () => {
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Vulnerability bundles synced.'))
   })
 
+  // The API leaves last_attempt_at out for a feed that never ran.
+  it('a feed that never ran is not reported as synced before it ran', async () => {
+    mocks.feeds.current = [feed({ source: 'epss', last_attempt_at: undefined })]
+    mocks.sync.mockResolvedValue({ results: [{ source: 'epss', status: 'queued' }] })
+    const { rerender } = render(<ThreatIntelFeedsPage />)
+    await userEvent.click(screen.getByRole('button', { name: /^sync now$/i }))
+    await waitFor(() => expect(mocks.fast).toHaveBeenLastCalledWith(true))
+    expect(mocks.success).toHaveBeenCalledTimes(1)
+    expect(mocks.success).toHaveBeenCalledWith(expect.stringMatching(/started/i))
+
+    mocks.feeds.current = [feed({ source: 'epss', last_attempt_at: '2026-10-26T10:06:00Z' })]
+    rerender(<ThreatIntelFeedsPage />)
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenLastCalledWith(expect.stringMatching(/synced\.$/))
+    )
+  })
+
   it('a feed the server did not start is reported as not started', async () => {
     mocks.sync.mockResolvedValue({
       results: [{ source: 'vulnfeed', status: 'skipped', reason: 'not_configured' }],
@@ -114,6 +133,42 @@ describe('Threat intelligence page: queued sync', () => {
       'Vulnerability bundles was not started: bundle import is not configured.'
     )
     expect(mocks.success).not.toHaveBeenCalled()
+  })
+})
+
+describe('Threat intelligence page: turning a feed off', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.enable.mockResolvedValue(undefined)
+  })
+
+  it('asks first, with the plain name of the feed', async () => {
+    mocks.feeds.current = [feed({ source: 'program_feed' })]
+    render(<ThreatIntelFeedsPage />)
+    expect(screen.queryByText('program_feed')).toBeNull()
+    const toggle = screen.getByRole('switch', { name: 'Scheduled sync for Bug bounty programs' })
+    await userEvent.click(toggle)
+    const ask = await screen.findByRole('alertdialog')
+    expect(ask).toHaveTextContent('Turn off Bug bounty programs for every organization?')
+    expect(mocks.enable).not.toHaveBeenCalled()
+    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+    expect(mocks.enable).not.toHaveBeenCalled()
+
+    await userEvent.click(toggle)
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' })
+    )
+    await waitFor(() => expect(mocks.enable).toHaveBeenCalledWith('program_feed', false))
+  })
+
+  it('turns a feed on without a question', async () => {
+    mocks.feeds.current = [feed({ source: 'nvd', enabled: false, state: 'off' })]
+    render(<ThreatIntelFeedsPage />)
+    await userEvent.click(
+      screen.getByRole('switch', { name: 'Scheduled sync for NVD (vulnerability details)' })
+    )
+    await waitFor(() => expect(mocks.enable).toHaveBeenCalledWith('nvd', true))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })
 

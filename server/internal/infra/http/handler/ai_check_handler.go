@@ -246,8 +246,11 @@ type AICheckCounts struct {
 	Reasons  map[string]int `json:"left_out_reasons"`
 	// Failures say why the failed ones got no answer.
 	Failures map[string]int `json:"failed_reasons"`
-	// Verdicts leave out answers of the trial that nobody has judged yet.
+	// Verdicts leave out the answers that are held back.
 	Verdicts map[string]int `json:"verdicts"`
+	// HeldBack are answered findings whose answer is shown when the finding of the
+	// trial with the same question is judged.
+	HeldBack int `json:"held_back"`
 	// ValueHidden counts findings the AI is not asked about because a password, key
 	// or token is hidden. It stays the same from the preparation to the end.
 	ValueHidden int `json:"value_hidden"`
@@ -709,7 +712,7 @@ func (h *AICheckHandler) Get(w http.ResponseWriter, r *http.Request) {
 		Kinds: append([]string{}, s.Kinds...), StartedBy: optionalID(s.StartedBy), RunsFor: optionalID(s.Runner), Model: s.Model,
 		LimitTokens: s.LimitTokens, UsedTokens: s.UsedTokens, TrialLeft: s.TrialLeft,
 		Counts: AICheckCounts{Total: n.Total, Answered: n.Answered, Failed: n.Failed, InQueue: n.InQueue, Waiting: n.Waiting, LeftOut: n.LeftOut,
-			Reasons: n.Reasons, Failures: n.Failures, Verdicts: verdictCounts(n.Verdicts), ValueHidden: n.ValueHidden},
+			Reasons: n.Reasons, Failures: n.Failures, Verdicts: verdictCounts(n.Verdicts), HeldBack: n.HeldBack, ValueHidden: n.ValueHidden},
 	}
 	names, err := h.checks.Names(ctx, c, id)
 	if err != nil {
@@ -1521,6 +1524,7 @@ var aiCheckExportColumns = []string{aiCheckFindingID, "title", "location", "seve
 // Export handles GET /api/v1/findings/ai-checks/{id}/export
 // @Summary      Export the answers of an AI check
 // @Description  CSV with one row for each finding you may open that has an answer: the answer, its reasons, the model and what people decided.
+// @Description  An answer that is not shown before the trial is judged has a row without it, last in the file, with "held_back" as the reason.
 // @Description  No quotes and no evidence. Needs findings:export; one export per person at a time; audited.
 // @Tags         AI Triage
 // @Produce      text/csv
@@ -1540,6 +1544,7 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out *csv.Writer
+	held := 0
 	start := func() error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="ai-check-`+time.Now().UTC().Format("20060102-150405")+`.csv"`)
@@ -1559,7 +1564,12 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 		if e.At != nil {
 			at = e.At.UTC().Format(time.RFC3339)
 		}
-		cells := []string{e.Finding.String(), e.Title, e.Location, e.Severity, e.Status, e.Kind, e.Tool, e.Name, e.Parameter, queryParamTrue, string(e.Verdict), string(e.Why), e.Reasons, e.Model, at, string(e.Choice)}
+		byAI, why := queryParamTrue, string(e.Why)
+		if e.HeldBack {
+			held++
+			byAI, why = queryParamFalse, "held_back"
+		}
+		cells := []string{e.Finding.String(), e.Title, e.Location, e.Severity, e.Status, e.Kind, e.Tool, e.Name, e.Parameter, byAI, string(e.Verdict), why, e.Reasons, e.Model, at, string(e.Choice)}
 		for i := range cells {
 			cells[i] = csvSafe(cells[i])
 		}
@@ -1579,5 +1589,5 @@ func (h *AICheckHandler) Export(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Warn("export of an AI check ended early", "rows", n, "error", logger.SanitizeError(err))
 	}
-	h.record(r, auditdom.ActionDataExported, id, map[string]any{"rows": n, metaFormat: exportFormatCSV, "complete": err == nil})
+	h.record(r, auditdom.ActionDataExported, id, map[string]any{"rows": n, "held_back": held, metaFormat: exportFormatCSV, "complete": err == nil})
 }

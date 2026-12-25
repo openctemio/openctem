@@ -198,6 +198,15 @@ type IntegrationResponse struct {
 	// Such an integration never runs; clients should show it as not supported
 	// rather than as pending or connected.
 	Supported bool `json:"supported" example:"true"`
+	// ScopeHeldAt: since when what this connector syncs is not added to scope,
+	// because a member without access to all assets created it or changed its
+	// address, credentials or filters. Absent: it may be added.
+	ScopeHeldAt *time.Time `json:"scope_held_at,omitempty"`
+	// ScopeCanConfirm: the caller has access to all assets, so may end that.
+	ScopeCanConfirm bool `json:"scope_can_confirm,omitempty"`
+	// ScopeConfirmers names up to five people who can, for callers with
+	// integrations:manage.
+	ScopeConfirmers []string `json:"scope_confirmers,omitempty"`
 }
 
 // IntegrationStatsResponse represents integration statistics.
@@ -346,6 +355,7 @@ func toIntegrationResponse(i *integration.Integration) IntegrationResponse {
 		CreatedAt:           i.CreatedAt(),
 		UpdatedAt:           i.UpdatedAt(),
 		CreatedBy:           createdBy,
+		ScopeHeldAt:         i.ScopeHeldAt(),
 	}
 
 	// Map stats
@@ -504,6 +514,12 @@ func (h *IntegrationHandler) handleServiceError(w http.ResponseWriter, err error
 			fmt.Sprintf("This connection still links %d tracker issues. Deleting it would lose those links and their history. Use \"Disconnect and keep history\" instead.", linked.Links)).
 			WithDetails(map[string]any{"ticket_links": linked.Links}).
 			WriteJSON(w)
+	case errors.Is(err, integrationapp.ErrConnectorNeedsFullAccess):
+		apierror.New(http.StatusForbidden, apierror.Code("CONNECTOR_NEEDS_FULL_ACCESS"),
+			"Confirming the connector needs access to all assets.").WriteJSON(w)
+	case errors.Is(err, integrationapp.ErrConnectorChanged):
+		apierror.New(http.StatusConflict, apierror.Code("CONNECTOR_CHANGED"),
+			"The connector changed since you opened it. Check it again, then try once more.").WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists), errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("Integration already exists").WriteJSON(w)
 	case errors.Is(err, integrationapp.ErrSCMOrganizationRequired):
@@ -638,9 +654,12 @@ func (h *IntegrationHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := make([]IntegrationResponse, len(result.Data))
+	views := make([]*IntegrationResponse, len(result.Data))
 	for i, intg := range result.Data {
 		data[i] = toIntegrationResponse(intg)
+		views[i] = &data[i]
 	}
+	h.withConfirmAccess(r, views...)
 
 	response := ListResponse[IntegrationResponse]{
 		Data:       data,
@@ -760,10 +779,12 @@ func (h *IntegrationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	h.auditIntegration(r, auditdom.ActionIntegrationCreated, created.ID, created.Name, nil, created,
 		auditdom.SeverityMedium, fmt.Sprintf("Integration %q created", created.Name),
 		map[string]any{"provider": created.Provider, "category": created.Category})
+	h.auditConnectorScope(r, created, nil)
+	h.withConfirmAccess(r, &created)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(toIntegrationWithSCMResponse(intg))
+	_ = json.NewEncoder(w).Encode(created)
 }
 
 // Get handles GET /api/v1/integrations/{id}
@@ -809,9 +830,11 @@ func (h *IntegrationHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	resp := toIntegrationResponse(intg)
+	h.withConfirmAccess(r, &resp)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toIntegrationResponse(intg))
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // Update handles PUT /api/v1/integrations/{id}
@@ -874,8 +897,9 @@ func (h *IntegrationHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var before any
+	var heldBefore *time.Time
 	if prev, gerr := h.service.GetIntegration(r.Context(), tenantID, id); gerr == nil {
-		before = toIntegrationResponse(prev)
+		before, heldBefore = toIntegrationResponse(prev), prev.ScopeHeldAt()
 	}
 
 	intg, err := h.service.UpdateIntegration(r.Context(), id, tenantID, input)
@@ -885,10 +909,12 @@ func (h *IntegrationHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	updated := toIntegrationWithSCMResponse(intg)
 	h.auditIntegrationUpdate(r, updated.ID, updated.Name, before, toIntegrationResponse(intg.Integration), req.Credentials)
+	h.auditConnectorScope(r, updated, heldBefore)
+	h.withConfirmAccess(r, &updated)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toIntegrationWithSCMResponse(intg))
+	_ = json.NewEncoder(w).Encode(updated)
 }
 
 // Delete handles DELETE /api/v1/integrations/{id}
@@ -1113,9 +1139,11 @@ func (h *IntegrationHandler) syncConnector(w http.ResponseWriter, r *http.Reques
 		h.handleServiceError(w, err)
 		return true
 	}
+	resp := toIntegrationResponse(res.Integration)
+	h.withConfirmAccess(r, &resp)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toIntegrationResponse(res.Integration))
+	_ = json.NewEncoder(w).Encode(resp)
 	return true
 }
 
@@ -2147,6 +2175,7 @@ func (h *IntegrationHandler) auditIntegrationUpdate(r *http.Request, id, name st
 // would only add noise to an audit diff.
 var integrationVolatileFields = []string{
 	"status", "status_message", "last_sync_at", "next_sync_at", "sync_error", "stats",
+	"scope_held_at", "scope_can_confirm", "scope_confirmers",
 	"updated_at", "created_at", "total_assets", "total_findings", "total_repositories", "repository_count",
 }
 

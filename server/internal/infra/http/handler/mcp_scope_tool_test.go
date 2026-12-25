@@ -182,6 +182,22 @@ func TestCheckScope_ProgramRules(t *testing.T) {
 	}
 }
 
+// Where a program's entry and an own entry both allow a target, the answer does
+// not name the program's entry.
+func TestCheckScope_ProgramEntryIsNotNamed(t *testing.T) {
+	prog := shared.NewID()
+	own := scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierActive, nil)
+	bounty := scopeEntry(t, wtTenant, "*.shop.acme.example", scopedom.TierActive, &prog)
+	h := newScopeHandler(t, &scopeFake{targets: map[string][]*scopedom.Target{wtTenant: {bounty, own}}})
+	d, text, _ := checkScope(t, h, scopePerms, `{"target":"a.shop.acme.example"}`)
+	if d.Decision != scopeAllowed || strings.Contains(text, bounty.ID().String()) {
+		t.Fatalf("both: %s", text)
+	}
+	if d, _, _ := checkScope(t, h, scopePerms, `{"target":"a.acme.example"}`); d.Via == nil || d.Via.ID != own.ID().String() {
+		t.Fatalf("own entry: %+v", d)
+	}
+}
+
 func TestCheckScope_LookupErrorRefuses(t *testing.T) {
 	f := &scopeFake{targets: map[string][]*scopedom.Target{wtTenant: {scopeEntry(t, wtTenant, "*.acme.example", scopedom.TierActive, nil)}}}
 	h := newScopeHandler(t, f)

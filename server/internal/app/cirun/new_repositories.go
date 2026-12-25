@@ -31,6 +31,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // SetNewRepositoryStore wires the new repositories. Without it an
@@ -289,7 +290,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		Message: msg,
 		Title:   title,
 		Body:    body,
-		URL:     "/ci-cd?tab=connections&connection=" + cfg.ID.String(), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
+		URL:     weblink.CIConnection(cfg.ID.String()), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
 			"group": group, "project": project, "held_back": held},
 	}))
 }
@@ -496,6 +497,11 @@ func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID 
 	}
 	var next *cirun.TrustConfig
 	if d.Action == cirun.DecisionBlock {
+		after := *cur
+		after.Rules = rules
+		if err := s.mayRetireScope(ctx, tenantID, &after, d.Items); err != nil {
+			return nil, err
+		}
 		// The block is what refuses: record it before the configuration
 		// stops listing the item.
 		if err := s.newRepos.ApplyNewRepositoryDecision(ctx, tenantID, configID, d, by, s.now()); err != nil {

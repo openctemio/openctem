@@ -80,6 +80,7 @@ ai_check_findings.run_id
 ai_check_findings.tool
 ai_check_findings.verdict
 ai_check_findings.why
+ai_check_judgements.blind
 ai_check_judgements.person
 ai_check_mails.closed_at
 ai_check_mails.sent_at
@@ -177,7 +178,11 @@ ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
 ai_triage_results.started_at
 ai_triage_results.wait_reason
+ai_triage_verdicts.answered_by
+ai_triage_verdicts.first_verdict
+ai_triage_verdicts.question_version
 ai_triage_verdicts.second
+ai_triage_verdicts.second_answered_by
 ai_triage_verdicts.why
 api_keys.created_by
 api_keys.description
@@ -1380,6 +1385,7 @@ integrations.description
 integrations.last_sync_at
 integrations.metadata
 integrations.next_sync_at
+integrations.scope_held_at
 integrations.stats
 integrations.status
 integrations.status_message
@@ -2236,6 +2242,7 @@ tenant_idle_lifecycle.policy_set_by
 tenant_invitations.accepted_at
 tenant_invitations.access_expires_at
 tenant_invitations.access_expiry_reason
+tenant_invitations.email_accepted_at
 tenant_invitations.invitee_kind
 tenant_invitations.last_sent_at
 tenant_invitations.revoked_at

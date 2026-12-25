@@ -148,6 +148,8 @@ export interface PlannedEntry {
   status: PlannedEntryStatus
   code?: string
   source?: string
+  /** Overlaps the organization's own scope: waits for somebody with access to all assets. */
+  needs_full_access?: boolean
 }
 
 export interface ProgramOverlap {

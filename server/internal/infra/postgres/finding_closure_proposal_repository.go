@@ -33,20 +33,12 @@ const maxProposalEvidenceBytes = 4096
 const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
 	WHERE pb.id = f.branch_id AND pb.repository_id = f.asset_id AND pb.is_default)`
 
-// proposedOnOneDefaultBranchSQL is true when finding f is of the default
-// branch of its repository and that repository has exactly one. The branches
-// are worked out once for the repositories that have a pending proposal of the
-// organization ($1), not again for every finding: MATERIALIZED keeps it so
-// whatever the table statistics say. The proposal's finding is a lookup by id
-// for the same reason.
-var proposedOnOneDefaultBranchSQL = `(f.branch_id, f.asset_id) IN (
-	WITH dr AS MATERIALIZED (
-		SELECT DISTINCT (SELECT pf.asset_id FROM findings pf
-			WHERE pf.id = pp.finding_id AND pf.tenant_id = pp.tenant_id AND pf.branch_id IS NOT NULL) AS asset_id
-		FROM finding_closure_proposals pp WHERE pp.tenant_id = $1 AND pp.state = 'pending')
-	SELECT pb.id, pb.repository_id FROM dr
-	JOIN repository_branches pb ON pb.repository_id = dr.asset_id AND pb.is_default
-	WHERE ` + oneDefaultBranchSQL("dr.asset_id") + `)`
+// proposedRepositoriesSQL lists the repositories that have a pending proposal
+// of the organization ($1). The proposal's finding is a lookup by id, for the
+// reason given at proposalFindingSQL.
+const proposedRepositoriesSQL = `SELECT DISTINCT (SELECT CASE WHEN pf.branch_id IS NOT NULL THEN pf.asset_id END
+		FROM findings pf WHERE pf.id = pp.finding_id AND (pf.tenant_id = pp.tenant_id) IS TRUE)
+	FROM finding_closure_proposals pp WHERE pp.tenant_id = $1 AND pp.state = 'pending'`
 
 // proposalBranchSQL is true when a person may close finding f from a proposal
 // as far as its branch goes: it has none (a host, an application), or it is of
@@ -56,15 +48,18 @@ var proposedOnOneDefaultBranchSQL = `(f.branch_id, f.asset_id) IN (
 // them does not mean fixed. A finding that lives only on a side branch is not
 // one of the repository's findings yet.
 var proposalBranchSQL = `(f.branch_id IS NULL OR (
-	` + proposedOnOneDefaultBranchSQL + `
+	` + onDefaultBranchSQL + `
+	AND f.asset_id = ANY(` + withOneDefaultSQL(proposedRepositoriesSQL) + `)
 	AND NOT ` + openOnOtherCountingBranchSQL("f") + `))`
 
 // proposalEligibleSQL is true for a pending proposal that a person may still
 // confirm: the finding is open (a status a platform close starts from), on no
 // side branch, not a secret or a protected source, and not seen after the
-// proposal's evidence. The list, its count and the confirm share it.
+// proposal's evidence. The status is compared in a form no index serves, for
+// the reason given at proposalFindingSQL. The list, its count and the confirm
+// share it.
 var proposalEligibleSQL = `p.state = 'pending'
-	AND f.status IN ` + autoResolveFromSQL + `
+	AND (f.status IN ` + autoResolveFromSQL + `) IS TRUE
 	AND ` + proposalBranchSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources + `
 	AND NOT ` + secretFindingSQL("f") + `
@@ -162,8 +157,8 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 }
 
 // proposalFindingSQL joins the finding f of proposal p. The organization is
-// compared in a form no index serves, so the finding is always looked up by
-// its id: with table statistics from before the data grew, the database would
+// compared in a form no index serves, which leaves the finding's id as the way
+// to it: with table statistics from before the data grew, the database would
 // otherwise compare every proposal with every open finding.
 const proposalFindingSQL = `f.id = p.finding_id AND (f.tenant_id = p.tenant_id) IS TRUE`
 

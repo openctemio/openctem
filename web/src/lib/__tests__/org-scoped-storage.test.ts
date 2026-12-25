@@ -22,6 +22,8 @@ type Reason = 'org-keyed' | 'cleared-on-switch' | 'not-org-data'
 const CLASSIFIED: Record<string, Reason> = {
   // Keyed by organization id (or by a record id of one organization).
   'src/features/activity/lib/activity-storage.ts': 'org-keyed',
+  // When this tab last reported a visit, by the id of the check: a time only.
+  'src/features/ai-checks/api/use-visit.ts': 'org-keyed',
   'src/features/assets/hooks/use-last-visit.ts': 'org-keyed',
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
@@ -43,6 +45,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/lib/form-drafts.ts': 'cleared-on-switch',
   'src/lib/org-scoped-storage.ts': 'cleared-on-switch',
   // UI preferences, the account, the session: no organization data.
+  // When this tab last left a closed organization: a time only, so it never loops.
+  'src/context/bootstrap-provider.tsx': 'not-org-data',
   'src/components/dashboard-kit/source-view.tsx': 'not-org-data',
   'src/components/layout/shell-banner-slot.tsx': 'not-org-data',
   'src/components/layout/tenant-gate.tsx': 'not-org-data',
