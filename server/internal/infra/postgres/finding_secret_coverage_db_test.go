@@ -49,7 +49,7 @@ func TestSecretNotAutoResolved_NonRepositoryCoverage(t *testing.T) {
 	secretSource := f.secret(t, f.host, earlier, nil, false)
 	cmd, today := f.run(t, f.scan, "completed", f.host)
 	f.receipt(t, cmd)
-	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
+	q := ingestreport.CoverageQuery{CoveredTargets: coverageTargets, AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
 
 	stale, open, err := repo.CoverageStaleFindings(ctx, f.tenant, q)
 	if err != nil {

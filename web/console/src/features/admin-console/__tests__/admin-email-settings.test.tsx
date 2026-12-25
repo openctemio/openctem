@@ -137,10 +137,11 @@ describe('EmailSettingsForm', () => {
 
   it.each([
     [{ reason: 'auth_method_unsupported', methods: 'NTLM, XOAUTH2' }, /offers only NTLM, XOAUTH2/],
+    [{ reason: 'host_not_found' }, /No mail server was found under this name/],
+    [{ reason: 'host_rejected' }, /private address.*Settings > Private networks/],
     [{ reason: 'auth_not_offered' }, /does not offer sign-in/],
-    [{ reason: 'host_rejected' }, /under Private networks/],
     [{ reason: 'auth_needs_tls' }, /were not sent, because the connection is not encrypted/],
-  ])('says why it could not send: %o', async (details, text) => {
+  ])('says why the test failed: %o', async (details, text) => {
     vi.mocked(sendTestEmail).mockRejectedValue(
       new AdminApiError('x', 502, 'EMAIL_TEST_FAILED', details)
     )

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -19,6 +21,7 @@ import (
 type BranchHandler struct {
 	service      *asset.BranchService
 	assetService *asset.AssetService // for tenant ownership validation (S-2)
+	scans        BranchScanReader
 	validator    *validator.Validator
 	logger       *logger.Logger
 }
@@ -36,6 +39,71 @@ func NewBranchHandler(svc *asset.BranchService, v *validator.Validator, log *log
 // (S-2: branch handler must verify the URL repo belongs to caller's tenant).
 func (h *BranchHandler) SetAssetService(svc *asset.AssetService) {
 	h.assetService = svc
+}
+
+// BranchScanReader reads the last CI run of each branch of a repository.
+type BranchScanReader interface {
+	BranchScans(ctx context.Context, tenantID, repositoryID shared.ID) (map[string]*cirun.BranchScan, error)
+}
+
+// SetBranchScans lets the branch list say which branches can be compared with
+// the default branch. Without it the list says nothing about it.
+func (h *BranchHandler) SetBranchScans(r BranchScanReader) { h.scans = r }
+
+// addComparable says of every branch but the default one whether its findings
+// can be compared with the default branch's, and why not. The caller checked
+// that the repository is the tenant's and in the person's data scope. When it
+// cannot be read the fields stay out, and a client shows no difference.
+func (h *BranchHandler) addComparable(r *http.Request, repositoryID string, out []BranchResponse) {
+	if h.scans == nil || len(out) == 0 {
+		return
+	}
+	tenantID, err := shared.IDFromString(middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		return
+	}
+	repoID, err := shared.IDFromString(repositoryID)
+	if err != nil {
+		return
+	}
+	scans, err := h.scans.BranchScans(r.Context(), tenantID, repoID)
+	if err != nil {
+		h.logger.Warn("branch list: last runs not read", "error", logger.SanitizeError(err))
+		return
+	}
+	var def *cirun.BranchScan
+	name, known, err := h.defaultBranchName(r.Context(), repositoryID, out)
+	if err != nil {
+		h.logger.Warn("branch list: default branch not read", "error", logger.SanitizeError(err))
+		return
+	}
+	if known {
+		def = scans[name]
+	}
+	for i := range out {
+		if out[i].IsDefault {
+			continue
+		}
+		why := cirun.NotComparableReason(def, scans[out[i].Name])
+		ok := why == ""
+		out[i].Comparable, out[i].NotComparableReason = &ok, why
+	}
+}
+
+// defaultBranchName is the repository's default branch, which may be on
+// another page of the list.
+func (h *BranchHandler) defaultBranchName(ctx context.Context, repositoryID string, page []BranchResponse) (string, bool, error) {
+	for i := range page {
+		if page[i].IsDefault {
+			return page[i].Name, true, nil
+		}
+	}
+	yes := true
+	res, err := h.service.ListBranches(ctx, asset.ListBranchesInput{RepositoryID: repositoryID, IsDefault: &yes, Page: 1, PerPage: 1})
+	if err != nil || len(res.Data) == 0 {
+		return "", false, err
+	}
+	return res.Data[0].Name(), true, nil
 }
 
 // ensureRepoOwnedByTenant verifies that the repository referenced in the URL
@@ -97,6 +165,14 @@ type BranchResponse struct {
 	RetentionDays          *int       `json:"retention_days,omitempty"`
 	CreatedAt              time.Time  `json:"created_at"`
 	UpdatedAt              time.Time  `json:"updated_at"`
+	// Comparable: the number of findings can be compared with the default
+	// branch's (both scanned whole by the same tools, everything stored).
+	// In the list only; absent for the default branch.
+	Comparable *bool `json:"comparable,omitempty"`
+	// NotComparableReason, when not comparable: partial, upload_refused,
+	// never_scanned, different_tools, default_not_scanned or
+	// default_incomplete.
+	NotComparableReason string `json:"not_comparable_reason,omitempty"`
 }
 
 // toBranchResponse converts a domain branch to API response.
@@ -238,6 +314,7 @@ func (h *BranchHandler) List(w http.ResponseWriter, r *http.Request) {
 	for i, b := range result.Data {
 		data[i] = toBranchResponse(b)
 	}
+	h.addComparable(r, repositoryID, data)
 
 	response := ListResponse[BranchResponse]{
 		Data:       data,

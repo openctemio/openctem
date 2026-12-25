@@ -98,7 +98,7 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 	// No stored default: GitLab's, recorded on the repository.
 	book := newBranchBook(repoID)
 	s.branches = book
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order1"); got != "trunk" ||
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order1", ""); got != "trunk" ||
 		len(book.created) != 1 || len(book.replaced) != 1 || book.replaced[0] != "trunk:connection" {
 		t.Fatalf("gitlab project = %q created %v replaced %v", got, book.created, book.replaced)
 	}
@@ -108,7 +108,7 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 	book.setDefault(t, "develop", branch.DefaultSourceAdmin)
 	s.branches = book
 	calls := api.projectCalls
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order2"); got != "develop" ||
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order2", ""); got != "develop" ||
 		api.projectCalls != calls || len(book.replaced) != 0 {
 		t.Fatalf("admin = %q, GitLab asked %d times, replaced %v", got, api.projectCalls-calls, book.replaced)
 	}
@@ -121,13 +121,27 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 		trunk, _ := branch.NewBranch(repoID, "trunk", branch.TypeOther)
 		book.byName["trunk"] = trunk
 		s.branches = book
-		if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order3"); got != "trunk" ||
+		if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order3", ""); got != "trunk" ||
 			len(book.created) != 0 || len(book.replaced) != 1 || book.def.Name() != "trunk" {
 			t.Fatalf("%q: got %q created %v replaced %v", src, got, book.created, book.replaced)
 		}
 		// Already in line: nothing written again.
-		if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order3"); got != "trunk" || len(book.replaced) != 1 {
+		if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order3", ""); got != "trunk" || len(book.replaced) != 1 {
 			t.Fatalf("%q: rewritten %v", src, book.replaced)
+		}
+	}
+
+	// The same branch, named by a report or by nobody: GitLab's answer is
+	// recorded, once.
+	for _, src := range []branch.DefaultSource{branch.DefaultSourceInferred, ""} {
+		book = newBranchBook(repoID)
+		book.setDefault(t, "trunk", src)
+		s.branches = book
+		for range 2 {
+			if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/order4", ""); got != "trunk" ||
+				len(book.replaced) != 1 || book.replaced[0] != "trunk:connection" {
+				t.Fatalf("%q: got %q replaced %v", src, got, book.replaced)
+			}
 		}
 	}
 
@@ -137,17 +151,17 @@ func TestRunDefaultBranchOrder(t *testing.T) {
 	book = newBranchBook(repoID)
 	book.setDefault(t, "release", branch.DefaultSourceInferred)
 	s.branches = book
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/empty"); got != "release" || len(book.replaced) != 0 {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/empty", ""); got != "release" || len(book.replaced) != 0 {
 		t.Fatalf("empty project, stored = %q", got)
 	}
 	s.branches = newBranchBook(repoID)
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/empty2"); got != "main" {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, repoID, "gitlab.example.com/acme/empty2", ""); got != "main" {
 		t.Fatalf("empty project = %q", got)
 	}
 	// Another provider's configuration never asks GitLab.
 	gh := &cirun.TrustConfig{Provider: cirun.ProviderGitHub, Issuer: "https://token.actions.githubusercontent.com", DefaultBranch: "main"}
 	calls = api.projectCalls
-	if got := s.runDefaultBranch(ctx, tenant, gh, repoID, "gitlab.example.com/acme/x"); got != "main" || api.projectCalls != calls {
+	if got := s.runDefaultBranch(ctx, tenant, gh, repoID, "gitlab.example.com/acme/x", ""); got != "main" || api.projectCalls != calls {
 		t.Fatalf("github = %q", got)
 	}
 }
@@ -160,7 +174,7 @@ func TestRunDefaultBranchGitLabFailureKeepsStored(t *testing.T) {
 	book := newBranchBook(repoID)
 	book.setDefault(t, "master", branch.DefaultSourceInferred)
 	s.branches = book
-	if got := s.runDefaultBranch(context.Background(), tenant, gitlabCfg, repoID, "gitlab.example.com/acme/fail"); got != "master" ||
+	if got := s.runDefaultBranch(context.Background(), tenant, gitlabCfg, repoID, "gitlab.example.com/acme/fail", ""); got != "master" ||
 		len(book.replaced) != 0 || len(book.created) != 0 {
 		t.Fatalf("got %q replaced %v", got, book.replaced)
 	}
@@ -172,14 +186,14 @@ func TestGitLabDefaultBranchCrossTenant(t *testing.T) {
 	tenant, other := shared.NewID(), shared.NewID()
 	api := &fakeGitLabAPI{defaultBranch: "trunk"}
 	s, _ := defaultBranchService(t, tenant, api)
-	if got := s.gitlabDefaultBranch(context.Background(), tenant, gitlabCfg, "gitlab.example.com/acme/shared"); got != "trunk" {
+	if got := s.gitlabDefaultBranch(context.Background(), tenant, gitlabCfg, "gitlab.example.com/acme/shared", ""); got != "trunk" {
 		t.Fatalf("own = %q", got)
 	}
 	otherRepo := shared.NewID()
 	book := newBranchBook(otherRepo)
 	book.setDefault(t, "master", branch.DefaultSourceInferred)
 	s.branches = book
-	if got := s.runDefaultBranch(context.Background(), other, gitlabCfg, otherRepo, "gitlab.example.com/acme/shared"); got != "master" ||
+	if got := s.runDefaultBranch(context.Background(), other, gitlabCfg, otherRepo, "gitlab.example.com/acme/shared", ""); got != "master" ||
 		len(book.replaced) != 0 || len(book.created) != 0 {
 		t.Fatalf("other tenant = %q, wrote %v %v", got, book.created, book.replaced)
 	}
@@ -194,32 +208,49 @@ func TestGitLabDefaultBranchFallbackAndCache(t *testing.T) {
 	s, now := defaultBranchService(t, tenant, api)
 	ctx := context.Background()
 	repo := "gitlab.example.com/acme/down"
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo); got != "main" || api.projectCalls != 1 {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, ""); got != "main" || api.projectCalls != 1 {
 		t.Fatalf("failure = %q calls %d", got, api.projectCalls)
 	}
-	s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo)
+	s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, "")
 	if api.projectCalls != 1 {
 		t.Fatalf("failure retried at once: %d calls", api.projectCalls)
 	}
 	*now = now.Add(gitlabDefaultBranchRetry + time.Second)
 	api.projectErr, api.defaultBranch = nil, "trunk"
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo); got != "trunk" || api.projectCalls != 2 {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, ""); got != "trunk" || api.projectCalls != 2 {
 		t.Fatalf("after retry window = %q calls %d", got, api.projectCalls)
 	}
 	api.defaultBranch = "renamed"
 	*now = now.Add(gitlabDefaultBranchTTL - time.Minute)
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo); got != "trunk" || api.projectCalls != 2 {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, ""); got != "trunk" || api.projectCalls != 2 {
 		t.Fatalf("cached = %q calls %d", got, api.projectCalls)
 	}
+	// Not for a push on another protected branch: that may be the renamed
+	// default, so GitLab is asked again, once a minute.
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, "renamed"); got != "renamed" || api.projectCalls != 3 {
+		t.Fatalf("push on the renamed default = %q calls %d", got, api.projectCalls)
+	}
+	for range 3 {
+		s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, "release/1")
+	}
+	if api.projectCalls != 3 {
+		t.Fatalf("asked again within the minute: %d calls", api.projectCalls)
+	}
+	api.defaultBranch = "third"
+	*now = now.Add(gitlabDefaultBranchTTL - time.Minute)
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, ""); got != "renamed" {
+		t.Fatalf("cached = %q", got)
+	}
+	api.defaultBranch = "renamed"
 	*now = now.Add(2 * time.Minute)
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo); got != "renamed" {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), repo, ""); got != "renamed" {
 		t.Fatalf("after an hour = %q", got)
 	}
 	// A GitLab that does not answer: the exchange waits at most the timeout.
 	slow := &fakeGitLabAPI{projectDelay: time.Minute}
 	s2, _ := defaultBranchService(t, tenant, slow)
 	start := time.Now()
-	if got := s2.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/acme/slow"); got != "main" {
+	if got := s2.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/acme/slow", ""); got != "main" {
 		t.Fatalf("slow = %q", got)
 	}
 	if d := time.Since(start); d > gitlabDefaultBranchTimeout+time.Second {
@@ -228,11 +259,11 @@ func TestGitLabDefaultBranchFallbackAndCache(t *testing.T) {
 	// A branch name GitLab could not have (control characters) is ignored.
 	bad := &fakeGitLabAPI{defaultBranch: "ma\x00in"}
 	s3, _ := defaultBranchService(t, tenant, bad)
-	if got := s3.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/acme/bad"); got != "main" {
+	if got := s3.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/acme/bad", ""); got != "main" {
 		t.Fatalf("bad = %q", got)
 	}
 	// No connection serves the project: the configuration's, nothing asked.
-	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/other/x"); got != "main" {
+	if got := s.runDefaultBranch(ctx, tenant, gitlabCfg, shared.NewID(), "gitlab.example.com/other/x", ""); got != "main" {
 		t.Fatalf("no connection = %q", got)
 	}
 }

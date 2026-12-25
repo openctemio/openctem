@@ -193,6 +193,26 @@ type fakeScans struct {
 	facts scangov.Facts
 	runs  []string
 	reads int // how often a scan's facts were read
+	// caller asks; blind people do not see every target; sightErr fails the
+	// question.
+	caller   string
+	blind    map[string]bool
+	sightErr error
+}
+
+func (f *fakeScans) CallerSeesTargets(context.Context, shared.ID, scangov.Definition) (bool, error) {
+	return !f.blind[f.caller], f.sightErr
+}
+
+func (f *fakeScans) PeopleSeeingTargets(_ context.Context, _ shared.ID, defs []scangov.Definition, people []string) ([]map[string]bool, error) {
+	out := make([]map[string]bool, len(defs))
+	for i := range out {
+		out[i] = map[string]bool{}
+		for _, p := range people {
+			out[i][p] = !f.blind[p]
+		}
+	}
+	return out, f.sightErr
 }
 
 func (f *fakeScans) GovernanceSubject(_ context.Context, t, id shared.ID) (*scan.Scan, scangov.Definition, scangov.Facts, error) {

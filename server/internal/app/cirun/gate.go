@@ -13,6 +13,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
@@ -34,9 +35,9 @@ type EvaluateInput struct {
 	ClientIP     string
 	UserAgent    string
 
-	// uploadsNotApplied counts the run's uploads that failed for good
-	// (read from the ingest queue, never from the job).
-	uploadsNotApplied int
+	// uploadsNotApplied are the error codes of the run's uploads that failed
+	// for good (read from the ingest queue, never from the job).
+	uploadsNotApplied []string
 }
 
 // Verdict is a gate verdict with its links.
@@ -59,9 +60,10 @@ type Verdict struct {
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
 
-	// withheld marks, by index, the reasons whose details publicVerdict took
-	// out.
-	withheld []bool
+	// public marks publicVerdict's copy. withheld is how many findings it
+	// gives no details of (manyWithheld: the reader is not told).
+	public   bool
+	withheld int
 	// withheldWhy is the reason the reader is given.
 	withheldWhy string
 }
@@ -282,16 +284,25 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Policy:    policy, PolicySource: source, Findings: findings, NewFingerprints: cmp.newSet,
 		BaselineBranch: cmp.branch, BaselineKnown: cmp.known, BaselineSetAt: cmp.baselineAt, BaselineEstablished: cmp.established, BaselineDueAt: cmp.dueAt, ScanFailures: in.ScanFailures,
 		FailedCapabilities:  failedCaps,
-		UploadsNotApplied:   in.uploadsNotApplied,
+		UploadsNotApplied:   len(in.uploadsNotApplied),
+		UploadErrors:        in.uploadsNotApplied,
 		FindingsOverCap:     overCap,
 		MissingCapabilities: missing,
 		DefaultBranch:       defaultBranchRun(run),
 		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
 	}
+	if !closesNothing(run) {
+		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
+	}
+	if !run.Fork && run.PullRequest == "" {
+		if !cmp.known && cmp.branch != "" {
+			gin.OtherScanned = s.otherScanned(ctx, run, cmp.branch)
+		}
+	}
 	gv := cirun.Evaluate(gin)
 	// What the verdict was computed with, so a decision made later can
 	// re-judge the run without the job (verdict revisions).
-	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile))
+	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile).WithBlocked(gv))
 	if err != nil {
 		return nil, err
 	}
@@ -299,6 +310,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),
 	}}
+	v.linkNotShown()
 	detail, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -330,13 +342,13 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	s.auditVerdict(ctx, run, in, v)
 	// A clean, trusted run closes what it proved fixed (coverage_close.go).
 	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
-		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
+		uploadsNotApplied: len(in.uploadsNotApplied), overCap: overCap})
 	return v, nil
 }
 
 // RunPath is the console page of a CI run: the runs view of the CI/CD page
 // with the run open.
-func RunPath(id shared.ID) string { return "/ci-cd?view=runs&run=" + id.String() }
+func RunPath(id shared.ID) string { return weblink.CIRun(id.String()) }
 
 // storedVerdict returns the verdict a run already has.
 func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, error) {
@@ -452,16 +464,23 @@ func (s *Service) newFindings(ctx context.Context, run *cirun.Run, findings []ci
 		}
 		return cmp, nil
 	}
-	brID, base, ok := s.baselineBranch(ctx, run)
+	br, base := s.baselineBranch(ctx, run)
 	cmp.branch = base
-	if !ok {
+	if br == nil {
 		// The baseline branch was never scanned: no baseline, everything is
 		// new (fail closed).
 		return cmp, nil
 	}
-	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, brID, fps)
+	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, br.ID(), fps)
 	if err != nil {
 		return comparison{}, fmt.Errorf("read baseline: %w", err)
+	}
+	if len(open) == 0 {
+		// Only named, never scanned: the verdict says that there was nothing
+		// to compare with.
+		if never, err := s.neverScanned(ctx, run.TenantID, br.ID()); err != nil || never {
+			return cmp, err
+		}
 	}
 	onBase := make(map[string]bool, len(open))
 	// The baseline is of the default branch: it narrows a comparison with
@@ -552,27 +571,27 @@ func (s *Service) firstRunBaseline(ctx context.Context, run *cirun.Run) (*cirun.
 // baselineBranch picks the branch a run is compared with: the pull or merge
 // request's verified base branch when the repository has scanned it and it
 // may serve as a baseline (default or protected), else the repository's
-// default branch. ok is false when that branch was never scanned. Nothing the
+// default branch. It is nil when the platform has no such branch. Nothing the
 // job reports chooses the baseline (cirun.Hints.BaseRef).
-func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (shared.ID, string, bool) {
+func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (*branch.Branch, string) {
 	if s.branches == nil || s.baseline == nil {
-		return shared.ID{}, run.DefaultBranch, false
+		return nil, run.DefaultBranch
 	}
 	if base := s.verifiedBaseRef(ctx, run); base != "" && base != run.DefaultBranch {
 		if br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, base); err == nil && br != nil {
-			if counts, err := s.baseline.BranchCountsAsExposure(ctx, run.TenantID, br.ID()); err == nil && counts {
-				return br.ID(), base, true
+			if counts, err := s.baseline.BranchMayBeBaseline(ctx, run.TenantID, br.ID()); err == nil && counts {
+				return br, base
 			}
 		}
 	}
 	if run.DefaultBranch == "" {
-		return shared.ID{}, "", false
+		return nil, ""
 	}
 	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, run.DefaultBranch)
-	if err != nil || br == nil {
-		return shared.ID{}, run.DefaultBranch, false
+	if err != nil {
+		return nil, run.DefaultBranch
 	}
-	return br.ID(), run.DefaultBranch, true
+	return br, run.DefaultBranch
 }
 
 // verifiedBaseRef is a pull or merge request run's base branch from a
@@ -709,12 +728,12 @@ func (s *Service) BaselineDiff(ctx context.Context, run *cirun.Run, fingerprints
 	if len(fingerprints) == 0 {
 		return out, nil
 	}
-	brID, base, ok := s.baselineBranch(ctx, run)
+	br, base := s.baselineBranch(ctx, run)
 	out.BaseBranch = base
-	if !ok {
+	if br == nil {
 		return out, nil // an unscanned baseline means everything is new
 	}
-	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, brID, fingerprints)
+	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, br.ID(), fingerprints)
 	if err != nil {
 		return nil, fmt.Errorf("read baseline: %w", err)
 	}
@@ -765,4 +784,16 @@ func (s *Service) requestRepoExceptions(ctx context.Context, run *cirun.Run, exc
 		WithMetadata("requested", created).
 		WithMetadata("source", nonEmptyPrefix("", exceptions[0].Source)).
 		WithMetadata("commit_sha", run.CommitSHA))
+}
+
+// linkNotShown gives the reason that counts the findings no line shows the
+// link to the list that has them. The link is in its text too: the CI runners
+// in use print a reason's text only.
+func (v *Verdict) linkNotShown() {
+	for i := range v.Reasons {
+		if r := &v.Reasons[i]; r.Code == cirun.ReasonNotShown && v.Links.Findings != "" {
+			r.URL = v.Links.Findings
+			r.Message += ": " + v.Links.Findings
+		}
+	}
 }

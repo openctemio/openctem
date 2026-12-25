@@ -112,7 +112,7 @@ test(
       /^Request risk acceptance/,
       /^Assign$/,
       /^Add to task$/,
-      /^Retest$/,
+      /^Retest/,
       /^Skip$/,
       /^Previous$/,
       /^Next$/,

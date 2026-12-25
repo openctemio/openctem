@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/scope"
@@ -767,7 +768,8 @@ func PromoteKnownProperties(input CreateAssetInput) CreateAssetInput {
 
 // camelToSnakeCase converts a camelCase or PascalCase string to snake_case.
 // Examples: "cpuCores" → "cpu_cores", "memoryGB" → "memory_gb", "apiType" → "api_type"
-// Already snake_case or lowercase strings pass through unchanged.
+// Already snake_case or lowercase strings pass through unchanged, and so does
+// every letter outside A to Z.
 func camelToSnakeCase(s string) string {
 	if s == "" {
 		return s
@@ -789,7 +791,7 @@ func camelToSnakeCase(s string) string {
 			}
 			result = append(result, byte(r-'A'+'a'))
 		} else {
-			result = append(result, byte(r))
+			result = utf8.AppendRune(result, r)
 		}
 	}
 	return string(result)
@@ -1073,11 +1075,11 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	}
 
 	beforeAttrs := attributeSnapshot(a)
-	oldName := a.Name()
 	if input.Name != nil {
 		if err := a.UpdateName(*input.Name); err != nil {
 			return nil, nil, err
 		}
+		a.SetRenameCause(assetdom.ChangeSourceManual, "") // Update writes the history row
 	}
 
 	if input.Criticality != nil {
@@ -1207,10 +1209,6 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	// Recalculate affected group stats (risk_score, finding_count, etc.)
 	s.recalculateAffectedGroups(ctx, parsedTenantID, parsedID)
 
-	if a.Name() != oldName {
-		s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID,
-			assetdom.StateChangeRenamed, "name", oldName, a.Name(), assetdom.ChangeSourceManual, nil))
-	}
 	if a.SubType() != oldSubType {
 		s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID,
 			assetdom.StateChangeReclassified, "sub_type", oldSubType, a.SubType(), assetdom.ChangeSourceManual, nil))
@@ -1901,6 +1899,11 @@ func (s *AssetService) ActivateAsset(ctx context.Context, tenantID, assetID stri
 	}
 
 	oldStatus := a.Status().String()
+	if until, ok := s.reactivationPause(ctx, parsedTenantID); ok && a.Status() != assetdom.StatusActive {
+		if p := a.LifecyclePausedUntil(); p == nil || p.Before(until) {
+			a.SnoozeLifecycle(time.Until(until))
+		}
+	}
 	a.Activate()
 
 	if err := s.repo.Update(ctx, a); err != nil {
@@ -2038,6 +2041,14 @@ func (s *AssetService) BulkUpdateAssetStatus(ctx context.Context, tenantID strin
 
 	if len(validIDs) == 0 {
 		return result, nil
+	}
+
+	if parsedStatus == assetdom.StatusActive && s.lifecycleRepo != nil {
+		if until, ok := s.reactivationPause(ctx, parsedTenantID); ok {
+			if err := s.lifecycleRepo.PauseReactivated(ctx, parsedTenantID, validIDs, until); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// Atomic bulk update - single SQL statement
@@ -2709,6 +2720,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 		if err := existingAsset.UpdateName(input.Name); err != nil {
 			s.logger.Warn("failed to update asset name", "error", err)
 		}
+		existingAsset.SetRenameCause(assetdom.ChangeSourceIntegration, "")
 	}
 
 	// The criticality is left alone: a create is not an edit of a deliberate

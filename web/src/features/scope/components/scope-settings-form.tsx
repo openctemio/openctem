@@ -243,7 +243,10 @@ type FieldKey = keyof UpdateScopeSettingsInput
 export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) {
   const { t } = useTranslation()
   const id = useId()
-  const canEdit = useHasPermission(Permission.ScopeApprove)
+  const mayApprove = useHasPermission(Permission.ScopeApprove)
+  // The settings hold for the whole organization (the server decides again).
+  const limited = mayApprove && settings.change_access === 'none'
+  const canEdit = mayApprove && !limited
   const [form, setForm] = useState<UpdateScopeSettingsInput>(() => settingsToInput(settings))
   const [saved, setSaved] = useState<ApiScopeSettings>(settings)
   const [saving, setSaving] = useState(false)
@@ -506,6 +509,11 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
 
   return (
     <>
+      {limited && (
+        <p className="text-sm text-muted-foreground" data-testid="scope-settings-limited">
+          {t('scope.error.SCOPE_SETTINGS_NEED_FULL_ACCESS')}
+        </p>
+      )}
       <SettingsSection
         framed
         id="scope-in-effect"

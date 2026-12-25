@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { PageHeader, PageStack, EmptyState, ErrorState } from '@/features/shared'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useFindingTypeStats } from '@/features/exposures/hooks'
 import {
   CATEGORY_CHART_COLORS,
@@ -38,7 +39,7 @@ export default function MisconfigurationsPage() {
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id || null
   // Org-wide asset-type mix has no per-type variant.
-  const { stats, isLoading: dashboardLoading } = useDashboardStats(tenantId)
+  const { stats, isLoading: dashboardLoading, mutate: retryStats } = useDashboardStats(tenantId)
   // Type-scoped finding stats: misconfigurations come from IaC and cloud posture scanning.
   const {
     stats: typeStats,
@@ -127,6 +128,8 @@ export default function MisconfigurationsPage() {
                 <SeverityBars bySeverity={typeStats.bySeverity} />
               </ChartCard>
               <ChartCard
+                unavailable={isPartUnavailable(stats, 'assets')}
+                onRetry={() => void retryStats()}
                 title={t('exposures.misconfigurations.assetsByType', 'Assets by type')}
                 description={t(
                   'exposures.misconfigurations.assetsDescription',

@@ -28,7 +28,7 @@ export function organizationSuspendedMessage(): string {
   return translate(
     getDictionary(locale),
     'auth.organizationSuspended.message',
-    'This organization is suspended — contact support'
+    'This organization is suspended. Ask one of its owners; if you own it, contact support.'
   )
 }
 

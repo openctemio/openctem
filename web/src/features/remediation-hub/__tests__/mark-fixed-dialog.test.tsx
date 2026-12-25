@@ -42,18 +42,20 @@ describe('MarkFixedDialog result', () => {
     expect(screen.getByText('1 finding claimed fixed.')).toBeInTheDocument()
     expect(screen.queryByText(/Each of the 0 open findings/)).toBeNull()
     expect(screen.queryByText(/0 refused|0 already claimed/)).toBeNull()
-    expect(screen.getByText(/a reviewer verifies it under Ready to close/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Ready to close' })).toHaveAttribute(
+    expect(screen.getByText(/it waits under Awaiting verification in Findings/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Awaiting verification' })).toHaveAttribute(
       'href',
-      '/findings/ready-to-close'
+      '/findings?view=verify'
     )
+    expect(screen.queryByText(/Ready to close/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/\b(notified|is told|will be told)\b/)
   })
 
   it('says a queued re-check closes the finding, without the review step', () => {
     renderDialog(result({ updated: 2, validations_queued: 2 }))
     expect(screen.getByText('2 findings claimed fixed.')).toBeInTheDocument()
     expect(screen.getByText(/2 re-checks are queued/)).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Open Ready to close' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open Awaiting verification' })).toBeNull()
   })
 
   it('lists refusals only when there are some', () => {
@@ -66,5 +68,16 @@ describe('MarkFixedDialog result', () => {
     )
     expect(screen.getByText('1 was refused (reason below).')).toBeInTheDocument()
     expect(screen.getByText('not your asset')).toBeInTheDocument()
+  })
+
+  it('says before the claim where it waits, without promising a message to anyone', () => {
+    render(<MarkFixedDialog task={task} open onOpenChange={() => {}} onConfirm={() => {}} />)
+    expect(
+      screen.getByText(
+        /waits? under Awaiting verification until a re-check passes or a person verifies/
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/checked again on its own/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/\b(notified|is told|will be told)\b/)
   })
 })

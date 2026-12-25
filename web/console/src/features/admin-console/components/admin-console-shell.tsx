@@ -25,7 +25,7 @@ import { AdminConsoleSidebar } from './admin-console-sidebar'
 import { ChangePasswordGate } from './change-password-gate'
 import { FactorEnrollmentGate } from './factor-enrollment-gate'
 import { VersionCheckBanner } from './version-check-banner'
-import { FeedFreshnessBanner } from './feed-freshness-banner'
+import { FeedFreshnessBanner, FeedFreshnessMark } from './feed-freshness-banner'
 import { ElevationRequestContext } from './elevation-request'
 import { adminLogout, useAdminSession } from '../api/use-admin-session'
 import { setAdminEnrollmentListener } from '@console/lib/admin-api/client'
@@ -179,6 +179,7 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
                   placeholder={t('admin.shell.search', 'Search the console')}
                 />
                 <div className={HEADER_ACTIONS_GROUP} data-slot="header-actions">
+                  <FeedFreshnessMark />
                   <FullscreenToggle />
                   <ThemeSwitch />
                   {/* Read-only or elevated, always in view, one line high. */}

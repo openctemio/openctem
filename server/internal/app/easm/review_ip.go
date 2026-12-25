@@ -57,6 +57,7 @@ func (s *ReviewService) SetSeededNetworks(f SeededNetworks) { s.seeded = f }
 type ReviewCaller struct {
 	CanApprove bool // attack_surface:scope:approve
 	CanRequest bool // attack_surface:scope:write
+	UserID     string
 }
 
 // AddressFacts are the stored facts of the tenant's address assets.

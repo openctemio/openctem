@@ -49,6 +49,11 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayName } from '@/features/access-control/lib/system-role'
 import { formatCalendarDate } from '@/lib/format-metric'
+import { followInvitationMail } from '@/features/organization/api/invitation-mail'
+import {
+  invitationMailText,
+  invitationNeedsLink,
+} from '@/features/organization/lib/invitation-mail-text'
 import { JoinRequestsCard } from '@/features/organization/components/join-requests-card'
 import { useJoinRequests } from '@/features/organization/api/use-domain-signup'
 import type { RowAction } from '@/features/shared/components/data-table-row-actions'
@@ -1256,8 +1261,15 @@ export default function UsersPage() {
       await fetcherWithOptions(tenantEndpoints.resendInvitation(tenantSlug, invitation.id), {
         method: 'POST',
       })
-      toast.success(t('org.invitations.resent'))
+      toast.info(t('org.invitations.resent'))
       mutateInvitations()
+      const mail = await followInvitationMail(invitation.id, new AbortController().signal)
+      const { title, body } = invitationMailText(t, mail, invitation.email)
+      if (invitationNeedsLink(mail)) {
+        toast.warning(title, { description: `${body} ${t('org.inviteMail.useListLink')}` })
+      } else {
+        toast.success(title, { description: body })
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiClientError && err.code === 'INVITATION_RESEND_TOO_SOON'

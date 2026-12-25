@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	sensorapp "github.com/openctemio/openctem/server/internal/app/sensor"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -28,6 +29,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
+	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/jwt"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -83,6 +85,12 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 		sensorSvc.SetStepUpGate(gate)
 		hs.Sensor = handler.NewSensorHandler(sensorSvc, v, log)
 
+		ingestSvc := ingest.NewService(nil, nil, nil, nil, nil, nil, nil, nil, log)
+		ingestSvc.SetResultQuarantine(postgres.NewSensorResultRepository(db), sensorresult.DefaultLimits())
+		ingestSvc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
+		wireResultPolicyGate(ingestSvc, gate)
+		hs.SensorResults = handler.NewSensorResultHandler(ingestSvc, hs.Sensor, log)
+
 		c, err := crypto.NewCipherFromHex(strings.Repeat("2e", 32))
 		if err != nil {
 			t.Fatal(err)
@@ -99,6 +107,15 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 	out.keyRESTHarness = h
 	out.creds.SetAuditService(h.audit) // reveal is refused unless audited
 	return out
+}
+
+// wireResultPolicyGate gives svc the step-up gate the way the server does.
+func wireResultPolicyGate(svc any, gate shared.RecentAuthGate) {
+	if s, ok := svc.(interface {
+		SetStepUpGate(g shared.RecentAuthGate)
+	}); ok {
+		s.SetStepUpGate(gate)
+	}
 }
 
 // session mints a user session token for userID in tenantID.
@@ -472,5 +489,79 @@ func TestSensitiveActionRefusals_ShortInstallPolicy_DB(t *testing.T) {
 	var n int
 	if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND metadata ? 'short_install_allowed'`, o.tid).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("%d audit entries (%v), want 2: one per change", n, err)
+	}
+}
+
+// The policy for results without a command is loosened by applying them
+// (warn) and by accepting advisory evidence. Both need a recent
+// re-authentication where the organization asks for one; holding results
+// back and re-sending the current policy stay one click.
+func TestSensitiveActionRefusals_ResultPolicyLoosening_DB(t *testing.T) {
+	h := newSensitiveHarness(t)
+	o := h.org()
+	const path = "/api/v1/sensors/result-policy"
+	const (
+		hold         = `{"mode":"quarantine","allow_advisory_evidence":false}`
+		apply        = `{"mode":"warn","allow_advisory_evidence":false}`
+		holdAdvisory = `{"mode":"quarantine","allow_advisory_evidence":true}`
+	)
+	owner := h.session(o.tid, o.owner, "owner")
+	policy := func() string {
+		_, body := h.call(http.MethodGet, path, "", owner)
+		for _, m := range []string{"warn", "quarantine"} {
+			for _, a := range []string{"false", "true"} {
+				if strings.Contains(body, `"mode":"`+m+`"`) && strings.Contains(body, `"allow_advisory_evidence":`+a) {
+					return m + "/" + a
+				}
+			}
+		}
+		t.Fatalf("policy: %s", body)
+		return ""
+	}
+	put := func(what, body string, fresh bool, want int, after string) {
+		t.Helper()
+		*h.fresh = fresh
+		if code, resp := h.call(http.MethodPut, path, body, owner); code != want {
+			t.Fatalf("%s: got %d %s, want %d", what, code, resp, want)
+		}
+		if p := policy(); p != after {
+			t.Fatalf("%s: the policy is %s, want %s", what, p, after)
+		}
+	}
+
+	// A new organization saved no policy: untrusted sensors are held, so
+	// both changes loosen it already.
+	for what, body := range map[string]string{"apply results": apply, "accept advisory evidence": holdAdvisory} {
+		h.expectRefused(h.refusals(o, true), http.MethodPut, path, body, func(who string) {
+			if p := policy(); p != "quarantine/false" {
+				t.Fatalf("%s as %s: the refused request changed the policy to %s", what, who, p)
+			}
+		})
+	}
+	put("hold outside the window", hold, false, http.StatusOK, "quarantine/false")
+	h.expectRefused(h.refusals(o, true), http.MethodPut, path, apply, func(who string) {
+		if p := policy(); p != "quarantine/false" {
+			t.Fatalf("apply as %s after a saved hold: the policy is %s", who, p)
+		}
+	})
+	put("apply inside the window", apply, true, http.StatusOK, "warn/false")
+	put("re-send the current policy outside the window", apply, false, http.StatusOK, "warn/false")
+	// One part tighter does not carry the other part looser.
+	put("hold but accept advisory evidence outside the window", holdAdvisory, false, http.StatusForbidden, "warn/false")
+	put("accept advisory evidence inside the window", holdAdvisory, true, http.StatusOK, "quarantine/true")
+	put("hold without advisory evidence outside the window", hold, false, http.StatusOK, "quarantine/false")
+
+	// The audit entry of a loosening names the rule that admitted it.
+	const q = `SELECT count(*) FROM audit_logs WHERE tenant_id = $1 AND action = 'sensor.result_policy_updated'
+	           AND metadata->>'mode_after' = 'warn' AND metadata->>'mode_before' = 'quarantine' AND metadata ? 'step_up'`
+	var n int
+	for range 50 {
+		if n = h.count(q, o.tid); n > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if n != 1 {
+		t.Fatalf("%d audit entries of the loosening name the re-verification rule, want 1", n)
 	}
 }

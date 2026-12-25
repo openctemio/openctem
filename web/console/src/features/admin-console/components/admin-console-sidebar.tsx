@@ -28,6 +28,7 @@ import { ADMIN_API_VERSION_PATH, setAdminApiVersionFetcher } from '@/hooks/use-b
 import { adminFetch } from '@console/lib/admin-api/client'
 import { useTranslation } from '@/context/i18n-provider'
 import { ConsoleAccountMenu } from './console-account-menu'
+import { APPROVALS_PATH } from '../lib/approvals'
 import { safeConsolePath } from '../lib/console-navigation'
 import {
   activeNavUrl,
@@ -86,6 +87,9 @@ export function AdminConsoleSidebar({ admin, onSignOut }: AdminConsoleSidebarPro
   // admin acting read-only still sees every page, and the page offers the
   // elevation next to what it unlocks.
   const visible = visibleAdminNav(admin)
+  // What waits for this owner's decision, in view on every page. It comes with
+  // the session: the menu sends no request of its own.
+  const approvals = admin.approvals_waiting ?? 0
   const onRail = isSettingsRailPath(pathname, visible)
   const backHref = useConsoleReturnPath(onRail)
   const { setOpenMobile } = useSidebarActions()
@@ -100,6 +104,16 @@ export function AdminConsoleSidebar({ admin, onSignOut }: AdminConsoleSidebarPro
           title: t(item.i18nKey, item.title),
           url: item.url,
           icon: item.icon,
+          ...(item.url === APPROVALS_PATH && approvals > 0
+            ? {
+                count: approvals,
+                countLabel: t(
+                  'admin.nav.approvalsWaiting',
+                  '{count, plural, one {# request waits for you} other {# requests wait for you}}',
+                  { count: approvals }
+                ),
+              }
+            : {}),
         })),
     }))
   const rail = settingsRailSections(visible)

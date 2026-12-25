@@ -419,6 +419,30 @@ func (s *Service) PlatformConnection(ctx context.Context) (llm.Connection, bool)
 
 var _ llm.PlatformSource = (*Service)(nil)
 
+// Destination names where questions to the platform's model go, without a
+// secret. It changes with everything that leads elsewhere; empty while the
+// server configuration sets the provider.
+func (s *Service) Destination(ctx context.Context) (string, error) {
+	if s.envLocked {
+		return "", nil
+	}
+	st, _, err := s.store.Get(ctx)
+	if err != nil {
+		return "", err
+	}
+	return st.target(""), nil
+}
+
+// SavedAt is when the settings of the platform's model were last saved; zero
+// while the server configuration sets the provider.
+func (s *Service) SavedAt(ctx context.Context) (time.Time, error) {
+	if s.envLocked {
+		return time.Time{}, nil
+	}
+	_, m, err := s.store.Get(ctx)
+	return m.UpdatedAt, err
+}
+
 // PlatformAIEndpoint is the own address of the platform
 // provider and whether it may be on a private network.
 func (s *Service) PlatformAIEndpoint(ctx context.Context) (baseURL string, allowPrivate bool) {

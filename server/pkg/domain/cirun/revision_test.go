@@ -142,10 +142,10 @@ func TestCommitAggregate(t *testing.T) {
 // known-exploited or a critical finding, and only about the decided ones.
 func TestSeriousReopen(t *testing.T) {
 	secret, low := shared.NewID(), shared.NewID()
-	prev := GateVerdict{Reasons: []GateReason{
+	prev := blockedByReasons(GateVerdict{Reasons: []GateReason{
 		{Code: ReasonSecret, FindingID: secret.String(), Severity: "low"},
 		{Code: ReasonSeverity, FindingID: low.String(), Severity: "high"},
-	}}
+	}})
 	if !SeriousReopen(prev, []shared.ID{secret}) {
 		t.Fatal("a decided secret is not serious")
 	}

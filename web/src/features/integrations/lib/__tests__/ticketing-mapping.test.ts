@@ -26,7 +26,7 @@ describe('mergeShownMapping', () => {
 describe('ticketing configure dialog', () => {
   it('saves the shown mapping fields through mergeShownMapping (no blank pruning)', () => {
     const src = readFileSync(
-      join(process.cwd(), 'src/app/(dashboard)/settings/integrations/ticketing/page.tsx'),
+      join(process.cwd(), 'src/features/integrations/components/ticketing-row-actions.tsx'),
       'utf8'
     )
     expect(src).toMatch(/severity_to_priority:\s*mergeShownMapping\(/)

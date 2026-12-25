@@ -19,6 +19,15 @@ import type { FindingUser } from '../../types'
 const updateStatus = vi.fn()
 const updateSeverity = vi.fn()
 const swrMutate = vi.fn()
+const fetchTransitions = vi.fn()
+vi.mock('../../api/triage-api', () => ({
+  fetchTransitions: (id: string) => fetchTransitions(id),
+}))
+/** The lifecycle lets the finding go back to these. */
+const wayBackTo = (...to: string[]) =>
+  fetchTransitions.mockResolvedValue({
+    transitions: to.map((s) => ({ to: s, allowed: true, mode: 'direct' })),
+  })
 vi.mock('swr', () => ({ mutate: (...args: unknown[]) => swrMutate(...args) }))
 vi.mock('../../api/use-findings-api', () => ({
   invalidateFindingsCache: vi.fn(),
@@ -54,7 +63,10 @@ const target = (over: Partial<FindingTriageTarget> = {}): FindingTriageTarget =>
   ...over,
 })
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  wayBackTo('confirmed', 'fix_applied')
+})
 
 describe('useFindingTriage — no render loop', () => {
   it('keeps the assignee stable when the parent passes a NEW object with the same id', () => {
@@ -165,6 +177,52 @@ describe('useFindingTriage — Undo', () => {
     })
     const resolved = vi.mocked(toast.success).mock.calls.at(-1)?.[1] as { action?: unknown }
     expect(resolved?.action).toBeUndefined()
+  })
+})
+
+describe('useFindingTriage — Undo only where there is a way back', () => {
+  const lastToast = async () => {
+    const { toast } = await import('sonner')
+    return vi.mocked(toast.success).mock.calls.at(-1) as [string, { action?: unknown }]
+  }
+
+  it('confirming a new finding reports it without an Undo that would fail', async () => {
+    wayBackTo('in_progress')
+    const { result } = renderHook(() => useFindingTriage(target({ status: 'new' })))
+    await act(async () => {
+      await result.current.changeStatus('confirmed')
+    })
+    const [message, options] = await lastToast()
+    expect(message).toBe('Status updated to Confirmed')
+    expect(options.action).toBeUndefined()
+  })
+
+  it('offers it when the lifecycle allows the way back', async () => {
+    wayBackTo('new')
+    const { result } = renderHook(() => useFindingTriage(target({ status: 'new' })))
+    await act(async () => {
+      await result.current.changeStatus('confirmed')
+    })
+    expect(fetchTransitions).toHaveBeenCalledWith('f1')
+    expect((await lastToast())[1].action).toBeTruthy()
+  })
+
+  it('a blocked way back, or an answer that did not come, offers none', async () => {
+    fetchTransitions.mockResolvedValueOnce({
+      transitions: [{ to: 'new', allowed: false, mode: 'direct' }],
+    })
+    const { result } = renderHook(() => useFindingTriage(target({ status: 'new' })))
+    await act(async () => {
+      await result.current.changeStatus('confirmed')
+    })
+    expect((await lastToast())[1].action).toBeUndefined()
+
+    fetchTransitions.mockRejectedValueOnce(new Error('offline'))
+    await act(async () => {
+      await result.current.changeStatus('in_progress')
+    })
+    expect(result.current.status).toBe('in_progress')
+    expect((await lastToast())[1].action).toBeUndefined()
   })
 })
 

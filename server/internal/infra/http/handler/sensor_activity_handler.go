@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // SensorActivityItemResponse is one entry of a sensor's activity timeline.
@@ -48,9 +50,13 @@ type SensorActivityResponse struct {
 	AuditIncluded bool `json:"audit_included"`
 }
 
+// SetReaderNames limits the target names in the timeline to the reader's data
+// scope.
+func (h *SensorHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
+
 // Activity handles GET /api/v1/sensors/{id}/activity
 // @Summary      Sensor activity timeline
-// @Description  What happened to a sensor, newest first: status changes (online, offline, restarts), updates (version, SDK, protocol, tools, capacity, content), jobs it claimed and finished, and administrator actions from the audit log. Audit items are included only when the caller holds audit:read.
+// @Description  What happened to a sensor, newest first: status changes (online, offline, restarts), updates (version, SDK, protocol, tools, capacity, content), jobs it claimed and finished, and administrator actions from the audit log. Audit items are included only when the caller holds audit:read. For a caller with a limited data scope a job's error is left out (details.text_hidden).
 // @Tags         Sensors
 // @Produce      json
 // @Param        id      path      string  true   "Sensor ID"
@@ -88,6 +94,13 @@ func (h *SensorHandler) Activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reader, err := h.readerNames.limited(r.Context(), middleware.GetTenantID(r.Context()))
+	if err != nil {
+		h.logger.Error("failed to resolve the reader's data scope", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to read the sensor's activity").WriteJSON(w)
+		return
+	}
+
 	resp := SensorActivityResponse{
 		Items:         make([]SensorActivityItemResponse, 0, len(page.Items)),
 		NextCursor:    page.NextCursor,
@@ -99,6 +112,13 @@ func (h *SensorHandler) Activity(w http.ResponseWriter, r *http.Request) {
 			Type: it.Type, Source: it.Source, Summary: it.Summary, Details: it.Details,
 			RepeatCount: max(it.RepeatCount, 1), LastAt: rfc3339Ptr(it.LastAt),
 			Action: it.Action, Actor: it.Actor, Result: it.Result,
+		}
+		// A job's error can name its targets. As in a list of runs, a reader
+		// with a limited data scope gets the state without the text.
+		if _, has := item.Details["error"]; reader != nil && has && it.Source == sensordom.ActivitySourceJob {
+			item.Details = maps.Clone(item.Details)
+			delete(item.Details, "error")
+			item.Details["text_hidden"] = true
 		}
 		if item.Details == nil {
 			item.Details = map[string]any{}

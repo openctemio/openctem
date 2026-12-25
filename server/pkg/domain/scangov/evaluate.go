@@ -249,7 +249,7 @@ func Preset(name string) []Rule {
 	intrusive := Rule{Name: "Intrusive scans", Enabled: true,
 		Conditions:  Conditions{MinIntensity: "intrusive"},
 		Requirement: Requirement{Approvals: 1, RequireJustification: true}}
-	production := Rule{Name: "Active scans on production assets", Enabled: true,
+	production := Rule{Name: "Active scans on assets tagged production", Enabled: true,
 		Conditions:  Conditions{MinIntensity: "active", AssetTags: []string{"production", "prod"}},
 		Requirement: Requirement{Approvals: 1}}
 	critical := Rule{Name: "Active scans on high-criticality assets", Enabled: true,
