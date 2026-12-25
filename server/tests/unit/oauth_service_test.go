@@ -1164,7 +1164,7 @@ func TestOAuthService_GetAuthorizationURL_UniqueStates(t *testing.T) {
 // The services mutate the user they hold before calling these targeted
 // updates, and this mock stores that same pointer, so there is nothing more to
 // write here.
-func (m *mockOAuthUserRepo) RecordFailedLogin(_ context.Context, _ shared.ID, _ int, _ time.Duration) (*time.Time, error) {
+func (m *mockOAuthUserRepo) RecordFailedLogin(_ context.Context, _ shared.ID, _ user.FailedLogin) (*time.Time, error) {
 	return nil, nil
 }
 

@@ -7,8 +7,8 @@
  * the drawer (compact), the Overview tab and triage mode (research/276).
  *
  * Snippets are untrusted scanner text: CodeHighlighter renders React text
- * only. A secret finding's snippet arrives masked from ingest; this component
- * never sees the value.
+ * only. The match and the lines of a leaked secret arrive hidden from ingest;
+ * this component never sees the value, and says how the lines were read.
  */
 
 import * as React from 'react'
@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 import type { FindingDetail } from '../../types'
 import { CodeContext } from './code-context'
-import { findingCodeView } from '../../lib/code-context'
+import { findingCodeView, isOnlyMask } from '../../lib/code-context'
 
 /** The fields a code location needs; FindingDetail and triage both map to it. */
 export interface CodeLocation {
@@ -37,7 +37,11 @@ export interface CodeLocation {
   repositoryUrl?: string
   branch?: string
   commitSha?: string
+  /** A leaked secret: how the lines around it were read, '' when not known. */
+  secretLines?: string
 }
+
+const isSecret = (f: FindingDetail) => f.source === 'secret' || f.findingType === 'secret'
 
 export function codeLocationOf(finding: FindingDetail): CodeLocation {
   return {
@@ -51,7 +55,8 @@ export function codeLocationOf(finding: FindingDetail): CodeLocation {
     contextStartLine: finding.contextStartLine,
     repositoryUrl: finding.repositoryUrl || finding.assets?.[0]?.url,
     branch: finding.branch,
-    commitSha: finding.commitSha,
+    commitSha: finding.secretFacts?.linesCommit ?? finding.commitSha,
+    secretLines: isSecret(finding) ? (finding.secretFacts?.lines ?? '') : undefined,
   }
 }
 
@@ -70,10 +75,38 @@ const WEB_SOURCES = new Set(['dast', 'easm'])
  * flow (the trace lists each step's file and line).
  */
 export function showDrawerCodeLocation(finding: FindingDetail): boolean {
-  if (finding.source === 'secret' || finding.findingType === 'secret') return false
+  if (isSecret(finding)) return false
   if (WEB_SOURCES.has(finding.source)) return false
   if (finding.dataFlow?.steps?.length) return false
   return hasCodeLocation(codeLocationOf(finding))
+}
+
+/** What the page says about the lines around a secret; nothing when they are shown. */
+function SecretLinesNote({ location }: { location: CodeLocation }) {
+  const { t } = useTranslation()
+  let text: string
+  switch (location.secretLines) {
+    case 'whole_file':
+      text = t('findings.secretLines.wholeFile', 'The whole file is a private key.')
+      break
+    case 'off':
+      text = t('findings.secretLines.off', 'Code is switched off for this scan.')
+      break
+    case 'not_in_files':
+      text = t('findings.secretLines.notInFiles', 'Only in the history, not in the current files.')
+      break
+    case 'unreadable':
+      text = t('findings.secretLines.unreadable', 'The lines could not be read.')
+      break
+    default:
+      if (location.contextSnippet) return null
+      text = t('findings.secretLines.scanAgain', 'Scan again to see the lines around it.')
+  }
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="secret-lines-note">
+      {text}
+    </p>
+  )
 }
 
 export interface FindingCodeLocationProps {
@@ -87,7 +120,10 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
   const withContext = !compact && Boolean(location.contextSnippet)
-  const view = findingCodeView(location, compact)
+  const secret = location.secretLines !== undefined
+  const shown =
+    secret && isOnlyMask(location.snippet) ? { ...location, snippet: undefined } : location
+  const view = findingCodeView(shown, compact)
   const code = view?.code
   const lines =
     location.startLine && location.startLine > 0
@@ -156,6 +192,7 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
             )}
           </div>
         )}
+        {secret && !compact && <SecretLinesNote location={location} />}
         {code && view && (
           <div className="overflow-hidden rounded-lg border bg-muted/30">
             <div className="flex items-center justify-between border-b bg-muted/50 px-3 py-1.5">
@@ -188,9 +225,18 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
                 flagged={view.flagged}
                 marks={view.marks}
                 path={location.filePath}
+                hiddenBlocks={secret}
               />
             </div>
           </div>
+        )}
+        {secret && withContext && (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'findings.secretLines.limits',
+              'Secrets are hidden. A random value without a name, a plain word, or something that reads as a variable may stay visible.'
+            )}
+          </p>
         )}
       </div>
     </DetailSection>

@@ -84,6 +84,8 @@ describe('the console app', () => {
       /^\/api\/health route$/,
       /^\/api\/v1\/admin\/\[\.\.\.path\] route$/,
       /^\/api\/v1\/admin\/web-licenses route$/,
+      // About: the console's own build.
+      /^\/api\/v1\/admin\/web-version route$/,
     ]
     expect(consoleRoutes.filter((r) => !allowed.some((re) => re.test(r)))).toEqual([])
     expect(consoleRoutes).toContain('/ page')

@@ -170,6 +170,9 @@ recompute (below); the closed task keeps its state.
 
 ## API
 
+In the members list, `asset_findings` is how many of the task's findings are on the same asset, on every page and for
+this reader.
+
 | Route | Gate |
 |---|---|
 | `GET /api/v1/remediation/tasks` | `findings:remediation:read` |

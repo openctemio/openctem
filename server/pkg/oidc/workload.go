@@ -33,6 +33,11 @@ const MaxWorkloadTokenLifetime = 24 * time.Hour
 type WorkloadExpectations struct {
 	Issuer   string
 	Audience string
+	// NormalizeAudience, when set, is applied to Audience and to every aud of
+	// the token before they are compared (nil: compared as they are). It is
+	// used only after the signature and the issuer verified, and an empty
+	// result matches nothing.
+	NormalizeAudience func(string) string
 	// JTIOptional admits a token without a jti (providers that never send
 	// one). Its replay key is then the SHA-256 of the whole token
 	// (TokenHashJTIPrefix + hex): a token is still good for one exchange.
@@ -267,9 +272,10 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	claims := jwtv5.MapClaims{}
 	var keyID string
 	if err := c.VerifyJWT(ctx, raw, claims, TokenPolicy{
-		JWKSURI:  jwksURI,
-		Keys:     exp.Keys,
-		Audience: exp.Audience,
+		JWKSURI: jwksURI,
+		Keys:    exp.Keys,
+		// aud is checked below, after the issuer (checkWorkloadAudience).
+		AudienceCheckedByCaller: true,
 		// iss is checked below (workloadIssuerMatches): the configured
 		// issuer, or it with one trailing slash.
 		IssuerCheckedByCaller: true,
@@ -281,6 +287,9 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	}
 	if iss, _ := claims.GetIssuer(); !workloadIssuerMatches(exp.Issuer, iss) {
 		return nil, fmt.Errorf("token: %w", jwtv5.ErrTokenInvalidIssuer)
+	}
+	if err := checkWorkloadAudience(claims, exp); err != nil {
+		return nil, fmt.Errorf("token: %w", err)
 	}
 	iat, err := claims.GetIssuedAt()
 	if err != nil || iat == nil {
@@ -307,6 +316,29 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	}
 	return &WorkloadToken{Claims: map[string]any(claims), Issuer: exp.Issuer, Subject: sub, JTI: jti,
 		IssuedAt: iat.Time, ExpiresAt: expAt.Time, KeyID: keyID}, nil
+}
+
+// checkWorkloadAudience requires the expected audience among the token's.
+func checkWorkloadAudience(claims jwtv5.Claims, exp WorkloadExpectations) error {
+	normalize := exp.NormalizeAudience
+	if normalize == nil {
+		normalize = func(s string) string { return s }
+	}
+	auds, err := claims.GetAudience()
+	if err != nil {
+		return err
+	}
+	want, some := normalize(exp.Audience), false
+	for _, a := range auds {
+		if n := normalize(a); n != "" && n == want {
+			return nil
+		}
+		some = some || a != ""
+	}
+	if !some {
+		return fmt.Errorf("%w: aud is missing", jwtv5.ErrTokenRequiredClaimMissing)
+	}
+	return jwtv5.ErrTokenInvalidAudience
 }
 
 // sameHTTPSHost reports whether two https URLs name the same host and port:

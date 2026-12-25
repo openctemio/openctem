@@ -279,13 +279,11 @@ export function InviteUserDialog({
                     )}
                   </div>
                 )}
-                {tenantSlug && (
-                  <InvitationMailStatus
-                    invitationId={link.id}
-                    email={link.email}
-                    hasLink={!!link.url}
-                  />
-                )}
+                <InvitationMailStatus
+                  invitationId={link.id}
+                  email={link.email}
+                  hasLink={!!link.url}
+                />
                 {link.url && (
                   <div className="space-y-3 py-2">
                     <div className="space-y-1.5">

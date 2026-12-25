@@ -241,7 +241,7 @@ func (s *Seeder) adminSession(ctx context.Context) (*Client, error) {
 }
 
 var (
-	reSetPwToken = regexp.MustCompile(`set-password#token=(\S+)`)
+	reSetPwToken = regexp.MustCompile(`set-password#token=([^&\s]+)`)
 	reTempPw     = regexp.MustCompile(`(?m)Email:\s+(\S+)\n(?:.*\n){0,6}?\s+Password:\s+(\S+)`)
 	reOrgID      = regexp.MustCompile(`Organization created ===\n\s+ID:\s+(\S+)`)
 )

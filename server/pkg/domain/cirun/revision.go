@@ -100,13 +100,15 @@ type JudgeSnapshot struct {
 	ClosingOff          string     `json:"closing_off,omitempty"`
 	OtherScanned        string     `json:"other_scanned,omitempty"`
 	// The run's own failures: a re-judge never clears them.
-	ScanFailures        int               `json:"scan_failures"`
-	UploadsNotApplied   int               `json:"uploads_not_applied"`
-	UploadErrors        []string          `json:"upload_errors,omitempty"`
-	NoResults           bool              `json:"no_results"`
-	FailedCapabilities  []CapabilityState `json:"failed_capabilities,omitempty"`
-	FindingsOverCap     bool              `json:"findings_over_cap"`
-	MissingCapabilities []string          `json:"missing_capabilities,omitempty"`
+	ScanFailures       int               `json:"scan_failures"`
+	UploadsNotApplied  int               `json:"uploads_not_applied"`
+	UploadErrors       []string          `json:"upload_errors,omitempty"`
+	NoResults          bool              `json:"no_results"`
+	FailedCapabilities []CapabilityState `json:"failed_capabilities,omitempty"`
+	FindingsOverCap    bool              `json:"findings_over_cap"`
+	// MissingCapabilities is what snapshots before ScanGaps held.
+	MissingCapabilities []string  `json:"missing_capabilities,omitempty"`
+	ScanGaps            []ScanGap `json:"scan_gaps,omitempty"`
 	// Findings are the run's findings as the verdict judged them, without
 	// their decisions: a re-judge takes only the decisions (status, accepted
 	// risk's end, suppression) from the findings as they are now, never a
@@ -174,7 +176,7 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 		BaselineEstablished: in.BaselineEstablished, BaselineDueAt: in.BaselineDueAt, DefaultBranch: in.DefaultBranch, ClosingOff: in.ClosingOff, OtherScanned: in.OtherScanned,
 		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, UploadErrors: in.UploadErrors, NoResults: in.NoResults,
 		FailedCapabilities: in.FailedCapabilities, FindingsOverCap: in.FindingsOverCap,
-		MissingCapabilities: in.MissingCapabilities,
+		ScanGaps: in.ScanGaps,
 	}
 	if len(in.Findings) > MaxSnapshotFindings {
 		s.Incomplete = true
@@ -247,7 +249,7 @@ func (s JudgeSnapshot) Input(findings []RunFinding, override *GateOverride, now 
 		BaselineEstablished: s.BaselineEstablished, BaselineDueAt: s.BaselineDueAt, DefaultBranch: s.DefaultBranch, ClosingOff: s.ClosingOff, OtherScanned: s.OtherScanned,
 		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, UploadErrors: s.UploadErrors, NoResults: s.NoResults,
 		FailedCapabilities: s.FailedCapabilities, FindingsOverCap: s.FindingsOverCap,
-		MissingCapabilities: s.MissingCapabilities, Override: override, Now: now, FindingURL: findingURL,
+		ScanGaps: s.scanGaps(), Override: override, Now: now, FindingURL: findingURL,
 	}
 }
 

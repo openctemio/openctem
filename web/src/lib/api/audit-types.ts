@@ -432,6 +432,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'asset.restored': 'Deleted asset restored',
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.work_email_updated': 'Personal email setting updated',

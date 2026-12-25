@@ -17,7 +17,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { submitAccessRequestAction } from '../actions/local-auth-actions'
-import { useAuthProviders } from '../api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { isSignupNotAvailable } from '../lib/signup-outcome'
 import { authErrorText } from '../lib/auth-error-codes'
@@ -46,6 +46,7 @@ export function RequestAccessForm() {
   const [sent, setSent] = useState(false)
   const [isPending, startTransition] = useTransition()
   const { data: authProviders } = useAuthProviders()
+  const noEmail = useEmailUnavailable()
   const captchaSiteKey = authProviders?.captcha_site_key ?? ''
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
@@ -113,18 +114,29 @@ export function RequestAccessForm() {
       <EntryCard>
         <EntryHeader title={t('auth.requestAccess.title', 'Request access')} />
         <EntryBanner tone="ok">
-          <p>
-            {t(
-              'auth.requestAccess.sent',
-              'Thanks. If your request is approved, you will get an email at the address you entered.'
-            )}
-          </p>
-          <p>
-            {t(
-              'auth.requestAccess.checkEmail',
-              'If email is set up, we sent you a link to confirm the request.'
-            )}
-          </p>
+          {noEmail ? (
+            <p>
+              {t(
+                'auth.requestAccess.sentNoEmail',
+                'Thanks. The administrators have your request. This server cannot send email, so ask them for the answer.'
+              )}
+            </p>
+          ) : (
+            <>
+              <p>
+                {t(
+                  'auth.requestAccess.sent',
+                  'Thanks. If your request is approved, you will get an email at the address you entered.'
+                )}
+              </p>
+              <p>
+                {t(
+                  'auth.requestAccess.checkEmail',
+                  'If email is set up, we sent you a link to confirm the request.'
+                )}
+              </p>
+            </>
+          )}
         </EntryBanner>
         <EntryActions>
           <EntryBackLink />

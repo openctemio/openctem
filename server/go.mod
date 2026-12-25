@@ -143,7 +143,7 @@ require (
 	github.com/openctemio/contract v1.6.1-0.20261222150824-49b7b86633b2
 	github.com/openctemio/contract/syncfeed v0.0.0-20261202043442-33aa2903e6b3
 	github.com/openctemio/contract/transfer v1.0.1
-	github.com/openctemio/ctis/v2 v2.0.5
+	github.com/openctemio/ctis/v2 v2.0.6
 	github.com/openctemio/ctis/v2/interop/csaf v0.1.0
 	github.com/openctemio/ctis/v2/interop/cyclonedx v0.1.0
 	github.com/openctemio/ctis/v2/interop/openvex v0.1.0
