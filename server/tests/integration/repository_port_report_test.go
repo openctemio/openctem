@@ -36,9 +36,10 @@ func TestRepositoryPort_ReportOutsideCI(t *testing.T) {
 			agt := &sensor.Sensor{TenantID: &tid, Status: sensor.SensorStatusActive}
 			var opts ingest.Options
 			if name != "an imported file" {
-				agt.ID, agt.Type = rr.tn.sensor, sensor.SensorTypeWorker
+				agt.ID, agt.Type = rr.tn.sensor, sensor.SensorTypeCollector // a worker may not report without a task
 			}
 			if name == "a sensor's task" {
+				agt.Type = sensor.SensorTypeWorker
 				cmd := rr.r.runCommand(rr.tn, "semgrep", "", "completed", 0)
 				opts.Binding = ingest.Binding{Kind: ingest.BindingCommand, CommandID: &cmd, Targets: []string{address + ".git"}, Tool: "semgrep"}
 			}
