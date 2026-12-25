@@ -3065,6 +3065,7 @@
   "admin.ssoSetup.recommended": "Recommended",
   "admin.ssoSetup.register.download": "Download the metadata file",
   "admin.ssoSetup.require.title": "Require single sign-on",
+  "admin.ssoSetup.samlPasswords": "People who already have a password here cannot use SAML yet. New people can. For people with a password, choose OIDC.",
   "admin.ssoSetup.secretStored": "Stored, not shown",
   "admin.ssoSetup.state.done": "Done",
   "admin.ssoSetup.state.optional": "Optional",

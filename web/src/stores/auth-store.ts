@@ -123,16 +123,11 @@ let sessionEnding = false
  */
 export function endSessionAndSignIn(
   returnUrl?: string,
-  options?: { reauth?: boolean; reason?: SessionEndReason }
+  options?: { reason?: SessionEndReason }
 ): void {
   if (sessionEnding || typeof window === 'undefined') return
   sessionEnding = true
-  // Read the organization before its cookie is dropped below.
-  const target = loginPageUrl(
-    returnUrl,
-    options?.reauth ? { org: currentTenantSlug() } : undefined,
-    options?.reason
-  )
+  const target = loginPageUrl(returnUrl, undefined, options?.reason)
   // The team cookies are JS-readable: drop them now, so even if the action
   // below cannot run, /login shows the form instead of sending the browser
   // back (it only skips the form when a team is selected).
@@ -141,6 +136,15 @@ export function endSessionAndSignIn(
   localLogoutAction(target).catch(() => {
     window.location.href = target
   })
+}
+
+/**
+ * Sign in again at the identity provider to confirm an action. The session
+ * stays: a provider that confirms no new sign-in must not leave the person
+ * signed out. The new session replaces it (handleSSOCallback).
+ */
+export function signInAgainAtProvider(returnUrl?: string): void {
+  window.location.assign(loginPageUrl(returnUrl, { org: currentTenantSlug() }))
 }
 
 function redirectToLogin(returnUrl?: string): void {

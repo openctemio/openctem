@@ -1,6 +1,6 @@
 # Link an organization's sign-in to an account with a password
 
-- Status: Agreed
+- Status: Building
 - Design: none. Today's behaviour:
   [sso-authentication.md](../architecture/sso-authentication.md), "Linking an
   existing account", and [step-up-reauth.md](../architecture/step-up-reauth.md)
@@ -88,7 +88,7 @@ refusal says what to do next.
   members have a password and no linked sign-in. It informs and does not block. A
   member whom the requirement keeps out of the organization still reaches
   Account > Security and can link.
-- **R16.** Until R1 to R8 ship, the console's SAML step says: "People who already
+- **R16.** Until R1 to R8 ship, the console's SAML setup says: "People who already
   have a password here cannot use SAML yet. New people can. For people with a
   password, choose OIDC." The Google choice leaves out the last sentence until
   R11 ships. The how-to pages say the same where they recommend SAML, and the
@@ -188,4 +188,10 @@ with the person's password or code here. That person could already sign in.
 
 | Requirement | Test |
 |---|---|
-| All | Named when the failing tests are written |
+| R9, R10 | `pkg/oidc` `TestMaxAuthAge`; `internal/app/auth` `TestGoogleAgain_TheRequestNamesAuthTime`, `TestGoogleSignInAgain_NeedsANewSignIn`, `TestSSOLink_OtherProvidersStillNeedANewSignIn` |
+| R11 | `internal/app/auth` `TestGoogleLink_WhichAddressCounts`, `TestGoogleLink_FreshSignInIsRecordedAsFresh` |
+| R11, R12 | `internal/app/auth` `TestGoogleLink_AddressMatchedNotFresh` |
+| R13 | `web` `login-error.test.ts` |
+| R14 | `web` `step-up-dialog.test.tsx`, `login/__tests__/page.test.tsx`, `callback/[provider]/__tests__/route.test.ts`, `sso-auth-actions.test.ts`, `login-form-saml.test.tsx`; `internal/infra/http/handler` `auth_error_codes_test.go` |
+| R16 | `web/console` `sso-guided-setup.test.tsx` |
+| R1 to R8, R15 | Named when their failing tests are written |

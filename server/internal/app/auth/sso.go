@@ -608,10 +608,13 @@ func providerAuthorizationURL(rp *resolvedProvider, redirectURI, state, nonce, c
 	}
 	if forceReauth {
 		// OIDC Core 3.1.2.1: max_age=0 makes the provider authenticate the
-		// user again and return auth_time. Google keeps its own prompt
-		// (it does not accept "login"); the others get prompt=login too.
+		// user again and return auth_time. Google documents neither max_age
+		// nor prompt=login: it returns auth_time, when the app may have it,
+		// to a request that names it in the claims parameter.
 		params.Set("max_age", "0")
-		if rp.provider != identityproviderdom.ProviderGoogleWorkspace {
+		if rp.provider == identityproviderdom.ProviderGoogleWorkspace {
+			params.Set("claims", `{"id_token":{"auth_time":{"essential":true}}}`)
+		} else {
 			params.Set("prompt", "login")
 		}
 	}
@@ -743,6 +746,8 @@ type redeemedIdentity struct {
 	rp     *resolvedProvider
 	info   *SSOUserInfo
 	claims *oidc.Claims
+	// fresh: a new authentication was asked for and the provider confirmed it.
+	fresh bool
 }
 
 // redeemFederatedIdentity is the identity half of an OIDC callback, shared by
@@ -805,9 +810,21 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 		maxAuthAge = freshAuthMaxAge
 	}
 	claims, err := s.verifyIDToken(ctx, rp, tokens.IDToken, st.nonce, maxAuthAge)
+	fresh := st.reauth && err == nil
+	if errors.Is(err, oidc.ErrNotFresh) && !st.linkStartedAt.IsZero() && rp.provider == identityproviderdom.ProviderGoogleWorkspace {
+		// Google confirms no new sign-in on request. A link (only) goes on
+		// without one: the caller then compares the addresses.
+		if claims, err = s.verifyIDToken(ctx, rp, tokens.IDToken, st.nonce, 0); err == nil &&
+			claims.IssuedAt.Time.Before(st.linkStartedAt.Add(-linkClockSkew)) {
+			err = oidc.ErrNotFresh
+		}
+	}
 	if err != nil {
 		s.logger.Warn("SSO id_token validation failed",
 			"provider", providerName, "source", rp.source, "error", err)
+		if errors.Is(err, oidc.ErrNotFresh) {
+			return nil, &federatedRefusal{is: ErrSSONotFresh, cause: fmt.Errorf("%w: %w", ErrSSOInvalidIDToken, err)}
+		}
 		return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}
 	}
 
@@ -874,7 +891,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 	if len(parts) == 2 && !rp.isDomainAllowed(parts[1]) {
 		return nil, ErrSSODomainNotAllowed
 	}
-	return &redeemedIdentity{tenant: t, rp: rp, info: userInfo, claims: claims}, nil
+	return &redeemedIdentity{tenant: t, rp: rp, info: userInfo, claims: claims, fresh: fresh}, nil
 }
 
 // ensureTenantMembership enforces that a federated login lands on a real
@@ -1255,6 +1272,8 @@ func (s *SSOService) signState(data string) string {
 type ssoState struct {
 	org, provider, nonce, codeVerifier, redirectURI string
 	reauth                                          bool
+	// linkStartedAt is set by CompleteSSOLink alone: when the link started.
+	linkStartedAt time.Time
 }
 
 // consumeState verifies the handle's signature, takes its record exactly once

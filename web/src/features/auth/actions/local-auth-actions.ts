@@ -1033,36 +1033,7 @@ export async function selectTenantAction(tenantId: string): Promise<LoginResult>
  */
 export async function localLogoutAction(redirectTo?: string): Promise<never> {
   try {
-    const cookieStore = await cookies()
-    const accessToken = cookieStore.get(env.auth.cookieName)?.value
-    const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
-
-    // End the session on the API. The refresh token goes in the body: it
-    // outlives the 15-minute access token, so a user who idled past that
-    // still has their server session ended (with only the access token the
-    // call was skipped and the session stayed valid for days).
-    if (accessToken || refreshToken) {
-      try {
-        await backendFetch(authEndpoints.logout(), {
-          method: 'POST',
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-          body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
-        })
-        devLog.log('[Logout] Backend logout successful')
-      } catch (error) {
-        devLog.error('[Logout] Backend logout error (continuing with local cleanup):', error)
-      }
-    }
-
-    // Clear all auth cookies (frontend-set)
-    // Using env.auth.refreshCookieName which should be 'refresh_token' to match backend
-    await removeServerCookie(env.auth.cookieName) // Access token
-    await removeServerCookie(env.auth.refreshCookieName) // Refresh token (matches backend)
-    await removeServerCookie(env.cookies.tenant) // Current tenant info
-    await removeServerCookie(env.cookies.userInfo) // User info for Create Team
-    await removeServerCookie(env.cookies.pendingTenants) // Pending tenant selection
-    await clearAccountOnlyMarker() // Account-only routing hint
-    await removeServerCookie('app_permissions') // Legacy permissions cookie (cleanup)
+    await endCurrentSessionAction()
 
     // A Server Action's argument comes from the client: only a same-origin
     // path is followed after sign-out, anything else goes to /login.
@@ -1078,6 +1049,40 @@ export async function localLogoutAction(redirectTo?: string): Promise<never> {
     devLog.error('[Logout] Error:', error)
     redirect('/login')
   }
+}
+
+/** End this browser's session: on the API, then its cookies. No redirect. */
+export async function endCurrentSessionAction(): Promise<void> {
+  const cookieStore = await cookies()
+  const accessToken = cookieStore.get(env.auth.cookieName)?.value
+  const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
+
+  // End the session on the API. The refresh token goes in the body: it
+  // outlives the 15-minute access token, so a user who idled past that
+  // still has their server session ended (with only the access token the
+  // call was skipped and the session stayed valid for days).
+  if (accessToken || refreshToken) {
+    try {
+      await backendFetch(authEndpoints.logout(), {
+        method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+      })
+      devLog.log('[Logout] Backend logout successful')
+    } catch (error) {
+      devLog.error('[Logout] Backend logout error (continuing with local cleanup):', error)
+    }
+  }
+
+  // Clear all auth cookies (frontend-set)
+  // Using env.auth.refreshCookieName which should be 'refresh_token' to match backend
+  await removeServerCookie(env.auth.cookieName) // Access token
+  await removeServerCookie(env.auth.refreshCookieName) // Refresh token (matches backend)
+  await removeServerCookie(env.cookies.tenant) // Current tenant info
+  await removeServerCookie(env.cookies.userInfo) // User info for Create Team
+  await removeServerCookie(env.cookies.pendingTenants) // Pending tenant selection
+  await clearAccountOnlyMarker() // Account-only routing hint
+  await removeServerCookie('app_permissions') // Legacy permissions cookie (cleanup)
 }
 
 // ============================================

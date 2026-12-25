@@ -3065,6 +3065,7 @@
   "admin.ssoSetup.recommended": "Khuyến nghị",
   "admin.ssoSetup.register.download": "Tải tệp metadata",
   "admin.ssoSetup.require.title": "Bắt buộc đăng nhập một lần",
+  "admin.ssoSetup.samlPasswords": "Người đã có mật khẩu ở đây chưa dùng được SAML. Người mới thì dùng được. Với người đã có mật khẩu, hãy chọn OIDC.",
   "admin.ssoSetup.secretStored": "Đã lưu, không hiển thị",
   "admin.ssoSetup.state.done": "Đã xong",
   "admin.ssoSetup.state.optional": "Tùy chọn",
