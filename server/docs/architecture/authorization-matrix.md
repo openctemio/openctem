@@ -891,11 +891,11 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 |----------|---------------------|--------------------------|
 | `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
 | `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
-
-Target names in scans, runs, run logs and task logs follow the reader's data scope:
-[target names in scans and runs](scan-run-names.md).
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
+
+Target names in scans, runs, run logs, task logs and commands follow the reader's data scope:
+[target names in scans and runs](scan-run-names.md).
 
 > Masked values are exactly those listed in `scanner_config_warnings`
 > (`pkg/domain/scan/config_secrets.go`, `config_redact.go`). Owners and
@@ -1729,6 +1729,17 @@ from exactly three sources:
 | **Group assignment**: the assets assigned to the user's active groups | `team:groups:write` (Groups → Assets, scope rules, or a *group* owner on an asset's Owners tab) | `asset_owners` rows with `group_id` × `group_members` |
 | **Explicit grant**: one user, one asset | `team:groups:write` (`/api/v1/assets/{id}/access-grants`); a member without full data access who creates an asset gets one automatically (source `creator`) | `asset_access_grants` (migration `000372`) |
 | **Ownership**: a `primary` or `secondary` *user* owner set by a person | `team:groups:write` on top of `assets:write` / `assets:delete` (an asset's Owners tab) | `v_asset_owner_scope` (migration `003053`) |
+
+**Asset groups named by a scan**: creating, importing or changing a scan, and
+the routing, workflow and approval previews, accept only an asset group the
+caller can read (`scan.Service.RequireReadableGroup`). Any other id is answered
+like one that does not exist: 404, and the approval preview leaves it out. A
+group already on the scan stays when the scan is saved again. API keys follow
+their own data scope.
+
+**Approving a scan** needs sight of every target of the request at that moment
+([scan-approval.md](scan-approval.md)); rejecting does not. Which target names
+a reader is shown is in [scan-run-names.md](scan-run-names.md).
 
 **Private program assets** (RFC-065 §15.3): the program-only assets of
 private bug-bounty programs, and their findings, are seen only by the
