@@ -1635,6 +1635,7 @@
   "assets.triage.exclude.exact": "Chính xác các mục này ({count})",
   "assets.triage.exclude.existing": "{count} mục đã được loại trừ trước đó",
   "assets.triage.exclude.granularity": "Loại trừ những gì",
+  "assets.triage.exclude.hiddenAddress": "Ít nhất một mục còn bao gồm địa chỉ bạn không thấy.",
   "assets.triage.exclude.refused": "{count} mục bị từ chối",
   "assets.triage.exclude.ruleNeedsFullAccess": "Không thể dùng quy tắc để đóng phát hiện khi bạn chỉ có quyền dữ liệu giới hạn: quy tắc đó cũng sẽ tác động đến các tài sản bạn không thấy, hiện tại hoặc sau này. Hãy đánh dấu chính xác từng tài sản, hoặc nhờ người có toàn quyền dữ liệu.",
   "assets.triage.exclude.skipped": "{count} mục đã chọn không cần loại trừ (tên nội bộ, kho mã, tài khoản đám mây).",

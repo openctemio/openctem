@@ -514,8 +514,10 @@ with access to all assets, unless they see every asset it matches.
 
 What an exclusion matches here includes the assets it leaves out by another
 name: one that had the name before, that an asset with the name was merged
-into, or that records it as its host name. A member who does not see such an
-asset cannot change or lift the exclusion.
+into, or that records it as its host name. For an exact name it also includes
+the assets on the dedicated addresses recorded for the name. A member who does
+not see such an asset cannot change or lift the exclusion. While an exclusion
+they requested waits for approval they can remove it, and nothing else.
 
 - **Off (default) and On:** `attack_surface:scope:write` is enough. A new
   exclusion is in effect at once and records its creator as `approved_by`

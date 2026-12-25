@@ -188,6 +188,7 @@ export function MarkOutOfScopeAction({
     items.reduce((n, i) => n + (preview[keyOf(i)]?.critical_findings ?? 0), 0),
     serverCritical ?? 0
   )
+  const hiddenAddress = items.some((i) => preview[keyOf(i)]?.hidden_address)
   const waitingTotal = closes ? items.filter((i) => preview[keyOf(i)]?.closing_waits).length : 0
   const needsCriticalConfirm = !decisionOnly && closes && criticalTotal > 0
   const tooMany = decisionOnly
@@ -580,6 +581,11 @@ export function MarkOutOfScopeAction({
                   'Someone with access to all assets has to approve {waiting} of {count}. Until then scans still reach them and their findings stay open.',
                   { waiting: waitingTotal, count: items.length }
                 )}
+                {hiddenAddress &&
+                  ` ${t(
+                    'assets.triage.exclude.hiddenAddress',
+                    'At least one also covers an address you cannot see.'
+                  )}`}
               </p>
             )}
 
