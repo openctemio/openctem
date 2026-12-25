@@ -202,32 +202,34 @@ export function ResultsPage({ id }: { id: string }) {
           manualPagination
           showSearch={false}
           showColumnToggle={false}
+          // In the `filter` place the phone draws it too: it says which answer the list shows.
+          filter={
+            <FilterSelect
+              clearable={false}
+              foldLabel
+              label={t('aiWork.results.lens', 'Answer')}
+              value={verdict}
+              onChange={(v) => list.setFilter('verdict', v === VERDICTS[0] ? '' : v)}
+              options={VERDICTS.map((v) => ({
+                value: v,
+                label: verdictLabel(t, v),
+                count: check?.counts.verdicts?.[v],
+              }))}
+            />
+          }
           toolbarStart={
-            <>
-              <FilterSelect
-                clearable={false}
-                label={t('aiWork.results.lens', 'Answer')}
-                value={verdict}
-                onChange={(v) => list.setFilter('verdict', v === VERDICTS[0] ? '' : v)}
-                options={VERDICTS.map((v) => ({
-                  value: v,
-                  label: verdictLabel(t, v),
-                  count: check?.counts.verdicts?.[v],
-                }))}
-              />
-              {hasHidden && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={onlyHidden ? 'secondary' : 'outline'}
-                  aria-pressed={onlyHidden}
-                  className="shrink-0"
-                  onClick={() => list.setFilter('why', onlyHidden ? '' : 'value_hidden')}
-                >
-                  {t('aiWork.results.onlyNotAsked', 'Only not asked')}
-                </Button>
-              )}
-            </>
+            hasHidden && (
+              <Button
+                type="button"
+                size="sm"
+                variant={onlyHidden ? 'secondary' : 'outline'}
+                aria-pressed={onlyHidden}
+                className="shrink-0"
+                onClick={() => list.setFilter('why', onlyHidden ? '' : 'value_hidden')}
+              >
+                {t('aiWork.results.onlyNotAsked', 'Only not asked')}
+              </Button>
+            )
           }
           toolbarEnd={onlyHidden ? undefined : <AIBadge source="ai_builtin" />}
           pageCount={data ? data.page + (data.has_more ? 1 : 0) : 0}

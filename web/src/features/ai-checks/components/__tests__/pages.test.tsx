@@ -1184,6 +1184,8 @@ describe('findings whose value is hidden', () => {
       [url('verdict=real')]: list(groupView({ verdict: 'real', check_name: 'A real one' })),
     })
     await screen.findAllByText('Seen before')
+    // A phone would hold it behind a Filters button: the list then never says which answer it shows.
+    expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /^Answer: / }))
     expect(screen.getAllByRole('menuitemradio')).toHaveLength(3)
     await userEvent.click(screen.getByRole('menuitemradio', { name: /real/i }))
