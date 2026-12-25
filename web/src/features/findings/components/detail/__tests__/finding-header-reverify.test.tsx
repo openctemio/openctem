@@ -81,7 +81,9 @@ describe('Re-verify on the finding page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
     const item = await screen.findByRole('menuitem', { name: /^Re-verify/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByLabelText('Re-verify: The asset has no network address')).toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Re-verify: The asset has no network address.')
+    ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Run safe check' })).toBeNull()
   })
 
