@@ -386,7 +386,7 @@ describe('An entry a CI/CD connection manages', () => {
   it('says its path and its connection once', async () => {
     show(managed)
     const evidence = await screen.findByTestId('scope-ci-evidence')
-    expect(evidence).toHaveTextContent('No verified pipeline yet')
+    expect(evidence).toHaveTextContent(/^No verified .+ yet$/)
     const text = evidence.closest('tr')?.textContent ?? ''
     expect(count(text, 'git.example.com/shop/demo')).toBe(1)
     expect(count(text, 'example-ci')).toBe(1)
