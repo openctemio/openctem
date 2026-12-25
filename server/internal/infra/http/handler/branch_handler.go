@@ -302,7 +302,7 @@ func (h *BranchHandler) List(w http.ResponseWriter, r *http.Request) {
 		RepositoryID: repositoryID,
 		Name:         query.Get("name"),
 		ExactName:    query.Get("exact_name"),
-		CanBeDefault: query.Get("can_be_default") == "true",
+		CanBeDefault: query.Get("can_be_default") == queryParamTrue,
 		BranchTypes:  parseQueryArray(query.Get("types")),
 		IsDefault:    parseQueryBoolPtr(query.Get("is_default")),
 		ScanStatus:   query.Get("scan_status"),
