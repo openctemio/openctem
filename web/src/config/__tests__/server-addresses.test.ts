@@ -6,7 +6,7 @@
  * that is renamed here fails until the server's address moves with it.
  */
 import { describe, expect, it } from 'vitest'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { canonicalCICDSearch, cicdTab } from '@/features/ci-runners/components/ci-cd-integration'
@@ -20,7 +20,7 @@ const known = JSON.parse(
 
 function sources(path: string): string {
   const full = join(SRC, path)
-  if (statSync(full).isFile()) return readFileSync(full, 'utf8')
+  if (/\.[a-z]+$/.test(path)) return readFileSync(full, 'utf8')
   return readdirSync(full)
     .filter((f) => f !== '__tests__')
     .map((f) => sources(join(path, f)))
