@@ -32,12 +32,10 @@ func ciToolNameSQL(expr string) string {
 var ciToolMatchSQL = ciToolNameSQL("COALESCE(f.last_seen_tool, f.tool_name)") + ` = ` + ciToolNameSQL("$3::text") +
 	` AND ` + ciToolNameSQL("$3::text") + ` <> ''`
 
-// notSightedByRunsSQL is true when none of the runs (a uuid[] expression)
-// recorded the fingerprint.
-func notSightedByRunsSQL(fingerprint, runs string) string {
-	return `NOT EXISTS (SELECT 1 FROM ci_run_findings crs
-	WHERE crs.run_id = ANY(` + runs + `) AND crs.tenant_id = $1 AND crs.fingerprint = ` + fingerprint + `)`
-}
+// notSightedByRunSQL is true when the run did not record the fingerprint. The
+// other runs of its pipeline are asked only for what is left (ciJudgedCTE).
+const notSightedByRunSQL = `NOT EXISTS (SELECT 1 FROM ci_run_findings crs
+	WHERE crs.run_id = $4 AND crs.tenant_id = $1 AND crs.fingerprint = %s)`
 
 // AutoFixBranchOccurrencesNotInRun marks the open occurrences on branchID of
 // the tool's findings of the given sources (what the run's reports of the
@@ -64,7 +62,7 @@ func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context
 				AND o.status = 'open'
 				AND `+ciToolMatchSQL+`
 				AND f.source = ANY($5::text[])
-				AND `+notSightedByRunsSQL("f.fingerprint", "$6::uuid[]")+`
+				AND `+fmt.Sprintf(notSightedByRunSQL, "f.fingerprint")+`
 		), `+ciJudgedCTE("gone", "$6::uuid[]")+`, fixed AS (
 			UPDATE finding_branch_occurrences o
 			SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
@@ -114,7 +112,7 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 				AND NOT `+secretFindingSQL("f")+`
 		), candidates AS MATERIALIZED (
 			SELECT o.id, o.tenant_id, o.branch_id, o.fingerprint, o.source, COUNT(*) OVER () AS open_total,
-				(`+notSightedByRunsSQL("o.fingerprint", "$7::uuid[]")+`
+				(`+fmt.Sprintf(notSightedByRunSQL, "o.fingerprint")+`
 				AND EXISTS (
 					SELECT 1 FROM (
 						SELECT cr.pipeline_id, cr.evaluated_at

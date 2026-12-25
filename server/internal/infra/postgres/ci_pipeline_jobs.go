@@ -68,9 +68,10 @@ func failedCapabilitySQL(failed, source string) string {
 		vulnerability.FindingSourceSecret, vulnerability.FindingSourceContainer, vulnerability.FindingSourceSCATool)
 }
 
-// ciJudgedCTE judges the rows of the relation from (id, source, fingerprint)
-// that no run of run $4's pipeline (runs, a uuid[] expression) reported: CTE
-// judged with id and kept, why the finding stays open or an empty text.
+// ciJudgedCTE judges the rows of the relation from (id, source, fingerprint),
+// which run $4 did not report, that no other run of its pipeline (runs, a
+// uuid[] expression) reported either: CTE judged with id and kept, why the
+// finding stays open or an empty text.
 //
 // When the pipeline that last reported it had one run of the tool, the rules
 // of run $4 decide (rulesKeptSQL). When it had several, this pipeline needs
@@ -98,7 +99,9 @@ func ciJudgedCTE(from, runs string) string {
 							` + ciLastSightingSQL("l.fingerprint", "seen.id", " AND cr.branch = "+ciCurrentBranchSQL) + `, l.last_id) END AS here_id
 				FROM (
 					SELECT g.id, g.source, g.fingerprint, COALESCE(` + ciRecentSightingSQL("g.fingerprint", "recent.id", "") + `, ` + ciLastSightingSQL("g.fingerprint", "seen.id", "") + `) AS last_id
-					FROM ` + from + ` g OFFSET 0
+					FROM ` + from + ` g
+					WHERE NOT EXISTS (SELECT 1 FROM ci_run_findings crs WHERE crs.run_id = ANY(` + runs + `) AND crs.tenant_id = $1 AND crs.fingerprint = g.fingerprint OFFSET 0)
+					OFFSET 0
 				) l OFFSET 0
 			) h
 		), blocks AS MATERIALIZED (
