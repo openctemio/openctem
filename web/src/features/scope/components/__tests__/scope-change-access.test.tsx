@@ -197,7 +197,7 @@ describe('a member without access to all assets', () => {
 describe('an exclusion that waits for somebody with access to all assets', () => {
   const HINT = /Waits for approval by someone with access to all assets/
   const waiting = {
-    ...exclusion('all'),
+    ...exclusion('own_pending'),
     status: 'pending',
     needs_full_access: true,
   } as ApiScopeExclusion
@@ -212,8 +212,17 @@ describe('an exclusion that waits for somebody with access to all assets', () =>
     expect(screen.getByRole('menuitem', { name: /Remove/ })).not.toHaveAttribute('aria-disabled')
   })
 
+  it('tells its author that it also covers an address they cannot see', () => {
+    api.exclusions = [{ ...waiting, hidden_address: true } as ApiScopeExclusion]
+    render(<ScopeExclusionsTable {...props} />)
+    expect(screen.getAllByText(/It also covers an address you cannot see/).length).toBeGreaterThan(
+      0
+    )
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
   it('is put in effect by a member with access to all assets', async () => {
-    api.exclusions = [waiting]
+    api.exclusions = [{ ...waiting, change_access: 'all' } as ApiScopeExclusion]
     api.settingsAccess = 'all'
     render(<ScopeExclusionsTable {...props} />)
     const user = await openMenu('pay.example.com')
