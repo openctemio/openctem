@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -71,30 +72,55 @@ func TestInfoMatchRerun_MatchesAsFindings(t *testing.T) {
 	}
 }
 
+// rerunLeftOut are the columns the comparison leaves out, each with its
+// reason. Every other column of every table with a tenant_id is compared, a
+// new one too.
+var rerunLeftOut = map[string]string{
+	"audit_log_chain.chain_position": "a sequence number: the place in the chain of the whole installation",
+	"dash_dirty_assets.id":           "a sequence number: the key of the row",
+}
+
 // footprint is what an organization's rows add up to: per table with a
-// tenant_id the number of rows, and the sum of each counter column. Numbers
-// from a sequence (an id, the place in the audit chain) are not counters.
-func (g *infoMatchRig) footprint(tn v2Tenant) map[string]int64 {
+// tenant_id the number of rows, and per column the sum of its numbers, how
+// often it is true, or how many rows have a value (texts, times, ids and
+// documents differ between two organizations by their nature).
+func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 	g.t.Helper()
 	rows, err := g.db.Query(`
-		SELECT c.table_name, COALESCE(string_agg(n.column_name::text, ',' ORDER BY n.column_name), '')
+		SELECT c.table_name, c.column_name, c.data_type
 		FROM information_schema.columns c
 		JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-		LEFT JOIN information_schema.columns n ON n.table_schema = c.table_schema AND n.table_name = c.table_name
-			AND n.data_type IN ('integer', 'bigint', 'smallint')
-			AND n.is_identity = 'NO' AND COALESCE(n.column_default, '') NOT LIKE 'nextval(%' AND n.column_name <> 'chain_position'
-		WHERE c.table_schema = 'public' AND c.column_name = 'tenant_id' AND c.data_type = 'uuid'
-		GROUP BY c.table_name`)
+		WHERE c.table_schema = 'public' AND EXISTS (SELECT 1 FROM information_schema.columns o
+			WHERE o.table_schema = c.table_schema AND o.table_name = c.table_name AND o.column_name = 'tenant_id' AND o.data_type = 'uuid')
+		ORDER BY c.table_name, c.ordinal_position`)
 	if err != nil {
 		g.t.Fatal(err)
 	}
-	tables := map[string]string{}
+	type column struct{ name, expr string }
+	tables, known := map[string][]column{}, map[string]bool{}
 	for rows.Next() {
-		var name, cols string
-		if err := rows.Scan(&name, &cols); err != nil {
+		var table, name, kind string
+		if err := rows.Scan(&table, &name, &kind); err != nil {
 			g.t.Fatal(err)
 		}
-		tables[name] = cols
+		known[table+"."+name] = true
+		if tables[table] == nil {
+			tables[table] = []column{{table, "count(*)::text"}}
+		}
+		if rerunLeftOut[table+"."+name] != "" {
+			continue
+		}
+		q := pq.QuoteIdentifier(name)
+		expr := "count(" + q + ")::text"
+		switch kind {
+		case "smallint", "integer", "bigint", "numeric":
+			expr = "COALESCE(sum(" + q + "), 0)::text"
+		case "real", "double precision":
+			expr = "round(COALESCE(sum(" + q + "), 0)::numeric, 3)::text"
+		case "boolean":
+			expr = "count(*) FILTER (WHERE " + q + ")::text"
+		}
+		tables[table] = append(tables[table], column{table + "." + name, expr})
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		g.t.Fatal(err)
@@ -102,26 +128,26 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]int64 {
 	if len(tables) < 100 {
 		g.t.Fatalf("only %d tables with a tenant_id: the check looks at nothing", len(tables))
 	}
-	out := map[string]int64{}
-	for name, cols := range tables {
-		names, exprs := []string{name}, []string{"count(*)"}
-		for _, c := range strings.FieldsFunc(cols, func(r rune) bool { return r == ',' }) {
-			names = append(names, name+"."+c)
-			exprs = append(exprs, "COALESCE(sum("+pq.QuoteIdentifier(c)+"), 0)::bigint")
+	for c := range rerunLeftOut {
+		if !known[c] {
+			g.t.Errorf("%s is left out of the comparison and does not exist", c)
 		}
-		vals := make([]int64, len(exprs))
-		ptrs := make([]any, len(exprs))
-		for i := range vals {
-			ptrs[i] = &vals[i]
+	}
+	out := map[string]string{}
+	for table, cols := range tables {
+		exprs, vals, ptrs := make([]string, len(cols)), make([]string, len(cols)), make([]any, len(cols))
+		for i := range cols {
+			exprs[i], ptrs[i] = cols[i].expr, &vals[i]
 		}
-		q := "SELECT " + strings.Join(exprs, ", ") + " FROM " + pq.QuoteIdentifier(name) + " WHERE tenant_id = $1"
+		q := "SELECT " + strings.Join(exprs, ", ") + " FROM " + pq.QuoteIdentifier(table) + " WHERE tenant_id = $1"
 		if err := g.db.QueryRow(q, tn.tenant.String()).Scan(ptrs...); err != nil {
-			g.t.Fatalf("%s: %v", name, err)
+			g.t.Fatalf("%s: %v", table, err)
+		}
+		if vals[0] == "0" {
+			continue
 		}
 		for i, v := range vals {
-			if v != 0 {
-				out[names[i]] = v
-			}
+			out[cols[i].name] = v
 		}
 	}
 	return out
@@ -185,7 +211,7 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 	g.job(bystander)
 	before := g.footprint(bystander)
 
-	run := func(interrupt, back func()) (map[string]int64, [3]int32) {
+	run := func(interrupt, back func()) (map[string]string, [3]int32) {
 		t.Helper()
 		tn := g.newTenant("nuclei")
 		j := g.job(tn)
@@ -208,22 +234,25 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 		return g.footprint(tn), [3]int32{n.discovered.Load(), n.exposed.Load(), n.findings.Load()}
 	}
 	clean, cleanCalls := run(nil, nil)
-	if clean["exposure_events"] != 20 || clean["findings"] != 2 || clean["sensor_result_quarantine"] != 1 {
+	if clean["exposure_events"] != "20" || clean["findings"] != "2" || clean["sensor_result_quarantine"] != "1" {
 		t.Fatalf("the clean run is not what the test compares with: %v", clean)
 	}
 	// The second attempt finds the assets of the first one in place, so the
 	// receipt says updated instead of created. The sum is the same.
-	received := func(f map[string]int64) {
+	received := func(f map[string]string) {
 		for _, table := range []string{"ingest_receipts", "ingest_receipt_tools", "dash_ingest_day"} {
-			if c, u := table+".assets_created", table+".assets_updated"; f[c]+f[u] > 0 {
-				f[c], f[u] = f[c]+f[u], 0
-			}
+			c, u := table+".assets_created", table+".assets_updated"
+			created, _ := strconv.Atoi(f[c])
+			updated, _ := strconv.Atoi(f[u])
+			f[c], f[u] = "", strconv.Itoa(created+updated)
 		}
 	}
 	received(clean)
 	for name, steps := range map[string][2]func(){
-		"at the exposures": {func() { g.store.lookups.Store(0); g.store.downAt.Store(10) }, func() { g.store.downAt.Store(0) }},
-		"at the findings":  {func() { ff.fails.Store(1) }, func() { ff.fails.Store(0) }},
+		// Two clean runs agree: what differs below comes from the retry.
+		"a second clean run": {},
+		"at the exposures":   {func() { g.store.lookups.Store(0); g.store.downAt.Store(10) }, func() { g.store.downAt.Store(0) }},
+		"at the findings":    {func() { ff.fails.Store(1) }, func() { ff.fails.Store(0) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, calls := run(steps[0], steps[1])
@@ -232,7 +261,7 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 			maps.Copy(keys, got)
 			for _, k := range slices.Sorted(maps.Keys(keys)) {
 				if got[k] != clean[k] {
-					t.Errorf("%s = %d, after one clean run %d", k, got[k], clean[k])
+					t.Errorf("%s = %q, after one clean run %q", k, got[k], clean[k])
 				}
 			}
 			if calls != cleanCalls {
