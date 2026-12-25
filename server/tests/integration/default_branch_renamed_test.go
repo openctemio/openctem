@@ -111,6 +111,9 @@ func (r *defaultRig) openOn(t *testing.T, name string) (rules []string) {
 		}
 		rules = append(rules, s)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return rules
 }
 
