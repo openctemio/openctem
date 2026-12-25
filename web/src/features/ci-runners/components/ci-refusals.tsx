@@ -434,7 +434,7 @@ export function recentRefusals(
 export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation()
   // One read: every load of the page pays it.
-  const { data } = useTrustRefusals({ enabled: canWrite })
+  const { data, error, mutate } = useTrustRefusals({ enabled: canWrite })
   const unverified = data?.unverified
   const sinceText = useRefusedSince()
   // The clock is read once per mount; a render must not change the answer.
@@ -444,6 +444,22 @@ export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
   const signed = sinceText(
     signedRefusals(unverified?.data ?? [], unverified?.configured_issuers ?? [], now).now
   )
+  const link =
+    'inline-flex items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  // Refused jobs that are already known stay; a failed read does not hide them.
+  if (error && n === 0 && !signed)
+    return (
+      <p
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+        data-testid="ci-refusal-notice"
+      >
+        <ShieldX className="size-4 shrink-0 text-warning" aria-hidden />
+        <span>{t('scans.ci.status.unchecked', 'Refused jobs could not be checked.')}</span>
+        <button type="button" onClick={() => void mutate()} className={link}>
+          {t('common.retry', 'Retry')}
+        </button>
+      </p>
+    )
   if (n === 0 && !signed) return null
   return (
     <p
@@ -463,10 +479,7 @@ export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
           )}
         </span>
       )}
-      <Link
-        href="/ci-cd?tab=connections&refused=1"
-        className="inline-flex items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
+      <Link href="/ci-cd?tab=connections&refused=1" className={link}>
         {t('scans.ci.refusals.noticeLink', 'See why')}
         <ArrowRight className="size-3.5" aria-hidden />
       </Link>

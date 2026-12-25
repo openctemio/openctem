@@ -7,24 +7,32 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CIConnections } from '../components/ci-connections'
 import { CIRefusalNotice } from '../components/ci-refusals'
+import viScans from '@/lib/i18n/dictionaries/vi/scans.json'
 
 let trust: unknown[] = []
 let records: unknown[] = []
 let perms: string[] = []
+let failed: string[] = []
+const again = vi.fn()
 const asked = vi.fn()
 const copy = vi.fn(async (_text: string) => true)
 
 vi.mock('../api/use-ci', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/use-ci')>()),
   useTrustConfigs: () => ({ data: { data: trust }, isLoading: false, mutate: vi.fn() }),
-  useTrustRefusals: () => ({
-    data: { data: [], unverified: { data: records, configured_issuers: trust } },
-    isLoading: false,
-    mutate: vi.fn(),
-  }),
+  useTrustRefusals: () =>
+    failed.includes('rules')
+      ? { error: new Error('503'), isLoading: false, mutate: again }
+      : {
+          data: { data: [], unverified: { data: records, configured_issuers: trust } },
+          isLoading: false,
+          mutate: again,
+        },
   useUnverifiedRefusals: ({ enabled = true }: { enabled?: boolean } = {}) => {
     asked(enabled)
-    return { data: enabled ? { data: records } : undefined, isLoading: false, mutate: vi.fn() }
+    if (enabled && failed.includes('tokens'))
+      return { error: new Error('503'), isLoading: false, mutate: again }
+    return { data: enabled ? { data: records } : undefined, isLoading: false, mutate: again }
   },
   useCISettings: () => ({ data: { require_oidc: true }, mutate: vi.fn() }),
 }))
@@ -67,6 +75,8 @@ describe('a job with the wrong audience', () => {
     trust = [gitlab()]
     records = [record()]
     perms = ['scans:ci:read', 'scans:ci:write']
+    failed = []
+    again.mockClear()
     asked.mockClear()
     copy.mockClear()
   })
@@ -78,6 +88,20 @@ describe('a job with the wrong audience', () => {
     // The accepted job stays in sight.
     expect(screen.getByTestId('ci-trust-health')).toHaveTextContent('Last accepted job')
     expect(screen.queryByTestId('ci-connections-refused-before')).not.toBeInTheDocument()
+  })
+
+  it('has the arrow of every row at the right edge, whatever the row says', () => {
+    trust = [gitlab(), gitlab({ id: 'c2', name: 'GitLab beta', last_used_at: undefined })]
+    render(<CIConnections />)
+    for (const health of screen.getAllByTestId('ci-trust-health')) {
+      expect(health.lastElementChild?.tagName).toBe('svg')
+      expect(health.lastElementChild).toHaveClass('ml-auto', 'shrink-0')
+    }
+  })
+
+  it('has one Vietnamese word for an accepted job', () => {
+    const job = Object.entries(viScans).filter(([k]) => k.startsWith('scans.ci.'))
+    expect(job.filter(([, text]) => /job được nhận/i.test(text))).toEqual([])
   })
 
   it('says it works, with the refusals before that, once a job was accepted again', () => {
@@ -180,5 +204,52 @@ describe('a job with the wrong audience', () => {
     expect(asked).not.toHaveBeenCalledWith(true)
     expect(screen.queryByTestId('ci-unverified-row')).not.toBeInTheDocument()
     expect(screen.getByTestId('ci-connections-status')).not.toHaveTextContent('refused')
+  })
+
+  it.each(['rules', 'tokens'])('is not green when the refusals did not load (%s)', async (list) => {
+    trust = [gitlab({ last_used_at: ago(0) })]
+    records = []
+    failed = [list]
+    window.history.replaceState({}, '', '/ci-cd?tab=connections&connection=c1')
+    render(<CIConnections />)
+    const status = screen.getByTestId('ci-connections-status')
+    expect(status).toHaveTextContent('Refused jobs could not be checked.')
+    expect(status.querySelector('.text-success')).toBeNull()
+    const health = screen.getByTestId('ci-sheet-health')
+    expect(health).toHaveTextContent('Refused jobs could not be checked.')
+    expect(health).not.toHaveTextContent('Healthy')
+    expect(screen.queryByText('No job of this connection was refused recently.')).toBeNull()
+    expect(status.querySelectorAll('button')).toHaveLength(1)
+    status.querySelector('button')!.click()
+    expect(again).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing about loading to a member who may only read', () => {
+    perms = ['scans:ci:read']
+    failed = ['rules', 'tokens']
+    render(<CIConnections />)
+    expect(screen.getByTestId('ci-connections-status')).not.toHaveTextContent('could not be')
+  })
+
+  it('shows the project and the audience of the last refused token as plain text', () => {
+    records = [
+      record({
+        token_audience: '<a href="https://evil.example.com">x</a>',
+        token_repository: 'https://evil.example.com/acme',
+      }),
+    ]
+    render(<CIConnections />)
+    const token = screen.getByTestId('ci-refused-token')
+    expect(token).toHaveTextContent('Last refused project')
+    expect(token).toHaveTextContent('<a href="https://evil.example.com">x</a>')
+    expect(token.querySelector('a')).toBeNull()
+  })
+
+  it('shows the audience of a token only where the audience is the reason', () => {
+    records = [record({ cause: 'expired', token_audience: 'aud-1', token_repository: 'acme/api' })]
+    render(<CIConnections />)
+    const token = screen.getByTestId('ci-refused-token')
+    expect(token).toHaveTextContent('acme/api')
+    expect(token).not.toHaveTextContent('aud-1')
   })
 })

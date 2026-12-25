@@ -2308,7 +2308,7 @@ a personal address, or be a work domain nobody has verified.
 | `/remediation/moves*`, `/remediation/tasks/{id}/splits|merges` (RFC-098) | — | every task involved must have all its findings in the caller's scope, and every named finding too (404 otherwise); another tenant's task is 404 |
 | `POST /remediation/tasks/{id}/resolve` (RFC-098) | — | `RequireAll(findings:remediation:write, findings:fix_apply)`; every finding of the task in the caller's scope; each finding moves only through the bulk path's legal steps and owner check |
 | `/remediation/tasks*` (new, RFC-098) | — | a task is listed and read through its in-scope findings only (counters, deadline and risk over those; `hidden_members` counts the rest; none visible = 404); a change needs every finding in scope; named findings must be in scope (404 otherwise) |
-| `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags` | bypass | out-of-scope ids skipped (counted as failed) |
+| `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags`, `/assets/bulk/keep-hidden` | bypass | out-of-scope ids skipped (counted as failed) |
 | `POST /assets/bulk/reactivate` | new | a deleted asset has no scope rows: a restricted member restores only what they deleted themselves; any other id is `not_found` |
 | `POST /approvals/{id}/{approve,reject,cancel}`; `GET /approvals` | bypass | 404 / list, total and status counts filtered in SQL |
 | `POST /findings/ai-triage/bulk`; `GET /findings/{id}/ai-triage/{triageId}` | bypass | out-of-scope ids reported as not found; a result is checked against its own finding |

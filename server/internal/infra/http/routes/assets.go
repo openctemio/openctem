@@ -50,6 +50,8 @@ func registerAssetRoutes(
 		r.POST("/bulk/tags", h.BulkChangeTags, middleware.Require(permission.AssetsWrite))
 		// Undoes a delete: who may delete may take it back.
 		r.POST("/bulk/reactivate", h.BulkRestore, middleware.Require(permission.AssetsDelete))
+		// Archived or retired assets that were seen again stay hidden.
+		r.POST("/bulk/keep-hidden", h.KeepHidden, middleware.Require(permission.AssetsWrite))
 		// Owners say an asset is theirs or not (assets:read; the service lets
 		// only a listed owner or an assets:write holder answer).
 		r.POST("/owner-confirmation/bulk", h.AnswerOwnerConfirmationBulk, middleware.Require(permission.AssetsRead))

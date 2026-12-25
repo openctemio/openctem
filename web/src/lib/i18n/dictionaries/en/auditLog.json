@@ -80,6 +80,7 @@
   "auditLog.action.asset.duplicate_merged": "Asset duplicate merged",
   "auditLog.action.asset.governed_tags_changed": "Asset governed tags changed",
   "auditLog.action.asset.imported": "Asset imported",
+  "auditLog.action.asset.kept_hidden": "Assets seen again kept hidden",
   "auditLog.action.asset.lifecycle_run": "Asset lifecycle run",
   "auditLog.action.asset.lifecycle_snoozed": "Asset lifecycle snoozed",
   "auditLog.action.asset.lifecycle_unsnoozed": "Asset lifecycle unsnoozed",

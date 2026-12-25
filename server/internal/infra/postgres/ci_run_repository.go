@@ -121,6 +121,11 @@ func (r *CIRunRepository) CreateTrustConfig(ctx context.Context, c *cirun.TrustC
 	return err
 }
 
+// normalizedAudienceSQL is cirun.NormalizeAudience of the stored audience: one
+// saved before audiences were normalised may hold white space, and an edit
+// that changes nothing else keeps the audience.
+const normalizedAudienceSQL = `regexp_replace(btrim(audience, E' \t\r\n'), '^(` + cirun.DefaultAudiencePrefix + `)[ \t\r\n]+', '\1')`
+
 // UpdateTrustConfig changes a configuration of the tenant, only while it is
 // still at the version c was read at (c.UpdatedAt): a read-modify-write that
 // raced another change (an administrator's edit, a new-repository approval,
@@ -137,8 +142,8 @@ func (r *CIRunRepository) UpdateTrustConfig(ctx context.Context, c *cirun.TrustC
 			updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond'),
 			key_source = $10, signing_keys = $11, signing_keys_updated_at = $12,
 			-- A changed audience withdraws the trust: no legacy audience survives it.
-			legacy_audience = CASE WHEN audience = $5::text THEN legacy_audience END,
-			legacy_audience_until = CASE WHEN audience = $5::text THEN legacy_audience_until END
+			legacy_audience = CASE WHEN `+normalizedAudienceSQL+` = $5::text THEN legacy_audience END,
+			legacy_audience_until = CASE WHEN `+normalizedAudienceSQL+` = $5::text THEN legacy_audience_until END
 		WHERE tenant_id = $1 AND id = $2 AND updated_at = $13
 		RETURNING updated_at`,
 		c.TenantID.String(), c.ID.String(), c.Name, c.Issuer, c.Audience, rules, c.DefaultBranch, c.Enabled, c.ManageScope,

@@ -80,6 +80,7 @@
   "auditLog.action.asset.duplicate_merged": "Đã gộp tài sản trùng lặp",
   "auditLog.action.asset.governed_tags_changed": "Đã đổi thẻ được quản lý của tài sản",
   "auditLog.action.asset.imported": "Đã nhập tài sản",
+  "auditLog.action.asset.kept_hidden": "Giữ ẩn các tài sản lại xuất hiện",
   "auditLog.action.asset.lifecycle_run": "Đã chạy vòng đời tài sản",
   "auditLog.action.asset.lifecycle_snoozed": "Đã tạm hoãn vòng đời tài sản",
   "auditLog.action.asset.lifecycle_unsnoozed": "Đã bỏ tạm hoãn vòng đời tài sản",
