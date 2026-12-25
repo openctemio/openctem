@@ -23,7 +23,6 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -39,6 +38,7 @@ import type { Integration } from '../types/integration.types'
 import { refreshTicketSync } from '../api/use-ticket-sync'
 import { BreakText } from '@/features/shared/components/break-text'
 import { useMappingProfiles } from '@/features/ticket-mapping/api/use-ticket-mapping-api'
+import { SecretField } from '@/features/shared/components/secret-field'
 
 const MIN_SECRET_LENGTH = 16
 const PROFILE_PAGE = 100
@@ -252,10 +252,8 @@ export function JiraWebhookDialog({
                   {t('settings.jiraWebhook.enterLabel', 'Or enter the secret from Jira')}
                 </Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
+                  <SecretField
                     id="jira-webhook-secret"
-                    type="password"
-                    autoComplete="off"
                     value={entered}
                     onChange={(e) => setEntered(e.target.value)}
                     placeholder={t(

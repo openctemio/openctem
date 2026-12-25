@@ -37,6 +37,7 @@ import {
   PageHeader,
   StackedCell,
   PageStack,
+  SecretField,
 } from '@/features/shared'
 import {
   IntegrationList,
@@ -308,9 +309,8 @@ export default function SIEMIntegrationPage() {
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="siem-token">{t('siemIntegration.form.token', 'HEC token')}</Label>
-                  <Input
+                  <SecretField
                     id="siem-token"
-                    type="password"
                     placeholder="00000000-0000-0000-0000-000000000000"
                     value={form.token}
                     onChange={(e) => setForm({ ...form, token: e.target.value })}

@@ -1,8 +1,7 @@
 /**
- * A browser takes a password field for a sign-in: it fills it, offers to save
- * what was typed and may replace the person's own saved password with a key.
- * Keys and tokens are therefore typed into a SecretField, in a form of their
- * own, never beside a password of a person.
+ * A browser takes a password field for a sign-in and mixes keys up with saved
+ * passwords. Keys and tokens are therefore typed into a SecretField, in a form
+ * of their own, never beside a password of a person (docs/ui/secret-field.md).
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
