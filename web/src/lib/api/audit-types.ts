@@ -187,6 +187,8 @@ export type AuditAction =
   | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
+  | 'suppression_rule.created'
+  | 'control_test.result_recorded'
   | 'exposure.disposition_requested'
   | 'exposure.disposition_approved'
   | 'exposure.disposition_self_approved'
@@ -274,6 +276,7 @@ export type AuditResourceType =
   | 'scope_target'
   | 'scope_exclusion'
   | 'suppression_rule'
+  | 'control_test'
   | 'exposure'
   | 'easm_seed'
   | 'report_schedule'
@@ -408,6 +411,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'scan_zone.sensor_unassigned': 'Sensor unassigned from scan zone',
   'scope_exclusion.created': 'Scope exclusion requested',
   'suppression_rule.self_approved': 'Suppression rule self-approved by owner',
+  'suppression_rule.created': 'Suppression rule created',
   'exposure.disposition_requested': 'Exposure disposition requested',
   'exposure.disposition_approved': 'Exposure disposition approved by a second approver',
   'exposure.disposition_self_approved': 'Exposure disposition self-approved by owner',

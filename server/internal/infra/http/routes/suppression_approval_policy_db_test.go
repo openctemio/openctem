@@ -34,6 +34,7 @@ type rulePolicyHarness struct {
 	*authzPolicyHarness
 	stepUp *approverStepUp
 	repo   *postgres.SuppressionRepository
+	svc    *suppression.Service
 	policy *failingRulePolicy
 }
 
@@ -53,6 +54,7 @@ func (p *failingRulePolicy) EvaluateRule(ctx context.Context, rule *suppression.
 func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 	gate, policy := &approverStepUp{}, &failingRulePolicy{}
 	var suppRepo *postgres.SuppressionRepository
+	var suppSvc *suppression.Service
 	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
 		log := logger.NewNop()
 		ts := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log,
@@ -63,6 +65,7 @@ func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 		repo := postgres.NewSuppressionRepository(db)
 		suppRepo = repo
 		svc := suppression.NewService(repo, log)
+		suppSvc = svc
 		svc.SetApproverDirectory(repo)
 		policy.PolicySource = finding.NewRulePolicyEvaluator(vuln, repo)
 		svc.SetApprovalPolicy(policy)
@@ -74,7 +77,7 @@ func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	h := newChangeAuditHarness(t)
-	return &rulePolicyHarness{authzPolicyHarness: h, stepUp: gate, repo: suppRepo, policy: policy}
+	return &rulePolicyHarness{authzPolicyHarness: h, stepUp: gate, repo: suppRepo, svc: suppSvc, policy: policy}
 }
 
 func (h *rulePolicyHarness) org() string {

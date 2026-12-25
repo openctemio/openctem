@@ -159,7 +159,8 @@ func (z FrozenFinding) withDecision(live RunFinding) RunFinding {
 		IsInKEV: z.IsInKEV, EPSSScore: z.EPSSScore, FixAvailable: z.FixAvailable, FirstDetectedAt: z.FirstDetectedAt,
 		LastReopenedAt: z.LastReopenedAt, SecretValid: z.SecretValid, SecretType: z.SecretType, SecretFingerprint: z.SecretFingerprint,
 		Package: z.Package, PackageVersion: z.PackageVersion, PackageType: z.PackageType, FixedVersions: z.FixedVersions,
-		Status: live.Status, AcceptanceExpiresAt: live.AcceptanceExpiresAt, Suppressed: live.Suppressed}
+		Status: live.Status, AcceptanceExpiresAt: live.AcceptanceExpiresAt, Suppressed: live.Suppressed,
+		ExceptionShort: live.ExceptionShort}
 }
 
 // NewJudgeSnapshot records what in was computed with.

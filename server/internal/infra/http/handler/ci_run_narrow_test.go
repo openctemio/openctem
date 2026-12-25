@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -236,6 +237,43 @@ func TestCIRunNarrow_NoPipelineFilter(t *testing.T) {
 		h.ListRuns(w, ciReader(tenantRequest(http.MethodGet, q, "", tenant), perm))
 		if w.Code != want {
 			t.Errorf("%s: %d %s, want %d", perm, w.Code, w.Body.String(), want)
+		}
+	}
+}
+
+// namingCIService names the exception behind each reason that says one is short
+// of approval, as the service does.
+type namingCIService struct{ listCIService }
+
+func (*namingCIService) NameShortExceptions(_ context.Context, _ *cirun.Run, v *cirunapp.Verdict) {
+	for i := range v.Reasons {
+		if v.Reasons[i].ExceptionShort {
+			v.Reasons[i].Exception = "EXCEPTION name"
+		}
+	}
+}
+
+// The name of the exception that lacks an approval goes to a reader of
+// exceptions, on a reason that says so to this reader.
+func TestCIRunNarrow_ExceptionName(t *testing.T) {
+	tenant := shared.NewID()
+	run := fullCIRun(tenant)
+	run.VerdictDetail = json.RawMessage(`{"run_id":"r","verdict":"fail","reasons":[
+		{"code":"severity","message":"FINDING high","finding_id":"FINDING-id","fingerprint":"FINDING-fp","severity":"high","exception_short":true}]}`)
+	h := NewCIAdminHandler(&namingCIService{listCIService{fakeCIService: fakeCIService{run: run}}}, nil, logger.NewNop())
+	for name, c := range map[string]struct {
+		perms []permission.Permission
+		named bool
+	}{
+		"wide, exceptions":             {[]permission.Permission{permission.CIRead, permission.SuppressionsRead}, true},
+		"wide":                         {[]permission.Permission{permission.CIRead}, false},
+		"runs, findings, exceptions":   {[]permission.Permission{permission.CIRunsRead, permission.FindingsRead, permission.SuppressionsRead}, true},
+		"runs, findings":               {[]permission.Permission{permission.CIRunsRead, permission.FindingsRead}, false},
+		"runs, exceptions, no finding": {[]permission.Permission{permission.CIRunsRead, permission.SuppressionsRead}, false},
+	} {
+		code, body := getCIRun(t, h, tenant, run, c.perms...)
+		if code != http.StatusOK || strings.Contains(body, "EXCEPTION name") != c.named {
+			t.Errorf("%s: %d, want the name shown: %v: %s", name, code, c.named, body)
 		}
 	}
 }

@@ -50,8 +50,9 @@ Rules follow the organization's approval policy (RFC-111,
   own approval failed at creation, or the level was relaxed afterwards, one
   other eligible person approves it (`Result.ForWaiting`).
 - **Who approves:** members with `findings:suppressions:approve` (owners and
-  admins included), never the requester (except the lone-owner path above) and
-  never an owner of the asset of a matched finding or of the rule's asset.
+  admins included), never the requester or a person who changed what the
+  waiting rule matches (its rule id, tool or path; both except the lone-owner
+  path above) and never an owner of the asset of a matched finding or of the rule's asset.
   The security pool and its fallback work as for finding requests.
 - **Sign-offs:** each approval is a row in `approval_signoffs`
   (`subject_type = suppression_rule`); the last required one approves the rule
@@ -69,6 +70,51 @@ Rules follow the organization's approval policy (RFC-111,
   of the worst finding it matches at approval (the approval is refused
   otherwise; edit the end).
 - CI inline-ignore requests are created with `reason_code = risk_accepted`.
+
+The audit log also has `suppression_rule.created` (who requested the rule and
+what it matches) and, when the levels let the requester put it in force without
+another person, at creation or by an edit, `suppression_rule.approved` with
+`decided_alone` (High). A request made by a pipeline is recorded in the rule's own trail only.
+
+### A rule in force follows the levels of today
+
+The tier a rule was approved under says how many people stand behind it
+(`Rule.ApprovedTier`; a rule from before tiers were stored counts as `peer`
+when another person approved it, else `single`). A rule closes a **new**
+finding only when that tier is at least the one the finding needs now under the
+organization's policy and levels (`approvalpolicy.RuleNeeds`,
+`Rule.EnoughFor`). When several rules match, the first with enough approvals
+decides. So after an organization raises a level, or when a more serious
+finding appears than the rule was approved for:
+
+- the rule keeps what it closed and closes no new finding it is short for;
+- the CI gate counts such a finding too, and its reason says that an exception
+  matches but a second approval is missing (`exception_short`; the one line of
+  a library says for how many of its vulnerabilities), without naming the
+  exception: the verdict reaches pipeline logs. The run's page in the console
+  names it for a reader with `findings:suppressions:read`. On the line of a
+  library the name shows only when the exception matches the worst finding of
+  that line;
+- `GET /api/v1/suppressions/{id}` returns `needs_tier` and
+  `waiting_findings` (open findings in the reader's data scope it is short
+  for), the list returns `below_level` for a rule under what the level asks of
+  every rule, and `GET /api/v1/findings/{id}` returns `approval_short`;
+- the same approve call adds the missing approval. An earlier approver counts
+  only while they are active, still hold the permission and changed nothing the
+  rule matches, and never twice. The policy is judged again under the rule's
+  lock, so two approvals at once cannot both be the last. The last one closes
+  the waiting findings in the same transaction and the audit log carries their
+  number and `raised_from`. A stop before the end leaves no approval and no
+  closed finding, so approving again is safe.
+
+What a new finding needs is judged on its severity, priority, exploitation
+signals and asset, so ingest classifies a batch before it applies the rules
+(`FindingProcessor.classifyAndDecide`). Anything that could not be read counts
+as the most serious. A finding a rule closes announces no priority change, gets
+no due date and sends no created event. When the levels cannot be read the
+import stops before it writes, and the CI gate counts every finding a rule
+matches. With both levels off nothing here applies, apart from a stricter cell
+the organization set.
 
 ## Every rule ends
 
@@ -110,7 +156,8 @@ flag before and after.
   the suppressions module toggle is honored.
 - **CI gate.** The gate excludes a finding an active rule covers at evaluation
   time, so a rule approved after a finding was first seen counts at once.
-- **Sensors.** Sensors read the active rules of their organization.
+- **Sensors.** Sensors read the active rules of their organization, without the
+  tiers: a gate a sensor evaluates on its own honors every active rule.
 
 ### Which findings an approval changes
 
@@ -132,7 +179,7 @@ flag before and after.
 - Bounded: one approval changes at most 10 000 findings
   (`suppression.MaxFindingsAppliedOnApprove`). Beyond that the preview and the
   response say `capped`; the remaining findings stay open, and the CI gate and
-  ingest still honor the rule for them.
+  ingest still honor the rule for them, where it has enough approvals.
 - The update re-checks tenant, status and source under a row lock, so a
   finding someone moved after it was read is skipped.
 
