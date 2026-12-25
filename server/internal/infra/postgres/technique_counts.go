@@ -44,7 +44,7 @@ func (r *FindingRepository) CountByTechnique(ctx context.Context, filter vulnera
 // CountByTechnique counts an organization's simulations per ATT&CK tactic,
 // technique and last result.
 func (r *SimulationRepository) CountByTechnique(ctx context.Context, tenantID shared.ID) ([]simulation.TechniqueCount, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT COALESCE(mitre_tactic, ''), mitre_technique_id,
+	rows, err := r.db.QueryContext(ctx, `SELECT COALESCE(mitre_tactic, ''), COALESCE(mitre_technique_id, ''),
 			COALESCE(MAX(mitre_technique_name), ''), COALESCE(last_result, ''), COUNT(*)
 		FROM attack_simulations
 		WHERE tenant_id = $1 AND COALESCE(mitre_technique_id, '') <> ''
