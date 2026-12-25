@@ -2477,6 +2477,19 @@ func (s *AssetService) GetAssetDisplayInfo(ctx context.Context, tenantID string,
 	return result, nil
 }
 
+// RepositoryFacts reads what is known about the tenant's repositories: the
+// stored extension fills in a default branch and a visibility nobody said.
+func (s *AssetService) RepositoryFacts(ctx context.Context, tenantID string, assetIDs ...shared.ID) (map[shared.ID]assetdom.RepositoryFacts, error) {
+	if s.repoExtRepo == nil {
+		return map[shared.ID]assetdom.RepositoryFacts{}, nil
+	}
+	parsedTenantID, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+	}
+	return s.repoExtRepo.KnownFacts(ctx, parsedTenantID, assetIDs)
+}
+
 // GetAssetWithRepository retrieves an asset with its repository extension.
 // Security: Requires tenantID to prevent cross-tenant data access.
 func (s *AssetService) GetAssetWithRepository(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, *assetdom.RepositoryExtension, error) {

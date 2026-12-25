@@ -44,7 +44,8 @@ func checkGivenDefault(name, source string) error {
 // useGivenDefault makes the named branch the default branch of a stored
 // repository, creating its row when there is none, and puts the name of the
 // default branch it has now on repoExt (saving that is the caller's). A name
-// from the code host never replaces a person's choice, and neither does any
+// from the code host is kept beside the default branch, so the repository page
+// can ask when they differ; it never replaces a person's choice, and neither does any
 // name while a repository is added again (adding): an add is no edit. The
 // change is nil when the default branch stays the same.
 func (s *AssetService) useGivenDefault(ctx context.Context, repoExt *assetdom.RepositoryExtension, name, source string, adding bool) (*DefaultBranchChange, error) {
@@ -56,6 +57,11 @@ func (s *AssetService) useGivenDefault(ctx context.Context, repoExt *assetdom.Re
 		return nil, nil
 	}
 	id, fromHost := repoExt.AssetID(), source == DefaultBranchFromCodeHost
+	if fromHost {
+		if err := s.branchRepo.RecordHostDefault(ctx, id, name); err != nil {
+			return nil, err
+		}
+	}
 	before, err := s.defaultBranchOf(ctx, id)
 	if err != nil {
 		return nil, err

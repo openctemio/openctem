@@ -72,6 +72,10 @@ const ALLOWED: { path: RegExp; why: string }[] = [
   },
   { path: /^src\/lib\/i18n\/dictionaries\//, why: 'CI/CD integration copy' },
   { path: /^src\/app\/\(dashboard\)\/settings\/api-keys\//, why: 'example key name "CI pipeline"' },
+  {
+    path: /^src\/features\/repositories\/components\/(set-default-branch-dialog|repository-workspace\.test)\.tsx$/,
+    why: 'asks a person to run their CI pipeline once',
+  },
   { path: /^src\/lib\/sanitize-markdown/, why: 'the markdown rendering pipeline' },
   {
     path: /^src\/components\/ui\/markdown-preview-xss\.test\.tsx$/,

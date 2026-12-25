@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
@@ -31,10 +32,21 @@ func (s *Service) SetSuppressionRules(rules SuppressionRules) {
 	s.rules = rules
 }
 
+// exceptionNeedsReader tells how many people an exception needs now
+// (*suppression.Service). Rules without it cover whatever they match.
+type exceptionNeedsReader interface {
+	RuleNeeds(ctx context.Context, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error)
+}
+
+var _ exceptionNeedsReader = (*suppression.Service)(nil)
+
 // applyActiveRules marks as suppressed every finding an active suppression
 // rule of the tenant covers. Rules are matched on the finding's stored tool,
-// rule, path and asset; a failure to load them leaves the findings as they
-// are (they then count: fail closed).
+// rule, path and asset, and cover it only when they were approved by as many
+// people as the finding needs under the organization's level of now, as at
+// import. A finding only such a short rule matches counts, and says so. A
+// failure to load the rules leaves the findings as they are; a failure to
+// read the levels makes every matched finding count (both fail closed).
 func (s *Service) applyActiveRules(ctx context.Context, tenantID shared.ID, findings []cirun.RunFinding, assetID shared.ID) {
 	if s.rules == nil || len(findings) == 0 {
 		return
@@ -47,17 +59,83 @@ func (s *Service) applyActiveRules(ctx context.Context, tenantID shared.ID, find
 	if len(rules) == 0 {
 		return
 	}
+	var needs *approvalpolicy.RuleNeeds
+	unread := false
+	if r, ok := s.rules.(exceptionNeedsReader); ok {
+		if needs, err = r.RuleNeeds(ctx, tenantID); err != nil {
+			s.log.Warn("ci gate: approval levels of the exceptions not read", "error", logger.SanitizeError(err))
+			unread = true
+		}
+	}
 	for i := range findings {
-		f := &findings[i]
-		// A finding the ingest already stamped suppressed is matched too,
-		// for the name of the rule that covers it.
-		m := suppression.FindingMatch{ToolName: f.ToolName, RuleID: f.RuleID, FilePath: f.FilePath, AssetID: assetID}
-		for _, r := range rules {
-			if r.Matches(m) {
-				f.Suppressed = true
-				f.SuppressedBy = r.Name()
-				break
-			}
+		coverByRules(&findings[i], rules, assetID, func(r *suppression.Rule, f approvalpolicy.Facts) bool {
+			return !unread && (needs == nil || r.EnoughFor(*needs, f))
+		})
+		if unread {
+			findings[i].ExceptionShort, findings[i].ShortException = false, ""
+		}
+	}
+}
+
+// coverByRules marks f with the first rule that matches it and has enough
+// approvals; when only others match, f is not suppressed (whatever a rule
+// applied to it before) and names the first of them.
+func coverByRules(f *cirun.RunFinding, rules []*suppression.Rule, assetID shared.ID, enough func(*suppression.Rule, approvalpolicy.Facts) bool) {
+	// A finding the ingest already stamped suppressed is matched too, for the
+	// name of the rule that covers it.
+	m := suppression.FindingMatch{ToolName: f.ToolName, RuleID: f.RuleID, FilePath: f.FilePath, AssetID: assetID}
+	facts := approvalpolicy.Facts{Severity: f.Severity, PriorityClass: f.PriorityClass, KEV: f.IsInKEV, EPSS: f.EPSSScore,
+		ExploitValidated: f.ExploitValidated, CrownJewel: f.CrownJewel, InternetExposed: f.InternetExposed}
+	short := ""
+	matched := false
+	for _, r := range rules {
+		if !r.Matches(m) {
+			continue
+		}
+		if enough(r, facts) {
+			f.Suppressed, f.SuppressedBy = true, r.Name()
+			return
+		}
+		if !matched {
+			matched, short = true, r.Name()
+		}
+	}
+	if matched {
+		f.Suppressed, f.SuppressedBy = false, ""
+		f.ExceptionShort, f.ShortException = true, short
+	}
+}
+
+// NameShortExceptions fills in, for a reader who may read exceptions, the name
+// of the exception behind each reason of the run's verdict that is short of
+// approval. The names are read now: the stored verdict has none. A failure
+// leaves them out.
+func (s *Service) NameShortExceptions(ctx context.Context, run *cirun.Run, v *Verdict) {
+	if run == nil || v == nil {
+		return
+	}
+	var fps []string
+	for _, r := range v.Reasons {
+		if r.ExceptionShort && r.Fingerprint != "" {
+			fps = append(fps, r.Fingerprint)
+		}
+	}
+	if len(fps) == 0 {
+		return
+	}
+	findings, err := s.repo.FindingsByFingerprints(ctx, run.TenantID, run.RepositoryAssetID, fps)
+	if err != nil {
+		s.log.Warn("ci run: exceptions short of approval not named", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
+		return
+	}
+	s.applyActiveRules(ctx, run.TenantID, findings, run.RepositoryAssetID)
+	names := make(map[string]string, len(findings))
+	for _, f := range findings {
+		names[f.Fingerprint] = f.ShortException
+	}
+	for i := range v.Reasons {
+		if v.Reasons[i].ExceptionShort {
+			v.Reasons[i].Exception = names[v.Reasons[i].Fingerprint]
 		}
 	}
 }

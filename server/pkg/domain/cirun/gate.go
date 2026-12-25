@@ -431,6 +431,12 @@ type GateReason struct {
 	// with. SecretType is the kind of a secret.
 	PreExisting bool   `json:"pre_existing,omitempty"`
 	SecretType  string `json:"secret_type,omitempty"`
+	// ExceptionShort: an exception matches the finding, or one of those the
+	// line stands for, but not enough people approved it. Exception names it,
+	// only when a reader who may read exceptions opens the run in the console:
+	// the stored verdict, which goes to pipeline logs, never carries the name.
+	ExceptionShort bool   `json:"exception_short,omitempty"`
+	Exception      string `json:"exception,omitempty"`
 	// Count is how many findings the line stands for (absent: one). A line
 	// for a library names it, its installed version and the version to move
 	// to (absent: not known); FindingID is then its worst finding, and
@@ -440,6 +446,37 @@ type GateReason struct {
 	PackageVersion string `json:"package_version,omitempty"`
 	FixedVersion   string `json:"fixed_version,omitempty"`
 	FixedCount     int    `json:"fixed_count,omitempty"`
+}
+
+// exceptionNote starts what a line says about an exception that matches
+// without enough approvals. It ends the message.
+const exceptionNote = "; an exception matches "
+
+// withShortException is r saying that short of its findings match an exception
+// that lacks an approval.
+func (r GateReason) withShortException(short int) GateReason {
+	if short == 0 {
+		return r
+	}
+	what := "it"
+	if n := r.Findings(); n > 1 {
+		what = fmt.Sprintf("%d of %d", short, n)
+	}
+	r.ExceptionShort = true
+	r.Message += exceptionNote + what + ", but a second approval of that exception is missing"
+	return r
+}
+
+// WithoutException is r without a word about the exception that lacks an
+// approval, for a verdict strangers read.
+func (r GateReason) WithoutException() GateReason {
+	if r.ExceptionShort {
+		if i := strings.LastIndex(r.Message, exceptionNote); i >= 0 {
+			r.Message = r.Message[:i]
+		}
+	}
+	r.ExceptionShort, r.Exception = false, ""
+	return r
 }
 
 // GateSummary counts the run's findings.
