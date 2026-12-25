@@ -57,6 +57,12 @@ var (
 	ErrSSOSecretNeededForMove = fmt.Errorf("%w: changing the issuer requires entering the client secret again", shared.ErrValidation)
 	ErrSSONoEmail             = errors.New("SSO provider did not return an email address")
 	ErrSSOInvalidIDToken      = errors.New("SSO id_token failed validation")
+	// ErrSSONotFresh: a new sign-in at the provider was asked for and the
+	// provider did not confirm one.
+	ErrSSONotFresh = errors.New("the identity provider did not confirm a new sign-in")
+	// ErrSSOLinkOtherAddress: a link without a confirmed new sign-in, for an
+	// identity whose address is not the account's.
+	ErrSSOLinkOtherAddress = errors.New("the identity's address is not the account's")
 	// ErrSSOProviderMisconfigured: an organization's Entra ID provider names
 	// no single directory (empty, common, organizations, consumers or a
 	// domain name instead of the directory id). Such a provider would accept

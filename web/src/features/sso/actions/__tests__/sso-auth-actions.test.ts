@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const jar = new Map<string, string>()
 const deleted: string[] = []
@@ -14,10 +14,56 @@ vi.mock('@/lib/api/browser-context-headers', () => ({
   browserContextHeaders: vi.fn(async () => ({})),
 }))
 
+import { env } from '@/lib/env'
 import { bindingCookieName } from '@/features/auth/lib/browser-binding'
 import { handleSSOCallback } from '../sso-auth-actions'
 
 const attemptCookies = ['sso_state', 'sso_redirect', bindingCookieName('sso')]
+
+describe('handleSSOCallback after signing in again', () => {
+  const fetchMock = vi.fn()
+  const calls = () => fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)
+  beforeEach(() => {
+    jar.clear()
+    deleted.length = 0
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    jar.set('sso_state', 's')
+    jar.set(bindingCookieName('sso'), 'bind')
+    jar.set(env.auth.cookieName, 'old.access.token')
+    jar.set(env.auth.refreshCookieName, 'old.refresh.token')
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  const signedIn = () =>
+    new Response(JSON.stringify({ access_token: 'n.n.n', refresh_token: 'r.r.r' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+
+  it('ends the former session once the new one is there', async () => {
+    jar.set('sso_reauth', '1')
+    fetchMock.mockResolvedValueOnce(signedIn()).mockResolvedValueOnce(new Response('{}'))
+    expect((await handleSSOCallback('google_workspace', 'code', 's')).success).toBe(true)
+    expect(calls()).toEqual(['/api/v1/auth/sso/google_workspace/callback', '/api/v1/auth/logout'])
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({
+      refresh_token: 'old.refresh.token',
+    })
+  })
+
+  it('keeps the session when the provider confirmed nothing', async () => {
+    jar.set('sso_reauth', '1')
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'SSO_SIGN_IN_NOT_FRESH' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    const res = await handleSSOCallback('google_workspace', 'code', 's')
+    expect(res).toMatchObject({ success: false, code: 'SSO_SIGN_IN_NOT_FRESH' })
+    expect(calls()).toEqual(['/api/v1/auth/sso/google_workspace/callback'])
+    expect(deleted).not.toContain(env.auth.refreshCookieName)
+  })
+})
 
 describe('handleSSOCallback single-use cookies', () => {
   beforeEach(() => {
