@@ -19,6 +19,8 @@ export interface APIKey {
   revoked_at?: string
   /** An active key minted for longer than the organization's current maximum. */
   exceeds_org_max?: boolean
+  /** How many assets an active reading key sees: its owner's teams' only. */
+  visible_assets?: number
   /** read: read-only key; import: may only send scan reports (service accounts). */
   access?: 'read' | 'import'
   import_asset_group_id?: string

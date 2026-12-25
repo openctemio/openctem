@@ -152,7 +152,7 @@ func toAuditLogResponse(log *audit.AuditLog) AuditLogResponse {
 		ResourceType: log.ResourceType().String(),
 		ResourceID:   log.ResourceID(),
 		ResourceName: log.ResourceName(),
-		Changes:      log.Changes(),
+		Changes:      auditsvc.MaskChanges(log.Changes()),
 		Result:       log.Result().String(),
 		Severity:     log.Severity().String(),
 		Message:      log.Message(),

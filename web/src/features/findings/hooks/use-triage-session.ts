@@ -12,6 +12,7 @@ import { fetchTriageWindow, type TriageWindow } from '../api/triage-api'
 import {
   TRIAGE_LIST_PATH,
   TRIAGE_WINDOW,
+  markFinal,
   mergeWindow,
   moveTo,
   needsWindow,
@@ -188,6 +189,11 @@ export function useTriageSession(query: string | null) {
     })
   }, [])
 
+  /** Keeps a decision on the stack as one Undo names but cannot walk back. */
+  const keepFinal = useCallback((entry: TriageUndo) => {
+    setSession((s) => (s ? markFinal(s, entry) : s))
+  }, [])
+
   const retry = useCallback(() => {
     const s = sessionRef.current
     setLoadError(null)
@@ -206,6 +212,7 @@ export function useTriageSession(query: string | null) {
     lastUndo,
     reverted,
     dropUndo,
+    keepFinal,
     retry,
   }
 }

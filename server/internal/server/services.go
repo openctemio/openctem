@@ -2412,6 +2412,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// them immediately (the key's own status can't reflect member lifecycle).
 	// The account must be active too. Fails closed on a lookup error.
 	s.APIKey.SetMembershipChecker(apikey.NewMembershipChecker(repos.Tenant, repos.User, s.OrganizationGate))
+	// How many assets a key reads, shown before it is made and in the list.
+	s.APIKey.SetReachCounter(repos.DataScope)
 	// Audit oct_ key create / revoke / delete.
 	s.APIKey.SetAuditService(s.Audit)
 	// During an encryption-key rotation, keys hashed under the old key
