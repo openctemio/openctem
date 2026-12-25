@@ -87,7 +87,7 @@ interface ZoneCoverageCardProps {
 
 /**
  * Coverage warnings this card already states in its own words (translated):
- * the counts, the zones without an online sensor and the public-address
+ * the counts, the zones without a sensor that can take work and the public-address
  * label. Any other code the API adds is listed as it comes.
  */
 const SHOWN_WARNINGS = new Set([
