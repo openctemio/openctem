@@ -35,7 +35,8 @@ Status: shipped (web). No API endpoint of its own.
   protocol-relative URL or a backslash, becomes `/findings`). Exit can never
   be turned into an open redirect.
 - Moving to the next finding costs one read (`GET /findings/{id}`), plus a
-  window every 25 findings (and the AI triage read, when that card is on).
+  window every 25 findings (and the AI triage read, when that card is on, and
+  `GET /findings/{id}/retests` for a finding this person may retest).
 
 ## Finding view
 
@@ -60,7 +61,7 @@ decision calls the endpoint the finding page calls, with the shown
 | `a` | Request risk acceptance | The approval dialog with an end date, `POST /findings/{id}/approvals`. Four-eyes unless the organization allows one approver |
 | `o` | Assign | The assignee picker (members who can read the finding), `POST /findings/{id}/assign`. `findings:assign` |
 | `m` | Add to task | The add-to-task dialog (new or open task); a finding already in an active task answers 409 with its task, and the dialog offers the audited move. Remediation module and task permission |
-| `r` | Retest | `POST /findings/{id}/retests` (a deterministic re-check of the finding's rule). `findings:verify` |
+| `r` | Retest | Asks first, as on the finding page, then `POST /findings/{id}/retests` (a deterministic re-check of the finding's rule). Off, with the server's reason, when a retest would not run now. `findings:verify` |
 | `s` | Skip | Nothing written |
 | `u` | Undo last | Up to 10 decisions, newest first, each through its inverse request (below) |
 | `j` / `k` | Next / previous | Nothing written |
