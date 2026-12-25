@@ -1,0 +1,194 @@
+# Signing in with the right password
+
+- Status: Agreed (all four proposals of "Decisions" were accepted)
+- Design: [two-factor authentication](../architecture/user-two-factor-authentication.md),
+  [account without an organization](../architecture/tenantless-account-space.md)
+
+## Problem
+
+People report that sign-in stops working after a while "although the password is right". A new password from an
+administrator's link helps at once.
+
+What we know: only a password change, a reset and the first-administrator setup write the stored password. An upgrade or
+a restart does not, and the way passwords are checked has not changed. So the password that arrives is most likely not
+the stored one, or the account is locked and refuses the right one too. **Which of these causes it was is not proven:**
+
+| Possible cause | What the product does today |
+|---|---|
+| The browser offers an old or another password | The setup, reset and change forms do not tell the password manager which account the new password is for |
+| The password was chosen with letters the person did not mean, from a typing method such as Telex or from Caps Lock | Both fields agree behind the dots, and nothing says so |
+| The same letters arrive in another Unicode form from another device | They are compared as raw bytes |
+| Old failures were still counted, so one mistake locked the account | Failures never expire, and tries during a lock make it longer |
+
+Whether the account was locked can be told afterwards: the audit entry of each refusal says "account locked" or
+"invalid credentials".
+
+Solved when each of these is prevented or visible, the administrator can see which one it is, and guessing a password
+is not easier than today.
+
+## Requirements
+
+Password managers
+
+- **R1.** The setup, reset and change password forms name the account in a field with `autocomplete="username"`. On the
+  two link pages the person sees it, read only.
+- **R2.** Every such link carries the address, encoded: made by an administrator, by "Forgot password", by the setup
+  mail or by the first setup. The address comes from the link itself, in the fragment after the token. No API answers a token with an address.
+- **R3.** The form sends the address with the token. If it is not the token's account, the answer is the one for an
+  invalid link, the password stays, and the link still works. An address changed after the link was made does not match
+  any more: a new link is needed.
+- **R4.** A link without an address works as today, without the field.
+
+Choosing and typing a password
+
+- **R5.** Where a password is chosen, a plain warning appears for letters outside ASCII, for a space at the start or end,
+  and for Caps Lock. It never refuses the password and never shows the letters.
+- **R6.** Where a password is entered, Caps Lock is shown.
+- **R7.** A new password is stored in Unicode form NFC. A password is checked as typed and, when its NFC form differs,
+  also in that form. Both checks always run, whether the account exists or not and whether the first one matched. It
+  counts as one try. The length rules and the 72-byte limit apply to the stored form. Every existing password keeps
+  working.
+- **R8.** Every refused password on the sign-in page says that several failures stop sign-in for a while, also with the
+  right password, also when the security check is asked for. The text is the same for every address.
+
+Lockout (decision D1)
+
+- **R9.** Failures age: each 24 hours without a failure or a lock take away one run of failures
+  (`AUTH_MAX_LOGIN_ATTEMPTS`, 5). A completed sign-in, a new password or an unlock still clears them all.
+- **R10.** A try during a lock neither counts, nor moves the end of the lock, nor delays the ageing, with a wrong or a
+  right password alike. Ageing, counting and locking are one statement on the database's clock.
+- **R11.** Every password that was checked while the account was open counts, also when a parallel try locks the account
+  first.
+- **R12.** Wrong password, locked account and unknown address keep the same answer. For an account, locked and wrong do
+  the same work: one check, the same statement on the account's row, one audit entry.
+
+Finding the cause
+
+- **R13.** The service log line of a refused sign-in says why, as a fixed code (`wrong_password`, `account_locked`,
+  `unknown_account`, `no_password`), with the account's id when there is one and without the address. The code is in the
+  log only: no API answer and no metric carries it.
+- **R14.** The console's user page shows, beside Unlock and Reset link: locked until, the failures that still count, and
+  when and why the last counted one happened.
+
+## Decisions
+
+**D1. How failures age, and tries during a lock.** Today the 5th failure locks for 15 minutes, and each further 5 lock
+for twice as long, up to 24 hours. A guesser with many network addresses gets at most 5 checked guesses a day once the
+locks are long.
+
+| Option | Checked guesses, long run | For the person |
+|---|---|---|
+| A. As today | 5 a day | Four old mistakes and one new one lock the account, weeks apart |
+| B. 24 quiet hours clear everything | about 22 a day: the short locks start again each time | Old mistakes are gone after a day |
+| **C. 24 quiet hours take away one run of 5 (proposed)** | 5 a day, plus 5 once for each lock level | The same, except after several locks in a row, which take a day each |
+
+C keeps today's limit, because a day of waiting earns 5 guesses and a day of the longest lock does too.
+
+Tries during a lock: proposed is not to count them. The password of a locked account is refused whatever it is, so such
+a try tells a guesser nothing and counting it protects nothing. It only makes the lock longer for the person who tries
+the right password again. Counting only the wrong ones is not an option: the length of the lock would then tell which
+one was right.
+
+**D2. The address in the link.** Proposed: `/reset-password#token=...&email=...`.
+
+| Threat | Answer |
+|---|---|
+| The address lands in logs or in the Referer | A fragment is not sent to a server. The page removes it from the address bar at once, as it does with the token |
+| Somebody else gets the link | Today they can set a password but are not told for which account; with the address they are. The link stays valid once and briefly, two-factor still applies, and the message that carries the link usually shows the person already. **This is the price of the option** |
+| A forged link shows another address, so that the browser stores a wrong pair | R3: the server refuses the pair, nothing is stored on the account |
+| R3 is used to test addresses | Only the holder of a valid token gets a different answer, about that token's own account. The route keeps its rate limit |
+| Script in the address | It is only the value of a read-only field, and is dropped unless it looks like one address |
+
+Alternative without that price: the person types the address. It is not chosen because a typing mistake there makes the
+password manager store a wrong entry, which is the problem to solve.
+
+**D3. Unicode form (R7).** Proposed: yes. NFC is the form RFC 8265 asks for in passwords. It costs one more check, only
+for a password that is not in NFC. Limit: a password stored earlier in another form is only matched as typed then.
+
+**D4. Address in the log (R13).** Today every "audit event" line carries `actor_email`. Proposed: for a refused sign-in
+the line carries the account's id and the reason instead. The audit entry keeps the address.
+
+## Acceptance scenarios
+
+1. **Reset link** (R1, R2): given a link from an administrator, when it is opened, then the form shows the address, the
+   field is `username`, and the address bar holds neither token nor address. The same for a setup link and for an
+   address with `+`.
+2. **Another address** (R3): given a valid token and somebody else's address, then the invalid-link answer, the old
+   password stays, and the link works afterwards with the right address. After the account's address changed, the link
+   is refused.
+3. **Older link** (R4): without an address the form works and has no address field.
+4. **Change password** (R1): the dialog carries the signed-in person's address.
+5. **Unmeant letters** (R5): "Mật khẩu 2026" shows the warning and can be saved. Plain ASCII shows none.
+6. **Caps Lock** (R5, R6): the hint comes and goes with the key, at sign-in and where a password is chosen.
+7. **Two forms of one password** (R7): chosen in one Unicode form, it signs in from the other, and the reverse. A
+   password stored before the change signs in as typed then. One that is over 72 bytes only in the longer form is
+   accepted.
+8. **Same work** (R7, R12): the number of checks depends only on what was typed. A wrong password and a locked account,
+   with a wrong or the right password, run the same statements, and each writes the account's row.
+9. **Old mistakes** (R9): given 4 failures and 24 quiet hours, then one more does not lock. After 23 hours it does.
+10. **Several locks** (R9): given 10 failures, 24 hours after the lock 5 still count, and the 10th failure locks for 30
+    minutes.
+11. **During a lock** (R10, R12): ten tries, wrong and right, leave the end of the lock and the count as they were. Each
+    answers `INVALID_CREDENTIALS` and is audited.
+12. **After the lock** (R10): the right password signs in.
+13. **Parallel guesses** (R11): 20 guesses at the same moment on an open account count as 20.
+14. **Codes** (R9, R10): wrong second-factor and step-up codes follow the same rule.
+15. **Log** (R13): the line says `wrong_password` or `account_locked` with the id, `unknown_account` without one, and
+    never the address. The answer and the metric are the same for all three.
+16. **Console** (R14): a locked account shows until when, the count, and the last failure with its reason. An
+    administrator without access to users gets 403 as today.
+
+## Permissions and isolation
+
+- Who: no new permission. The console page stays with platform administrators, and views stay audited.
+- An account belongs to no organization: nothing of this is shown to an organization's administrators.
+- What could be abused: see D1 and D2. Somebody who knows an address can still lock its owner out for a while, as today;
+  the reset link is the way back in.
+- Audit: refusals as today.
+
+## Data
+
+- `users.last_failed_login_at` and `users.last_failed_login_reason` (last counted failure), empty at the upgrade. No backfill: a count of
+  unknown age on an account that is not locked starts from zero.
+- Stored passwords are not touched.
+- Going back to the version before: aged counts are plain numbers there. A password chosen in between with letters
+  outside ASCII then only works from a device that sends NFC, which most do.
+
+## Interface
+
+- API: `POST /auth/reset-password` takes an optional `email`. The console's user detail gets `last_failed_login_at` and
+  `last_failed_login_reason` (`wrong_password`, `wrong_code`).
+- Warning, English: "This password has accented or other non-English letters. If you did not mean to type them, turn off
+  your typing method and type it again."
+- Space: "This password starts or ends with a space."
+- Caps Lock: "Caps Lock is on."
+- Sign-in refusal, added line: "After several failed attempts sign-in stops for a while, also with the right password.
+  You can wait or reset your password."
+
+## Out of scope
+
+- Telling a person at sign-in that the account is locked: it would tell a guesser too.
+- Administrators' own second factor in the console, which has its own counter.
+- Keys and tokens typed on other pages in password fields. A browser may offer to save them as the sign-in password; to
+  be measured with this change and handled on its own.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R3, R4, R5 | `web`: `password-token-form.test.tsx`, `password-card.test.tsx`, `login-form.test.tsx` |
+| R2, R4 | `web`: `link-token.test.ts`, `one-time-setup-link.test.tsx`; `pkg/passwordlink`: `TestURL`, `TestLinksAreBuiltHere`; `tests/unit`: `TestEmailService_*`; handlers and routes: owner setup link, reset link |
+| R3, R4 | `internal/infra/http/handler`: `TestResetPassword_AddressOfTheLink_DB` |
+| R5, R6 | `web`: `password-input-hints.test.tsx` |
+| R7 | `pkg/password`: `TestPasswordInTwoUnicodeForms`, `TestPasswordStoredInAnotherFormStillVerifies`, `TestPasswordLimitsApplyToTheStoredForm`, `TestVerifyDoesTheSameWork` |
+| R8 | `web`: `login-form.test.tsx` |
+| R9 | `internal/app/auth`: `TestSignInLockout_FailuresAge_DB`; `pkg/domain/user`: `TestCountingFailures` |
+| R10 | `TestSignInLockout_TriesDuringALock_DB` |
+| R11 | `internal/infra/postgres`: `TestUserCredentials_DB` (parallel failures) |
+| R12 | `TestSignInLockout_SameWorkForLockedAndWrong_DB` |
+| R13 | `TestRefusedSignIn_LogsTheReasonWithoutTheAddress_DB` |
+| R14 | `internal/infra/http/routes`: `TestAdminPlatformUser_FailedSignIns_DB`; `web/console`: `failed-sign-ins.test.tsx` |
+
+In a real Chromium, its own password manager log shows which field it takes as the account and which as the new password,
+for each form. The question it then asks the person is drawn by the browser itself and is checked by hand, as are other
+password managers.

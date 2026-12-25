@@ -16,6 +16,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -192,7 +193,7 @@ func TestAdminChangePendingOwnerEmail_DB(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if out.SetupToken == "" || out.SetupToken == first || out.EmailSent || out.SetupURL != base+"/set-password#token="+out.SetupToken {
+		if out.SetupToken == "" || out.SetupToken == first || out.EmailSent || out.SetupURL != base+"/set-password#token="+out.SetupToken+"&email="+url.QueryEscape(out.User.Email) {
 			t.Fatalf("answer %+v: want a new token, not emailed", out)
 		}
 		if got := emailOf(userID); got != newAddr {

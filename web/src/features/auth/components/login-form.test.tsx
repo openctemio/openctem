@@ -393,20 +393,31 @@ describe('LoginForm two-factor step', () => {
     expect(alert).not.toHaveTextContent('SERVER SENTENCE')
   })
 
-  it('explains the temporary lock after repeated refused passwords', async () => {
+  // server/docs/specs/sign-in-with-the-right-password.md, R8.
+  it('says at every refused password that several failures stop sign-in for a while', async () => {
     loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
-    const user = await signIn()
-    expect(await screen.findByTestId('login-notice')).not.toHaveTextContent('lock')
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
-    await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(2))
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
-    await waitFor(() =>
-      expect(screen.getByTestId('login-notice')).toHaveTextContent(
-        'Several failed attempts lock an account for a few minutes'
-      )
+    await signIn()
+    const notice = await screen.findByTestId('login-notice')
+    expect(notice).toHaveTextContent('Invalid email or password.')
+    expect(notice).toHaveTextContent(
+      'After several failed attempts sign-in stops for a while, also with the right password.'
     )
-    expect(screen.getByTestId('login-notice')).toHaveTextContent('Invalid email or password.')
     loginAction.mockReset()
+  })
+
+  it('says it also when the security check is asked for', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
+    await signIn()
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'After several failed attempts sign-in stops for a while'
+    )
+    loginAction.mockReset()
+  })
+
+  it('marks the address as the account name for the password manager', () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
   })
 
   it('forced enrollment: QR, code, backup codes, then continue', async () => {
