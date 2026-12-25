@@ -45,6 +45,8 @@ interface AITriageButtonProps {
   size?: 'default' | 'sm' | 'lg' | 'icon'
   className?: string
   disabled?: boolean
+  /** The label after a failure; where the place does not already name AI triage, leave it out. */
+  retryLabel?: string
   /** If true, always show button regardless of module access (for testing) */
   forceShow?: boolean
 }
@@ -68,6 +70,7 @@ export function AITriageButton({
   size = 'default',
   className,
   disabled,
+  retryLabel,
   forceShow = false,
 }: AITriageButtonProps) {
   const { t } = useTranslation()
@@ -244,9 +247,9 @@ export function AITriageButton({
     setWsStatus(null) // Clear previous WebSocket status
 
     try {
-      // With a result on screen the press means "once more", also when nothing
-      // changed; without one the last result, if there is one, is enough.
-      const again = currentStatus === 'completed'
+      // With a result or a failure on screen the press means "once more", also
+      // when nothing changed; otherwise the last result, if there is one, is enough.
+      const again = currentStatus === 'completed' || currentStatus === 'failed'
       const result = await requestTriage({ mode: 'quick', again })
 
       if (result?.unchanged) {
@@ -339,7 +342,7 @@ export function AITriageButton({
       return (
         <>
           <AlertCircle className="h-4 w-4 me-2" />
-          {t('findings.aiTriage.button.retry', 'Retry')}
+          {retryLabel ?? t('findings.aiTriage.button.retry', 'Retry AI triage')}
         </>
       )
     }

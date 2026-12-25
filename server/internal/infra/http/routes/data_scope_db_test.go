@@ -33,6 +33,7 @@ import (
 
 	_ "github.com/lib/pq"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	selectionapp "github.com/openctemio/openctem/server/internal/app/assetselection"
 	"github.com/openctemio/openctem/server/internal/app/attack"
@@ -99,6 +100,7 @@ var dsMemberPerms = []string{ //nolint:gochecknoglobals // test fixture
 	permission.ExposuresRead.String(), permission.ExposuresWrite.String(), permission.ExposuresTriage.String(),
 	permission.ExposuresDelete.String(),
 	permission.VulnerabilitiesRead.String(), permission.ScansRead.String(), permission.CTEMCyclesRead.String(),
+	permission.AITriageRead.String(),
 }
 
 // dsAuth is a stand-in for UnifiedAuth: the test names the caller in headers.
@@ -240,6 +242,9 @@ func newDSHarness(t *testing.T) *dsHarness {
 	vulnHandler := handler.NewVulnerabilityHandler(vulnSvc, v, log)
 	vulnHandler.SetFindingCorrelations(postgres.NewFindingCorrelationRepository(db))
 	registerVulnerabilityRoutes(router, vulnHandler, nil, nil, nil, auth, nil)
+	checks := postgres.NewAIChecks(db)
+	registerAICheckRoutes(router, handler.NewAICheckHandler(aicheckapp.NewChecks(checks, checks, enforcer, func() {}),
+		aicheckapp.NewResults(checks, checks, sameAsBefore{}, &takesAll{}), enforcer, log), auth, nil, passthrough)
 	registerStoryRoutes(router, handler.NewStoryHandler(explorationapp.NewStoryService(vulnSvc, assetSvc,
 		postgres.NewIngestReceiptRepository(db), postgres.NewStoryRepository(db), nil), log), auth, nil)
 	registerAssetGroupRoutes(router, handler.NewAssetGroupHandler(groupSvc, v, log), auth, nil)

@@ -400,7 +400,8 @@ function RecordResultDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [status, setStatus] = useState<string>('pass')
+  const [status, setStatus] = useState<string>('')
+  const [missingResult, setMissingResult] = useState<string | undefined>()
   const [evidence, setEvidence] = useState('')
   const [notes, setNotes] = useState('')
 
@@ -408,6 +409,10 @@ function RecordResultDialog({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!status) {
+      setMissingResult(t('validation.controlTesting.resultRequired', 'Choose a result.'))
+      return
+    }
     try {
       await recordResult({ status, evidence, notes })
       toast.success(t('validation.controlTesting.recorded', 'Test result recorded'))
@@ -419,7 +424,8 @@ function RecordResultDialog({
       onOpenChange(false)
       setEvidence('')
       setNotes('')
-      setStatus('pass')
+      setStatus('')
+      setMissingResult(undefined)
     } catch (err) {
       toast.error(
         getErrorMessage(
@@ -449,9 +455,25 @@ function RecordResultDialog({
               <Label htmlFor="ct-result">
                 {t('validation.controlTesting.field.result', 'Result')}
               </Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger id="ct-result" className="cursor-pointer">
-                  <SelectValue />
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  setStatus(v)
+                  setMissingResult(undefined)
+                }}
+              >
+                <SelectTrigger
+                  id="ct-result"
+                  className="cursor-pointer"
+                  aria-required
+                  {...fieldErrorProps('ct-result', missingResult).control}
+                >
+                  <SelectValue
+                    placeholder={t(
+                      'validation.controlTesting.resultPlaceholder',
+                      'Choose a result'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {CONTROL_TEST_RESULTS.map((r) => (
@@ -461,6 +483,7 @@ function RecordResultDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError {...fieldErrorProps('ct-result', missingResult).message} />
             </div>
 
             {ct.expected_result ? (

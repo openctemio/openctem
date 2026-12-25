@@ -197,10 +197,60 @@ func (r rig) howAPlaceEnds() {
 		if again > llm.HoldMin {
 			t.Errorf("one outage counted twice: %s", again)
 		}
-		must(s.Up(ctx, c, time.Minute))
+		must(s.Up(ctx, c, "", time.Minute))
 		if in, _ := enter(c, "p", 5, true); in {
 			t.Error("an old answer ended the hold")
 		}
+	})
+	t.Run("a provider that fails on some findings only", func(t *testing.T) {
+		c := name()
+		fails := func(finding string, want bool, when string) {
+			t.Helper()
+			got, err := s.FailedOn(ctx, c, finding)
+			must(err)
+			if got != want {
+				t.Errorf("%s, %s: it is this finding: %v", finding, when, got)
+			}
+		}
+		answers := func(finding string, ago time.Duration) {
+			t.Helper()
+			pass(20 * time.Millisecond)
+			must(s.Up(ctx, c, finding, ago))
+		}
+		fails("a", false, "the first time")
+		fails("b", false, "the first time")
+		fails("a", false, "nobody was answered since")
+		_, err := s.Down(ctx, c, 0, 0)
+		must(err)
+		answers("x", time.Minute)
+		fails("a", false, "an answer to a call from before the hold")
+		answers("x", 0)
+		fails("a", true, "others were answered")
+		fails("b", true, "others were answered, and it failed on another")
+		fails("a", true, "known already")
+		answers("a", 0)
+		fails("a", false, "it was answered itself")
+	})
+	t.Run("how many were answered in time", func(t *testing.T) {
+		c := name()
+		counts := func(d time.Duration, want int) {
+			t.Helper()
+			if n, err := s.InTime(ctx, c, d); err != nil || n != want {
+				t.Errorf("%d within %s, want %d (%v)", n, d, want, err)
+			}
+		}
+		counts(time.Minute, 0)
+		for range 3 {
+			must(s.Up(ctx, c, "", 0))
+		}
+		pass(200 * time.Millisecond)
+		must(s.Up(ctx, c, "", 0))
+		counts(100*time.Millisecond, 1)
+		counts(time.Minute, 4)
+		for range llm.InTimeKept {
+			must(s.Up(ctx, c, "", 0))
+		}
+		counts(time.Minute, llm.InTimeKept)
 	})
 	t.Run("a provider that names a time is left alone that long", func(t *testing.T) {
 		c := name()
@@ -397,7 +447,7 @@ func (r rig) probes() {
 			now(8, "a late answer to a call alone")
 
 			r.pass(20 * time.Millisecond)
-			r.must(r.s.Up(ctx, c, 0))
+			r.must(r.s.Up(ctx, c, "", 0))
 			r.must(r.s.Adapt(ctx, c, places, true, 0))
 			now(8, "an answer")
 			r.pass(20 * time.Millisecond)

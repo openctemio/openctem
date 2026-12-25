@@ -97,6 +97,10 @@ type Repository interface {
 	// GetByFindingID retrieves the latest triage result for a finding.
 	GetByFindingID(ctx context.Context, tenantID, findingID shared.ID) (*TriageResult, error)
 
+	// LastAnswer retrieves the finding's latest completed result, however many
+	// runs came after it. shared.ErrNotFound: there is none.
+	LastAnswer(ctx context.Context, tenantID, findingID shared.ID) (*TriageResult, error)
+
 	// ListByFindingID retrieves all triage results for a finding (history).
 	ListByFindingID(ctx context.Context, tenantID, findingID shared.ID, limit, offset int) ([]*TriageResult, int, error)
 
