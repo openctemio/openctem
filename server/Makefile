@@ -134,10 +134,14 @@ lint-guards:
 ## lint-ci: Run the Go lint and source guards CI gates on (lint-new + go vet + staticcheck + lint-guards).
 ## The whole point of this target is that it IS what CI runs — nothing else uses
 ## it. If you add a step to the Lint job, add it here in the same commit.
-## go vet, staticcheck and the guards run side by side: all three finish, each
-## prints its output in one piece (GNU make 4), and any failure fails the target.
+## go vet runs alone, so the tree is compiled once; staticcheck and the guards then
+## read it from the build cache, side by side. Compiling it in each at the same time
+## takes several times the memory. All three run, each prints its output in one piece
+## (GNU make 4), and any failure fails the target.
 lint-ci: lint-new
-	@$(MAKE) --no-print-directory -k -j3 $(if $(filter output-sync,$(.FEATURES)),--output-sync=target) lint-vet lint-staticcheck lint-guards
+	@rc=0; $(MAKE) --no-print-directory lint-vet || rc=1; \
+	$(MAKE) --no-print-directory -k -j2 $(if $(filter output-sync,$(.FEATURES)),--output-sync=target) lint-staticcheck lint-guards || rc=1; \
+	exit $$rc
 
 lint-vet:
 	@echo "Running go vet..."
