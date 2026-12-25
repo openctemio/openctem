@@ -210,7 +210,7 @@ func TestAICheck_JudgedBlind(t *testing.T) {
 func (g *groupRig) oneQuestion(check shared.ID, findings ...shared.ID) {
 	g.t.Helper()
 	q := shared.NewID().String()
-	g.exec(`INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, state) VALUES ($1, $2, $3, $1::text, 1, 'answered')`, q, check.String(), g.tenant.String())
+	g.exec(`INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, state) VALUES ($1, $2, $3, $4, 1, 'answered')`, q, check.String(), g.tenant.String(), q)
 	for _, f := range findings {
 		g.exec(`UPDATE ai_check_findings SET question_id = $3 WHERE check_id = $1 AND finding_id = $2`, check.String(), f.String(), q)
 	}

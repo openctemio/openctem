@@ -17,5 +17,5 @@ func TestVersion_FollowsTheText(t *testing.T) {
 	in.Masker = m
 	q, err := New(in)
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"1": "HASH"}, map[string]string{Version: q.Hash()})
+	require.Equal(t, map[string]string{"1": "5abe3ccc026493890cd24888f474e9d9d04c3fe62551a05e862f5b8901ff2ec4"}, map[string]string{Version: q.Hash()})
 }
