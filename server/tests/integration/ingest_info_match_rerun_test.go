@@ -80,6 +80,17 @@ var rerunLeftOut = map[string]string{
 	"dash_dirty_assets.id":           "a sequence number: the key of the row",
 }
 
+// rerunByMeaning are the columns that store one meaning in two forms: the
+// first sighting writes one, every later sighting the other, whether a retry
+// or the next scan. They are compared by what they mean.
+var rerunByMeaning = map[string]string{
+	// No tag is an empty list or no value.
+	"assets.tags":             "COALESCE(sum(cardinality(tags)), 0)::text",
+	"assets.compliance_scope": "COALESCE(sum(cardinality(compliance_scope)), 0)::text",
+	// No value reads as the severity: it was never higher.
+	"exposure_events.peak_severity": "count(*) FILTER (WHERE COALESCE(peak_severity, severity) <> severity)::text",
+}
+
 // footprint is what an organization's rows add up to: per table with a
 // tenant_id the number of rows, and per column the sum of its numbers, how
 // often it is true, or how many rows have a value (texts, times, ids and
@@ -120,6 +131,9 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 		case "boolean":
 			expr = "count(*) FILTER (WHERE " + q + ")::text"
 		}
+		if e := rerunByMeaning[table+"."+name]; e != "" {
+			expr = e
+		}
 		tables[table] = append(tables[table], column{table + "." + name, expr})
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
@@ -131,6 +145,11 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 	for c := range rerunLeftOut {
 		if !known[c] {
 			g.t.Errorf("%s is left out of the comparison and does not exist", c)
+		}
+	}
+	for c := range rerunByMeaning {
+		if !known[c] {
+			g.t.Errorf("%s is compared by its meaning and does not exist", c)
 		}
 	}
 	out := map[string]string{}

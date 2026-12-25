@@ -97,7 +97,7 @@ type infoMatchJob struct {
 func (g *infoMatchRig) job(tn v2Tenant) infoMatchJob {
 	g.t.Helper()
 	j := infoMatchJob{tn: tn, command: shared.NewID(), step: shared.NewID(), report: shared.NewID().String(),
-		meta: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC()}}
+		meta: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC().Truncate(time.Second)}}
 	exec := func(q string, args ...any) {
 		g.t.Helper()
 		if _, err := g.db.Exec(q, args...); err != nil {
