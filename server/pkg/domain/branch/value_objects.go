@@ -175,3 +175,8 @@ func (s ProtectedSource) Valid() bool {
 // the code host's own answer: anything but an administrator's choice. A
 // default stored before sources were kept ("") counts as replaceable.
 func (s DefaultSource) Replaceable() bool { return s != DefaultSourceAdmin }
+
+// FromHost reports whether the code host named the default branch.
+func (s DefaultSource) FromHost() bool {
+	return s == DefaultSourceProvider || s == DefaultSourceConnection
+}

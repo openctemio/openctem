@@ -335,7 +335,7 @@ func TestEvaluate(t *testing.T) {
 	for i := range 80 {
 		many = append(many, RunFinding{Fingerprint: strings.Repeat("x", i+1), Severity: "critical", Status: "new"})
 	}
-	if v := eval(all, many, nil); len(v.Reasons) > maxReasons+1 || v.Summary.Blocking != 80 {
+	if v := eval(all, many, nil); len(v.Reasons) > MaxReasons+1 || v.Summary.Blocking != 80 {
 		t.Fatalf("cap: %d reasons, %d blocking", len(v.Reasons), v.Summary.Blocking)
 	}
 }
@@ -455,12 +455,12 @@ func TestForkEventsAreNeverDefaultBranchRuns(t *testing.T) {
 // silence. In warn mode it would fail; an override lets the commit through.
 func TestEvaluateMissingCapability(t *testing.T) {
 	p := DefaultGatePolicy()
-	v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true})
+	v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true})
 	if v.Verdict != VerdictFail || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonMissingCapability {
 		t.Fatalf("verdict = %+v", v)
 	}
 	p.Mode = ModeWarn
-	if v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
+	if v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
 		t.Fatalf("warn mode = %+v", v)
 	}
 	if v := Evaluate(GateInput{Policy: DefaultGatePolicy(), BaselineKnown: true}); v.Verdict != VerdictPass {
@@ -499,5 +499,8 @@ func TestGate_ClosingOffOnlyInforms(t *testing.T) {
 	v := Evaluate(GateInput{Policy: p, ClosingOff: "the default branch is not known"})
 	if v.Verdict != VerdictPass || v.WouldFail || v.Summary.Blocking != 0 || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonClosingOff {
 		t.Fatalf("%s would fail %v blocking %d reasons %v, want a pass with one note", v.Verdict, v.WouldFail, v.Summary.Blocking, v.Reasons)
+	}
+	if v.Reasons[0].Blocks() {
+		t.Fatal("the note counts as a blocking reason")
 	}
 }

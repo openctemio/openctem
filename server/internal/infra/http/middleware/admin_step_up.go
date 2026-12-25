@@ -86,6 +86,16 @@ func RequireAdminFreshStepUpOpensWindow(c AdminStepUpConfirmer, purpose string) 
 	return requireStepUp(c, purpose, stepUpFreshOpensWindow)
 }
 
+// AdminStepUpDetails tells the console what its dialog may promise.
+type AdminStepUpDetails struct {
+	// Action is the one action a security key has to confirm. The refusal has
+	// no details when the session's step-up window applies.
+	Action string `json:"action"`
+	// EveryTime: the action asks each time and its confirmation covers no
+	// other action.
+	EveryTime bool `json:"every_time,omitempty"`
+}
+
 type stepUpMode int
 
 const (
@@ -118,7 +128,7 @@ func requireStepUp(c AdminStepUpConfirmer, purpose string, mode stepUpMode) func
 			refuse := func(status int, code apierror.Code, message string) {
 				e := apierror.New(status, code, message)
 				if mode != stepUpWindow {
-					e = e.WithDetails(map[string]string{"action": purpose})
+					e = e.WithDetails(AdminStepUpDetails{Action: purpose, EveryTime: mode == stepUpFresh})
 				}
 				e.WriteJSON(w)
 			}

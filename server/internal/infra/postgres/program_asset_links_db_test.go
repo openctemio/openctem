@@ -135,7 +135,7 @@ func TestProgramAssetLinks(t *testing.T) {
 
 	// Ending the program removes its links and tags.
 	p.Status = bountyprogram.StatusEnded
-	if err := programs.SetStatus(ctx, p, scope.StatusInactive); err != nil {
+	if err := programs.SetStatus(ctx, p, scope.StatusInactive, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := programs.AssignProgramAssets(ctx, tenant, p.ID); err != nil {

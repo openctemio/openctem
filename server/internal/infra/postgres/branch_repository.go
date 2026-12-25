@@ -640,7 +640,8 @@ func (r *BranchRepository) RecordHostDefault(ctx context.Context, repositoryID s
 // concurrently is never overwritten. The mark moves in one write, no other
 // branch keeps it, no finding is changed, and the move is written to the
 // repository's history. replaced is false when the default is an
-// administrator's, or when branchID already is the one default.
+// administrator's, or when branchID already is the one default (whose source
+// becomes the code host's when nobody or only a report had named it).
 func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error) {
 	if !source.Valid() || source == branch.DefaultSourceAdmin {
 		return false, fmt.Errorf("%w: default branch source %q cannot replace", shared.ErrValidation, source)
@@ -659,7 +660,7 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 	if err != nil {
 		return false, err
 	}
-	found, marked, was, now := false, 0, "", ""
+	found, marked, was, now, guessed := false, 0, "", "", false
 	for _, l := range locked {
 		if l.id == branchID.String() {
 			found, now = true, l.name
@@ -673,13 +674,25 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 		marked++
 		if l.id != branchID.String() {
 			was = l.name
+		} else {
+			guessed = !branch.DefaultSource(l.source).FromHost()
 		}
 	}
 	if !found {
 		return false, branch.ErrNotFound
 	}
 	if marked == 1 && was == "" {
-		return false, nil
+		if !guessed || !source.FromHost() {
+			return false, nil
+		}
+		// The same branch, now named by the code host: without this it would
+		// stay a default nobody named. No default changed, so nothing goes to
+		// the history.
+		if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET default_source = $3, updated_at = NOW()
+			WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
+			return false, fmt.Errorf("record who named the default branch: %w", err)
+		}
+		return false, tx.Commit()
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL, `+dropClaimSQL+`
 		WHERE repository_id = $1 AND is_default`, repositoryID.String()); err != nil {

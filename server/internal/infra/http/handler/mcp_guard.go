@@ -58,7 +58,8 @@ func mcpFieldCap(key string) int {
 
 // guardString cleans, redacts and caps one string.
 func guardString(s string, limit int) string {
-	return safetext.Truncate(safetext.RedactSecrets(safetext.Clean(s)), limit)
+	seen, _ := safetext.CleanForModel(s)
+	return safetext.Truncate(safetext.RedactSecrets(seen), limit)
 }
 
 // guardUntrusted returns v with every string cleaned, redacted and capped.
@@ -90,12 +91,11 @@ func guardWalk(v any, key string) any {
 		}
 		return t
 	case map[string]any:
-		out := make(map[string]any, len(t))
-		for k, val := range t {
-			ck := safetext.SingleLine(k, mcpMaxTitleRunes)
-			out[ck] = guardWalk(val, strings.ToLower(ck))
-		}
-		return out
+		// A key can come from a scanner too (the names in imported metadata).
+		return safetext.MapKeys(t, func(k string) string {
+			seen, _ := safetext.CleanForModel(k)
+			return safetext.SingleLine(safetext.RedactSecrets(seen), mcpMaxTitleRunes)
+		}, func(k string, val any) any { return guardWalk(val, strings.ToLower(k)) })
 	}
 	return v
 }

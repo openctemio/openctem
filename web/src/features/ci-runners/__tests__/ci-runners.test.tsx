@@ -411,6 +411,43 @@ describe('CIRunsView', () => {
     expect(screen.getByText('No runs with this verdict')).toBeInTheDocument()
   })
 
+  // The API leaves out who started the run, the pipeline, the gate policy and
+  // the words of a break-glass for scans:ci:runs:read: nothing empty or dead
+  // is shown in their place.
+  it('shows a run to somebody who may see runs only, without empty rows or dead links', () => {
+    perms = ['scans:ci:runs:read']
+    const { actor: _actor, ...narrow } = { ...failingRun, actor: 'dev' }
+    runs = [narrow]
+    runDetail = {
+      ...narrow,
+      override: { expires_at: '2027-01-12T00:00:00Z' },
+      verdict_detail: {
+        verdict: 'fail',
+        summary: { evaluated: 1, new: 1, pre_existing: 0, accepted: 0, blocking: 1 },
+        reasons: [
+          {
+            code: 'severity',
+            severity: 'high',
+            message: 'a finding; its details need the permission to view findings',
+          },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/?run=r1')
+    render(<CIRunsView embedded />)
+    expect(screen.queryByText('Actor')).not.toBeInTheDocument()
+    expect(screen.queryByText('Break-glass')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^policy:/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /finding/i })).not.toBeInTheDocument()
+    expect(
+      screen.getByText('A break-glass by an administrator let this commit pass.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('a finding; its details need the permission to view findings')
+    ).toBeInTheDocument()
+    perms = []
+  })
+
   it('lists runs with their verdict and opens the reasons', async () => {
     runs = [failingRun]
     runDetail = {
@@ -549,6 +586,85 @@ describe('CIRunsView', () => {
     expect(screen.getByRole('link', { name: /view the run's findings/i })).toHaveAttribute(
       'href',
       '/findings?asset_id=asset-1'
+    )
+  })
+
+  it('shows a library as one line with the version to move to, and says what is not shown', async () => {
+    const library = {
+      code: 'severity',
+      severity: 'critical',
+      title: 'pillow 8.0.0: 72 blocking vulnerabilities, worst critical',
+      message: 'move to 12.3.0',
+      file: 'requirements.txt',
+      finding_id: 'worst',
+      count: 72,
+      package: 'pillow',
+      package_version: '8.0.0',
+      fixed_version: '12.3.0',
+    }
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 90, new: 90, blocking: 76, not_shown: 9, not_shown_blocking: 3 },
+        reasons: [
+          { code: 'severity', title: 'SQL injection', message: 'high', file: 'app.py', line: 65 },
+          library,
+          { code: 'not_shown', message: '9 more problems are not shown here: https://x.example' },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    const blocking = await screen.findByRole('group', { name: 'Blocking' })
+    expect(within(blocking).getByText('pillow 8.0.0: 72 vulnerabilities')).toBeInTheDocument()
+    expect(within(blocking).getByText('Move to 12.3.0')).toBeInTheDocument()
+    // The heading counts findings, not lines.
+    expect(within(blocking).getByText('73')).toBeInTheDocument()
+    const rest = screen.getByTestId('ci-run-not-shown')
+    expect(rest).toHaveTextContent('9 more findings are not shown here, 3 of them blocking.')
+    expect(within(rest).getByRole('link', { name: 'See them all' })).toHaveAttribute(
+      'href',
+      '/findings?asset_id=asset-1'
+    )
+    expect(screen.queryByText(/x\.example/)).not.toBeInTheDocument()
+  })
+
+  it('shows a note that nothing closes apart from what blocks', async () => {
+    runDetail = {
+      ...judgedRun,
+      verdict: 'pass',
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        verdict: 'pass',
+        summary: { evaluated: 1, new: 0, blocking: 0 },
+        reasons: [{ code: 'closing_off', message: 'the default branch is not known' }],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    expect(await screen.findByText(/the default branch is not known/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Blocking' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ci-run-not-shown')).not.toBeInTheDocument()
+  })
+
+  it('says what a verdict stored before lines were counted left out', async () => {
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 60, new: 54, blocking: 54 },
+        reasons: Array.from({ length: 50 }, (_, i) => ({
+          code: 'severity',
+          title: `Problem ${i}`,
+          message: 'high',
+        })),
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    expect(await screen.findByTestId('ci-run-not-shown')).toHaveTextContent(
+      '4 more findings are not shown here, 4 of them blocking.'
     )
   })
 

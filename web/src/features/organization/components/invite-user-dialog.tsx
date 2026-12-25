@@ -28,6 +28,7 @@ import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-sec
 
 import { createTenantInvitation, previewInvitation } from '../api/use-members'
 import { useGroups } from '@/features/access-control/api/use-groups'
+import { InvitationMailStatus } from './invitation-mail-status'
 import { TeamPicker } from './team-picker'
 import type { InvitationPreview } from '../types/member.types'
 import { dateInputDaysFromNow, endOfDayISO } from '../lib/external-access'
@@ -118,6 +119,7 @@ export function InviteUserDialog({
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<InvitationPreview | null>(null)
   const [link, setLink] = useState<{
+    id: string
     email: string
     url: string | null
     lookalikeOf?: string[]
@@ -207,6 +209,7 @@ export function InviteUserDialog({
       })
       const who = invitation.email || trimmed
       setLink({
+        id: invitation.id,
         email: who,
         url: invitation.token ? buildInvitationLink(invitation.token) : null,
         lookalikeOf: invitation.lookalike_of,
@@ -276,7 +279,12 @@ export function InviteUserDialog({
                     )}
                   </div>
                 )}
-                {link.url ? (
+                <InvitationMailStatus
+                  invitationId={link.id}
+                  email={link.email}
+                  hasLink={!!link.url}
+                />
+                {link.url && (
                   <div className="space-y-3 py-2">
                     <div className="space-y-1.5">
                       <p className="text-sm font-medium">{t('org.invite.link')}</p>
@@ -308,14 +316,6 @@ export function InviteUserDialog({
                       </AlertDescription>
                     </Alert>
                   </div>
-                ) : (
-                  <Alert className="my-2">
-                    <Mail className="size-4" />
-                    <AlertTitle>{t('org.invite.emailedTitle')}</AlertTitle>
-                    <AlertDescription>
-                      {t('org.invite.emailedBody', undefined, { email: link.email })}
-                    </AlertDescription>
-                  </Alert>
                 )}
               </DialogBody>
               <DialogFooter>

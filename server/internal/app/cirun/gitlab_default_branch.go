@@ -135,7 +135,7 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 		return stored.Name()
 	}
 	if b != "" {
-		if stored == nil || stored.Name() != b {
+		if stored == nil || stored.Name() != b || !stored.DefaultSource().FromHost() {
 			s.recordConnectionDefault(ctx, tenantID, repoAssetID, repository, stored, b)
 		}
 		return b
@@ -224,6 +224,32 @@ type DefaultBranchNamer interface {
 // by the branch store).
 type LastScannedBranchReader interface {
 	LastScannedBranch(ctx context.Context, tenantID, repositoryID shared.ID, except string) (name string, at time.Time, err error)
+}
+
+// BranchScanReader tells whether a branch was ever scanned (implemented by
+// the branch store).
+type BranchScanReader interface {
+	BranchScanned(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
+}
+
+// neverScanned reports whether the branch a run is compared with only exists
+// because a person or the code host named it.
+func (s *Service) neverScanned(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
+	r, ok := s.branches.(BranchScanReader)
+	if !ok {
+		return false, nil
+	}
+	scanned, err := r.BranchScanned(ctx, tenantID, branchID)
+	if err != nil {
+		return false, fmt.Errorf("read whether the baseline branch was scanned: %w", err)
+	}
+	return !scanned, nil
+}
+
+// closesNothing reports whether the run never closes a finding, whatever the
+// repository's default branch: a pull or merge request's, a fork's, a tag's.
+func closesNothing(run *cirun.Run) bool {
+	return run.Fork || run.PullRequest != "" || run.Branch == "" || gitlabMergeRequestEvent(run)
 }
 
 // otherScanned names the branch that was scanned last when the branch the

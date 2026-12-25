@@ -107,10 +107,10 @@ func TestExclusionKind(t *testing.T) {
 			t.Fatalf("err %v, want ErrInvalidExclusionKind", err)
 		}
 	})
-	t.Run("restricted member: closing rule reaching unseen assets refused", func(t *testing.T) {
-		_, err := create(newKindService(restricted, kindMatches{all: 5, visible: 2}), "domain", "host.corp.example.com", "not_ours", nil)
-		if !errors.Is(err, scope.ErrClosingReachOutsideScope) {
-			t.Fatalf("err %v, want ErrClosingReachOutsideScope", err)
+	t.Run("restricted member: closing rule reaching unseen assets waits", func(t *testing.T) {
+		e, err := create(newKindService(restricted, kindMatches{all: 5, visible: 2}), "domain", "host.corp.example.com", "not_ours", nil)
+		if err != nil || !e.IsPending() {
+			t.Fatalf("got %v err %v, want a pending exclusion", e, err)
 		}
 	})
 	t.Run("restricted member: closing rule within their scope allowed", func(t *testing.T) {
@@ -132,8 +132,8 @@ func TestExclusionKind(t *testing.T) {
 		k := "retired"
 		_, err = svc.UpdateExclusion(context.Background(), e.ID().String(), tenant.String(), scope.UpdateExclusionInput{Kind: &k,
 			Reviewer: scopedom.Reviewer{UserID: "u1"}})
-		if !errors.Is(err, scope.ErrClosingReachOutsideScope) {
-			t.Fatalf("err %v, want ErrClosingReachOutsideScope", err)
+		if !errors.Is(err, scope.ErrEntryNeedsFullAccess) {
+			t.Fatalf("err %v, want ErrEntryNeedsFullAccess", err)
 		}
 	})
 }
@@ -219,8 +219,8 @@ func TestExclusionKind_ClosingNeedsApproverAndReach(t *testing.T) {
 		}
 		ds.ds = &shared.DataScope{TenantID: tenant}
 		defer func() { ds.ds = &shared.DataScope{TenantID: tenant, Unrestricted: true} }()
-		if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tenant.String(), "u3"); !errors.Is(err, scope.ErrClosingReachOutsideScope) {
-			t.Fatalf("err %v, want ErrClosingReachOutsideScope", err)
+		if _, err := svc.ActivateExclusion(ctx, e.ID().String(), tenant.String(), "u3"); !errors.Is(err, scope.ErrEntryNeedsFullAccess) {
+			t.Fatalf("err %v, want ErrEntryNeedsFullAccess", err)
 		}
 	})
 }

@@ -127,12 +127,13 @@ vulnerability data is out of date, which data (`sources`: the vulnerability cata
 exploit likelihood scores, in plain words), new vulnerabilities may not be shown, the administrators have been told. It reads
 `GET /api/v1/threat-intel/freshness` (any signed-in user, no permission: platform-wide state only, no organization data,
 answered from the stored state with no feed or corpus query per request). The emerging-threat list and detail pages show
-"Data as of <time>" from the same answer. The platform console shows its own banner: for each banner condition the feed,
+"Data as of <time>" from the same answer. The platform console says it in one line on Threat intelligence, as an item of
+"Needs attention" on Overview, and with a small mark in the header of the other pages. The line opens to each banner condition: the feed,
 what is wrong with its data (never loaded, or its age against the limit) and, from an import problem of the same feed,
 why and the fix, in the reader's language, with a link to this status (`GET /api/v1/admin/threat-intel/freshness`,
 any admin; each condition carries `limit_seconds`, `error_code`, `error_params` and `failing_since` beside the English
 `detail` used in e-mails). If the watch itself has not run for 30
-minutes, the banner says so (`check_not_running`) rather than staying quiet.
+minutes, the line says so (`check_not_running`) rather than staying quiet.
 
 In relay mode the relay alerts only on what is its own (no relay sensor online, a failed round); the age of the data is
 the watch's. Shipped.
@@ -141,7 +142,7 @@ the watch's. Shipped.
 
 | State | Rule |
 |---|---|
-| `off` | scheduled sync is switched off |
+| `off` | scheduled sync is switched off (the console asks first: it stops the updates of every organization) |
 | `running` | the row says running and was updated within the hour (a longer "running" is an interrupted run) |
 | `waiting_for_publisher` | the key set or pointer answered 404 and no bundle was ever applied; turns `stale` after 12 hours |
 | `refused` | a signature, key set, sequence, expiry or size guard refused what was offered |

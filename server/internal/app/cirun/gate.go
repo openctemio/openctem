@@ -35,9 +35,9 @@ type EvaluateInput struct {
 	ClientIP     string
 	UserAgent    string
 
-	// uploadsNotApplied counts the run's uploads that failed for good
-	// (read from the ingest queue, never from the job).
-	uploadsNotApplied int
+	// uploadsNotApplied are the error codes of the run's uploads that failed
+	// for good (read from the ingest queue, never from the job).
+	uploadsNotApplied []string
 }
 
 // Verdict is a gate verdict with its links.
@@ -60,9 +60,10 @@ type Verdict struct {
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
 
-	// withheld marks, by index, the reasons whose details publicVerdict took
-	// out.
-	withheld []bool
+	// public marks publicVerdict's copy. withheld is how many findings it
+	// gives no details of (manyWithheld: the reader is not told).
+	public   bool
+	withheld int
 	// withheldWhy is the reason the reader is given.
 	withheldWhy string
 }
@@ -261,10 +262,10 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 			return nil, fmt.Errorf("load gate override: %w", err)
 		}
 	}
-	// The tools a run reports are self-declared, so this does not prove a
+	// What a run says it scanned is self-declared, so this does not prove a
 	// scan ran; it stops a pipeline edited to drop a capability the
 	// repository is expected to have from passing on silence.
-	missing, err := s.repo.MissingExpectedCapabilities(ctx, run.TenantID, run.ID)
+	gaps, err := s.repo.ExpectedScanGaps(ctx, run.TenantID, run.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load expected capabilities: %w", err)
 	}
@@ -282,16 +283,18 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		NoResults: noResults,
 		Policy:    policy, PolicySource: source, Findings: findings, NewFingerprints: cmp.newSet,
 		BaselineBranch: cmp.branch, BaselineKnown: cmp.known, BaselineSetAt: cmp.baselineAt, BaselineEstablished: cmp.established, BaselineDueAt: cmp.dueAt, ScanFailures: in.ScanFailures,
-		FailedCapabilities:  failedCaps,
-		UploadsNotApplied:   in.uploadsNotApplied,
-		FindingsOverCap:     overCap,
-		MissingCapabilities: missing,
-		DefaultBranch:       defaultBranchRun(run),
-		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
+		FailedCapabilities: failedCaps,
+		UploadsNotApplied:  len(in.uploadsNotApplied),
+		UploadErrors:       in.uploadsNotApplied,
+		FindingsOverCap:    overCap,
+		ScanGaps:           cirun.WithoutFailed(gaps, failedCaps),
+		DefaultBranch:      defaultBranchRun(run),
+		Override:           override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
+	}
+	if !closesNothing(run) {
+		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
 	}
 	if !run.Fork && run.PullRequest == "" {
-		// Only a branch's own run ever closes findings.
-		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
 		if !cmp.known && cmp.branch != "" {
 			gin.OtherScanned = s.otherScanned(ctx, run, cmp.branch)
 		}
@@ -299,7 +302,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	gv := cirun.Evaluate(gin)
 	// What the verdict was computed with, so a decision made later can
 	// re-judge the run without the job (verdict revisions).
-	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile))
+	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile).WithBlocked(gv))
 	if err != nil {
 		return nil, err
 	}
@@ -307,6 +310,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),
 	}}
+	v.linkNotShown()
 	detail, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -338,13 +342,13 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	s.auditVerdict(ctx, run, in, v)
 	// A clean, trusted run closes what it proved fixed (coverage_close.go).
 	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
-		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
+		uploadsNotApplied: len(in.uploadsNotApplied), overCap: overCap})
 	return v, nil
 }
 
 // RunPath is the console page of a CI run: the runs view of the CI/CD page
 // with the run open.
-func RunPath(id shared.ID) string { return "/ci-cd?view=runs&run=" + id.String() }
+func RunPath(id shared.ID) string { return weblink.CIRun(id.String()) }
 
 // storedVerdict returns the verdict a run already has.
 func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, error) {
@@ -471,10 +475,12 @@ func (s *Service) newFindings(ctx context.Context, run *cirun.Run, findings []ci
 	if err != nil {
 		return comparison{}, fmt.Errorf("read baseline: %w", err)
 	}
-	if len(open) == 0 && !br.Reported() {
+	if len(open) == 0 {
 		// Only named, never scanned: the verdict says that there was nothing
 		// to compare with.
-		return cmp, nil
+		if never, err := s.neverScanned(ctx, run.TenantID, br.ID()); err != nil || never {
+			return cmp, err
+		}
 	}
 	onBase := make(map[string]bool, len(open))
 	// The baseline is of the default branch: it narrows a comparison with
@@ -506,7 +512,7 @@ func withCarriedCapabilities(failed []cirun.CapabilityState, carried []string) [
 		}
 		seen[name] = true
 		failed = append(failed, cirun.CapabilityState{Name: name, State: CapabilityCarried,
-			Reason: "failed in an earlier attempt of this pipeline run, and no report of it arrived since"})
+			Reason: "failed in an earlier attempt of this pipeline run, and no report of it arrived since; run this scan's job again, or start a new pipeline"})
 	}
 	return failed
 }
@@ -778,4 +784,16 @@ func (s *Service) requestRepoExceptions(ctx context.Context, run *cirun.Run, exc
 		WithMetadata("requested", created).
 		WithMetadata("source", nonEmptyPrefix("", exceptions[0].Source)).
 		WithMetadata("commit_sha", run.CommitSHA))
+}
+
+// linkNotShown gives the reason that counts the findings no line shows the
+// link to the list that has them. The link is in its text too: the CI runners
+// in use print a reason's text only.
+func (v *Verdict) linkNotShown() {
+	for i := range v.Reasons {
+		if r := &v.Reasons[i]; r.Code == cirun.ReasonNotShown && v.Links.Findings != "" {
+			r.URL = v.Links.Findings
+			r.Message += ": " + v.Links.Findings
+		}
+	}
 }

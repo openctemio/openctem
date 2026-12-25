@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -33,7 +34,7 @@ func newDefaultRig(t *testing.T, scanned, def string, f ...ctis.Finding) *defaul
 	t.Helper()
 	r := &defaultRig{ciRuleRig: newCIRuleRig(t)}
 	r.push(t, scanned, f...)
-	if err := r.db.QueryRow(`SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), defaultRepoName).Scan(&r.repo); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), defaultRepoName).Scan(&r.repo); err != nil {
 		t.Fatal(err)
 	}
 	r.exec(t, `UPDATE repository_branches SET is_default = false, default_source = NULL WHERE repository_id = $1`, r.repo.String())
@@ -45,7 +46,7 @@ func newDefaultRig(t *testing.T, scanned, def string, f ...ctis.Finding) *defaul
 
 func (r *defaultRig) exec(t *testing.T, q string, args ...any) {
 	t.Helper()
-	if _, err := r.db.Exec(q, args...); err != nil {
+	if _, err := r.db.ExecContext(t.Context(), q, args...); err != nil {
 		t.Fatalf("%v\n%s", err, q)
 	}
 }
@@ -82,11 +83,15 @@ func (r *defaultRig) push(t *testing.T, name string, f ...ctis.Finding) (string,
 func (r *defaultRig) start(t *testing.T, name string) (string, string) {
 	t.Helper()
 	r.run++
+	ref := "refs/heads/" + name
+	if strings.HasPrefix(name, "refs/") {
+		ref = name
+	}
 	code, ex := r.exchangeWith(r.tenant, r.idp.sign(t, map[string]any{
 		"iss": cirun.GitHubIssuer, "aud": r.cfg.Audience, "sub": "repo:acme/api:ref:refs/heads/main",
 		"repository": "acme/api", "repository_id": "4242", "repository_owner": "acme", "repository_owner_id": "77",
 		"actor": "dev", "run_attempt": "1", "workflow_ref": "acme/api/.github/workflows/scan.yml@refs/heads/main",
-	}, map[string]any{"jti": shared.NewID().String(), "ref": "refs/heads/" + name, "event_name": "push",
+	}, map[string]any{"jti": shared.NewID().String(), "ref": ref, "event_name": "push",
 		"sha": fmt.Sprintf("%040d", r.run), "run_id": fmt.Sprint(900 + r.run)}), nil)
 	if code != http.StatusCreated {
 		t.Fatalf("exchange: %d %v", code, ex)
@@ -102,7 +107,7 @@ func (r *defaultRig) status(t *testing.T, rule string) string {
 
 func (r *defaultRig) defaults(t *testing.T) (names string) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT COALESCE(string_agg(name, ',' ORDER BY name), '') FROM repository_branches WHERE repository_id = $1 AND is_default`,
+	if err := r.db.QueryRowContext(t.Context(), `SELECT COALESCE(string_agg(name, ',' ORDER BY name), '') FROM repository_branches WHERE repository_id = $1 AND is_default`,
 		r.repo.String()).Scan(&names); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +116,7 @@ func (r *defaultRig) defaults(t *testing.T) (names string) {
 
 func (r *defaultRig) history(t *testing.T) (n int) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT count(*) FROM asset_change_events WHERE tenant_id = $1 AND asset_id = $2 AND attribute = 'default_branch'`,
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM asset_change_events WHERE tenant_id = $1 AND asset_id = $2 AND attribute = 'default_branch'`,
 		r.tenant.String(), r.repo.String()).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +281,7 @@ func TestOneDefault_NotKnown(t *testing.T) {
 			r.exec(t, `UPDATE findings SET branch_only = true WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String())
 			r.push(t, "uat", f)
 			var hidden bool
-			if err := r.db.QueryRow(`SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String()).Scan(&hidden); err != nil || hidden {
+			if err := r.db.QueryRowContext(t.Context(), `SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String()).Scan(&hidden); err != nil || hidden {
 				t.Errorf("the only branch's finding does not count (%v)", err)
 			}
 			r.exec(t, `UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed', verification = 'covered_scan', resolved_at = NOW(), branch_only = false
@@ -367,5 +372,41 @@ func TestOneDefault_APersonsChoiceStays(t *testing.T) {
 	b, err := postgres.NewBranchRepository(r.db).GetDefaultBranch(context.Background(), r.repo)
 	if err != nil || b.DefaultSource() != branch.DefaultSourceAdmin {
 		t.Fatalf("%v %v", b, err)
+	}
+}
+
+// A repository import names the default branch and its last commit. That is
+// no scan: the verdict says that there was nothing to compare with and which
+// branch was scanned, until the default branch is scanned, also when that
+// scan finds nothing.
+func TestOneDefault_AnImportedBranchWasNeverScanned(t *testing.T) {
+	f := odFinding("go.i", 1)
+	r := newDefaultRig(t, "develop", "", f)
+	r.exec(t, `INSERT INTO repository_branches (repository_id, name, branch_type, is_default, default_source, last_commit_sha, last_commit_at)
+		VALUES ($1, 'main', 'main', true, 'provider', 'abc1234', NOW())`, r.repo.String())
+	_, _, v := r.push(t, "develop", f)
+	if text := fmt.Sprint(v["reasons"]); !hasReason(v, cirun.ReasonNoBaseline) || !strings.Contains(text, `"main" was never scanned; develop was scanned on`) {
+		t.Errorf("the verdict does not say that main was never scanned: %s", text)
+	}
+	r.push(t, "main")
+	if _, _, v = r.push(t, "develop", f); hasReason(v, cirun.ReasonNoBaseline) || newCount(v) != 1 {
+		t.Errorf("main was scanned and had no finding: %v", v)
+	}
+}
+
+// A tag's run closes nothing whatever the default branch is, so its verdict
+// does not speak of it, and a tag is never named as the branch scanned last.
+func TestOneDefault_ATagsRun(t *testing.T) {
+	f := odFinding("go.t", 1)
+	r := newDefaultRig(t, "develop", "", f)
+	if _, _, v := r.push(t, "develop", f); !hasReason(v, cirun.ReasonClosingOff) {
+		t.Fatalf("setup: %v", v)
+	}
+	if _, _, v := r.push(t, "refs/tags/v1.2.0", f); hasReason(v, cirun.ReasonClosingOff) {
+		t.Errorf("a tag's verdict says that its run closes no finding: %v", v)
+	}
+	name, _, err := postgres.NewBranchRepository(r.db).LastScannedBranch(context.Background(), r.tenant, r.repo, "main")
+	if err != nil || name != "develop" {
+		t.Errorf("scanned last: %q (%v), want develop", name, err)
 	}
 }

@@ -40,10 +40,16 @@ const (
 	// (unreadable, or its retries ran out), so its findings are not judged.
 	ReasonUploadNotApplied = "upload_not_applied"
 	// ReasonMissingCapability: the repository is expected to be scanned for
-	// a capability (its coverage expectation) and the run reported no tool
-	// with it, for example because the pipeline was edited to skip it.
+	// a capability (its coverage expectation) and no scan of the pipeline
+	// did it, for example because the pipeline was edited to skip it.
 	ReasonMissingCapability = "missing_capability"
-	ReasonOverride          = "override"
+	// ReasonCapabilityNotStated notes an expected scan that a tool of the
+	// pipeline may have done without saying so.
+	ReasonCapabilityNotStated = "capability_not_stated"
+	// ReasonCapabilityNotSeenYet notes an expected scan that no run of the
+	// pipeline did so far, while another job may still report it.
+	ReasonCapabilityNotSeenYet = "capability_not_seen_yet"
+	ReasonOverride             = "override"
 	// ReasonNoResults: no scan results were uploaded to the run, so it
 	// cannot be judged (fail closed).
 	ReasonNoResults = "no_results"
@@ -67,6 +73,8 @@ const (
 	// ReasonTooManyFindings: the run reported more findings than the gate
 	// records (MaxRunFindings), so it cannot be judged on all of them.
 	ReasonTooManyFindings = "too_many_findings"
+	// ReasonNotShown says how many findings no line of the verdict shows.
+	ReasonNotShown = "not_shown"
 )
 
 // CapabilityState is what the CI job reports about one capability at
@@ -122,9 +130,9 @@ const (
 	maxOverrideReason  = 2000
 )
 
-// maxReasons caps the finding reasons listed in one verdict; the summary
-// counts all of them.
-const maxReasons = 50
+// MaxReasons caps the finding lines listed in one verdict (one per finding,
+// one per library: listFindings); the summary counts every finding.
+const MaxReasons = 50
 
 var severityRank = map[string]int{"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 
@@ -384,6 +392,8 @@ type GateInput struct {
 	// UploadsNotApplied counts the run's uploads the platform could not
 	// apply; any fails the run.
 	UploadsNotApplied int
+	// UploadErrors are the error codes of those uploads (UploadError*).
+	UploadErrors []string
 	// NoResults: nothing was uploaded to the run.
 	NoResults bool
 	// FailedCapabilities are the capabilities the job reported as not clean
@@ -392,11 +402,12 @@ type GateInput struct {
 	// FindingsOverCap: the run reported more findings than it could record;
 	// judging only the recorded ones would miss the rest, so it fails.
 	FindingsOverCap bool
-	// MissingCapabilities are the capabilities the repository is expected
-	// to report (coverage expectation) that the run reported no tool for.
-	MissingCapabilities []string
-	Override            *GateOverride
-	Now                 time.Time
+	// ScanGaps are the capabilities the repository is expected to report
+	// (coverage expectation) that no run of the pipeline is known to have
+	// done, without those that failed.
+	ScanGaps []ScanGap
+	Override *GateOverride
+	Now      time.Time
 	// FindingURL builds a link to a finding ("" for none).
 	FindingURL func(id shared.ID) string
 }
@@ -420,6 +431,15 @@ type GateReason struct {
 	// with. SecretType is the kind of a secret.
 	PreExisting bool   `json:"pre_existing,omitempty"`
 	SecretType  string `json:"secret_type,omitempty"`
+	// Count is how many findings the line stands for (absent: one). A line
+	// for a library names it, its installed version and the version to move
+	// to (absent: not known); FindingID is then its worst finding, and
+	// FixedCount how many the version fixes when that is not all of them.
+	Count          int    `json:"count,omitempty"`
+	Package        string `json:"package,omitempty"`
+	PackageVersion string `json:"package_version,omitempty"`
+	FixedVersion   string `json:"fixed_version,omitempty"`
+	FixedCount     int    `json:"fixed_count,omitempty"`
 }
 
 // GateSummary counts the run's findings.
@@ -431,6 +451,15 @@ type GateSummary struct {
 	Blocking    int `json:"blocking"`
 	// Monitored counts findings in monitor mode (recorded, not listed).
 	Monitored int `json:"monitored,omitempty"`
+	// NotShown counts the listed findings no reason stands for, because the
+	// verdict lists a limited number of lines; NotShownBlocking those of them
+	// that block.
+	NotShown         int `json:"not_shown,omitempty"`
+	NotShownBlocking int `json:"not_shown_blocking,omitempty"`
+	// NotShownOld and NotShownOldBlocking are those of them that were there
+	// before the change. A public repository's text leaves them out.
+	NotShownOld         int `json:"not_shown_pre_existing,omitempty"`
+	NotShownOldBlocking int `json:"not_shown_pre_existing_blocking,omitempty"`
 }
 
 // GatePolicyView is the policy a verdict used.
@@ -483,6 +512,9 @@ type GateVerdict struct {
 	// (sanitized and bounded by FailedCapabilities). They let the console say
 	// which scanner failed and why; ScanFailures alone is only a count.
 	ScanProblems []CapabilityState `json:"scan_problems,omitempty"`
+	// blocked are the findings that fail the gate, shown or not, by id. The
+	// run's snapshot keeps them.
+	blocked map[shared.ID]string
 }
 
 // Decisions a finding can carry that the gate honors (KnownFinding.Decision).
@@ -559,28 +591,20 @@ func Evaluate(in GateInput) GateVerdict {
 		v.ScanProblems = append([]CapabilityState{}, in.FailedCapabilities...)
 	}
 	blocking := 0
-	listed := 0
+	// add lists a reason about the run itself: always shown.
 	add := func(r GateReason) {
 		blocking++
-		if listed < maxReasons {
-			v.Reasons = append(v.Reasons, r)
-			listed++
-		}
+		v.Reasons = append(v.Reasons, r)
 	}
-	// note lists a reason that does not block.
-	note := func(r GateReason) {
-		if listed < maxReasons {
-			v.Reasons = append(v.Reasons, r)
-			listed++
-		}
-	}
+	lines := []findingLine{}
+	v.blocked = map[shared.ID]string{}
 	if in.ScanFailures > 0 {
 		add(GateReason{Code: ReasonScanFailure,
 			Message: fmt.Sprintf("%d scanner(s) failed to run or to report: the run cannot be judged", in.ScanFailures)})
 	}
 	if in.UploadsNotApplied > 0 {
 		add(GateReason{Code: ReasonUploadNotApplied,
-			Message: fmt.Sprintf("%d upload(s) of this run could not be applied: the run cannot be judged", in.UploadsNotApplied)})
+			Message: uploadsNotStoredMessage(in.UploadsNotApplied, in.UploadErrors)})
 	}
 	if in.NoResults {
 		add(GateReason{Code: ReasonNoResults,
@@ -595,6 +619,9 @@ func Evaluate(in GateInput) GateVerdict {
 		if c.Reason != "" {
 			why += ": " + c.Reason
 		}
+		if in.UploadsNotApplied > 0 && c.State == capabilityNotUploaded && c.Reason == uploadRefusedReason {
+			why = "its results arrived but could not be stored"
+		}
 		add(GateReason{Code: ReasonCapabilityFailed,
 			Message: fmt.Sprintf("the %s scan did not fully reach the platform (%s): the run cannot be judged", what, why)})
 	}
@@ -602,9 +629,10 @@ func Evaluate(in GateInput) GateVerdict {
 		add(GateReason{Code: ReasonTooManyFindings,
 			Message: fmt.Sprintf("the run reported more than %d findings, more than the gate can judge: the run cannot be judged; split the scan or narrow it", MaxRunFindings)})
 	}
-	for _, c := range in.MissingCapabilities {
-		add(GateReason{Code: ReasonMissingCapability,
-			Message: fmt.Sprintf("the repository is expected to be scanned for %s, and this run reported no %s scan: the run cannot be judged", c, c)})
+	for _, g := range in.ScanGaps {
+		if g.State == ScanGapMissing {
+			add(GateReason{Code: ReasonMissingCapability, Message: g.message()})
+		}
 	}
 	threshold := rank(p.FailOnSeverity)
 	for _, f := range in.Findings {
@@ -624,6 +652,13 @@ func Evaluate(in GateInput) GateVerdict {
 		if in.FindingURL != nil && !f.ID.IsZero() {
 			base.URL = in.FindingURL(f.ID)
 		}
+		// block lists the finding and fails the gate; note only lists it.
+		block := func(r GateReason) {
+			blocking++
+			v.blocked[f.ID] = r.Code
+			lines = append(lines, findingLine{r: r, f: f})
+		}
+		note := func(r GateReason) { lines = append(lines, findingLine{r: r, f: f}) }
 		// A secret in the code fails whatever its age and severity, unless it
 		// is known to be dead or only a heuristic rule matched it (SecretPages):
 		// those follow the policy like any finding.
@@ -635,7 +670,7 @@ func Evaluate(in GateInput) GateVerdict {
 			if isNew || (in.DefaultBranch && p.BaselineSecretsBlock) {
 				r := base
 				r.Code, r.Message = ReasonSecret, "a secret is committed to the repository"
-				add(r)
+				block(r)
 			} else {
 				note(GateReason{Code: ReasonSecretPreExisting, FindingID: base.FindingID, Fingerprint: base.Fingerprint,
 					Title: base.Title, File: base.File, Line: base.Line, URL: base.URL, PreExisting: true, SecretType: base.SecretType,
@@ -653,7 +688,7 @@ func Evaluate(in GateInput) GateVerdict {
 			v.Summary.Monitored++
 			continue
 		}
-		emit := add
+		emit := block
 		if mode == FindingModeComment {
 			emit = func(r GateReason) {
 				r.Mode = FindingModeComment
@@ -664,7 +699,7 @@ func Evaluate(in GateInput) GateVerdict {
 		if p.FixableOnly && f.IsVulnerability() && !f.FixAvailable && !(p.FailOnKEV && f.IsInKEV) {
 			emit = func(r GateReason) {
 				r.Mode = FindingModeComment
-				r.Message += " (no fixed version yet)"
+				r.Message += " (fixed version not known)"
 				note(r)
 			}
 		}
@@ -684,6 +719,13 @@ func Evaluate(in GateInput) GateVerdict {
 		}
 	}
 	v.Summary.Blocking = blocking
+	shown, left := listFindings(lines, MaxReasons)
+	v.Reasons = append(v.Reasons, shown...)
+	if left.all > 0 {
+		v.Summary.NotShown, v.Summary.NotShownBlocking = left.all, left.blocking
+		v.Summary.NotShownOld, v.Summary.NotShownOldBlocking = left.old, left.oldBlocking
+		v.Reasons = append(v.Reasons, NotShownReason(left.all, left.blocking))
+	}
 	if p.NewFindingsOnly && !in.BaselineKnown && len(in.Findings) > 0 {
 		// Informational: listed after the blocking reasons, not counted.
 		msg := fmt.Sprintf("the baseline branch %q was never scanned: every finding counts as new. If it is not the default branch, set the default branch on the repository", in.BaselineBranch)
@@ -697,6 +739,11 @@ func Evaluate(in GateInput) GateVerdict {
 			msg = "no gate baseline is recorded for this repository: every finding counts as new until an administrator records one"
 		}
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonNoBaseline, Message: msg})
+	}
+	for _, g := range in.ScanGaps {
+		if g.State != ScanGapMissing {
+			v.Reasons = append(v.Reasons, GateReason{Code: g.code(), Message: g.message()})
+		}
 	}
 	if in.ClosingOff != "" {
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonClosingOff, Message: in.ClosingOff})

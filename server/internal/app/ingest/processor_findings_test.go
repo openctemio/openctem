@@ -1556,9 +1556,9 @@ func newSecretFindingForTest(t *testing.T) *vulnerability.Finding {
 	return f
 }
 
-// A raw secret line is never stored: the snippet becomes the placeholder and
-// the context lines are dropped.
-func TestRedactSecretSnippet_RawLineBecomesPlaceholderAndClearsContext(t *testing.T) {
+// A raw secret line is never stored: the snippet becomes the placeholder, and
+// the lines around it keep the name without the value.
+func TestRedactSecretSnippet_RawLineIsHiddenInBoth(t *testing.T) {
 	p := &FindingProcessor{}
 	f := newSecretFindingForTest(t)
 	f.SetSnippet("AWS_SECRET_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE")
@@ -1568,7 +1568,7 @@ func TestRedactSecretSnippet_RawLineBecomesPlaceholderAndClearsContext(t *testin
 	p.redactSecretSnippet(f)
 
 	assert.Equal(t, "[redacted secret]", f.Snippet())
-	assert.Equal(t, "", f.ContextSnippet(), "context snippet (may contain the secret) must be cleared")
+	assert.Equal(t, "foo()\nAWS_SECRET_ACCESS_KEY=AKIA********\nbar()", f.ContextSnippet())
 	assert.NotContains(t, f.Snippet(), "AKIAIOSFODNN7EXAMPLE")
 }
 
@@ -1813,6 +1813,26 @@ func TestBuildFinding_KeepsScannerFixedVersions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"5.2.8", "5.1.14", "4.2.26"},
 		vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaFixedVersions))
+}
+
+// Reported "fixed" versions that are the installed one or older are kept, but
+// not as a fix: the lists would show one that does not exist.
+func TestBuildFinding_OlderVersionIsNoFix(t *testing.T) {
+	p := NewFindingProcessor(&stubFindingRepository{}, nil, stubAssetRepoGetByID{}, logger.NewNop())
+	assetID := shared.NewID()
+	cf := &ctis.Finding{
+		ID: "f1", Type: ctis.FindingTypeVulnerability, Title: "alib", Severity: ctis.SeverityHigh, RuleID: "CVE-2031-10005",
+		Vulnerability: &ctis.VulnerabilityDetails{
+			IDs: cveIDs("CVE-2031-10005"), PackageName: "alib", PURL: "pkg:pypi/alib@8.0.0",
+			InstalledVersion: "8.0.0", FixedVersions: []string{"7.2.1", "8.0.0"},
+		},
+	}
+	report := &ctis.Report{Metadata: ctis.ReportMetadata{ID: "scan-1"}, Tool: &ctis.Tool{Name: "trivy"}}
+	fp, base := generateFindingFingerprint(assetID, cf, report.Tool)
+	f, err := p.buildFinding(context.Background(), shared.NewID(), assetID, nil, shared.NewID(), report, cf, fp, base, nil)
+	require.NoError(t, err)
+	assert.Empty(t, vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaFixedVersions))
+	assert.Equal(t, []string{"7.2.1", "8.0.0"}, vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaOlderFixedVersions))
 }
 
 // A dependency finding keeps the advisory's references (http(s) only),

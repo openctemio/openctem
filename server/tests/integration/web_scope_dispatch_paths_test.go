@@ -337,6 +337,10 @@ func (failingScope) BuildWebScope(context.Context, shared.ID, []string) (*scopes
 	return nil, errors.New("exclusions unavailable")
 }
 
+func (failingScope) CheckSiteJob(context.Context, shared.ID, string, []string) (bool, error) {
+	return false, errors.New("exclusions unavailable")
+}
+
 func (failingScope) BuildDiscoveryWebScope(context.Context, shared.ID, []string, int) (*scopesvc.WebScope, error) {
 	return nil, errors.New("scope store down")
 }
@@ -362,7 +366,7 @@ func TestWebScope_FailsClosed(t *testing.T) {
 			if n := len(commandPayloads(t, db, tenant, "scan")); n != 0 {
 				t.Fatalf("%d command(s) queued", n)
 			}
-			if _, err := svc.QuickScan(ctx, scansvc.QuickScanInput{TenantID: tenant.String(), ScannerName: "httpx",
+			if _, err := svc.QuickScan(ctx, scansvc.QuickScanInput{TenantID: tenant.String(), ScannerName: "naabu",
 				Targets: []string{webHost}}); err != nil {
 				t.Fatalf("a job without web requests was refused: %v", err)
 			}

@@ -339,6 +339,15 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // caller's campaign membership, so a role without the module-wide
   // validation:read (a vendor tester, a campaign client) still reaches the
   // campaigns it is a member of.
+  // Findings given to the AI to look at. The API also needs findings:read.
+  '/ai-work': {
+    permission: Permission.AITriageRead,
+    module: Module.AITriage,
+  },
+  '/ai-work/**': {
+    permission: Permission.AITriageRead,
+    module: Module.AITriage,
+  },
   // The Campaigns list holds test and fix campaigns: either read permission
   // opens it, and the API reads each kind under its own rule.
   '/campaigns': {
@@ -543,6 +552,8 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   },
   '/ci-cd': {
     permission: Permission.CIRead,
+    // Only the Runs of the person's repositories (ci-runners/lib/runs-only.ts).
+    orPermissions: [Permission.CIRunsRead],
     module: Module.Scans,
   },
   // GitHub App setup redirect (RFC-077): binding needs scans:ci:write.
@@ -572,11 +583,13 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // the page and the API).
   '/settings/scanning/wordlists': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization detection rules: saving needs scans:content:write
   // (checked by the page and the API).
   '/settings/scanning/detection-rules': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization tool defaults: a sensors setting; saving needs
   // sensors:write (checked by the page and the API).
@@ -783,6 +796,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Content catalog (RFC-099): content:read to see; the API gates every change.
   '/settings/content': {
     permission: Permission.ContentRead,
+    module: Module.ScannerTemplates,
   },
   // Asset source precedence (RFC-069): owner/admin on the API.
   '/settings/asset-sources': {

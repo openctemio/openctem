@@ -73,10 +73,17 @@ out. The platform learns it from
 
 A default a person chose stays. What the code host names is kept beside it
 (`asset_repositories.host_default_branch`), and the repository page asks: "The
-code host says trunk is the default branch. Here it is main." When the default
-branch was never scanned, the verdict and the page say so and name the branch
-that was, with the date. One click makes it the default (needs write access to
-assets); nothing changes by itself.
+code host says trunk is the default branch. Here it is main." When the code host
+names the branch that is already marked, but by nobody or only by a report, the
+mark becomes the code host's; no default changed, so there is no entry in the
+log or the history.
+
+A default branch that was never scanned is no comparison: the verdict and the
+page say so and name the branch that was scanned last, with the date. Only what
+a scan leaves counts as one (a CI run of the branch with a report, a finding
+seen there, a recorded scan), not the last commit an import or a webhook stores
+(`branchScannedSQL`). One click makes the named branch the default (needs write
+access to assets); nothing changes by itself.
 
 The author of a commit is personal data. No signed CI token and no runner
 report carries it, and the push events of the code host are not read for it, so
@@ -103,7 +110,8 @@ person sets the default branch.
 **Closing needs exactly one default branch.** While it is not known, or more
 than one is marked, no scan closes a finding of the repository, on any branch;
 a finding that comes back still opens. The CI verdict says so (`closing_off`,
-informational) with what to do, and the log names the run. A full scan also
+informational; not on a request, a fork or a tag, which never close anything)
+with what to do, and the log names the run. A full scan also
 closes only findings whose own branch is the one it scanned, and none that
 another counting branch has open. A finding whose own branch is gone follows
 the default branch when a scan of it reports the finding; one never reported
@@ -231,9 +239,8 @@ coverage it claims, and a CI upload marks nothing until its run is judged.
 
 ### Which run is newer
 
-Two runs of a branch can cross, a pipeline can be run again days later, and a
-runner's clock can be wrong. The order of runs is the pipeline number the code
-host signed in the token (`ci_runs.external_run_id`), compared only within one
+The newest commit's scan decides. The order of runs is the pipeline number the
+code host signed in the token (`ci_runs.external_run_id`), compared only within one
 code host, repository and branch. The number is given when the pipeline
 starts; a job or a pipeline run again keeps it. The runner's clock never
 decides, and neither does who uploads last
@@ -260,6 +267,10 @@ older.
   branch closes it when it is gone.
 - A quick job of another tool on a newer commit makes no scan older: the tools
   and what they scanned are compared.
+- The part of the repository a run covered is not compared. A finding an older
+  run reports also stays closed when the newer run of the same tool scanned
+  another part (another path, or jobs that split the work); the next run that
+  reports it reopens it.
 
 GitHub and GitLab numbers grow. The numbers of the other providers are not
 compared.

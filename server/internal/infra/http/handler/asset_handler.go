@@ -2725,6 +2725,16 @@ func (h *AssetHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(response)
 }
 
+// syncErrorText is the sentence a bulk sync result carries for err: the one
+// the single sync would answer. The cause goes to the log only.
+func (h *AssetHandler) syncErrorText(err error, assetID string) string {
+	h.logger.Warn("bulk sync of a repository failed",
+		"asset_id", logger.SanitizeValue(assetID), "error", logger.SanitizeError(err))
+	e := apierror.FromServiceError(err, "Asset")
+	text, _ := apierror.SafeMessage(e.Code, e.Status, e.Message)
+	return text
+}
+
 // BulkSync handles POST /api/v1/assets/bulk-sync
 // @Summary      Bulk sync repositories
 // @Description  Syncs multiple repository assets from their SCM providers in a single request
@@ -2771,7 +2781,7 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 		a, repoExt, err := h.validateSyncAsset(ctx, assetID, tenantID)
 		if err != nil {
 			result.Success = false
-			result.Error = err.Error()
+			result.Error = h.syncErrorText(err, assetID)
 			failedCount++
 			results = append(results, result)
 			continue
@@ -2814,7 +2824,7 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 		updatedFields, err := h.performSync(ctx, assetID, tenantID, matchingConn.ID, repoExt, a)
 		if err != nil {
 			result.Success = false
-			result.Error = err.Error()
+			result.Error = h.syncErrorText(err, assetID)
 			failedCount++
 			results = append(results, result)
 			continue

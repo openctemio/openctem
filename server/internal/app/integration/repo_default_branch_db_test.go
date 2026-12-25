@@ -102,3 +102,58 @@ func TestRepositorySyncFollowsTheCodeHostsDefaultBranch(t *testing.T) {
 		t.Fatalf("known: %+v (%v), want default x and the code host's next", f, err)
 	}
 }
+
+// The code host names the branch that already is the only default, marked by
+// nobody or by a report: the mark becomes the host's, so no later run takes
+// it off. The default did not change, so neither the audit log nor the
+// repository's history gets an entry.
+func TestCodeHostNamesTheMarkedDefault(t *testing.T) {
+	url := testdb.URL()
+	if url == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	db, err := sql.Open("postgres", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, pdb := context.Background(), &postgres.DB{DB: db}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tenant := shared.NewID()
+	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, tenant.String(), "t-"+tenant.String()[24:])
+	branches := postgres.NewBranchRepository(pdb)
+	for was, want := range map[string]string{"": "provider", "inferred": "provider", "connection": "connection", "admin": "admin"} {
+		t.Run("source "+was, func(t *testing.T) {
+			repo := shared.NewID()
+			exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`, repo.String(), tenant.String(), "github.com/acme/"+repo.String())
+			exec(`INSERT INTO asset_repositories (asset_id, full_name) VALUES ($1, $2) ON CONFLICT (asset_id) DO NOTHING`, repo.String(), "acme/"+repo.String())
+			exec(`INSERT INTO repository_branches (repository_id, name, is_default, default_source) VALUES ($1, 'main', true, NULLIF($2, ''))`, repo.String(), was)
+			svc := integration.NewIntegrationService(nil, nil, nil, logger.NewNop())
+			svc.SetRepoImportRepos(postgres.NewAssetRepository(pdb), postgres.NewRepositoryExtensionRepository(pdb), branches)
+			aud := &renameAudits{}
+			svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(pdb), aud)
+			// The branches are not listed: only the default is known.
+			svc.SyncBranchesForTest(ctx, branchList{err: errors.New("no access")}, tenant, repo, scm.Repository{FullName: "acme/x", DefaultBranch: "main"})
+
+			b, err := branches.GetDefaultBranch(ctx, repo)
+			if err != nil || b.Name() != "main" || string(b.DefaultSource()) != want {
+				t.Fatalf("default branch %+v (%v), want main named by %q", b, err, want)
+			}
+			if cleared, err := branches.ClearAssumedDefault(ctx, repo); err != nil || cleared {
+				t.Errorf("the next run took the mark off (%v)", err)
+			}
+			var history int
+			if err := db.QueryRowContext(ctx, `SELECT count(*) FROM asset_change_events WHERE asset_id = $1 AND attribute = 'default_branch'`, repo.String()).Scan(&history); err != nil {
+				t.Fatal(err)
+			}
+			if history != 0 || len(aud.events) != 0 {
+				t.Errorf("no default changed, and %d history and %d audit entries", history, len(aud.events))
+			}
+		})
+	}
+}

@@ -886,22 +886,39 @@ func summaryMarkdown(v *Verdict, runURL string) string {
 		v.Summary.Accepted, v.Summary.Blocking)
 	fmt.Fprintf(&b, "Policy: %s (%s).\n\n", md(v.Policy.Mode, 20), md(v.Policy.Source, 20))
 	writeReasons(&b, v, 20)
-	if n := v.withheldCount(); n > 0 {
-		fmt.Fprintf(&b, "- %d more problem(s) are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
+	if n := v.withheldText(); n != "" {
+		fmt.Fprintf(&b, "- %s are not listed here, because %s. [See them in %s](%s)\n", n, v.withheldWhy, brand.Name(), runURL)
 	}
 	fmt.Fprintf(&b, "\n[Open the run in %s](%s)\n", brand.Name(), runURL)
 	return b.String()
 }
 
+// writeReasons lists the verdict's reasons: at most limit lines about
+// findings, every reason about the run itself, and how many findings that
+// leaves out.
 func writeReasons(b *strings.Builder, v *Verdict, limit int) {
-	n := 0
-	for i, r := range v.Reasons {
-		if i < len(v.withheld) && v.withheld[i] {
+	n, notShown := 0, v.Summary.NotShown
+	// What is left of the blocking count once every line is written: a
+	// verdict stored before not_shown existed says nothing else.
+	blocking := v.Summary.Blocking
+	cut := 0 // blocking findings of the lines past the limit
+	for _, r := range v.Reasons {
+		if r.Code == cirun.ReasonNotShown || r.Message == withheldPrefix+v.withheldWhy {
 			continue
 		}
-		if n == limit {
-			fmt.Fprintf(b, "- and more: see the run\n")
-			break
+		about := findingReason(r)
+		if about {
+			if n == limit {
+				notShown += r.Findings()
+				if r.Blocks() {
+					cut += r.Findings()
+				}
+				continue
+			}
+			n++
+		}
+		if r.Blocks() {
+			blocking -= r.Findings()
 		}
 		line := "- **" + md(reasonLabel(r.Code), 40) + "**"
 		if r.Mode == cirun.FindingModeComment {
@@ -912,6 +929,9 @@ func writeReasons(b *strings.Builder, v *Verdict, limit int) {
 		}
 		if r.Title != "" {
 			line += ": " + md(r.Title, 200)
+			if r.Package != "" {
+				line += ": " + md(r.Message, 300)
+			}
 		} else {
 			line += ": " + md(r.Message, 300)
 		}
@@ -923,7 +943,14 @@ func writeReasons(b *strings.Builder, v *Verdict, limit int) {
 			line += " in `" + code(loc, 200) + "`"
 		}
 		b.WriteString(line + "\n")
-		n++
+	}
+	if v.public {
+		// The rest of the blocking count includes older problems.
+		blocking = v.Summary.NotShownBlocking + cut
+	}
+	blocking = max(blocking, 0)
+	if notShown = max(notShown, blocking); notShown > 0 {
+		fmt.Fprintf(b, "- %s. [See them all](%s)\n", cirun.NotShownText(notShown, blocking), v.Links.Findings)
 	}
 }
 
@@ -943,6 +970,10 @@ func reasonLabel(code string) string {
 		return "Scan failure"
 	case cirun.ReasonMissingCapability:
 		return "Expected scan missing"
+	case cirun.ReasonCapabilityNotStated, cirun.ReasonCapabilityNotSeenYet:
+		return "Expected scan not seen"
+	case cirun.ReasonUploadNotApplied, cirun.ReasonCapabilityFailed:
+		return "Scan did not reach the platform"
 	case cirun.ReasonOverride:
 		return "Break-glass"
 	case cirun.ReasonNoBaseline:

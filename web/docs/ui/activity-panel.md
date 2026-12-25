@@ -126,7 +126,7 @@ region announces "N new activity items" to screen readers.
 - **Internal** (tenant-only, never sent to Jira or any integration) is a toggle
   in the composer and an amber badge on the comment.
 - **The draft is saved** per user and entity as you type, so closing the panel
-  loses nothing.
+  loses nothing. Signing out, or the end of the session, removes it.
 - **Optimistic send**: the comment appears at once ("Sending…"); a failure
   marks it "Not sent" with Retry and Discard.
 - No attach button: comment attachments have no API yet (the old paperclip did

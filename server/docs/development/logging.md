@@ -141,6 +141,10 @@ log.Info("user login", "password", "secret123")
 // Output: {"msg":"user login","password":"[REDACTED]"}
 ```
 
+The text of a line is masked too: the message, every string, list of strings and error. The same finder is used as for tickets, notifications and AI prompts (`server/pkg/safetext`): authorization headers, cookies, `name=value` with a secret name, private keys, well-known token formats and the password in a link. The user part and the query of a link are always removed. Other values (a map, a struct) are not searched, so do not log them when they can hold such data.
+
+`SanitizeValue`, `SanitizeText` and `SanitizeError` hide the secrets before they shorten a text.
+
 ## Usage Examples
 
 ### Basic Usage

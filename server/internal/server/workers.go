@@ -11,6 +11,7 @@ import (
 
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
@@ -86,6 +87,7 @@ type Workers struct {
 	JobWorker                 *jobs.Worker
 	AITriageRecoveryJob       *jobs.AITriageRecoveryJob
 	AIQueue                   *aitriage.QueueWorker
+	AIChecks                  *aicheckapp.Engine
 	ScanScheduler             *scan.ScanScheduler
 	CommandExpirationChecker  *command.ExpirationChecker
 	OutboxScheduler           *outbox.Scheduler
@@ -125,6 +127,8 @@ type WorkerDeps struct {
 	DB       *sql.DB
 	Repos    *Repositories
 	Services *Services
+	// PingRedis is the system watch's Redis check; nil: not checked.
+	PingRedis func(ctx context.Context) error
 }
 
 // adminAuditRetentionConfig maps the operator-facing ADMIN_AUDIT_RETENTION_*
@@ -297,6 +301,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 
 	w.AIQueue = svc.AIQueueWorker
+	w.AIChecks = svc.AIChecks
 
 	// Initialize AI triage recovery job if AI triage service is available
 	if svc.AITriage != nil && cfg.AITriage.RecoveryEnabled {
@@ -589,7 +594,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			AuditRetentionDisabled: !cfg.AuditRetention.Enabled,
 			Logger:                 log.With("controller", "data-expiration"),
 		},
-	).SetScopeTargetExpirer(repos.ScopeTarget))
+	).SetScopeTargetExpirer(repos.ScopeTarget).SetAuditLog(svc.Audit))
 
 	// Asset change timeline (RFC-069): partitions, retention, TTL expiry.
 	w.ControllerManager.Register(controller.NewAssetChangeTimelineController(
@@ -759,6 +764,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.WorkMail != nil {
 		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
 	}
+	if svc.AICheckMails != nil {
+		w.ControllerManager.Register(controller.NewAICheckEmailController(svc.AICheckMails, log.With("controller", "ai-check-email")))
+	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
 	if svc.Vulnerability != nil {
@@ -901,11 +909,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		log.With("controller", "version-check"),
 	))
 
-	// System watch (RFC-114): low disk, stale backup and expiring certificates
-	// set metrics and email the platform administrators. Read-only.
+	// System watch (RFC-114): stopped services, low disk, failed or stale
+	// backups and expiring certificates set metrics and are told to the
+	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, nil, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminNotifier(cfg, repos, svc, log), cfg.System.WatchInterval, log))
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
+		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminDeliverer(cfg, repos, svc, log), settingsRepo(repos),
+			cfg.System.WatchInterval, log))
 	}
 
 	// Certificate-Transparency discovery — daily, fail-open, PUBLIC-data
@@ -1156,7 +1166,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			handlers[durablejob.KindGitHubStatusSync] = jobs.StatusSyncHandler(svc.GitHubTicket)
 		}
 		if svc.Email != nil && svc.Encryptor != nil {
-			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor)
+			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor,
+				postgres.NewTenantRepository(&postgres.DB{DB: deps.DB}), log)
 		}
 		// Re-judging blocked CI runs after a decision: the head check asks
 		// the code host the way the decoration does.
@@ -1453,8 +1464,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// GET /api/v1/audit-logs/verify is pull-based; this controller
 	// runs the same VerifyChain on every active tenant once an hour
 	// and emits an ERROR-level log (SIEM alert keyword
-	// "audit_chain_break") for every break. Closes the MTTD gap for
-	// tamper events where the endpoint is never called.
+	// "audit_chain_break") for every break and tells the platform
+	// administrators. Closes the MTTD gap for tamper events where the
+	// endpoint is never called.
 	w.ControllerManager.Register(controller.NewAuditChainVerifyController(
 		svc.Audit,
 		repos.Tenant,
@@ -1462,6 +1474,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			Interval: time.Hour,
 			// PerTenantLimit unset: walk every chain in full. A cap here
 			// left everything past the first 10,000 entries unverified.
+			Notifier:   newAdminDeliverer(cfg, repos, svc, log),
+			Settings:   settingsRepo(repos),
+			AdminChain: adminChain(repos),
 			// Logger: the controller adds its own "controller" attribute.
 			Logger: log,
 		},
@@ -1651,6 +1666,9 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 	if w.AIQueue != nil {
 		w.AIQueue.Start(ctx)
 	}
+	if w.AIChecks != nil {
+		w.AIChecks.Start(ctx)
+	}
 
 	// Start AI triage recovery job
 	if w.AITriageRecoveryJob != nil {
@@ -1765,6 +1783,9 @@ func (w *Workers) Stop(log *logger.Logger) {
 		log.Info("job worker stopped")
 	}
 
+	if w.AIChecks != nil {
+		w.AIChecks.Stop()
+	}
 	if w.AIQueue != nil {
 		w.AIQueue.Stop()
 	}

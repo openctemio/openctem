@@ -661,6 +661,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 3: Separate new vs existing findings
 	newFindings := make([]*vulnerability.Finding, 0)
 	newFindingsMeta := make([]findingMeta, 0) // Track metadata for error reporting
+	traced := make(map[string]struct{})       // Findings whose data flow is stored already
 	existingFingerprints := make([]string, 0)
 	existingNewData := make([]*vulnerability.Finding, 0) // Built findings for enrichment
 	unenrichedFingerprints := make([]string, 0)          // Fingerprints where buildFinding failed
@@ -867,6 +868,20 @@ func (p *FindingProcessor) processBatch(
 			recordChecks()
 			p.linkSeparateFindings(ctx, tenantID, createdFindings, apartFrom)
 			if len(createdFindings) > 0 {
+				// Their data flows first: what runs for a new finding (a
+				// ticket rule) reads them. Step 7a leaves these alone.
+				traces := make([]vulnerability.FindingTrace, 0)
+				for i := range newFindingsMeta {
+					if _, ok := createdIndex[i]; !ok {
+						continue
+					}
+					if t, ok := reportTrace(report, newFindingsMeta[i].fingerprint, &newFindingsMeta[i].finding); ok {
+						traces = append(traces, t)
+						traced[t.Fingerprint] = struct{}{}
+					}
+				}
+				p.persistDataFlows(ctx, tenantID, traces)
+
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
 		}
@@ -1029,12 +1044,15 @@ func (p *FindingProcessor) processBatch(
 	p.storeScannerEvidence(ctx, tenantID, evidence)
 
 	// Step 7a: data flows (taint traces), matched by fingerprint like step 7,
-	// so a new finding gets its trace and a re-sighted one has its trace
-	// replaced when the report's trace differs from the stored one. A report
+	// so a re-sighted finding has its trace replaced (a new one got it in
+	// step 4) when the report's trace differs from the stored one. A report
 	// without a trace leaves the stored one alone. Best-effort.
 	traces := make([]vulnerability.FindingTrace, 0)
 	for i := range validFindings {
-		if t, ok := findingTrace(validFindings[i].fingerprint, traceCommit(report, &validFindings[i].finding), validFindings[i].finding.DataFlow); ok {
+		if _, done := traced[validFindings[i].fingerprint]; done {
+			continue
+		}
+		if t, ok := reportTrace(report, validFindings[i].fingerprint, &validFindings[i].finding); ok {
 			traces = append(traces, t)
 		}
 	}
@@ -1711,7 +1729,11 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// report); the detail view picks the nearest one for the installed version.
 	if fixed := vulnerability.NormalizeFixedVersions("",
 		ctisFinding.Vulnerability.FixedVersions); len(fixed) > 0 {
-		f.SetMetadata(vulnerability.FindingMetaFixedVersions, fixed)
+		key := vulnerability.FindingMetaFixedVersions
+		if newer, _ := vulnerability.SplitFixedVersions(ctisFinding.Vulnerability.InstalledVersion, fixed); len(newer) == 0 {
+			key = vulnerability.FindingMetaOlderFixedVersions
+		}
+		f.SetMetadata(key, fixed)
 	}
 	// Direct dependency or the chain that brings the package in (bounded).
 	if d := vulnerability.NewDependencyInfo(ctisFinding.Vulnerability.IsDirect,
@@ -1754,10 +1776,10 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	switch findingType {
 	case vulnerability.FindingTypeSecret:
 		p.setSecretFields(f, ctisFinding)
-		// SECURITY: a secret finding's snippet is the producer's source line
-		// with the secret masked, and the report was masked again on arrival
-		// (redactReportSecrets). Keep it unless it still holds something that
-		// looks like a secret; then store a placeholder.
+		// SECURITY: the report was hidden on arrival (redactReportSecrets), the
+		// match and the lines around it by ctis.SecretLines. The match is the
+		// one text a producer may send without a name around it, so it also
+		// has to pass redactSecretSnippet.
 		p.redactSecretSnippet(f)
 	case vulnerability.FindingTypeCompliance:
 		p.setComplianceFields(f, ctisFinding)
@@ -1768,20 +1790,21 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	}
 }
 
-// secretSnippetPlaceholder is what a secret finding shows when its snippet
+// secretSnippetPlaceholder is what a secret finding shows when its match
 // could not be kept.
 const secretSnippetPlaceholder = "[redacted secret]"
 
-// redactSecretSnippet keeps a secret finding's snippet when it holds no
-// secret-looking word, and replaces it with a placeholder when it does. The
-// context lines are dropped in that case. Nothing is logged: only the stored
-// text changes.
+// redactSecretSnippet keeps the match of a secret finding when a value in it
+// is hidden or when it holds no secret-looking word, and replaces it with a
+// placeholder otherwise. The lines around it are hidden once more, which
+// changes nothing in a report that came through redactReportSecrets. Nothing
+// is logged: only the stored text changes.
 func (p *FindingProcessor) redactSecretSnippet(f *vulnerability.Finding) {
 	if s := f.Snippet(); s != "" && vulnerability.SnippetHoldsSecret(s) {
 		f.SetSnippet(secretSnippetPlaceholder)
 	}
-	if c := f.ContextSnippet(); c != "" && vulnerability.SnippetHoldsSecret(c) {
-		f.SetContextSnippet("")
+	if c := f.ContextSnippet(); c != "" {
+		f.SetContextSnippet(hideSecretLines(c))
 	}
 }
 
@@ -1899,8 +1922,17 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	if ctisFinding.Secret.RevokedAt != nil {
 		f.SetMetadata("secret_revoked_at", ctisFinding.Secret.RevokedAt.Format(time.RFC3339))
 	}
-	if ctisFinding.Secret.Length > 0 {
-		f.SetMetadata("secret_length", ctisFinding.Secret.Length)
+	facts := vulnerability.SecretFacts{Length: ctisFinding.Secret.Length}
+	if s, err := ctisFinding.SecretFacts(); err == nil && s != nil {
+		facts.ShortLength, facts.KeyLines, facts.Lines = s.ShortLength, s.KeyLines, s.Lines
+		facts.Passphrase, facts.Placeholder = s.Passphrase, s.Placeholder
+		if f.ContextSnippet() != "" {
+			facts.Commit = f.LastSeenCommit()
+		}
+	}
+	f.SetSecretFacts(facts)
+	if n := f.SecretFacts().Length; n > 0 { // not the exact length of a short secret
+		f.SetMetadata("secret_length", n)
 	}
 }
 
@@ -2623,6 +2655,11 @@ func (p *FindingProcessor) persistDataFlows(ctx context.Context, tenantID shared
 	if n > 0 {
 		p.logger.Debug("stored data flows", "findings", n)
 	}
+}
+
+// reportTrace is the trace a report has for one of its findings.
+func reportTrace(report *ctis.Report, fingerprint string, f *ctis.Finding) (vulnerability.FindingTrace, bool) {
+	return findingTrace(fingerprint, traceCommit(report, f), f.DataFlow)
 }
 
 // findingTrace is the stored form of a report finding's data flow; ok is
