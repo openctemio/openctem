@@ -23,6 +23,7 @@ type fakeRepo struct {
 	span  [2]time.Time          // the window whose jobs were read
 	jobs  []runlog.JobMatch
 	left  int
+	more  bool   // the window holds jobs that were not read
 	slow  string // the read that is stopped for time
 }
 
@@ -45,7 +46,7 @@ func (f *fakeRepo) Coverage(context.Context, shared.ID, shared.ID) ([]runlog.Too
 	return f.cov, nil
 }
 
-func (f *fakeRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, error) {
+func (f *fakeRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
 	f.span = [2]time.Time{from, to}
 	out := []runlog.WindowJob{}
 	for _, c := range f.cov {
@@ -54,7 +55,7 @@ func (f *fakeRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([
 				Unrecorded: i < c.Unrecorded, UnknownSource: i < c.UnknownSource})
 		}
 	}
-	return out, f.stop("window")
+	return out, f.more, f.stop("window")
 }
 
 func (f *fakeRepo) Save(_ context.Context, e runlog.Entry) (bool, error) {
@@ -394,7 +395,47 @@ func (f *windowRepo) Lookup(ctx context.Context, tenantID shared.ID, qs []runlog
 	return f.fakeRepo.Lookup(ctx, tenantID, qs)
 }
 
-func (f *windowRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, error) {
+func (f *windowRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
 	f.span = [2]time.Time{from, to}
-	return slices.Clone(f.jobs), nil
+	return slices.Clone(f.jobs), false, nil
+}
+
+// savingRepo holds one job whose run log is saved after the first read.
+type savingRepo struct {
+	fakeRepo
+	reads int
+}
+
+func (f *savingRepo) saved() bool { f.reads++; return f.reads > 1 }
+
+func (f *savingRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	if f.saved() {
+		return slices.Repeat([]runlog.Found{{Matches: []runlog.Match{{Kind: runlog.MatchSource}}, Total: 1}}, len(qs)), nil
+	}
+	return make([]runlog.Found, len(qs)), nil
+}
+
+func (f *savingRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+	return []runlog.WindowJob{{ID: shared.NewID(), Tool: "nuclei", Claimed: &from, Ended: &to, Unrecorded: !f.saved()}}, false, nil
+}
+
+// A run log saved between two reads of a lookup never makes the answer no.
+func TestLookup_RunLogSavedMeanwhile(t *testing.T) {
+	got, err := NewService(&savingRepo{}, nil).Lookup(context.Background(), shared.NewID(),
+		LookupInput{Subject: "198.51.100.7", IncludeFindingTasks: true})
+	if err != nil || got.Answer == AnswerNo {
+		t.Fatalf("the scan's own address: %s %v, %d tasks", got.Answer, err, got.Tasks)
+	}
+}
+
+// More jobs than one lookup reads: no answer is no, and a match stands.
+func TestLookup_MoreJobsThanRead(t *testing.T) {
+	recorded := []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 1}}
+	for want, match := range map[string][]runlog.Match{AnswerNotRecorded: nil, AnswerYes: {{Kind: runlog.MatchTarget}}} {
+		got, err := NewService(&fakeRepo{cov: recorded, more: true, match: match}, nil).Lookup(context.Background(), shared.NewID(),
+			LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
+		if err != nil || got.Answer != want || !got.Incomplete {
+			t.Errorf("%s, incomplete %v, %v; want %s", got.Answer, got.Incomplete, err, want)
+		}
+	}
 }

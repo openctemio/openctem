@@ -37,7 +37,7 @@ func (r oneQuestion) Lookup(ctx context.Context, tenantID shared.ID, q runlog.Qu
 }
 
 func (r oneQuestion) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
-	jobs, err := r.Window(ctx, tenantID, q.From, q.To)
+	jobs, _, err := r.Window(ctx, tenantID, q.From, q.To)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -205,7 +205,7 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 			}
 			return out
 		}
-		jobs, err := repo.Window(f.ctx, tenant, q.From, q.To)
+		jobs, _, err := repo.Window(f.ctx, tenant, q.From, q.To)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -495,7 +495,7 @@ func TestRunLog_LookupPastItsTime_DB(t *testing.T) {
 	if _, err := repo.Lookup(ctx, f.tenant, q); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("lookup: %v", err)
 	}
-	if _, err := repo.Window(ctx, f.tenant, q.From, q.To); !errors.Is(err, runlog.ErrTooSlow) {
+	if _, _, err := repo.Window(ctx, f.tenant, q.From, q.To); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("window: %v", err)
 	}
 }
@@ -543,5 +543,90 @@ func TestRunLog_LookupErrorOfAStoppedStatement_DB(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		cancel()
+	}
+}
+
+// recordedJob is a finished job with a full run log of one host.
+func recordedJob(t *testing.T, f *runTasksFixture, repo *RunLogRepository, run, sensor shared.ID, host string, addr netip.Addr, target string) shared.ID {
+	t.Helper()
+	cmd := f.command(t, f.tenant, run, &sensor, "completed", map[string]any{"scanner": "naabu", "targets": []string{target}})
+	now := time.Now().UTC()
+	if ok, err := repo.Save(f.ctx, runlog.Entry{TenantID: f.tenant, CommandID: cmd, ScanRunID: &run, SensorID: &sensor,
+		SeenIP: netip.MustParseAddr("198.51.100.7"), CompletedAt: now, Log: runlog.Log{Tool: "naabu", Via: runlog.ViaDirect, HostsTotal: 1,
+			Hosts: []runlog.Host{{Host: host, Addrs: []netip.Addr{addr}, Requests: 1, FirstAt: now, LastAt: now}}}}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	return cmd
+}
+
+// A name with more addresses in the inventory than a lookup reads: a job for one
+// of them may have been for the name, whichever were read.
+func TestRunLog_LookupOfANameWithManyAddresses_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	edge := f.sensor(t, f.tenant, "edge")
+	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	if _, err := f.db.ExecContext(f.ctx, `
+		WITH n AS (INSERT INTO assets (tenant_id, name, asset_type) VALUES ($1, 'many.example.com', 'subdomain') RETURNING id),
+		     a AS (INSERT INTO assets (tenant_id, name, asset_type)
+		           SELECT $1, '10.0.' || g / 250 || '.' || g % 250, 'ip_address' FROM generate_series(1, $2::int) g RETURNING id)
+		INSERT INTO asset_relationships (tenant_id, source_asset_id, target_asset_id, relationship_type)
+		SELECT $1, n.id, a.id, 'resolves_to' FROM n, a`, f.tenant.String(), maxLookupAliases+1); err != nil {
+		t.Fatal(err)
+	}
+	q := runlog.Query{Host: "many.example.com"}
+	subjects, err := repo.lookupSubjects(f.ctx, f.tenant, []runlog.Query{q})
+	if err != nil || len(subjects[0].Known) != maxLookupAliases {
+		t.Fatal(len(subjects[0].Known), err)
+	}
+	// The one address that was not read.
+	var left string
+	if err := f.db.QueryRowContext(f.ctx, `SELECT name FROM assets WHERE tenant_id = $1 AND asset_type = 'ip_address' AND name <> ALL($2::text[])`,
+		f.tenant.String(), pq.Array(subjects[0].Known)).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	recordedJob(t, f, repo, run.ID, edge, "192.0.2.1", netip.MustParseAddr("192.0.2.1"), left)
+	got, err := apprunlog.NewService(repo, nil).Lookup(f.ctx, f.tenant, apprunlog.LookupInput{Subject: q.Host, IncludeFindingTasks: true, To: time.Now().Add(time.Minute)})
+	if err != nil || got.Tasks != 1 || got.Unrecorded != 0 || got.Answer != apprunlog.AnswerNotRecorded {
+		t.Errorf("%s, %d tasks, %d unrecorded, %v", got.Answer, got.Tasks, got.Unrecorded, err)
+	}
+}
+
+// More jobs in the time span than a lookup holds: the newest are read, and an
+// answer without a match is never no.
+func TestRunLog_LookupOverManyJobs_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	edge := f.sensor(t, f.tenant, "edge")
+	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	jobs := make([]shared.ID, 4)
+	for i := range jobs {
+		jobs[i] = recordedJob(t, f, repo, run.ID, edge, "192.0.2.1", netip.MustParseAddr("192.0.2.1"), "192.0.2.1")
+		if _, err := f.db.ExecContext(f.ctx, `UPDATE commands SET created_at = now() - $3 * interval '1 minute', acknowledged_at = now() - $3 * interval '1 minute' WHERE tenant_id = $1 AND id = $2`,
+			f.tenant.String(), jobs[i].String(), i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc, to := apprunlog.NewService(repo, nil), time.Now().Add(time.Minute)
+	for limit, c := range map[int]struct {
+		read int
+		want string
+	}{4: {4, apprunlog.AnswerNo}, 3: {3, apprunlog.AnswerNotRecorded}} {
+		repo.windowJobs = limit
+		read, more, err := repo.Window(f.ctx, f.tenant, to.Add(-time.Hour), to)
+		if err != nil || len(read) != c.read || more != (limit < len(jobs)) {
+			t.Fatalf("limit %d: %d jobs, more %v, %v", limit, len(read), more, err)
+		}
+		for i, j := range read {
+			if j.ID != jobs[i] {
+				t.Errorf("limit %d: job %d is not the next newest", limit, i)
+			}
+		}
+		for subject, want := range map[string]string{"192.0.2.200": c.want, "192.0.2.1": apprunlog.AnswerYes} {
+			got, err := svc.Lookup(f.ctx, f.tenant, apprunlog.LookupInput{Subject: subject, IncludeFindingTasks: true, To: to})
+			if err != nil || got.Answer != want || got.Incomplete != (limit < len(jobs)) {
+				t.Errorf("limit %d, %s: %s, incomplete %v, %v; want %s", limit, subject, got.Answer, got.Incomplete, err, want)
+			}
+		}
 	}
 }

@@ -141,8 +141,9 @@ type Repository interface {
 	// each, newest first.
 	Lookup(ctx context.Context, tenantID shared.ID, qs []Query) ([]Found, error)
 	// Window reads the jobs that contact targets and that a sensor had, or may
-	// have had, between from and to, without their targets.
-	Window(ctx context.Context, tenantID shared.ID, from, to time.Time) ([]WindowJob, error)
+	// have had, between from and to, without their targets. It reads a bounded
+	// number, the newest: more says that there are others.
+	Window(ctx context.Context, tenantID shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
 	// Jobs finds those of jobs, in their order, whose own target list holds or may
 	// hold the host or address of a question that ran in its window
 	// (WindowJob.Touches). It reads a bounded amount for all questions together:

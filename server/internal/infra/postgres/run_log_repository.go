@@ -23,10 +23,14 @@ import (
 // RunLogRepository is the postgres runlog.Repository.
 type RunLogRepository struct {
 	db *DB
+	// windowJobs is how many jobs one Window reads.
+	windowJobs int
 }
 
 // NewRunLogRepository returns a run log repository on db.
-func NewRunLogRepository(db *DB) *RunLogRepository { return &RunLogRepository{db: db} }
+func NewRunLogRepository(db *DB) *RunLogRepository {
+	return &RunLogRepository{db: db, windowJobs: maxWindowJobs}
+}
 
 var _ runlog.Repository = (*RunLogRepository)(nil)
 
@@ -410,6 +414,9 @@ const (
 	lookupBatchJobs  = 500
 	lookupBatchBytes = 512 << 10
 	maxLookupTargets = 200_000
+	// maxWindowJobs bounds the jobs of the time span one lookup holds in memory,
+	// without their targets (about 250 bytes each).
+	maxWindowJobs = 200_000
 )
 
 // lookupError marks a read that was stopped for time: by the database's limit
@@ -438,34 +445,38 @@ var windowJobsSQL = func() string {
 	   AND (c.lease_epoch > 0 OR c.requeue_count > 0) AND ` + earlierClaimSQL
 }()
 
-// Window reads the jobs of a span, with how completely each is recorded.
-func (r *RunLogRepository) Window(ctx context.Context, tenantID shared.ID, from, to time.Time) ([]runlog.WindowJob, error) {
+// Window reads the newest jobs of a span, at most r.windowJobs, with how
+// completely each is recorded; more says that the span holds others.
+func (r *RunLogRepository) Window(ctx context.Context, tenantID shared.ID, from, to time.Time) (jobs []runlog.WindowJob, more bool, err error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT c.id, c.tool, c.size, c.created_at, c.acknowledged_at, c.completed_at, c.running, c.earlier,
 		       `+runLogUnrecordedSQL("$4")+`, COALESCE(l.addrs_partial, false), COALESCE(`+runLogUnknownSourceSQL+`, true)
-		  FROM (`+windowJobsSQL+`) c
-		  LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id`, tenantID.String(), from, to, runlog.MaxHosts)
+		  FROM (SELECT * FROM (`+windowJobsSQL+`) j ORDER BY COALESCE(j.acknowledged_at, j.created_at) DESC, j.id LIMIT $5) c
+		  LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id`, tenantID.String(), from, to, runlog.MaxHosts, r.windowJobs+1)
 	if err != nil {
-		return nil, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
+		return nil, false, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
 	}
 	defer func() { _ = rows.Close() }()
-	out, seen := []runlog.WindowJob{}, map[shared.ID]bool{}
+	n, seen := 0, map[shared.ID]bool{}
 	for rows.Next() {
+		if n++; n > r.windowJobs {
+			return jobs, true, nil
+		}
 		var j runlog.WindowJob
 		if err := rows.Scan(&j.ID, &j.Tool, &j.Size, &j.Created, &j.Claimed, &j.Ended, &j.Running, &j.Earlier,
 			&j.Unrecorded, &j.AddrsPartial, &j.UnknownSource); err != nil {
-			return nil, fmt.Errorf("scan a job of a run log lookup: %w", err)
+			return nil, false, fmt.Errorf("scan a job of a run log lookup: %w", err)
 		}
 		if seen[j.ID] {
 			continue // both its own claim and an earlier one are in the span
 		}
 		seen[j.ID] = true
-		out = append(out, j)
+		jobs = append(jobs, j)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
+		return nil, false, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
 	}
-	return out, nil
+	return jobs, false, nil
 }
 
 // Jobs finds the jobs whose targets hold the looked up host or address of a
@@ -636,7 +647,8 @@ func jobTargetList(list []byte, target string) []string {
 const maxLookupAliases = 1000
 
 // lookupSubjects are the questions' hosts and addresses with the addresses the
-// inventory holds for a name, or the names it holds for an address (resolves_to).
+// inventory holds for a name, or the names it holds for an address (resolves_to):
+// at most maxLookupAliases of each, and KnownCut says when there are more.
 func (r *RunLogRepository) lookupSubjects(ctx context.Context, tenantID shared.ID, qs []runlog.Query) ([]runlog.Subject, error) {
 	out, names, addrs := make([]runlog.Subject, len(qs)), make([]string, len(qs)), make([]bool, len(qs))
 	at := make(map[string][]int, len(qs))
@@ -660,7 +672,7 @@ func (r *RunLogRepository) lookupSubjects(ctx context.Context, tenantID shared.I
 		         JOIN asset_relationships e ON e.tenant_id = $1 AND e.target_asset_id = a.id AND e.relationship_type = 'resolves_to'
 		         JOIN assets n ON n.tenant_id = $1 AND n.id = e.source_asset_id
 		        WHERE s.addr AND a.tenant_id = $1 AND a.name = s.name
-		        LIMIT $4) o`, tenantID.String(), pq.Array(names), pq.Array(addrs), maxLookupAliases)
+		        LIMIT $4) o`, tenantID.String(), pq.Array(names), pq.Array(addrs), maxLookupAliases+1)
 	if err != nil {
 		return nil, fmt.Errorf("addresses of the looked up host: %w", err)
 	}
@@ -671,6 +683,10 @@ func (r *RunLogRepository) lookupSubjects(ctx context.Context, tenantID shared.I
 			return nil, fmt.Errorf("scan an address of the looked up host: %w", err)
 		}
 		for _, i := range at[s] {
+			if len(out[i].Known) == maxLookupAliases {
+				out[i].KnownCut = true
+				continue
+			}
 			out[i].Known = append(out[i].Known, other)
 		}
 	}

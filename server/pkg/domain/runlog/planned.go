@@ -43,6 +43,8 @@ type Subject struct {
 	// Known are the addresses the inventory holds for the host, or the names it
 	// holds for the address.
 	Known []string
+	// KnownCut: the inventory holds more than Known.
+	KnownCut bool
 }
 
 // Matcher judges the targets of a job for many subjects at once: a target is
@@ -53,9 +55,10 @@ type Matcher struct {
 	// name under a domain; addrs are their addresses, sorted.
 	names, parents map[string][]int
 	addrs          []subjectAddr
-	// byAddr are the subjects that are an address, unplaced the hosts without a
-	// known address.
-	byAddr, unplaced []int
+	// byAddr are the subjects that are an address. unplaced are the hosts whose
+	// addresses are not known, or not all; unnamed the addresses whose names are
+	// not all known.
+	byAddr, unplaced, unnamed []int
 }
 
 type subjectAddr struct {
@@ -67,24 +70,31 @@ type subjectAddr struct {
 func NewMatcher(subjects []Subject) *Matcher {
 	m := &Matcher{n: len(subjects), names: map[string][]int{}, parents: map[string][]int{}}
 	for i, s := range subjects {
-		names, addrs := []string{s.Host}, []netip.Addr{}
+		names, addrs, cut := []string{s.Host}, []netip.Addr{}, s.KnownCut
 		if s.Addr.IsValid() {
 			names, addrs = s.Known, append(addrs, s.Addr.Unmap())
 			m.byAddr = append(m.byAddr, i)
 		} else {
 			for _, k := range s.Known {
-				if a, err := netip.ParseAddr(k); err == nil {
+				if a, err := netip.ParseAddr(k); err == nil && a.Zone() == "" {
 					addrs = append(addrs, a.Unmap())
+				} else {
+					cut = true
 				}
 			}
-			if len(addrs) == 0 {
+			if cut || len(addrs) == 0 {
 				m.unplaced = append(m.unplaced, i)
 			}
 		}
 		for _, n := range names {
 			if n = NormalizeHost(n); n != "" {
 				m.addName(n, i)
+			} else {
+				cut = true
 			}
+		}
+		if cut && s.Addr.IsValid() {
+			m.unnamed = append(m.unnamed, i)
 		}
 		for _, a := range addrs {
 			m.addrs = append(m.addrs, subjectAddr{a, i})
@@ -133,6 +143,9 @@ func (m *Matcher) Match(j JobTargets) []Held {
 	if v.unloggedName {
 		v.set(m.byAddr, HeldUnknown)
 	}
+	if v.name {
+		v.set(m.unnamed, HeldUnknown) // it may be one of the names not known
+	}
 	if v.address {
 		v.set(m.unplaced, HeldUnknown) // a name without a known address
 	}
@@ -140,13 +153,19 @@ func (m *Matcher) Match(j JobTargets) []Held {
 }
 
 func (m *Matcher) target(target string, logged map[string]bool, v *verdict) {
-	if lo, hi, ok := addressRange(target); ok {
+	lo, hi, kind := addressRange(target)
+	switch kind {
+	case unreadable:
+		v.all(HeldUnknown)
+		return
+	case addresses:
 		v.address = true
 		at, _ := slices.BinarySearchFunc(m.addrs, lo, func(s subjectAddr, a netip.Addr) int { return s.addr.Compare(a) })
 		for ; at < len(m.addrs) && m.addrs[at].addr.Compare(hi) <= 0; at++ {
 			v.one(m.addrs[at].i, HeldYes)
 		}
 		return
+	case noAddress:
 	}
 	name, wildcard := strings.CutPrefix(target, "*.")
 	host := NormalizeHost(name)
@@ -154,11 +173,18 @@ func (m *Matcher) target(target string, logged map[string]bool, v *verdict) {
 	case host == "":
 		v.all(HeldUnknown)
 		return
+	case numeric(host):
+		// Addresses in a form that is not read ("10.0.1-5.1"), no name.
+		v.set(m.names[host], HeldYes)
+		v.all(HeldUnknown)
+		return
 	case wildcard:
+		v.name = true
 		v.set(m.parents[host], HeldYes)
 		v.unloggedName = true
 		return
 	}
+	v.name = true
 	v.set(m.names[host], HeldYes)
 	v.set(m.parents[host], HeldUnknown) // a job on a domain may go on to the names under it
 	if len(m.byAddr) > 0 && !logged[host] {
@@ -170,9 +196,9 @@ func (m *Matcher) target(target string, logged map[string]bool, v *verdict) {
 type verdict struct {
 	m    *Matcher
 	held []Held
-	// address: a target names addresses. unloggedName: a target is a name whose
-	// address is not recorded.
-	address, unloggedName bool
+	// address: a target names addresses. name: a target is a name; unloggedName:
+	// one whose address is not recorded.
+	address, name, unloggedName bool
 }
 
 func (v *verdict) one(i int, h Held) {
@@ -196,38 +222,69 @@ func (v *verdict) all(h Held) {
 	}
 }
 
+// What a target names, as addressRange reads it.
+type targetKind int
+
+const (
+	noAddress targetKind = iota
+	addresses
+	// unreadable: it names addresses that cannot be compared with others.
+	unreadable
+)
+
 // addressRange reads a target that names addresses, as the first and the last
 // of them: one address (also with a port or in a URL), a CIDR, or "first-last"
-// ("10.0.0.1-10.0.0.9", "10.0.0.1-9").
-func addressRange(s string) (lo, hi netip.Addr, ok bool) {
+// ("10.0.0.1-10.0.0.9", "10.0.0.1-9"). An IPv4 address written as IPv6 is read as
+// IPv4. An address of one network interface ("fe80::1%eth0"), a range that ends
+// before it starts and one of two families cannot be compared.
+func addressRange(s string) (lo, hi netip.Addr, kind targetKind) {
 	if s == "" || !strings.ContainsAny(s, ".:") {
-		return lo, hi, false
+		return lo, hi, noAddress
 	}
 	if strings.Contains(s, "/") {
 		if p, err := netip.ParsePrefix(s); err == nil {
+			if a, bits := p.Addr(), p.Bits(); a.Is4In6() {
+				if bits < 96 {
+					return lo, hi, unreadable
+				}
+				p = netip.PrefixFrom(a.Unmap(), bits-96)
+			}
 			p = p.Masked()
-			return p.Addr(), lastAddr(p), true
+			return p.Addr(), lastAddr(p), addresses
 		}
 	}
 	if a, err := netip.ParseAddr(NormalizeHost(s)); err == nil {
-		return a, a, true
+		if a.Zone() != "" {
+			return lo, hi, unreadable
+		}
+		return a, a, addresses
 	}
 	first, last, ok := strings.Cut(s, "-")
 	if !ok {
-		return lo, hi, false
+		return lo, hi, noAddress
 	}
 	lo, err := netip.ParseAddr(strings.TrimSpace(first))
 	if err != nil {
-		return lo, hi, false
+		return lo, hi, noAddress
 	}
+	lo = lo.Unmap()
 	last = strings.TrimSpace(last)
 	if !strings.ContainsAny(last, ".:") {
 		last = lo.String()[:strings.LastIndexAny(lo.String(), ".:")+1] + last
 	}
-	if hi, err = netip.ParseAddr(last); err != nil || hi.BitLen() != lo.BitLen() {
-		return lo, hi, false
+	hi, err = netip.ParseAddr(last)
+	hi = hi.Unmap()
+	if err != nil || lo.Zone() != "" || hi.Zone() != "" || hi.BitLen() != lo.BitLen() || hi.Less(lo) {
+		return lo, hi, unreadable
 	}
-	return lo, hi, true
+	return lo, hi, addresses
+}
+
+// numeric reports whether the last label of host is a number or a range of
+// numbers: no host name of the internet ends so.
+func numeric(host string) bool {
+	last := host[strings.LastIndex(host, ".")+1:]
+	return last != "" && last[0] >= '0' && last[0] <= '9' && strings.Trim(last, "0123456789-") == ""
 }
 
 // lastAddr is the last address of a masked prefix.

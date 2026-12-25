@@ -50,10 +50,58 @@ func TestTargetsHold(t *testing.T) {
 		{name: "a range that holds the name's address", targets: []string{"192.0.2.0/24"}, q: host("a.example.com"), known: []string{"192.0.2.9"}, want: HeldYes},
 		{name: "a range, the name is elsewhere", targets: []string{"192.0.2.0/24"}, q: host("a.example.com"), known: []string{"198.51.100.1"}, want: HeldNo},
 		{name: "a range, the name has no known address", targets: []string{"192.0.2.0/24"}, q: host("a.example.com"), want: HeldUnknown},
+		{name: "an IPv4 network written as IPv6", targets: []string{"::ffff:192.0.2.0/120"}, q: addr("192.0.2.9"), want: HeldYes},
+		{name: "another IPv4 network written as IPv6", targets: []string{"::ffff:198.51.100.0/120"}, q: addr("192.0.2.9"), want: HeldNo},
+		{name: "an IPv4 range written as IPv6", targets: []string{"::ffff:192.0.2.1-::ffff:192.0.2.9"}, q: addr("192.0.2.9"), want: HeldYes},
+		{name: "a network of IPv4 written as IPv6 and more", targets: []string{"::ffff:0:0/90"}, q: addr("192.0.2.9"), want: HeldUnknown},
+		{name: "an address of one interface", targets: []string{"fe80::1%eth0"}, q: addr("fe80::1"), want: HeldUnknown},
+		{name: "an address of one interface in a URL", targets: []string{"http://[fe80::1%25eth0]:8080/"}, q: addr("fe80::1"), want: HeldUnknown},
+		{name: "a range of one interface", targets: []string{"fe80::1%eth0-fe80::9%eth0"}, q: addr("fe80::1"), want: HeldUnknown},
+		{name: "a range that ends before it starts", targets: []string{"192.0.2.20-192.0.2.1"}, q: addr("192.0.2.9"), want: HeldUnknown},
+		{name: "a range that ends before it starts, short", targets: []string{"192.0.2.20-1"}, q: addr("192.0.2.9"), want: HeldUnknown},
+		{name: "a range of two families", targets: []string{"192.0.2.1-2001:db8::1"}, q: addr("192.0.2.9"), want: HeldUnknown},
+		{name: "a range that cannot be read, for a name", targets: []string{"192.0.2.1-300"}, q: host("a.example.com"), known: []string{"192.0.2.9"}, want: HeldUnknown},
+		{name: "a range inside the address, for a name", targets: []string{"192.0.1-3.9"}, q: host("a.example.com"), known: []string{"192.0.2.9"}, want: HeldUnknown},
+		{name: "a name with a number", targets: []string{"b1.example.com", "10-0-0-1.example.net"}, q: host("a.example.com"), want: HeldNo},
+		{name: "a range, one address of the name cannot be read", targets: []string{"192.0.2.0/24"}, q: host("a.example.com"), known: []string{"198.51.100.1", "fe80::1%eth0"}, want: HeldUnknown},
 		{name: "yes wins over unknown", targets: []string{"c.example.com", "192.0.2.9"}, q: addr("192.0.2.9"), want: HeldYes},
 	} {
 		if got := targetsHold(JobTargets{Targets: c.targets, Logged: c.logged}, c.q, c.known); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// Of a host with more addresses than are read, or an address with more names, a
+// target may be one of the others.
+func TestMatcher_KnownCut(t *testing.T) {
+	host := Subject{Host: "a.example.com", Known: []string{"192.0.2.9"}}
+	addr := Subject{Addr: netip.MustParseAddr("192.0.2.9"), Known: []string{"a.example.com"}}
+	for _, c := range []struct {
+		name       string
+		s          Subject
+		target     string
+		whole, cut Held
+	}{
+		{"a host, another network", host, "198.51.100.0/24", HeldNo, HeldUnknown},
+		{"a host, its network", host, "192.0.2.0/24", HeldYes, HeldYes},
+		{"a host, another name", host, "b.example.com", HeldNo, HeldNo},
+		{"an address, another name", addr, "b.example.org", HeldNo, HeldUnknown},
+		{"an address, its name", addr, "a.example.com", HeldYes, HeldYes},
+		{"an address, another network", addr, "198.51.100.0/24", HeldNo, HeldNo},
+	} {
+		for _, cut := range []bool{false, true} {
+			s, want := c.s, c.whole
+			if s.KnownCut = cut; cut {
+				want = c.cut
+			}
+			got := HeldNo
+			if held := NewMatcher([]Subject{s}).Match(JobTargets{Targets: []string{c.target}, Logged: []string{"b.example.org"}}); held != nil {
+				got = held[0]
+			}
+			if got != want {
+				t.Errorf("%s, cut %v: %d, want %d", c.name, cut, got, want)
+			}
 		}
 	}
 }

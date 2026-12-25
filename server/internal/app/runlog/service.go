@@ -359,21 +359,34 @@ type lookup struct {
 	findings bool // the caller may read tasks about findings
 }
 
-// read fills the results: the recorded matches, how complete each window's
-// records are, and, without a match, the jobs that had the host among their
-// targets.
+// windowTime bounds the read of the jobs, so that time is left for the
+// recorded matches: they answer yes whatever the jobs say.
+const windowTime = lookupTime / 2
+
+// read fills the results: how complete each window's records are, the recorded
+// matches, and, without a match, the jobs that had the host among their targets.
+//
+// The jobs are read before the matches. A run log saved in between is then a match
+// of a job that counts as unrecorded; the other way round it would be no match of
+// a job that counts as recorded, and the answer no.
 func (s *Service) read(ctx context.Context, l *lookup) error {
+	windowCtx, cancel := context.WithTimeout(ctx, windowTime)
+	defer cancel()
+	// Questions may be weeks apart: the read covers the time between them too, and
+	// what ran only then is dropped.
+	jobs, more, err := s.repo.Window(windowCtx, l.tenant, l.spans[0].From, l.spans[len(l.spans)-1].To)
+	if errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil {
+		jobs, more, err = nil, true, nil
+	}
+	if err != nil {
+		return err
+	}
 	found, err := s.repo.Lookup(ctx, l.tenant, l.qs)
 	if err != nil {
 		return err
 	}
 	for i, f := range found {
-		l.res[i].Matches, l.res[i].Found = f.Matches, f.Total
-	}
-	// Questions may be weeks apart: what ran only between them is dropped.
-	jobs, err := s.repo.Window(ctx, l.tenant, l.spans[0].From, l.spans[len(l.spans)-1].To)
-	if err != nil {
-		return err
+		l.res[i].Matches, l.res[i].Found, l.res[i].Incomplete = f.Matches, f.Total, more
 	}
 	jobs = slices.DeleteFunc(jobs, func(j runlog.WindowJob) bool { return !l.spans.TouchedBy(j) })
 	contact := contactingJobs(jobs)
@@ -416,7 +429,7 @@ func (s *Service) planned(ctx context.Context, l *lookup, open []int, jobs []run
 	}
 	for i, q := range qs {
 		res := &l.res[open[i]]
-		res.Incomplete = slices.ContainsFunc(unread, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
+		res.Incomplete = res.Incomplete || slices.ContainsFunc(unread, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
 		host := q.Host
 		if q.Addr.IsValid() {
 			host = q.Addr.String()
