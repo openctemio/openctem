@@ -243,7 +243,9 @@ A cell's second fact (a reason or a time beside a state, a description beside a 
 the same line, muted, and gives way first: it takes only the room the first leaves and ends in its
 ellipsis with its full text in the cell's title (two lines in a 40 px row touched the row's edges). At
 the comfortable (52 px) density, in a phone card and outside a table it goes on a line under the first
-(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
+(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis; it holds in a 40 px row
+too, which then gets higher, so give it only to a row whose sentence must be read without its tooltip,
+like a repository scanned on another branch). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
 text), a list of names shows the first ones then "+N" with all of them on hover, and a value no row
 reports is a quiet dash with the words in its hover text.
 

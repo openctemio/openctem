@@ -122,6 +122,9 @@ type RepositoryCoverage struct {
 	Gap bool
 	// Pipelines on the repository (any status).
 	Pipelines int
+	// OtherBranch is where the repository was scanned when its default
+	// branch was not (nil otherwise).
+	OtherBranch *OtherBranchScan
 }
 
 // Expectation marks a repository as expected to be covered.

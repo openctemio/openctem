@@ -195,6 +195,8 @@ var (
 type CoverageRepository interface {
 	ListRepositories(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, limit int) ([]RepositoryRef, error)
 	CoverageObservations(ctx context.Context, tenantID shared.ID, since time.Time) ([]CoverageObservation, error)
+	OtherBranchScans(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) (map[shared.ID]OtherBranchScan, error)
+	LastBranchVerdicts(ctx context.Context, tenantID shared.ID, pipelineIDs []shared.ID) (map[shared.ID]BranchVerdict, error)
 	ListExpectations(ctx context.Context, tenantID shared.ID) (map[shared.ID]Expectation, error)
 	UpsertExpectation(ctx context.Context, e *Expectation) error
 	DeleteExpectation(ctx context.Context, tenantID, assetID shared.ID) error

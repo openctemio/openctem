@@ -47,6 +47,8 @@ import type {
 } from '../types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDateTime } from '@/lib/app-locale'
+import { formatTimeAgo } from '@/lib/format-metric'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -76,8 +78,39 @@ function capabilityTitle(c: CICapabilityCoverage, t: TFn): string {
   return parts.filter(Boolean).join(' ')
 }
 
+/** Where, and how long ago, a repository was scanned when its default branch was not. */
+export function otherBranchText(r: CIRepositoryCoverage, t: TFn): string | undefined {
+  const o = r.other_branch
+  if (!o?.branch) return undefined
+  const branch = toDisplayText(o.branch)
+  const when = formatTimeAgo(o.at)
+  return o.default_branch
+    ? t(
+        'scans.ci.coverage.scannedOther',
+        'Scanned on {branch} {when}, not on {default}, the default branch',
+        { branch, when, default: toDisplayText(o.default_branch) }
+      )
+    : t(
+        'scans.ci.coverage.scannedDefaultUnknown',
+        'Scanned on {branch} {when}, default branch not known',
+        { branch, when }
+      )
+}
+
+/** The text with the exact time behind it, for a tooltip. */
+function withExactTime(text: string | undefined, at?: string): string | undefined {
+  return text && at ? `${text} (${formatDateTime(at)})` : text
+}
+
 /** One capability of one repository as a pill; an expected one that is not fresh is a gap. */
-export function CapabilityCell({ c }: { c?: CICapabilityCoverage }) {
+export function CapabilityCell({
+  c,
+  otherBranch,
+}: {
+  c?: CICapabilityCoverage
+  /** Where this capability was scanned, when the default branch was not. */
+  otherBranch?: string
+}) {
   const { t } = useTranslation()
   if (!c) return <EmptyCell />
   const meta = isCoverageState(c.state)
@@ -87,6 +120,15 @@ export function CapabilityCell({ c }: { c?: CICapabilityCoverage }) {
       }
     : { label: c.state ?? '—', tone: 'muted' as const }
   const gap = c.expected && c.state !== 'fresh'
+  if (otherBranch && c.state === 'never' && !gap)
+    return (
+      <TonePill
+        tone="muted"
+        label={t('scans.ci.coverage.otherBranch', 'Other branch')}
+        title={otherBranch}
+        state="other_branch"
+      />
+    )
   return (
     <TonePill
       tone={gap ? 'warning' : meta.tone}
@@ -112,7 +154,14 @@ export function coverageColumns(opts: {
     id: cap,
     header: t(`scans.ci.coverage.capability.${cap}`, CAPABILITY_LABEL[cap]),
     cell: ({ row }) => (
-      <CapabilityCell c={row.original.capabilities?.find((x) => x.capability === cap)} />
+      <CapabilityCell
+        c={row.original.capabilities?.find((x) => x.capability === cap)}
+        otherBranch={
+          row.original.other_branch?.capabilities?.includes(cap)
+            ? withExactTime(otherBranchText(row.original, t), row.original.other_branch.at)
+            : undefined
+        }
+      />
     ),
   }))
   return [
@@ -121,24 +170,33 @@ export function coverageColumns(opts: {
       header: t('scans.ci.col.repository', 'Repository'),
       cell: ({ row }) => {
         const r = row.original
+        const facts = [
+          otherBranchText(r, t),
+          r.criticality
+            ? t('scans.ci.coverage.criticality', '{level} criticality', {
+                level: r.criticality,
+              })
+            : null,
+          r.pipelines
+            ? r.pipelines === 1
+              ? t('scans.ci.coverage.onePipeline', '1 pipeline')
+              : t('scans.ci.coverage.pipelines', '{count} pipelines', { count: r.pipelines })
+            : t('scans.ci.coverage.noPipeline', 'no pipeline'),
+        ]
+          .filter(Boolean)
+          .join(', ')
         return (
           <StackedCell
             truncate
             primary={repositoryPath(r.repository)}
-            secondary={[
-              r.criticality
-                ? t('scans.ci.coverage.criticality', '{level} criticality', {
-                    level: r.criticality,
-                  })
-                : null,
-              r.pipelines
-                ? r.pipelines === 1
-                  ? t('scans.ci.coverage.onePipeline', '1 pipeline')
-                  : t('scans.ci.coverage.pipelines', '{count} pipelines', { count: r.pipelines })
-                : t('scans.ci.coverage.noPipeline', 'no pipeline'),
-            ]
-              .filter(Boolean)
-              .join(', ')}
+            secondaryLines={r.other_branch ? 2 : undefined}
+            secondary={
+              r.other_branch ? (
+                <span title={withExactTime(facts, r.other_branch.at)}>{facts}</span>
+              ) : (
+                facts
+              )
+            }
           />
         )
       },
@@ -267,10 +325,10 @@ export function CICoverageView({ toolbarStart }: CICoverageViewProps) {
     },
     {
       key: 'uncovered',
-      label: t('scans.ci.coverage.uncovered', 'Not looked at'),
+      label: t('scans.ci.coverage.uncovered', 'Default branch not checked'),
       value: s?.uncovered ?? 0,
       tone: 'warning',
-      detail: t('scans.ci.coverage.uncoveredDetail', 'no capability fresh'),
+      detail: t('scans.ci.coverage.uncoveredDetail', 'no recent scan of it'),
       onClick: () => setFilter('uncovered'),
       active: filter === 'uncovered',
     },

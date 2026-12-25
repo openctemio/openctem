@@ -1,9 +1,12 @@
 'use client'
 
 import { TonePill } from '@/features/shared/components/tone-pill'
+import { formatDateTime } from '@/lib/app-locale'
+import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 
 import { GATE_LABEL, isPipelineStatus, pipelineStatusMeta } from '../lib/pipeline'
+import type { CIPipeline } from '../types'
 import { useTranslation } from '@/context/i18n-provider'
 
 /**
@@ -28,9 +31,12 @@ export function HealthLines({ lines, testId }: { lines: string[]; testId?: strin
 export function PipelineStatusBadge({
   status,
   detail,
+  defaultUnjudged,
   className,
 }: {
   status?: string
+  /** The default branch has no result: "runs on time" is then not good news. */
+  defaultUnjudged?: boolean
   detail?: React.ReactNode
   className?: string
 }) {
@@ -39,7 +45,7 @@ export function PipelineStatusBadge({
   const known = isPipelineStatus(status)
   return (
     <TonePill
-      tone={meta.tone}
+      tone={status === 'fresh' && defaultUnjudged ? 'muted' : meta.tone}
       label={known ? t(`scans.ci.status.${status}.label`, meta.label) : meta.label}
       title={
         known ? t(`scans.ci.status.${status}.description`, meta.description) : meta.description
@@ -51,23 +57,64 @@ export function PipelineStatusBadge({
   )
 }
 
-/** The default-branch gate in words, coloured only when it fails. */
-export function GateLabel({ gate, className }: { gate?: string; className?: string }) {
+/**
+ * The default-branch gate in words, coloured only when it fails. Without a
+ * result there, the newest result of another branch or of a merge request,
+ * named as such.
+ */
+export function GateLabel({
+  gate,
+  other,
+  className,
+}: {
+  gate?: string
+  other?: CIPipeline['other_gate']
+  className?: string
+}) {
   const { t } = useTranslation()
-  const g = gate ?? 'none'
+  const elsewhere =
+    (gate ?? 'none') === 'none' && (other?.gate === 'passing' || other?.gate === 'failing')
+      ? other
+      : undefined
+  const g = elsewhere?.gate ?? gate ?? 'none'
+  const branch = toDisplayText(elsewhere?.branch ?? '')
+  const words = !elsewhere
+    ? GATE_LABEL[g]
+      ? t(`scans.ci.gate.${g}`, GATE_LABEL[g])
+      : gate
+    : elsewhere.request
+      ? g === 'failing'
+        ? t('scans.ci.gate.failingRequest', 'Failing on a merge request')
+        : t('scans.ci.gate.passingRequest', 'Passing on a merge request')
+      : !branch // a tag or a detached run
+        ? g === 'failing'
+          ? t('scans.ci.gate.failingNoBranch', 'Failing on a run without a branch')
+          : t('scans.ci.gate.passingNoBranch', 'Passing on a run without a branch')
+        : g === 'failing'
+          ? t('scans.ci.gate.failingOn', 'Failing on {branch}', { branch })
+          : t('scans.ci.gate.passingOn', 'Passing on {branch}', { branch })
   return (
     <span
       className={cn(
-        'text-sm',
-        gate === 'failing'
+        'text-sm break-words',
+        g === 'failing'
           ? 'font-medium text-destructive'
-          : gate === 'passing'
+          : g === 'passing'
             ? 'text-foreground'
             : 'text-muted-foreground',
         className
       )}
+      title={
+        elsewhere
+          ? t(
+              'scans.ci.gate.noDefault',
+              'No result for the default branch yet. This one is from {at}.',
+              { at: formatDateTime(elsewhere.at) }
+            )
+          : undefined
+      }
     >
-      {GATE_LABEL[g] ? t(`scans.ci.gate.${g}`, GATE_LABEL[g]) : gate}
+      {words}
     </span>
   )
 }

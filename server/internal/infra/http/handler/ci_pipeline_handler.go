@@ -87,23 +87,35 @@ type CIPipelineResponse struct {
 	// MinVersion is the oldest supported runner release and LatestVersion
 	// the recommended one (empty when the release line is unknown): an
 	// outdated_runner health reason names both.
-	MinVersion          string        `json:"min_version,omitempty"`
-	LatestVersion       string        `json:"latest_version,omitempty"`
-	Tools               []CIToolLabel `json:"tools"`
-	RunsCount           int           `json:"runs_count"`
-	FirstRunAt          *time.Time    `json:"first_run_at,omitempty"`
-	LastRunAt           *time.Time    `json:"last_run_at,omitempty"`
-	LastRunID           string        `json:"last_run_id,omitempty"`
-	LastForkRunAt       *time.Time    `json:"last_fork_run_at,omitempty"`
-	LastDefaultRunAt    *time.Time    `json:"last_default_run_at,omitempty"`
-	LastDefaultVerdict  string        `json:"last_default_verdict,omitempty"`
-	LastPRVerdict       string        `json:"last_pr_verdict,omitempty"`
-	MedianIntervalSecs  int64         `json:"median_interval_seconds,omitempty"`
-	ScheduleIntervalSec int64         `json:"schedule_interval_seconds,omitempty"`
-	RevokedAt           *time.Time    `json:"revoked_at,omitempty"`
-	RetiredAt           *time.Time    `json:"retired_at,omitempty"`
-	RetireReason        string        `json:"retire_reason,omitempty"`
-	CreatedAt           time.Time     `json:"created_at"`
+	MinVersion         string        `json:"min_version,omitempty"`
+	LatestVersion      string        `json:"latest_version,omitempty"`
+	Tools              []CIToolLabel `json:"tools"`
+	RunsCount          int           `json:"runs_count"`
+	FirstRunAt         *time.Time    `json:"first_run_at,omitempty"`
+	LastRunAt          *time.Time    `json:"last_run_at,omitempty"`
+	LastRunID          string        `json:"last_run_id,omitempty"`
+	LastForkRunAt      *time.Time    `json:"last_fork_run_at,omitempty"`
+	LastDefaultRunAt   *time.Time    `json:"last_default_run_at,omitempty"`
+	LastDefaultVerdict string        `json:"last_default_verdict,omitempty"`
+	LastPRVerdict      string        `json:"last_pr_verdict,omitempty"`
+	// OtherGate is the newest gate result of another branch or of a
+	// request, present when the default branch has none (gate = none).
+	OtherGate           *CIOtherGateResponse `json:"other_gate,omitempty"`
+	MedianIntervalSecs  int64                `json:"median_interval_seconds,omitempty"`
+	ScheduleIntervalSec int64                `json:"schedule_interval_seconds,omitempty"`
+	RevokedAt           *time.Time           `json:"revoked_at,omitempty"`
+	RetiredAt           *time.Time           `json:"retired_at,omitempty"`
+	RetireReason        string               `json:"retire_reason,omitempty"`
+	CreatedAt           time.Time            `json:"created_at"`
+}
+
+// CIOtherGateResponse is a gate result that is not the default branch's.
+type CIOtherGateResponse struct {
+	Gate   string `json:"gate" enums:"passing,failing,none"`
+	Branch string `json:"branch"`
+	// Request: the result is a pull or merge request's.
+	Request bool      `json:"request"`
+	At      time.Time `json:"at"`
 }
 
 // CIPipelineBranchResponse is one branch of a pipeline.
@@ -166,6 +178,9 @@ func toCIPipelineResponse(v *cirunapp.PipelineView) CIPipelineResponse {
 		LastDefaultRunAt: p.LastDefaultRunAt, LastDefaultVerdict: p.LastDefaultVerdict, LastPRVerdict: p.LastPRVerdict,
 		MedianIntervalSecs: int64(p.MedianInterval / time.Second), ScheduleIntervalSec: int64(p.ScheduleInterval / time.Second),
 		RevokedAt: p.RevokedAt, RetiredAt: p.RetiredAt, RetireReason: p.RetireReason, CreatedAt: p.CreatedAt}
+	if l := v.LastVerdict; l != nil {
+		out.OtherGate = &CIOtherGateResponse{Gate: string(l.Gate()), Branch: l.Branch, Request: l.Request, At: l.At}
+	}
 	if p.TrustConfigID != nil {
 		out.TrustConfigID = p.TrustConfigID.String()
 	}
