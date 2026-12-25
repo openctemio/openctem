@@ -138,10 +138,8 @@ func (r *CollectorAssetRepository) MarkUnseen(ctx context.Context, src ingest.Co
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) `+unseen, args...).Scan(&res.Unseen); err != nil {
 		return res, fmt.Errorf("collector sweep: count unseen: %w", err)
 	}
-	if res.Unseen == 0 {
-		return res, nil
-	}
-	if guard.Holds(res.Unseen, res.Owned) {
+	// With nothing newly missing there may still be assets whose pause ended.
+	if res.Unseen > 0 && guard.Holds(res.Unseen, res.Owned) {
 		res.Held = true
 		return res, nil
 	}
@@ -151,15 +149,22 @@ func (r *CollectorAssetRepository) MarkUnseen(ctx context.Context, src ingest.Co
 		    SELECT ca.tenant_id, ca.sensor_id, ca.tool, ca.source_ref, ca.asset_id `+unseen+`)`, args...); err != nil {
 		return res, fmt.Errorf("collector sweep: mark missing: %w", err)
 	}
+	// What this report found missing, and what an earlier one did while the
+	// asset was paused: those are marked when the pause has ended, unless a
+	// source saw them since. A pause is used up by that, so that a person who
+	// sets the asset active again without a new one is not overruled.
 	rows, err := tx.QueryContext(ctx, `
-		UPDATE assets a SET status = 'stale', updated_at = now()
+		UPDATE assets a SET status = 'stale', lifecycle_paused_until = NULL, updated_at = now()
 		FROM collector_assets ca
 		WHERE ca.tenant_id = $1 AND ca.sensor_id = $2 AND ca.tool = $3 AND ca.source_ref = $4
-		  AND ca.missing_since = $5 AND ca.created_asset
+		  AND ca.created_asset
+		  AND (ca.missing_since = $5
+		       OR (ca.missing_since < $5 AND a.lifecycle_paused_until <= now()
+		           AND a.last_seen < ca.missing_since AND NOT (ca.asset_id = ANY($6::uuid[]))))
 		  AND a.tenant_id = ca.tenant_id AND a.id = ca.asset_id
 		  AND a.status = 'active' AND NOT a.manual_status_override AND a.deleted_at IS NULL
 		  AND (a.lifecycle_paused_until IS NULL OR a.lifecycle_paused_until <= now())
-		RETURNING a.id`, src.TenantID.String(), src.SensorID.String(), src.Tool, src.SourceRef, observedAt.UTC())
+		RETURNING a.id`, args...)
 	if err != nil {
 		return res, fmt.Errorf("collector sweep: demote: %w", err)
 	}
