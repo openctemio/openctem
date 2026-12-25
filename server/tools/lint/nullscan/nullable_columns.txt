@@ -1702,6 +1702,7 @@ repository_branches.last_full_scan_at
 repository_branches.last_full_scan_trigger
 repository_branches.last_scan_id
 repository_branches.last_scanned_at
+repository_branches.protected_source
 repository_branches.retention_days
 risk_snapshots.asset_ownership_pct
 risk_snapshots.exposures_active

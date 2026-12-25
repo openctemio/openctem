@@ -103,6 +103,7 @@ const (
 	coverageRepositoryScan      = "repository_scan"
 	coverageNotRepositoryScan   = "not_repository_scan"
 	coverageNotDefaultBranch    = "not_default_branch"
+	coverageNoOneDefault        = "no_one_default_branch"
 	coverageToolMismatch        = "tool_ambiguous"
 	coverageReservedTool        = "reserved_tool"
 	coverageNoCoveredAssets     = "no_covered_assets"
@@ -209,6 +210,12 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 			if !header.Metadata.Branch.IsDefaultBranch {
 				return coverageDecision{reason: coverageNotDefaultBranch}
 			}
+			name := header.Metadata.Branch.Name
+			if q.Branch != "" && name != q.Branch {
+				// Two branches in one run: neither was covered as a whole.
+				return coverageDecision{reason: coverageNotDefaultBranch}
+			}
+			q.Branch = name
 		} else if header.Metadata.Branch != nil {
 			// Repository scans have their own (default-branch) evaluation.
 			return coverageDecision{reason: coverageRepositoryScan}
@@ -649,6 +656,11 @@ type repoCoverageRepo interface {
 	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
 }
 
+// defaultBranchLookup is implemented by the postgres finding repository.
+type defaultBranchLookup interface {
+	ReposWithoutOneDefaultBranch(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) ([]shared.ID, error)
+}
+
 // evaluateRepoCoverage is the only way a scan closes default-branch
 // (repository) findings (research 18 F3). It needs:
 //   - a run bound to a command (a report without one, a CI or tenant upload,
@@ -680,6 +692,15 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 		d.query.AssetIDs = s.coveredByCommand(ctx, tenantID, &commandID, d.query.AssetIDs)
 		if len(d.query.AssetIDs) == 0 {
 			out.Reason = coverageNoCoveredAssets
+		}
+	}
+	if l, ok := s.findingRepo.(defaultBranchLookup); ok && out.Reason == coverageEligible {
+		// Without one default branch, absence proves no fix.
+		if unclear, err := l.ReposWithoutOneDefaultBranch(ctx, tenantID, d.query.AssetIDs); err != nil || len(unclear) == len(d.query.AssetIDs) {
+			out.Reason = coverageNoOneDefault
+		}
+		if out.Reason != coverageEligible {
+			s.logger.Info("repository auto-resolve: the repository has no default branch or several, nothing closes", "command_id", commandID.String())
 		}
 	}
 	metrics.CoverageAutoResolveEvaluations.WithLabelValues("repository", out.Reason).Inc()

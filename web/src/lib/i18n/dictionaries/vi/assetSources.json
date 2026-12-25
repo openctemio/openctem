@@ -7,6 +7,7 @@
   "assetSources.appliesTo": "Áp dụng cho: {attributes}",
   "assetSources.attribute.criticality": "Mức độ quan trọng",
   "assetSources.attribute.data_classification": "Phân loại dữ liệu",
+  "assetSources.attribute.default_branch": "Nhánh mặc định",
   "assetSources.attribute.exposure": "Mức phơi nhiễm",
   "assetSources.attribute.owner_ref": "Tham chiếu chủ sở hữu",
   "assetSources.class.cloud_tags": "Thẻ đám mây",

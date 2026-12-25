@@ -797,6 +797,7 @@
   "scans.ci.private.allowSetting": "Quản trị viên nền tảng có thể cho phép địa chỉ này: thiết lập máy chủ OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS liệt kê các dải địa chỉ riêng mà nền tảng được phép kết nối.",
   "scans.ci.reason.baseline_established": "Đã ghi đường cơ sở",
   "scans.ci.reason.capability_failed": "Kết quả quét chưa đến nền tảng",
+  "scans.ci.reason.closing_off": "Không đóng phát hiện nào",
   "scans.ci.reason.epss": "EPSS",
   "scans.ci.reason.kev": "Đã bị khai thác",
   "scans.ci.reason.missing_capability": "Thiếu lượt quét bắt buộc",

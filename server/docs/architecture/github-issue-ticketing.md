@@ -54,7 +54,7 @@ sequenceDiagram
   I->>I: X-Hub-Signature-256 HMAC of the raw body, constant time
   I-->>H: tenant and bound organization, or 401 (one message)
   H->>H: organization access gate, X-GitHub-Delivery required
-  H->>H: issues or push: repository owner must be the bound organization, else 403
+  H->>H: issues, push or repository: repository owner must be the bound organization, else 403
   H->>D: body-sha256 and delivery id unseen for 24 h. Seen: 200. Down: 503
   H->>G: action, issue URL, state_reason, sender login
   G->>G: ListIDsByWorkItemURI(tenant, issue URL, 500)
@@ -206,7 +206,7 @@ Each GitHub integration has its own inbound webhook:
 POST /hooks/github-integrations/{integration_id}
 X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>
 X-GitHub-Delivery: <GUID>
-X-GitHub-Event: issues | push | ping
+X-GitHub-Event: issues | push | repository | ping
 ```
 
 - **One integration, one secret.** The integration id in the URL names one
