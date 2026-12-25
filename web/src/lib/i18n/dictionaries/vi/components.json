@@ -138,7 +138,7 @@
   "components.list.viewAll": "Tất cả gói",
   "components.loadError": "Không tải được danh sách thành phần",
   "components.mobile.assets": "{count} tài sản",
-  "components.mobile.noFix": "Chưa có bản sửa",
+  "components.mobile.noFix": "Chưa biết bản sửa",
   "components.mobile.risk": "Rủi ro {score}",
   "components.mobile.versions": "{count} phiên bản",
   "components.noMatch": "Không có gói nào khớp bộ lọc",

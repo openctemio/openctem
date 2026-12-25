@@ -2133,6 +2133,7 @@
   "findings.remediationTab.manual": "Thủ công",
   "findings.remediationTab.no": "Không",
   "findings.remediationTab.noStepsYet": "Chưa có bước khắc phục nào.",
+  "findings.remediationTab.notKnown": "Chưa biết",
   "findings.remediationTab.occurrences": "Số lần xuất hiện:",
   "findings.remediationTab.pattern": "Mẫu:",
   "findings.remediationTab.recommendation": "Khuyến nghị",

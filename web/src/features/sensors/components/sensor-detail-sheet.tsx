@@ -64,6 +64,7 @@ import {
   SENSOR_REFRESH_MS,
 } from '@/lib/api/sensor-hooks'
 import type { Sensor, SensorCommand } from '@/lib/api/sensor-types'
+import { NamesHidden } from '@/features/scans/components/names-hidden'
 import { sensorRoleOf } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { sensorActions } from '../lib/sensor-actions'
@@ -1024,6 +1025,7 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
                 {target && (
                   <p className="truncate font-mono text-meta text-muted-foreground">{target}</p>
                 )}
+                <NamesHidden count={c.names_hidden} text={c.status === 'failed' && c.text_hidden} />
                 <MetaLine
                   items={[
                     <MetaItem key="queued" label={t('sensors.detail.jobs.queued', 'queued')}>

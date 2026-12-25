@@ -100,12 +100,12 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid gap-x-6 gap-y-3 text-body sm:grid-cols-2 lg:grid-cols-4">
           {figures.map((f) => (
             <div key={f.label}>
               <dt className="text-muted-foreground">{f.label}</dt>
               <dd className="tabular-nums">{f.value}</dd>
-              {f.note && <dd className="text-xs text-muted-foreground">{f.note}</dd>}
+              {f.note && <dd className="text-cap text-muted-foreground">{f.note}</dd>}
             </div>
           ))}
         </dl>
@@ -121,7 +121,7 @@ export function OrganizationAIBudgetPanel({ tenantId, canManage }: Props) {
             )}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             {t('limits.console.org.needsOps', 'Changing a limit needs an operations admin.')}
           </p>
         )}
@@ -207,7 +207,7 @@ function BudgetDialog({
               aria-invalid={invalid}
               aria-describedby={`${id}-hint`}
             />
-            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+            <p id={`${id}-hint`} className="text-cap text-muted-foreground">
               {t('admin.org.aiBudget.hint', '0 means no limit.')}
             </p>
           </div>

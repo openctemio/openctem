@@ -2,6 +2,7 @@
 
 import { useId } from 'react'
 import { Check, Loader2, Lock, MoreHorizontal, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { HintText } from '@/components/ui/hint-text'
@@ -18,6 +19,8 @@ import { cn } from '@/lib/utils'
  *   decision controls are absent and "Your request" stands in their place,
  *   with an info icon and the reason in its tooltip (hover, focus or a tap) in a table row and written out on a
  *   card (`layout="card"`).
+ * - `approveBlocked`: the user may reject but not approve this item; Approve
+ *   is disabled and the reason stands beside it as for `own`.
  * - `menu`: only the items the user may use; with none, no More.
  * - `busy`: the row's own request is in flight; every control is inert and
  *   More spins.
@@ -51,6 +54,7 @@ export function QueueDecisionActions({
   approveAccessibleName,
   rejectAccessibleName,
   stepUpHint,
+  approveBlocked,
   menu,
   layout = 'row',
   className,
@@ -82,6 +86,8 @@ export function QueueDecisionActions({
   rejectAccessibleName?: string
   /** Said on the first decision when it asks for a sign-in confirmation. */
   stepUpHint?: string
+  /** Why the first decision is not open to this user, who may still refuse. */
+  approveBlocked?: string
   menu?: ActionMenuEntry[]
   layout?: 'row' | 'card' | 'compact'
   className?: string
@@ -121,15 +127,20 @@ export function QueueDecisionActions({
   const hintBase = useId()
   if (!canDecide && items.length === 0) return null
   const hintId = `${hintBase}-stepup`
+  const blockedId = `${hintBase}-blocked`
   const approveButton = (
     <Button
       size="sm"
       variant="outline"
       disabled={busy}
-      onClick={onApprove}
+      // Blocked, not disabled: it stays in the tab order, and a press (a phone
+      // has no hover) says why.
+      aria-disabled={approveBlocked ? true : undefined}
+      onClick={approveBlocked ? () => toast.info(approveBlocked) : onApprove}
       data-slot="queue-approve"
       aria-label={approveName}
-      aria-describedby={stepUpHint ? hintId : undefined}
+      aria-describedby={approveBlocked ? blockedId : stepUpHint ? hintId : undefined}
+      className={approveBlocked ? 'cursor-not-allowed opacity-50' : undefined}
     >
       {layout !== 'row' && <Check className="me-1 h-4 w-4" aria-hidden />}
       {approve}
@@ -170,7 +181,17 @@ export function QueueDecisionActions({
           )
         ) : (
           <>
-            {stepUpHint ? (
+            {approveBlocked ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>{approveButton}</TooltipTrigger>
+                  <TooltipContent className="max-w-xs text-xs">{approveBlocked}</TooltipContent>
+                </Tooltip>
+                <span id={blockedId} className="sr-only">
+                  {approveBlocked}
+                </span>
+              </>
+            ) : stepUpHint ? (
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>{approveButton}</TooltipTrigger>
