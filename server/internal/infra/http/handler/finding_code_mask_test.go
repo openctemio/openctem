@@ -53,6 +53,23 @@ func TestFindingAnswers_MaskStoredCode(t *testing.T) {
 	}
 }
 
+// The lines around a secret reach the reader when its match was replaced as a whole.
+func TestFindingAnswer_SecretLinesBesideAHiddenMatch(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSecret, "betterleaks", vulnerability.SeverityHigh, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.SetFindingType(vulnerability.FindingTypeSecret)
+	f.SetLocation("deploy/app.env", 3, 3, 0, 0)
+	f.SetSnippet("[redacted secret]")
+	f.SetContextSnippet("MODE=fast\nDB_PASSWORD=********")
+	f.SetContextStartLine(2)
+	f.SetSecretFacts(vulnerability.SecretFacts{Lines: "around"})
+	if got := toFindingResponse(f); got.ContextSnippet != "MODE=fast\nDB_PASSWORD=********" || got.ContextStartLine != 2 {
+		t.Errorf("lines %q from %d", got.ContextSnippet, got.ContextStartLine)
+	}
+}
+
 // Every place that takes a finding's code out of the platform masks it. A new
 // use of one of these getters masks on the same line, or is listed here with
 // the reason it does not leave.
