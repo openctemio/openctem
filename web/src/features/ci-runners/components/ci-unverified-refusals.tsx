@@ -54,7 +54,7 @@ export function CIUnverifiedRefusals({
       <p className="text-sm text-muted-foreground">
         {t(
           'scans.ci.unverified.description',
-          'Jobs whose token could not be checked against any connection: an unknown address, signing keys the platform could not fetch, or a token that did not verify. The reason and the fix are here.'
+          'Jobs whose token was refused before it reached a connection, with the reason and the fix.'
         )}
       </p>
       {error ? (

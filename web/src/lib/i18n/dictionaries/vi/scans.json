@@ -1271,7 +1271,7 @@
   "scans.ci.unknownRepository": "Kho mã không xác định",
   "scans.ci.unverified.askedFor": "Audience trong token",
   "scans.ci.unverified.count": "{count} lần",
-  "scans.ci.unverified.description": "Các job có token không thể đối chiếu với kết nối nào: địa chỉ không xác định, nền tảng không lấy được khóa ký, hoặc token không xác minh được. Lý do và cách sửa nằm ở đây.",
+  "scans.ci.unverified.description": "Các job có token bị từ chối trước khi đối chiếu được với kết nối, kèm lý do và cách sửa.",
   "scans.ci.unverified.difference.case": "chữ hoa và chữ thường",
   "scans.ci.unverified.difference.host": "tên máy hoặc cổng",
   "scans.ci.unverified.difference.path": "đường dẫn (ví dụ GitLab đặt dưới /gitlab)",
