@@ -50,6 +50,8 @@ describe('default branch of an added repository', () => {
       resolve(__dirname, '../../scm-connections/components/sync-repositories-dialog.tsx'),
       'utf8'
     )
-    expect(dialog).toMatch(/defaultBranch: repo\.default_branch,\s+defaultBranchSource: 'code_host'/)
+    expect(dialog).toMatch(
+      /defaultBranch: repo\.default_branch,\s+defaultBranchSource: 'code_host'/
+    )
   })
 })
