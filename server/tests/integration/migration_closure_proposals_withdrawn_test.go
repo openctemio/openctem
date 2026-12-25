@@ -37,6 +37,7 @@ func TestMigrationClosureProposalsWithdrawn(t *testing.T) {
 	)
 	exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, 'c', 'mig-closure')`, tenant)
 	exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'gitlab.example.com/acme/api', 'repository')`, repo, tenant)
+	exec(`INSERT INTO asset_repositories (asset_id) VALUES ($1)`, repo)
 	exec(`INSERT INTO repository_branches (id, repository_id, name, is_default, is_protected) VALUES
 		($1::uuid, $4::uuid, 'main', true, false), ($2::uuid, $4::uuid, 'release/1.x', false, true), ($3::uuid, $4::uuid, 'old-default', false, false)`, main, release, old, repo)
 	// Six kinds, by the last digit of the number; the kind is the rule.
