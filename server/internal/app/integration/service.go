@@ -102,7 +102,10 @@ type IntegrationService struct {
 
 	// tenableConnector validates Tenable.sc sensor connector configs
 	// (RFC-047). nil: Tenable integrations cannot be created.
-	tenableConnector TenableConnectorValidator
+	tenableConnector  TenableConnectorValidator
+	assetAccess       AssetAccess
+	connectorManagers ConnectorManagers
+	connectors        ConnectorStore
 
 	// Owner notices when an e-mail channel is stopped by the managed service
 	// rules (SetRelayPolicyNotices).
@@ -431,6 +434,14 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 		// The connector syncs on a schedule (every 6 hours by default); the
 		// first sync is due at once.
 		intg.SetSyncInterval(tenableConnectorSyncMinutes)
+		all, accessErr := s.SeesAllAssets(ctx, tenantID)
+		if accessErr != nil {
+			return nil, fmt.Errorf("connector access: %w", accessErr)
+		}
+		if !all {
+			held := time.Now().UTC().Truncate(time.Microsecond)
+			intg.SetScopeHeldAt(&held)
+		}
 	}
 	if input.Credentials != "" {
 		// Defense-in-depth: warn loudly when persisting credentials
@@ -650,6 +661,7 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 		return nil, err
 	}
 	configBefore, addressBefore := intg.Config(), intg.BaseURL()
+	settingsBefore := intg.ConnectorSettings()
 	var destBefore *destination
 	if intg.Category() == integrationdom.CategoryTicketing {
 		d := ticketingDestination(intg)
@@ -763,8 +775,8 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	}
 
 	// Save integration
-	if err := s.repo.Update(ctx, intg); err != nil {
-		return nil, fmt.Errorf("update integration: %w", err)
+	if err := s.saveUpdate(ctx, intg, settingsBefore, input.Credentials); err != nil {
+		return nil, err
 	}
 	if destBefore != nil {
 		s.announceDestination(ctx, intg, input.ActorID, DestinationChanged, destBefore)
@@ -2031,7 +2043,7 @@ func (s *IntegrationService) DisableIntegration(ctx context.Context, id string, 
 
 	intg.SetDisabledByUser(time.Now())
 
-	if err := s.repo.Update(ctx, intg); err != nil {
+	if err := s.saveStatus(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
 
@@ -2096,7 +2108,7 @@ func (s *IntegrationService) EnableIntegration(ctx context.Context, id string, t
 	intg.SetStatus(integrationdom.StatusPending)
 	intg.SetStatusMessage("")
 
-	if err := s.repo.Update(ctx, intg); err != nil {
+	if err := s.saveStatus(ctx, intg); err != nil {
 		return nil, fmt.Errorf("update integration: %w", err)
 	}
 

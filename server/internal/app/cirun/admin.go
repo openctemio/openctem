@@ -130,7 +130,8 @@ func (s *Service) CreateTrustConfig(ctx context.Context, tenantID shared.ID, in 
 }
 
 // UpdateTrustConfig changes a trust configuration (audited). The provider
-// cannot change.
+// cannot change. A change that takes entries it added out of scope needs
+// access to all of them, as deleting it does.
 func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID, in TrustConfigInput, a Actor) (*cirun.TrustConfig, error) {
 	cur, err := s.repo.GetTrustConfig(ctx, tenantID, id)
 	if err != nil {
@@ -164,6 +165,9 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	}
 	if !a.ScopeWrite && widensScope(cur, &next) {
 		return nil, ErrManageScopeForbidden
+	}
+	if err := s.mayRetireScope(ctx, tenantID, &next, nil); err != nil {
+		return nil, err
 	}
 	if err := s.repo.UpdateTrustConfig(ctx, &next); err != nil {
 		return nil, err
@@ -232,11 +236,17 @@ func acceptsIntoScope(c *cirun.TrustConfig) bool {
 
 // DeleteTrustConfig removes a trust configuration (audited). Runs it
 // admitted stay as history; its pipelines are revoked and the upload tokens
-// of its runs still running stop working at once.
+// of its runs still running stop working at once. The scope entries it added
+// go with it, so the caller needs access to all of them.
 func (s *Service) DeleteTrustConfig(ctx context.Context, tenantID, id shared.ID, a Actor) error {
 	cur, err := s.repo.GetTrustConfig(ctx, tenantID, id)
 	if err != nil {
 		return err
+	}
+	if s.scope != nil {
+		if err := s.scope.CITrustRetireAccess(ctx, tenantID, id, nil); err != nil {
+			return err
+		}
 	}
 	if err := s.revokePipelines(ctx, tenantID, cur, a, "the trust configuration was deleted"); err != nil {
 		return err

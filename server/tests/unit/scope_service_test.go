@@ -327,6 +327,7 @@ func newTestScopeService() (*scope.Service, *mockTargetRepo, *mockExclusionRepo,
 	log := logger.NewDevelopment()
 	svc := scope.NewService(tr, er, ar, log)
 	// No user in the test context: a real gate passes system calls too.
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	return svc, tr, er, ar
 }

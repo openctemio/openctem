@@ -115,7 +115,7 @@ func (s *Service) replaceableEntry(ctx context.Context, store replacementStore, 
 	if err != nil {
 		return nil, shared.ErrNotFound
 	}
-	old, err := s.targetRepo.GetByID(ctx, tenantID, id)
+	old, err := s.changeableTarget(ctx, in.TenantID, in.TargetID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,9 +218,10 @@ func (s *Service) newReplacement(ctx context.Context, old *scopedom.Target, patt
 	if err := s.targetDuplicate(ctx, tenantID, targetType, pattern); err != nil {
 		return nil, entryDecision{}, err
 	}
+	discovery := old.DiscoverySetting()
 	create := CreateTargetInput{
 		TenantID: tenantID.String(), TargetType: targetType.String(), Pattern: pattern, Reason: reason,
-		ExpiresAt: old.ExpiresAt(), MaxTier: old.MaxTier().String(), Actor: actor,
+		ExpiresAt: old.ExpiresAt(), MaxTier: old.MaxTier().String(), Actor: actor, Discovery: &discovery,
 	}
 	d, err := s.decideNewEntry(ctx, tenantID, targetType, create, now, preview)
 	if err != nil {

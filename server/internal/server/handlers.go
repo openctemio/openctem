@@ -1907,6 +1907,7 @@ func newEASMHandler(repos *Repositories, svc *Services, log *logger.Logger) *han
 		return t.Name(), nil
 	})
 	review.SetConfirmScope(newConfirmScope(repos, svc))
+	review.SetEntryNames(newEntryNames(svc))
 	review.SetAssets(repos.Asset) // decisions may name assets (the skipped targets of a scan)
 	h.SetReview(review, audit)
 	// Suggestion cards (research/117): addresses behind in-scope names and
@@ -1922,6 +1923,8 @@ func newEASMHandler(repos *Repositories, svc *Services, log *logger.Logger) *han
 			// "Retry" makes an address's network lookup due again; a
 			// sensor runs it (the platform looks nothing up).
 			decisions.SetLookupQueue(repos.Attribution)
+			decisions.SetEntryNames(newEntryNames(svc))
+			decisions.SetFullAccess(svc.Scope)
 			h.SetAddressDecisions(decisions)
 		}
 	}
@@ -2100,7 +2103,17 @@ func newAssetAttributionHandler(repos *Repositories, svc *Services, log *logger.
 	}
 	h.SetDecisionEffects(easmDecisionEffects(repos, svc, log))
 	h.SetConfirmScope(newConfirmScope(repos, svc))
+	h.SetEntryNames(newEntryNames(svc))
 	return h
+}
+
+// newEntryNames leaves the entries of a private program out of the answers to
+// people who may not see that program.
+func newEntryNames(svc *Services) easmapp.EntryNames {
+	if svc.BountyProgram == nil {
+		return easmapp.EntryNames{}
+	}
+	return easmapp.NewEntryNames(svc.BountyProgram)
 }
 
 // newConfirmScope makes a person's confirmation add the asset's exact scope
@@ -2110,7 +2123,9 @@ func newConfirmScope(repos *Repositories, svc *Services) *easmapp.ConfirmScope {
 	if svc.Scope == nil || svc.ActiveGate == nil || svc.Tenant == nil {
 		return nil
 	}
-	return easmapp.NewConfirmScope(svc.Scope, svc.Tenant, repos.Asset, svc.ActiveGate)
+	c := easmapp.NewConfirmScope(svc.Scope, svc.Tenant, repos.Asset, svc.ActiveGate)
+	c.SetEntryNames(newEntryNames(svc))
+	return c
 }
 
 // newAssetImportHandler builds the asset import handler with its audit trail.

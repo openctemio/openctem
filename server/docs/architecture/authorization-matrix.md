@@ -485,11 +485,32 @@ priority explanation (`findings:read`). They say that an asset sits on some
 route, never which route, so they are not the attack recipe this permission
 guards.
 
+#### Scope targets a limited member adds
+
+In every approval mode, a target added or put into effect by a member whose
+data scope is limited waits for approval by somebody with access to all
+assets, unless it is one exact name or address that matches an asset they see
+and none they do not (RFC-054, "Data scope"). `approval.needs_full_access`
+says so.
+
+A program entry takes effect on the attestation of the program's terms. One
+that overlaps the organization's own scope (a target, an exclusion or a
+verified domain) waits the same way when the person's data scope is limited
+(RFC-065, "Own scope").
+
+`PUT /api/v1/scope/settings` needs access to all assets besides
+`attack_surface:scope:approve`: the settings hold for the whole organization.
+
 #### Scope exclusions (`/api/v1/scope/exclusions`)
 
 An exclusion stops scans from touching whatever it matches. Whether it is a
 two-person control follows the organization's scan approval mode (RFC-073
 §6, owner decision 2026-10-10: approvals are for scans, not scope entries):
+
+
+A permanent `not_ours` or `retired` exclusion closes findings, so in every mode
+one added by a member whose data scope is limited waits for approval by somebody
+with access to all assets, unless they see every asset it matches.
 
 - **Off (default) and On:** `attack_surface:scope:write` is enough. A new
   exclusion is in effect at once and records its creator as `approved_by`
@@ -1718,6 +1739,34 @@ Scans act on assets, so the data scope also limits scan targets: a restricted
 member scans only assets in their scope, and an unrestricted actor's free-text
 targets must match a scope target (decision D9). See
 [active-probe-gate.md](active-probe-gate.md#act-scope-who-may-scan-what).
+
+Scope targets and exclusions are listed to everyone with `attack_surface:scope:read`
+(a private program's targets only to its members). Changing an existing one needs its
+whole reach in the caller's data scope: one exact hostname or address that matches at
+least one asset, and they see every asset it matches. Anything broader, and an exact entry
+that matches nothing yet, needs access to all assets and answers 403
+`SCOPE_ENTRY_NEEDS_FULL_ACCESS`, also for whoever created it. A member may still correct a
+target they requested while it waits for approval, or delete it to take the request back.
+Rules: RFC-054 §20.3 (`internal/app/scope/entry_reach.go`).
+
+Naming a network as the organization's (`POST /api/v1/easm/network-seeds`,
+`POST /api/v1/easm/suggestions/networks/ours`) needs access to all assets besides
+`attack_surface:scope:write` (403 `NETWORK_NEEDS_FULL_ACCESS`): a network seed decides which
+addresses join the scope by themselves. Removing one (`DELETE
+/api/v1/easm/network-seeds/{id}`) needs the same access besides `attack_surface:scope:delete`.
+"Not ours" (`POST /api/v1/easm/suggestions/networks/not-ours`) and taking it back need the same
+access besides `assets:write`: the question is then closed for everybody. `GET
+/api/v1/easm/suggestions` and `GET /api/v1/easm/network-seeds` say whether the caller has it
+(`can_answer_networks`). Marking single addresses not ours (`POST
+/api/v1/easm/suggestions/addresses/reject`) follows the caller's data scope.
+
+A CI trust configuration puts the projects it accepts into scope by itself. Only
+administrators change one: `scans:ci:write` cannot be given to a custom role. Deleting or
+disabling one, removing repositories from it, no longer letting it manage scope and blocking a
+project it accepted take entries out of scope, so each needs access to all of those entries;
+the check runs before anything is saved. An API key never has access to all assets: it is
+refused with 403 `SCOPE_ENTRY_NEEDS_FULL_ACCESS`, and the message says that an administrator
+does it in the console.
 
 Permissions decide what *kind* of thing a member may do; the data scope decides
 *which* assets — and so which findings, exposures and other asset-bound rows —

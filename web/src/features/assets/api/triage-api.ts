@@ -22,6 +22,8 @@ export interface ExclusionPreviewItem extends ExclusionItem {
   critical_findings?: number
   /** Limited data access and not an exact hostname or IP: a closing rule needs full data access. */
   closing_needs_full_access?: boolean
+  /** As such a rule it waits for approval by somebody with access to all assets. */
+  closing_waits?: boolean
   /** Address, range or CIDR: names resolving to a dedicated address inside it that it also stops scanning. */
   resolving_names?: number
   resolving_sample?: string[]
@@ -37,6 +39,8 @@ export interface ExclusionResult extends ExclusionItem {
   result: 'created' | 'exists' | 'refused'
   id?: string
   status?: string
+  /** It waits for approval by somebody with access to all assets. */
+  needs_full_access?: boolean
   code?: string
   message?: string
 }

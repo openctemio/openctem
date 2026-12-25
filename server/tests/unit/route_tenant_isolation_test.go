@@ -208,6 +208,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"POST /api/v1/integrations/edge-links/{id}/revoke":                   "test: TestEdgeLink_OtherTenantGetsNotFound",
 	"GET /api/v1/integrations/{id}/scope-objects":                        "test: TestCrossOrg_Matrix_Untraced",
 	"GET /api/v1/integrations/{id}/scope-objects/{object_id}":            "test: TestCrossOrg_Matrix_Untraced",
+	"POST /api/v1/integrations/{id}/scope/approve":                       "test: TestConnectorScopeHold_DB",
 	"POST /api/v1/integrations/{id}/disconnect":                          "test: TestDisconnectKeepHistory_KeepsLinksDropsCredentials_DB",
 	"PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}": "test: TestEdgeSyncUpload_OnlyTheAssignedSensorOfTheTenant",
 	"GET /api/v1/auth/saml/{connection}/login":                           "test: TestSAMLConnection_LegacyKeyIsFrozenAgainstSlugTakeover",

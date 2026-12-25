@@ -496,6 +496,11 @@ func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID 
 	}
 	var next *cirun.TrustConfig
 	if d.Action == cirun.DecisionBlock {
+		after := *cur
+		after.Rules = rules
+		if err := s.mayRetireScope(ctx, tenantID, &after, d.Items); err != nil {
+			return nil, err
+		}
 		// The block is what refuses: record it before the configuration
 		// stops listing the item.
 		if err := s.newRepos.ApplyNewRepositoryDecision(ctx, tenantID, configID, d, by, s.now()); err != nil {

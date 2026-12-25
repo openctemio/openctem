@@ -152,7 +152,11 @@ export const SCOPE_REFUSAL_CODES = Object.keys(SCOPE_REFUSAL_TEXT) as ScopeRefus
 /** Error codes of the scope write routes (§6.1, §6.7, §8) and the scan gate. */
 export const SCOPE_ERROR_TEXT = {
   EXCLUSION_REACHES_OUTSIDE_SCOPE:
-    'This rule also matches assets you cannot see. Ask someone with access to them, or mark only the assets you see.',
+    'Whether this rule reaches assets you cannot see could not be checked. Try again, or ask someone with access to all assets.',
+  SCOPE_ENTRY_NEEDS_FULL_ACCESS: 'Changing this entry needs access to all assets.',
+  SCOPE_REQUEST_DELETE_INSTEAD:
+    'This entry waits for approval. Delete it to take your request back.',
+  SCOPE_SETTINGS_NEED_FULL_ACCESS: 'Changing the scope settings needs access to all assets.',
   PUBLIC_SUFFIX:
     'A public suffix (such as com.vn or azurewebsites.net) is shared by many organizations and cannot be a scope entry. Enter a domain your organization registered.',
   DENY_LIST: 'The platform does not allow this target as a scope entry.',

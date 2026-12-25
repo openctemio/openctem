@@ -79,6 +79,8 @@ func (s *Service) SyncCITrust(ctx context.Context, tenantID shared.ID, in CITrus
 	if err != nil {
 		return nil, err
 	}
+	ctx, tellWaiting := s.GatherWaitingNotices(ctx)
+	defer tellWaiting()
 	w := ciTrustWanted(in.Patterns)
 	have, drop := w.split(links)
 	held := map[string]ciTrustHold{}

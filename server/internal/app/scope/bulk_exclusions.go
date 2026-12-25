@@ -119,6 +119,8 @@ func (s *Service) CreateExclusions(ctx context.Context, in BulkExclusionsInput) 
 	if err := s.checkBulkCriticalClosures(ctx, in); err != nil {
 		return nil, err
 	}
+	ctx, tellWaiting := s.GatherWaitingNotices(ctx)
+	defer tellWaiting()
 	out := make([]BulkExclusionOutcome, 0, len(in.Items))
 	for _, it := range in.Items {
 		o := BulkExclusionOutcome{Item: it}
@@ -180,6 +182,9 @@ type ExclusionPreview struct {
 	// pattern is not exact, so as a not_ours or retired rule it would be
 	// refused (ErrClosingRuleNeedsFullAccess).
 	ClosingNeedsFullAccess bool
+	// ClosingWaits: as such a rule it would wait for somebody with access to
+	// all assets (checkClosingReach).
+	ClosingWaits bool
 	// Edge is set when the pattern is a shared front end (an address, or a
 	// range wholly inside, a provider's published shared range): the
 	// exclusion stays on those addresses and no name behind them is
@@ -246,6 +251,17 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	}
 	if len(valid) == 0 {
 		return out, nil
+	}
+	reach := make([]entryReach, len(valid))
+	for k, it := range valid {
+		reach[k] = entryReach{kind: scopedom.ExclusionType(it.ExclusionType), pattern: it.Pattern}
+	}
+	access, err := s.accessWithin(ctx, tid, ds, reach)
+	if err != nil {
+		return nil, err
+	}
+	for k, i := range at {
+		out[i].ClosingWaits = !out[i].ClosingNeedsFullAccess && access[k] != ChangeAll
 	}
 	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tid, ds, valid)
 	if err != nil {

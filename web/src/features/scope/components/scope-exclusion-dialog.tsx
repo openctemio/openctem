@@ -216,10 +216,15 @@ export function ScopeExclusionDialog({
         ex?.status === 'active'
           ? undefined
           : {
-              description: t(
-                'scope.exclusion.toastPendingHint',
-                'Scans keep reaching it until the exclusion is approved.'
-              ),
+              description: ex?.needs_full_access
+                ? t(
+                    'scope.exclusion.waitsFullAccess',
+                    'Waits for approval by someone with access to all assets. Scans still reach it until then.'
+                  )
+                : t(
+                    'scope.exclusion.toastPendingHint',
+                    'Scans keep reaching it until the exclusion is approved.'
+                  ),
             }
       )
       onOpenChange(false)

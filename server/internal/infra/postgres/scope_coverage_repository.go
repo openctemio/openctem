@@ -203,6 +203,16 @@ const maxExclusionSample = 10
 // and the coverage count), narrowed to the data scope ds (nil: the whole
 // tenant), with up to ten names. Results are in item order. One statement.
 func (r *ScopeCoverageRepository) ExclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
+	return r.exclusionMatches(ctx, tenantID, ds, items, true)
+}
+
+// ExclusionMatchCounts is ExclusionMatches without the findings of the assets
+// (both finding counts are 0): what decides who may change an entry.
+func (r *ScopeCoverageRepository) ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
+	return r.exclusionMatches(ctx, tenantID, ds, items, false)
+}
+
+func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, findings bool) ([]scopeapp.ExclusionMatch, error) {
 	out := make([]scopeapp.ExclusionMatch, len(items))
 	if len(items) == 0 {
 		return out, nil
@@ -217,18 +227,23 @@ func (r *ScopeCoverageRepository) ExclusionMatches(ctx context.Context, tenantID
 	}
 	args := []any{tenantID.String(), pq.Array(kinds), pq.Array(patterns)}
 	sc, args := scopeClause("a.id", ds, args)
-	//nolint:gosec // G202: the match and scope clauses are fixed SQL with numbered placeholders
+	open, critical := "0", "0"
+	if findings {
+		open = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
+				   AND f.status IN ` + scopeEffectsOpenStatuses + `)`
+		critical = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
+				   AND f.status IN ` + scopeEffectsOpenStatuses + `
+				   AND (f.severity = 'critical' OR f.priority_class = 'P0' OR COALESCE(f.is_in_kev, false)))`
+	}
+	//nolint:gosec // G202: the match, count and scope clauses are fixed SQL with numbered placeholders
 	rows, err := r.db.QueryContext(ctx, `
 		WITH items AS (
 			SELECT i.kind, i.pattern, i.ord FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS i(kind, pattern, ord)
 		), inv AS (
 			SELECT a.id, a.name, lower(a.name) AS lname, hh.host,
 				CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip,
-				(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
-				   AND f.status IN `+scopeEffectsOpenStatuses+`) AS open_findings,
-				(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
-				   AND f.status IN `+scopeEffectsOpenStatuses+`
-				   AND (f.severity = 'critical' OR f.priority_class = 'P0' OR COALESCE(f.is_in_kev, false))) AS critical_findings
+				`+open+` AS open_findings,
+				`+critical+` AS critical_findings
 			FROM assets a CROSS JOIN LATERAL (SELECT `+assetHostSQL("a")+` AS host) hh
 			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL`+sc+`
 		)

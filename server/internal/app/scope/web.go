@@ -105,7 +105,7 @@ func (s *Service) ChangeExclusionTesting(ctx context.Context, in SetTestingInput
 	case until != nil && until.Sub(now) > scopedom.MaxTestingWindow:
 		return nil, nil, fmt.Errorf("%w: testing_until is at most %d days ahead", shared.ErrValidation, int(scopedom.MaxTestingWindow.Hours()/24))
 	}
-	before, err = s.exclusionRepo.GetByID(ctx, tenantID, id)
+	before, err = s.changeableExclusion(ctx, tenantID, id)
 	if err != nil {
 		return nil, nil, err
 	}
