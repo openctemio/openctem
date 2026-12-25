@@ -15,7 +15,8 @@ import (
 // Over the server as it starts: the command list, the run list, the lookup
 // and a sensor's timeline show each reader, signed in or with an API key, the
 // tasks about a pentest finding that the same reader may open by id. A key is
-// its holder without administrator rights.
+// its holder without administrator rights and with a limited data scope, so
+// the run list and the lookup leave out every run about a finding for it.
 func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 	h := newXOStack(t)
 	tid := h.tenantA.String()
@@ -80,13 +81,14 @@ func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 	for _, who := range []struct {
 		name, token string
 		reads       bool // the pentest finding
+		key         bool
 	}{
-		{"administrator", h.tokenA, true},
-		{"member on the campaign", tester, true},
-		{"member outside the campaign", member, false},
-		{"key of an administrator outside the campaign", key(h.userA.String()), false},
-		{"key of a member on the campaign", key(userOf(tester)), true},
-		{"key of a member outside the campaign", key(userOf(member)), false},
+		{"administrator", h.tokenA, true, false},
+		{"member on the campaign", tester, true, false},
+		{"member outside the campaign", member, false, false},
+		{"key of an administrator outside the campaign", key(h.userA.String()), false, true},
+		{"key of a member on the campaign", key(userOf(tester)), true, true},
+		{"key of a member outside the campaign", key(userOf(member)), false, true},
 	} {
 		t.Run(who.name, func(t *testing.T) {
 			get := func(path string) (int, string) { return h.call(who.token, http.MethodGet, "/api/v1"+path, "") }
@@ -117,8 +119,12 @@ func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 			wantCommands, wantRuns := 0, 0
 			for _, x := range []task{ordinary, pentest} {
 				reads := x.name == ordinary.name || who.reads
+				listed := reads && !who.key
 				if reads {
-					wantCommands, wantRuns = wantCommands+2, wantRuns+1
+					wantCommands += 2
+				}
+				if listed {
+					wantRuns++
 				}
 				for _, id := range []string{x.check, x.validate} {
 					if code, body := get("/commands/" + id + "/logs"); (code == http.StatusOK) != reads {
@@ -134,12 +140,12 @@ func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 				if code, body := get("/scan-runs/" + x.run); (code == http.StatusOK) != reads {
 					t.Errorf("%s: a run by id: %d %.200s, want it opened = %v", x.name, code, body, reads)
 				}
-				if slices.Contains(runs, x.run) != reads {
-					t.Errorf("%s: run listed = %v, want %v", x.name, !reads, reads)
+				if slices.Contains(runs, x.run) != listed {
+					t.Errorf("%s: run listed = %v, want %v", x.name, !listed, listed)
 				}
-				if code, body := get("/scan-runs/lookup?q=" + x.host); code != http.StatusOK || strings.Contains(body, x.check) != reads ||
+				if code, body := get("/scan-runs/lookup?q=" + x.host); code != http.StatusOK || strings.Contains(body, x.check) != listed ||
 					strings.Contains(body, `"answer":"no"`) {
-					t.Errorf("%s: lookup of its host: %d %.300s, want its task shown = %v and never no", x.name, code, body, reads)
+					t.Errorf("%s: lookup of its host: %d %.300s, want its task shown = %v and never no", x.name, code, body, listed)
 				}
 			}
 			if commandTotal != wantCommands || runTotal != wantRuns {
