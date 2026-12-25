@@ -147,10 +147,6 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
-  // Refused passwords in this tab. The API answers a locked account like a
-  // wrong password (it must not tell a guesser which guess was right), so
-  // after a few refusals the form says that repeated failures lock the
-  // account for a while: true for every account, it reveals nothing.
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
