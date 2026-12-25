@@ -353,6 +353,10 @@ const (
 	NotFiledUnchecked = "rights_not_checked"
 	// NotFiledPentest: a pentest finding is decided in its campaign.
 	NotFiledPentest = "pentest"
+	// NotFiledNoEvidence: asked for a ground in the evidence, the AI gave none.
+	NotFiledNoEvidence = "no_evidence"
+	// NotFiledNoAnswer: that question got no answer.
+	NotFiledNoAnswer = "no_answer"
 	// NotFiledAIOff: AI, its module or its use case was turned off while the
 	// model answered.
 	NotFiledAIOff = "ai_off"
@@ -363,6 +367,7 @@ const (
 
 	notFiledKey = "not_filed"
 	inputKey    = "input_hash"
+	answerKey   = "answer"
 )
 
 func (r *TriageResult) note(key, value string) {
@@ -378,6 +383,15 @@ func (r *TriageResult) SetInput(hash string) { r.note(inputKey, hash) }
 // Input is what SetInput noted ("" for a result from before it was kept).
 func (r *TriageResult) Input() string {
 	s, _ := r.metadata[inputKey].(string)
+	return s
+}
+
+// SetAnswer notes the answer of the press, as its reader wrote it.
+func (r *TriageResult) SetAnswer(answer string) { r.note(answerKey, answer) }
+
+// Answer is what SetAnswer noted ("" for a result from before there was one).
+func (r *TriageResult) Answer() string {
+	s, _ := r.metadata[answerKey].(string)
 	return s
 }
 

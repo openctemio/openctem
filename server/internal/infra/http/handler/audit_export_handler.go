@@ -59,7 +59,7 @@ func auditExportColumns(l *audit.AuditLog) auditExportLine {
 		ResourceName: l.ResourceName(),
 		IP:           l.ActorIP(),
 		RequestID:    l.RequestID(),
-		Changes:      l.Changes(),
+		Changes:      auditsvc.MaskChanges(l.Changes()),
 		Message:      l.Message(),
 		Metadata:     l.Metadata(),
 	}

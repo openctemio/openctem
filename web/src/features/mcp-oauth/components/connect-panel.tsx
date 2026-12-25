@@ -30,6 +30,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionLabel } from '@/lib/use-permission-label'
 import { useApiKeyPolicy, useCreateApiKey } from '@/features/api-keys/api/use-api-keys'
+import { KeyReachNote } from '@/features/api-keys/components/key-reach-note'
 import { expiryOptionsFor } from '@/features/api-keys/lib/expiry'
 import type { CreateAPIKeyResponse } from '@/features/api-keys/types/api-key.types'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -361,6 +362,7 @@ export function ConnectPanel({
                   </SelectContent>
                 </Select>
               </div>
+              {preset === 'general' && <KeyReachNote />}
             </div>
           </DialogBody>
           <DialogFooter>

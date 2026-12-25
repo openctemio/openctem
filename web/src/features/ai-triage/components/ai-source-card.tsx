@@ -46,26 +46,7 @@ import {
   type AITestCode,
   type AITestResult,
 } from '../api/use-ai-settings'
-
-/** Provider names are product names; the catalog keeps them as they are. */
-const PROVIDER_LABEL: Record<AIProviderKind, [key: string, fallback: string]> = {
-  claude: ['settings.ai.source.providerName.claude', 'Anthropic Claude'],
-  openai: ['settings.ai.source.providerName.openai', 'OpenAI'],
-  gemini: ['settings.ai.source.providerName.gemini', 'Google Gemini'],
-  openai_compatible: [
-    'settings.ai.source.providerName.openai_compatible',
-    'OpenAI-compatible server',
-  ],
-  anthropic_compatible: [
-    'settings.ai.source.providerName.anthropic_compatible',
-    'Anthropic-compatible server',
-  ],
-  openai_responses: ['settings.ai.source.providerName.openai_responses', 'OpenAI Responses server'],
-  gemini_compatible: [
-    'settings.ai.source.providerName.gemini_compatible',
-    'Gemini-compatible server',
-  ],
-}
+import { PROVIDER_LABEL } from '../lib/provider-label'
 
 const TEST_MESSAGE: Record<AITestCode, string> = {
   ok: 'Connected: the provider answered.',
@@ -215,7 +196,15 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     try {
       const next = await updateAISettings(values())
       onSaved(next)
-      toast.success(t('settings.ai.source.saved', 'AI source saved'))
+      const saved = t('settings.ai.source.saved', 'AI source saved')
+      if (next.permissions_ended?.length)
+        toast.success(saved, {
+          description: t(
+            'settings.ai.source.permissions_ended',
+            'Real data and scanner evidence are off for the changed connection.'
+          ),
+        })
+      else toast.success(saved)
     } catch (err) {
       toast.error(
         err instanceof ApiClientError && err.code === 'AI_ADDRESS_REFUSED'

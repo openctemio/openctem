@@ -590,7 +590,8 @@ func (h *TenantHandler) buildAuditContext(r *http.Request) auditsvc.AuditContext
 		actx.ActorEmail = localUser.Email()
 	}
 
-	// Set tenant ID if available
+	// The organization in the address, or the session's on routes without one.
+	actx.TenantID = middleware.GetTenantID(r.Context())
 	if tenantID := middleware.GetTeamID(r.Context()); !tenantID.IsZero() {
 		actx.TenantID = tenantID.String()
 	}
@@ -3350,8 +3351,9 @@ func (h *TenantHandler) UpdateAssetLifecycleSettings(w http.ResponseWriter, r *h
 // @Security     BearerAuth
 // @Router       /organization/settings/owner-confirmation [get]
 func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.GetTeamID(r.Context())
-	if tenantID.IsZero() {
+	// The route names no organization: it is the session's.
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}
@@ -3379,8 +3381,9 @@ func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *h
 // @Security     BearerAuth
 // @Router       /organization/settings/owner-confirmation [put]
 func (h *TenantHandler) UpdateOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.GetTeamID(r.Context())
-	if tenantID.IsZero() {
+	// The route names no organization: it is the session's.
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}

@@ -65,6 +65,8 @@ export interface AITriageResult {
   notFiled?: string
   /** Rough seconds until the answer of a waiting run, once they are known. */
   waitSeconds?: number
+  /** The last completed analysis while this one, the latest, is not completed. */
+  lastAnswer?: AITriageResult
 }
 
 /**

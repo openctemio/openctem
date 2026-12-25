@@ -93,7 +93,7 @@ whenever a rule file changes.
 
 ## Organization rules
 
-`/api/v1/content-rules` (tenant from the token; every query carries `tenant_id`):
+`/api/v1/content-rules` (tenant from the token; every query carries `tenant_id`; gated by the `scanner_templates` module):
 
 | Route | Permission |
 |---|---|

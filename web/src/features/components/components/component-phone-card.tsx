@@ -79,7 +79,7 @@ export function ComponentPhoneCard({
             <span key="fix">
               {item.fix_available
                 ? t('components.fix.available', 'Fix available')
-                : t('components.mobile.noFix', 'No fix yet')}
+                : t('components.mobile.noFix', 'Fix not known')}
             </span>,
             <span key="risk" className="tabular-nums">
               {t('components.mobile.risk', 'Risk {score}', {

@@ -87,6 +87,13 @@ func (p Policy) ModeFor(trustedOwnSensor bool) Mode {
 	return DefaultMode
 }
 
+// Loosens reports whether saving mode and allowAdvisory over before lets
+// sensors change more without a job: results applied that were held, or
+// advisory evidence accepted that was not.
+func Loosens(before Policy, mode Mode, allowAdvisory bool) bool {
+	return (mode != ModeQuarantine && before.Mode == ModeQuarantine) || (allowAdvisory && !before.AllowAdvisoryEvidence)
+}
+
 // DefaultPolicy is the policy of a tenant with no stored row.
 func DefaultPolicy(tenantID shared.ID) Policy {
 	return Policy{TenantID: tenantID, Mode: DefaultMode}
