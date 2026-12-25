@@ -189,6 +189,7 @@ export function coverageColumns(opts: {
           <StackedCell
             truncate
             primary={repositoryPath(r.repository)}
+            secondaryLines={r.other_branch ? 2 : undefined}
             secondary={
               r.other_branch ? (
                 <span title={withExactTime(facts, r.other_branch.at)}>{facts}</span>

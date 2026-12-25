@@ -229,6 +229,8 @@ describe('Coverage view', () => {
     expect(
       screen.getByText(/Scanned on develop 3 days ago, not on main, the default branch/)
     ).toBeInTheDocument()
+    // Readable without the tooltip: that line may take two lines, others not.
+    expect(line.parentElement).toHaveClass('line-clamp-2!')
     // Only the capability that scan had; the others were never scanned.
     expect(screen.getAllByText('Other branch')).toHaveLength(2)
     expect(screen.getAllByText('Never')).toHaveLength(6)
