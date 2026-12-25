@@ -230,6 +230,13 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"CIRunRepository.RetirePreview":                            "numbers for a person with ci:write before retiring a pipeline: how many findings it would close, and how many are kept open",
+	"FindingRepository.KeptOpen":                               "by id: the service has checked the finding against the person's data scope (scopedFinding)",
+	"FindingRepository.CountClosedDespiteKeptOpen":             "system: one number for the organization's upgrade check; nothing is shown",
+	"FindingRepository.reopenKeptOccurrences":                  "system: writes the branch rows of kept findings during a run; nothing is shown",
+	"noteKeptOpenOutOfScope":                                   "writes only: the timeline of kept findings a scope change closed",
+	"noteStatementHeldByKeepOpen":                              "writes only: the timeline of the finding a statement names",
+	"SourceRetirementRepository.Preview":                       "numbers for a person who may retire the source: what the retirement would close",
 	"AIChecks.Create":                                          "takes the ids its caller has already read under the person's data scope, and stores ids only",
 	"aiCheckCandidates":                                        "system: orders the findings of a check; ids, severity and age, never shown",
 	"nextAIQuestion":                                           "system: leaves out findings that were closed or hidden before their turn; writes only",
@@ -422,7 +429,6 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.Delete":                                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.DeleteByAssetID":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.DeleteByScanID":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingRepository.DismissClosureProposals":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExistsByFingerprint":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExistsByIDs":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ExplainIdentity":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

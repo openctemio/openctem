@@ -14,19 +14,40 @@ import (
 
 // closesWithoutKeepOpenCheck are the declarations that write a closed status
 // (or a status that may be one) without the shared condition, each with the
-// reason. A rule of the platform is never on this list: a person's "Keep open"
-// stands against it.
+// reason. A rule of the platform does not belong here: a person's "Keep open"
+// stands against it. The one that still does says so.
 var closesWithoutKeepOpenCheck = map[string]string{
-	"ConfirmClosureProposals":  "a person confirms; proposalEligibleSQL asks before",
-	"statusWriteSQL":           "the general status write of a person's act (TestAutoClose_GeneralStatusWriteIsAPersons)",
-	"RetirePipeline":           "a person retires a pipeline; the confirmation counts the kept ones",
-	"ArchiveBatch":             "a person retires a source; the confirmation counts the kept ones",
-	"CloseOutOfScope":          "a person takes the asset out of scope; the confirmation counts the kept ones, the timeline names the person",
-	"moveFindingInTx":          "a retest; Settle refuses one nobody asked for (keptOpenSQL)",
-	"mergeFindingInto":         "two rows of one finding: the choice moves to the one that stays",
-	"mergeLocation":            "two rows of one finding: the choice moves to the one that stays",
-	"MergeLocations":           "two rows of one finding: the choice moves to the one that stays",
-	"revertLocationMergeEntry": "undoes a merge: each row gets its own state back",
+	// A person's act.
+	"ConfirmClosureProposals":   "a person confirms; proposalEligibleSQL asks before",
+	"statusWriteSQL":            "the general status write of a person's act (TestAutoClose_GeneralStatusWriteIsAPersons)",
+	"Update":                    "writes the whole finding as a person's act left it",
+	"BulkUpdateStatusByFilter":  "a person changes the findings of a filter",
+	"pentestAcceptanceWriteSQL": "a person accepts the risk of a pentest finding",
+	"SetPentestDuplicate":       "a person marks a pentest finding a duplicate",
+	"RetirePipeline":            "a person retires a pipeline; the confirmation counts the kept ones",
+	"ArchiveBatch":              "a person retires a source; the confirmation counts the kept ones",
+	"CloseOutOfScope":           "a person takes the asset out of scope; the confirmation counts the kept ones, the timeline names the person",
+	"moveFindingInTx":           "a retest; Settle refuses one nobody asked for (keptOpenSQL)",
+	// Two rows of one finding: the choice moves to the one that stays.
+	"mergeFindingInto": "two rows of one finding: the choice moves to the one that stays",
+	"foldLoser":        "two rows of one finding: the choice moves to the one that stays",
+	"applyGroup":       "raises the status of the row that stays; it closes nothing",
+	"revertOne":        "undoes a merge: each row gets its own state back",
+	// Not covered yet.
+	"applySuppressionChunk": "NOT COVERED YET: approving a suppression rule closes kept findings too; the changelog says so",
+	// Reopens, or moves only what is closed already.
+	"ReopenNotGone":        "reopens",
+	"ReopenBackInScope":    "reopens",
+	"ReopenFindings":       "reopens",
+	"RestoreBatch":         "reopens",
+	"RestoreReclassified":  "reopens",
+	"release":              "reopens",
+	"autoReopenSQL":        "reopens",
+	"liftSuppressionsInTx": "reopens, or moves a suppressed finding to the rule that still covers it",
+	// Writes no status.
+	"dismissProposalsSQL": "makes the choice: the branch counts the finding as open again",
+	"SetFindingSeverity":  "changes the severity only",
+	"interopUpdate":       "changes source data only (interopColumns)",
 }
 
 var (

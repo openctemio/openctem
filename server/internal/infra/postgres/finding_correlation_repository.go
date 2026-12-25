@@ -235,7 +235,11 @@ func (r *FindingCorrelationRepository) applyPlan(ctx context.Context, tenantID s
 	return released, nil
 }
 
-// link makes member a duplicate of primary when both are still open.
+// correlationConfirmed is the reason of a link a person confirmed.
+const correlationConfirmed = "confirmed"
+
+// link makes member a duplicate of primary when both are still open. One a
+// person keeps open is linked only when a person confirms it.
 func (r *FindingCorrelationRepository) link(ctx context.Context, tenant string, l correlation.Link, reason, pointKey string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -251,9 +255,13 @@ func (r *FindingCorrelationRepository) link(ctx context.Context, tenant string, 
 	}
 	var mStatus, mSev, pStatus, pSev string
 	var mRes sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT status, severity, resolution FROM findings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-		tenant, l.MemberID).Scan(&mStatus, &mSev, &mRes); err != nil {
+	var mKept bool
+	if err := tx.QueryRowContext(ctx, `SELECT f.status, f.severity, f.resolution, `+keptOpenSQL("f")+` FROM findings f WHERE f.tenant_id = $1 AND f.id = $2 FOR UPDATE`,
+		tenant, l.MemberID).Scan(&mStatus, &mSev, &mRes, &mKept); err != nil {
 		return ignoreNoRows(err)
+	}
+	if mKept && reason != correlationConfirmed {
+		return nil // a person keeps it open: only a person links it
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT status, severity FROM findings WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
 		tenant, l.PrimaryID).Scan(&pStatus, &pSev); err != nil {
@@ -318,7 +326,7 @@ func (r *FindingCorrelationRepository) ConfirmSuggestion(ctx context.Context, te
 	if err != nil {
 		return false, err
 	}
-	if err := r.link(ctx, tenantID.String(), correlation.Link{PrimaryID: primaryID.String(), MemberID: memberID.String(), Tier: correlation.TierAuto}, "confirmed", pointKey); err != nil {
+	if err := r.link(ctx, tenantID.String(), correlation.Link{PrimaryID: primaryID.String(), MemberID: memberID.String(), Tier: correlation.TierAuto}, correlationConfirmed, pointKey); err != nil {
 		return false, err
 	}
 	var n int

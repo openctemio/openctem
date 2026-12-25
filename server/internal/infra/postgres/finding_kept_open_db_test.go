@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/licensepolicy"
+	"github.com/openctemio/openctem/server/pkg/domain/correlation"
 	"github.com/openctemio/openctem/server/pkg/domain/retest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
@@ -295,6 +296,31 @@ func TestKeepOpen_ChoiceAndTakeBack_DB(t *testing.T) {
 	}
 	if n, err := repo.CountClosureProposals(ctx, f.tenant, nil); err != nil || n != 1 {
 		t.Errorf("Ready to close lists %d, %v; want 1", n, err)
+	}
+}
+
+// Automatic correlation does not close a kept finding as another detection of
+// the same issue; a person who confirms the link does.
+func TestKeepOpen_NotLinkedByItself_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	repo := NewFindingCorrelationRepository(&DB{DB: f.db})
+	first, kept, plain := f.finding(t, f.host, "nuclei", "s0", nil), f.finding(t, f.host, "zap", "s0", nil), f.finding(t, f.host, "burp", "s0", nil)
+	f.keep(t, kept)
+	link := func(member shared.ID, reason string) string {
+		t.Helper()
+		if err := repo.link(t.Context(), f.tenant.String(), correlation.Link{PrimaryID: first.String(), MemberID: member.String(), Tier: correlation.TierAuto}, reason, "p"); err != nil {
+			t.Fatal(err)
+		}
+		return f.status(t, member)
+	}
+	if got := link(plain, "same_cve"); got != "duplicate" {
+		t.Fatalf("a finding nobody kept: %s, want duplicate", got)
+	}
+	if got := link(kept, "same_cve"); got != "new" || f.keptAt(t, kept) == nil {
+		t.Errorf("a kept finding is %s after a link by itself, want new and still kept", got)
+	}
+	if got := link(kept, correlationConfirmed); got != "duplicate" {
+		t.Errorf("a kept finding is %s after a person confirmed the link, want duplicate", got)
 	}
 }
 
