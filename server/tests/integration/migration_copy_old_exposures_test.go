@@ -11,7 +11,6 @@ import (
 	"database/sql/driver"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -224,10 +224,10 @@ func copyOldExposuresUp(t *testing.T, dir string) string {
 	return string(up)
 }
 
-// A row that cannot be copied is counted and named, and stays where it is. One
-// that is missing without a reason stops the migration, which then keeps
-// nothing.
-func TestMigrationCopyOldExposures_CountsAndNamesWhatIsLeftOut(t *testing.T) {
+// Nothing is left behind. A row whose key another event holds is copied under a
+// second key; a row that still cannot be copied stops the migration, which then
+// names it and keeps nothing.
+func TestMigrationCopyOldExposures_CountsAndLeavesNothingBehind(t *testing.T) {
 	const dir = "../../migrations"
 	db, up := testdb.PrivateDatabase(t, "migcopycnt", dir), copyOldExposuresUp(t, dir)
 	tenant := createTestTenant(t, db, "copyexpcnt")
@@ -244,67 +244,100 @@ func TestMigrationCopyOldExposures_CountsAndNamesWhatIsLeftOut(t *testing.T) {
 		exec(`INSERT INTO exposures (id, tenant_id, asset_id, title, category, severity) VALUES ($1, $2, $3, $4, 'c', 'low')`, id, tenant.String(), asset.String(), title)
 		return id
 	}
-	copies := func() (n int) {
+	hold := func(key string) {
 		t.Helper()
-		if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE details->>'copied_from' = 'exposures'`).Scan(&n); err != nil {
+		exec(`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source) VALUES ($1, 'port_open', 'holder', $2, 's')`, tenant.String(), key)
+	}
+	events := func() (n int) {
+		t.Helper()
+		if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
-	report := func(want ...string) {
+	report := func(want string) {
 		t.Helper()
 		got, err := upReports(t, db, up)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(got, want) {
+		if len(got) != 1 || got[0] != want {
 			t.Fatalf("reports %q\nwant    %q", got, want)
 		}
 	}
-
-	report("report: 0 old exposures found, 0 copied, 0 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile, 0 whose key another exposure holds)")
-
-	add("Secret customer name")
-	lost := add("swallowed")
-	// Something in the database drops this row without an error.
-	exec(`CREATE FUNCTION swallow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RETURN NULL; END $f$`)
-	exec(`CREATE TRIGGER swallow BEFORE INSERT ON exposure_events FOR EACH ROW WHEN (NEW.title = 'swallowed') EXECUTE FUNCTION swallow()`)
-	reports, err := upReports(t, db, up)
-	if err == nil {
-		t.Fatalf("a row went missing and the migration went on: %q", reports)
-	}
-	for _, want := range []string{"2 old exposures found, 1 copied, 0 left out", "1 without a copy and without a reason", lost} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the error lacks %q: %v", want, err)
+	stops := func(want ...string) {
+		t.Helper()
+		before := events()
+		got, err := upReports(t, db, up)
+		if err == nil {
+			t.Fatalf("a row was not copied and the migration went on: %q", got)
+		}
+		for _, w := range append(want, "changed nothing") {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("the error lacks %q: %v", w, err)
+			}
+		}
+		if n := events(); n != before {
+			t.Fatalf("%d events after the failure, %d before", n, before)
 		}
 	}
-	if n := copies(); n != 0 {
-		t.Fatalf("%d copies kept after the failure", n)
-	}
+
+	report("report: 0 old exposures found, 0 copied (0 under a second key), 0 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile)")
+
+	// Something in the database drops a row without an error.
+	add("plain")
+	swallowed := add("swallowed")
+	exec(`CREATE FUNCTION swallow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RETURN NULL; END $f$`)
+	exec(`CREATE TRIGGER swallow BEFORE INSERT ON exposure_events FOR EACH ROW WHEN (NEW.title = 'swallowed') EXECUTE FUNCTION swallow()`)
+	stops("2 old exposures found, 1 could be copied", "1 not copied for an unknown reason", swallowed)
 	exec(`DROP TRIGGER swallow ON exposure_events`)
 
-	taken := add("key taken")
-	exec(`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source) VALUES ($1, 'port_open', 'another event', 'exposures:' || $2::text, 's')`, tenant.String(), taken)
-	named := "report: left in the table exposures, ids (at most 20): " + taken
-	report("report: 3 old exposures found, 2 copied, 1 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile, 1 whose key another exposure holds)", named)
-	report("report: 3 old exposures found, 0 copied, 3 left out (2 copied by an earlier run, 0 of an organization deleted meanwhile, 1 whose key another exposure holds)", named)
-	if n := copies(); n != 2 {
-		t.Errorf("%d copies, want 2", n)
+	// Both keys are held by events that are not its copy.
+	blocked := add("blocked")
+	hold("exposures:" + blocked)
+	hold("exposures:" + blocked + ":old")
+	stops("3 old exposures found, 2 could be copied", "1 not copied because other exposures hold both of its keys", blocked)
+	exec(`DELETE FROM exposure_events WHERE fingerprint = $1`, "exposures:"+blocked+":old")
+
+	// One key is held: the row is copied under the second one, once.
+	report("report: 3 old exposures found, 3 copied (1 under a second key), 0 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile)")
+	report("report: 3 old exposures found, 0 copied (0 under a second key), 3 left out (3 copied by an earlier run, 0 of an organization deleted meanwhile)")
+	if n := events(); n != 4 {
+		t.Fatalf("%d events, want 3 copies and the holder", n)
 	}
-	var kept, untouched bool
-	if err := db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM exposures WHERE id = $1::uuid),
-		EXISTS (SELECT 1 FROM exposure_events WHERE fingerprint = 'exposures:' || $1::text AND title = 'another event' AND details = '{}')`, taken).Scan(&kept, &untouched); err != nil {
+
+	// A later report under the first key updates the holder, not the copy.
+	repo := postgres.NewExposureRepository(&postgres.DB{DB: db})
+	later, err := exposure.NewExposureEvent(tenant, exposure.EventTypePortOpen, exposure.SeverityHigh, "reported again", "s", map[string]any{"port": 443})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !kept || !untouched {
-		t.Errorf("old row kept %v, the other event untouched %v", kept, untouched)
+	later.UseFingerprint("exposures:" + blocked)
+	if err := repo.Upsert(t.Context(), later); err != nil {
+		t.Fatal(err)
 	}
-	// Taking the copies back leaves the event that is not one.
+	if n := events(); n != 4 {
+		t.Errorf("%d events after a later report, want 4", n)
+	}
+	holder, err := repo.GetByFingerprint(t.Context(), tenant, "exposures:"+blocked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.GetByFingerprint(t.Context(), tenant, "exposures:"+blocked+":old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _ := second.Details()["record"].(map[string]any)
+	if holder.Title() != "reported again" || second.Title() != "blocked" || second.Details()["copied_from"] != "exposures" ||
+		second.Details()["original_key"] != "exposures:"+blocked || record["id"] != blocked {
+		t.Errorf("holder %q; copy %q with details %v", holder.Title(), second.Title(), second.Details())
+	}
+
+	// Down takes back the copies and leaves the holder.
 	v := testdb.MigrationVersion(t, dir, "copy_old_exposures")
-	exec(`UPDATE exposure_events e SET updated_at = x.updated_at FROM exposures x WHERE x.id = $1::uuid AND e.fingerprint = 'exposures:' || $1::text`, taken)
 	testdb.Migrate(t, db, dir, v, v, true)
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*) = 1 FROM exposure_events`).Scan(&untouched); err != nil || !untouched {
-		t.Errorf("after down only the other event is left: %v (%v)", untouched, err)
+	if n := events(); n != 1 {
+		t.Errorf("%d events after down, want the holder", n)
 	}
 }
 
@@ -318,8 +351,8 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 		copies    int
 		report    string
 	}{
-		{"asset", `DELETE FROM assets WHERE id = $2 AND tenant_id = $1`, 1, " 1 copied, 0 left out"},
-		{"organization", `WITH a AS (SELECT $2::uuid) DELETE FROM tenants WHERE id = $1`, 0, " 0 copied, 1 left out (0 copied by an earlier run, 1 of an organization deleted meanwhile"},
+		{"asset", `DELETE FROM assets WHERE id = $2 AND tenant_id = $1`, 1, " 1 copied (0 under a second key), 0 left out"},
+		{"organization", `WITH a AS (SELECT $2::uuid) DELETE FROM tenants WHERE id = $1`, 0, " 0 copied (0 under a second key), 1 left out (0 copied by an earlier run, 1 of an organization deleted meanwhile"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tenant := createTestTenant(t, db, "copyexpdel"+c.name)
