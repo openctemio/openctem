@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -266,10 +267,8 @@ func (g *groupRig) rowsRead() (*postgres.AIChecks, func(table string, read func(
 func TestAICheck_NewOrganizationReadsEachFindingOnce(t *testing.T) {
 	newGroupRig(t).bigCheck(500, 50, 5)
 	g := newGroupRig(t)
-	owner, err := sql.Open("postgres", os.Getenv("DATABASE_ADMIN_URL")) // the role of the platform may not
-	require.NoError(t, err)
-	defer owner.Close()
-	_, err = owner.Exec(`ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
+	// Only the owner of the tables may.
+	_, err := testdb.OpenMigrator(t).Exec(`ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
 	require.NoError(t, err)
 	const many, high = 2000, 200
 	check, _ := g.bigCheck(many, high, 0)

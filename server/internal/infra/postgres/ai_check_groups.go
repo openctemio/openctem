@@ -28,6 +28,11 @@ const (
 	// organization is compared in a way no index answers: where the statistics do
 	// not know it yet, the planner expects few findings in it and would read all of
 	// them for each answer.
+	// SECURITY: the join alone also finds findings on hidden assets, and no guard
+	// notices a caller that forgets them. Every caller adds
+	// "AND NOT f.asset_out_of_scope", except those that count or decide on named
+	// findings (CountsFor, Decision) and the page of OneByOne, whose findings come
+	// from a list that already left them out.
 	aiCheckFindingByKey = `JOIN findings f ON f.id = c.finding_id AND f.tenant_id IS NOT DISTINCT FROM c.tenant_id`
 
 	// aiCheckAnswered are the findings of check $2 with an answer, seen or not.
