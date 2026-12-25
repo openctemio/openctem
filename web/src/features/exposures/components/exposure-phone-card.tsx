@@ -77,7 +77,7 @@ export function ExposurePhoneCard({
             <ExposureStateBadge state={exposure.state} />
             <PendingDispositionBadge exposure={exposure} />
           </span>
-          <div className="-my-1 shrink-0">{actions}</div>
+          {actions ? <div className="-my-1 shrink-0">{actions}</div> : null}
         </div>
         <p className="line-clamp-2 text-sm text-muted-foreground">
           {summary ? t('exposures.card.typeSummary', '{type}: {summary}', { type, summary }) : type}

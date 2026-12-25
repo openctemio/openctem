@@ -7,7 +7,7 @@ import type { MobileRowSelection } from '@/features/shared/components/data-table
 import { MetaLine } from '@/features/shared/components/text-layout'
 import { PriorityBadge } from '@/components/ui/priority-badge'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
-import { formatEpssScore } from '@/lib/epss'
+import { formatEpssWhole } from '@/lib/epss'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CveLink } from '../cve-link'
 import { headlineFixVersion } from '../../lib/vuln-list'
@@ -93,7 +93,7 @@ export function VulnPhoneCard({
             </span>,
             <span key="epss" className="tabular-nums">
               {t('vulnPage.list.mobile.epss', 'EPSS {value}', {
-                value: formatEpssScore(item.epss_score, 0, '—'),
+                value: formatEpssWhole(item.epss_score),
               })}
             </span>,
             <span key="assets" className="tabular-nums">

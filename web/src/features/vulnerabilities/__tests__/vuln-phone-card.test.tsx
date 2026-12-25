@@ -82,6 +82,11 @@ describe('VulnPhoneCard row rhythm', () => {
     expect(screen.getByText('EPSS 31%')).toBeInTheDocument()
   })
 
+  it('never shows a small EPSS as 0%', () => {
+    card({ epss_score: 0.004 })
+    expect(screen.getByText('EPSS <1%')).toBeInTheDocument()
+  })
+
   it('aligns the severity part and the plain facts on one centre line', () => {
     const { container } = card()
     const line = container.querySelector('[data-slot="meta-line"]')
