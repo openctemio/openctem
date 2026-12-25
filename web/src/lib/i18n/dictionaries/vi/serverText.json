@@ -549,6 +549,8 @@
   "serverText.settings.ai_autonomy.unlimited": "không giới hạn",
   "serverText.settings.ai_autonomy_widened.body": "{who} đã thay đổi giới hạn của tác nhân AI: {changes}.",
   "serverText.settings.ai_autonomy_widened.title": "Tác nhân AI có thể tự thay đổi nhiều hơn",
+  "serverText.settings.ai_evidence_allowed.body": "{who} đã cho phép gửi yêu cầu, phản hồi, kết quả của máy quét và phiên bản gói đến {address}. Dữ liệu đăng nhập được xóa trước.",
+  "serverText.settings.ai_evidence_allowed.title": "Mô hình AI được nhận dữ liệu của máy quét",
   "serverText.settings.ai_real_data_allowed.body": "{who} đã cho phép gửi tên máy, địa chỉ, tên người và mã nguồn thật trong phát hiện đến {address}.",
   "serverText.settings.ai_real_data_allowed.title": "Mô hình AI được nhận dữ liệu thật",
   "serverText.settings.ai_real_secrets_allowed.body": "{who} đã cho phép gửi mật khẩu, khóa và token trong tiêu đề hoặc mô tả của phát hiện đến {address}.",

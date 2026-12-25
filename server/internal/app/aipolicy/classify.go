@@ -59,6 +59,12 @@ const (
 	FieldFindingTool         Field = "finding.tool"
 	FieldFindingFile         Field = "finding.file"
 	FieldFindingSnippet      Field = "finding.snippet"
+	FieldFindingMessage      Field = "finding.message"
+	FieldFindingAdvice       Field = "finding.fix_advice"
+	FieldFindingPackage      Field = "finding.package"
+	FieldFindingRequest      Field = "finding.http_request"
+	FieldFindingResponse     Field = "finding.http_response"
+	FieldFindingOutput       Field = "finding.scanner_output"
 	FieldFindingExposure     Field = "finding.internet_accessible"
 	FieldFindingDataExposure Field = "finding.data_exposure"
 	FieldFindingCompliance   Field = "finding.compliance"
@@ -97,7 +103,13 @@ var fieldClasses = map[Field]Class{
 	FieldAssetCriticality:    ClassInternal,
 	FieldAssetEnvironment:    ClassInternal,
 	FieldAssetExposure:       ClassInternal,
+	FieldFindingPackage:      ClassInternal,
+	FieldFindingAdvice:       ClassInternal,
 	FieldFindingSnippet:      ClassRestricted,
+	FieldFindingMessage:      ClassRestricted, // it quotes code
+	FieldFindingRequest:      ClassRestricted,
+	FieldFindingResponse:     ClassRestricted,
+	FieldFindingOutput:       ClassRestricted,
 }
 
 // ClassOf is a field's class; an unregistered field is tenant-only.

@@ -53,7 +53,7 @@ func TestSamplesAreComplete(t *testing.T) {
 }
 
 var (
-	modelCall = regexp.MustCompile(`\.Complete\([^)]*llm\.CompletionRequest\{`)
+	modelCall = regexp.MustCompile(`\.Complete\([^)]*llm\.CompletionRequest\{|aiprompt\.NewFence\(\)`)
 	sampleRun = regexp.MustCompile(`injectiontest\.Cases\(t, "([^"]+)"\)`)
 )
 
@@ -94,14 +94,18 @@ func TestEveryReaderRunsTheSamples(t *testing.T) {
 		r, ok := Readers[dir]
 		switch {
 		case !ok:
-			t.Errorf("%s calls a model and is not in Readers: list the untrusted text it sends and run the samples", dir)
-		case !r.Fixed && !tested[dir]:
+			t.Errorf("%s writes for a model and is not in Readers: list the untrusted text it sends and run the samples", dir)
+		case r.TestedBy != "":
+			if !tested[r.TestedBy] {
+				t.Errorf("%s names %s, which runs no samples", dir, r.TestedBy)
+			}
+		case !tested[dir]:
 			t.Errorf("%s has no test that runs injectiontest.Cases(t, %q)", dir, dir)
 		}
 	}
 	for dir := range Readers {
 		if !callers[dir] {
-			t.Errorf("%s is in Readers but calls no model", dir)
+			t.Errorf("%s is in Readers but writes for no model", dir)
 		}
 	}
 }
