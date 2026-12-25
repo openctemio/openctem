@@ -114,7 +114,7 @@ var seenInOlderCommitQuery = `
 
 // AutoReopenForCIRun is AutoReopenByFingerprintsBatch for a report of a CI
 // run: the order of the runs decides before the time does. A finding an older
-// run reports stays closed, with a line in its timeline.
+// run reports stays closed (see NoteSeenInOlderCommit).
 func (r *FindingRepository) AutoReopenForCIRun(ctx context.Context, tenantID, runID shared.ID, fingerprints []string, observedAt time.Time) (map[string]vulnerability.ReopenedFinding, error) {
 	result := make(map[string]vulnerability.ReopenedFinding)
 	if len(fingerprints) == 0 {
@@ -127,10 +127,19 @@ func (r *FindingRepository) AutoReopenForCIRun(ctx context.Context, tenantID, ru
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.db.ExecContext(ctx, seenInOlderCommitQuery, tenantID.String(), pq.Array(fingerprints), runID.String()); err != nil {
-		return result, fmt.Errorf("note findings seen in an older commit: %w", err)
-	}
 	return result, nil
+}
+
+// NoteSeenInOlderCommit writes a line in the timeline of the findings that
+// stay closed because the run reporting them is an older one.
+func (r *FindingRepository) NoteSeenInOlderCommit(ctx context.Context, tenantID, runID shared.ID, fingerprints []string) error {
+	if len(fingerprints) == 0 {
+		return nil
+	}
+	if _, err := r.db.ExecContext(ctx, seenInOlderCommitQuery, tenantID.String(), pq.Array(fingerprints), runID.String()); err != nil {
+		return fmt.Errorf("note findings seen in an older commit: %w", err)
+	}
+	return nil
 }
 
 // CIRunPlace returns when a run started and whether a newer run of its branch
