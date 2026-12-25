@@ -46,6 +46,25 @@ func TestPasswordStoredInAnotherFormStillVerifies(t *testing.T) {
 	}
 }
 
+// A space or line break at the end is part of the password: it is stored and
+// compared as sent, never cut off. The forms leave out a line break and warn
+// about a space.
+func TestPasswordOuterSpaceCounts(t *testing.T) {
+	h := New(WithCost(bcrypt.MinCost))
+	for _, end := range []string{" ", "\n", "\r\n"} {
+		hash, err := h.Hash("Mat-khau_2026" + end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Verify("Mat-khau_2026"+end, hash); err != nil {
+			t.Errorf("ends with %q, typed the same: %v", end, err)
+		}
+		if err := h.Verify("Mat-khau_2026", hash); !errors.Is(err, ErrPasswordMismatch) {
+			t.Errorf("ends with %q, typed without: %v, want a mismatch", end, err)
+		}
+	}
+}
+
 // The policy and the 72-byte limit look at the form that is stored.
 func TestPasswordLimitsApplyToTheStoredForm(t *testing.T) {
 	h := New(WithCost(bcrypt.MinCost), WithPolicy(Policy{MinLength: 12}))

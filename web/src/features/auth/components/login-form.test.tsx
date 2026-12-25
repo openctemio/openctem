@@ -405,6 +405,30 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockReset()
   })
 
+  // R15: the hint is about what was typed, worked out in the browser; the
+  // answer of the server is the same for every account.
+  it('says after a refusal that the typed password ends with a space or has other letters', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    const user = await signIn()
+    await screen.findByTestId('login-notice')
+    const password = screen.getByLabelText('Password')
+    expect(screen.queryByText(/starts or ends with a space/)).not.toBeInTheDocument()
+    await user.type(password, ' ')
+    expect(screen.getByText(/starts or ends with a space/)).toBeInTheDocument()
+    await user.clear(password)
+    await user.type(password, 'mật khẩu')
+    expect(screen.getByText(/accented or other non-English letters/)).toBeInTheDocument()
+    loginAction.mockReset()
+  })
+
+  it('says nothing about the typed password before a refusal', async () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    await userEvent.setup().type(screen.getByLabelText('Password'), ' mật khẩu ')
+    expect(screen.queryByText(/starts or ends with a space/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/other non-English letters/)).not.toBeInTheDocument()
+  })
+
   it('says it also when the security check is asked for', async () => {
     loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
     await signIn()

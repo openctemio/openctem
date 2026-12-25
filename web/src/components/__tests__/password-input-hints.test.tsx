@@ -6,12 +6,13 @@ import { describe, expect, it } from 'vitest'
 import { PasswordInput } from '../password-input'
 
 // server/docs/specs/sign-in-with-the-right-password.md, R5 and R6.
-function Field({ choosing }: { choosing?: boolean }) {
+function Field({ choosing, refused }: { choosing?: boolean; refused?: boolean }) {
   const [value, setValue] = useState('')
   return (
     <PasswordInput
       aria-label="Password"
       choosing={choosing}
+      refused={refused}
       value={value}
       onChange={(e) => setValue(e.target.value)}
     />
@@ -48,6 +49,27 @@ describe('PasswordInput hints', () => {
     render(<Field />)
     fireEvent.change(field(), { target: { value: ' Mật khẩu ' } })
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('gives the same hints about a password that was refused, and nothing about plain letters', () => {
+    render(<Field refused />)
+    fireEvent.change(field(), { target: { value: 'Mat-khau ' } })
+    expect(screen.getByRole('status')).toHaveTextContent(SPACE)
+    fireEvent.change(field(), { target: { value: 'Mật khẩu 2026'.normalize('NFD') } })
+    expect(screen.getByRole('status')).toHaveTextContent(LETTERS)
+    fireEvent.change(field(), { target: { value: 'Mat-khau_2026!~' } })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('leaves out a line break, as the browser does, where a password is chosen and where it is typed', () => {
+    for (const choosing of [true, false]) {
+      const { unmount } = render(<Field choosing={choosing} />)
+      for (const value of ['Mat-khau_2026\n', 'Mat-khau_2026\r\n']) {
+        fireEvent.change(field(), { target: { value } })
+        expect(field()).toHaveValue('Mat-khau_2026')
+      }
+      unmount()
+    }
   })
 
   it('shows Caps Lock while it is on and the field has the focus', async () => {

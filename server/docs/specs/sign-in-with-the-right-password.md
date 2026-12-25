@@ -44,6 +44,10 @@ Choosing and typing a password
 - **R5.** Where a password is chosen, a plain warning appears for letters outside ASCII, for a space at the start or end,
   and for Caps Lock. It never refuses the password and never shows the letters.
 - **R6.** Where a password is entered, Caps Lock is shown.
+- **R15.** After a refused password, the two sign-in pages say so when the typed password has letters outside ASCII or a
+  space at the start or end, as in R5. Before a refusal they say nothing. The browser works it out from what was typed,
+  so it is the same for every address and tells nothing about the stored password. A line break is left out by the
+  browser, and the server compares a password as it was sent.
 - **R7.** A new password is stored in Unicode form NFC. A password is checked as typed and, when its NFC form differs,
   also in that form. Both checks always run, whether the account exists or not and whether the first one matched. It
   counts as one try. The length rules and the 72-byte limit apply to the stored form. Every existing password keeps
@@ -138,6 +142,8 @@ address.
     never the address. The answer and the metric are the same for all three.
 16. **Console** (R14): a locked account shows until when, the count, and the last failure with its reason. An
     administrator without access to users gets 403 as today.
+17. **Refused with a space** (R15): a password typed with a space at the end is refused, then the sign-in page says that it
+    ends with a space. A right password never shows it.
 
 ## Permissions and isolation
 
@@ -161,7 +167,7 @@ address.
   `last_failed_login_reason` (`wrong_password`, `wrong_code`).
 - Warning, English: "This password has accented or other non-English letters. If you did not mean to type them, turn off
   your typing method and type it again."
-- Space: "This password starts or ends with a space."
+- Space: "This password starts or ends with a space. If you did not mean to type it, remove it."
 - Caps Lock: "Caps Lock is on."
 - Sign-in refusal, added line: "After several failed attempts sign-in stops for a while, also with the right password.
   You can wait or reset your password."
@@ -181,6 +187,7 @@ address.
 | R2, R4 | `web`: `link-token.test.ts`, `one-time-setup-link.test.tsx`; `pkg/passwordlink`: `TestURL`, `TestLinksAreBuiltHere`; `tests/unit`: `TestEmailService_*`; handlers and routes: owner setup link, reset link |
 | R3, R4 | `internal/infra/http/handler`: `TestResetPassword_AddressOfTheLink_DB` |
 | R5, R6 | `web`: `password-input-hints.test.tsx` |
+| R15 | `web`: `password-input-hints.test.tsx`, `login-form.test.tsx`; `web/console`: `admin-login.test.tsx`; `pkg/password`: `TestPasswordOuterSpaceCounts` |
 | R7 | `pkg/password`: `TestPasswordInTwoUnicodeForms`, `TestPasswordStoredInAnotherFormStillVerifies`, `TestPasswordLimitsApplyToTheStoredForm`, `TestVerifyDoesTheSameWork` |
 | R8 | `web`: `login-form.test.tsx` |
 | R9 | `internal/app/auth`: `TestSignInLockout_FailuresAge_DB`; `pkg/domain/user`: `TestCountingFailures` |
