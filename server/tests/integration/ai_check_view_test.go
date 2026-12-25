@@ -240,9 +240,9 @@ func (g *groupRig) rowsRead() (*postgres.AIChecks, func(table string, read func(
 	return postgres.NewAIChecks(&postgres.DB{DB: db}), func(table string, read func()) int {
 		g.t.Helper()
 		now := func() (n int) {
-			_, err := db.Exec(`SELECT pg_stat_force_next_flush()`)
+			_, err := db.ExecContext(g.ctx, `SELECT pg_stat_force_next_flush()`)
 			require.NoError(g.t, err)
-			require.NoError(g.t, db.QueryRow(`SELECT COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables WHERE relname = $1`, table).Scan(&n))
+			require.NoError(g.t, db.QueryRowContext(g.ctx, `SELECT COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables WHERE relname = $1`, table).Scan(&n))
 			return n
 		}
 		// The sessions of the test tell what they have read when they end.
@@ -268,7 +268,7 @@ func TestAICheck_NewOrganizationReadsEachFindingOnce(t *testing.T) {
 	newGroupRig(t).bigCheck(500, 50, 5)
 	g := newGroupRig(t)
 	// Only the owner of the tables may.
-	_, err := testdb.OpenMigrator(t).Exec(`ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
+	_, err := testdb.OpenMigrator(t).ExecContext(g.ctx, `ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
 	require.NoError(t, err)
 	const many, high = 2000, 200
 	check, _ := g.bigCheck(many, high, 0)
