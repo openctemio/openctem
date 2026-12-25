@@ -332,7 +332,7 @@ func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
 			t.Errorf("the answer shows the owner email: %s", rec.Body.String())
 		}
 		var id string
-		if err := f.db.QueryRow(`SELECT id FROM asset_groups WHERE tenant_id = $1 AND name = 'Prod web'`, f.tenantA).Scan(&id); err != nil {
+		if err := f.db.QueryRowContext(t.Context(), `SELECT id FROM asset_groups WHERE tenant_id = $1 AND name = 'Prod web'`, f.tenantA).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		f.wantOne(t, auditdom.ActionAssetGroupCreated, auditdom.ResourceTypeAssetGroup, id, "Prod web")
@@ -341,7 +341,7 @@ func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
 	t.Run("members whose counts fail", func(t *testing.T) {
 		h, _ := handler(failingCounts{repo})
 		id, member := shared.NewID().String(), f.seedAsset(t, f.tenantA, "web.example.com")
-		if _, err := f.db.Exec(`INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod db')`, id, f.tenantA); err != nil {
+		if _, err := f.db.ExecContext(t.Context(), `INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod db')`, id, f.tenantA); err != nil {
 			t.Fatal(err)
 		}
 		body, _ := json.Marshal(map[string]any{"asset_ids": []string{member}})
@@ -353,7 +353,7 @@ func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
 			rec := httptest.NewRecorder()
 			step.call(rec, f.req(http.MethodPost, "/x", f.tenantA, body, "id", id))
 			var members int
-			if err := f.db.QueryRow(`SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil {
+			if err := f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil {
 				t.Fatal(err)
 			}
 			if members != step.members {
@@ -386,12 +386,12 @@ func (s *failingApply) ApplyRule(ctx context.Context, in assetgroupdom.ApplyInpu
 // answers with the error, and the next recompute applies the rule.
 func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
 	f := newDeleteAuditFixture(t)
-	if _, err := f.db.Exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, f.userID, f.tenantA); err != nil {
+	if _, err := f.db.ExecContext(t.Context(), `INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, f.userID, f.tenantA); err != nil {
 		t.Fatal(err)
 	}
 	f.seedAsset(t, f.tenantA, "www.example.com")
 	id := shared.NewID().String()
-	if _, err := f.db.Exec(`INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod web')`, id, f.tenantA); err != nil {
+	if _, err := f.db.ExecContext(t.Context(), `INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod web')`, id, f.tenantA); err != nil {
 		t.Fatal(err)
 	}
 
@@ -413,7 +413,7 @@ func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
 		t.Errorf("answer = %d %s; want the error", rec.Code, rec.Body.String())
 	}
 	var saved bool
-	if err := f.db.QueryRow(`SELECT rule IS NOT NULL FROM asset_groups WHERE id = $1`, id).Scan(&saved); err != nil || !saved {
+	if err := f.db.QueryRowContext(t.Context(), `SELECT rule IS NOT NULL FROM asset_groups WHERE id = $1`, id).Scan(&saved); err != nil || !saved {
 		t.Fatalf("rule saved: %v %v", saved, err)
 	}
 	if got := f.entries(t, f.tenantA, auditdom.ActionAssetGroupRuleChanged); len(got) != 1 || got[0].resourceID != id || got[0].actor != f.userID {
@@ -421,7 +421,7 @@ func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
 	}
 	var message string
 	var applied bool
-	if err := f.db.QueryRow(`SELECT message, (metadata->>'applied')::boolean FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
+	if err := f.db.QueryRowContext(t.Context(), `SELECT message, (metadata->>'applied')::boolean FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
 		f.tenantA, string(auditdom.ActionAssetGroupRuleChanged)).Scan(&message, &applied); err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +435,7 @@ func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
 		t.Fatalf("the recompute changed %d groups: %v", n, err)
 	}
 	var members int
-	if err := f.db.QueryRow(`SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil || members != 1 {
+	if err := f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil || members != 1 {
 		t.Errorf("members after the recompute: %d %v, want 1", members, err)
 	}
 }
