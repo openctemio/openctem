@@ -7,7 +7,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nProvider } from '@/context/i18n-provider'
 
-const h = vi.hoisted(() => ({ tab: '', policy: {} as Record<string, unknown> | undefined }))
+const h = vi.hoisted(() => ({
+  tab: '',
+  policy: {} as Record<string, unknown> | undefined,
+  asset: { status: 'active', visibility: 'private' },
+}))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -25,10 +29,14 @@ vi.mock('@/features/repositories', async (orig) => ({
       name: 'gitlab.example.com/a/b',
       type: 'repository',
       criticality: 'medium',
-      status: 'active',
+      status: h.asset.status,
       risk_score: 0,
       finding_count: 2,
-      repository: { asset_id: 'r1', full_name: 'gitlab.example.com/a/b', visibility: 'private' },
+      repository: {
+        asset_id: 'r1',
+        full_name: 'gitlab.example.com/a/b',
+        visibility: h.asset.visibility,
+      },
     },
     mutate: vi.fn(),
   }),
@@ -112,6 +120,7 @@ beforeAll(() => {
   } as unknown as typeof ResizeObserver
 })
 beforeEach(() => {
+  h.asset = { status: 'active', visibility: 'private' }
   h.policy = {
     is_platform_default: true,
     name: 'Platform defaults',
@@ -154,5 +163,17 @@ describe('repository page in Vietnamese', () => {
       </I18nProvider>
     )
     expect(english()).toEqual([])
+  })
+
+  it('shows a state and a visibility it does not know as they are', () => {
+    h.tab = 'overview'
+    h.asset = { status: 'frozen', visibility: 'partners' }
+    render(
+      <I18nProvider locale="vi">
+        <RepositoryWorkspace repositoryId="r1" />
+      </I18nProvider>
+    )
+    expect(screen.getByText('frozen')).toBeInTheDocument()
+    expect(screen.getByText('partners')).toBeInTheDocument()
   })
 })

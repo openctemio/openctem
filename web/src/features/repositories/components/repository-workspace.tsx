@@ -2140,7 +2140,10 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                   <h1 className="min-w-0 text-page break-words">{repository.name}</h1>
                   <Tag variant="plain" label={scmProviderLabel(repository.scm_provider)} />
                   <Badge variant={repository.status === 'active' ? 'outline' : 'secondary'}>
-                    {t(`labels.status.${repository.status}`, STATUS_LABELS[repository.status])}
+                    {t(
+                      `labels.status.${repository.status}`,
+                      STATUS_LABELS[repository.status] ?? repository.status
+                    )}
                   </Badge>
                 </div>
                 {/* No placeholder for a missing description: the header says nothing then. */}
@@ -2148,17 +2151,19 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                   <p className="text-muted-foreground mb-2">{repository.description}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    {repository.visibility === 'private' ? (
-                      <Lock className="h-3.5 w-3.5" />
-                    ) : (
-                      <Globe className="h-3.5 w-3.5" />
-                    )}
-                    {t(
-                      `repositories.visibility.${repository.visibility}`,
-                      VISIBILITY_LABELS[repository.visibility]
-                    )}
-                  </span>
+                  {repository.visibility && (
+                    <span className="flex items-center gap-1">
+                      {repository.visibility === 'private' ? (
+                        <Lock className="h-3.5 w-3.5" />
+                      ) : (
+                        <Globe className="h-3.5 w-3.5" />
+                      )}
+                      {t(
+                        `repositories.visibility.${repository.visibility}`,
+                        VISIBILITY_LABELS[repository.visibility] ?? repository.visibility
+                      )}
+                    </span>
+                  )}
                   <span className="flex items-center gap-1">
                     <GitBranch className="h-3.5 w-3.5" />
                     {repository.default_branch}
