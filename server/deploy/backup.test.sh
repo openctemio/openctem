@@ -216,14 +216,21 @@ b="$(newest_of "$d")"
 yes_if "encryption fails: the run fails and leaves nothing readable" bash -c "[ '$rc' != 0 ] && [ '$(plain_in "$b")' = 0 ] && grep -q '^openctem_backup_last_exit_code 1\$' '$d/status/openctem_backup.prom'"
 tick "$d" 20260104T000000Z
 cp "$key" "$d/key.good"
+rc="$(run_backup "$d")"; tick "$d" 20260104T010000Z
+exit_code_is() { grep -q "^openctem_backup_last_exit_code $1\$" "$d/status/openctem_backup.prom"; }
+yes_if "a good run says exit code 0" exit_code_is 0
 printf '# recipient:\n' >"$key"
 rc="$(run_backup "$d")"
-yes_if "a broken key file: the run fails, never unencrypted" bash -c "[ '$rc' != 0 ] && [ \"\$(find '$d/backups' -newer '$key' -name 'openctem.dump' | wc -l)\" = 0 ]"
+yes_if "a broken key file: the run fails, never unencrypted" bash -c "[ '$rc' != 0 ] && [ \"\$(find '$d/backups' -newer '$key' -name 'openctem.dump' | wc -l)\" = 0 ] && grep -q '^openctem_backup_last_exit_code 1\$' '$d/status/openctem_backup.prom'"
 cp "$d/key.good" "$key"
 rc="$(run_backup "$d" BACKUP_AGE_RECIPIENT=age1testrecipient)"
 b="$(newest_of "$d")"
 yes_if "BACKUP_AGE_RECIPIENT wins and writes no KEY" bash -c "[ '$rc' = 0 ] && [ ! -e '$b/KEY' ] && [ -s '$b/openctem.dump.age' ]"
 tick "$d" 20260105T000000Z
+mv "$d/bin/age" "$d/age.away"
+rc="$(run_backup "$d" BACKUP_AGE_RECIPIENT=age1testrecipient)"
+yes_if "BACKUP_AGE_RECIPIENT without the age command: the run fails and records it" bash -c "[ '$rc' != 0 ] && grep -q '^openctem_backup_last_exit_code 1\$' '$d/status/openctem_backup.prom'"
+mv "$d/age.away" "$d/bin/age"
 yes_if "off asks nothing" bash -c "[ '$(be "$d" -- off)' = 0 ] && [ ! -e '$key' ]"
 rc="$(bk "$d" backup)"
 b="$(newest_of "$d")"

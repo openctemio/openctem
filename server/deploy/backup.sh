@@ -184,7 +184,10 @@ volume_tar() { # volume_tar <volume> <out.tar.gz>
 
 do_backup() {
 	local ts dir how="not encrypted"
+	# A refusal here exits before the ERR trap below is set: record it too.
+	trap 'metrics 1' EXIT
 	choose_seal
+	trap - EXIT
 	[ -z "$seal_mode" ] || how="encrypted"
 	ts="$(date -u +%Y%m%dT%H%M%SZ)"
 	dir="${BACKUP_DIR}/${ts}"
