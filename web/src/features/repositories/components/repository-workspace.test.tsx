@@ -1,10 +1,34 @@
-import { render, screen } from '@testing-library/react'
+import { act, render as mount, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import type { ReactElement } from 'react'
+import { SWRConfig } from 'swr'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const state = vi.hoisted(() => ({
+  repository: {} as Record<string, unknown>,
+  status: 'active',
+  branches: [] as Record<string, unknown>[],
+  denied: [] as string[],
+}))
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+}))
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  ...api,
+}))
 vi.mock('@/context/tenant-provider', async (orig) => ({
   ...(await orig<typeof import('@/context/tenant-provider')>()),
   useTenant: () => ({ currentTenant: { id: 't1' } }),
+}))
+const setAssetsStatus = vi.hoisted(() => vi.fn())
+vi.mock('@/features/assets/api/triage-api', async (orig) => ({
+  ...(await orig<typeof import('@/features/assets/api/triage-api')>()),
+  setAssetsStatus,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -23,7 +47,7 @@ vi.mock('@/features/repositories', async (orig) => {
         name: 'gitlab.example.com/group/app',
         type: 'repository',
         criticality: 'medium',
-        status: 'active',
+        status: state.status,
         scope: 'internal',
         exposure: 'private',
         risk_score: 0,
@@ -36,13 +60,19 @@ vi.mock('@/features/repositories', async (orig) => {
           asset_id: 'r1',
           full_name: 'gitlab.example.com/group/app',
           web_url: 'https://gitlab.example.com/group/app',
+          ...state.repository,
         },
       },
       error: undefined,
       isLoading: false,
       mutate: vi.fn(),
     }),
-    useRepositoryBranches: () => ({ data: [], isLoading: false }),
+    // One page, as the server answers without more words.
+    useRepositoryBranches: () => ({
+      data: state.branches.slice(0, 20),
+      isLoading: false,
+      mutate: vi.fn(),
+    }),
   }
 })
 
@@ -55,27 +85,443 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
 }))
 
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
-  useModuleEnabled: () => false,
+  useModuleEnabled: (m: string) => m === 'branches',
 }))
 
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
   return {
     ...actual,
-    usePermissions: () => ({ can: () => true }),
+    usePermissions: () => ({ can: (p: string) => !state.denied.includes(p) }),
     useHasPermission: () => true,
     Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   }
 })
 
+import { Permission } from '@/lib/permissions'
 import { RepositoryWorkspace } from './repository-workspace'
+
+// Radix measures a radio in a form.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+const HOUR = 3_600_000
+const branch = (over: Record<string, unknown> = {}) => ({
+  id: 'b1',
+  name: 'uat',
+  type: 'other',
+  isDefault: false,
+  isProtected: false,
+  lastCommitSha: 'abcdef1234567890',
+  lastCommitAt: new Date(Date.now() - 9 * HOUR).toISOString(),
+  lastScannedAt: new Date(Date.now() - 9 * HOUR).toISOString(),
+  scanStatus: 'passed',
+  findingsSummary: { total: 102, bySeverity: { critical: 0, high: 2, medium: 0, low: 0, info: 0 } },
+  ...over,
+})
+/** The branch list of the server: exact name, branches only, last scan first. */
+const NOT_A_BRANCH = /^(pull|merge-requests|fork)\/|^tag:/
+const listBranches = async (url: string) => {
+  const q = new URL(url, 'http://localhost').searchParams
+  const exact = q.get('exact_name')
+  const rows = state.branches
+    .map((b) => ({
+      id: b.id,
+      name: b.name as string,
+      is_default: b.isDefault,
+      last_scanned_at: b.lastScannedAt as string | undefined,
+    }))
+    .filter((b) => !exact || b.name === exact)
+    .filter((b) => q.get('can_be_default') !== 'true' || !NOT_A_BRANCH.test(b.name))
+  if (q.get('sort') === '-last_scanned_at') {
+    rows.sort((a, b) => Date.parse(b.last_scanned_at ?? '0') - Date.parse(a.last_scanned_at ?? '0'))
+  }
+  return { data: rows.slice(0, Number(q.get('per_page') ?? 20)), total: rows.length }
+}
+/** Each test reads the server afresh. */
+const render = (ui: ReactElement) =>
+  mount(<SWRConfig value={{ provider: () => new Map() }}>{ui}</SWRConfig>)
+/** Both reads behind the notice have answered. */
+const bothRead = async () => {
+  await waitFor(() => {
+    const urls = api.get.mock.calls.map((c) => String(c[0]))
+    expect(urls.some((u) => u.includes('exact_name'))).toBe(true)
+    expect(urls.some((u) => u.includes('can_be_default'))).toBe(true)
+  })
+  await act(() => Promise.allSettled(api.get.mock.results.map((r) => r.value)))
+}
+const openTab = async (name: RegExp) => {
+  const user = userEvent.setup()
+  render(<RepositoryWorkspace repositoryId="r1" />)
+  await user.click(screen.getByRole('tab', { name }))
+  return user
+}
+
+beforeEach(() => {
+  state.repository = {}
+  state.status = 'active'
+  state.branches = []
+  state.denied = []
+  Object.values(api).forEach((f) => f.mockReset())
+  api.get.mockImplementation(listBranches)
+  setAssetsStatus.mockReset()
+})
+
+describe('RepositoryWorkspace, values nobody reported', () => {
+  it('names no default branch and no visibility', () => {
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getAllByText('Default branch not known').length).toBeGreaterThan(0)
+    expect(screen.queryByText('main')).toBeNull()
+    expect(screen.queryByText(/^private$/i)).toBeNull()
+  })
+
+  it('shows nothing for an empty visibility', () => {
+    state.repository = { default_branch: 'develop', visibility: '' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('develop')).toBeInTheDocument()
+    expect(screen.queryByText(/^(private|internal|public|unknown)$/i)).toBeNull()
+  })
+
+  it('shows them once they are known', () => {
+    state.repository = { default_branch: 'develop', visibility: 'internal' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('develop')).toBeInTheDocument()
+    expect(screen.getByText('Internal')).toBeInTheDocument()
+    expect(screen.queryByText('Default branch not known')).toBeNull()
+  })
+
+  it('lists one branch without a comparison, an author or a guess', async () => {
+    state.branches = [branch()]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(row.textContent).toContain('102')
+    expect(within(row).queryByText('+102')).toBeNull()
+    expect(within(row).queryByText('unknown')).toBeNull()
+    expect(within(row).queryByText('Not scanned')).toBeNull()
+    expect(within(row).getByText('reported 9h ago')).toBeInTheDocument()
+    expect(screen.queryByText('Compare branches')).toBeNull()
+  })
+
+  it('compares with a default branch that was scanned, also when another row is marked', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [
+      branch({ comparable: true }),
+      branch({ id: 'b2', name: 'develop', findingsSummary: { total: 100, bySeverity: {} } }),
+      branch({ id: 'b3', name: 'main', isDefault: true, scanStatus: 'not_scanned' }),
+    ]
+    await openTab(/Branches/)
+    expect(screen.getByText('Compare branches')).toBeInTheDocument()
+    expect(within(screen.getByText('uat').closest('tr')!).getByText('+2')).toBeInTheDocument()
+  })
+
+  it('shows no better figure for a branch whose scan was not stored', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [
+      branch({
+        comparable: false,
+        notComparableReason: 'upload_refused',
+        findingsSummary: { total: 63, bySeverity: {} },
+      }),
+      branch({ id: 'b2', name: 'develop', findingsSummary: { total: 100, bySeverity: {} } }),
+    ]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(row.textContent).not.toContain('-37')
+    expect(within(row).getByText('Not comparable')).toBeInTheDocument()
+  })
+
+  it('sets a default branch that was never scanned by its name', async () => {
+    state.branches = [branch()]
+    api.post.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: 'Set default branch' }))
+    expect(await screen.findByRole('radio', { name: /uat/ })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Another branch' }))
+    await user.type(screen.getByLabelText('Branch name'), 'develop')
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    // Never scanned: the same dialog asks once more.
+    expect(api.post).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /develop has not been scanned yet\. uat was last scanned on .*New findings on uat do not count .*until develop is scanned\./
+    )
+    await user.click(await screen.findByRole('button', { name: 'Set anyway' }))
+    expect(api.post).toHaveBeenCalledWith('/api/v1/repositories/r1/branches', {
+      name: 'develop',
+      type: 'other',
+      is_default: true,
+    })
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('asks when the code host names another default branch', async () => {
+    state.repository = { default_branch: 'uat', host_default_branch: 'trunk' }
+    state.branches = [branch({ isDefault: true })]
+    api.post.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    expect(
+      screen.getByText(/The code host says trunk is the default branch. Here it is uat\./)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Make trunk the default' }))
+    expect(api.post).not.toHaveBeenCalled()
+    expect(await screen.findByLabelText('Branch name')).toHaveValue('trunk')
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    await user.click(await screen.findByRole('button', { name: 'Set anyway' }))
+    expect(api.post).toHaveBeenCalledWith('/api/v1/repositories/r1/branches', {
+      name: 'trunk',
+      type: 'other',
+      is_default: true,
+    })
+  })
+
+  it('says when the default branch was never scanned and offers the scanned one', async () => {
+    state.repository = { default_branch: 'aaa' }
+    state.branches = [
+      branch({
+        id: 'b2',
+        name: 'aaa',
+        isDefault: true,
+        scanStatus: 'not_scanned',
+        lastScannedAt: undefined,
+      }),
+      branch({ id: 'b3', name: 'merge-requests/7' }),
+      branch({ lastScannedAt: '2026-12-01T10:00:00Z' }),
+    ]
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    expect(
+      await screen.findByText(/The default branch aaa was never scanned. uat was scanned on/)
+    ).toHaveTextContent('After you correct the default branch, run a pipeline on it once.')
+    await user.click(screen.getByRole('button', { name: 'Make uat the default' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
+  })
+
+  it('asks nothing when the default branch was scanned', async () => {
+    state.repository = { default_branch: 'develop' }
+    state.branches = [branch(), branch({ id: 'b2', name: 'develop', isDefault: true })]
+    await openTab(/Branches/)
+    await bothRead()
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+  })
+
+  // The default was scanned and the code host agrees: no hint, but whoever may
+  // change the repository can still correct it.
+  const settled = () => {
+    state.repository = { default_branch: 'main', host_default_branch: 'main' }
+    state.branches = [
+      branch({ id: 'b2', name: 'main', isDefault: true }),
+      branch({ name: 'develop', lastScannedAt: '2026-12-01T10:00:00Z' }),
+      branch({ id: 'b3', name: 'old', lastScannedAt: '2026-11-01T10:00:00Z' }),
+    ]
+  }
+
+  it('changes a known default from the row of another branch', async () => {
+    settled()
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    // The default itself has one action only, to view its findings.
+    expect(screen.queryByRole('button', { name: 'Actions for main' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /Actions for old/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Findings only on main stay open.')
+    // The last scanned first, never the default itself; the row's one is chosen.
+    await within(dialog).findAllByRole('radio')
+    const names = within(dialog)
+      .getAllByRole('radio')
+      .map((r) => r.getAttribute('value'))
+    expect(names.slice(0, 2)).toEqual(['develop', 'old'])
+    expect(within(dialog).getByRole('radio', { name: /old/ })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b3/default', {})
+  })
+
+  it('says what is missing when the name is empty or already the default', async () => {
+    settled()
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    await user.click(await screen.findByRole('radio', { name: 'Another branch' }))
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the name of the branch.')
+    const name = screen.getByLabelText('Branch name')
+    await waitFor(() => expect(name).toHaveFocus())
+    await user.type(name, state.repository.default_branch as string)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/is already the default branch\./)
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('offers the change in the page menu too', async () => {
+    settled()
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    expect(await screen.findByRole('radio', { name: /develop/ })).toBeChecked()
+  })
+
+  it('offers no change without the right to change assets', async () => {
+    settled()
+    state.denied = [Permission.AssetsWrite]
+    const user = await openTab(/Branches/)
+    expect(screen.getAllByRole('button', { name: 'View findings' })).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    expect(screen.queryByRole('menuitem', { name: 'Set default branch' })).toBeNull()
+  })
+
+  it('asks again after a mistyped name is corrected', async () => {
+    settled()
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for develop/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    await user.click(await screen.findByRole('radio', { name: 'Another branch' }))
+    await user.type(screen.getByLabelText('Branch name'), 'devlop')
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('devlop has not been scanned yet.')
+    await user.clear(screen.getByLabelText('Branch name'))
+    await user.type(screen.getByLabelText('Branch name'), 'develop')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('sets a branch of the list as the default', async () => {
+    state.branches = [branch()]
+    api.put.mockResolvedValue({})
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: 'Set default branch' }))
+    await screen.findByRole('radio', { name: /uat/ })
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
+  })
+
+  /** 25 branches, all scanned; the page lists the first 20. */
+  const many = (last: Record<string, unknown>) => {
+    state.repository = { default_branch: last.isDefault ? (last.name as string) : 'x00' }
+    state.branches = [
+      ...Array.from({ length: 24 }, (_, i) =>
+        branch({
+          id: `x${i}`,
+          name: `x${String(i).padStart(2, '0')}`,
+          isDefault: i === 0 && !last.isDefault,
+          lastScannedAt: new Date(Date.now() - (i + 1) * HOUR).toISOString(),
+        })
+      ),
+      branch({ id: 'last', lastScannedAt: '2026-11-01T10:00:00Z', ...last }),
+    ]
+  }
+  const typeAnother = async (name: string) => {
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    await user.click(await screen.findByRole('radio', { name: 'Another branch' }))
+    await user.type(screen.getByLabelText('Branch name'), name)
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    return user
+  }
+
+  it('does not call a scanned default never scanned because it is not listed', async () => {
+    many({ name: 'main', isDefault: true })
+    await openTab(/Branches/)
+    await bothRead()
+    expect(screen.queryByText(/was never scanned/)).toBeNull()
+  })
+
+  it('stays silent when the default branch could not be read', async () => {
+    many({ name: 'main', isDefault: true, lastScannedAt: undefined })
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes('exact_name')) throw Object.assign(new Error('x'), { statusCode: 403 })
+      return listBranches(url)
+    })
+    await openTab(/Branches/)
+    await bothRead()
+    expect(screen.queryByText(/was never scanned/)).toBeNull()
+  })
+
+  it('sets a scanned branch that is not listed by its id, without a question', async () => {
+    many({ name: 'develop' })
+    api.put.mockResolvedValue({})
+    await typeAnother('develop')
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/last/default', {})
+    )
+    expect(api.post).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('sets an unscanned branch that is not listed by its id, after the question', async () => {
+    many({ name: 'develop', lastScannedAt: undefined })
+    api.put.mockResolvedValue({})
+    const user = await typeAnother('develop')
+    expect(await screen.findByRole('alert')).toHaveTextContent('develop has not been scanned yet.')
+    await user.click(screen.getByRole('button', { name: 'Set anyway' }))
+    expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/last/default', {})
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('asks about an unknown name although others contain it', async () => {
+    many({ name: 'develop-old' })
+    await typeAnother('develop')
+    expect(await screen.findByRole('alert')).toHaveTextContent('develop has not been scanned yet.')
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('says that a name could not be checked, never that it was not scanned', async () => {
+    many({ name: 'develop' })
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes('exact_name=develop')) throw new Error('down')
+      return listBranches(url)
+    })
+    await typeAnother('develop')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Could not check whether develop was scanned. Try again.')
+    expect(alert).not.toHaveTextContent('has not been scanned')
+    expect(screen.queryByRole('button', { name: 'Set anyway' })).toBeNull()
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('still takes a name when the scanned branches could not be loaded', async () => {
+    many({ name: 'develop' })
+    api.put.mockResolvedValue({})
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes('can_be_default')) throw Object.assign(new Error('x'), { statusCode: 403 })
+      return listBranches(url)
+    })
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    expect(await screen.findByText('Could not load the scanned branches.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Branch name'), 'develop')
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+  })
+
+  it('stays open while the change is on its way', async () => {
+    many({ name: 'develop' })
+    let done = () => {}
+    api.put.mockReturnValue(new Promise<void>((r) => (done = r)))
+    const user = await typeAnother('develop')
+    await waitFor(() => expect(api.put).toHaveBeenCalled())
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    done()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})
 
 describe('RepositoryWorkspace', () => {
   it('says nothing about protections and scanners that nobody reported', async () => {
     // The answer carries no such fields: not read is not "off".
-    render(<RepositoryWorkspace repositoryId="r1" />)
-    await userEvent.setup().click(screen.getByRole('tab', { name: /Settings/ }))
-    expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true')
+    await openTab(/Settings/)
     for (const text of [
       'Security features',
       'Secret scanning',
@@ -88,6 +534,19 @@ describe('RepositoryWorkspace', () => {
     ]) {
       expect(screen.queryByText(text)).toBeNull()
     }
+  })
+
+  it('archives the repository from its settings', async () => {
+    setAssetsStatus.mockResolvedValue({ updated: 1 })
+    const user = await openTab(/Settings/)
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+    expect(setAssetsStatus).toHaveBeenCalledWith(['r1'], 'archived')
+  })
+
+  it('does not archive an archived repository again', async () => {
+    state.status = 'archived'
+    await openTab(/Settings/)
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
   })
 
   it('counts the Findings tab by the total, not the loaded page', () => {

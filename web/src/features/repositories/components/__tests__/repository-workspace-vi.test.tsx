@@ -13,6 +13,11 @@ const h = vi.hoisted(() => ({
   asset: { status: 'active', visibility: 'private' },
 }))
 
+vi.mock('@/context/tenant-provider', async (orig) => ({
+  ...(await orig<typeof import('@/context/tenant-provider')>()),
+  useTenant: () => ({ currentTenant: { id: 't1' } }),
+}))
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(h.tab ? { tab: h.tab } : {}),

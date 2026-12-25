@@ -473,6 +473,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		return nil, shared.NewDomainError("INVALID_INPUT", "the report is not a valid CTIS 2.0 document",
 			withCause(shared.ErrValidation, err))
 	}
+	nameRunRepository(report, input.Options.Binding)
 	// properties carry no meaning in CTIS 2.0: the keys the stored model
 	// keeps come from typed members and the io.openctem extension.
 	adoptCTIS2Members(report, keepsOwnProperties(agt, input.Options))

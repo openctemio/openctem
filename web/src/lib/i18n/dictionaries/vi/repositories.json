@@ -2,6 +2,7 @@
   "repositories.branchStatus.failed": "Không đạt",
   "repositories.branchStatus.not_scanned": "Chưa quét",
   "repositories.branchStatus.passed": "Đạt",
+  "repositories.branchStatus.scanned": "Đã quét",
   "repositories.branchStatus.scanning": "Đang quét",
   "repositories.branchStatus.warning": "Cảnh báo",
   "repositories.triage.escalated": "Đã chuyển cấp",

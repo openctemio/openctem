@@ -913,6 +913,35 @@ choice afterwards).
   break-glass, owners) and the asset takes the new name when it is free.
   Repository import uses the same id first and names new assets `host/path`,
   so import and CI share one asset. Every lookup is tenant-scoped.
+  Adding a repository (`POST /assets/repository`, the sync dialog) follows the
+  same order (`pkg/domain/cirun/repository_match.go`): the id at the same
+  host, the full path at the same host, a row without a host that has the
+  full path when it is the only one, and last a row that is nothing but the
+  short name when it is the only one. A server is its host and port: two
+  code hosts on one machine are two servers, and an id counts only when their
+  kinds do not differ. An SSH address says nothing about the port, so with one
+  the path must match. New assets are named `host/path` without the port, as
+  every report names them; when another stored repository has that host and
+  path, the port tells them apart (`gitlab.example.com:8443/acme/shop`). A CI
+  report may name its repository with or without the port and lands on the
+  repository of its run. A request without an address finds the
+  only repository of that path, but never moves its default branch: it does not
+  say which server it means. Repository
+  import and CI use the same lookup (`cirun.RepositoryKey`); CI does not take a
+  row that names no server. A stored name that only leaves out the port of the
+  server stays as it is. Azure Pipelines, CircleCI and Jenkins name the
+  repository by its checkout address, often an internal port, and sign no id of
+  the code host. Their pipeline keys and trust rules leave the port out, a
+  pipeline stays on the asset it reports to, and a new one takes the only row
+  with that path on the host whatever its port. With two such rows the port
+  decides, and one that fits neither gets a new asset. Limit: two real servers
+  on one host that have the same path share one asset for these jobs until
+  both are stored. An equal short name or path end is
+  never enough. Adding does not rename the stored asset and only fills in an
+  empty id, path or address.
+  A path that comes back with another id (a repository deleted and made again
+  at the host) stays one asset: the stored id is kept and the asset's history
+  says once for each new id that it changed (attribute `repository_id`).
   The id is bound to the host that vouches for it: CI takes the host from
   the verified issuer (a self-managed GitLab's own host, `github.com` only
   for GitHub's issuer), and import records an id only for a repository whose

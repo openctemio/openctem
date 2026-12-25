@@ -19,6 +19,7 @@ import (
 func (r *defaultRig) hostService() *integrationapp.IntegrationService {
 	svc := integrationapp.NewIntegrationService(nil, nil, nil, logger.NewNop())
 	svc.SetRepoImportRepos(postgres.NewAssetRepository(r.db), postgres.NewRepositoryExtensionRepository(r.db), postgres.NewBranchRepository(r.db))
+	svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(r.db), nil)
 	return svc
 }
 

@@ -120,3 +120,27 @@ func TestScopeReportRefusesAnotherRepository(t *testing.T) {
 		t.Fatalf("dangling ref: err = %v", err)
 	}
 }
+
+// A report names no port. On a server with its own port it still names the
+// run's repository, and only that one.
+func TestScopeReport_ServerOnItsOwnPort(t *testing.T) {
+	run := &cirun.Run{Repository: "git.example.com:8443/acme/api"}
+	for value, want := range map[string]error{
+		"git.example.com/acme/api":      nil,
+		"git.example.com:8443/acme/api": nil,
+		"git.example.com:3000/acme/api": ErrReportOutOfScope,
+		"git.example.com/acme/other":    ErrReportOutOfScope,
+		"git.example.com/acme/api/sub":  ErrReportOutOfScope,
+		"git.example.org/acme/api":      ErrReportOutOfScope,
+		"acme/api":                      ErrReportOutOfScope,
+	} {
+		rep := &ctis.Report{Assets: []ctis.Asset{{ID: "repo", Type: ctis.AssetTypeRepository, Value: value}}}
+		if err := ScopeReport(rep, run); err != want {
+			t.Errorf("%s: err = %v, want %v", value, err, want)
+		}
+	}
+	other := &ctis.Report{Assets: []ctis.Asset{{ID: "repo", Type: ctis.AssetTypeRepository, Value: "git.example.com:8443/acme/api"}}}
+	if err := ScopeReport(other, &cirun.Run{Repository: "git.example.com/acme/api"}); err != ErrReportOutOfScope {
+		t.Errorf("a port the run does not have: err = %v, want ErrReportOutOfScope", err)
+	}
+}
