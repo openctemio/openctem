@@ -70,3 +70,19 @@ func TestSecond(t *testing.T) {
 	require.False(t, AskTwice("medium", false))
 	require.True(t, AskTwice("", false), "unknown is not harmless")
 }
+
+// The name comes from the provider's answer: nothing in it may break the
+// database, a log or a page.
+func TestModelName(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                     "",
+		" gpt-5-mini \n":                       "gpt-5-mini",
+		"a\x00b\x1b[31m\r\nc\u202e\u200bd\xff": "ab[31mcd",
+		"mô-hình":                              "mô-hình",
+		strings.Repeat("é", 201):               strings.Repeat("é", 200),
+	} {
+		if got := ModelName(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

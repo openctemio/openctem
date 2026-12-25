@@ -184,6 +184,7 @@ func TestCheckQuestion_SourceOfTheAnswer(t *testing.T) {
 		"the same twice":   {vulnerability.SeverityHigh, []string{fp, fp}, []string{"m"}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "m"}},
 		"two answers":      {vulnerability.SeverityHigh, []string{real, fp}, []string{"m"}, aicheck.Kept{First: aicheck.Real, Model: "m"}},
 		"two models":       {vulnerability.SeverityHigh, []string{fp, fp}, []string{"a", "b"}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "a", SecondModel: "b"}},
+		"a long name":      {vulnerability.SeverityHigh, []string{fp, fp}, []string{"a\x00\n" + strings.Repeat("b", 300), "c\x1b[0m" + strings.Repeat("d", 300)}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "a" + strings.Repeat("b", 199), SecondModel: "c[0m" + strings.Repeat("d", 196)}},
 		"a nameless model": {vulnerability.SeverityLow, []string{fp}, nil, aicheck.Kept{First: aicheck.LikelyFalsePositive}},
 	} {
 		t.Run(name, func(t *testing.T) {

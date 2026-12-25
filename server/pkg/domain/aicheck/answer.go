@@ -1,6 +1,9 @@
 package aicheck
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Verdict is the answer for one finding.
 type Verdict string
@@ -160,4 +163,25 @@ func Second(first, second Decided) Decided {
 		return first
 	}
 	return cannot(WhyTwoAnswers)
+}
+
+// maxModelName is the most characters kept of a model's name.
+const maxModelName = 200
+
+// ModelName is the name a provider gave for its model, safe to store: without
+// characters nobody can see, and not longer than maxModelName.
+func ModelName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if r == unicode.ReplacementChar || !unicode.IsPrint(r) {
+			continue
+		}
+		if n == maxModelName {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimSpace(b.String())
 }
