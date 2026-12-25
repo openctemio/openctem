@@ -56,10 +56,6 @@ var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 		expires: "2027-03-31",
 		reason:  "detection checks read it, but nothing has stored events since the inbound route was removed; give it a source or remove the checks",
 	},
-	"suppression_rule_audit": {
-		expires: "2027-03-31",
-		reason:  "the history of a suppression rule is recorded and shown nowhere; show it on the rule",
-	},
 	"platform_role_permissions": {
 		expires: "2027-03-31",
 		reason:  "the server takes a platform role's permissions from code, only a test compares them with these rows; read them or drop them",
