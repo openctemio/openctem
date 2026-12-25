@@ -32,6 +32,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestjob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
@@ -42,7 +43,7 @@ type UploadQueue interface {
 	Commit(ctx context.Context, job *ingestjob.Job, admit func() error) (*ingestjob.Job, bool, error)
 	Get(ctx context.Context, tenantID, id shared.ID, kind ingestjob.Kind) (*ingestjob.Job, error)
 	Wait(ctx context.Context, tenantID, id shared.ID, kind ingestjob.Kind, wait time.Duration) (*ingestjob.Job, error)
-	SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (pending, dead int, err error)
+	SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (pending int, dead []string, err error)
 	Parts(ctx context.Context, job *ingestjob.Job) ([]ingestqueue.OpenedPart, error)
 	Done(ctx context.Context, job *ingestjob.Job) error
 }
@@ -75,15 +76,19 @@ var (
 
 // Public error codes of a CI upload that failed for good.
 const (
-	UploadErrorUnreadable   = "unreadable"
-	UploadErrorTooLarge     = "too_large"
-	UploadErrorOutOfScope   = "report_out_of_scope"
-	UploadErrorRunEvaluated = "run_evaluated"
+	UploadErrorUnreadable = cirun.UploadErrorUnreadable
+	// UploadErrorNotStorable: a report that was valid when it was accepted
+	// was refused when it was stored. The job sent nothing wrong; the
+	// server log has the reason.
+	UploadErrorNotStorable  = cirun.UploadErrorNotStorable
+	UploadErrorTooLarge     = cirun.UploadErrorTooLarge
+	UploadErrorOutOfScope   = cirun.UploadErrorOutOfScope
+	UploadErrorRunEvaluated = cirun.UploadErrorRunEvaluated
 	UploadErrorRunGone      = "run_not_found"
-	UploadErrorVEXRefused   = "vex_not_accepted"
+	UploadErrorVEXRefused   = cirun.UploadErrorVEXRefused
 	// UploadErrorMappingGone: the import mapping version pinned when the
 	// upload was accepted is no longer there (deleted or renamed).
-	UploadErrorMappingGone = "mapping_unavailable"
+	UploadErrorMappingGone = cirun.UploadErrorMappingGone
 )
 
 // uploadEnvelope is what the worker needs besides the raw body.
@@ -298,12 +303,12 @@ func uploadResultOf(job *ingestjob.Job) *UploadResult {
 var uploadWaitStep = 250 * time.Millisecond
 
 // waitForUploads waits up to the configured bound for the run's uploads to
-// be applied and returns how many failed for good. Uploads still pending
+// be applied and returns the error code of each that failed for good. Uploads still pending
 // after the wait are ErrUploadsPending: the verdict is never computed over
 // part of the run's results.
-func (s *Service) waitForUploads(ctx context.Context, run *cirun.Run) (int, error) {
+func (s *Service) waitForUploads(ctx context.Context, run *cirun.Run) ([]string, error) {
 	if s.uploads == nil {
-		return 0, nil
+		return nil, nil
 	}
 	deadline := s.now().Add(s.cfg.gateUploadWait())
 	if dl, ok := ctx.Deadline(); ok && dl.Add(-2*time.Second).Before(deadline) {
@@ -312,19 +317,19 @@ func (s *Service) waitForUploads(ctx context.Context, run *cirun.Run) (int, erro
 	for {
 		pending, dead, err := s.uploads.SourceState(ctx, run.TenantID, ingestjob.KindCIResults, run.ID.String())
 		if err != nil {
-			return 0, fmt.Errorf("read the run's uploads: %w", err)
+			return nil, fmt.Errorf("read the run's uploads: %w", err)
 		}
 		if pending == 0 {
 			return dead, nil
 		}
 		if !s.now().Before(deadline) {
-			return 0, ErrUploadsPending
+			return nil, ErrUploadsPending
 		}
 		t := time.NewTimer(uploadWaitStep)
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			return 0, ErrUploadsPending
+			return nil, ErrUploadsPending
 		case <-t.C:
 		}
 	}
@@ -370,7 +375,11 @@ func (s *Service) ProcessUploadJob(ctx context.Context, job *ingestjob.Job) ([]b
 		res, err = s.applyCTIS(ctx, run, body)
 	}
 	if err != nil {
-		return nil, classifyUploadError(err)
+		if cause := ingest.ErrorCause(err); cause != "" {
+			s.log.Warn("ci upload refused by the report check", "job_id", job.ID().String(), "run_id", job.SourceRef(),
+				"error", logger.SanitizeError(errors.New(cause)))
+		}
+		return nil, classifyUploadError(err, !env.Export)
 	}
 	out, err := json.Marshal(res)
 	if err != nil {
@@ -389,8 +398,10 @@ func (s *Service) DeadLetter(ctx context.Context, job *ingestjob.Job, publicErr 
 }
 
 // classifyUploadError turns an apply error a retry cannot fix into a
-// permanent job error with a fixed code.
-func classifyUploadError(err error) error {
+// permanent job error with a fixed code. accepted: the report passed the same
+// checks when it was accepted (a CTIS document, not a tool export), so being
+// invalid now is the platform's doing.
+func classifyUploadError(err error, accepted bool) error {
 	var perm *ingestjob.PermanentError
 	var de *shared.DomainError
 	switch {
@@ -407,6 +418,9 @@ func classifyUploadError(err error) error {
 	case errors.As(err, &de) && de.Code == ingest.CodePayloadTooLarge:
 		return ingestjob.Permanent(UploadErrorTooLarge, err)
 	case errors.Is(err, shared.ErrValidation):
+		if accepted {
+			return ingestjob.Permanent(UploadErrorNotStorable, err)
+		}
 		return ingestjob.Permanent(UploadErrorUnreadable, err)
 	}
 	return err

@@ -122,7 +122,7 @@ function ChangeEntry({
               : ''}
             {change.actor_id ? `, ${t('assetTimeline.byPerson', 'by a person')}` : ''}
           </span>,
-          onWhy ? (
+          onWhy && change.attribute in ATTRIBUTE_LABEL ? (
             <button
               key="why"
               type="button"

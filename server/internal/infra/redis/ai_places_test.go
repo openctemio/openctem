@@ -22,5 +22,20 @@ func TestAIPlaces_Redis(t *testing.T) {
 	if err := c.Ping(context.Background()).Err(); err != nil {
 		testdb.Skipf(t, "cannot reach Redis: %v", err)
 	}
-	placestest.Run(t, NewAIPlaces(&Client{client: c}), time.Sleep)
+	s := NewAIPlaces(&Client{client: c})
+	placestest.Run(t, s, time.Sleep)
+	t.Run("rests longer after each failed try", func(t *testing.T) {
+		placestest.RestsLonger(t, s, time.Sleep, func(conn string, d time.Duration) {
+			// The clock is the server's: what it noted is made older instead.
+			key := aiPacePrefix + conn
+			for _, at := range []string{"rest", "cut", "asked", "began"} {
+				if ok, err := c.HExists(t.Context(), key, at).Result(); err != nil || !ok {
+					continue
+				}
+				if err := c.HIncrBy(t.Context(), key, at, -d.Milliseconds()).Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	})
 }

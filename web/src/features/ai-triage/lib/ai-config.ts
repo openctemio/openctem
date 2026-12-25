@@ -11,6 +11,7 @@ export function transformAIConfig(api: ApiAIConfigResponse): AIConfig {
     model: api.model,
     isEnabled: api.is_enabled,
     reason: (api.reason || undefined) as AIUnavailableReason | undefined,
+    platformConfigured: api.platform_configured,
     autoTriageEnabled: api.auto_triage_enabled,
     autoTriageSeverities: api.auto_triage_severities,
     monthlyTokenLimit: api.monthly_token_limit,

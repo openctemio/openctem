@@ -156,7 +156,7 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 		log.WithResourceName(event.ResourceName)
 	}
 	if event.Changes != nil {
-		log.WithChanges(event.Changes)
+		log.WithChanges(MaskChanges(event.Changes))
 	}
 	if event.Message != "" {
 		log.WithMessage(event.Message)

@@ -36,6 +36,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { invalidateScopeCache, updateScopeTarget, useScopeSettingsApi } from '../api/use-scope-api'
 import type { ApiScopeTarget, ScopeTier, UpdateScopeTargetInput } from '../api/scope-api.types'
+import { changeBlocked } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import {
   coversText,
@@ -150,6 +151,8 @@ export function ScopeEntryEditDialog({ entry, onOpenChange }: ScopeEntryEditDial
     }
   }
 
+  const canReplace = canReplacePattern(entry) && !changeBlocked(t, entry)
+
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
@@ -157,7 +160,7 @@ export function ScopeEntryEditDialog({ entry, onOpenChange }: ScopeEntryEditDial
           <DialogTitle>{t('scope.edit.title', 'Edit scope entry')}</DialogTitle>
           <DialogDescription>
             <code className="break-all">{entry.pattern}</code>: {coversText(entry)}.{' '}
-            {canReplacePattern(entry)
+            {canReplace
               ? t(
                   'scope.edit.descReplace',
                   'The type stays. To correct the pattern, use Replace pattern below.'
@@ -266,7 +269,7 @@ export function ScopeEntryEditDialog({ entry, onOpenChange }: ScopeEntryEditDial
               </p>
             )}
           </form>
-          {canReplacePattern(entry) && (
+          {canReplace && (
             <div className="mt-4">
               <ScopeReplacePattern
                 entry={entry}

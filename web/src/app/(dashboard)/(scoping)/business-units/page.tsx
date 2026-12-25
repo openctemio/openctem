@@ -84,6 +84,7 @@ import { TabsCount } from '@/components/ui/tab-strip'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
 import {
   ContextLockedNote,
+  CriticalAssetsNote,
   CriticalityReasonField,
 } from '@/features/business-units/components/criticality-reason-field'
 import { isCriticalityLowered } from '@/features/business-units/lib/criticality-change'
@@ -732,7 +733,12 @@ export default function BusinessUnitsPage() {
             disabled={contextLocked}
             onValueChange={(v) => setFormData({ ...formData, criticality: v as Criticality })}
           >
-            <SelectTrigger id="criticality">
+            <SelectTrigger
+              id="criticality"
+              aria-describedby={
+                formData.criticality === 'critical' ? 'criticality-note' : undefined
+              }
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -746,6 +752,7 @@ export default function BusinessUnitsPage() {
               ))}
             </SelectContent>
           </Select>
+          <CriticalAssetsNote id="criticality-note" criticality={formData.criticality} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="riskTolerance">

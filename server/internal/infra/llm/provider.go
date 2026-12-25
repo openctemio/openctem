@@ -3,17 +3,18 @@ package llm
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"strings"
 )
 
 // Provider is the interface for LLM providers (Claude, OpenAI, etc.).
 type Provider interface {
-	// Complete sends a prompt and returns the completion. With ErrRefused the
-	// response is returned as well, for the tokens it cost.
+	// Complete sends a prompt and returns the completion. When the question was
+	// sent and there is no answer to use, a response is returned with the error,
+	// for the tokens it cost. Its Content is never an answer then.
 	Complete(ctx context.Context, req CompletionRequest) (*CompletionResponse, error)
 
 	// Name returns the provider name for logging.
@@ -43,6 +44,9 @@ type CompletionRequest struct {
 	// JSONMode requests structured JSON output.
 	JSONMode bool
 
+	// Once: an answer cut by the model's thinking is not asked for again.
+	Once bool
+
 	// Metadata for tracking.
 	Metadata map[string]string
 }
@@ -61,6 +65,14 @@ type CompletionResponse struct {
 	// TotalTokens is PromptTokens + CompletionTokens.
 	TotalTokens int
 
+	// UsageEstimated: the server did not report the tokens. The numbers above are
+	// our estimate, so a limit still holds.
+	UsageEstimated bool
+
+	// FormatRefused: the server does not take the JSON option. The answer was
+	// asked for without it.
+	FormatRefused bool
+
 	// Model is the actual model used (may differ from requested).
 	Model string
 
@@ -69,6 +81,11 @@ type CompletionResponse struct {
 
 	// StopReason is provider-specific stop information.
 	StopReason string
+
+	// thought: the model was thinking before its answer; thinking is the length of
+	// what a server sent of it in a field of its own.
+	thought  bool
+	thinking int
 }
 
 // thinkingTokens is room on top of the answer a caller asks for: current models
@@ -82,7 +99,7 @@ func (r *CompletionResponse) Cut() bool {
 		return false
 	}
 	switch strings.ToLower(r.StopReason) {
-	case "max_tokens", "length", "model_context_window_exceeded":
+	case "max_tokens", "max_output_tokens", "length", "model_length", "model_context_window_exceeded":
 		return true
 	}
 	return false
@@ -96,12 +113,17 @@ const (
 	ProviderTypeOpenAI           ProviderType = "openai"
 	ProviderTypeOpenAICompatible ProviderType = ProviderOpenAICompatible
 	ProviderTypeGemini           ProviderType = "gemini"
+
+	ProviderTypeAnthropicCompatible ProviderType = ProviderAnthropicCompatible
+	ProviderTypeOpenAIResponses     ProviderType = ProviderOpenAIResponses
+	ProviderTypeGeminiCompatible    ProviderType = ProviderGeminiCompatible
 )
 
 // IsValid checks if the provider type is valid.
 func (p ProviderType) IsValid() bool {
 	switch p {
-	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeGemini:
+	case ProviderTypeClaude, ProviderTypeOpenAI, ProviderTypeOpenAICompatible, ProviderTypeAnthropicCompatible,
+		ProviderTypeOpenAIResponses, ProviderTypeGemini, ProviderTypeGeminiCompatible:
 		return true
 	}
 	return false
@@ -122,28 +144,21 @@ type ProviderConfig struct {
 // refused or does not exist stays as it is: waiting does not change it.
 func transportError(ctx context.Context, err error) error {
 	var (
-		netErr net.Error
-		dnsErr *net.DNSError
+		netErr  net.Error
+		dnsErr  *net.DNSError
+		certErr *tls.CertificateVerificationError
 	)
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return ErrContextCanceled
 	case ctx.Err() != nil, errors.As(err, &netErr) && netErr.Timeout():
 		return errors.Join(ErrTimeout, err)
+	case errors.As(err, &certErr):
+		return errors.Join(ErrCertificate, err)
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound, strings.Contains(err.Error(), "ssrf guard"):
 		return err
 	}
-	return errors.Join(ErrUnavailable, err)
-}
-
-// serverError is a 5xx answer. A 500 may be this one question's doing; the
-// others say that the provider is not there or has too much to do.
-func serverError(code int) error {
-	err := fmt.Errorf("server error: status %d", code)
-	if code == http.StatusInternalServerError || code == http.StatusNotImplemented {
-		return err
-	}
-	return errors.Join(ErrUnavailable, err)
+	return errors.Join(errNoConnection, err)
 }
 
 // Errors
@@ -167,6 +182,22 @@ var (
 	// ErrModelNotAvailable: the provider does not have the model (it was retired
 	// or never existed) or the key may not use it.
 	ErrModelNotAvailable = fmt.Errorf("llm model not available")
+	// ErrAuthFailed: the server refused the key, or wants one.
+	ErrAuthFailed = fmt.Errorf("llm provider refused the key")
+	// ErrAccessDenied: the key may not use this, or a rule of a gateway blocked it.
+	ErrAccessDenied = fmt.Errorf("llm provider denied access")
+	// ErrQuota: the account behind the connection has no credit left.
+	ErrQuota = fmt.Errorf("llm provider quota used up")
+	// ErrWrongAddress: nothing answers in this format at the address.
+	ErrWrongAddress = fmt.Errorf("llm address does not answer in this format")
+	// ErrNotAnAIAnswer: something else answered, often a sign-in page or a proxy.
+	ErrNotAnAIAnswer = fmt.Errorf("llm address answered with something else")
+	// ErrInputTooLarge: the question is too long for the model.
+	ErrInputTooLarge = fmt.Errorf("llm question too long")
+	// ErrCertificate: the certificate of the address is not trusted.
+	ErrCertificate = fmt.Errorf("llm address certificate not trusted")
+	// ErrNotSupported: the server does not take the request as we have to send it.
+	ErrNotSupported = fmt.Errorf("llm server does not take the request")
 	// ErrTimeout: no answer within the time limit. The question may still be
 	// worked on at the provider, so it is not sent again at once.
 	ErrTimeout = fmt.Errorf("llm provider timeout")

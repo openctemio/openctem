@@ -41,12 +41,36 @@ const (
 	// completions API, at a base URL the organization sets (public only).
 	LLMProviderOpenAICompatible LLMProvider = "openai_compatible"
 	LLMProviderGemini           LLMProvider = "gemini"
+	// LLMProviderAnthropicCompatible is any server speaking the Anthropic
+	// Messages API, at a base URL the organization sets (public only).
+	LLMProviderAnthropicCompatible LLMProvider = "anthropic_compatible"
+	// LLMProviderOpenAIResponses is any server speaking the OpenAI Responses
+	// API, at a base URL the organization sets (public only).
+	LLMProviderOpenAIResponses LLMProvider = "openai_responses"
+	// LLMProviderGeminiCompatible is any server speaking the Google Gemini API,
+	// at a base URL the organization sets (public only).
+	LLMProviderGeminiCompatible LLMProvider = "gemini_compatible"
 )
+
+// AISignInNone is the sign-in of a connection that needs no key
+// (AISettings.SignIn).
+const AISignInNone = "none"
+
+// OwnAddress reports a provider whose address the administrator enters.
+func (p LLMProvider) OwnAddress() bool {
+	switch p {
+	case LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible, LLMProviderOpenAIResponses,
+		LLMProviderGeminiCompatible:
+		return true
+	}
+	return false
+}
 
 // IsValid checks if the LLM provider is valid.
 func (p LLMProvider) IsValid() bool {
 	switch p {
-	case LLMProviderClaude, LLMProviderOpenAI, LLMProviderOpenAICompatible, LLMProviderGemini:
+	case LLMProviderClaude, LLMProviderOpenAI, LLMProviderOpenAICompatible, LLMProviderAnthropicCompatible,
+		LLMProviderOpenAIResponses, LLMProviderGemini, LLMProviderGeminiCompatible:
 		return true
 	}
 	return false
@@ -60,7 +84,7 @@ type AISettings struct {
 
 	// Own provider (BYOK), used when Mode = byok.
 	Provider      LLMProvider
-	BaseURL       string // openai_compatible only; public https
+	BaseURL       string // a provider with an own address only; public https
 	ModelOverride string
 	// APIKey is the ENCRYPTED key (APP_ENCRYPTION_KEY); it never leaves the
 	// server. KeyLast4, KeyUpdatedAt and KeyUpdatedBy describe it for display.
@@ -71,8 +95,23 @@ type AISettings struct {
 	// MaxParallel is how many calls the own provider gets at the same time;
 	// 0: the default of its kind.
 	MaxParallel int
-	UpdatedAt   *time.Time
-	UpdatedBy   string
+	// SignIn is where the key goes at an own address: empty for the way of the
+	// format, "bearer", "none", or the name of a header.
+	SignIn string
+	// HeadersEnc are extra headers for an own address, ENCRYPTED like the key (a
+	// JSON object of name and value); HeaderNames is all that is shown of them.
+	HeadersEnc  string
+	HeaderNames []string
+	// CAPEM are certificate authorities (PEM) trusted for an own address only,
+	// beside the system's.
+	CAPEM string
+	// PerMinute is how many requests a minute the own provider gets from each
+	// API process (0: the platform's limit). AnswerSeconds is how long an answer
+	// may take (0: the default).
+	PerMinute     int
+	AnswerSeconds int
+	UpdatedAt     *time.Time
+	UpdatedBy     string
 
 	// Auto-triage policy.
 	AutoTriageEnabled      bool     // auto-triage new findings
@@ -145,9 +184,9 @@ func (s *AISettings) Validate() error {
 		if !s.Provider.IsValid() {
 			return fmt.Errorf("%w: invalid LLM provider", shared.ErrValidation)
 		}
-		if s.Provider == LLMProviderOpenAICompatible {
+		if s.Provider.OwnAddress() {
 			if s.BaseURL == "" || s.ModelOverride == "" {
-				return fmt.Errorf("%w: base_url and model are required for an OpenAI-compatible provider", shared.ErrValidation)
+				return fmt.Errorf("%w: base_url and model are required for a provider at your own address", shared.ErrValidation)
 			}
 			if u, err := url.ParseRequestURI(s.BaseURL); err != nil || u.Scheme != "https" {
 				return fmt.Errorf("%w: invalid base URL (https required)", shared.ErrValidation)

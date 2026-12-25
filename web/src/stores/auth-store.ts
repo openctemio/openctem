@@ -12,6 +12,7 @@
  *   attaches the token from the cookie on the server side.
  */
 
+import { clearActivityDrafts } from '@/features/activity/lib/activity-storage'
 import { clearFormDrafts } from '@/lib/form-drafts'
 import { clearRecentQueries } from '@/features/query/lib/recent'
 import { create } from 'zustand'
@@ -178,6 +179,7 @@ export const useAuthStore = create<AuthState>()(
         clearAllStoredPermissions()
         clearAllLogoCaches()
         clearFormDrafts()
+        clearActivityDrafts()
         clearRecentQueries()
 
         redirectToLogout({
@@ -213,6 +215,7 @@ export const useAuthStore = create<AuthState>()(
         clearAllStoredPermissions()
         clearAllLogoCaches()
         clearFormDrafts()
+        clearActivityDrafts()
         clearRecentQueries()
       },
 

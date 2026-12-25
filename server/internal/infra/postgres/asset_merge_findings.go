@@ -45,6 +45,10 @@ var findingMergeRefs = []mergeRef{
 	// Automatic triage still has to look at the loser: it looks at the survivor.
 	{table: "ai_triage_marks", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid", //nolint:goconst // the system column, as in the merge plan
 		keys: []mergeKey{{}}},
+	// In an AI check the survivor stands where the loser did, with the answer and
+	// what people judged and opened; its own place in the same check wins.
+	{table: "ai_check_findings", column: "finding_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"check_id"}}}},
 	// Evidence follows its finding (its secrets hang off the evidence row).
 	{table: "finding_evidence", column: "finding_id", tenantCol: "tenant_id"},
 	{table: "iocs", column: "source_finding_id", tenantCol: "tenant_id"},

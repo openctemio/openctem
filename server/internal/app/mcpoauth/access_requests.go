@@ -241,7 +241,7 @@ func (s *Service) closeAccessRequest(ctx context.Context, ar *mcpoauth.AccessReq
 			body = fmt.Sprintf("Applications published by %s can now be connected. Connect %s again.", ar.ClientHost, ar.ClientName)
 			m = notificationdom.Msg("mcp.access_approved", "host", ar.ClientHost, "app", ar.ClientName)
 		}
-		s.notify(ctx, ar.TenantID, *ar.RequestedBy, userID, m, title, body, "/account/connected-apps")
+		s.notify(ctx, ar.TenantID, *ar.RequestedBy, userID, m, title, body, "/settings/me/connected-apps")
 	}
 	return nil
 }

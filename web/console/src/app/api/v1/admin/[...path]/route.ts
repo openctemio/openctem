@@ -64,6 +64,13 @@ const PASS_RESPONSE_HEADERS = [
   'content-security-policy',
 ] as const
 
+/**
+ * A Retry-After value in one of its two standard forms: whole seconds or an
+ * HTTP date. Any other text of the header is not handed on.
+ */
+const RETRY_AFTER =
+  /^(\d{1,10}|(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT)$/
+
 async function proxy(request: NextRequest, path: string[]): Promise<NextResponse> {
   // Same origin and a double-submit pair on every write, the console's sign-in
   // steps included. The header matches `admin_csrf` once the console session
@@ -142,6 +149,8 @@ async function proxy(request: NextRequest, path: string[]): Promise<NextResponse
     const value = upstream.headers.get(name)
     if (value) passHeaders.set(name, value)
   }
+  const retryAfter = upstream.headers.get('retry-after')
+  if (retryAfter && RETRY_AFTER.test(retryAfter)) passHeaders.set('retry-after', retryAfter)
   if (!passHeaders.has('content-type')) passHeaders.set('content-type', 'application/json')
   const response =
     upstream.status === 204

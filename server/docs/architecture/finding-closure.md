@@ -45,6 +45,9 @@ A completed scan command is evaluated once its reports are committed
    never resolved. A candidate whose last sighting ran another template
    release, or recorded none while the run reports one, is marked stale, not
    resolved.
+   The run must also show that it **repeated the check that found the
+   finding**, else the finding stays open (see "The same checks, the same
+   place").
 5. **Guard and mode.** The blinding guard holds a run that would close more
    than 100 findings and more than half of the tool's open findings on those
    assets. `INGEST_COVERAGE_AUTO_RESOLVE` decides what happens: `off`,
@@ -52,6 +55,53 @@ A completed scan command is evaluated once its reports are committed
    `enforce`, the organization's closing mode and the tier rule decide per
    finding (`closuremode.Split`, `DecideClosure`): close, propose to a person
    (Ready to close), or keep.
+
+## The same checks, the same place
+
+A run says nothing about a check it did not run. The platform compares the job
+that last saw the finding with the job of this run
+(`internal/infra/postgres/finding_same_checks.go`):
+
+- **The same checks.** Every member of the two jobs is compared: tool
+  settings (severities, tags, excluded tags, check ids), the organization's own
+  templates by content, rule sources, excluded paths. Left out are only ids,
+  targets, limits and pacing settings, by a fixed list, so a member added later
+  keeps findings open until somebody puts it on the list. The settings the
+  sensor says it applied (`effective_settings`, with the organization's and the
+  sensor's layers) are compared too. So are the run's intensity and depth, the
+  two members a job's `context` has that can matter; the rest of `context` names
+  targets, routing and notes, and no sensor reads it. The request timeout and the
+  retries may be higher than before, never lower: a run that waits less can miss a
+  slow answer. Named by neither job they are the default of both; named by one only
+  they cannot be compared. For a tool without a template release, the
+  tool and rule versions must match.
+- **The same place** (`ingestreport.PlaceCovered`). Every target of the earlier
+  job that could have found the finding must be covered again: scheme, host,
+  port and path. A scan of `:8443` says nothing about `:443`. An address the job
+  was told to leave out was not looked at. Neither was a name found through a
+  range when the job left out any address of it.
+- **The same scan zone, for an internal address.** An internal address
+  (contract `addrscope`) in another zone is another machine, so a finding there
+  closes only when both jobs ran in the same zone, or both in none. A name counts
+  as internal when any address known for it is, or when none is known. A renamed
+  zone is the same zone; a deleted one is not comparable any more. For a public
+  address the zone does not matter. Another sensor alone never matters.
+- A partial run counts only when its result names what it left out.
+
+Unknown on either side counts as different. The finding keeps its status and
+its "last seen" state, nothing is proposed, and its timeline says why, at most once
+in 30 days for each reason: `checks_changed`, `checks_unknown`, `place_not_covered`,
+`rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
+settings that found it, settles it. Finished reports are deleted after 30 days,
+so a finding last seen longer ago than that has no job to compare
+(`checks_unknown`): a scan that runs less than once a month does not close it.
+Its timeline says so only when the run reported the asset; without that, nothing links the
+run to the finding and it stays open silently.
+
+Repository runs and branch sweeps compare the checks the same way. Two paths
+cannot: a report uploaded from CI does not carry the scanner's settings (only
+its rules and version are compared), and the request headers and User-Agent the
+platform adds on delivery are not stored with the job.
 
 ## Vulnerability scanners that forget hosts (Tenable.sc)
 
@@ -79,7 +129,9 @@ flowchart TD
   CA --> CD["Candidates: open, same tool and scan profile,<br/>not in this run, not pentest, manual,<br/>bug bounty or red team"]
   CD --> SEC{"Secret?"}
   SEC -- yes --> ST["Marked stale, never resolved"]
-  SEC -- no --> DR{"Template release changed<br/>since the last sighting?"}
+  SEC -- no --> SC{"Same checks, at the<br/>same place?"}
+  SC -- "no or unknown" --> KO["Stays open, reason<br/>on the timeline"]
+  SC -- yes --> DR{"Template release changed<br/>since the last sighting?"}
   DR -- yes --> ST
   DR -- no --> G{"Blinding guard: over 100<br/>and over 50 percent?"}
   G -- "yes (enforce)" --> PR["Held: every candidate proposed<br/>in Ready to close"]

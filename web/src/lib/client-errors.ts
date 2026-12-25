@@ -6,7 +6,7 @@
  * rejection) it tells the API fixed values only: the error KIND, the error
  * CLASS from a fixed list, the ROUTE TEMPLATE of the page (/findings/[id],
  * never its address: ids and other dynamic values are replaced by their
- * [param] names) and the web build VERSION. No message, stack, address,
+ * [param] names), the web build VERSION and the ORIGIN (what caught it). No message, stack, address,
  * query or user detail leaves the browser, so a report cannot carry personal
  * or organization data; the API checks every field's shape again. The API
  * counts the kinds and the operator is alerted when they spike
@@ -34,6 +34,13 @@ export type ClientErrorClass =
   | 'ChunkLoadError'
   | 'NetworkError'
   | 'other'
+
+/**
+ * What caught the error: a section's error boundary (`page`, the shell stayed
+ * up), the root boundary (`app`, the whole app was replaced), the window's
+ * `error` event or an unhandled `promise` rejection.
+ */
+export type ClientErrorOrigin = 'page' | 'app' | 'event' | 'promise'
 
 export const CLIENT_ERRORS_ENDPOINT = '/api/v1/client-errors'
 
@@ -67,6 +74,14 @@ const NAMED_CLASSES = new Set<ClientErrorClass>([
   'SyntaxError',
   'RangeError',
 ])
+
+/**
+ * The browser's own notice that a resize observer needs another frame. It
+ * arrives as a window "error" event without an error object, changes nothing
+ * for the person, and says nothing an operator can act on.
+ */
+const BROWSER_NOTICE =
+  /^(Uncaught )?(Error: )?ResizeObserver loop (limit exceeded|completed with undelivered notifications)\.?$/i
 
 /** errorClassOf names the class of an error from the fixed list. */
 export function errorClassOf(error: unknown): ClientErrorClass {
@@ -148,13 +163,14 @@ export function classifyError(error: unknown, fallback: ClientErrorKind): Client
 
 /**
  * reportClientError sends one error report to the API, throttled: the kind,
- * the class of `error` (errorClassOf), the route template of the page and
- * the web build version.
+ * the class of `error` (errorClassOf), the route template of the page, the
+ * web build version and what caught it, when known.
  */
 export function reportClientError(
   kind: ClientErrorKind,
   error?: unknown,
-  now: number = Date.now()
+  now: number = Date.now(),
+  origin?: ClientErrorOrigin
 ): boolean {
   if (typeof window === 'undefined') return false
   if (sentThisPage >= MAX_REPORTS_PER_PAGE) return false
@@ -169,6 +185,7 @@ export function reportClientError(
       error_class: errorClassOf(error),
       route: currentRoute || routePatternOf(window.location.pathname),
       web_version: getAppVersion().version ?? DEV_VERSION,
+      origin,
     }
     void fetch(CLIENT_ERRORS_ENDPOINT, {
       method: 'POST',
@@ -190,10 +207,13 @@ export function reportClientError(
 export function installClientErrorListeners(): () => void {
   if (typeof window === 'undefined') return () => {}
   const onError = (event: ErrorEvent) => {
-    reportClientError(classifyError(event.error ?? event.message, 'unhandled'), event.error)
+    if (!event.error && BROWSER_NOTICE.test((event.message ?? '').trim())) return
+    const kind = classifyError(event.error ?? event.message, 'unhandled')
+    reportClientError(kind, event.error, Date.now(), 'event')
   }
   const onRejection = (event: PromiseRejectionEvent) => {
-    reportClientError(classifyError(event.reason, 'unhandled'), event.reason)
+    const kind = classifyError(event.reason, 'unhandled')
+    reportClientError(kind, event.reason, Date.now(), 'promise')
   }
   window.addEventListener('error', onError)
   window.addEventListener('unhandledrejection', onRejection)

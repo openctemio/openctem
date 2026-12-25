@@ -52,6 +52,7 @@ import type {
   BulkScopeTargetActionInput,
   BulkScopeTargetPreviewAction,
 } from './scope-api.types'
+import { countsUnknown } from '../lib/status-counts'
 
 // ============================================
 // SWR CONFIGURATION
@@ -190,6 +191,10 @@ export function useScopeTargetsApi(filters?: ScopeTargetFilters, config?: SWRCon
 export interface ScopeStatusCounts {
   targets?: Record<string, number>
   exclusions?: Record<string, number>
+  /** The entry counts were asked for and are not known: the read failed or left them out. */
+  targetsUnknown: boolean
+  /** The same for the exclusion counts. */
+  exclusionsUnknown: boolean
   error?: unknown
   isLoading: boolean
 }
@@ -226,6 +231,8 @@ export function useScopeStatusCounts(
   return {
     targets: targets.data?.status_counts,
     exclusions: exclusions.data?.status_counts,
+    targetsUnknown: countsUnknown(targets),
+    exclusionsUnknown: countsUnknown(exclusions),
     error: targets.error ?? exclusions.error,
     isLoading:
       (!entriesFromList && !targets.data && !targets.error) ||
@@ -845,6 +852,10 @@ export interface ScopeEntryImpact {
   would_confirm: number
   /** Known assets the entry, once in effect, brings into scope; absent when not counted. */
   assets_entering?: number
+  /** It would wait for approval by somebody with access to all assets. */
+  needs_full_access?: boolean
+  /** It would find no further names: the viewer sees only part of the assets. */
+  discovery_left_off?: boolean
 }
 
 /** Wait this long after the last keystroke before asking (the preview shares the scope check limit). */
@@ -879,5 +890,10 @@ export function useScopeEntryImpact(targetType: string, pattern: string, enabled
       }),
     { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 60_000 }
   )
-  return { assetsEntering: key ? data?.assets_entering : undefined, isLoading: !!key && isLoading }
+  return {
+    assetsEntering: key ? data?.assets_entering : undefined,
+    needsFullAccess: !!key && !!data?.needs_full_access,
+    discoveryLeftOff: !!key && !!data?.discovery_left_off,
+    isLoading: !!key && isLoading,
+  }
 }

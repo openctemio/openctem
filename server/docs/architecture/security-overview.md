@@ -106,6 +106,18 @@ of 500, without loading the result in memory.
 - Isolation: the repository refuses a filter without a tenant; system rows
   (no tenant) are never exported.
 
+## Audit entries for scans
+
+Every request that changes a scan writes an entry that names the person, one
+per scan for a bulk action: `scan_config.created`, `.updated` (also for "Save
+as scan"), `.deleted`, `.activated`, `.paused`, `.disabled`, `.triggered`,
+`.imported` and `.owner_taken`. A target refused on the way is recorded as
+`scan.target_refused`, with the same person. The scan service takes the person
+from the request context (`auditCtx` in the scan handler);
+`TestScanRoutes_EveryChangeNamesThePerson_DB` reads the routes from the router
+and fails for a writing route without such an entry. Entries of scheduled runs,
+retries and coverage have no person: the platform starts them.
+
 ## Audit entries for destructive deletes
 
 A delete that removes a tenant object records one audit entry per deleted
@@ -130,6 +142,13 @@ per relationship, the single and the batch create, name "source -> type ->
 target"), `asset_relationship.updated`, and `asset_relationship.approved` (one
 entry per approval of relationship suggestions, with the number of
 relationships it created), all low severity, after the write succeeded.
+
+Creating and changing an asset group is recorded with the person and the
+values before and after (name, description, environment, criticality, business
+unit, owner, tags): `asset_group.created` (low) and `asset_group.updated`
+(medium), one entry per group for a bulk change. Adding and taking out members
+is `asset_group.updated` with the ids asked for (at most 50 listed) and their
+number. The owner's e-mail address is not copied, only that it changed.
 
 ## Business units and services
 

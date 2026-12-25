@@ -121,6 +121,7 @@ func (s *Service) approveUnderPolicy(ctx context.Context, rule *Rule, input Appr
 	if err != nil {
 		return nil, err
 	}
+	res = res.ForWaiting()
 	// An accepted-risk or won't-fix rule ends no later than the cap of the
 	// worst finding it matches now.
 	if res.MaxAcceptance > 0 && rule.ExpiresAt() != nil && rule.ExpiresAt().After(time.Now().Add(res.MaxAcceptance)) {
@@ -243,6 +244,6 @@ func (s *Service) trySign(ctx context.Context, rule *Rule, viewer shared.ID) err
 	if err != nil {
 		return err
 	}
-	_, err = res.Sign(viewer, prior)
+	_, err = res.ForWaiting().Sign(viewer, prior)
 	return err
 }

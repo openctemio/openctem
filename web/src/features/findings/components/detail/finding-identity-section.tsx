@@ -55,6 +55,8 @@ export function identityFieldLabel(t: T, name: string): string {
       return t('findings.identity.field.method', 'HTTP method')
     case 'url':
       return t('findings.identity.field.url', 'URL pattern')
+    case 'parameter':
+      return t('findings.identity.field.parameter', 'weak parameter')
     case 'params':
       return t('findings.identity.field.params', 'parameter names')
     case 'port':

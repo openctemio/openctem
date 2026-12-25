@@ -31,7 +31,7 @@ const (
 	renameAlertEvery   = 24 * time.Hour
 	maxRenameAlertKeys = 2000
 	// trustSettingsPath is where trust configurations are edited.
-	trustSettingsPath = "/ci-cd?tab=setup"
+	trustSettingsPath = weblink.CIConnections
 )
 
 // noteRenamedRepository alerts the administrators when the refused token

@@ -1025,10 +1025,7 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
                 {target && (
                   <p className="truncate font-mono text-meta text-muted-foreground">{target}</p>
                 )}
-                <NamesHidden
-                  count={c.names_hidden}
-                  text={c.status === 'failed' && c.text_hidden}
-                />
+                <NamesHidden count={c.names_hidden} text={c.status === 'failed' && c.text_hidden} />
                 <MetaLine
                   items={[
                     <MetaItem key="queued" label={t('sensors.detail.jobs.queued', 'queued')}>

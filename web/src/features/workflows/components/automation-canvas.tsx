@@ -29,6 +29,7 @@ import type { WorkflowCatalog, WorkflowNodeType } from '@/lib/api/workflow-types
 import {
   automationConnectionRule,
   defaultConfig,
+  edgeToLastStep,
   nextNodeKey,
   unreachableNodes,
   type AutomationNode,
@@ -355,6 +356,11 @@ function Palette({
   )
 }
 
+/** The label on a yes/no branch of a condition; other links carry none. */
+function branchLabel(handle: string | null | undefined): string | undefined {
+  return handle === 'no' ? 'No' : handle === 'yes' ? 'Yes' : undefined
+}
+
 /**
  * The Automations canvas: a palette built from the catalog, the graph (a
  * list below 900px) and an inspector for the selected step. Connections into
@@ -425,7 +431,7 @@ export function AutomationCanvas({
         addEdge(
           {
             ...c,
-            label: c.sourceHandle === 'no' ? 'No' : c.sourceHandle === 'yes' ? 'Yes' : undefined,
+            label: branchLabel(c.sourceHandle),
           },
           eds
         )
@@ -449,16 +455,29 @@ export function AutomationCanvas({
       label: string,
       position = { x: 250, y: 80 + nodes.length * 110 }
     ) => {
-      setNodes((nds) => {
-        const key = nextNodeKey(nds, kind)
-        const config = defaultConfig(kind)
-        if (type && kind === 'trigger') config.trigger_type = type
-        if (type && kind === 'action') config.action_type = type
-        if (type && kind === 'notification') config.notification_type = type
-        return [...nds, { id: key, type: kind, position, data: { label, nodeKey: key, config } }]
-      })
+      const key = nextNodeKey(nodes, kind)
+      const config = defaultConfig(kind)
+      if (type && kind === 'trigger') config.trigger_type = type
+      if (type && kind === 'action') config.action_type = type
+      if (type && kind === 'notification') config.notification_type = type
+      setNodes((nds) => [
+        ...nds,
+        { id: key, type: kind, position, data: { label, nodeKey: key, config } },
+      ])
+      // A step joins the last one: connecting by hand needs a mouse.
+      const join = edgeToLastStep(nodes, edges, key, kind)
+      if (join) {
+        setEdges((eds) => [
+          ...eds,
+          {
+            id: `e-${join.source}-${join.target}`,
+            ...join,
+            label: branchLabel(join.sourceHandle),
+          },
+        ])
+      }
     },
-    [nodes.length, setNodes]
+    [nodes, edges, setNodes, setEdges]
   )
 
   const updateNode = (id: string, data: AutomationNodeData) =>

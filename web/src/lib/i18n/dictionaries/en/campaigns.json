@@ -42,6 +42,7 @@
   "campaigns.page.title": "campaign",
   "campaigns.progress.hidden": "Not shown to you",
   "campaigns.progress.label": "{percent} done",
+  "campaigns.progress.noFindings": "No findings yet",
   "campaigns.progress.openTasks": "{percent}, {count, plural, one {# open task} other {# open tasks}}",
   "campaigns.search": "Search campaigns…",
   "campaigns.stage.canceled": "Canceled",

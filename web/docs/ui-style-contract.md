@@ -243,7 +243,9 @@ A cell's second fact (a reason or a time beside a state, a description beside a 
 the same line, muted, and gives way first: it takes only the room the first leaves and ends in its
 ellipsis with its full text in the cell's title (two lines in a 40 px row touched the row's edges). At
 the comfortable (52 px) density, in a phone card and outside a table it goes on a line under the first
-(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
+(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis; it holds in a 40 px row
+too, which then gets higher, so give it only to a row whose sentence must be read without its tooltip,
+like a repository scanned on another branch). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
 text), a list of names shows the first ones then "+N" with all of them on hover, and a value no row
 reports is a quiet dash with the words in its hover text.
 
@@ -846,7 +848,8 @@ reference.
     the line under it. The fields are chosen on one fixed line each; once
     shown, neither a label nor its value ends in an ellipsis ("Last seen" cut
     to "Last se…", "about 2 months…"): the value sits beside its label when both fit,
-    else under it, and wraps across the field. A text the table cuts on one
+    else under it, and wraps across the field. A label beside a state
+    (`HealthStatus`) is centred on it, any other on its value's text line. A text the table cuts on one
     line takes up to three lines here, and a chip with a text beside it wraps
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title

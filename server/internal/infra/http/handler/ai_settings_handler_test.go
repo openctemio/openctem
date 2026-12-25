@@ -97,6 +97,8 @@ func TestAISettingsHandler_Errors(t *testing.T) {
 		"unknown source":     {`{"source":"everyone"}`, nil, http.StatusBadRequest, ""},
 		"bad json":           {`{`, nil, http.StatusBadRequest, ""},
 		"not allowed":        {`{"source":"own"}`, tenantai.ErrOwnProviderNotAllowed, http.StatusForbidden, "AI_OWN_PROVIDER_NOT_ALLOWED"},
+		"refused address":    {`{"source":"own"}`, tenantai.ErrAddressRefused, http.StatusBadRequest, "AI_ADDRESS_REFUSED"},
+		"too many saves":     {`{"source":"own"}`, tenantai.ErrTooManySaves, http.StatusTooManyRequests, ""},
 		"validation":         {`{"source":"own"}`, tenantai.ErrInvalid, http.StatusBadRequest, ""},
 		"too long a URL":     {`{"base_url":"` + strings.Repeat("a", 600) + `"}`, nil, http.StatusBadRequest, ""},
 		"internal is opaque": {`{"model":"m"}`, context.DeadlineExceeded, http.StatusInternalServerError, ""},

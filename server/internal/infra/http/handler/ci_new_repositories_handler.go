@@ -177,7 +177,7 @@ type CINewRepositoryDecisionRequest struct {
 
 // DecideNewRepositories handles POST /api/v1/ci/trust-configs/{id}/new-repositories/decisions
 // @Summary      Approve, block or unblock new repositories
-// @Description  Approve a project (it joins the configuration's repositories) or a whole group (it joins the owners: every current and future project of the group is admitted with no further approval, and its pending projects are approved at once); block a project or group (refused at once, listed under blocked, reversible); unblock. Several items at once. The same permission (ci:write), recent sign-in and audit as changing the configuration, plus an audit record of the decision. Only for a configuration that admits every project.
+// @Description  Approve a project (it joins the configuration's repositories) or a whole group (it joins the owners: every current and future project of the group is admitted with no further approval, and its pending projects are approved at once); block a project or group (refused at once, listed under blocked, reversible; taking its entry out of scope needs access to it, else 403 SCOPE_ENTRY_NEEDS_FULL_ACCESS); unblock. Several items at once. The same permission (ci:write), recent sign-in and audit as changing the configuration, plus an audit record of the decision. Only for a configuration that admits every project.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -186,6 +186,7 @@ type CINewRepositoryDecisionRequest struct {
 // @Param        body body CINewRepositoryDecisionRequest true "Decision"
 // @Success      200  {object}  CINewRepositoriesResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Router       /ci/trust-configs/{id}/new-repositories/decisions [post]
 func (h *CIAdminHandler) DecideNewRepositories(w http.ResponseWriter, r *http.Request) {

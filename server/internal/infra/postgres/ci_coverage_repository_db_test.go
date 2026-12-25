@@ -70,7 +70,7 @@ func TestCICoverageRepository(t *testing.T) {
 	}
 	lastA := now.Add(-20 * 24 * time.Hour)
 	run(tenant, pA, lastA, `[{"name":"semgrep"},{"name":"gitleaks"},{"name":"unknown-tool"}]`, "fp-only-a", "fp-shared", "fp-seen-later")
-	run(tenant, pB, now.Add(-time.Hour), `[{"name":"trivy"}]`, "fp-shared")
+	run(tenant, pB, now.Add(-time.Hour), `[{"name":"trivy","sources":["container"]}]`, "fp-shared")
 	run(other, pOther, now, `[{"name":"semgrep"}]`, "fp-only-a")
 
 	// Daemon scans: sensor commands whose completed reports touched a
@@ -123,12 +123,17 @@ func TestCICoverageRepository(t *testing.T) {
 		if o.RepositoryAssetID == repoA && o.SourceKind == cirun.SourceScan {
 			t.Fatalf("a failed, expired or other tenant's scan observed: %+v", o)
 		}
-		got[o.RepositoryAssetID.String()+"/"+string(o.Capability)+"/"+o.SourceKind]++
+		key := o.RepositoryAssetID.String() + "/" + string(o.Capability) + "/" + o.SourceKind
+		if o.Unknown {
+			key += "/unknown"
+		}
+		got[key]++
 	}
 	want := []string{
 		repoA.String() + "/sast/" + cirun.SourcePipeline, repoA.String() + "/secrets/" + cirun.SourcePipeline,
-		// trivy reports sca and iac; checkov (a daemon scan) iac.
-		repoB.String() + "/sca/" + cirun.SourcePipeline, repoB.String() + "/iac/" + cirun.SourcePipeline,
+		// trivy can do sca and iac and did not say; checkov (a daemon scan)
+		// does iac only.
+		repoB.String() + "/sca/" + cirun.SourcePipeline + "/unknown", repoB.String() + "/iac/" + cirun.SourcePipeline + "/unknown",
 		repoB.String() + "/iac/" + cirun.SourceScan,
 	}
 	for _, k := range want {

@@ -98,6 +98,12 @@ type JobEgress struct {
 	// Neither is part of the payload a sensor receives.
 	AllQuarantined bool       `json:"-"`
 	ResumesAt      *time.Time `json:"-"`
+
+	// Assigned: an administrator named this pool for the sensor; false: the
+	// sensor inherits the organization's default pool. AppliesTo does not
+	// say it: a named pool can carry public targets only. Not part of the
+	// payload a sensor receives.
+	Assigned bool `json:"-"`
 }
 
 // JobEndpoint is one endpoint of a JobEgress.

@@ -41,8 +41,12 @@ type bulkDismissHarness struct {
 }
 
 func newBulkDismissHarness(t *testing.T) *bulkDismissHarness {
+	return newBulkDismissHarnessWith(t, nil)
+}
+
+func newBulkDismissHarnessWith(t *testing.T, others func(*Handlers, *finding.VulnerabilityService, *handler.VulnerabilityHandler, *postgres.DB)) *bulkDismissHarness {
 	gate := &approverStepUp{}
-	h := newFindingApprovalHarness(t, func(svc *finding.VulnerabilityService, vh *handler.VulnerabilityHandler, db *postgres.DB) {
+	h := newFindingApprovalHarnessWith(t, others, func(svc *finding.VulnerabilityService, vh *handler.VulnerabilityHandler, db *postgres.DB) {
 		log := logger.NewNop()
 		tenants := postgres.NewTenantRepository(db)
 		ts := tenantapp.NewTenantService(tenants, log,
@@ -65,6 +69,7 @@ func newBulkDismissHarness(t *testing.T) *bulkDismissHarness {
 			return m.IsOwner() || m.IsAdmin(), nil
 		})
 		svc.SetDataScope(enforcer)
+		svc.SetWorkRights(testWorkRights(db.DB, enforcer))
 		vh.SetFindingApprovalSettings(ts)
 	})
 	return &bulkDismissHarness{findingApprovalHarness: h, stepUp: gate}

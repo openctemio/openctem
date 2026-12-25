@@ -55,12 +55,15 @@ openctem_outbox_entries{status="pending"} 5
 # HELP openctem_ai_queue_oldest_waiting_seconds How long the longest waiting AI triage run of the lane has waited (0 = none waits)
 # TYPE openctem_ai_queue_oldest_waiting_seconds gauge
 openctem_ai_queue_oldest_waiting_seconds{lane="automatic"} 0
+openctem_ai_queue_oldest_waiting_seconds{lane="check"} 0
 openctem_ai_queue_oldest_waiting_seconds{lane="chosen"} 0
 openctem_ai_queue_oldest_waiting_seconds{lane="one"} 61
-# HELP openctem_ai_queue_runs AI triage runs by lane (one, chosen, automatic) and state (waiting, running)
+# HELP openctem_ai_queue_runs AI triage runs by lane (one, chosen, automatic, check) and state (waiting, running)
 # TYPE openctem_ai_queue_runs gauge
 openctem_ai_queue_runs{lane="automatic",state="running"} 0
 openctem_ai_queue_runs{lane="automatic",state="waiting"} 0
+openctem_ai_queue_runs{lane="check",state="running"} 0
+openctem_ai_queue_runs{lane="check",state="waiting"} 0
 openctem_ai_queue_runs{lane="chosen",state="running"} 0
 openctem_ai_queue_runs{lane="chosen",state="waiting"} 0
 openctem_ai_queue_runs{lane="one",state="running"} 2

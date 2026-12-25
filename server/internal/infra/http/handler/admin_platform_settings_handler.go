@@ -49,10 +49,21 @@ import (
 // Error codes of the moved settings.
 const (
 	CodeSettingLockedByEnvironment apierror.Code = "SETTING_LOCKED_BY_ENVIRONMENT"
-	CodeRegionAlreadySet           apierror.Code = "REGION_ALREADY_SET"
-	CodeRegionOrganizationsExist   apierror.Code = "REGION_ORGANIZATIONS_EXIST"
-	CodeSettingTestFailed          apierror.Code = "SETTING_TEST_FAILED"
-	CodeSettingNotConfigured       apierror.Code = "SETTING_NOT_CONFIGURED"
+	// CodeCaptchaSecretUnchecked: the CAPTCHA service could not be asked about
+	// the new secret; the same request with save_unchecked saves it.
+	CodeCaptchaSecretUnchecked   apierror.Code = "CAPTCHA_SECRET_UNCHECKED"
+	CodeRegionAlreadySet         apierror.Code = "REGION_ALREADY_SET"
+	CodeRegionOrganizationsExist apierror.Code = "REGION_ORGANIZATIONS_EXIST"
+	// CodeAlertHostNotFound and CodeAlertHostBlocked: why an alert webhook
+	// address was refused. Only a platform owner can change that address.
+	CodeAlertHostNotFound apierror.Code = "ALERT_HOST_NOT_FOUND"
+	CodeAlertHostBlocked  apierror.Code = "ALERT_HOST_BLOCKED"
+	// CodeIdPHostNotFound and CodeIdPHostBlocked: the same for the issuer of
+	// the console's identity provider.
+	CodeIdPHostNotFound      apierror.Code = "IDP_HOST_NOT_FOUND"
+	CodeIdPHostBlocked       apierror.Code = "IDP_HOST_BLOCKED"
+	CodeSettingTestFailed    apierror.Code = "SETTING_TEST_FAILED"
+	CodeSettingNotConfigured apierror.Code = "SETTING_NOT_CONFIGURED"
 )
 
 // AdminDirectory resolves who last changed a setting.
@@ -138,7 +149,11 @@ func (h *AdminPlatformSettingsHandler) change(ctx context.Context, at time.Time,
 
 // decodeSetting reads a small JSON body, refusing unknown fields.
 func decodeSetting(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	return decodeSettingUpTo(w, r, v, 8192)
+}
+
+func decodeSettingUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
@@ -160,6 +175,8 @@ func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, 
 		errors.Is(err, platformai.ErrLockedByEnvironment), errors.Is(err, platformsociallogin.ErrLockedByEnvironment),
 		errors.Is(err, vulnfeedsources.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
+	case errors.Is(err, platformcaptcha.ErrSecretUnchecked): //errmap:ok its own code: the console then offers the deliberate save
+		apierror.New(http.StatusConflict, CodeCaptchaSecretUnchecked, "The CAPTCHA service could not be reached, so the secret key was not checked. Nothing was saved.").WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrAlreadySet):
 		apierror.New(http.StatusConflict, CodeRegionAlreadySet, err.Error()).WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrOrganizationsExist):
@@ -200,6 +217,9 @@ type UpdateCaptchaRequest struct {
 	Secret  *string `json:"secret,omitempty"`
 	Reason  string  `json:"reason"`
 	Version int     `json:"version"`
+	// SaveUnchecked saves a new secret although the CAPTCHA service could not
+	// be asked about it. A secret the service refuses is never saved.
+	SaveUnchecked bool `json:"save_unchecked,omitempty"`
 }
 
 // CaptchaVerifyRequest checks a secret key before or after saving it.
@@ -239,7 +259,7 @@ func (h *AdminPlatformSettingsHandler) GetCaptcha(w http.ResponseWriter, r *http
 
 // UpdateCaptcha changes the CAPTCHA keys.
 // @Summary      Change the CAPTCHA keys
-// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. A new secret is checked with the CAPTCHA service first: refused when the service does not know it (400), and when the service cannot be reached (409 CAPTCHA_SECRET_UNCHECKED) unless save_unchecked is set. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -258,7 +278,7 @@ func (h *AdminPlatformSettingsHandler) UpdateCaptcha(w http.ResponseWriter, r *h
 	if !decodeSetting(w, r, &req) {
 		return
 	}
-	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason},
+	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason, SaveUnchecked: req.SaveUnchecked},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		h.writeSettingError(w, "CAPTCHA keys", err)
@@ -804,7 +824,7 @@ func (h *AdminPlatformSettingsHandler) GetAlertWebhook(w http.ResponseWriter, r 
 
 // UpdateAlertWebhook changes the alert webhook.
 // @Summary      Change the alert webhook
-// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; internal addresses are refused. The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; a host with a private address is refused unless its range is open (ALERT_HOST_BLOCKED), as is a name that does not resolve (ALERT_HOST_NOT_FOUND). The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -825,7 +845,14 @@ func (h *AdminPlatformSettingsHandler) UpdateAlertWebhook(w http.ResponseWriter,
 	}
 	s, err := h.Alerts.Update(r.Context(), actor, platformalert.Input{Enabled: req.Enabled, URL: req.URL, Secret: req.Secret, Reason: req.Reason},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
-	if err != nil {
+	switch {
+	case errors.Is(err, platformalert.ErrHostNotFound): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, "The host name was not found.").WriteJSON(w)
+		return
+	case errors.Is(err, platformalert.ErrHostBlocked): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, "The host has a private or reserved address that is not open.").WriteJSON(w)
+		return
+	case err != nil:
 		h.writeSettingError(w, "alert webhook", err)
 		return
 	}
@@ -875,6 +902,23 @@ type PlatformAIResponse struct {
 	KeySet              bool     `json:"key_set"`
 	LockedByEnvironment bool     `json:"locked_by_environment"`
 	Providers           []string `json:"providers"`
+	// SignIn is where the key goes at an own address: empty for the way of the
+	// format, "bearer", "none", or the name of a header.
+	SignIn string `json:"sign_in"`
+	// CallsPerMinute is how many requests a minute the provider gets from each
+	// API process, TenantCallsPerMinute the share of one organization (0: the
+	// server configuration), AnswerSeconds how long an answer may take, 10 to 600
+	// (0: the default).
+	CallsPerMinute       int `json:"calls_per_minute"`
+	TenantCallsPerMinute int `json:"tenant_calls_per_minute"`
+	AnswerSeconds        int `json:"answer_seconds"`
+	// CAPEM are certificate authorities (PEM) trusted for this connection only,
+	// beside the system's.
+	CAPEM string `json:"ca_pem"`
+	// Authorities are their names and the days they expire.
+	Authorities []llm.Authority `json:"authorities"`
+	// HeaderNames are the extra headers sent to an own address, by name only.
+	HeaderNames []string `json:"header_names"`
 	// AllowOrgProvider is the platform policy: organizations may use their
 	// own AI provider and key.
 	AllowOrgProvider bool `json:"allow_org_provider"`
@@ -933,7 +977,8 @@ type UpdatePlatformAIRequest struct {
 	Enabled  bool   `json:"enabled"`
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
-	// BaseURL is the OpenAI-compatible server (provider openai_compatible).
+	// BaseURL is the server at an own address (openai_compatible, anthropic_compatible,
+	// openai_responses, gemini_compatible).
 	BaseURL string `json:"base_url"`
 	// AllowPrivate lets that server be on a private network (RFC1918 / ULA)
 	// and use http. Loopback, link-local and cloud metadata stay blocked.
@@ -944,6 +989,23 @@ type UpdatePlatformAIRequest struct {
 	// 100; 0 takes the default of its kind (5, or 2 for an OpenAI-compatible
 	// server).
 	MaxParallel int `json:"max_parallel"`
+	// SignIn is where the key goes at an own address: empty for the way of the
+	// format, "bearer", "none", or the name of a header.
+	SignIn string `json:"sign_in"`
+	// CallsPerMinute is how many requests a minute the provider gets from each
+	// API process, TenantCallsPerMinute the share of one organization (0: the
+	// server configuration), AnswerSeconds how long an answer may take, 10 to 600
+	// (0: the default).
+	CallsPerMinute       int `json:"calls_per_minute"`
+	TenantCallsPerMinute int `json:"tenant_calls_per_minute"`
+	AnswerSeconds        int `json:"answer_seconds"`
+	// CAPEM are certificate authorities (PEM) trusted for this connection only,
+	// beside the system's.
+	CAPEM string `json:"ca_pem"`
+	// Headers are up to 10 extra headers for an own address, name and value, for
+	// a gateway with a key of its own. Write-only: omit to keep the stored ones;
+	// any other value replaces them all, {} removes them.
+	Headers *map[string]string `json:"headers,omitempty"`
 	// APIKey: omit to keep the stored key, "" to remove it.
 	APIKey  *string `json:"api_key,omitempty"`
 	Reason  string  `json:"reason"`
@@ -959,6 +1021,14 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	if models == nil {
 		models = []string{}
 	}
+	authorities := s.Authorities
+	if authorities == nil {
+		authorities = []llm.Authority{}
+	}
+	headerNames := s.HeaderNames
+	if headerNames == nil {
+		headerNames = []string{}
+	}
 	var internal *PlatformAIInternal
 	if m := s.Internal; m != nil {
 		internal = &PlatformAIInternal{RunBy: m.RunBy, SettingChange: h.change(ctx, m.MarkedAt, m.MarkedBy)}
@@ -971,7 +1041,9 @@ func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platfor
 	}
 	return PlatformAIResponse{MayBeInternal: s.MayBeInternal, Internal: internal, Organizations: organizations,
 		Enabled: s.Enabled, Provider: s.Provider, Model: s.Model, BaseURL: s.BaseURL,
-		AllowPrivate: s.AllowPrivate, AllowedModels: models, MaxParallel: s.MaxParallel, Parallel: s.Parallel, AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
+		AllowPrivate: s.AllowPrivate, AllowedModels: models, MaxParallel: s.MaxParallel, Parallel: s.Parallel,
+		SignIn: s.SignIn, CallsPerMinute: s.PerMinute, TenantCallsPerMinute: s.TenantPerMinute, AnswerSeconds: s.AnswerSeconds, CAPEM: s.CAPEM, Authorities: authorities, HeaderNames: headerNames,
+		AllowOrgProvider: allow, OrgPolicyVersion: policyVersion, KeySet: s.KeySet,
 		LockedByEnvironment: s.LockedByEnvironment, Providers: platformai.Providers, Version: s.Version,
 		SettingChange: h.change(ctx, s.UpdatedAt, s.UpdatedBy)}
 }
@@ -995,7 +1067,7 @@ func (h *AdminPlatformSettingsHandler) GetPlatformAI(w http.ResponseWriter, r *h
 
 // UpdatePlatformAI changes the platform AI provider.
 // @Summary      Change the platform AI provider
-// @Description  Super admin with a fresh confirmation and a reason. Off by default; turning it on needs a provider, a model and a key (an OpenAI-compatible server: its base URL, the key optional). allow_private lets the OpenAI-compatible server sit on a private network; it is audited with the rest. The key is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while an AI key is set on the server. Turning it on with another destination (provider, base_url, allow_private or API key) than the last one applied needs another super admin first (428 SECOND_APPROVAL_REQUIRED); model changes and turning it off do not; removing the key while it stays on does. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Off by default; turning it on needs a provider, a model and a key (a server at an own address: its base URL, the key optional). allow_private lets that server sit on a private network; it is audited with the rest. The key is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while an AI key is set on the server. Turning it on with another destination (provider, base_url, allow_private, sign_in, ca_pem, headers or API key) than the last one applied needs another super admin first (428 SECOND_APPROVAL_REQUIRED); model changes and turning it off do not; removing the key while it stays on does. A key is kept only for the destination it was entered for: after another provider, base_url, allow_private, sign_in, ca_pem or headers it is needed again, and so are the extra headers. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -1012,11 +1084,10 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 		return
 	}
 	var req UpdatePlatformAIRequest
-	if !decodeSetting(w, r, &req) {
+	if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
 		return
 	}
-	in := platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
-		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel}
+	in := req.input()
 	// SECURITY: a destination that receives every organization's findings
 	// (provider, server address, private-network switch or API key) is set by
 	// one administrator and approved by another. Turning off, removing the
@@ -1038,9 +1109,15 @@ func (h *AdminPlatformSettingsHandler) UpdatePlatformAI(w http.ResponseWriter, r
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
 }
 
+func (req UpdatePlatformAIRequest) input() platformai.Input {
+	return platformai.Input{Enabled: req.Enabled, Provider: req.Provider, Model: req.Model,
+		APIKey: req.APIKey, Reason: req.Reason, BaseURL: req.BaseURL, AllowPrivate: req.AllowPrivate, AllowedModels: req.AllowedModels, MaxParallel: req.MaxParallel,
+		SignIn: req.SignIn, PerMinute: req.CallsPerMinute, TenantPerMinute: req.TenantCallsPerMinute, AnswerSeconds: req.AnswerSeconds, CAPEM: req.CAPEM, Headers: req.Headers}
+}
+
 // MarkPlatformAIInternal marks the platform's AI model as internal.
 // @Summary      Mark the platform AI model as internal
-// @Description  Super admin with a fresh confirmation and a reason. Only for an OpenAI-compatible server set in the console, never for a named hosted provider. Nothing is sent because of the mark: it lets each organization decide for itself to send this model real data. Organizations read run_by, never the address. Another provider or address, or removing the mark, ends it and every organization's choice; marking again starts anew. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Only for a server at an own address set in the console, never for a named hosted provider. Nothing is sent because of the mark: it lets each organization decide for itself to send this model real data. Organizations read run_by, never the address. Another provider, address or model, or removing the mark, ends it and every organization's choice; marking again starts anew. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -1097,34 +1174,107 @@ func (h *AdminPlatformSettingsHandler) UnmarkPlatformAIInternal(w http.ResponseW
 	writeJSON(w, http.StatusOK, h.aiResponse(r.Context(), s))
 }
 
-// TestPlatformAI sends one minimal request with the stored key.
-// @Summary      Test the platform AI key
-// @Description  Sends one minimal request (one token) to the stored provider with the stored key, whether or not platform AI is on. The provider's answer is not returned. Super admin.
+// failedAITest is what a failed test of the platform's AI connection still learned.
+type failedAITest struct {
+	Problem string   `json:"problem"`
+	Models  []string `json:"models"`
+	Format  string   `json:"format"`
+}
+
+// TestPlatformAIResponse is a connection that works, and what the test found out.
+type TestPlatformAIResponse struct {
+	// JSONRefused: the server does not take the JSON option; it works without.
+	JSONRefused bool `json:"json_refused"`
+	// UsageMissing: the server does not report tokens; they are estimated.
+	UsageMissing bool `json:"usage_missing"`
+	// Models are the names the server has for "model".
+	Models []string `json:"models"`
+	// Model is the one that was tested: the server's only one when none was sent.
+	Model string `json:"model"`
+	// ChooseModel: no model was sent and the server does not have exactly one. Nothing
+	// was asked.
+	ChooseModel bool `json:"choose_model"`
+	// Window: fits, too_small or not_checked, for a question as long as a typical
+	// finding; empty for a provider by name.
+	Window string `json:"window"`
+}
+
+// TestPlatformAI sends one minimal request with the values of the form.
+// @Summary      Test the platform AI connection
+// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
-// @Success      204
+// @Accept       json
+// @Produce      json
+// @Param        request  body      UpdatePlatformAIRequest  false  "Values to test"
+// @Success      200  {object}  TestPlatformAIResponse
+// @Failure      400  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error
 // @Failure      502  {object}  apierror.Error
 // @Security     AdminAuth
 // @Router       /admin/settings/ai/test [post]
 func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *http.Request) {
-	err := h.AI.Test(r.Context())
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var in *platformai.Input
+	if r.ContentLength != 0 {
+		var req UpdatePlatformAIRequest
+		if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
+			return
+		}
+		typed := req.input()
+		in = &typed
+	}
+	extendWriteTime(w, llm.MaxCheckTime)
+	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
+	failed := (*platformai.TestError)(nil)
 	switch {
 	case errors.Is(err, platformai.ErrNotConfigured):
-		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and save a key first").WriteJSON(w)
+		apierror.New(http.StatusConflict, CodeSettingNotConfigured, "Choose a provider and a model and enter a key first").WriteJSON(w)
 	case errors.Is(err, platformai.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
-	case errors.Is(err, llm.ErrModelNotAvailable):
-		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed,
-			"The provider does not have this model, or the key may not use it. Choose another model and save.").WriteJSON(w)
-	case err != nil:
-		// The provider's error can quote the request; log it, answer generically.
-		h.logger.Warn("platform AI key test failed", "error", logger.SanitizeError(err))
-		apierror.New(http.StatusBadGateway, CodeSettingTestFailed,
-			"The provider refused the request: check the key and the model (details are in the API log)").WriteJSON(w)
+	case errors.Is(err, platformai.ErrTooManyTests):
+		apierror.TooManyRequests("Too many connection tests. Wait a few seconds and try again.").WriteJSON(w)
+	case errors.As(err, &failed):
+		// The provider's error can quote the request; it goes to the log only.
+		h.logger.Warn("platform AI connection test failed", "error", logger.SanitizeError(err))
+		apierror.New(http.StatusBadGateway, CodeSettingTestFailed, platformAIProblemText[failed.Problem]).
+			WithDetails(failedAITest{Problem: failed.Problem, Models: nonNil(failed.Models), Format: failed.Format}).WriteJSON(w)
+	case err != nil: // values a save refuses too
+		apierror.WriteServiceError(w, h.logger, err, "")
 	default:
-		w.WriteHeader(http.StatusNoContent)
+		answer.Models = nonNil(answer.Models)
+		writeJSON(w, http.StatusOK, TestPlatformAIResponse{JSONRefused: answer.JSONRefused, UsageMissing: answer.UsageMissing,
+			Models: answer.Models, Model: answer.Model, ChooseModel: answer.ChooseModel, Window: answer.Window})
 	}
+}
+
+// platformAIProblemText says what is wrong with the connection and what to do, in our
+// own words. The page translates it by the name of the problem.
+var platformAIProblemText = map[string]string{
+	llm.ProblemNameNotFound:      "The name in the base URL was not found. Check its spelling, and that this server can look it up.",
+	llm.ProblemBlockedAddress:    "This address is not allowed. For a server in your own network, turn on Allow private addresses.",
+	llm.ProblemProxy:             "The outbound proxy cannot be reached or did not let the request through. Check the proxy and its rules.",
+	llm.ProblemCertificate:       "The certificate of this address is not trusted, has expired or is for another name. If a private authority issued it, paste that authority's certificate into Certificate authority, under Advanced.",
+	llm.ProblemConnectionRefused: "The server refused the connection. Check the port in the base URL, and that the AI server is running.",
+	llm.ProblemUnreachable:       "The provider could not be reached. Check the base URL and the network between the two servers.",
+	llm.ProblemNoConnection:      "No connection in time. Check the address and the port, and that no firewall is in between.",
+	llm.ProblemTimeout:           "The provider did not answer in time. The model may still be loading: try again in a moment, or check that it is running.",
+	llm.ProblemModelLoading:      "The model is still loading. Try again in a moment.",
+	llm.ProblemAuthFailed:        "The provider refused the key. Check the key and, for a server at your own address, where the key goes (under Advanced).",
+	llm.ProblemAccessDenied:      "The key may not use this model, or a rule of the gateway blocked the request. Allow the model for this key, or choose another one.",
+	llm.ProblemQuota:             "The provider's quota is used up. Add credit or raise the limit there.",
+	llm.ProblemRateLimited:       "The provider gets too many requests now. Try again in a moment.",
+	llm.ProblemModelNotAvailable: "The provider does not have this model, or the key may not use it. Enter another model.",
+	llm.ProblemWrongAddress:      "Nothing answers at this address in the format chosen. Check the base URL and the provider.",
+	llm.ProblemMissingV1:         "Nothing answers at this address in the format chosen. The base URL has no /v1, which most servers need at its end. Add it and test again.",
+	llm.ProblemNotAnAIAnswer:     "Something answered that is not an AI model, for example a sign-in page. Check the base URL.",
+	llm.ProblemInvalidAnswer:     "The answer is not in the format chosen. Check that the provider matches what the server speaks.",
+	llm.ProblemNotSupported:      "The server does not take the request. Check the provider and the model.",
+	llm.ProblemNotWorking:        "The provider answered that it is not working now or has too much to do. Try again in a moment.",
+	llm.ProblemOther:             "The connection test failed for a reason we do not know. The API log has the details.",
 }
 
 // UpdateOrgAIPolicy changes whether organizations may use their own AI provider.

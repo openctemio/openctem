@@ -205,6 +205,9 @@ func (h *MCPHandler) decideScope(ctx context.Context, tenantID shared.ID, target
 		}
 		return scopeDecision{Decision: scopeAllowed, Via: &scopeVia{Kind: "program", ID: program.String()}, Reasons: []string{}, Notice: scopeNotice}
 	}
+	if via.Program != nil {
+		via.ID = "" // a program's entry is not named to others
+	}
 	return scopeDecision{
 		Decision: scopeAllowed,
 		Via:      &scopeVia{Kind: via.Kind, ID: via.ID, Proof: via.Proof},

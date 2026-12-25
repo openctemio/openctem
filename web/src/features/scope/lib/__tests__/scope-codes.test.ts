@@ -46,6 +46,7 @@ describe('scope code catalogs', () => {
     // server/pkg/domain/scope/refusal.go
     const server = [
       'invalid_target',
+      'not_one_target',
       'deny_list',
       'excluded',
       'rejected',

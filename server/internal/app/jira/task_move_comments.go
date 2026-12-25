@@ -68,7 +68,7 @@ func (c *TaskMoveCommenter) TaskMembersMoved(ctx context.Context, ev remediation
 func (s *SyncService) commentTaskMove(ctx context.Context, ev remediation.TaskMoveEvent, comments []remediation.TaskComment) error {
 	type post struct {
 		link *ticketlink.Link
-		body string
+		task shared.ID
 	}
 	var posts []post
 	for _, tc := range comments {
@@ -77,7 +77,7 @@ func (s *SyncService) commentTaskMove(ctx context.Context, ev remediation.TaskMo
 			return err
 		}
 		if link != nil {
-			posts = append(posts, post{link: link, body: tc.Body})
+			posts = append(posts, post{link: link, task: tc.TaskID})
 		}
 	}
 	if len(posts) == 0 {
@@ -90,6 +90,13 @@ func (s *SyncService) commentTaskMove(ctx context.Context, ev remediation.TaskMo
 	if ok, err := s.egressAllowed(ctx, ev.TenantID, ticketing.RouteStatusSync, findings...); !ok {
 		return err
 	}
+	// The titles in the comments follow the text rule of those findings.
+	ev.FromTitle = ticketing.OutboundTaskTitle(ev.FromTitle, findings)
+	ev.ToTitle = ticketing.OutboundTaskTitle(ev.ToTitle, findings)
+	bodies := map[shared.ID]string{}
+	for _, tc := range ev.Comments() {
+		bodies[tc.TaskID] = tc.Body
+	}
 	var errs []error
 	for _, p := range posts {
 		client, err := s.clientFor(ctx, ev.TenantID, p.link.IntegrationID)
@@ -97,7 +104,7 @@ func (s *SyncService) commentTaskMove(ctx context.Context, ev remediation.TaskMo
 			continue
 		}
 		if err == nil {
-			err = client.AddComment(ctx, p.link.ExternalKey, jiraCommentBody(p.body))
+			err = client.AddComment(ctx, p.link.ExternalKey, jiraCommentBody(bodies[p.task]))
 		}
 		if err != nil {
 			errs = append(errs, err)

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { formatDateTime } from '@/lib/app-locale'
+import { I18nProvider } from '@/context/i18n-provider'
 import { CIPipelinesPanel } from '../components/ci-pipelines-panel'
 import { RetirePipelineDialog } from '../components/ci-pipeline-sheet'
 import { coverageExpectationURL, coverageURL, validRetireReason } from '../lib/coverage'
@@ -72,7 +74,7 @@ const gapRepo = {
     },
     { capability: 'sca', state: 'stale', expected: false },
     { capability: 'secrets', state: 'never', expected: true },
-    { capability: 'iac', state: 'never', expected: false },
+    { capability: 'iac', state: 'unknown', expected: false },
   ],
 }
 
@@ -172,7 +174,7 @@ describe('Coverage view', () => {
     render(<CIPipelinesPanel />)
     await userEvent.click(screen.getByRole('button', { name: /gaps/i }))
     expect(lastCoverageFilters?.filter).toBe('gap')
-    await userEvent.click(screen.getByRole('button', { name: /not looked at/i }))
+    await userEvent.click(screen.getByRole('button', { name: /default branch not checked/i }))
     expect(lastCoverageFilters?.filter).toBe('uncovered')
   })
 
@@ -197,6 +199,56 @@ describe('Coverage view', () => {
       screen.getByRole('button', { name: 'Stop expecting coverage of github.com/acme/api' })
     )
     expect(mockExpect).toHaveBeenCalledWith({ assetId: 'a1', expected: false })
+  })
+
+  it('says where a repository was scanned when its default branch was not', () => {
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+    setCoverage([
+      {
+        ...uncoveredRepo,
+        other_branch: { branch: 'master', at: threeDaysAgo, capabilities: ['sast'] },
+      },
+      {
+        ...uncoveredRepo,
+        repository_asset_id: 'a3',
+        repository: 'github.com/acme/shop',
+        other_branch: {
+          branch: 'develop',
+          at: threeDaysAgo,
+          capabilities: ['sast'],
+          default_branch: 'main',
+        },
+      },
+    ])
+    render(<CIPipelinesPanel />)
+    // How long ago, with the exact time on hover.
+    const line = screen.getByText(/Scanned on master 3 days ago, default branch not known/)
+    expect(line).toHaveAttribute(
+      'title',
+      expect.stringContaining(formatDateTime(new Date(threeDaysAgo)))
+    )
+    expect(
+      screen.getByText(/Scanned on develop 3 days ago, not on main, the default branch/)
+    ).toBeInTheDocument()
+    // Readable without the tooltip: that line may take two lines, others not.
+    expect(line.parentElement).toHaveClass('line-clamp-2!')
+    // Only the capability that scan had; the others were never scanned.
+    expect(screen.getAllByText('Other branch')).toHaveLength(2)
+    expect(screen.getAllByText('Never')).toHaveLength(6)
+  })
+
+  it('writes the criticality in the language of the reader', async () => {
+    setCoverage([
+      { ...uncoveredRepo, criticality: 'medium' },
+      { ...uncoveredRepo, repository_asset_id: 'a4', criticality: 'none' },
+    ])
+    render(
+      <I18nProvider locale="vi">
+        <CIPipelinesPanel />
+      </I18nProvider>
+    )
+    expect(await screen.findByText(/mức độ quan trọng trung bình/)).toBeInTheDocument()
+    expect(screen.getByText(/chưa đánh giá mức độ quan trọng/)).toBeInTheDocument()
   })
 
   it('explains an empty scope', () => {

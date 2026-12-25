@@ -24,6 +24,7 @@ import {
   type AIMaskingUpdate,
 } from '../api/use-ai-masking'
 import { AIMaskingPreviewPanel } from './ai-masking-preview'
+import { AIEvidence } from './ai-evidence'
 import { AIRealData } from './ai-real-data'
 
 type T = ReturnType<typeof useTranslation>['t']
@@ -182,6 +183,13 @@ export function AIMaskingSection({ canEdit }: { canEdit: boolean }) {
           connection={data.connection}
           canEdit={canEdit}
           onSaved={(next) => void mutate(next, { revalidate: false })}
+          onChanged={() => void mutate()}
+        />
+        <AIEvidence
+          connection={data.connection}
+          canEdit={canEdit}
+          onSaved={(next) => void mutate(next, { revalidate: false })}
+          onChanged={() => void mutate()}
         />
         <div className="space-y-2" {...(real && { role: 'group', 'aria-label': others })}>
           {real && <p className="text-sm font-medium">{others}</p>}

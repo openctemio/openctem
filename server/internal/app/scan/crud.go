@@ -462,24 +462,16 @@ func (s *Service) validateScanTargets(ctx context.Context, input CreateScanInput
 	return validated, nil
 }
 
-// validateScanAssetGroup validates a single asset group ID belongs to the tenant.
-func (s *Service) validateScanAssetGroup(ctx context.Context, tenantID shared.ID, tenantIDStr, idStr string) (shared.ID, error) {
+// validateScanAssetGroup validates a single asset group ID: a group of the
+// tenant that the caller can read, else not found.
+func (s *Service) validateScanAssetGroup(ctx context.Context, tenantID shared.ID, idStr string) (shared.ID, error) {
 	id, err := shared.IDFromString(idStr)
 	if err != nil {
 		return shared.ID{}, fmt.Errorf("%w: invalid asset_group_id", shared.ErrValidation)
 	}
-
-	ag, err := s.assetGroupRepo.GetByID(ctx, id)
-	if err != nil {
-		return shared.ID{}, fmt.Errorf("asset group not found: %w", err)
+	if err := s.RequireReadableGroup(ctx, tenantID, id); err != nil {
+		return shared.ID{}, err
 	}
-	if ag.TenantID() != tenantID {
-		s.logger.Warn("SECURITY: cross-tenant asset group access attempt",
-			"tenant_id", tenantIDStr,
-			"asset_group_tenant_id", ag.TenantID().String())
-		return shared.ID{}, fmt.Errorf("%w: asset group not found", shared.ErrNotFound)
-	}
-
 	return id, nil
 }
 
@@ -492,7 +484,7 @@ func (s *Service) validateScanAssetGroups(ctx context.Context, tenantID shared.I
 
 	var assetGroupID shared.ID
 	if input.AssetGroupID != "" {
-		id, err := s.validateScanAssetGroup(ctx, tenantID, input.TenantID, input.AssetGroupID)
+		id, err := s.validateScanAssetGroup(ctx, tenantID, input.AssetGroupID)
 		if err != nil {
 			return shared.ID{}, nil, err
 		}
@@ -503,7 +495,7 @@ func (s *Service) validateScanAssetGroups(ctx context.Context, tenantID shared.I
 	if len(input.AssetGroupIDs) > 0 {
 		assetGroupIDs = make([]shared.ID, 0, len(input.AssetGroupIDs))
 		for _, idStr := range input.AssetGroupIDs {
-			id, err := s.validateScanAssetGroup(ctx, tenantID, input.TenantID, idStr)
+			id, err := s.validateScanAssetGroup(ctx, tenantID, idStr)
 			if err != nil {
 				return shared.ID{}, nil, err
 			}

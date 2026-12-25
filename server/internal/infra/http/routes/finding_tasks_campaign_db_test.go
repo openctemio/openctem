@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	commandapp "github.com/openctemio/openctem/server/internal/app/command"
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
@@ -36,6 +37,8 @@ type findingTasks struct {
 	name           string
 	commands, runs []string
 	host           string // the host its retest's check contacted
+	plannedHost    string // the target of a job that recorded no connection
+	planned        string // that job, a day before the others
 	readers        []shared.ID
 }
 
@@ -147,6 +150,17 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 				if wantLimited := user != h.admin; strings.Contains(body, `"limited":true`) != wantLimited || strings.Contains(body, `"answer":"no"`) {
 					t.Errorf("%s: lookup %s, want limited = %v and never no", f.name, body, wantLimited)
 				}
+				// A job known by its target list only, in a window that holds
+				// nothing else.
+				from, to := time.Now().Add(-30*time.Hour).UTC(), time.Now().Add(-26*time.Hour).UTC()
+				code, body = get(user, "/api/v1/scan-runs/lookup?q="+f.plannedHost+"&from="+from.Format(time.RFC3339)+"&to="+to.Format(time.RFC3339))
+				if code != http.StatusOK || strings.Contains(body, f.planned) != reads || strings.Contains(body, `"answer":"likely"`) != reads {
+					t.Errorf("%s: lookup of its planned host: %d %s, want its job shown = %v", f.name, code, body, reads)
+				}
+				if wantLimited := user != h.admin; strings.Contains(body, `"limited":true`) != wantLimited || strings.Contains(body, `"answer":"no"`) ||
+					!strings.Contains(body, `"unplaced_tasks":0`) || !strings.Contains(body, `"incomplete":false`) {
+					t.Errorf("%s: lookup of its planned host: %s, want limited = %v, never no, and no other count", f.name, body, wantLimited)
+				}
 			}
 			slices.Sort(wantCommands)
 			slices.Sort(wantRuns)
@@ -169,7 +183,7 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 
 // seedFindingTasks stores, about one finding: a retest with its check and
 // reach commands, a validate job and an AI analysis job, each with a log
-// line, and a retest and a validation run. commands[0] is the retest's
+// line, a job that recorded no connection, and a retest and a validation run. commands[0] is the retest's
 // check, which contacted host.
 func (h *campaignHarness) seedFindingTasks(name string, finding shared.ID, readers ...shared.ID) findingTasks {
 	h.t.Helper()
@@ -201,8 +215,12 @@ func (h *campaignHarness) seedFindingTasks(name string, finding shared.ID, reade
 		VALUES ($1, $2, TRUE, 'nuclei', 'direct', 1, now() - interval '1 hour')`, tid, check)
 	h.exec(`INSERT INTO scan_run_log_hosts (tenant_id, command_id, host, requests, first_at, last_at)
 		VALUES ($1, $2, $3, 1, now() - interval '2 hours', now() - interval '1 hour')`, tid, check, host)
-	return findingTasks{name: name, commands: []string{check, reach, validate, analyze}, runs: []string{run("retest"), run("validation")},
-		host: host, readers: readers}
+	plannedHost := "p" + finding.String()[24:] + ".example.com"
+	planned := command("validate", fmt.Sprintf(`{"finding_id":%q,"scanner":"nuclei","targets":[%q],"note":"PAYLOAD-MARKER"}`, finding.String(), plannedHost))
+	h.exec(`UPDATE commands SET acknowledged_at = now() - interval '28 hours', created_at = now() - interval '29 hours',
+		completed_at = now() - interval '27 hours' WHERE id = $1`, planned)
+	return findingTasks{name: name, commands: []string{check, reach, validate, analyze, planned}, runs: []string{run("retest"), run("validation")},
+		host: host, plannedHost: plannedHost, planned: planned, readers: readers}
 }
 
 // findingTaskRoutes mounts the command and scan run routes for the harness's

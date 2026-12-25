@@ -508,8 +508,17 @@ func (s *EmailService) SendAdminPromotionEmail(ctx context.Context, recipientEma
 	return nil
 }
 
+// CanSendInvitation reports whether a mail server is set up that carries the
+// organization's invitations: its own relay, or the platform's.
+func (s *EmailService) CanSendInvitation(ctx context.Context, tenantID string) bool {
+	sender := s.getSenderForTenant(ctx, tenantID)
+	return sender != nil && sender.IsConfigured()
+}
+
 // SendTeamInvitationEmail sends a team invitation email.
 // Uses per-tenant SMTP if configured, otherwise falls back to system SMTP.
+// Without either it returns emaildom.ErrNotConfigured: nil means that the mail
+// server accepted the message, and nothing else.
 func (s *EmailService) SendTeamInvitationEmail(ctx context.Context, recipientEmail, inviterName, teamName, token string, expiresIn time.Duration, tenantID ...string) error {
 	// Resolve sender: per-tenant or system default
 	sender := s.sender
@@ -521,7 +530,7 @@ func (s *EmailService) SendTeamInvitationEmail(ctx context.Context, recipientEma
 		s.logger.Warn("email service not configured, skipping team invitation email",
 			"email", logSafe(recipientEmail),
 		)
-		return nil
+		return emaildom.ErrNotConfigured
 	}
 
 	// The token goes in the URL fragment, which the browser never sends to a

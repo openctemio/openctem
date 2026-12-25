@@ -54,6 +54,9 @@ function previewFor(body: { items: { exclusion_type: string; pattern: string }[]
       matched: i.pattern.startsWith('*.') ? 5 : 1,
       open_findings: i.pattern.startsWith('*.') ? 9 : 2,
       sample: [],
+      ...(i.pattern === 'a.cdn.example.net'
+        ? { other_names: 1, other_names_sample: ['new.example.net'] }
+        : {}),
     })),
   }
 }
@@ -85,6 +88,9 @@ describe('MarkOutOfScopeAction', () => {
     await waitFor(() =>
       expect(screen.getByTestId('oos-preview-total')).toHaveTextContent('match 3 assets')
     )
+    expect(
+      screen.getByText(/Also leaves out 1 more known by this name: new\.example\.net/)
+    ).toBeInTheDocument()
     expect(screen.getByTestId('oos-effects-findings')).toHaveTextContent('6 open findings close')
     await userEvent.type(screen.getByLabelText('Reason (optional)'), 'Sold')
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
@@ -196,6 +202,23 @@ describe('MarkOutOfScopeAction', () => {
     await userEvent.click(screen.getByLabelText(/Do not scan/))
     expect(screen.queryByTestId('oos-rule-blocked')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/By rule/)).toBeEnabled()
+  })
+
+  it('says before saving which ones wait for approval, and only where findings would close', async () => {
+    api.post.mockImplementation(async (url: string, body: never) =>
+      url.endsWith('/bulk/preview')
+        ? { items: previewFor(body).items.map((i) => ({ ...i, closing_waits: true })) }
+        : created
+    )
+    render(<MarkOutOfScopeAction selected={selection} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Mark out of scope' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('oos-waits')).toHaveTextContent(
+        'Someone with access to all assets has to approve'
+      )
+    )
+    await userEvent.click(screen.getByLabelText(/Do not scan/))
+    expect(screen.queryByTestId('oos-waits')).not.toBeInTheDocument()
   })
 
   it('do not scan keeps findings open and records no decision', async () => {

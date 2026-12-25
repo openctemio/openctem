@@ -10,6 +10,7 @@ package cirun
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +32,9 @@ const (
 	// repeated for the project, so an unreachable GitLab does not slow every
 	// exchange.
 	gitlabDefaultBranchRetry = 5 * time.Minute
+	// gitlabDefaultBranchRecheck is how old an answer must be before a push on
+	// another protected branch asks again: that may be a renamed default.
+	gitlabDefaultBranchRecheck = time.Minute
 	// gitlabDefaultBranchMax bounds the cache; a full cache drops expired
 	// entries, then starts over.
 	gitlabDefaultBranchMax = 10000
@@ -38,6 +42,7 @@ const (
 
 type gitlabBranchEntry struct {
 	branch  string
+	asked   time.Time
 	expires time.Time
 }
 
@@ -55,11 +60,17 @@ func gitlabBranchKey(tenantID shared.ID, host, project string) string {
 	return tenantID.String() + "\x00" + host + "\x00" + project
 }
 
-func (c *gitlabBranchCache) get(key string, now time.Time) (string, bool) {
+// get returns the answer kept for the project. An answer other than pushed
+// (a protected branch the code host signed for, "" without one) is used for
+// gitlabDefaultBranchRecheck only: the default may have been renamed to it.
+func (c *gitlabBranchCache) get(key, pushed string, now time.Time) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.m[key]
 	if !ok || !now.Before(e.expires) {
+		return "", false
+	}
+	if e.branch != "" && pushed != "" && e.branch != pushed && !now.Before(e.asked.Add(gitlabDefaultBranchRecheck)) {
 		return "", false
 	}
 	return e.branch, true
@@ -78,7 +89,7 @@ func (c *gitlabBranchCache) put(key, branch string, expires, now time.Time) {
 			c.m = map[string]gitlabBranchEntry{}
 		}
 	}
-	c.m[key] = gitlabBranchEntry{branch: branch, expires: expires}
+	c.m[key] = gitlabBranchEntry{branch: branch, asked: now, expires: expires}
 }
 
 // DefaultBranchWriter records the code host's default branch on the
@@ -98,10 +109,15 @@ type DefaultBranchWriter interface {
 //     inferred, imported or read earlier (audited);
 //  3. else the repository's stored default branch (also when GitLab fails);
 //  4. else the trust configuration's.
+//
+// A default nobody named (a stored "main" the platform assumed) is taken off
+// first, so it never decides. pushed is the protected branch the run's token
+// names, "" for any other run (protectedPush).
 func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig,
-	repoAssetID shared.ID, repository string) string {
+	repoAssetID shared.ID, repository, pushed string) string {
 	var stored *branch.Branch
 	if s.branches != nil {
+		s.clearAssumedDefault(ctx, tenantID, cfg, repoAssetID, repository)
 		if b, err := s.branches.GetDefaultBranch(ctx, repoAssetID); err == nil && b != nil && b.Name() != "" {
 			stored = b
 		}
@@ -109,8 +125,8 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 	if stored != nil && !stored.DefaultSource().Replaceable() {
 		return stored.Name()
 	}
-	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository); b != "" {
-		if stored == nil || stored.Name() != b {
+	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository, pushed); b != "" {
+		if stored == nil || stored.Name() != b || !stored.DefaultSource().FromHost() {
 			s.recordConnectionDefault(ctx, tenantID, repoAssetID, repository, stored, b)
 		}
 		return b
@@ -119,6 +135,178 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 		return stored.Name()
 	}
 	return cfg.DefaultBranch
+}
+
+// protectedPush is the branch of a run whose signed token says that it is a
+// protected branch, "" for a merge request, a tag, a fork and any other
+// branch.
+func protectedPush(c cirun.Claims) string {
+	if !c.RefProtected || !cirun.IsDefaultBranchRun(c, c.Branch) {
+		return ""
+	}
+	return c.Branch
+}
+
+// ClaimedProtection stores what a token says about a branch's protection
+// (implemented by the branch store).
+type ClaimedProtection interface {
+	Create(ctx context.Context, b *branch.Branch) error
+	SetProtectedByClaim(ctx context.Context, repositoryID shared.ID, name string, protected bool) (bool, error)
+}
+
+// recordProtectedClaim stores what the signed token of a push run says about
+// its branch: protected, so what is found there counts (a renamed default
+// branch nobody told the platform about, a release line), or not any more.
+// Only GitLab signs that. It never moves the default branch, closes nothing,
+// changes no baseline and no person's setting. Failures are logged: the run
+// goes on as on any branch.
+func (s *Service) recordProtectedClaim(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repoAssetID shared.ID,
+	repository, defaultBranch string, c cirun.Claims) {
+	w, ok := s.branches.(ClaimedProtection)
+	if !ok || cfg.Provider != cirun.ProviderGitLab || !cirun.IsDefaultBranchRun(c, c.Branch) || c.Branch == defaultBranch {
+		return
+	}
+	if c.RefProtected {
+		if b, err := s.branches.GetByName(ctx, repoAssetID, c.Branch); err != nil || b == nil {
+			nb, nerr := branch.NewBranch(repoAssetID, c.Branch, branch.DetectBranchType(c.Branch, nil, nil))
+			if nerr != nil {
+				return
+			}
+			// One created concurrently is updated below.
+			if cerr := w.Create(ctx, nb); cerr != nil {
+				s.log.Debug("ci exchange: branch not created", "repository", repository, "error", logger.SanitizeError(cerr))
+			}
+		}
+	}
+	changed, err := w.SetProtectedByClaim(ctx, repoAssetID, c.Branch, c.RefProtected)
+	if err != nil {
+		s.log.Warn("ci exchange: branch protection not recorded", "repository", repository, "error", logger.SanitizeError(err))
+		return
+	}
+	if !changed {
+		return
+	}
+	says := "protected"
+	if !c.RefProtected {
+		says = "no longer protected"
+	}
+	s.logAudit(ctx, tenantID, Actor{Email: "ci:" + string(cfg.Provider)},
+		auditapp.NewSuccessEvent(auditdom.ActionBranchUpdated, auditdom.ResourceTypeRepository, repoAssetID.String()).
+			WithResourceName(repository).
+			WithMessage(fmt.Sprintf("Branch %s of %s is %s, as the code host signed for a CI run", c.Branch, repository, says)).
+			WithMetadata("source", string(branch.ProtectedSourceClaim)).
+			WithMetadata("branch", c.Branch).
+			WithMetadata("protected", c.RefProtected))
+}
+
+// AssumedDefaultClearer takes the default mark off a branch that nobody and
+// nothing named as the default (implemented by the branch store).
+type AssumedDefaultClearer interface {
+	ClearAssumedDefault(ctx context.Context, repositoryID shared.ID) (bool, error)
+}
+
+// DefaultBranchNamer lists the branches a repository has marked default
+// (implemented by the branch store).
+type DefaultBranchNamer interface {
+	DefaultBranchNames(ctx context.Context, repositoryID shared.ID) ([]string, error)
+}
+
+// LastScannedBranchReader names the branch with the newest scan (implemented
+// by the branch store).
+type LastScannedBranchReader interface {
+	LastScannedBranch(ctx context.Context, tenantID, repositoryID shared.ID, except string) (name string, at time.Time, err error)
+}
+
+// BranchScanReader tells whether a branch was ever scanned (implemented by
+// the branch store).
+type BranchScanReader interface {
+	BranchScanned(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
+}
+
+// neverScanned reports whether the branch a run is compared with only exists
+// because a person or the code host named it.
+func (s *Service) neverScanned(ctx context.Context, tenantID, branchID shared.ID) (bool, error) {
+	r, ok := s.branches.(BranchScanReader)
+	if !ok {
+		return false, nil
+	}
+	scanned, err := r.BranchScanned(ctx, tenantID, branchID)
+	if err != nil {
+		return false, fmt.Errorf("read whether the baseline branch was scanned: %w", err)
+	}
+	return !scanned, nil
+}
+
+// closesNothing reports whether the run never closes a finding, whatever the
+// repository's default branch: a pull or merge request's, a fork's, a tag's.
+func closesNothing(run *cirun.Run) bool {
+	return run.Fork || run.PullRequest != "" || run.Branch == "" || gitlabMergeRequestEvent(run)
+}
+
+// otherScanned names the branch that was scanned last when the branch the
+// run is compared with never was, "" when there is none.
+func (s *Service) otherScanned(ctx context.Context, run *cirun.Run, except string) string {
+	r, ok := s.branches.(LastScannedBranchReader)
+	if !ok {
+		return ""
+	}
+	name, at, err := r.LastScannedBranch(ctx, run.TenantID, run.RepositoryAssetID, except)
+	if err != nil {
+		s.log.Warn("ci run: last scanned branch not read", "repository_id", run.RepositoryAssetID.String(), "error", logger.SanitizeError(err))
+		return ""
+	}
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s was scanned on %s", name, at.UTC().Format("2006-01-02"))
+}
+
+// closingOff says why no scan closes a finding of the repository: its
+// default branch is not known, or marked more than once, so absence on one
+// branch does not prove a fix. "" when it has one default branch. A failed
+// lookup closes nothing either.
+func (s *Service) closingOff(ctx context.Context, repositoryID shared.ID) string {
+	n, ok := s.branches.(DefaultBranchNamer)
+	if !ok {
+		return ""
+	}
+	names, err := n.DefaultBranchNames(ctx, repositoryID)
+	switch {
+	case err != nil:
+		s.log.Warn("ci run: default branches not read", "repository_id", repositoryID.String(), "error", logger.SanitizeError(err))
+		return "the repository's default branch could not be read: this run closes no finding"
+	case len(names) == 0:
+		return "the repository's default branch is not known: this run closes no finding. Set the default branch on the repository"
+	case len(names) > 1:
+		return fmt.Sprintf("more than one branch is marked as the default (%s): this run closes no finding. Set one default branch on the repository",
+			strings.Join(names, ", "))
+	}
+	return ""
+}
+
+// clearAssumedDefault repairs the repository's default branch mark on a
+// verified run (audited). A failure is logged: reads of the default branch
+// leave an assumed one out anyway.
+func (s *Service) clearAssumedDefault(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repoAssetID shared.ID, repository string) {
+	c, ok := s.branches.(AssumedDefaultClearer)
+	if !ok {
+		return
+	}
+	cleared, err := c.ClearAssumedDefault(ctx, repoAssetID)
+	if err != nil {
+		s.log.Warn("ci exchange: assumed default branch not cleared", "repository", repository, "error", logger.SanitizeError(err))
+		return
+	}
+	if !cleared {
+		return
+	}
+	s.logAudit(ctx, tenantID, Actor{Email: "ci:" + string(cfg.Provider)},
+		auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, repoAssetID.String()).
+			WithResourceName(repository).
+			WithMessage(fmt.Sprintf("%s is no longer marked as the default branch of %s: nobody named it and nothing was ever reported on it",
+				branch.AssumedDefaultName, repository)).
+			WithMetadata("source", "assumed").
+			WithMetadata("previous", branch.AssumedDefaultName))
 }
 
 // recordConnectionDefault stores the code host's default branch on the
@@ -175,7 +363,7 @@ func (s *Service) recordConnectionDefault(ctx context.Context, tenantID, repoAss
 // trust configuration is GitLab's and one of the tenant's GitLab connections
 // serves the project, or "". It never blocks the exchange for more than
 // gitlabDefaultBranchTimeout; any failure gives "" (logged).
-func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repository string) string {
+func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, repository, pushed string) string {
 	if s.gitlab == nil || cfg == nil || cfg.Provider != cirun.ProviderGitLab {
 		return ""
 	}
@@ -184,7 +372,7 @@ func (s *Service) gitlabDefaultBranch(ctx context.Context, tenantID shared.ID, c
 		return ""
 	}
 	key := gitlabBranchKey(tenantID, host, project)
-	if b, hit := gitlabDefaultBranches.get(key, s.now()); hit {
+	if b, hit := gitlabDefaultBranches.get(key, pushed, s.now()); hit {
 		return b
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitlabDefaultBranchTimeout)

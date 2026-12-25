@@ -18,6 +18,7 @@
     "/remediation": 6,
     "/scans": 7,
     "/findings": 6,
+    "/my-work": 6,
     "/account/security": 8,
     "/settings/ai": 7,
     "/settings/members": 7,
@@ -31,6 +32,7 @@
   "$comment_outOfScope": "/findings sends two more requests than its list needs. GET /api/v1/scope/effects says whether a scope change is still being applied: it changes within a session, right after the person's own change, so the bootstrap would be out of date when they open the list. The list filter with out_of_scope=only counts what the list leaves out: it depends on the filter and on the reader's own data scope, so neither the bootstrap nor the cache holds it. The count is to move into the list response, and this number then goes down again.",
   "$comment_counts": "/scope reads its strip, tab and approval counts from two one-row lists with include=status_counts (entries, exclusions) next to its table; /compliance reads every framework card's stats from the frameworks list (include=stats); /sensors reads the fleet and its stats in one poll-mode request (changed_since), which its 15 s refresh repeats with only the changed sensors.",
   "$comment_posture": "/attack-surface sends the bootstrap, the suggestion count, the summary, the stats, the monitoring settings and the posture score (GET /api/v1/attack-surface/posture, one precomputed row per organization). The score is per organization and changes on the posture refresh schedule, so neither the bootstrap nor the cache holds it; folding it into the summary would couple two cards that refresh on different schedules.",
+  "$comment_myWork": "/my-work sends one more request than the default: the header's \"Assets I own\" count is the total of the asset list read with owned_by=me and one row per page, the same read the list makes, so the two numbers agree. It is per person (the person's own owner rows within their data scope) and changes whenever an owner is named or removed, so neither the bootstrap nor the cache holds it. It starts only after the page's own counts and rows have arrived, is left out without assets:read, and is measured at 6 with it.",
   "$comment_attention": "/assets and every Needs attention page read the tab's number from ONE request, GET /api/v1/assets/attention/summary: the count of each reason (the five asset reasons with the filter their own list sends, the relationship suggestions, the duplicate reviews), each over the caller's data scope, so a number never covers assets the reader cannot open. /assets/attention adds the selected reason's rows beside the list.",
   "sessionOnlyFromBootstrap": [
     "/api/v1/users/me",
@@ -52,7 +54,28 @@
   "$comment_supportAccess": "The support-access banner (a shell element on every page) takes the active grants from /me/bootstrap and sends no request on a load (it re-reads once a minute afterwards), so a page budget counts only the page's own reads; /settings/members also loads join requests and the ownership transfer.",
   "$comment_scans": "/scans lists the scans the platform runs itself (continuous coverage) in a read-only section above the table: GET /api/v1/scans?origin=system&per_page=10&sort=name. It is a different query from the paginated, filtered table (page 1 of 25 mixes both origins), changes with every coverage run (not bootstrap data), is not cached on a hard load and has no event, so the page needs one more request (7 to 8). With the origin filter on System the section is not rendered and the table serves both.",
   "$comment_dynamicRoutes": "Pages with an id in their path (research/335, RFC-136). Every such page must be listed: the gate loads it for the first item of `sample` (an API list) or the first link to it on the list page `from`, and skips it when the seed has none. /findings/[id] loads through GET /findings/{id}/view and two resources of their own, each read once: the bootstrap, the view (which carries the Reported by N sources records, /source-records, with the other panels), the Seen by list (/sightings) and the How we found this chain (/story), so its budget is 4. Pages the e2e seed has no item for carry defaultMax until a seed item or the page's own change measures them. /assets/[id] loads through GET /assets/{id}/view (the asset and its panels' reads, the ports on a name's resolved addresses included); its budget stays 12 until a measured run lowers it.",
+  "$comment_aiWork": "Each /ai-work/[id] page sends the bootstrap, the piece of work, the note that a person is there (POST .../visits) and what it shows: the trial and its summary or first finding, the groups, one group and its one-by-one part, the list and its first finding, or the findings without an answer. The CI seed has no AI work, so the gate skips them there; a group's key is not in any list a sample can come from.",
   "dynamicRoutes": {
+    "/ai-work/[id]": {
+      "sample": "/api/v1/findings/ai-checks?per_page=1",
+      "max": 5
+    },
+    "/ai-work/[id]/one-by-one": {
+      "sample": "/api/v1/findings/ai-checks?per_page=1",
+      "max": 6
+    },
+    "/ai-work/[id]/results": {
+      "sample": "/api/v1/findings/ai-checks?per_page=1",
+      "max": 4
+    },
+    "/ai-work/[id]/results/[key]": {
+      "from": "/ai-work",
+      "max": 5
+    },
+    "/ai-work/[id]/unanswered": {
+      "sample": "/api/v1/findings/ai-checks?per_page=1",
+      "max": 4
+    },
     "/assets/[id]": {
       "sample": "/api/v1/assets?per_page=1",
       "max": 12
@@ -104,6 +127,10 @@
     "/settings/integrations/import-mappings/[id]": {
       "from": "/settings/integrations/import-mappings",
       "max": 3
+    },
+    "/settings/integrations/ticketing/[id]": {
+      "from": "/settings/integrations/ticketing",
+      "max": 5
     },
     "/settings/integrations/ticketing/mappings/[id]": {
       "from": "/settings/integrations/ticketing",

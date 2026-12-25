@@ -203,6 +203,19 @@ describe('Approvals', () => {
     expect(
       approversText({
         ...pendingEntry,
+        approval: {
+          remaining: 1,
+          eligible_approver_count: 1,
+          needs_full_access: true,
+          self_approval_available: false,
+        },
+      })
+    ).toBe(
+      'Needs 1 more approval. The approver needs access to all assets. 1 member can approve it.'
+    )
+    expect(
+      approversText({
+        ...pendingEntry,
         approval: { remaining: 1, eligible_approver_count: 0, self_approval_available: true },
       })
     ).toMatch(/Nobody else in your organization can approve it/)

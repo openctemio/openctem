@@ -33,7 +33,7 @@ import { PasswordInput } from '@/components/password-input'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
-import { authErrorText } from '@/features/auth/lib/auth-error-codes'
+import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
 import { loginErrorMessage } from '@/features/auth/lib/login-error'
 import { ResendVerification } from './resend-verification'
 import { isInvitationReturnTo } from '@/features/auth/lib/self-register'
@@ -335,7 +335,10 @@ export function LoginForm({
       hardNavigate(safeRedirectTo, t('auth.login.success', 'Signed in'))
     } else if (result.code === 'ORGANIZATION_SUSPENDED') {
       setFailure(
-        t('auth.organizationSuspended.message', 'This organization is suspended. Contact support.')
+        t(
+          'auth.organizationSuspended.message',
+          'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+        )
       )
     } else if (result.code === 'EMAIL_NOT_VERIFIED') {
       // The password was right but the address is not verified: say so and
@@ -346,7 +349,12 @@ export function LoginForm({
       setCaptchaRequired(true)
       setFailure(t('auth.login.captchaRequired'))
     } else {
-      const text = authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed'))
+      const text = authErrorText(
+        result.code,
+        t,
+        t('auth.login.failed', 'Sign-in failed'),
+        retryAfterVars(result.retryAfter)
+      )
       if (result.code === 'INVALID_CREDENTIALS') {
         const refused = refusedPasswords + 1
         setRefusedPasswords(refused)
@@ -591,6 +599,10 @@ export function LoginForm({
             siteKey={authProviders.captcha_site_key}
             onToken={setCaptchaToken}
             resetSignal={captchaReset}
+            failureHint={t(
+              'auth.captcha.waitHint',
+              'You can also sign in 15 minutes after the last failed attempt from this network.'
+            )}
           />
         )}
 

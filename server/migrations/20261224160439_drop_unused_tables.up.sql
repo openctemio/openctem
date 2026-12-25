@@ -1,0 +1,22 @@
+-- Drop two tables that no part of the product reads:
+--   taxonomy_entries                     a catalog of weakness and attack
+--                                        pattern names (RFC-044 §5.4) that no
+--                                        code ever filled or read; only the
+--                                        demo data had rows. The links of a
+--                                        definition (definition_taxonomy) stay.
+--   vulnerability_report_content_archive the text migration
+--                                        catalog_report_stubs (002967) took off
+--                                        shared CVE entries, kept so that its
+--                                        down migration could put it back.
+--
+-- The archived rows are rollback data only: the reporting organization keeps
+-- its own text on its findings, and the pre-upgrade backup keeps the rows. The
+-- down migration recreates both tables empty, so a down migration of
+-- catalog_report_stubs run after this one restores nothing.
+--
+-- Locks: both tables are idle. Dropping the archive's foreign key also locks
+-- vulnerabilities, for the moment the drop takes, so that table goes last.
+--
+-- expand-contract-ok: contract step; no released server reads or writes these tables
+DROP TABLE IF EXISTS taxonomy_entries;
+DROP TABLE IF EXISTS vulnerability_report_content_archive;

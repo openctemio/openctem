@@ -37,12 +37,13 @@ const VIEWS = [
   },
 ]
 const quickViews = { data: { views: VIEWS, include_informational: false } as unknown }
-const findingQueue = vi.fn((_params?: string, _sort?: string, _enabled?: boolean) => ({
+const emptyQueue = (_params?: string, _sort?: string, _enabled?: boolean) => ({
   data: { data: [] as unknown[], total: 0 },
   error: undefined,
   isLoading: false,
   mutate: vi.fn(),
-}))
+})
+const findingQueue = vi.fn(emptyQueue)
 let approvalRows: unknown[] = []
 const approvalQueue = vi.fn((_queue: string, _perPage: number) => ({
   data: {
@@ -131,6 +132,12 @@ vi.mock('@/features/findings/components/approval-finding-summary', () => ({
   ApprovalFindingSummary: ({ findingTitle }: { findingTitle?: string }) => <p>{findingTitle}</p>,
 }))
 
+const ownedCount = vi.fn((_enabled: boolean) => 3 as number | undefined)
+vi.mock('../components/owned-assets-link', async (orig) => ({
+  ...(await orig<object>()),
+  useOwnedAssetCount: (enabled: boolean) => ownedCount(enabled),
+}))
+
 import { MyWorkPage } from '../components/my-work-page'
 
 const renderPage = () =>
@@ -162,6 +169,8 @@ const request = (over: Record<string, unknown> = {}) => ({
 describe('My Work page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    findingQueue.mockImplementation(emptyQueue)
+    ownedCount.mockImplementation(() => 3)
     search.value = ''
     locale = 'en'
     approvalRows = []
@@ -169,6 +178,46 @@ describe('My Work page', () => {
     perms.add('findings:approve')
     perms.add('findings:remediation:read')
     perms.add('findings:status')
+  })
+
+  it('links to the assets the person owns from the page header', () => {
+    renderPage()
+    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
+    expect(header).toBeTruthy()
+    const link = within(header).getByRole('link', { name: /Assets I own/ })
+    expect(link.getAttribute('href')).toBe('/assets?owned_by=me')
+    // Not a tab: the tab row is unchanged.
+    expect(screen.queryByRole('tab', { name: /Assets I own/ })).toBeNull()
+  })
+
+  it("reads the owned asset count only after the page's own content", () => {
+    // The open queue's rows are still on their way: no count read yet.
+    findingQueue.mockImplementation(() => ({
+      data: undefined as unknown as { data: unknown[]; total: number },
+      error: undefined,
+      isLoading: true,
+      mutate: vi.fn(),
+    }))
+    ownedCount.mockImplementation(() => undefined)
+    const { rerender } = renderPage()
+    expect(ownedCount).toHaveBeenCalled()
+    expect(ownedCount.mock.calls.every(([enabled]) => enabled === false)).toBe(true)
+    expect(screen.queryByRole('link', { name: /Assets I own/ })).toBeNull()
+
+    // The rows arrived: the count read may start, and stays on.
+    findingQueue.mockImplementation(() => ({
+      data: { data: [], total: 0 },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    }))
+    ownedCount.mockImplementation(() => 3)
+    rerender(
+      <TooltipProvider>
+        <MyWorkPage />
+      </TooltipProvider>
+    )
+    expect(ownedCount.mock.calls.at(-1)?.[0]).toBe(true)
   })
 
   it('shows the persona tabs with the counts of the lists they open', () => {
@@ -388,6 +437,17 @@ describe('My Work page', () => {
   })
 
   it('enters triage mode on the Needs triage view', async () => {
+    // The queue has a row (Triage these shows on a queue with rows); set here
+    // so the test does not depend on what an earlier test left in the mock.
+    findingQueue.mockReturnValue({
+      data: {
+        data: [{ id: 'f9', title: 'Outdated OpenSSL', severity: 'high', status: 'new' }],
+        total: 1,
+      },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    })
     renderPage()
     // One main action per screen: the queue's Triage these is filled; there is no page-level Triage.
     expect(screen.getByRole('button', { name: 'Triage these' })).toHaveAttribute(

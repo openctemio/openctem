@@ -38,11 +38,15 @@ var importNotReportedSQL = `COALESCE(f.scan_id, '') <> $4 AND NOT ` + receiptSee
 // verification), and whose latest sighting (the newest action row of any
 // receipt, the 90 days the actions are kept) came from an upload. A finding
 // last sighted by a platform sensor or a scan is never overruled by a file.
-var importCloseableSQL = `f.severity <> 'critical' AND NOT COALESCE(f.is_in_kev, false)
+// Never NULL: a finding without a type or without a sighting left is not
+// closeable, and the reads scan the result into a bool. The secret guard is
+// repeated here for the type.
+var importCloseableSQL = `COALESCE(NOT ` + secretFindingSQL("f") + `
+	AND f.severity <> 'critical' AND NOT COALESCE(f.is_in_kev, false)
 	AND (SELECT ir.source_kind FROM finding_ingest_actions fia
 		JOIN ingest_receipts ir ON ir.id = fia.receipt_id AND ir.tenant_id = fia.tenant_id
 		WHERE fia.finding_id = f.id AND fia.tenant_id = f.tenant_id
-		ORDER BY fia.created_at DESC LIMIT 1) = 'upload'`
+		ORDER BY fia.created_at DESC LIMIT 1) = 'upload', false)`
 
 // ImportCoverageCandidates returns the open findings of the scope the upload
 // (receiptID) did not report, and how many open findings the scope has (the

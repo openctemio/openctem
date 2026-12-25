@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -185,15 +187,18 @@ func (s *SyncService) profileStatusTarget(ctx context.Context, pc ProfileClient,
 }
 
 // syncStatusFromProfile moves the issue along the published profile's
-// workflow path for the finding's state. handled is false when there is no
+// workflow path for the state of the finding that speaks for it
+// (sharedTicket). handled is false when there is no
 // profile for the issue's project and issue type (the built-in status sync
 // then applies).
-func (s *SyncService) syncStatusFromProfile(ctx context.Context, c Client, tenantID, findingID shared.ID, issueKey string) (bool, error) {
+func (s *SyncService) syncStatusFromProfile(ctx context.Context, c Client, tenantID shared.ID, issueKey string,
+	finding *vulnerability.Finding, mapping MappingConfig, ticket ticketing.SharedTicket,
+) (bool, error) {
 	pc, ok := s.profileClient(c)
 	if !ok {
 		return false, nil
 	}
-	ps, err := s.profileStatusTarget(ctx, pc, tenantID, ticketmap.ObjectFinding, findingID, issueKey)
+	ps, err := s.profileStatusTarget(ctx, pc, tenantID, ticketmap.ObjectFinding, ticket.Lead.ID(), issueKey)
 	if err != nil {
 		return true, fmt.Errorf("mapping profile status: %w", err)
 	}
@@ -208,6 +213,9 @@ func (s *SyncService) syncStatusFromProfile(ctx context.Context, c Client, tenan
 			"profile_id", ps.ProfileID.String(), "issue_key", logger.SanitizeValue(issueKey), "state", ps.State,
 			"target", logger.SanitizeValue(ps.Target.StatusID))
 		return true, nil
+	}
+	if ticket.Held {
+		return true, s.commentHeld(ctx, tenantID, c, issueKey, finding, mapping)
 	}
 	comment := ""
 	if ps.Target.Comment {

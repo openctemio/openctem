@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -91,7 +92,9 @@ func portRows(ctx context.Context, t *testing.T, db *sql.DB, tenant shared.ID, a
 }
 
 func TestAssetPorts_DerivedAndFollowChanges(t *testing.T) {
-	db := openSensorDB(t)
+	// A batch claims any organization's rows: on the shared database also those
+	// of a test elsewhere that is deleting its organization.
+	db := testdb.PrivateDatabase(t, "asset_ports", "../../../migrations")
 	ctx := context.Background()
 	repo := NewAssetPortRepository(&DB{DB: db})
 	a := seedPorts(ctx, t, db)

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 
 type recordingPriorityProcessor struct {
 	claimed    []int // answers of ProcessQueue, in turn
+	checked    int   // findings each pass finished
+	err        error // error of every pass
 	startUntil []time.Time
 	deadline   time.Time
 }
@@ -22,7 +25,7 @@ func (p *recordingPriorityProcessor) ProcessQueue(ctx context.Context, _, _ int,
 		n = p.claimed[len(p.startUntil)]
 	}
 	p.startUntil = append(p.startUntil, startUntil)
-	return scoring.QueueResult{Claimed: n}, nil
+	return scoring.QueueResult{Claimed: n, Checked: p.checked}, p.err
 }
 
 func (*recordingPriorityProcessor) QueueStats(context.Context) (scoring.QueueStats, error) {
@@ -52,5 +55,34 @@ func TestFindingPriorityController_TimeToFinishTheLastAsset(t *testing.T) {
 	}
 	if finish := p.deadline.Sub(p.startUntil[1]); finish < 50*time.Second {
 		t.Errorf("the last asset has %v to finish, want at least 50 s", finish)
+	}
+}
+
+// One organization gets at most 50 of the 200 assets of a claim. When it is
+// the only one, a run still goes on until its queue is empty or the time is up.
+func TestFindingPriorityController_OneOrganizationUsesTheWholeRun(t *testing.T) {
+	failed := errors.New("one asset failed")
+	for name, tc := range map[string]struct {
+		claimed []int
+		checked int
+		err     error
+		want    int
+	}{
+		"a long queue":                 {claimed: []int{50, 50, 50, 12}, checked: 900, want: 4},
+		"exactly one share":            {claimed: []int{50}, checked: 900, want: 2},
+		"a short queue":                {claimed: []int{12}, checked: 900, want: 1},
+		"one asset of a claim failed":  {claimed: []int{50, 12}, checked: 900, err: failed, want: 2},
+		"every asset of a claim fails": {claimed: []int{50, 50, 50}, err: failed, want: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &recordingPriorityProcessor{claimed: tc.claimed, checked: tc.checked, err: tc.err}
+			_, err := NewFindingPriorityController(p, 10*time.Second, 200, 50).Reconcile(context.Background())
+			if !errors.Is(err, tc.err) {
+				t.Errorf("error %v, want %v", err, tc.err)
+			}
+			if len(p.startUntil) != tc.want {
+				t.Errorf("%d claims, want %d", len(p.startUntil), tc.want)
+			}
+		})
 	}
 }

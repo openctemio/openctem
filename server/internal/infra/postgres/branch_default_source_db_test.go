@@ -92,7 +92,7 @@ func TestBranchDefaultSourceAndReplace(t *testing.T) {
 	// A default set before sources were kept (NULL) is replaceable.
 	b := newRepo()
 	mainB, trunkB := mk(b, "main"), mk(b, "trunk")
-	mustExec(`UPDATE repository_branches SET is_default = true WHERE id = $1`, mainB.ID().String())
+	mustExec(`UPDATE repository_branches SET is_default = true, last_commit_sha = 'abc1234' WHERE id = $1`, mainB.ID().String())
 	if n, s := source(b); n != "main" || s != "" {
 		t.Fatalf("legacy: %s %q", n, s)
 	}

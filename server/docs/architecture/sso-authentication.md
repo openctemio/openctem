@@ -544,8 +544,10 @@ Every federated login:
    no second account is created and the login is not refused. The new address
    is stored only when no other account holds it, and, for organization SSO,
    only when the organization DNS-verified its domain (social logins rely on
-   the provider's verified email). Otherwise the account keeps its email and
-   the reason is logged.
+   the provider's verified email). An address on a domain an organization proved
+   moves only to another domain of the same organization, whichever provider
+   sends the change. Otherwise the account keeps its email and the reason is
+   logged; the sign-in goes on.
 2. **Otherwise falls back to the email**, under the existing guards
    (proof-before-link, cross-IdP Case 3, DNS-verified domain for an unbound
    account of the same provider type, SAML membership + domain proof). An

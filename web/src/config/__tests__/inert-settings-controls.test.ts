@@ -52,11 +52,6 @@ const HIDDEN: Array<{ file: string; text: string; why: string }> = [
     text: 'htmlFor="date-format"',
     why: 'a personal date and time format that no date formatter read (research 273 D9)',
   },
-  {
-    file: 'features/asset-lifecycle/components/lifecycle-settings-form.tsx',
-    text: 'Manual reactivation grace',
-    why: 'nothing reads manual_reactivation_grace_days',
-  },
 ]
 
 describe('inert settings controls stay hidden', () => {

@@ -60,6 +60,14 @@ describe('AppToaster', () => {
     expect(await toasterPosition()).toEqual(['bottom', 'right'])
   })
 
+  it('stands above a pinned save bar, not over its Save button', async () => {
+    viewport(false)
+    const list = await toaster()
+    expect(list?.getAttribute('style') ?? '').toContain(
+      '--offset-bottom: calc(24px + var(--toast-bottom-inset, 0px))'
+    )
+  })
+
   it('follows the dark theme instead of the sonner light default', async () => {
     viewport(false)
     theme.resolved = 'dark'

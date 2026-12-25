@@ -36,6 +36,7 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 		}
 		registerAITriageRoutes(router, handler.NewAITriageHandler(nil, logger.NewNop()), as, nil,
 			gate.RequireModule("ai_triage"))
+		registerAICheckRoutes(router, &handler.AICheckHandler{}, as, nil, gate.RequireModule("ai_triage"))
 		rec := httptest.NewRecorder()
 		router.(interface{ Handler() http.Handler }).Handler().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 		return rec.Code, rec.Body.String()
@@ -53,6 +54,27 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 		{http.MethodDelete, finding + "/request"},
 		{http.MethodDelete, finding + "/waiting"},
 		{http.MethodGet, "/api/v1/organization/settings/ai/queue"},
+		{http.MethodGet, "/api/v1/findings/ai-checks"},
+		{http.MethodPost, "/api/v1/findings/ai-checks"},
+		{http.MethodGet, "/api/v1/findings/018f5a1e-0000-7000-8000-0000000000cc/ai-check"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc"},
+		{http.MethodPatch, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/start"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/run"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/suspend"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/reactivate"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/cancel"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/claim"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/trial"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/trial/additions"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/judgements/018f5a1e-0000-7000-8000-0000000000cc"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/unanswered"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/export"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups/k"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups/k/preview"},
+		{http.MethodPost, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answer-groups/k/apply"},
+		{http.MethodGet, "/api/v1/findings/ai-checks/018f5a1e-0000-7000-8000-0000000000cc/answers/018f5a1e-0000-7000-8000-0000000000cc"},
 	}
 	for _, rt := range routes {
 		code, body := serve(off, rt.method, rt.path)

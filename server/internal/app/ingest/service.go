@@ -96,6 +96,10 @@ type Service struct {
 	// audit_log_chain_append), whichever path wrote it.
 	auditSvc *auditapp.AuditService
 
+	// stepUp asks for a recent re-authentication before the policy for
+	// unsolicited results is loosened (quarantine.go).
+	stepUp shared.RecentAuthGate
+
 	// assetExposureProjector promotes recon-discovered assets (open ports,
 	// exposed services, TLS certificates) into the Exposure Register. Runs
 	// post-asset-insert, best-effort. Nil-safe: when unwired, recon assets are
@@ -505,6 +509,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(),
 			"report_id", reportID, "values_capped", n)
 	}
+	// Then what is longer than its column: stored shortened, kept complete in
+	// the source data, counted on the receipt (long_values.go).
+	shortened := shortenLongValues(report)
 
 	// Result binding (RFC-040 §5.3). A server-side ingest (synthetic sensor,
 	// zero id) is trusted. A sensor report without a command passes the
@@ -593,6 +600,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	}
 	output.addOutcome(ingestreceipt.OutcomeUnresolvedRef, opts.FindingsRefusedBeforeIngest)
 	output.addOutcome(ingestreceipt.OutcomeOutOfContract, outOfContract)
+	for code, n := range shortened {
+		output.addOutcome(code, n)
+	}
 	if holds != nil {
 		output.HeldAssetRefs, output.HeldFindings, output.HoldLost = holds.assetRefs, holds.findings, holds.lost
 	}

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -87,12 +86,7 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.service.ImportCSVAssetsGuarded(r.Context(), tenantID, r.Body, guard)
 	if err != nil {
-		if strings.Contains(err.Error(), "validation") {
-			apierror.BadRequest(err.Error()).WriteJSON(w)
-		} else {
-			h.logger.Error("CSV import failed", "error", err)
-			apierror.InternalServerError("import failed").WriteJSON(w)
-		}
+		apierror.WriteServiceError(w, h.logger, err, "Asset")
 		return
 	}
 	h.auditImport(r, "csv", result)

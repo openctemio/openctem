@@ -184,6 +184,12 @@ export interface WorkflowEdge {
 // WORKFLOW
 // ============================================
 
+export interface WorkflowSummary {
+  trigger_type?: string
+  step_count: number
+  steps: { node_type: string; kind?: string }[]
+}
+
 export interface Workflow {
   id: string
   tenant_id: string
@@ -191,6 +197,8 @@ export interface Workflow {
   description?: string
   is_active: boolean
   tags?: string[]
+  /** What a list answer says of the graph: kinds only, no configuration. */
+  summary?: WorkflowSummary
   nodes?: WorkflowNode[]
   edges?: WorkflowEdge[]
   total_runs: number

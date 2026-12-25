@@ -198,15 +198,15 @@ func (m *mockRepository) RecordAudit(_ context.Context, ruleID shared.ID, action
 	return nil
 }
 
-func (m *mockRepository) ExpireRules(_ context.Context) (int64, error) {
-	count := int64(0)
+func (m *mockRepository) ExpireRules(_ context.Context) ([]ExpiredRule, error) {
+	var expired []ExpiredRule
 	for _, rule := range m.rules {
 		if rule.IsExpired() && rule.Status() == RuleStatusApproved {
 			// Would normally update status
-			count++
+			expired = append(expired, ExpiredRule{ID: rule.ID(), TenantID: rule.TenantID(), Name: rule.Name()})
 		}
 	}
-	return count, nil
+	return expired, nil
 }
 
 func (m *mockRepository) FindSuppressionsByFinding(_ context.Context, findingID shared.ID) ([]*FindingSuppression, error) {

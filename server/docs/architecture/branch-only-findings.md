@@ -17,8 +17,8 @@ Migration `001138_finding_branch_only`. RFC-051 §5 (CI uploads).
 branch is
 
 - the repository's default branch (`is_default`), or
-- protected (`is_protected`, read from the code host by repository import or
-  set by an administrator), or
+- protected (`is_protected`, read from the code host by repository import,
+  signed in the token of a GitLab run (above), or set by an administrator), or
 - in a repository with **no known default branch yet**: nothing is hidden
   until the platform knows which branch is the baseline.
 
@@ -30,6 +30,94 @@ repository shows it.
 
 A branch that no longer exists counts (fail open: a finding is never hidden by
 a missing row). Feature, hotfix, develop and other branches do not count.
+
+## Which branch is the default
+
+A repository has one default branch. Every reader of "the" default branch (the
+CI gate and its baseline, reopening, the package list, code scanning, the
+branch API) takes the same one (`defaultBranchIDSQL`). When more than one row
+is marked, the order is: a mark whose source is known, then a branch that was
+reported on, then the oldest.
+
+Who may name it, strongest first:
+
+1. a person (`admin`): never changed by a run;
+2. the code host (`connection`, `provider`): replaces everything below;
+3. a scan report or CI run of the default branch (`inferred`), stored once;
+4. the CI trust configuration's default branch: used to judge a run while
+   none of the above is stored. It covers many repositories and says `main`
+   when left empty, so it is not stored on a repository by itself.
+
+A repository row also says `main` when nobody named a default branch. That
+alone is **not** a default branch: a branch `main` marked default without a
+source, never reported on, in a repository without a clone address counts as
+"not known". The next verified CI run takes such a mark off
+(`ClearAssumedDefault`, under the repository's default branch lock): the
+branch row stays, no finding is changed, and the change is in the audit log
+(`branch.set_default`) and in the repository's history. If two marked branches
+were both reported on, the run changes nothing: the order above decides until
+a person sets one.
+
+**A default branch renamed at the code host** moves the mark in one write: the
+new branch gets it, the old one loses it, the rows and the findings of both
+stay, and the change is in the audit log and in the repository's history. The
+next run on the new default reopens what stayed closed and lists what was left
+out. The platform learns it from
+
+- the GitLab connection, at a run. The answer is kept for an hour; a push on
+  another branch that GitLab signed as protected asks again, at most once a
+  minute;
+- the repository sync, also when the branches cannot be listed;
+- the signed GitHub webhook of the integration (`push` and `repository`
+  events; each names the default branch).
+
+A default a person chose stays. When the code host names the branch that is
+already marked, but by nobody or only by a report, the mark becomes the code
+host's; no default changed, so there is no entry in the log or the history.
+
+A default branch that was never scanned is no comparison: the verdict says so
+and names the branch that was scanned last, with the date. Only what a scan
+leaves counts as one (a CI run of the branch with a report, a finding seen
+there, a recorded scan), not the last commit an import or a webhook stores
+(`branchScannedSQL`).
+
+Without any of these nobody tells the platform. A GitLab token still signs that
+the pushed branch is protected (`ref_protected`), and the new default usually
+is: the branch is then marked protected with the source `claim`
+(`repository_branches.protected_source`, migration
+`repository_branch_protected_source`). What comes back there reopens and what
+is new there is listed. Such a mark
+
+- never moves the default branch and is never put on it;
+- is no baseline of the CI gate, so no verdict changes;
+- closes no finding: a scan of the branch only marks its own copies fixed,
+  and the next scan of the default branch closes the finding;
+- never replaces what a person said, and a later token of the same branch
+  takes off only a mark a token gave. It also goes when the branch stops
+  being the default.
+
+GitHub tokens sign nothing of the kind: without the webhook or the sync, a
+person sets the default branch.
+
+**Closing needs exactly one default branch.** While it is not known, or more
+than one is marked, no scan closes a finding of the repository, on any branch;
+a finding that comes back still opens. The CI verdict says so (`closing_off`,
+informational; not on a request, a fork or a tag, which never close anything)
+with what to do, and the log names the run. A full scan also
+closes only findings whose own branch is the one it scanned, and none that
+another counting branch has open. A finding whose own branch is gone follows
+the default branch when a scan of it reports the finding; one never reported
+there stays open, because no scan of the default branch proves it fixed.
+
+What happens while the default branch is **not known**:
+
+| Reader | Behaviour |
+|---|---|
+| CI gate | the trust configuration's branch is the comparison. Without a scan of it every finding counts as new, and the verdict says so with the reason `no_baseline` and what to do |
+| Closing | nothing closes; the verdict says so |
+| Reopening | a finding a scan closed as fixed that any branch reports again reopens. A request, a fork and a tag are never the default branch and reopen nothing |
+| Lists and counts | findings of every branch count (above); one that was left out while another branch was marked default counts from the next report of it |
+| Packages | packages are added to the repository's list, none is removed |
 
 ## The mark
 
@@ -141,6 +229,44 @@ command-bound run that completed by itself, or a judged CI run that
 qualifies. An unbound report (warn mode) marks nothing fixed, whatever
 coverage it claims, and a CI upload marks nothing until its run is judged.
 
+### Which run is newer
+
+The newest commit's scan decides. The order of runs is the pipeline number the
+code host signed in the token (`ci_runs.external_run_id`), compared only within one
+code host, repository and branch. The number is given when the pipeline
+starts; a job or a pipeline run again keeps it. The runner's clock never
+decides, and neither does who uploads last
+(`internal/infra/postgres/ci_run_order.go`).
+
+A run is **older** when a pipeline with a higher number, for another commit,
+reported on the same branch before it. The same commit scanned again is never
+older.
+
+| The run is | adds findings | reopens | closes | last commit, package list |
+|---|---|---|---|---|
+| the newest, or of the same commit | yes | yes | yes, with the proof below | sets them |
+| older | yes | no, once a newer run scanned completely with the same tool and no longer reported it | nothing a newer run scanned with the same tool | adds packages, removes none; the last commit stays |
+| not comparable (a provider without growing numbers, a request, a fork, a tag) | yes | by time | as before | as before |
+
+- A finding closed by a CI run reopens when the run that reports it follows
+  the one that closed it, whatever time the report carries; also when the
+  closing run scanned another branch, which says nothing about this one.
+- A finding closed by a person or by another source reopens by time: the
+  report's, never earlier than the start of its CI run by the platform's clock.
+- An older run that sees a closed finding leaves it closed and writes "Seen
+  again in an older commit. Not reopened." in its timeline, once per run.
+- A finding only an older run reports is stored open; the next run of the
+  branch closes it when it is gone.
+- A quick job of another tool on a newer commit makes no scan older: the tools
+  and what they scanned are compared.
+- The part of the repository a run covered is not compared. A finding an older
+  run reports also stays closed when the newer run of the same tool scanned
+  another part (another path, or jobs that split the work); the next run that
+  reports it reopens it.
+
+GitHub and GitLab numbers grow. The numbers of the other providers are not
+compared.
+
 ### CI runs that close findings
 
 When a CI run's first verdict is stored (`cirun.Service.closeCoveredFindings`)
@@ -172,12 +298,49 @@ nothing:
   above;
 - on the default branch, a finding closes when the run did not report it,
   its last sighting was an evaluated CI run of the same pipeline (the CI
-  scan profile: one repository workflow) and nothing saw it after, it passes
+  scan profile: one repository workflow) and nothing saw it after, the run
+  ran the same rules (below), it passes
   the guards of the default-branch close and no counting branch has it open.
   The blinding guard (more than 100 findings and more than half of the
   tool's open findings) holds a mass close: nothing closes and every
   candidate goes to Ready to close for an administrator. The organization's
   closing mode decides per finding (`ci_default_branch`).
+
+#### The same rules
+
+A scan that no longer reports a finding proves it fixed only when it ran the
+rules that found it. This holds for CI runs and for sensor scans of a
+repository, on every branch (`internal/infra/postgres/finding_rules_changed.go`).
+The run's tool block is compared with that of the finding's last sighting
+(for CI the last push run that reported it, `ci_runs.tools`; for a sensor the
+header of its report):
+
+| Last sighting and this run | An unreported finding |
+|---|---|
+| Every content release (`tool.content`: name and SHA-256, or version) of the last sighting is among the run's | closes |
+| A content release is missing or different, or only one of the two names its content | stays open |
+| Neither names its content, same tool version (or none on both sides) | closes |
+| Neither names its content, another tool version | stays open |
+| The record of the last sighting is gone (retention: sensor reports after 30 days, the findings of a CI run after 90) | stays open |
+| The last sighting's report carried no tool block, or this run carried none or left no stored report | closes |
+
+A finding that stays open is marked no longer reported (`observation_state`
+`stale`) and its timeline says why, once (`rules_changed` or
+`rules_unknown`). When the new rules report it again and then stop, it closes
+as usual. A finding that was fixed at the same time as the rules changed stays
+open as "no longer reported" and has to be closed by hand; the findings
+list finds them with the filter Observation "Not seen recently"
+(`observation: stale`). Dependency and container
+image findings are left out: an advisory database finds them, not rules, and
+it changes every day. The databases `trivy-db` and `trivy-java-db` in
+`tool.content` are not compared.
+
+For CI the last sighting is looked for in the repository's 20 newest push runs
+and only then in the whole history. With 10,000 findings missing from one run
+and 200 runs of history the statements take 0.5 to 0.7 s; when none of them is
+in the newest 20 of 500 runs, about 10 s. A statement stopped at the database
+role's limit (60 s by default) closes nothing: the upload is stored and the
+next run tries again.
 
 How a CI upload's `coverage_type` is trusted per branch is in
 `shift-left-ci-scanning.md`.
@@ -227,6 +390,10 @@ each check on `idx_ci_run_findings_tenant_fingerprint`; its branch sweep:
 
 ## Tests
 
+- `tests/integration/one_default_branch_test.go`,
+  `internal/infra/postgres/default_branch_db_test.go`: one default branch for
+  every reader, the repair by a run (also of crossing runs), a person's
+  choice, and the table of a default branch that is not known.
 - `internal/infra/postgres/finding_branch_only_db_test.go`: marking by branch
   kind, promotion (and its SLA restart) by a counting sighting and by branch
   reclassification, the default list, expiry with its activity, and the

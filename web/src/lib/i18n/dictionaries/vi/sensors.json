@@ -1125,6 +1125,7 @@
   "sensors.pair.err.rateLimited": "Quá nhiều lần thử. Hãy đợi vài phút rồi thử lại.",
   "sensors.pair.err.reject": "Không thể từ chối yêu cầu",
   "sensors.pair.err.repairNotAcknowledged": "Yêu cầu này thay khóa của một sensor có sẵn (hoặc thêm sensor mới). Hãy xem lại và xác nhận.",
+  "sensors.pair.err.replaced": "Sensor đã yêu cầu lại. Hãy kiểm tra mã mới.",
   "sensors.pair.err.stepUpFailed": "Xác thực lại thất bại. Hãy kiểm tra mã hoặc mật khẩu.",
   "sensors.pair.err.stepUpRequired": "Hãy xác thực lại để duyệt: nhập mã xác thực hoặc mật khẩu của bạn.",
   "sensors.pair.fact.expired": "đã hết hạn",

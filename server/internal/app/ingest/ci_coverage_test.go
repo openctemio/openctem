@@ -22,11 +22,17 @@ type ciCovRepo struct {
 	proposals []vulnerability.ClosureProposalRecord
 	// sweptSources are the sources of each branch sweep.
 	sweptSources [][]string
+	// newer are the sources a newer run of the branch scanned already.
+	newer []string
 }
 
 func (r *ciCovRepo) AutoFixBranchOccurrencesNotInRun(_ context.Context, _, _ shared.ID, _ string, sources []string, _ shared.ID) ([]shared.ID, error) {
 	r.sweptSources = append(r.sweptSources, sources)
 	return []shared.ID{r.fixed}, nil
+}
+
+func (r *ciCovRepo) SourcesOfNewerRuns(context.Context, shared.ID, shared.ID, string, []string) ([]string, error) {
+	return r.newer, nil
 }
 
 func (r *ciCovRepo) CIRunCoverageStaleFindings(_ context.Context, _ shared.ID, q ingestreport.CIRunCoverageQuery) ([]shared.ID, int, int, error) {
@@ -119,5 +125,20 @@ func TestCIRunCoverage_ToolClosesOnlyItsSources(t *testing.T) {
 	}
 	if len(out.Resolved) != 3 {
 		t.Fatalf("resolved %d", len(out.Resolved))
+	}
+}
+
+// A run that a newer run of the branch followed closes nothing of what that
+// one scanned.
+func TestCIRunCoverage_OlderRunClosesNothing(t *testing.T) {
+	svc, repo, in := ciCoverageCase(t, 1, 10, true)
+	repo.newer = []string{"sast"}
+	if out := svc.EvaluateCIRunCoverage(context.Background(), in); len(out.Resolved)+len(out.Proposed)+len(repo.sweptSources) != 0 {
+		t.Fatalf("an older run closed something: %+v, sweeps %v", out, repo.sweptSources)
+	}
+	in.Tools[0].Sources = []string{"sast", "secret"}
+	svc.EvaluateCIRunCoverage(context.Background(), in)
+	if len(repo.sweptSources) != 1 || len(repo.sweptSources[0]) != 1 || repo.sweptSources[0][0] != "secret" {
+		t.Fatalf("sources swept: %v, want only secret", repo.sweptSources)
 	}
 }

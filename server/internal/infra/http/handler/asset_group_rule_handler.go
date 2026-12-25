@@ -246,9 +246,16 @@ func (h *AssetGroupHandler) auditRuleChange(r *http.Request, id shared.ID, ch *a
 	}
 }
 
-// auditWidened records members added to a group that teams or scans use.
+// auditWidened records members added to a group, as a widening when teams or
+// scans use the group.
 func (h *AssetGroupHandler) auditWidened(r *http.Request, id shared.ID, imp *asset.RuleImpact, how string, added int) {
-	if h.auditService == nil || imp == nil || !imp.Widens {
+	if h.auditService == nil {
+		return
+	}
+	if imp == nil || !imp.Widens {
+		if added > 0 {
+			h.recordMembers(r, id, "Assets added to the asset group ("+how+")", added, nil)
+		}
 		return
 	}
 	event := auditapp.NewSuccessEvent(auditdom.ActionAssetGroupRuleWidened, auditdom.ResourceTypeAssetGroup, id.String()).
@@ -312,7 +319,9 @@ func (h *AssetGroupHandler) PasteAssets(w http.ResponseWriter, r *http.Request) 
 		h.handleServiceError(w, err)
 		return
 	}
-	h.auditWidened(r, id, res.Impact, "paste", res.Added)
+	if !req.DryRun {
+		h.auditWidened(r, id, res.Impact, "paste", res.Added)
+	}
 	writeRuleJSON(w, http.StatusOK, res)
 }
 

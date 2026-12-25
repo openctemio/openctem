@@ -139,7 +139,7 @@ func (s *VulnerabilityService) sendTenantDigests(ctx context.Context, store appr
 	titles := make(map[shared.ID]string, len(findings))
 	for _, f := range findings {
 		if f.TenantID() == tid {
-			titles[f.ID()] = f.Title()
+			titles[f.ID()] = findingNameText(f)
 		}
 	}
 	now := time.Now()

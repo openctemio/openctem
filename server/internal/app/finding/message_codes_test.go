@@ -352,3 +352,25 @@ func TestFindingNotice_PartsNotAnEnglishSentence(t *testing.T) {
 		t.Fatalf("invalid message: %v", err)
 	}
 }
+
+// The severity-request notice names a finding without a title by its message;
+// a password or token in it never reaches the bell.
+func TestNotifySeverityApprovers_MasksMessageSecrets(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh,
+		"Connects with https://admin:Sup3rSecretPw@db.internal.example/app using token=abcdef1234567890abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inApp := &capturedInApp{}
+	s := &VulnerabilityService{logger: logger.NewNop(), approvalInApp: inApp}
+	req := &vulnerability.SeverityRequest{PreviousSeverity: vulnerability.SeverityHigh, RequestedSeverity: vulnerability.SeverityLow}
+	s.notifySeverityApprovers(context.Background(), f, req, []shared.ID{shared.NewID()})
+	m := msgOf(t, inApp)
+	name, _ := m.Params["finding"].(string)
+	if name == "" || strings.Contains(name, "Sup3rSecretPw") || strings.Contains(name, "abcdef1234567890abcdef") {
+		t.Fatalf("notice names the finding with a secret: %q", name)
+	}
+	if strings.Contains(inApp.got[0].Body, "Sup3rSecretPw") || strings.Contains(inApp.got[0].Body, "abcdef1234567890abcdef") {
+		t.Fatalf("notice body carries a secret: %q", inApp.got[0].Body)
+	}
+}

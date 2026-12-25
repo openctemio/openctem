@@ -96,9 +96,9 @@ type BranchStore interface {
 // BaselineReader reads which findings are open on a branch.
 type BaselineReader interface {
 	FingerprintsOpenOnBranch(ctx context.Context, tenantID, branchID shared.ID, fingerprints []string) ([]string, error)
-	// BranchCountsAsExposure: the branch is default, protected, or of type
-	// main or release (a release line, never a feature branch).
-	BranchCountsAsExposure(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
+	// BranchMayBeBaseline: the branch is the default or a protected one
+	// that a person or the code host's own list named (never by its name).
+	BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
 }
 
 // ReportIngester applies a run's report (internal/app/ingest).
@@ -744,7 +744,8 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name())
+	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), protectedPush(c))
+	s.recordProtectedClaim(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), defaultBranch, c)
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)
@@ -1277,15 +1278,18 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// The tool block is self-declared: a label on the run, sanitized and
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
-		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report)}}); err != nil {
+		label := cirun.ToolLabel{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report),
+			Stated: ingest.ReportStatesTechnique(report), Content: toolContent(report.Tool)}
+		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID, []cirun.ToolLabel{label}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
-		// A report of a capability that failed in an earlier attempt clears
-		// that capability, and only that one: the report's tool name is
-		// matched against the tool registry.
-		if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, report.Tool.Name); err != nil {
-			return nil, fmt.Errorf("clear carried capabilities: %w", err)
+		// A report that did a capability which failed in an earlier attempt
+		// clears that capability, and only that one. What a tool found before
+		// it failed again clears nothing.
+		if !targetFailed(report) {
+			if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, label); err != nil {
+				return nil, fmt.Errorf("clear carried capabilities: %w", err)
+			}
 		}
 		s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	}
@@ -1294,6 +1298,20 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	s.raiseSecretExposure(ctx, run, report, out)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
+}
+
+// targetFailed reports whether the report says its scan did not finish.
+func targetFailed(report *ctis.Report) bool {
+	return slices.ContainsFunc(report.Metadata.Targets, func(t ctis.TargetOutcome) bool { return t.State == ctis.TargetFailed })
+}
+
+// toolContent is the content releases (rule packs) a report's tool declared.
+func toolContent(t *ctis.Tool) []cirun.ToolContent {
+	out := make([]cirun.ToolContent, 0, len(t.Content))
+	for _, c := range t.Content {
+		out = append(out, cirun.ToolContent{Name: c.Name, Version: c.Version, SHA256: c.SHA256})
+	}
+	return out
 }
 
 // auditUpload records a report the run uploaded: who (the CI identity from
@@ -1330,7 +1348,9 @@ const repoAssetRef = "ci-repository"
 // ScopeReport limits a report to the run's repository: every asset must be
 // that repository, or the container image the run scanned (else
 // ErrReportOutOfScope); every finding is attached to the repository, the
-// only asset left, and the branch information is the run's.
+// only asset left, and the branch information is the run's. A CTIS document
+// was validated before (DecodeReport), so a reference cleared here is one the
+// cut itself broke.
 func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	want := asset.NormalizeName(run.Repository, asset.AssetTypeRepository, "")
 	repoValue, err := ctis.CanonicalRepository(run.Repository)
@@ -1393,6 +1413,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	if report.Metadata.CoverageType == ctis.CoverageFull && (!run.IsDefaultBranch || run.Fork) {
 		report.Metadata.CoverageType = ctis.CoveragePartial
 	}
+	ingest.DropDanglingRefs(report)
 	return nil
 }
 

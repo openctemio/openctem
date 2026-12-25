@@ -224,6 +224,13 @@ connection plan again. `FindingRepository.CreateBatchWithResult` calls it once p
 transaction of its own with a statement limit of 3 s. One import at a time refreshes; another skips it, and so does one
 that would wait more than 200 ms for the table. A failure is logged and never fails the import.
 
+The same call refreshes a table that is recorded with 0 rows while its file is at least 256 KB, whatever its size
+(migration `growing_stats_recorded_as_empty`, [spec](../specs/import-statistics-empty-table.md)): what remains after most
+findings were deleted. It does so at most once a minute, or sooner when 5,000 rows were written since. Over 32 MB it
+takes a small sample first and the usual one only when the small one sees no rows. Both rules also cover the dashboard's
+queue `dash_dirty_assets`, which is emptied all the time. The function refuses a transaction that has written something
+(`in_transaction`), because `ANALYZE` keeps its lock until the transaction ends.
+
 It is `SECURITY DEFINER` without input and with a fixed list of tables, because the API's role does not own them
 ([database-roles.md](../deployment/database-roles.md)). Add a table to the list only after measuring that its imports
 slow down the same way. `TestFirstImportReadsTheSamePerBatch_DB` counts the index entries read per batch.

@@ -83,7 +83,7 @@ step-up; at most 50 rules. Both are compare-and-swap section writes
 
 ```json
 {
-  "id": "uuid", "name": "Active scans on production", "enabled": true, "monitor": false,
+  "id": "uuid", "name": "Active scans on assets tagged production", "enabled": true, "monitor": false,
   "conditions": {
     "min_intensity": "active", "tools": ["hydra"], "asset_tags": ["production"],
     "min_criticality": "high", "crown_jewel": true, "dynamic_selectors": true,
@@ -151,7 +151,9 @@ A tag that an enabled approval rule reads (for example `production`) is a
 governing tag: only an owner or administrator can add or remove it on an
 asset, and no import can set it (asset-schema.md, "Governing tags"). Removing
 the tag to avoid the approval therefore needs the same authority as editing
-the rule.
+the rule. The rule reads tags only: a production asset without the tag needs no
+approval under it, and neither the environment of an asset nor that of its
+groups is read.
 
 Off (default) · Light (intrusive scans, one approval, justification) ·
 Standard (Light + active scans on production-tagged, high-criticality or

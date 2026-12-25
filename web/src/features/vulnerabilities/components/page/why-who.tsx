@@ -80,7 +80,7 @@ export function WhyCard({
                     <TableCell className="font-mono text-xs text-success">
                       {c.recommended_fix || (
                         <span className="font-sans text-muted-foreground">
-                          {t('vulnPage.why.noFix', 'No fix known')}
+                          {t('vulnPage.why.noFix', 'Fix not known')}
                         </span>
                       )}
                     </TableCell>
@@ -125,7 +125,7 @@ export function WhyCard({
                       {u.no_fix_findings > 0 && (
                         <>
                           {' '}
-                          {t('vulnPage.why.noFixCount', '{count} more have no known fix', {
+                          {t('vulnPage.why.noFixCount', '{count} more with fix not known', {
                             count: u.no_fix_findings,
                           })}
                         </>

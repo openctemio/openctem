@@ -25,7 +25,7 @@ func TestFixableOnly(t *testing.T) {
 
 	v := judge(policy, finding("sca", false, false))
 	if v.Verdict != VerdictPass || len(v.Reasons) != 1 || v.Reasons[0].Mode != FindingModeComment ||
-		!strings.Contains(v.Reasons[0].Message, "no fixed version") {
+		!strings.Contains(v.Reasons[0].Message, "fixed version not known") {
 		t.Fatalf("unfixable: %+v", v)
 	}
 	if v := judge(policy, finding("sca", true, false)); v.Verdict != VerdictFail {

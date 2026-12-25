@@ -35,6 +35,12 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/features/mcp-oauth/components/mcp-policy-card', () => ({
   McpPolicyCard: () => <div>policy card</div>,
 }))
+vi.mock('@/features/mcp-oauth/components/approved-publishers-card', () => ({
+  ApprovedPublishersCard: () => null,
+}))
+vi.mock('@/features/mcp-oauth/components/unverified-apps-card', () => ({
+  UnverifiedAppsCard: () => null,
+}))
 vi.mock('@/features/mcp-oauth/components/org-clients-card', () => ({ OrgClientsCard: () => null }))
 vi.mock('@/features/mcp-oauth/components/mcp-status-strip', () => ({
   McpStatusStrip: () => <div>status strip</div>,
@@ -86,6 +92,18 @@ describe('AI assistants settings page', () => {
     expect(screen.getByTestId('mcp-key-off')).toHaveTextContent(/refuses this key/)
     vi.unstubAllGlobals()
   })
+
+  it.each(['applications', 'connections', 'policy'])(
+    'opens the key dialog from the %s tab at once',
+    async (tab) => {
+      role = 'owner'
+      perms = new Set(['integrations:api_keys:write', 'settings:read'])
+      setTabParam(tab)
+      render(<MCPSettingsPage />)
+      await userEvent.click(screen.getByRole('button', { name: 'Generate key' }))
+      expect(await screen.findByRole('dialog', { name: 'Generate an MCP key' })).toBeInTheDocument()
+    }
+  )
 
   it('says nothing of the kind while MCP is on', async () => {
     role = 'owner'

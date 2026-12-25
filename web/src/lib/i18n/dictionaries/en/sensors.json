@@ -1125,6 +1125,7 @@
   "sensors.pair.err.rateLimited": "Too many attempts. Wait a few minutes and try again.",
   "sensors.pair.err.reject": "Could not reject the request",
   "sensors.pair.err.repairNotAcknowledged": "This request replaces the key of an existing sensor (or adds a new one). Review it again and confirm which.",
+  "sensors.pair.err.replaced": "The sensor asked again. Check the new code.",
   "sensors.pair.err.stepUpFailed": "Re-authentication failed. Check the code or password.",
   "sensors.pair.err.stepUpRequired": "Re-authenticate to approve: enter your authenticator code or password.",
   "sensors.pair.fact.expired": "expired",

@@ -1,4 +1,5 @@
 {
+  "businessContext.criticalNote": "Khi xếp hạng phát hiện, các tài sản của mục này được coi là tài sản trọng yếu: lỗ hổng đã bị khai thác thực tế trên chúng là P0, kể cả khi không thể tiếp cận.",
   "businessContext.keyNumbers": "Số liệu chính",
   "businessContext.lower.help": "Hạ mức có thể hạ ưu tiên các phát hiện của nó; hãy nêu lý do.",
   "businessContext.lower.locked": "Chỉ chủ sở hữu, quản trị viên hoặc trưởng chương trình được đổi mức quan trọng, đơn vị cha hoặc tài sản.",

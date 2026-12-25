@@ -103,7 +103,34 @@ func (s *Service) Coverage(ctx context.Context, tenantID shared.ID, in CoverageI
 	start := min((page-1)*perPage, len(matched))
 	end := min(start+perPage, len(matched))
 	out.Items = matched[start:end]
+	if err := s.addOtherBranches(ctx, tenantID, out.Items); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// addOtherBranches says of the repositories on the page whose default branch
+// has no scan where they were scanned instead.
+func (s *Service) addOtherBranches(ctx context.Context, tenantID shared.ID, items []cirun.RepositoryCoverage) error {
+	var ids []shared.ID
+	for i := range items {
+		if items[i].NeedsOtherBranch() {
+			ids = append(ids, items[i].Repository.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := s.repo.OtherBranchScans(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if o, ok := found[items[i].Repository.ID]; ok {
+			items[i].OtherBranch = &o
+		}
+	}
+	return nil
 }
 
 func coverageMatches(r cirun.RepositoryCoverage, in CoverageInput, q string) bool {

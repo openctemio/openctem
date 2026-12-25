@@ -10,6 +10,7 @@
  */
 
 import { CONSOLE_CSRF_COOKIE } from '@console/lib/csrf-cookie'
+import { SECOND_APPROVAL_REQUIRED } from './second-approval'
 
 export const ADMIN_API = '/api/v1/admin'
 /** The page CSRF cookie, echoed only by the sign-in steps before a session exists. */
@@ -62,6 +63,8 @@ export interface AdminStepUpRequest {
    * security key, and gives up at once when the administrator has none.
    */
   formCode: boolean
+  /** The action asks each time: a confirmation covers it and nothing else. */
+  everyTime?: true
   /**
    * The one action a security key has to confirm, named by the API's refusal
    * (details.action). Without it the key opens the five-minute window.
@@ -131,7 +134,7 @@ export function isBackgroundRead(now: number = Date.now()): boolean {
  * an audit chain re-signed, ...) needs another super admin's approval first:
  * the API answers 428 with this code and names the action and its exact target.
  */
-export const SECOND_APPROVAL_REQUIRED = 'SECOND_APPROVAL_REQUIRED'
+export { SECOND_APPROVAL_REQUIRED }
 
 /** What a SECOND_APPROVAL_REQUIRED refusal names. */
 export interface AdminApprovalNeeded {
@@ -140,6 +143,19 @@ export interface AdminApprovalNeeded {
   target_label?: string
   /** The caller's open request for the same action and target, if any. */
   pending_approval_id?: string
+  /** The reason typed for the refused action: the request starts with it. */
+  reason?: string
+  /** See AdminApprovalContext. */
+  keepPage?: boolean
+  onSent?: () => void
+}
+
+/** What the page that starts an action needs from the approval dialog. */
+export interface AdminApprovalContext {
+  /** The page shows something it cannot show again: offer no link away from it. */
+  keepPage?: boolean
+  /** Called when the approval was asked for (not when the dialog is closed). */
+  onSent?: () => void
 }
 
 let approvalPrompt: ((needed: AdminApprovalNeeded) => void) | null = null
@@ -147,6 +163,12 @@ let approvalPrompt: ((needed: AdminApprovalNeeded) => void) | null = null
 /** Registers the console's approval dialog (one per console shell). */
 export function setAdminApprovalPrompt(prompt: ((needed: AdminApprovalNeeded) => void) | null) {
   approvalPrompt = prompt
+}
+
+function typedReason(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object' || !('reason' in body)) return undefined
+  const { reason } = body as { reason?: unknown }
+  return typeof reason === 'string' && reason.trim() ? reason.trim() : undefined
 }
 
 function approvalNeeded(err: unknown): AdminApprovalNeeded | null {
@@ -162,7 +184,9 @@ export class AdminApiError extends Error {
     readonly status: number,
     readonly code?: string,
     /** The API's structured detail for the refusal, when it sends one. */
-    readonly details?: unknown
+    readonly details?: unknown,
+    /** The answer's Retry-After header (seconds or an HTTP date). */
+    readonly retryAfter?: string
   ) {
     super(message)
     this.name = 'AdminApiError'
@@ -184,6 +208,8 @@ export interface AdminFetchInit {
   body?: unknown
   /** A code the caller already asked for (sent as the step-up header). */
   stepUpCode?: string
+  /** For the approval dialog, should the action need one; never sent. */
+  approval?: AdminApprovalContext
 }
 
 /**
@@ -241,6 +267,8 @@ function stepUpRequest(
   codeOwner: 'none' | 'caller' | 'dialog'
 ): AdminStepUpRequest | null {
   if (!(err instanceof AdminApiError)) return null
+  const everyTime =
+    (err.details as { every_time?: unknown } | undefined)?.every_time === true || undefined
   const named = (err.details as { action?: unknown } | null | undefined)?.action
   const action = typeof named === 'string' ? named : undefined
   if (err.code === ADMIN_STEP_UP_REQUIRED) {
@@ -248,14 +276,15 @@ function stepUpRequest(
     return {
       keyOnly: false,
       formCode: false,
+      everyTime,
       action,
       problem: codeOwner === 'dialog' ? err.message : undefined,
     }
   }
   if (err.code === WEBAUTHN_REQUIRED && err.status === 403)
-    return { keyOnly: true, formCode: false, action }
+    return { keyOnly: true, formCode: false, action, everyTime }
   if (err.code === ADMIN_FORM_STEP_UP_REQUIRED && err.status === 401 && codeOwner === 'none')
-    return { keyOnly: true, formCode: true }
+    return { keyOnly: true, formCode: true, everyTime }
   return null
 }
 
@@ -276,7 +305,8 @@ export async function adminFetch<T>(path: string, init: AdminFetchInit = {}): Pr
       // another super admin, then repeat it.
       const needed = approvalNeeded(err)
       if (needed) {
-        approvalPrompt?.(needed)
+        const reason = typedReason(request.body)
+        approvalPrompt?.({ ...needed, ...(reason ? { reason } : {}), ...request.approval })
         throw err
       }
       const prompt = stepUpPrompt
@@ -354,7 +384,8 @@ async function adminRequest<T>(
       body.message || body.error || res.statusText,
       res.status,
       body.code,
-      body.details
+      body.details,
+      res.headers.get('Retry-After') ?? undefined
     )
   }
   const token = csrfFrom(data)

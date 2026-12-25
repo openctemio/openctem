@@ -91,20 +91,24 @@ func TestValidation(t *testing.T) {
 	}
 }
 
-// The key test uses the stored configuration and needs one.
+// Without values the test uses the stored configuration, and needs one.
 func TestKeyTest(t *testing.T) {
 	svc, _, _, _ := newSvc(t, false)
 	ctx := context.Background()
+	actor := cst.SuperAdmin(t)
 	var seen Platform
-	svc.SetTester(func(_ context.Context, p Platform) error { seen = p; return nil })
-	if err := svc.Test(ctx); !errors.Is(err, ErrNotConfigured) {
+	svc.SetTester(func(_ context.Context, p Platform) (TestAnswer, error) {
+		seen = p
+		return TestAnswer{JSONRefused: true}, nil
+	})
+	if _, err := svc.Test(ctx, actor, nil, "", ""); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("nothing stored: %v", err)
 	}
-	if _, err := svc.Update(ctx, cst.SuperAdmin(t), Input{Provider: "gemini", Model: "g", APIKey: cst.Strp(apiKey), Reason: "x"}, 0, "", ""); err != nil {
+	if _, err := svc.Update(ctx, actor, Input{Provider: "gemini", Model: "g", APIKey: cst.Strp(apiKey), Reason: "x"}, 0, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Test(ctx); err != nil || seen.APIKey != apiKey || seen.Provider != "gemini" {
-		t.Fatalf("test: %v %+v", err, seen.Provider)
+	if got, err := svc.Test(ctx, actor, nil, "", ""); err != nil || !got.JSONRefused || seen.APIKey != apiKey || seen.Provider != "gemini" {
+		t.Fatalf("test: %+v %v %+v", got, err, seen.Provider)
 	}
 }
 

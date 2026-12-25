@@ -26,6 +26,7 @@ import {
   rejectAdminApproval,
   useAdminApprovals,
 } from '@console/features/admin-console/api/use-admin-approvals'
+import { useRefreshAdminSession } from '@console/features/admin-console/api/use-admin-session'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import {
@@ -43,6 +44,7 @@ import {
   type AdminApprovalStatus,
   adminHas,
 } from '@console/features/admin-console/types'
+import { MailText } from '@console/features/admin-console/components/mail-text'
 
 const STATUS_VARIANT: Record<
   AdminApprovalStatus,
@@ -72,6 +74,7 @@ export default function AdminApprovalsPage() {
   const { t } = useTranslation()
   const isSuper = adminHas(admin, 'platform.approvals.read')
   const { data, error, isLoading, mutate } = useAdminApprovals(isSuper)
+  const refreshSession = useRefreshAdminSession()
   const [deciding, setDeciding] = useState<Decision | null>(null)
   const canApprove = !!data?.four_eyes.can_approve
   const second = useSecondApproval(isSuper)
@@ -181,7 +184,7 @@ export default function AdminApprovalsPage() {
                       adminErrorMessage(
                         err,
                         t('admin.confirm.failed', 'The action failed. Try again.'),
-                        t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+                        t
                       )
                     )
                   }
@@ -268,10 +271,7 @@ export default function AdminApprovalsPage() {
                 <AlertTitle>{t('admin.approvals.offTitle', 'Approvals are off')}</AlertTitle>
                 <AlertDescription className="space-y-2">
                   <p>
-                    {t(
-                      'admin.approvals.offBody',
-                      'No other platform owner can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named platform owner to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
-                    )}
+                    <MailText k="admin.approvals.offBody" />
                   </p>
                   <Button asChild size="sm" variant="outline">
                     <Link href="/security/administrators">
@@ -382,6 +382,8 @@ export default function AdminApprovalsPage() {
                 toast.success(t('admin.approvals.rejected', 'Request rejected.'))
               }
               void mutate()
+              // The number in the menu.
+              refreshSession()
             }}
           />
         )}

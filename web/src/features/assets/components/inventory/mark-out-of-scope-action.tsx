@@ -188,6 +188,7 @@ export function MarkOutOfScopeAction({
     items.reduce((n, i) => n + (preview[keyOf(i)]?.critical_findings ?? 0), 0),
     serverCritical ?? 0
   )
+  const waitingTotal = closes ? items.filter((i) => preview[keyOf(i)]?.closing_waits).length : 0
   const needsCriticalConfirm = !decisionOnly && closes && criticalTotal > 0
   const tooMany = decisionOnly
     ? selected.length > MAX_BULK_EXCLUSIONS
@@ -213,8 +214,16 @@ export function MarkOutOfScopeAction({
       decided = (d.decided ?? []).map((x) => x.asset_id)
     }
     const ids = res.results.filter((r) => r.result === 'created' && r.id).map((r) => r.id as string)
+    const waiting = res.results.filter((r) => r.needs_full_access).length
     const text = [
       t('assets.triage.exclude.created', '{count} exclusions added', { count: res.created }),
+      waiting > 0
+        ? t(
+            'assets.triage.exclude.waiting',
+            '{count, plural, one {# waits} other {# wait}} for approval by someone with access to all assets',
+            { count: waiting }
+          )
+        : '',
       res.existing > 0
         ? t('assets.triage.exclude.existing', '{count} already excluded', { count: res.existing })
         : '',
@@ -301,7 +310,17 @@ export function MarkOutOfScopeAction({
     const p = preview[keyOf(i)]
     if (!p) return previewing ? t('assets.triage.preview.loading', 'Checking…') : ''
     if (p.code) return p.message || t('assets.triage.preview.refused', 'Would be refused')
-    return t('assets.triage.preview.matches', 'matches {count} assets', { count: p.matched })
+    const matches = t('assets.triage.preview.matches', 'matches {count} assets', {
+      count: p.matched,
+    })
+    const others = p.other_names ?? 0
+    if (others === 0) return matches
+    const sample = p.other_names_sample ?? []
+    return `${matches}. ${t(
+      'assets.triage.preview.otherNames',
+      'Also leaves out {count} more known by this name: {sample}',
+      { count: others, sample: sample.join(', ') + (others > sample.length ? '...' : '') }
+    )}`
   }
 
   const kindLabel = (k: ExclusionKind) =>
@@ -553,6 +572,16 @@ export function MarkOutOfScopeAction({
                     )}
               </p>
             </section>
+
+            {!decisionOnly && waitingTotal > 0 && (
+              <p className="text-sm text-muted-foreground" data-testid="oos-waits">
+                {t(
+                  'assets.triage.exclude.willWait',
+                  'Someone with access to all assets has to approve {waiting} of {count}. Until then scans still reach them and their findings stay open.',
+                  { waiting: waitingTotal, count: items.length }
+                )}
+              </p>
+            )}
 
             {!decisionOnly && (
               <div className="space-y-1">

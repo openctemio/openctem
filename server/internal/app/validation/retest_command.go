@@ -198,9 +198,9 @@ func (d *CommandDispatcher) DispatchToolRetest(ctx context.Context, job ToolRete
 		Scanner:        job.Tool,
 		RetestID:       job.RetestID.String(),
 		TimeoutSeconds: job.TimeoutSeconds,
-		Targets:        []string{job.Target.Address},
+		Targets:        []string{job.Target.oneAddress()},
 		Items: []RetestItemPayload{{
-			Ref: job.FindingID.String(), Target: job.Target.Address, Kind: "finding",
+			Ref: job.FindingID.String(), Target: job.Target.oneAddress(), Kind: "finding",
 			RuleID: job.RuleID, Fingerprint: job.Fingerprint,
 		}},
 		RequiredCapabilities: []string{RetestCapability(job.Tool)},

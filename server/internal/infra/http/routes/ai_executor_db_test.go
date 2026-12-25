@@ -120,7 +120,21 @@ type aiExecHarness struct {
 	aiAgents *aianalysis.Service
 	executor *aianalysis.BuiltinExecutor
 	model    *aiScriptedModel
+	// other answers instead of model when set.
+	other    llm.Provider
 	useCases *postgres.TenantAISettingsRepository
+}
+
+// useModel lets another model answer.
+func (h *aiExecHarness) useModel(p llm.Provider) { h.other = p }
+
+type aiModelOf struct{ h *aiExecHarness }
+
+func (f aiModelOf) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
+	if f.h.other != nil {
+		return f.h.other, nil
+	}
+	return f.h.model, nil
 }
 
 func newAIExecHarness(t *testing.T) *aiExecHarness {
@@ -163,7 +177,7 @@ func newAIExecHarness(t *testing.T) *aiExecHarness {
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	out.executor = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
-		aiExecSettings{}, aiScriptedFactory{p: out.model}, aiFixedInputs{host: aiExecHost},
+		aiExecSettings{}, aiModelOf{out}, aiFixedInputs{host: aiExecHost},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
 	out.executor.SetAIAgents(out.aiAgents)
 	// The organization's use case settings, read from the database at every
@@ -243,7 +257,7 @@ func (h *aiExecHarness) analyzeOnDemand(a *aidom.AIAgent, findingID, kind string
 	fid, _ := shared.IDFromString(findingID)
 	owner, _ := shared.IDFromString(h.owner.id)
 	return h.executor.Analyze(context.Background(), aianalysis.AnalyzeRequest{
-		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner,
+		TenantID: tid, FindingID: fid, Kind: kind, AIAgentID: &a.ID, TriggeredBy: &owner, Trigger: aidom.TriggerOnDemand,
 	})
 }
 
@@ -579,7 +593,7 @@ func TestAIExecutor_RealDataForTheOwnModel_DB(t *testing.T) {
 	if _, err := h.analyze(a, f, "summary.v1"); err != nil {
 		t.Fatal(err)
 	}
-	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	want := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	if len(seen) != 1 || seen[0] != want {
 		t.Fatalf("masked for %+v, want %+v", seen, want)
 	}
@@ -730,7 +744,7 @@ func TestAIExecutor_SecondQuestionReadsTheMaskingAgain_DB(t *testing.T) {
 	h.model.reply = `{"suggestions":[` + sgFP + `]}`
 	asked := 0
 	h.model.duringSecond = func() { asked++ }
-	own := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL}
+	own := tenant.AIConnection{ID: tenant.AIConnectionOwn, Provider: tenant.LLMProviderOpenAICompatible, BaseURL: aiOwnModelURL, Model: "local"}
 	for name, c := range map[string]struct {
 		later           func(aibundle.Input) (aibundle.Input, error)
 		asked, requests int

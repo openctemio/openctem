@@ -108,6 +108,25 @@ describe('AssetTimeline', () => {
     expect(api.get).toHaveBeenCalledWith('/api/v1/assets/a1/changes?limit=50')
   })
 
+  it('names a changed default branch, which no source order decides', async () => {
+    api.get.mockResolvedValue({
+      items: [
+        ev({
+          attribute: 'default_branch',
+          old_value: 'main',
+          new_value: '',
+          source: { kind: 'scan', name: 'ci', run: '' },
+        }),
+      ],
+      next_cursor: '',
+    })
+    wrap(<AssetTimeline assetId="a1" onWhy={vi.fn()} />)
+    const entry = await screen.findByTestId('timeline-entry')
+    expect(within(entry).getByText('Default branch')).toBeInTheDocument()
+    expect(within(entry).getByText('Not set')).toBeInTheDocument()
+    expect(within(entry).queryByRole('button', { name: 'Why this value' })).toBeNull()
+  })
+
   it('loads older pages with the cursor', async () => {
     api.get.mockImplementation((url: string) =>
       Promise.resolve(

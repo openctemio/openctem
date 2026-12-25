@@ -51,30 +51,39 @@ func (r *CIRunRepository) ListRepositories(ctx context.Context, tenantID shared.
 }
 
 // CoverageObservations returns, per repository and capability, the newest
-// observation by a pipeline (non-fork default-branch runs, through the tools
-// they reported) and by a daemon scan (a completed command whose report
-// touched the repository), since a time. A tool's capabilities come from the
-// tool catalog (platform tools and the tenant's own).
+// observation by a pipeline (non-fork default-branch runs) and by a daemon
+// scan (a completed command whose report touched the repository), since a
+// time. An observation is a scan that did the capability (ci_scan_evidence.go)
+// and did not fail; Unknown marks the last scan of a pipeline or a scanner
+// that could have done it and did not say.
 func (r *CIRunRepository) CoverageObservations(ctx context.Context, tenantID shared.ID, since time.Time) ([]cirun.CoverageObservation, error) {
 	out := []cirun.CoverageObservation{}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (r.repository_asset_id, cap.c) r.repository_asset_id, cap.c, r.created_at, r.pipeline_id,
-			p.workflow_path
-		FROM ci_runs r
-		JOIN ci_pipelines p ON p.tenant_id = r.tenant_id AND p.id = r.pipeline_id
-		CROSS JOIN LATERAL jsonb_array_elements(r.tools) AS tl(t)
-		JOIN tools tt ON lower(tt.name) = lower(tl.t->>'name') AND (tt.tenant_id IS NULL OR tt.tenant_id = r.tenant_id)
-		CROSS JOIN LATERAL unnest(tt.capabilities) AS cap(c)
-		WHERE r.tenant_id = $1 AND NOT r.fork AND r.is_default_branch AND r.created_at >= $2
-		  AND cap.c IN `+repositoryCapabilities+`
-		ORDER BY r.repository_asset_id, cap.c, r.created_at DESC`, tenantID.String(), since)
+		WITH `+ciToolKindsCTE+`, seen AS (
+			SELECT r.repository_asset_id AS asset, r.pipeline_id AS pipeline, r.created_at AS at, tl.t AS label, tk.kinds,
+				r.failed_capabilities || r.carried_failed_capabilities AS failed,
+				row_number() OVER (PARTITION BY r.pipeline_id, lower(tl.t->>'name') ORDER BY r.created_at DESC) = 1 AS last
+			FROM ci_runs r
+			CROSS JOIN LATERAL jsonb_array_elements(r.tools) AS tl(t)
+			LEFT JOIN tool_kinds tk ON tk.name = lower(tl.t->>'name')
+			WHERE r.tenant_id = $1 AND NOT r.fork AND r.is_default_branch AND r.created_at >= $2
+		), judged AS (
+			SELECT s.asset, s.pipeline, s.at, k.kind, `+ciKindDoneSQL("s.label", "s.kinds", "k.kind")+` AS done,
+				s.last AND `+ciKindUnknownSQL("s.label", "s.kinds", "k.kind")+` AS unknown
+			FROM seen s CROSS JOIN unnest(ARRAY['sast', 'sca', 'secrets', 'iac']) AS k(kind)
+			WHERE k.kind <> ALL(s.failed)
+		)
+		SELECT DISTINCT ON (j.asset, j.kind, j.done) j.asset, j.kind, j.at, j.pipeline, p.workflow_path, NOT j.done
+		FROM judged j JOIN ci_pipelines p ON p.tenant_id = $1 AND p.id = j.pipeline
+		WHERE j.done OR j.unknown
+		ORDER BY j.asset, j.kind, j.done, j.at DESC`, tenantID.String(), since)
 	if err != nil {
 		return nil, fmt.Errorf("pipeline observations: %w", err)
 	}
 	for rows.Next() {
 		var o cirun.CoverageObservation
 		var asset, capability, pipeline string
-		if err := scanNullAsZero(rows, &asset, &capability, &o.At, &pipeline, &o.SourceName); err != nil {
+		if err := scanNullAsZero(rows, &asset, &capability, &o.At, &pipeline, &o.SourceName, &o.Unknown); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -93,18 +102,25 @@ func (r *CIRunRepository) CoverageObservations(ctx context.Context, tenantID sha
 	_ = rows.Close()
 
 	// A daemon scan: a completed run of a sensor's command whose report
-	// (protocol v2) touched the repository, through the tool it named.
+	// (protocol v2) touched the repository, by what the report's header says.
 	rows, err = r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (a.id, cap.c) a.id, cap.c, ir.committed_at, ir.tool_name
-		FROM ingest_reports ir
-		JOIN commands c ON c.tenant_id = ir.tenant_id AND c.id = ir.command_id AND c.status = 'completed'
-		CROSS JOIN LATERAL unnest(ir.touched_asset_ids) AS ta(asset_id)
-		JOIN assets a ON a.tenant_id = ir.tenant_id AND a.id = ta.asset_id AND a.asset_type = 'repository'
-		JOIN tools tt ON lower(tt.name) = lower(ir.tool_name) AND (tt.tenant_id IS NULL OR tt.tenant_id = ir.tenant_id)
-		CROSS JOIN LATERAL unnest(tt.capabilities) AS cap(c)
-		WHERE ir.tenant_id = $1 AND ir.state = 'completed' AND ir.committed_at >= $2
-		  AND cap.c IN `+repositoryCapabilities+`
-		ORDER BY a.id, cap.c, ir.committed_at DESC`, tenantID.String(), since)
+		WITH `+ciToolKindsCTE+`, seen AS (
+			SELECT a.id AS asset, ir.committed_at AS at, ir.tool_name AS tool, `+reportLabelSQL("ir.header", "ir.tool_name")+` AS label, tk.kinds,
+				row_number() OVER (PARTITION BY a.id, lower(ir.tool_name) ORDER BY ir.committed_at DESC) = 1 AS last
+			FROM ingest_reports ir
+			JOIN commands c ON c.tenant_id = ir.tenant_id AND c.id = ir.command_id AND c.status = 'completed'
+			CROSS JOIN LATERAL unnest(ir.touched_asset_ids) AS ta(asset_id)
+			JOIN assets a ON a.tenant_id = ir.tenant_id AND a.id = ta.asset_id AND a.asset_type = 'repository'
+			LEFT JOIN tool_kinds tk ON tk.name = lower(ir.tool_name)
+			WHERE ir.tenant_id = $1 AND ir.state = 'completed' AND ir.committed_at >= $2
+		), judged AS (
+			SELECT s.asset, s.at, s.tool, k.kind, `+ciKindDoneSQL("s.label", "s.kinds", "k.kind")+` AS done,
+				s.last AND `+ciKindUnknownSQL("s.label", "s.kinds", "k.kind")+` AS unknown
+			FROM seen s CROSS JOIN unnest(ARRAY['sast', 'sca', 'secrets', 'iac']) AS k(kind)
+		)
+		SELECT DISTINCT ON (asset, kind, done) asset, kind, at, tool, NOT done
+		FROM judged WHERE done OR unknown
+		ORDER BY asset, kind, done, at DESC`, tenantID.String(), since)
 	if err != nil {
 		return nil, fmt.Errorf("scan observations: %w", err)
 	}
@@ -112,7 +128,7 @@ func (r *CIRunRepository) CoverageObservations(ctx context.Context, tenantID sha
 	for rows.Next() {
 		var o cirun.CoverageObservation
 		var asset, capability string
-		if err := rows.Scan(&asset, &capability, &o.At, &o.SourceName); err != nil {
+		if err := rows.Scan(&asset, &capability, &o.At, &o.SourceName, &o.Unknown); err != nil {
 			return nil, err
 		}
 		o.RepositoryAssetID, _ = shared.IDFromString(asset)
@@ -123,36 +139,56 @@ func (r *CIRunRepository) CoverageObservations(ctx context.Context, tenantID sha
 	return out, rows.Err()
 }
 
-// MissingExpectedCapabilities returns the capabilities the run's repository
-// is expected to report (an empty expectation means every capability) that
-// none of the run's reported tools has in the tool catalog (platform tools
-// and the tenant's own). Tenant-scoped on the run, the expectation and the
-// tenant's tools.
-func (r *CIRunRepository) MissingExpectedCapabilities(ctx context.Context, tenantID, runID shared.ID) ([]string, error) {
+// ExpectedScanGaps returns the capabilities the run's repository is expected
+// to report (an empty expectation means every capability) that no run of the
+// same pipeline did, in display order, and what is known of each
+// (cirun.ScanGap). Runs of one pipeline: same pipeline, pipeline number and
+// commit, all from signed tokens. Tenant-scoped on the runs, the expectation
+// and the tenant's tools.
+func (r *CIRunRepository) ExpectedScanGaps(ctx context.Context, tenantID, runID shared.ID) ([]cirun.ScanGap, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT e.cap
-		FROM ci_runs r
-		JOIN ci_coverage_expectations x ON x.tenant_id = r.tenant_id AND x.repository_asset_id = r.repository_asset_id
-		CROSS JOIN LATERAL unnest(CASE WHEN cardinality(x.capabilities) = 0
-			THEN ARRAY['sast', 'sca', 'secrets', 'iac']::text[] ELSE x.capabilities::text[] END) AS e(cap)
-		WHERE r.tenant_id = $1 AND r.id = $2
-		  AND NOT EXISTS (
-			SELECT 1 FROM jsonb_array_elements(r.tools) AS tl(t)
-			JOIN tools tt ON lower(tt.name) = lower(tl.t->>'name') AND (tt.tenant_id IS NULL OR tt.tenant_id = r.tenant_id)
-			WHERE e.cap = ANY(tt.capabilities))
-		ORDER BY array_position(ARRAY['sast', 'sca', 'secrets', 'iac']::text[], e.cap)`,
+		WITH `+ciToolKindsCTE+`, run AS (
+			SELECT r.*, CASE WHEN cardinality(x.capabilities) = 0
+				THEN ARRAY['sast', 'sca', 'secrets', 'iac']::text[] ELSE x.capabilities::text[] END AS expected
+			FROM ci_runs r
+			JOIN ci_coverage_expectations x ON x.tenant_id = r.tenant_id AND x.repository_asset_id = r.repository_asset_id
+			WHERE r.tenant_id = $1 AND r.id = $2
+		), runs AS (
+			SELECT true AS own, run.tools, run.failed_capabilities || run.carried_failed_capabilities AS failed FROM run
+			UNION ALL
+			SELECT false, s.tools, s.failed_capabilities || s.carried_failed_capabilities
+			FROM run JOIN ci_runs s ON s.tenant_id = $1 AND s.pipeline_id = run.pipeline_id
+				AND s.created_at > run.created_at - INTERVAL '7 days'
+				AND s.external_run_id = run.external_run_id AND s.commit_sha = run.commit_sha AND s.fork = run.fork AND s.id <> run.id
+			WHERE run.external_run_id <> ''
+		), labels AS (
+			SELECT runs.own, runs.failed, tl.t AS label, tk.kinds
+			FROM runs CROSS JOIN LATERAL jsonb_array_elements(runs.tools) AS tl(t)
+			LEFT JOIN tool_kinds tk ON tk.name = lower(tl.t->>'name')
+		), judged AS (
+			SELECT e.kind, run.aggregate,
+				COALESCE(bool_or(e.kind <> ALL(l.failed) AND `+ciKindDoneSQL("l.label", "l.kinds", "e.kind")+`), false) AS done,
+				COALESCE(min(l.label->>'name') FILTER (WHERE `+ciKindUnknownSQL("l.label", "l.kinds", "e.kind")+`), '') AS silent,
+				COALESCE(bool_or(l.own AND e.kind = ANY(l.kinds)), false) AS able
+			FROM run CROSS JOIN LATERAL unnest(run.expected) AS e(kind) LEFT JOIN labels l ON true
+			GROUP BY e.kind, run.aggregate
+		)
+		SELECT kind, CASE WHEN silent <> '' THEN '`+cirun.ScanGapNotStated+`'
+			WHEN able AND NOT aggregate THEN '`+cirun.ScanGapNotSeenYet+`' ELSE '`+cirun.ScanGapMissing+`' END, silent
+		FROM judged WHERE NOT done
+		ORDER BY array_position(ARRAY['sast', 'sca', 'secrets', 'iac']::text[], kind)`,
 		tenantID.String(), runID.String())
 	if err != nil {
-		return nil, fmt.Errorf("missing expected capabilities: %w", err)
+		return nil, fmt.Errorf("expected scan gaps: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var out []string
+	var out []cirun.ScanGap
 	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
+		var g cirun.ScanGap
+		if err := rows.Scan(&g.Capability, &g.State, &g.Tool); err != nil {
 			return nil, err
 		}
-		out = append(out, c)
+		out = append(out, g)
 	}
 	return out, rows.Err()
 }

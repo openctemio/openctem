@@ -1,5 +1,11 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/context/tenant-provider', async (orig) => ({
+  ...(await orig<typeof import('@/context/tenant-provider')>()),
+  useTenant: () => ({ currentTenant: { id: 't1' } }),
+}))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -57,6 +63,7 @@ vi.mock('@/lib/permissions', async (orig) => {
   return {
     ...actual,
     usePermissions: () => ({ can: () => true }),
+    useHasPermission: () => true,
     Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   }
 })
@@ -64,6 +71,25 @@ vi.mock('@/lib/permissions', async (orig) => {
 import { RepositoryWorkspace } from './repository-workspace'
 
 describe('RepositoryWorkspace', () => {
+  it('says nothing about protections and scanners that nobody reported', async () => {
+    // The answer carries no such fields: not read is not "off".
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Settings/ }))
+    expect(screen.getByRole('tab', { name: /Settings/ })).toHaveAttribute('aria-selected', 'true')
+    for (const text of [
+      'Security features',
+      'Secret scanning',
+      'Dependency scanning',
+      'Code scanning (SAST)',
+      'Branch protection',
+      'Signed commits',
+      'Security policy',
+      'Enabled scanners',
+    ]) {
+      expect(screen.queryByText(text)).toBeNull()
+    }
+  })
+
   it('counts the Findings tab by the total, not the loaded page', () => {
     render(<RepositoryWorkspace repositoryId="r1" />)
     const tab = screen.getByRole('tab', { name: /Findings/ })

@@ -2,6 +2,7 @@ package aimask
 
 import (
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -15,6 +16,9 @@ import (
 
 // kindPrivateKey is the redactor's name for a private key block.
 const kindPrivateKey = "private_key"
+
+// kindCookie is its name for the value of a cookie.
+const kindCookie = "cookie"
 
 // minLooseSecret is the length from which a secret is removed wherever it
 // stands; a shorter one only as a word of its own.
@@ -31,12 +35,6 @@ func secretParts(kind, value string) []string {
 				parts = append(parts, line)
 			}
 		}
-	case kind == "cookie":
-		for _, c := range strings.Split(value, ";") {
-			if _, v, ok := strings.Cut(c, "="); ok {
-				parts = append(parts, strings.TrimSpace(v))
-			}
-		}
 	case strings.HasPrefix(kind, "url_"):
 		if v, err := url.QueryUnescape(value); err == nil {
 			parts = append(parts, v)
@@ -45,10 +43,14 @@ func secretParts(kind, value string) []string {
 			parts = append(parts, v)
 		}
 	}
-	out := parts[:0]
+	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if strings.TrimSpace(p) != "" {
-			out = append(out, p)
+		// A model repeats a secret as it reads it: without the characters
+		// nobody sees.
+		for _, v := range []string{p, safetext.WithoutHidden(p)} {
+			if strings.TrimSpace(v) != "" && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
 		}
 	}
 	return out

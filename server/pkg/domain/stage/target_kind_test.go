@@ -1,6 +1,7 @@
 package stage
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -175,6 +176,25 @@ func TestTakesPathTargets(t *testing.T) {
 		ok, known := TakesPathTargets(c.tool, c.caps)
 		if ok != c.ok || known != c.known {
 			t.Errorf("TakesPathTargets(%q, %v) = %v, %v; want %v, %v", c.tool, c.caps, ok, known, c.ok, c.known)
+		}
+	}
+}
+
+// Text that is not one target is a kind of its own: no stage that sends
+// traffic to its targets takes it, whatever type it is stored with.
+func TestFilterKinds_NotOneTarget(t *testing.T) {
+	in := []string{"office network", "203.0.113.0/24,198.51.100.0/24", "203.0.113.5:80 198.51.100.7", "https://a.example.com,198.51.100.7/"}
+	host := func(string) (asset.TypeRef, bool) { return asset.TypeRef{Type: asset.AssetTypeHost}, true }
+	for _, st := range All() {
+		kept, refused := st.FilterKinds(in, host)
+		if !st.TakesNetworkKinds() {
+			if len(kept) != len(in) {
+				t.Errorf("%s lost %v", st.Key, refused)
+			}
+			continue
+		}
+		if len(kept) != 0 || refused["not_one_target"] != len(in) || !strings.Contains(st.DescribeRefusedKinds(refused), "one target per entry") {
+			t.Errorf("%s keeps %q, refuses %v: %s", st.Key, kept, refused, st.DescribeRefusedKinds(refused))
 		}
 	}
 }

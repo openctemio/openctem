@@ -425,6 +425,27 @@ func TestAIQueue_Marks(t *testing.T) {
 	require.Equal(t, 2, fig.Marked)
 }
 
+// A model may take long, and a second question follows. The recovery of stuck
+// runs leaves a run alone while its worker holds it.
+func TestAIQueue_ALongRunIsNotStuck(t *testing.T) {
+	g := newQueueRig(t)
+	_, err := g.ask(g.person(), aitriagedom.LanePress, g.findings(2)...)
+	require.NoError(t, err)
+	runs := g.claim(2)
+	require.Len(t, runs, 2)
+	g.exec(`UPDATE ai_triage_results SET started_at = now() - interval '40 minutes' WHERE tenant_id = $1`, g.tenant.String())
+	g.exec(`UPDATE ai_triage_results SET claimed_until = now() - interval '20 minutes' WHERE id = $1`, runs[1].Run.String())
+	stuck, err := postgres.NewAITriageRepository(&postgres.DB{DB: g.db}).FindStuckJobs(g.ctx, 15*time.Minute, 100000)
+	require.NoError(t, err)
+	var mine []shared.ID
+	for _, r := range stuck {
+		if r.TenantID() == g.tenant {
+			mine = append(mine, r.ID())
+		}
+	}
+	require.Equal(t, []shared.ID{runs[1].Run}, mine, "only the one nobody holds")
+}
+
 // Nobody sees the findings of an asset that is out of scope, so automatic
 // triage does not ask about them. Their marks stay, leave the room to the
 // others, and count again when the asset is back.
@@ -466,6 +487,33 @@ func TestAIQueue_MarksOfHiddenFindingsWait(t *testing.T) {
 
 	setStatus("active")
 	require.ElementsMatch(t, hidden, mine())
+}
+
+// A new finding on an asset that is out of scope gets a mark and no question,
+// also when there is room. It is asked when the asset is back.
+func TestAIQueue_ANewHiddenFindingIsMarked(t *testing.T) {
+	g := newQueueRig(t)
+	hidden, shown := g.finding(g.assetB, "new", nil), g.finding(g.assetA, "new", nil)
+	flag := func(on bool) {
+		g.exec(`UPDATE findings SET asset_out_of_scope = $3 WHERE tenant_id = $1 AND id = $2`, g.tenant.String(), hidden.String(), on)
+	}
+	auto := func(f shared.ID) bool {
+		run, err := g.q.AskAutomatic(g.ctx, g.tenant, f, g.conn, 0)
+		require.NoError(t, err)
+		return !run.IsZero()
+	}
+	marks := func() string {
+		return g.one(`SELECT count(*)::text FROM ai_triage_marks WHERE tenant_id = $1`, g.tenant.String())
+	}
+	flag(true)
+	require.True(t, auto(shown))
+	require.False(t, auto(hidden))
+	require.False(t, auto(hidden), "asked twice: still one mark")
+	require.Equal(t, "1", marks())
+	require.Equal(t, "0", g.one(`SELECT count(*)::text FROM ai_triage_results WHERE finding_id = $1`, hidden.String()))
+	flag(false)
+	require.True(t, auto(hidden))
+	require.Equal(t, "0", marks())
 }
 
 // Everything of one person at once: what others wait for goes on for them, and
@@ -569,4 +617,42 @@ func TestAIQueue_State(t *testing.T) {
 	fig, err = g.q.Figures(g.ctx, g.conn, shared.NewID())
 	require.NoError(t, err)
 	require.Empty(t, fig.Lanes)
+}
+
+// A question of a check is asked for its starter: it is not an automatic run,
+// which would go on without anybody. What the checks have waiting takes no room
+// from automatic triage.
+func TestAIQueue_ACheckIsAskedForAPerson(t *testing.T) {
+	g := newQueueRig(t)
+	starter, f := g.person(), g.findings(2)
+	_, err := g.ask(starter, aitriagedom.LaneCheck, f[0])
+	require.NoError(t, err)
+	got := g.claim(1)
+	require.Len(t, got, 1)
+	require.True(t, got[0].Check)
+	require.False(t, got[0].Automatic)
+
+	g.exec(`INSERT INTO ai_triage_results (id, tenant_id, finding_id, triage_type, status, lane, connection, due_at)
+		SELECT gen_random_uuid(), $1, $2, 'bulk', 'pending', 4, $3, now() + interval '1 hour' FROM generate_series(1, $4)`,
+		g.tenant.String(), f[0].String(), g.conn, aitriagedom.MaxWaitingOrg)
+	g.exec(`INSERT INTO ai_triage_marks (tenant_id, finding_id) VALUES ($1, $2)`, g.tenant.String(), f[1].String())
+	all, err := g.q.Marked(g.ctx, 100000)
+	require.NoError(t, err)
+	require.Contains(t, all, aitriagedom.MarkedFinding{Tenant: g.tenant, Finding: f[1]})
+}
+
+// "Take back everything I asked for" does not take away the questions of a
+// check: a check has its own stop.
+func TestAIQueue_WithdrawAllLeavesTheCheck(t *testing.T) {
+	g := newQueueRig(t)
+	p, f := g.person(), g.findings(2)
+	pressed, err := g.ask(p, aitriagedom.LanePress, f[0])
+	require.NoError(t, err)
+	checked, err := g.ask(p, aitriagedom.LaneCheck, f[1])
+	require.NoError(t, err)
+	n, err := g.q.WithdrawAll(g.ctx, g.tenant, p)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	require.Equal(t, "failed 1 canceled", g.row(pressed[0].Run))
+	require.Equal(t, "pending 4 -", g.row(checked[0].Run))
 }

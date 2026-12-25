@@ -453,6 +453,7 @@ func loadLinkable(ctx context.Context, tx *sql.Tx, query string, args ...any) ([
 		case vulnerability.IdentityKindDAST:
 			f.CVE, f.Locator = issuelink.VulnSignal(k.Kind, k.Field("vuln"), k.Field("rule"), k.Field("port"), k.Field("url"))
 			f.Rule, f.Method, f.URL, f.Params = k.Field("rule"), k.Field("method"), k.Field("url"), k.Field("params")
+			f.Parameter = k.Field(vulnerability.IdentityFieldWeakParameter)
 		}
 		out = append(out, f)
 	}

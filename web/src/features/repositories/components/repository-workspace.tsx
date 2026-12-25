@@ -77,7 +77,6 @@ import {
   Github,
   GitlabIcon,
   Cloud,
-  XCircle,
   Clock,
   FileCode,
   TrendingUp,
@@ -379,14 +378,6 @@ interface ApiAssetResponse {
     is_template?: boolean
     has_issues?: boolean
     has_wiki?: boolean
-    security_features?: {
-      advanced_security?: boolean
-      secret_scanning?: boolean
-      secret_scanning_push_protection?: boolean
-      dependabot_alerts?: boolean
-      dependabot_updates?: boolean
-      code_scanning?: boolean
-    }
     scan_settings?: {
       enabled_scanners: string[]
       auto_scan: boolean
@@ -526,7 +517,6 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
     findings_summary: findingsSummary,
     components_summary: repo?.components_summary,
     scan_settings: scanSettings,
-    security_features: repo?.security_features,
     last_scanned_at: repo?.last_scanned_at,
     // Repository extension for UI (all required fields with defaults)
     repository: repo
@@ -1794,119 +1784,13 @@ function FindingsTab({
 function SettingsTab({ repository, onDelete }: { repository: Repository; onDelete?: () => void }) {
   const { t } = useTranslation()
 
-  // Security features from repo data or defaults
-  const securityFeatures = [
-    {
-      key: 'branch_protection',
-      label: t('assets.repository.settings.feature.branchProtection', 'Branch protection'),
-      enabled: (repository.repository?.protectedBranchCount ?? 0) > 0,
-    },
-    {
-      key: 'secret_scanning',
-      label: t('assets.repository.settings.feature.secretScanning', 'Secret scanning'),
-      enabled: repository.security_features?.secret_scanning ?? false,
-    },
-    {
-      key: 'dependabot',
-      label: t('assets.repository.settings.feature.dependencyScanning', 'Dependency scanning'),
-      enabled: repository.security_features?.dependabot ?? false,
-    },
-    {
-      key: 'code_scanning',
-      label: t('assets.repository.settings.feature.codeScanning', 'Code scanning (SAST)'),
-      enabled:
-        repository.security_features?.code_scanning ?? repository.scan_settings?.auto_scan ?? false,
-    },
-    {
-      key: 'security_policy',
-      label: t('assets.repository.settings.feature.securityPolicy', 'Security policy'),
-      enabled: repository.security_features?.security_policy ?? false,
-    },
-    {
-      key: 'signed_commits',
-      label: t('assets.repository.settings.feature.signedCommits', 'Signed commits'),
-      enabled: repository.security_features?.signed_commits ?? false,
-    },
-  ]
-
-  const enabledScanners = repository.scan_settings?.enabled_scanners ?? ['sast', 'sca', 'secret']
-
   return (
     <div className="space-y-6">
-      {/* Scanners in use (read-only) */}
+      {/* CI runs and what they scanned */}
       <CIRepositorySummaryCard repositoryAssetId={repository.id} />
-
-      {/* Scan Settings */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Play className="h-4 w-4" />
-            {t('assets.repository.settings.scanConfig', 'Scanners')}
-          </CardTitle>
-          <CardDescription>
-            {t('assets.repository.settings.scanConfigHint', 'Scanners that run on this repository')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div>
-            <h4 className="text-sm font-medium mb-3">
-              {t('assets.repository.settings.enabledScanners', 'Enabled scanners')}
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {enabledScanners.length > 0 ? (
-                enabledScanners.map((scanner) => (
-                  <Badge key={scanner} variant="outline" className="uppercase text-xs">
-                    {SCANNER_TYPE_LABELS[scanner as ScannerType] || scanner}
-                  </Badge>
-                ))
-              ) : (
-                <span className="text-sm text-muted-foreground">
-                  {t('assets.repository.settings.noScanners', 'No scanners configured')}
-                </span>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* SLA policy in force for this repository (read from the API, not a mock) */}
       <AssetSlaPolicyCard assetId={repository.id} />
-
-      {/* Security Features */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-4 w-4" />
-            {t('assets.repository.settings.securityFeatures', 'Security features')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'assets.repository.settings.securityFeaturesHint',
-              'Repository security configuration from the SCM provider'
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {securityFeatures.map(({ key, label, enabled }) => (
-              <div
-                key={key}
-                className={cn(
-                  'flex items-center gap-3 p-3 rounded-lg border',
-                  enabled ? 'bg-card' : 'bg-muted/30'
-                )}
-              >
-                {enabled ? (
-                  <CheckCircle className="h-5 w-5 text-success shrink-0" />
-                ) : (
-                  <XCircle className="h-5 w-5 text-muted-foreground shrink-0" />
-                )}
-                <span className={cn('text-sm', !enabled && 'text-muted-foreground')}>{label}</span>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
 
       <Can permission={[Permission.AssetsWrite, Permission.AssetsDelete]}>
         <DangerZone>

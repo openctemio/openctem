@@ -457,7 +457,7 @@ type CIUploadStatus struct {
 	// Status: queued, processing, applied or failed.
 	Status string `json:"status"`
 	// ErrorCode says why a failed upload was not applied (a fixed code:
-	// unreadable, too_large, report_out_of_scope, run_evaluated,
+	// unreadable, not_storable, too_large, report_out_of_scope, run_evaluated,
 	// apply_failed, ...).
 	ErrorCode string `json:"error_code,omitempty"`
 	*cirunapp.UploadResult

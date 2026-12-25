@@ -510,6 +510,9 @@ func (s *VulnerabilityService) batchMembersInScope(ctx context.Context, store ba
 	if err != nil {
 		return nil, err
 	}
+	if err := s.assertBatchHasMembers(ctx, b.TenantID, members); err != nil {
+		return nil, err
+	}
 	out := make([]*vulnerability.Finding, 0, len(members))
 	for _, m := range members {
 		if err := s.AssertFindingAccess(ctx, b.TenantID, m.FindingID); err != nil {
@@ -525,6 +528,23 @@ func (s *VulnerabilityService) batchMembersInScope(ctx context.Context, store ba
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// assertBatchHasMembers answers "not found" for a group exception without
+// members to a caller whose data scope is limited: nothing says that it was
+// about assets they see.
+func (s *VulnerabilityService) assertBatchHasMembers(ctx context.Context, tenantID shared.ID, members []vulnerability.ApprovalBatchMember) error {
+	if len(members) > 0 || s.dataScope == nil {
+		return nil
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("failed to resolve data scope: %w", err)
+	}
+	if scope.Restricted() {
+		return fmt.Errorf("%w: group exception not found", shared.ErrNotFound)
+	}
+	return nil
 }
 
 // ApproveGroupException records approver's approval of a group exception
@@ -748,7 +768,8 @@ func (s *VulnerabilityService) LeaveOutGroupMember(ctx context.Context, tenantID
 }
 
 // GetGroupException reads a group exception and its members; the caller
-// must have every member in their data scope.
+// must have every member in their data scope, and a restricted caller at
+// least one.
 func (s *VulnerabilityService) GetGroupException(ctx context.Context, tenantID, batchID shared.ID) (*vulnerability.ApprovalBatch, []vulnerability.ApprovalBatchMember, error) {
 	store, err := s.batches()
 	if err != nil {
@@ -760,6 +781,9 @@ func (s *VulnerabilityService) GetGroupException(ctx context.Context, tenantID, 
 	}
 	members, err := store.BatchMembers(ctx, tenantID, batchID)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.assertBatchHasMembers(ctx, tenantID, members); err != nil {
 		return nil, nil, err
 	}
 	for _, m := range members {

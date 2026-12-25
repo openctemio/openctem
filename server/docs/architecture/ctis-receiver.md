@@ -184,6 +184,7 @@ Typed members that replaced properties:
 | Owners | `asset.owners` |
 | Capability of the report | `metadata.extensions["io.openctem"].capability` (a hint; the output binding writes the bound capability) |
 | Scanner ignore file of a CI run | `metadata.extensions["io.openctem"].ignore_file_paths` |
+| Text of a rule | `rules[].short_description`, `full_description` and `help`, copied to the description and the fix advice of each finding that names the rule and has no own; at most 64 MiB for one report. A result's message that came in `title` is kept as the message |
 | Template provenance | `rules[].content_sha256`, `rules[].content_path`, `rules[].extensions["io.openctem"].rule_source`, `tool.content[]` |
 | Scanned container image of a CI run | a `container_image` asset (`registry/repo@sha256:digest`) |
 

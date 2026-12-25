@@ -162,6 +162,17 @@ vi.mock('../../../api/triage-api', () => ({
   writeFindingAssignee: (...a: unknown[]) => writeFindingAssignee(...a),
 }))
 
+// What the server says about retesting each finding, and which it was asked for.
+const retestState = new Map<string, { can_retest?: boolean; reason?: string }>()
+const retestReads: string[] = []
+vi.mock('../../../api/use-finding-retests', async (original) => ({
+  ...(await original<typeof import('../../../api/use-finding-retests')>()),
+  useFindingRetests: (findingId: string | null) => {
+    if (findingId) retestReads.push(findingId)
+    return { data: findingId ? (retestState.get(findingId) ?? { can_retest: true }) : undefined }
+  },
+}))
+
 import { TriageMode } from '../triage-mode'
 import { ApiClientError } from '@/lib/api/error-handler'
 
@@ -229,6 +240,8 @@ beforeEach(() => {
   writeFindingAssignee.mockResolvedValue({})
   cancelApproval.mockResolvedValue({})
   requestRetest.mockResolvedValue({})
+  retestState.clear()
+  retestReads.length = 0
   aiResult.current = undefined
 })
 
@@ -385,6 +398,33 @@ describe('TriageMode', () => {
     })
   })
 
+  it('opened without a query it is the Needs triage queue of the button', async () => {
+    window.history.replaceState(null, '', '/findings/triage')
+    seed(1)
+    await ready()
+    expect(fetchTriageWindow).toHaveBeenCalledWith('status=new&informational=false', 1)
+  })
+
+  it('says why the finding has its priority and what fixes it', async () => {
+    seed(1)
+    findings.set(
+      id(1),
+      api(1, {
+        priority_class: 'P1',
+        priority_class_reason: 'high severity, reachable',
+        remediation: { recommendation: 'Use Argon2id for stored passwords.' },
+      } as Partial<ApiFinding>)
+    )
+    await ready()
+    const why = document.querySelector('[data-slot="finding-why"]')
+    expect(why).toHaveTextContent('High severity, reachable.')
+    // The due date is a fact of its own here; the window would cost a read.
+    expect(why?.querySelector('[data-slot="priority-class-sla"]')).toBeNull()
+    expect(document.querySelector('[data-slot="finding-fix"]')).toHaveTextContent(
+      'Use Argon2id for stored passwords.'
+    )
+  })
+
   it('moving on costs one read per finding', async () => {
     seed(6)
     await ready()
@@ -449,18 +489,56 @@ describe('TriageMode decisions, part 2', () => {
     expect(screen.getByTestId('triage-counts')).toHaveTextContent('1 decided')
   })
 
-  it('r requests a retest and moves on; without findings:verify it does nothing', async () => {
+  it('r asks before it sends a retest, then moves on', async () => {
     seed(3)
     await ready()
     press('r')
+    const question = await screen.findByRole('alertdialog', { name: 'Retest this finding now?' })
+    expect(question).toHaveTextContent(/sends scan traffic to the finding's target now/)
+    expect(requestRetest).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Send retest' }))
     await screen.findByRole('heading', { name: 'Finding 2' })
+    expect(requestRetest).toHaveBeenCalledTimes(1)
     expect(requestRetest).toHaveBeenCalledWith(id(1))
+  })
+
+  it('cancelling the question sends nothing and stays on the finding', async () => {
+    seed(2)
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: /Retest/ }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(requestRetest).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 1' })).toBeInTheDocument()
+  })
+
+  it('Retest is off, with the reason, when there is nothing to retest', async () => {
+    seed(2)
+    // The API sends a code; the person reads the words the finding page uses.
+    retestState.set(id(1), { can_retest: false, reason: 'reimport_to_verify' })
+    const reason =
+      'Imported from a scan report: import a newer report of the same scan to re-check it, or attach a retest check.'
+    await ready()
+    const button = screen.getByRole('button', { name: /Retest/ })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription(`Retest is off: ${reason}`)
+    // The whole sentence is on screen, not one cut line inside the button.
+    expect(screen.getByTestId('triage-retest-off')).toHaveTextContent(reason)
+    expect(screen.getByTestId('triage-retest-off')).not.toHaveClass('truncate')
+    press('r')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(requestRetest).not.toHaveBeenCalled()
+  })
+
+  it('without findings:verify r does nothing and the retest state is not read', async () => {
+    seed(1)
     allowed.delete('POST /api/v1/findings/{id}/retests')
-    cleanup()
-    sessionStorage.clear()
     await ready()
     press('r')
-    expect(requestRetest).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(requestRetest).not.toHaveBeenCalled()
+    expect(retestReads).toEqual([])
   })
 
   it('u cancels a sent request (never deletes it) and shows the finding again', async () => {
@@ -510,6 +588,34 @@ describe('TriageMode decisions, part 2', () => {
     // leaves the stack once that is read, before anyone presses u.
     await waitFor(() => expect(screen.getByRole('button', { name: /^Undo last/ })).toBeDisabled())
     expect(screen.getByRole('button', { name: /^Undo last/ })).toHaveTextContent('0 to undo')
+  })
+
+  it('u names the confirmed finding it cannot undo, and leaves the decision before it alone', async () => {
+    seed(3)
+    await ready()
+    press('o')
+    await screen.findByRole('heading', { name: 'Finding 2' })
+    press('c')
+    await screen.findByRole('heading', { name: 'Finding 3' })
+    const button = screen.getByRole('button', { name: /^Undo last/ })
+    await waitFor(() => expect(button).toHaveTextContent('1 to undo'))
+    writeFindingAssignee.mockClear()
+    const { toast } = await import('sonner')
+    vi.mocked(toast.info).mockClear()
+
+    press('u')
+    await waitFor(() =>
+      expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
+        'Not undone: "Finding 2" stays Confirmed. Open the finding to change it.'
+      )
+    )
+    expect(writeFindingAssignee).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 3' })).toBeInTheDocument()
+
+    // The next press undoes the one before it.
+    press('u')
+    await screen.findByRole('heading', { name: 'Finding 1' })
+    expect(writeFindingAssignee).toHaveBeenCalledTimes(1)
   })
 
   it('a confirm the lifecycle can reverse stays counted', async () => {

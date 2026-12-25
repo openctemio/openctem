@@ -74,11 +74,10 @@ func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Conte
 }
 
 // RenameRepositoryAsset gives a repository asset a new name when no other
-// asset of the tenant holds it; renamed says whether it did.
+// asset of the tenant holds it, and keeps the old one in its history; renamed
+// says whether it did.
 func (r *RepositoryIdentityRepository) RenameRepositoryAsset(ctx context.Context, tenantID, assetID shared.ID, name string) (bool, error) {
-	res, err := r.db.ExecContext(ctx, `UPDATE assets SET name = $3, updated_at = NOW()
-		WHERE tenant_id = $1 AND id = $2 AND asset_type = 'repository' AND name <> $3
-		  AND NOT EXISTS (SELECT 1 FROM assets o WHERE o.tenant_id = $1 AND o.name = $3)`,
+	res, err := r.db.ExecContext(ctx, renameRepositorySQL,
 		tenantID.String(), assetID.String(), name)
 	if err != nil {
 		var pqErr *pq.Error

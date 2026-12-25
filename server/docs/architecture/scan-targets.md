@@ -345,6 +345,7 @@ run record):
 | `ownership_unconfirmed`, `tier_exceeded`, `internal_outside_zones` | warning | the target gate |
 | `outside_zones`, `partly_covered`, `outside_selected_zone`, `deny_list`, `zone_no_sensor`, `sensor_policy` | warning | zone routing and planning |
 | `invalid` | warning | scan creation's target validation |
+| `not_one_target` | warning | the text is not one target ([one value per target](active-probe-gate.md#one-value-per-target)) |
 
 `info` is an expected outcome of the inventory; `warning` asks for a fix.
 Neither is a failure: the console shows neither in red. The preview runs

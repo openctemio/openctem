@@ -149,7 +149,8 @@ func (r *FindingRepository) CommandCoverage(ctx context.Context, tenantID, comma
 
 // CoverageStaleFindings returns the open, non-repository findings of the
 // query's tool on its assets that the run did not report and that were last
-// seen by a v2 run of the same scan profile, plus how many open findings of
+// seen by a v2 run of the same scan profile that ran the same checks
+// (sameChecksSQL) at the same place (splitByPlace), plus how many open findings of
 // that tool those assets have (for the blinding guard). A finding whose last
 // sighting cannot be tied to a run (v1 ingest, an import) is never a
 // candidate: proof of coverage needs like-for-like runs.
@@ -157,14 +158,22 @@ func (r *FindingRepository) CommandCoverage(ctx context.Context, tenantID, comma
 // A leaked secret is never a candidate (its absence does not revoke it);
 // MarkCoverageSecretsNotObserved marks it instead.
 func (r *FindingRepository) CoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, int, error) {
-	return r.coverageStale(ctx, tenantID, q, false)
+	stale, _, open, err := r.coverageStale(ctx, tenantID, q, false)
+	return stale, open, err
+}
+
+// CoverageKeptFindings returns, by reason, the findings the run did not report
+// that stay open because it did not repeat the check that found them.
+func (r *FindingRepository) CoverageKeptFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (map[string][]shared.ID, error) {
+	_, kept, _, err := r.coverageStale(ctx, tenantID, q, false)
+	return kept, err
 }
 
 // MarkCoverageSecretsNotObserved marks the open secret findings a covered scan
 // of the query no longer reported as stale (observation_state; the status
 // stays) with a timeline entry. It never resolves.
 func (r *FindingRepository) MarkCoverageSecretsNotObserved(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, error) {
-	ids, _, err := r.coverageStale(ctx, tenantID, q, true)
+	ids, _, _, err := r.coverageStale(ctx, tenantID, q, true)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
@@ -180,9 +189,9 @@ func onUnscannedAssetSQL(f string) string {
 				AND ua.out_of_scope_kind IS NOT NULL)`
 }
 
-func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, secrets bool) ([]shared.ID, int, error) {
+func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, secrets bool) ([]shared.ID, map[string][]shared.ID, int, error) {
 	if len(q.AssetIDs) == 0 || q.ToolName == "" {
-		return nil, 0, nil
+		return nil, nil, 0, nil
 	}
 	assets := make([]string, len(q.AssetIDs))
 	for i, a := range q.AssetIDs {
@@ -194,11 +203,11 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 	}
 	receipt, err := r.commandAbsenceReceipt(ctx, tenantID, q)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, 0, err
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id
+			SELECT f.id, f.tenant_id, f.scan_id, f.source, f.asset_id, f.file_path, f.network_port
 			FROM findings f
 			WHERE f.tenant_id = $1
 				AND f.asset_id = ANY($2)
@@ -209,57 +218,90 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 				AND `+secretFindingSQL("f")+` = $6
 				AND NOT ($8 AND f.severity IN ('info', 'none'))
 				AND NOT `+onUnscannedAssetSQL("f")+`
-		)
-		SELECT o.id::text, COUNT(*) OVER () AS open_total,
-			(
-				NOT (COALESCE(o.scan_id, '') = ANY($4))
-				-- Reported by this run: an action row on its receipt.
-				AND NOT `+receiptSeenSQL("o", "$7")+`
-				AND EXISTS (
+		), candidates AS (
+		SELECT o.*, COUNT(*) OVER () AS open_total,
+			-- Not reported by this run (an action row on its receipt).
+			(NOT (COALESCE(o.scan_id, '') = ANY($4)) AND NOT `+receiptSeenSQL("o", "$7")+`) AS missed
+		FROM open_findings o
+		), jobs AS MATERIALIZED (
+			-- Judged once per last sighting, not once per finding.
+			SELECT d.scan_id, d.source, d.alike, CASE
+				-- Purged after 30 days, or never a job's report (an import).
+				WHEN NOT d.alike AND NOT EXISTS (SELECT 1 FROM ingest_reports ir WHERE ir.tenant_id = $1 AND ir.report_id::text = d.scan_id) THEN '`+keptChecksUnknown+`'
+				-- Another scan profile. Last reported by another tool: that
+				-- tool closes it, nothing to say here.
+				WHEN NOT d.alike AND EXISTS (SELECT 1 FROM ingest_reports ir WHERE ir.tenant_id = $1 AND ir.report_id::text = d.scan_id AND ir.tool_name = $3) THEN '`+keptChecksChanged+`'
+				WHEN NOT d.alike THEN ''
+				ELSE COALESCE(NULLIF(`+sameChecksSQL("d.scan_id", "$9")+`, ''), (
+				-- Rules other than a template release (TemplateDriftedFindings
+				-- judges that one).
+				SELECT min(k.kept) FROM (
+					SELECT CASE WHEN x.prev->'content' @> '[{"name":"nuclei-templates"}]' OR x.cur->'content' @> '[{"name":"nuclei-templates"}]'
+						THEN '' ELSE `+rulesKeptSQL("d.source", "x.prev", "x.cur")+` END AS kept
+					FROM unnest($4::text[]) cur(report_id)
+					CROSS JOIN LATERAL (SELECT `+reportToolSQL("d.scan_id")+` AS prev, `+reportToolSQL("cur.report_id")+` AS cur) x) k), '') END AS why
+			FROM (SELECT x.scan_id, x.source, EXISTS (
 					SELECT 1
 					FROM ingest_reports ir
 					LEFT JOIN commands pc ON pc.id = ir.command_id AND pc.tenant_id = ir.tenant_id
 					LEFT JOIN scans ps ON ps.tenant_id = ir.tenant_id AND ps.id::text = pc.payload->>'scan_id'
-					WHERE ir.tenant_id = o.tenant_id
-						AND ir.report_id::text = o.scan_id
+					WHERE ir.tenant_id = $1
+						AND ir.report_id::text = x.scan_id
 						-- The last sighting must be a report of this tool: a
 						-- finding another tool reported last (same profile, other
 						-- command) stays open.
 						AND ir.tool_name = $3
 						AND COALESCE(ps.profile_id::text, '') = $5
-				)
-			) AS stale
-		FROM open_findings o`,
-		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(seen), q.ProfileID, secrets, receipt.String(), q.KeepInformational)
+				) AS alike
+				FROM (SELECT DISTINCT scan_id::text AS scan_id, source::text AS source FROM candidates WHERE missed) x) d
+		)
+		SELECT c.id::text, c.open_total, COALESCE(j.alike, false), COALESCE(j.why, ''), COALESCE(c.scan_id, ''),
+			COALESCE(c.file_path, ''), COALESCE(c.network_port, 0), COALESCE(a.name, '')
+		FROM candidates c
+		LEFT JOIN jobs j ON c.missed AND j.scan_id IS NOT DISTINCT FROM c.scan_id AND j.source = c.source
+		LEFT JOIN assets a ON j.alike AND a.id = c.asset_id AND a.tenant_id = c.tenant_id`,
+		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(seen), q.ProfileID, secrets, receipt.String(), q.KeepInformational, q.CommandID.String())
 	if err != nil {
-		return nil, 0, fmt.Errorf("coverage stale findings: %w", err)
+		return nil, nil, 0, fmt.Errorf("coverage stale findings: %w", err)
 	}
 	defer rows.Close()
 	var (
-		stale []shared.ID
-		open  int
+		judged []coverageCandidate
+		open   int
 	)
+	kept := map[string][]shared.ID{}
 	for rows.Next() {
 		var (
-			idStr   string
-			isStale bool
+			idStr, why string
+			isStale    bool
+			c          coverageCandidate
 		)
-		if err := rows.Scan(&idStr, &open, &isStale); err != nil {
-			return nil, 0, fmt.Errorf("scan coverage candidate: %w", err)
+		if err := rows.Scan(&idStr, &open, &isStale, &why, &c.scan, &c.place.Location, &c.place.Port, &c.place.Asset); err != nil {
+			return nil, nil, 0, fmt.Errorf("scan coverage candidate: %w", err)
 		}
-		if !isStale {
+		if !isStale && why == "" {
 			continue
 		}
-		id, err := shared.IDFromString(idStr)
-		if err != nil {
+		if c.id, err = shared.IDFromString(idStr); err != nil {
 			continue
 		}
-		stale = append(stale, id)
+		if why != "" {
+			kept[why] = append(kept[why], c.id)
+			continue
+		}
+		judged = append(judged, c)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate coverage candidates: %w", err)
+		return nil, nil, 0, fmt.Errorf("iterate coverage candidates: %w", err)
 	}
-	return stale, open, nil
+	stale, elsewhere, err := r.splitByPlace(ctx, tenantID, q, judged)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	if len(elsewhere) > 0 {
+		kept[keptPlaceNotSeen] = elsewhere
+	}
+	return stale, kept, open, nil
 }
 
 // coverageCandidateAssetsLimit bounds CoverageCandidateAssets: a run covers

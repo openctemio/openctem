@@ -429,6 +429,13 @@ export const tenantEndpoints = {
     `${API_BASE.TENANTS}/${tenantIdOrSlug}/invitations/${invitationId}/renew`,
 
   /**
+   * What became of the invitation's email (GET): handed over to the mail
+   * server, refused, or not known.
+   */
+  invitationEmail: (invitationId: string) =>
+    `/api/v1/organization/invitations/${invitationId}/email`,
+
+  /**
    * Resend invitation email (POST) — re-queues the email without
    * changing the token, expiry, or any other metadata.
    */
@@ -727,6 +734,11 @@ export const assetEndpoints = {
    * Archive asset (set status to archived)
    */
   archive: (assetId: string) => `${API_BASE.ASSETS}/${assetId}/archive`,
+
+  /**
+   * Restore deleted assets, with what they were linked to
+   */
+  bulkRestore: () => `${API_BASE.ASSETS}/bulk/reactivate`,
 
   // ============================================
   // STATISTICS

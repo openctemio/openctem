@@ -127,7 +127,7 @@ func (a grantActor) mayCarry(perms []string, fullData bool) error {
 		return nil
 	}
 	for _, p := range perms {
-		if !a.perms[p] {
+		if !permission.Covers(func(q string) bool { return a.perms[q] }, p) {
 			return fmt.Errorf("%w: it carries %s, which you do not hold", ErrGrantForbidden, p)
 		}
 	}

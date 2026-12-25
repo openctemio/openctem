@@ -7,6 +7,7 @@ import (
 
 	"github.com/openctemio/contract/webpath"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -146,6 +147,42 @@ func TestURLExclusion_CoversSite(t *testing.T) {
 			if got[i] != c.want[i] {
 				t.Errorf("%s, target %s: covers %q, want %q", c.pattern, c.target, got, c.want)
 			}
+		}
+	}
+}
+
+// What an exclusion means to a tool that asks only a few known paths. A pattern
+// that cannot be read counts as covering them.
+func TestURLExclusion_MayCoverPath(t *testing.T) {
+	for pattern, want := range map[string]bool{
+		"https://app.example.com/*": true, "https://app.example.com": true, "https://app.example.com/*.ico": true,
+		"https://app.example.com/?q=*": true, "https://app.example.com/%zz": true, "https://app.example.com/*%zz": true,
+		"https://user@app.example.com/*.pdf": true,
+		"https://app.example.com/*.pdf":      false, "https://app.example.com/*/private": false,
+	} {
+		if got := urlExclusion(t, pattern).MayCoverPath("/", "/favicon.ico"); got != want {
+			t.Errorf("%s: %v, want %v", pattern, got, want)
+		}
+	}
+	if !urlExclusion(t, "https://app.example.com/*.pdf").MayCoverPath("/files/A.pdf") {
+		t.Error("a path the pattern names is not covered")
+	}
+}
+
+// A range has no web site of its own; an exclusion can name one of its addresses.
+func TestURLExclusion_WebHostIn(t *testing.T) {
+	in, _ := ipset.Parse("203.0.113.0/28")
+	for pattern, want := range map[string]bool{
+		"https://203.0.113.7": true, "https://203.0.113.7:8443/admin": true, "https://203.0.113.*/x": true, "*://*/admin": true,
+		"https://203.0.113.16/admin": false, "https://app.example.com/admin": false, "https://*.example.com": false,
+	} {
+		if got := urlExclusion(t, pattern).WebHostIn(in); got != want {
+			t.Errorf("%s: %v, want %v", pattern, got, want)
+		}
+	}
+	for _, target := range []string{"203.0.113.7/32", "203.0.113.7-203.0.113.7"} {
+		if s := WebSites(target); len(s) != 2 || s[0].Host != "203.0.113.7" {
+			t.Errorf("%s: sites %v, want those of its one address", target, s)
 		}
 	}
 }

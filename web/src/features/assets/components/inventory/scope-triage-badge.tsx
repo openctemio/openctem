@@ -26,7 +26,8 @@ import type { AssetTriage } from '../../types/asset.types'
 
 /** Tone and icon of a refusal code: blocked outright, set aside by a person, or held. */
 export function triageRefusalLook(code: string | undefined): { tone: Tone; icon: LucideIcon } {
-  if (code === 'deny_list' || code === 'invalid_target') return { tone: 'danger', icon: Ban }
+  if (code === 'deny_list' || code === 'invalid_target' || code === 'not_one_target')
+    return { tone: 'danger', icon: Ban }
   if (code === 'rejected' || code === 'excluded') return { tone: 'neutral', icon: MinusCircle }
   if (code === 'no_entry') return { tone: 'caution', icon: CircleDashed }
   return { tone: 'caution', icon: Lock }

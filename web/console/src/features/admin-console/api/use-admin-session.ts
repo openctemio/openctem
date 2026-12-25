@@ -1,6 +1,7 @@
 'use client'
 
-import useSWR from 'swr'
+import { useCallback } from 'react'
+import useSWR, { useSWRConfig } from 'swr'
 import { adminFetch, adminFetcher, AdminApiError } from '@console/lib/admin-api/client'
 import type {
   AdminIdPCallbackResult,
@@ -29,6 +30,15 @@ export function useAdminSession() {
     { revalidateOnFocus: true, shouldRetryOnError: false }
   )
   return { admin: data ?? null, isLoading, error: error as Error | undefined, mutate }
+}
+
+/**
+ * Reads the session again, without subscribing to it: after a decision that
+ * changes what it carries (approvals_waiting, the number in the menu).
+ */
+export function useRefreshAdminSession() {
+  const { mutate } = useSWRConfig()
+  return useCallback(() => void mutate(SESSION_KEY), [mutate])
 }
 
 /**

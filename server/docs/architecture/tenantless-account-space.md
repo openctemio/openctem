@@ -117,7 +117,7 @@ privilege, organization open), without minting or spending anything:
 | `MFA_IDP_EVIDENCE_REQUIRED`, `SSO_REQUIRED` | Sign in through the organization's identity provider |
 | `OWN_SIGN_IN_REQUIRED` | Sign in with the account's own sign-in |
 | `EMAIL_NOT_VERIFIED` | Verify the e-mail address |
-| `ORGANIZATION_SUSPENDED` | Nothing to do; the organization is suspended |
+| `ORGANIZATION_SUSPENDED` | Nothing to do; the organization is suspended. With `deletion_due_at` (owners only): Cancel deletion |
 
 Each row also carries `requires`, what the organization asks of every sign-in of this member
 whatever the session, from its settings and the member's role: `two_factor` (two-factor

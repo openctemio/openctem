@@ -27,6 +27,10 @@ type LifecycleRepository interface {
 	// same UPDATE — manual snooze expresses operator intent to
 	// treat the asset as alive.
 	SnoozeLifecycle(ctx context.Context, tenantID, assetID shared.ID, pausedUntil *time.Time, reactivate bool) error
+	// PauseReactivated pauses the worker until then on those of the tenant's
+	// assets that are not active now. It runs before a person's change to
+	// active and never shortens a pause.
+	PauseReactivated(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, until time.Time) error
 }
 
 // DisplayInfo is the minimal projection of an asset used to label other

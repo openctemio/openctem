@@ -17,6 +17,7 @@ type Branch struct {
 	isDefault              bool
 	defaultSource          DefaultSource
 	isProtected            bool
+	protectedSource        ProtectedSource
 	lastCommitSHA          string
 	lastCommitMessage      string
 	lastCommitAuthor       string
@@ -180,9 +181,26 @@ func (b *Branch) SetDefault(isDefault bool) {
 	b.updatedAt = time.Now().UTC()
 }
 
+// ProtectedSource is who said whether the branch is protected ("" when
+// nobody did, or when it was stored before sources were kept).
+func (b *Branch) ProtectedSource() ProtectedSource { return b.protectedSource }
+
+// SetProtectedSource records who said so (read back from the store).
+func (b *Branch) SetProtectedSource(src ProtectedSource) { b.protectedSource = src }
+
 func (b *Branch) SetProtected(isProtected bool) {
 	b.isProtected = isProtected
 	b.updatedAt = time.Now().UTC()
+}
+
+// SetProtectedBy records what src says about the branch's protection. What a
+// person said is replaced only by a person.
+func (b *Branch) SetProtectedBy(isProtected bool, src ProtectedSource) {
+	if b.protectedSource == ProtectedSourceAdmin && src != ProtectedSourceAdmin {
+		return
+	}
+	b.SetProtected(isProtected)
+	b.protectedSource = src
 }
 
 func (b *Branch) UpdateLastCommit(sha, message, author, avatar string, at time.Time) {

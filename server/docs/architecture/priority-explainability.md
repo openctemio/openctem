@@ -225,8 +225,10 @@ language, including the note a business signal adds ("criticality raised to
 critical by business unit 'Payments'"). Under the reason, a "Raised by" row
 links each business source to where it is set: Crown jewel to the Crown jewels
 page, the business unit to `/business-units?q=<name>` and the business service
-to `/business-services?q=<name>` (both lists read `q` from the URL). The row is
-absent when no business signal applies. Parsing lives in
+to `/business-services?q=<name>` (both lists read `q` from the URL). Crown jewel
+stands there only when the reason says it decided the class ("on crown jewel
+asset"), not on every finding of a crown jewel. The row is absent when no
+business signal applies. Parsing lives in
 `web/src/features/findings/lib/priority-reason.ts` (`prioritySources`).
 
 ## Layering

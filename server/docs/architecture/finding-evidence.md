@@ -101,8 +101,8 @@ first so the masking can read it) and structured (`method`, `url`,
 
 - Nothing of an entry is kept in the finding: `findings.metadata` never holds
   `request_responses`, so the finding responses, lists, exports, reports,
-  notifications, tickets, the AI triage prompt and the MCP tools never carry
-  it. Readers use `GET /api/v1/findings/{id}/evidence-items` (masked) and
+  notifications, tickets and the MCP tools never carry it, and an AI model gets
+  it only as described in "AI models" below. Readers use `GET /api/v1/findings/{id}/evidence-items` (masked) and
   the audited reveal, like any evidence.
 - Unlike scan evidence, a failure is returned to the writer (400 for a bad
   entry, the cap or the daily budget). With no evidence service wired, a
@@ -223,8 +223,16 @@ item, kind, placeholder names, purpose; never values) and adds an
 `evidence_revealed` entry to the finding's timeline. If the audit event cannot
 be written the reveal answers 503. API keys cannot step up, so they can never
 reveal. Nothing else reads these tables: finding lists, the finding detail,
-exports, notifications, tickets, webhooks and AI-triage prompts never carry
-evidence.
+exports, notifications, tickets and webhooks never carry evidence.
+
+### AI models
+
+An AI model gets the masked copy only when an administrator turned it on for
+the connection in use (off by default). Login data is taken out once more,
+what cannot be cleaned is left out, and records of a retest, pictures and the
+separately stored secret values are never read. See
+[ai-context-masking.md](ai-context-masking.md) and
+[ai-evidence.md](../specs/ai-evidence.md).
 
 ## Web
 

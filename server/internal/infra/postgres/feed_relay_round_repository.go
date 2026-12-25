@@ -164,6 +164,45 @@ func (r *FeedRelayRoundRepository) ExpireOpen(ctx context.Context, now time.Time
 	return int(n), err
 }
 
+// CorrectFuture (see feedrelay.Repository). One conditional update: a second
+// replica that waited for the rows finds their times corrected and moves
+// nothing. A claim or delivery written after the clock was set back is kept.
+func (r *FeedRelayRoundRepository) CorrectFuture(ctx context.Context, now time.Time) ([]feedrelay.ClockCorrection, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		WITH ahead AS (
+			SELECT feed, MAX(created_at) - $1::timestamptz AS back
+			FROM feed_relay_rounds WHERE created_at > $2::timestamptz GROUP BY feed
+		), moved AS (
+			UPDATE feed_relay_rounds r
+			SET created_at = r.created_at - a.back,
+			    expires_at = r.expires_at - a.back,
+			    claimed_at = CASE WHEN r.claimed_at > $2 THEN LEAST(r.claimed_at - a.back, $1) ELSE r.claimed_at END,
+			    delivered_at = CASE WHEN r.delivered_at > $2 THEN LEAST(r.delivered_at - a.back, $1) ELSE r.delivered_at END
+			FROM ahead a
+			WHERE r.feed = a.feed AND r.created_at > $2
+			RETURNING r.feed, a.back
+		)
+		SELECT feed, COUNT(*), EXTRACT(EPOCH FROM MAX(back))::float8 FROM moved GROUP BY feed ORDER BY feed`,
+		now, now.Add(shared.ClockTolerance))
+	if err != nil {
+		return nil, fmt.Errorf("correct feed relay rounds: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []feedrelay.ClockCorrection
+	for rows.Next() {
+		var (
+			c    feedrelay.ClockCorrection
+			secs float64
+		)
+		if err := rows.Scan(&c.Feed, &c.Rounds, &secs); err != nil {
+			return nil, fmt.Errorf("scan corrected feed relay rounds: %w", err)
+		}
+		c.Back = time.Duration(secs * float64(time.Second))
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // DeleteBefore removes rounds created before t.
 func (r *FeedRelayRoundRepository) DeleteBefore(ctx context.Context, t time.Time) (int, error) {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM feed_relay_rounds WHERE created_at < $1`, t)

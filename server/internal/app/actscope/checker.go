@@ -167,6 +167,52 @@ func New(enforcer ActEnforcer, assets AssetNames, targets ScopeTargets, roots Sc
 	return &Checker{enforcer: enforcer, assets: assets, targets: targets, roots: roots}
 }
 
+// Restricted reports whether the request's caller has limited data access. A
+// context without a user is the system, which has none.
+func (c *Checker) Restricted(ctx context.Context, tenantID shared.ID) (bool, error) {
+	if c == nil || c.enforcer == nil {
+		return false, fmt.Errorf("act-scope check is not configured")
+	}
+	_, unrestricted, err := c.enforcer.CanActOnAssets(ctx, tenantID, nil, nil)
+	if err != nil {
+		return false, err
+	}
+	return !unrestricted, nil
+}
+
+// withoutCaller is a request's context without its values: what runs in it acts
+// for nobody in particular. Deadline and cancellation stay.
+type withoutCaller struct{ context.Context }
+
+// Value returns nothing.
+func (withoutCaller) Value(any) any { return nil }
+
+// RestrictedPerson is Restricted for a stored person with the access they hold
+// now, whoever makes the request.
+func (c *Checker) RestrictedPerson(ctx context.Context, tenantID, person shared.ID) (bool, error) {
+	if c == nil || c.enforcer == nil {
+		return false, fmt.Errorf("act-scope check is not configured")
+	}
+	if person.IsZero() {
+		return false, ErrActorRequired
+	}
+	_, unrestricted, err := c.enforcer.CanActOnAssets(withoutCaller{ctx}, tenantID, &person, nil)
+	if err != nil {
+		return false, err
+	}
+	return !unrestricted, nil
+}
+
+// CheckPerson is Check for a stored person with the access they hold now,
+// whoever makes the request.
+func (c *Checker) CheckPerson(ctx context.Context, person shared.ID, in Input) (*Decision, error) {
+	if person.IsZero() {
+		return nil, ErrActorRequired
+	}
+	in.FallbackUser, in.System = &person, false
+	return c.Check(withoutCaller{ctx}, in)
+}
+
 // Check decides which targets and assets the actor may scan. It returns an
 // error only when the decision cannot be made; nothing may be dispatched then.
 func (c *Checker) Check(ctx context.Context, in Input) (*Decision, error) {
@@ -220,7 +266,9 @@ func (c *Checker) Check(ctx context.Context, in Input) (*Decision, error) {
 		}
 		if id, ok := byTarget[t]; ok {
 			if !canAct(id) {
-				out.RefusedTargets[t] = ReasonOutOfDataScope
+				// The same answer as for a name that is no asset: the caller
+				// learns nothing about assets outside their data scope.
+				out.RefusedTargets[t] = ReasonNotAnAsset
 			}
 			continue
 		}

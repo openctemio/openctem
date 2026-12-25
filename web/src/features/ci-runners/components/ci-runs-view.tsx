@@ -58,7 +58,13 @@ import {
 } from '@/components/ui/sheet'
 import { useAsset } from '@/features/assets/hooks/use-assets'
 import { useCIRun, useCIRuns } from '../api/use-ci'
-import { baselineCounts, missingCodeHost, runAttempts } from '../lib/gate-settings'
+import {
+  baselineCounts,
+  missingCodeHost,
+  notShownCounts,
+  reasonFindings,
+  runAttempts,
+} from '../lib/gate-settings'
 import { INFO_REASON_CODES, PROVIDER_LABEL, REASON_LABEL, shortSHA } from '../lib/ci'
 import { repositoryPath } from '../lib/pipeline'
 import { runScanLines } from '../lib/scan-health'
@@ -68,6 +74,7 @@ import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
 import { CIOverrideDialog } from './ci-override-dialog'
 import { CISetupEntry } from './ci-setup-wizard'
+import { useCIRunsOnly } from '../lib/runs-only'
 import { formatDate } from '@/lib/app-locale'
 
 /** Whether a load error is a 404: the run is missing or out of the caller's data scope. */
@@ -270,6 +277,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
     repository && repositoryValid ? repository : null
   )
   const { can } = usePermissions()
+  const runsOnly = useCIRunsOnly()
   const canWrite = can(Permission.CIWrite)
   const runs = useMemo(() => (repositoryValid ? (data?.data ?? []) : []), [data, repositoryValid])
   const repositoryName =
@@ -289,7 +297,10 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
       onRemove={() => list.setFilter('repository', '')}
     />
   ) : undefined
-  const columns = useMemo(() => runColumns(t, locale, runAttempts(runs)), [t, locale, runs])
+  const columns = useMemo(
+    () => runColumns(t, locale, runAttempts(runs)).filter((c) => !runsOnly || c.id !== 'actor'),
+    [t, locale, runs, runsOnly]
+  )
   const noneYet = !isLoading && !error && runs.length === 0 && !verdict && !repository
 
   return (
@@ -392,7 +403,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
         />
       )}
 
-      <CIOverrides canOverride={can(Permission.CIOverride)} />
+      {!runsOnly && <CIOverrides canOverride={can(Permission.CIOverride)} />}
       <CIRunSheet id={selected} onClose={() => setSelected(null)} />
     </PageStack>
   )
@@ -425,6 +436,35 @@ function reasonLabel(code: string, t: ReturnType<typeof useTranslation>['t']): s
   return REASON_LABEL[code] ? t(`scans.ci.reason.${code}`, REASON_LABEL[code]) : code
 }
 
+/** A library's line: the library, how many vulnerabilities, and the version to move to. */
+function libraryText(r: CIGateReason, t: ReturnType<typeof useTranslation>['t']) {
+  const name = [r.package, r.package_version].filter(Boolean).join(' ')
+  const count = reasonFindings(r)
+  return {
+    title:
+      count > 1
+        ? t(
+            'scans.ci.runDetail.library',
+            '{name}: {count, plural, one {1 vulnerability} other {# vulnerabilities}}',
+            { name, count }
+          )
+        : r.title || name,
+    fix: !r.fixed_version
+      ? t('scans.ci.runDetail.libraryNoFix', 'The version that fixes it is not known')
+      : r.fixed_count
+        ? t(
+            'scans.ci.runDetail.libraryFixSome',
+            'Move to {version}, which fixes {fixed} of {count}',
+            {
+              version: r.fixed_version,
+              fixed: r.fixed_count,
+              count,
+            }
+          )
+        : t('scans.ci.runDetail.libraryFix', 'Move to {version}', { version: r.fixed_version }),
+  }
+}
+
 /**
  * One type of reason: its name and count, then one compact row per finding
  * (severity, title with the explanation in its tooltip, file:line, Open). A
@@ -441,10 +481,13 @@ function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
     <div className="space-y-1.5" data-testid="ci-reason-group">
       <h4 className="flex items-baseline gap-2 text-sm font-medium">
         <span className="min-w-0 break-words">{label}</span>
-        <span className="text-muted-foreground tabular-nums">{items.length}</span>
+        <span className="text-muted-foreground tabular-nums">
+          {items.reduce((n, r) => n + reasonFindings(r), 0)}
+        </span>
       </h4>
       <ul className="divide-y rounded-md border" aria-label={label}>
         {shown.map((r, i) => {
+          const library = r.package ? libraryText(r, t) : null
           const location = r.file ? `${r.file}${r.line ? `:${r.line}` : ''}` : ''
           return (
             <li
@@ -455,11 +498,18 @@ function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
               <span className="col-span-2 sm:col-span-1">
                 {r.severity ? <SeverityBadge severity={r.severity} /> : null}
               </span>
-              <TruncatedText
-                value={r.title || r.message}
-                detail={r.title ? r.message : undefined}
-                className="block"
-              />
+              {library ? (
+                <div className="min-w-0">
+                  <TruncatedText value={library.title} className="block" />
+                  <span className="block text-xs text-muted-foreground">{library.fix}</span>
+                </div>
+              ) : (
+                <TruncatedText
+                  value={r.title || r.message}
+                  detail={r.title ? r.message : undefined}
+                  className="block"
+                />
+              )}
               {location ? (
                 <TruncatedText
                   value={location}
@@ -537,7 +587,8 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
   const isInfo = (r: CIGateReason) => INFO_REASON_CODES.includes(r.code ?? '')
   const blocking = reasons.filter((r) => r.mode !== 'comment' && !isInfo(r))
   const commentOnly = reasons.filter((r) => r.mode === 'comment' && !isInfo(r))
-  const notes = reasons.filter(isInfo)
+  const notes = reasons.filter((r) => isInfo(r) && r.code !== 'not_shown')
+  const notShown = notShownCounts(v)
   const findingsPath = safeHref(consolePath(v?.links?.findings))
   const codeHost =
     run?.decoration_state === 'skipped' ? missingCodeHost(run.decoration_detail) : null
@@ -655,12 +706,17 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                   </AlertTitle>
                   <AlertDescription>
                     <p className="break-words">
-                      {t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
-                        who:
-                          override.created_by ||
-                          t('scans.ci.breakGlass.anAdmin', 'an administrator'),
-                        reason: override.reason ?? '',
-                      })}
+                      {override.reason
+                        ? t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
+                            who:
+                              override.created_by ||
+                              t('scans.ci.breakGlass.anAdmin', 'an administrator'),
+                            reason: override.reason,
+                          })
+                        : t(
+                            'scans.ci.runDetail.overrideByAdmin',
+                            'A break-glass by an administrator let this commit pass.'
+                          )}
                     </p>
                     {override.expires_at && (
                       <p className="text-xs">
@@ -732,6 +788,27 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                 </section>
               )}
 
+              {notShown.total > 0 && (
+                <p data-testid="ci-run-not-shown">
+                  {notShown.blocking > 0
+                    ? t(
+                        'scans.ci.runDetail.notShownBlocking',
+                        '{count, plural, one {1 more finding is} other {# more findings are}} not shown here, {blocking} of them blocking.',
+                        { count: notShown.total, blocking: notShown.blocking }
+                      )
+                    : t(
+                        'scans.ci.runDetail.notShown',
+                        '{count, plural, one {1 more finding is} other {# more findings are}} not shown here.',
+                        { count: notShown.total }
+                      )}{' '}
+                  {findingsPath && (
+                    <Link href={findingsPath} className="text-primary hover:underline">
+                      {t('scans.ci.runDetail.seeAll', 'See them all')}
+                    </Link>
+                  )}
+                </p>
+              )}
+
               {notes.length > 0 && (
                 <section className="space-y-2">
                   <h3 className="font-medium">{t('scans.ci.runDetail.notes', 'Notes')}</h3>
@@ -760,7 +837,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                     {PROVIDER_LABEL[run.provider ?? ''] ?? run.provider}
                   </Row>
                   <Row label={t('scans.ci.col.event', 'Event')}>{run.event}</Row>
-                  <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>
+                  {run.actor && <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>}
                   <Row label={t('scans.ci.col.defaultBranch', 'Default branch')}>
                     {run.default_branch}
                   </Row>

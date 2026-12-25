@@ -37,6 +37,12 @@ vi.mock('@/features/my-work/api/use-my-work', () => ({
   useApprovalQueue: () => ({ data: { data: [], total: 0 }, mutate: vi.fn() }),
 }))
 
+// The header's "Assets I own" reads the asset list; this file is about the tasks tab.
+vi.mock('@/features/my-work/components/owned-assets-link', async (orig) => ({
+  ...(await orig<object>()),
+  useOwnedAssetCount: () => undefined,
+}))
+
 import MyWorkPage from '@/app/(dashboard)/my-work/page'
 
 const task = {

@@ -331,7 +331,9 @@ describe('LoginForm two-factor step', () => {
     const user = await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveAttribute('role', 'alert')
-    expect(notice).toHaveTextContent('This organization is suspended. Contact support.')
+    expect(notice).toHaveTextContent(
+      'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+    )
     expect(notice.closest('form')).toHaveAttribute('aria-describedby', notice.id)
     expect(toast.error).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: /sign in/i }))
@@ -339,7 +341,34 @@ describe('LoginForm two-factor step', () => {
     expect(loginAction).toHaveBeenCalledTimes(2)
     answer({ success: false, code: 'ORGANIZATION_SUSPENDED', error: 'x' })
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'This organization is suspended. Contact support.'
+      'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+    )
+  })
+
+  it('says how long to wait after too many attempts, on both steps', async () => {
+    loginAction
+      .mockResolvedValueOnce({
+        success: false,
+        code: 'RATE_LIMIT_EXCEEDED',
+        retryAfter: '17',
+        error: 'SERVER SENTENCE',
+      })
+      .mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    const user = await signIn()
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'Too many attempts. Try again in 17 seconds.'
+    )
+
+    verifyMfaAction.mockResolvedValueOnce({
+      success: false,
+      code: 'RATE_LIMIT_EXCEEDED',
+      retryAfter: '120',
+      error: 'SERVER SENTENCE',
+    })
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await user.type(await screen.findByLabelText('Authentication code'), '000000')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again in 2 minutes.'
     )
   })
 

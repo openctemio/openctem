@@ -24,6 +24,10 @@ const FAILURES: Record<string, string> = {
   content_blocked: 'The AI provider’s content filter blocked this finding.',
   input_too_large: 'This finding is too large for AI analysis.',
   invalid_response: 'The AI returned an answer that could not be read. Try again.',
+  answer_incomplete:
+    'The AI’s answer was incomplete, so nothing was kept. Try again, or use another model.',
+  model_unfit:
+    'The model {model} often leaves out parts of its answers or writes what cannot be read. It is not suited for this work: an administrator has to choose another model.',
   empty_response: 'The AI returned an empty answer. Try again.',
   budget_exhausted: 'This organization used its monthly AI allowance.',
   budget_unavailable: 'The AI allowance could not be checked. Try again later.',
@@ -35,6 +39,16 @@ const FAILURES: Record<string, string> = {
   nothing_to_send:
     'Nothing in this finding may be sent to AI under the triage use case’s data setting.',
   waited_too_long: 'The AI model had no free place for a day. Try again.',
+  access_denied:
+    'The key of the AI connection may not use this model, or a rule of the gateway blocked the request. Contact your administrator.',
+  wrong_address:
+    'Nothing answers at the address of the AI connection in the format chosen. Contact your administrator.',
+  not_an_ai_answer:
+    'Something answered that is not an AI model, for example a sign-in page. Contact your administrator.',
+  certificate:
+    'The certificate of the AI connection’s address is not trusted. Contact your administrator.',
+  request_not_supported:
+    'The AI server does not take this kind of request. Contact your administrator.',
   requester_gone: 'Nobody who asked for this can still change the finding, so it was not analyzed.',
   canceled: 'The request was canceled.',
   joined_other_run: 'Another analysis of this finding answered this request.',
@@ -87,6 +101,11 @@ const NOT_FILED: Record<string, string> = {
   rights_not_checked:
     'No request was sent: the rights of the person who asked could not be checked.',
   pentest: 'No request was sent: a pentest finding is decided in its campaign.',
+  no_evidence: 'No request was sent: the AI found no evidence for a false positive.',
+  no_answer: 'No request was sent: the AI could not check the evidence.',
+  ai_off: 'No request was sent: AI triage was turned off while the AI answered.',
+  paused: 'No request was sent: AI was paused by an administrator.',
+  switches_not_checked: 'No request was sent: the AI settings could not be checked.',
 }
 
 /** Why a verdict stayed a suggestion; '' when there is nothing to say. */

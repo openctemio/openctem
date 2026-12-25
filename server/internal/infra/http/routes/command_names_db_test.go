@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,12 +69,24 @@ func newCommandNamesHarness(t *testing.T) *authzPolicyHarness {
 	return base
 }
 
+// targetNames reads a list of names; targets of another shape, which a stored
+// command may have, read as none.
+type targetNames []string
+
+func (n *targetNames) UnmarshalJSON(b []byte) error {
+	var list []string
+	if json.Unmarshal(b, &list) == nil {
+		*n = list
+	}
+	return nil
+}
+
 // commandView is what a reader is shown of a command.
 type commandView struct {
 	ID      string `json:"id"`
 	Payload *struct {
 		Scanner string          `json:"scanner"`
-		Targets json.RawMessage `json:"targets"` // a list, except in the odd command
+		Targets targetNames     `json:"targets"`
 		Context json.RawMessage `json:"context"`
 		Config  json.RawMessage `json:"config"`
 	} `json:"payload"`
@@ -183,10 +196,10 @@ func TestCommandNames_FollowTheReadersDataScope_DB(t *testing.T) {
 	}
 
 	views, _ = h.commandViews(member)
-	if v := views[mixed]; v.NamesHidden != 1 || string(v.Payload.Targets) != `["`+cmdVisible+`"]` || v.Payload.Scanner != "dnsx" {
+	if v := views[mixed]; v.NamesHidden != 1 || !slices.Equal(v.Payload.Targets, []string{cmdVisible}) || v.Payload.Scanner != "dnsx" {
 		t.Errorf("a command in part in sight: %+v", v)
 	}
-	if v := views[hidden]; v.NamesHidden != 1 || (len(v.Payload.Targets) != 0 && string(v.Payload.Targets) != "[]") {
+	if v := views[hidden]; v.NamesHidden != 1 || len(v.Payload.Targets) != 0 {
 		t.Errorf("a command out of sight: %+v", v)
 	}
 	// All its targets in sight: open, without the run's context.

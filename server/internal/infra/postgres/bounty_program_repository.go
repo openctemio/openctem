@@ -270,7 +270,7 @@ func (r *BountyProgramRepository) ReplaceScope(ctx context.Context, w bountyprog
 		if w.DeactivateEntries {
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE scope_targets SET status = 'inactive', updated_at = now()
-				WHERE tenant_id = $1 AND program_id = $2 AND status = 'active'`,
+				WHERE tenant_id = $1 AND program_id = $2 AND status IN ('active', 'pending')`,
 				p.TenantID.String(), p.ID.String()); err != nil {
 				return fmt.Errorf("deactivate program entries: %w", err)
 			}
@@ -285,21 +285,48 @@ func (r *BountyProgramRepository) ReplaceScope(ctx context.Context, w bountyprog
 }
 
 // SetStatus updates the program and the status of every one of its
-// entries.
-func (r *BountyProgramRepository) SetStatus(ctx context.Context, p *bountyprogram.Program, entryStatus scope.Status) error {
+// entries; those in waiting wait for one approval instead of taking effect.
+func (r *BountyProgramRepository) SetStatus(ctx context.Context, p *bountyprogram.Program, entryStatus scope.Status, waiting []shared.ID) error {
 	if entryStatus != scope.StatusActive && entryStatus != scope.StatusInactive {
 		return fmt.Errorf("%w: entry status must be active or inactive", shared.ErrValidation)
+	}
+	if entryStatus != scope.StatusActive && len(waiting) > 0 {
+		return fmt.Errorf("%w: only entries taking effect can wait for approval", shared.ErrValidation)
+	}
+	wait := make([]string, 0, len(waiting))
+	for _, id := range waiting {
+		wait = append(wait, id.String())
 	}
 	return r.inTx(ctx, func(tx *sql.Tx) error {
 		if err := updateProgram(ctx, tx, p); err != nil {
 			return err
 		}
+		// A new request for approval starts without the approvals of an
+		// earlier one.
+		if len(wait) > 0 {
+			if _, err := tx.ExecContext(ctx, `
+				DELETE FROM scope_target_approvals a USING scope_targets t
+				WHERE a.tenant_id = $1 AND a.target_id = ANY($3::uuid[])
+				  AND t.id = a.target_id AND t.tenant_id = $1 AND t.program_id = $2 AND t.status = 'inactive'`,
+				p.TenantID.String(), p.ID.String(), pq.Array(wait)); err != nil {
+				return fmt.Errorf("clear program entry approvals: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE scope_targets
+				SET status = 'pending', approvals_required = 1, approved_at = NULL, created_by = $4, updated_at = now()
+				WHERE tenant_id = $1 AND program_id = $2 AND id = ANY($3::uuid[]) AND status = 'inactive'`,
+				p.TenantID.String(), p.ID.String(), pq.Array(wait), nullIDPtr(p.AcceptedBy)); err != nil {
+				return fmt.Errorf("program entries wait for approval: %w", err)
+			}
+		}
 		// An entry becoming active is approved now (it authorizes from now).
+		// Stopping the program also takes back what waits for approval.
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE scope_targets
 			SET status = $3::text, updated_at = now(),
 			    approved_at = CASE WHEN $3::text = 'active' THEN now() ELSE approved_at END
-			WHERE tenant_id = $1 AND program_id = $2 AND status IN ('active', 'inactive')`,
+			WHERE tenant_id = $1 AND program_id = $2
+			  AND (status IN ('active', 'inactive') OR status = 'pending' AND $3::text = 'inactive')`,
 			p.TenantID.String(), p.ID.String(), string(entryStatus)); err != nil {
 			return fmt.Errorf("set program entries %s: %w", entryStatus, err)
 		}
@@ -434,6 +461,34 @@ func (r *BountyProgramRepository) TenantEntries(ctx context.Context, tenantID sh
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// OwnScope lists the organization's own targets and exclusions in effect or
+// waiting, and its verified domains with every name under them. It has no
+// limit: a pattern left out would let an entry take effect unasked.
+func (r *BountyProgramRepository) OwnScope(ctx context.Context, tenantID shared.ID) ([]scope.Pattern, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT target_type::text, pattern::text FROM scope_targets
+		WHERE tenant_id = $1 AND program_id IS NULL AND status IN ('active', 'pending')
+		UNION
+		SELECT exclusion_type::text, pattern::text FROM scope_exclusions
+		WHERE tenant_id = $1 AND status IN ('active', 'pending')
+		UNION
+		SELECT 'domain', '*.' || domain FROM verified_domains
+		WHERE tenant_id = $1 AND status = 'verified'`, tenantID.String())
+	if err != nil {
+		return nil, fmt.Errorf("list the organization's own scope: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []scope.Pattern
+	for rows.Next() {
+		var p scope.Pattern
+		if err := rows.Scan(&p.Type, &p.Pattern); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
 	}
 	return out, rows.Err()
 }

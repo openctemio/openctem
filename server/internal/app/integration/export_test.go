@@ -12,3 +12,8 @@ import (
 func (s *IntegrationService) UpsertRepositoryAssetForTest(ctx context.Context, tenantID shared.ID, r scm.Repository) (bool, error) {
 	return s.upsertRepositoryAsset(ctx, tenantID, r)
 }
+
+// SyncBranchesForTest exposes syncBranches the same way.
+func (s *IntegrationService) SyncBranchesForTest(ctx context.Context, client scm.Client, tenantID, repositoryID shared.ID, r scm.Repository) {
+	s.syncBranches(ctx, client, tenantID, repositoryID, r)
+}

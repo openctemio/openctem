@@ -3,7 +3,7 @@
 /**
  * Overview tab: what the finding is, in reading order.
  *
- *   AI analysis (when a triage ran)
+ *   AI analysis (the last answer; above it why a newer try failed)
  *   Description          the advisory text, not the title again
  *   <type sections>      package / credential / resource / endpoint / control
  *   Code location        file, lines, snippet
@@ -49,6 +49,9 @@ import { UntrustedTextBlock } from '@/features/shared/components/untrusted-text-
 import { ScannerText } from '@/features/shared/components/scanner-text'
 import { complianceCheckOf, complianceDescriptionText } from '../../lib/compliance-check'
 import { useTriageResult } from '@/features/ai-triage/api'
+import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
+import { shownTriage } from '@/features/ai-triage/lib/last-answer'
+import type { AITriageResult } from '@/features/ai-triage/types'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { useRelatedCVEs } from '../../api/use-finding-groups'
 import { formatEpssPercentile } from '@/lib/epss'
@@ -77,7 +80,7 @@ interface OverviewTabProps {
   scannerOutput?: boolean
 }
 
-/** The latest completed AI triage of the finding (its own endpoint). */
+/** The last completed AI triage of the finding (its own endpoint). */
 interface AITriageSummaryData {
   riskScore?: number
   riskLevel?: string
@@ -99,16 +102,17 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
   // twenty newer comments must not hide the analysis. Not requested without
   // ai_triage:read (the hook sends no request then).
   const { data: triageResult } = useTriageResult(finding.id)
+  const { answer, failedTry } = shownTriage(triageResult)
   const triage: AITriageSummaryData | null = useMemo(() => {
-    if (!triageResult || triageResult.status !== 'completed') return null
+    if (!answer) return null
     return {
-      riskScore: triageResult.riskScore,
-      riskLevel: triageResult.severityAssessment,
-      falsePositiveLikelihood: triageResult.falsePositiveLikelihood,
-      recommendation: triageResult.summary,
-      createdAt: triageResult.completedAt ?? triageResult.createdAt,
+      riskScore: answer.riskScore,
+      riskLevel: answer.severityAssessment,
+      falsePositiveLikelihood: answer.falsePositiveLikelihood,
+      recommendation: answer.summary,
+      createdAt: answer.completedAt ?? answer.createdAt,
     }
-  }, [triageResult])
+  }, [answer])
 
   const desc = findingDescription(finding)
   // A configuration check shows its policy value, actual value and mapped
@@ -135,7 +139,9 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
 
   return (
     <DetailSections>
-      {triage && <AITriageSummary data={triage} />}
+      {(triage || failedTry) && (
+        <AITriageSummary data={triage} failedTry={failedTry} findingId={finding.id} />
+      )}
       <FindingAIReviewSection findingId={finding.id} />
 
       <DetailSection title={t('findings.overviewTab.description', 'Description')} icon={FileText}>
@@ -582,46 +588,69 @@ function AIFalsePositiveLikelihood({ data }: { data: AITriageSummaryData }) {
 }
 
 /** The latest completed AI triage. */
-function AITriageSummary({ data }: { data: AITriageSummaryData }) {
+function formatTime(iso: string): string {
+  return formatDate(new Date(iso), {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** The last answer, and above it why a newer run brought none. */
+function AITriageSummary({
+  data,
+  failedTry,
+  findingId,
+}: {
+  data: AITriageSummaryData | null
+  failedTry: AITriageResult | null
+  findingId: string
+}) {
   const { t } = useTranslation()
   return (
     <DetailSection
       title={t('findings.overviewTab.aiAnalysis', 'AI analysis')}
       icon={Bot}
       actions={
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <AIBadge source="ai_builtin" />
-          {formatDate(new Date(data.createdAt), {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </span>
+        data && (
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <AIBadge source="ai_builtin" />
+            {formatTime(data.createdAt)}
+          </span>
+        )
       }
     >
-      {data.recommendation && <p className="text-sm leading-relaxed">{data.recommendation}</p>}
-      <DetailFieldGrid className="sm:grid-cols-3">
-        <DetailField label={t('findings.overviewTab.riskScore', 'Risk score')}>
-          {data.riskScore !== undefined ? (
-            <span
-              className={cn('tabular-nums', data.riskScore >= 70 && 'font-medium text-destructive')}
-            >
-              {data.riskScore} / 100
-            </span>
-          ) : null}
-        </DetailField>
-        <DetailField label={t('findings.overviewTab.riskLevel', 'Risk level')}>
-          {data.riskLevel ? (
-            <span>{t(`findings.overviewTab.level.${data.riskLevel}`, data.riskLevel)}</span>
-          ) : null}
-        </DetailField>
-        <DetailField
-          label={t('findings.overviewTab.falsePositiveLikelihood', 'False-positive likelihood')}
-        >
-          <AIFalsePositiveLikelihood data={data} />
-        </DetailField>
-      </DetailFieldGrid>
+      {failedTry && (
+        <FailedTriageNotice run={failedTry} earlierAnswer={data !== null} findingId={findingId} />
+      )}
+      {data?.recommendation && <p className="text-sm leading-relaxed">{data.recommendation}</p>}
+      {data && (
+        <DetailFieldGrid className="sm:grid-cols-3">
+          <DetailField label={t('findings.overviewTab.riskScore', 'Risk score')}>
+            {data.riskScore !== undefined ? (
+              <span
+                className={cn(
+                  'tabular-nums',
+                  data.riskScore >= 70 && 'font-medium text-destructive'
+                )}
+              >
+                {data.riskScore} / 100
+              </span>
+            ) : null}
+          </DetailField>
+          <DetailField label={t('findings.overviewTab.riskLevel', 'Risk level')}>
+            {data.riskLevel ? (
+              <span>{t(`findings.overviewTab.level.${data.riskLevel}`, data.riskLevel)}</span>
+            ) : null}
+          </DetailField>
+          <DetailField
+            label={t('findings.overviewTab.falsePositiveLikelihood', 'False-positive likelihood')}
+          >
+            <AIFalsePositiveLikelihood data={data} />
+          </DetailField>
+        </DetailFieldGrid>
+      )}
     </DetailSection>
   )
 }

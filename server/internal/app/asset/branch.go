@@ -60,13 +60,8 @@ func (s *BranchService) CreateBranch(ctx context.Context, input CreateBranchInpu
 		return nil, err
 	}
 
-	if input.IsDefault {
-		b.SetDefault(true)
-		b.SetDefaultSource(branchdom.DefaultSourceAdmin)
-	}
-
 	if input.IsProtected {
-		b.SetProtected(true)
+		b.SetProtectedBy(true, branchdom.ProtectedSourceAdmin)
 	}
 
 	if input.LastCommitSHA != "" {
@@ -75,6 +70,15 @@ func (s *BranchService) CreateBranch(ctx context.Context, input CreateBranchInpu
 
 	if err := s.repo.Create(ctx, b); err != nil {
 		return nil, fmt.Errorf("failed to create branch: %w", err)
+	}
+	if input.IsDefault {
+		// Replaces the current default: a repository has one.
+		if err := s.repo.SetDefaultBranch(ctx, repositoryID, b.ID(), branchdom.DefaultSourceAdmin); err != nil {
+			return nil, fmt.Errorf("failed to set default branch: %w", err)
+		}
+		if b, err = s.repo.GetByID(ctx, b.ID()); err != nil {
+			return nil, err
+		}
 	}
 
 	s.logger.Info("branch created", "id", b.ID().String(), "name", b.Name())
@@ -136,8 +140,9 @@ func (s *BranchService) UpdateBranch(ctx context.Context, branchID, repositoryID
 		return nil, shared.ErrNotFound
 	}
 
-	if input.IsProtected != nil {
-		b.SetProtected(*input.IsProtected)
+	// Sent unchanged with another change, it says nothing new.
+	if input.IsProtected != nil && *input.IsProtected != b.IsProtected() {
+		b.SetProtectedBy(*input.IsProtected, branchdom.ProtectedSourceAdmin)
 	}
 
 	if input.LastCommitSHA != nil {

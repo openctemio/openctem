@@ -131,8 +131,9 @@ func (s *IntegrationService) ImportSCMRepositories(ctx context.Context, input Im
 
 		// Sync branches (incl. authoritative default) for the imported repo.
 		if branchClient != nil {
-			if ext, _ := s.repoExtRepo.GetByFullName(ctx, tenantID, r.FullName); ext != nil {
-				s.syncBranches(ctx, branchClient, ext.AssetID(), r)
+			name, _ := canonicalRepositoryName(r)
+			if ext := s.repositoryNamed(ctx, tenantID, r.FullName, name); ext != nil {
+				s.syncBranches(ctx, branchClient, tenantID, ext.AssetID(), r)
 			}
 		}
 	}
@@ -460,11 +461,12 @@ func (s *IntegrationService) scmClientForIntegration(ctx context.Context, tenant
 }
 
 // syncBranches lists a repository's branches from the provider and upserts them
-// as repository_branches, setting the provider's default branch as the
-// authoritative default (atomic). Best-effort: provider/listing errors are
-// logged and skipped. Providers without ListBranches support are silently
-// skipped (ErrBranchListingUnsupported).
-func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client, repositoryID shared.ID, r scm.Repository) {
+// as repository_branches, and makes the provider's default branch the default
+// (recordHostDefault), also when the branches cannot be listed. Best-effort:
+// provider/listing errors are logged and skipped. Providers without
+// ListBranches support are silently skipped (ErrBranchListingUnsupported).
+func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client, tenantID, repositoryID shared.ID, r scm.Repository) {
+	s.recordHostDefault(ctx, tenantID, repositoryID, r.FullName, r.DefaultBranch, "repository_import")
 	branches, err := client.ListBranches(ctx, r.FullName, scm.ListOptions{})
 	if err != nil {
 		if !errors.Is(err, scm.ErrBranchListingUnsupported) {
@@ -474,20 +476,15 @@ func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client
 	}
 
 	now := time.Now().UTC()
-	var defaultBranchID *shared.ID
 	for _, b := range branches {
 		existing, _ := s.branchRepo.GetByName(ctx, repositoryID, b.Name)
 		if existing != nil {
 			if b.CommitSHA != "" && b.CommitSHA != existing.LastCommitSHA() {
 				existing.UpdateLastCommit(b.CommitSHA, "", "", "", now)
 			}
-			existing.SetProtected(b.Protected)
+			existing.SetProtectedBy(b.Protected, branchdom.ProtectedSourceProvider)
 			if err := s.branchRepo.Update(ctx, existing); err != nil {
 				s.logger.Warn("failed to update branch", "branch", b.Name, "error", err)
-			}
-			if b.Name == r.DefaultBranch {
-				id := existing.ID()
-				defaultBranchID = &id
 			}
 			continue
 		}
@@ -496,30 +493,85 @@ func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client
 		if err != nil {
 			continue
 		}
-		nb.SetProtected(b.Protected)
+		nb.SetProtectedBy(b.Protected, branchdom.ProtectedSourceProvider)
 		if b.CommitSHA != "" {
 			nb.UpdateLastCommit(b.CommitSHA, "", "", "", now)
 		}
 		if err := s.branchRepo.Create(ctx, nb); err != nil {
-			// Concurrent create — fall back to the existing row.
-			if existing2, e2 := s.branchRepo.GetByName(ctx, repositoryID, b.Name); e2 == nil && existing2 != nil {
-				if b.Name == r.DefaultBranch {
-					id := existing2.ID()
-					defaultBranchID = &id
-				}
-			}
-			continue
-		}
-		if b.Name == r.DefaultBranch {
-			id := nb.ID()
-			defaultBranchID = &id
+			s.logger.Debug("branch not created", "repository_id", repositoryID.String(), "branch", b.Name, "error", err)
 		}
 	}
+}
 
-	// Provider's default branch is authoritative (atomic single-default).
-	if defaultBranchID != nil {
-		if err := s.branchRepo.SetDefaultBranch(ctx, repositoryID, *defaultBranchID, branchdom.DefaultSourceProvider); err != nil {
-			s.logger.Warn("failed to set default branch", "repository_id", repositoryID.String(), "error", err)
+// repositoryNamed returns the tenant's repository of a code host: by its full
+// name ("acme/api"), else by its host/path name, the one CI gives a
+// repository it reported first ("" to leave that out). nil without one.
+func (s *IntegrationService) repositoryNamed(ctx context.Context, tenantID shared.ID, fullName, canonical string) *assetdom.RepositoryExtension {
+	if ext, err := s.repoExtRepo.GetByFullName(ctx, tenantID, fullName); err == nil && ext != nil {
+		return ext
+	}
+	if canonical == "" || s.assetRepo == nil {
+		return nil
+	}
+	a, err := s.assetRepo.GetByName(ctx, tenantID, canonical)
+	if err != nil || a == nil || a.Type() != assetdom.AssetTypeRepository {
+		return nil
+	}
+	ext, err := s.repoExtRepo.GetByAssetID(ctx, a.ID())
+	if err != nil {
+		return nil
+	}
+	return ext
+}
+
+// recordHostDefault makes the branch the code host names the repository's
+// default branch (creating its row when there is none), unless an
+// administrator chose another one. The mark moves in one write, so a default
+// branch renamed at the code host never leaves two behind; the move is
+// audited and in the repository's history. Failures are logged.
+func (s *IntegrationService) recordHostDefault(ctx context.Context, tenantID, repositoryID shared.ID, repository, name, from string) {
+	if name == "" || s.branchRepo == nil {
+		return
+	}
+	previous := ""
+	if cur, err := s.branchRepo.GetDefaultBranch(ctx, repositoryID); err == nil && cur != nil {
+		previous = cur.Name()
+	}
+	b, err := s.branchRepo.GetByName(ctx, repositoryID, name)
+	if err != nil || b == nil {
+		nb, nerr := branchdom.NewBranch(repositoryID, name, branchdom.DetectBranchType(name, nil, nil))
+		if nerr != nil {
+			s.logger.Warn("default branch of the code host not recorded", "repository_id", repositoryID.String(), "error", nerr)
+			return
 		}
+		b = nb
+		if cerr := s.branchRepo.Create(ctx, nb); cerr != nil {
+			// Created concurrently: read it back.
+			if b, err = s.branchRepo.GetByName(ctx, repositoryID, name); err != nil || b == nil {
+				s.logger.Warn("default branch of the code host not recorded", "repository_id", repositoryID.String(), "error", cerr)
+				return
+			}
+		}
+	}
+	replaced, err := s.branchRepo.ReplaceDefaultBranch(ctx, repositoryID, b.ID(), branchdom.DefaultSourceProvider)
+	if err != nil {
+		s.logger.Warn("default branch of the code host not recorded", "repository_id", repositoryID.String(), "error", err)
+		return
+	}
+	if !replaced || s.renameAudit == nil {
+		return
+	}
+	was := previous
+	if was == "" {
+		was = "unknown"
+	}
+	ev := auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, repositoryID.String()).
+		WithResourceName(repository).
+		WithMessage(fmt.Sprintf("Default branch of %s set to %s as the code host reports it (was %s)", repository, name, was)).
+		WithMetadata("source", from).
+		WithMetadata("branch", name).
+		WithMetadata("previous", previous)
+	if err := s.renameAudit.LogEvent(ctx, auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "system:code-host"}, ev); err != nil {
+		s.logger.Warn("default branch change not audited", "repository_id", repositoryID.String(), "error", err)
 	}
 }

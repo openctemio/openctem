@@ -27,6 +27,8 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useTenant } from './tenant-provider'
 import type { TenantModulesResponse } from '@/features/integrations/api/use-tenant-modules'
 import type { RiskLevelThresholds } from '@/features/shared/types/common.types'
+import { CONTINUE_PATH } from '@/lib/middleware/config'
+import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { seedSessionCache, type BootstrapSessionData } from './bootstrap-session'
 
 // ============================================
@@ -328,6 +330,38 @@ export function ConnectionErrorScreen({
  */
 export function OrganizationSuspendedScreen() {
   const { t } = useTranslation()
+  return (
+    <OrganizationClosedScreen
+      title={t('auth.organizationSuspended.title', 'Organization suspended')}
+      message={t(
+        'auth.organizationSuspended.message',
+        'This organization is suspended. Ask one of its owners; if you own it, contact support.'
+      )}
+    />
+  )
+}
+
+/**
+ * The person is not an active member of the organization of this session any
+ * more: they left, were removed, or their membership is suspended. Retrying
+ * cannot help.
+ */
+export function OrganizationLeftScreen() {
+  const { t } = useTranslation()
+  return (
+    <OrganizationClosedScreen
+      title={t('auth.organizationLeft.title', 'You lost access to this organization')}
+      message={t(
+        'auth.organizationLeft.message',
+        'You left it, or an administrator removed or suspended your access.'
+      )}
+    />
+  )
+}
+
+/** An organization that cannot be opened: the ways on, and sign-out. */
+function OrganizationClosedScreen({ title, message }: { title: string; message: string }) {
+  const { t } = useTranslation()
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const [pending, setPending] = React.useState(false)
   const signOut = () => {
@@ -341,21 +375,14 @@ export function OrganizationSuspendedScreen() {
         <Ban className="h-7 w-7" aria-hidden />
       </ScreenMark>
       <div className="space-y-1">
-        <h1 className="text-page">
-          {t('auth.organizationSuspended.title', 'Organization suspended')}
-        </h1>
-        <p className="text-muted-foreground max-w-sm text-sm">
-          {t(
-            'auth.organizationSuspended.message',
-            'This organization is suspended. Contact support.'
-          )}
-        </p>
+        <h1 className="text-page">{title}</h1>
+        <p className="text-muted-foreground max-w-sm text-sm">{message}</p>
       </div>
       {/* The person's other organizations and their own account stay
           reachable. /auth/continue drops this organization from the session
           and lands where the memberships say (another organization, the
           picker, or the account space). Full page loads, so nothing of the
-          suspended organization's shell stays mounted. */}
+          closed organization's shell stays mounted. */}
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button asChild>
           <a href="/auth/continue">
@@ -376,6 +403,28 @@ export function OrganizationSuspendedScreen() {
   )
 }
 
+const CLOSED_LEFT_AT = 'openctem.closed-organization-left-at'
+/** Within this time the screen stays instead of leaving again (no loop). */
+const CLOSED_LEAVE_AGAIN_MS = 60_000
+
+/**
+ * The open organization is closed: goes on to where the memberships say, as
+ * a sign-in does. An identity provider signs a person straight into its
+ * organization, so without this an owner whose organization waits for its
+ * deletion ended on the screen above and never saw the way to cancel it.
+ */
+function leaveClosedOrganization(): void {
+  try {
+    const last = Number(window.sessionStorage.getItem(CLOSED_LEFT_AT))
+    if (Date.now() - last < CLOSED_LEAVE_AGAIN_MS) return
+    window.sessionStorage.setItem(CLOSED_LEFT_AT, String(Date.now()))
+  } catch {
+    // Without storage a loop could not be stopped: the screen's links remain.
+    return
+  }
+  navigateAfterSessionChange(CONTINUE_PATH, { replace: true })
+}
+
 /**
  * Blocks the app shell when bootstrap has definitively failed, so a backend
  * outage never surfaces as a permissions error. A successful-but-empty
@@ -390,9 +439,18 @@ export function BootstrapGate({ children }: { children: React.ReactNode }) {
     void Promise.resolve(refresh()).finally(() => setRetrying(false))
   }, [refresh])
 
-  if (error && isBootstrapped && !isLoading) {
-    if ((error as { code?: string }).code === 'ORGANIZATION_SUSPENDED') {
+  const failed = !!error && isBootstrapped && !isLoading
+  const closed = failed && (error as { code?: string }).code === 'ORGANIZATION_SUSPENDED'
+  React.useEffect(() => {
+    if (closed) leaveClosedOrganization()
+  }, [closed])
+
+  if (failed) {
+    if (closed) {
       return <OrganizationSuspendedScreen />
+    }
+    if ((error as { code?: string }).code === 'ORGANIZATION_ACCESS_DENIED') {
+      return <OrganizationLeftScreen />
     }
     return (
       <ConnectionErrorScreen

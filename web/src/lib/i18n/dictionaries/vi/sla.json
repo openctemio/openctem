@@ -18,6 +18,7 @@
   "sla.list.openInFindings": "Mở trong Phát hiện",
   "sla.list.title": "Phát hiện quá hạn",
   "sla.loadError": "tuân thủ SLA",
+  "sla.noDeadline": "{count, plural, other {# phát hiện còn mở khác không có hạn SLA.}}",
   "sla.severity.description": "Các phát hiện đang mở đã quá hạn SLA.",
   "sla.severity.empty": "Không có gì quá hạn",
   "sla.severity.title": "Quá hạn theo mức độ",
