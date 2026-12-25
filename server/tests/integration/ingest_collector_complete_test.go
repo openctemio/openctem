@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -109,6 +110,55 @@ func TestIngest_CollectorCompleteReports(t *testing.T) {
 				t.Errorf("%s = %+v, want %s", name, s, want)
 			}
 		}
+	})
+
+	// Skipped once because of the pause, not listed since: the sweep comes
+	// back to it when the pause has ended, whatever the lifecycle setting is.
+	t.Run("an asset still not listed is marked when its pause ends", func(t *testing.T) {
+		r := completeRig(t, ingest.DefaultBlindingGuard())
+		tn := r.newTenant()
+		col := r.addCollector(tn, sensor.TrustTrusted)
+		t0 := time.Now().Add(-6 * time.Hour)
+		vm := func(n int) ctis.Asset { return vcVM(fmt.Sprintf("vm%02d.example.com", n), "poweredOn") }
+		pause := func(name, by string) {
+			t.Helper()
+			if _, err := r.db.ExecContext(ctx, `UPDATE assets SET lifecycle_paused_until = now() + $3::interval WHERE tenant_id = $1 AND name = $2`,
+				tn.tenant.String(), name, by); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := func(when string, states map[string]string) {
+			t.Helper()
+			for name, st := range states {
+				if s := r.assetState(tn, name); s.status != st {
+					t.Errorf("%s: %s = %+v, want %s", when, name, s, st)
+				}
+			}
+		}
+		const ended, elsewhere = "vm03.example.com", "vm04.example.com"
+		r.sendCollector(tn, col, vcReport("full", t0, vm(1), vm(2), vm(3), vm(4), vm(5), vm(6)))
+		pause(ended, "20 days")
+		pause(elsewhere, "20 days")
+		r.sendCollector(tn, col, vcReport("full", t0.Add(time.Hour), vm(1), vm(2), vm(5), vm(6)))
+		want("during the pause", map[string]string{ended: "active", elsewhere: "active"})
+
+		pause(ended, "-1 minute")
+		pause(elsewhere, "-1 minute")
+		// Another source saw this one after the collector stopped listing it.
+		if _, err := r.db.ExecContext(ctx, `UPDATE assets SET last_seen = $3 WHERE tenant_id = $1 AND name = $2`,
+			tn.tenant.String(), elsewhere, t0.Add(90*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		// Nothing else is newly missing in this report.
+		r.sendCollector(tn, col, vcReport("full", t0.Add(2*time.Hour), vm(1), vm(2), vm(5), vm(6)))
+		want("after the pause", map[string]string{ended: "stale", elsewhere: "active", "vm01.example.com": "active"})
+
+		// Set active again without a pause (lifecycle off): that holds.
+		if _, err := r.db.ExecContext(ctx, `UPDATE assets SET status = 'active' WHERE tenant_id = $1 AND name = $2`, tn.tenant.String(), ended); err != nil {
+			t.Fatal(err)
+		}
+		r.sendCollector(tn, col, vcReport("full", t0.Add(3*time.Hour), vm(1), vm(2), vm(5), vm(6)))
+		want("set active again", map[string]string{ended: "active"})
 	})
 
 	t.Run("a partial report changes nothing existing and marks nothing", func(t *testing.T) {
