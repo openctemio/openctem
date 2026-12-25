@@ -62,6 +62,9 @@ and can decide a group of equal findings in one step.
   Nothing waits for its answer: other checks go on, and no other server asks the same connection meanwhile. When the findings are refused all the same, the next try is after 2 hours. People are told once when it stops and once when
   a question about a finding was answered again, not at every try. The page says when the next try is (`tries_again_at`), and a person can continue
   at any time. An error of the platform itself and an answer that breaks off count like an error of the provider's server (R49, R50), never as an unusable answer.
+- **R56.** With each answer is stored which version of the question it was given to, the model as the provider names it in its answer, and
+  the first answer by itself. With each judgement is stored whether its person could have seen an answer of the AI about the finding
+  before: on the finding's page, in another check, or at an equal finding of this one. Only the server says so. What is not known stays empty.
 - **R8.** A restart of a server or of the whole installation loses no finding and asks no
   question twice. The only exception is a call whose answer was on its way when
   the server died; it is asked again, as in the queue. A run that ended without an answer because
@@ -364,6 +367,8 @@ replicas on one database.
     A model that needs 20 seconds for each answer: the check goes on after the first small question. One that needs 150 seconds to load and is quick then: the same.
     One that never answers: the check waits as for a model that is away, asks every 10 minutes, and no finding goes out.
 63. **Errors and unusable answers together** (R7, R50): 12 of the last 20, 4 of them unusable: the check waits and goes on by itself. An answer that breaks off for one text each time goes to a person after 3 tries.
+64. **Where an answer comes from** (R56): the judgement of a trial finding is stored as blind. One whose AI triage was on the finding's page
+    before is not.
 
 ## What is sent for each source
 

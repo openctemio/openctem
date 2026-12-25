@@ -101,3 +101,37 @@ func TestAICheck_Speed(t *testing.T) {
 	_, err = g.checks.Speed(g.ctx, shared.NewID(), check, "one")
 	require.ErrorIs(t, err, shared.ErrNotFound)
 }
+
+// A judgement says whether its person can have seen an answer of the AI about the
+// finding before.
+func TestAICheck_JudgedBlind(t *testing.T) {
+	g := newGroupRig(t)
+	f := g.lows(8)
+	earlier := g.answered(aicheck.Real, same, f[2], f[3])
+	g.exec(`UPDATE ai_check_findings SET in_trial = true WHERE check_id = $1 AND finding_id = $2`, earlier.String(), f[3].String()) // not judged there
+	check := g.answered(aicheck.LikelyFalsePositive, same, f...)
+	g.exec(`UPDATE ai_check_findings SET in_trial = (finding_id <> $2) WHERE check_id = $1`, check.String(), f[7].String())
+	g.oneQuestion(check, f[4], f[5])
+	g.oneQuestion(check, f[6], f[7]) // 7 is outside the trial, and shown because the check has ended
+	run := func(finding shared.ID, status string, lane int) {
+		g.exec(`INSERT INTO ai_triage_results (tenant_id, finding_id, triage_type, status, lane) VALUES ($1, $2, 'manual', $3, $4)`, g.tenant.String(), finding.String(), status, lane)
+	}
+	run(f[0], "completed", 4) // the check's own run is not on the finding's page
+	run(f[0], "failed", 1)
+	run(f[1], "completed", 1)
+	for i, want := range []string{"true", "false", "false", "true", "true", "false", "false"} {
+		_, err := g.checks.Judge(g.ctx, g.tenant, check, f[i], g.who, aicheck.Real)
+		require.NoError(t, err)
+		require.Equal(t, want, g.one(`SELECT COALESCE(blind::text, 'null') FROM ai_check_judgements WHERE check_id = $1 AND finding_id = $2`, check.String(), f[i].String()), "finding %d", i)
+	}
+}
+
+// oneQuestion makes these findings of a check equal for the model.
+func (g *groupRig) oneQuestion(check shared.ID, findings ...shared.ID) {
+	g.t.Helper()
+	q := shared.NewID().String()
+	g.exec(`INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, state) VALUES ($1, $2, $3, $1::text, 1, 'answered')`, q, check.String(), g.tenant.String())
+	for _, f := range findings {
+		g.exec(`UPDATE ai_check_findings SET question_id = $3 WHERE check_id = $1 AND finding_id = $2`, check.String(), f.String(), q)
+	}
+}

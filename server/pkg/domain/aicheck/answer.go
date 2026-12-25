@@ -90,6 +90,14 @@ type Kept struct {
 	// Cut names the fields that were too long, so that only the matching part was
 	// sent.
 	Cut []string
+	// First is the first answer by itself: Decided is "cannot tell" when the second
+	// one differs. Empty: no model was asked.
+	First Verdict
+	// Question is the version of the question; empty: none was asked.
+	Question string
+	// Model is the name the provider gave the model that answered, SecondModel the
+	// one of the second answer when it is another. Empty: not known.
+	Model, SecondModel string
 }
 
 func cannot(w Why) Decided { return Decided{Verdict: CannotTell, Why: w} }

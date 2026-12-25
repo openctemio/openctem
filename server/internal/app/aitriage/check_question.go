@@ -120,6 +120,9 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 	}
 	in, out := first.PromptTokens, first.CompletionTokens
 	kept := keptOf(q, a)
+	if !q.ValueHidden {
+		kept.First, kept.Question, kept.Model = a.Verdict, aiquestion.Version, first.Model
+	}
 	if a.Verdict != aicheck.CannotTell && aicheck.AskTwice(string(f.Severity()), f.IsInKEV()) {
 		// The same question again: nothing in it tells of the first answer. It is
 		// built anew, so that it is masked by the setting as it is now.
@@ -143,6 +146,9 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 		}
 		in, out = in+second.PromptTokens, out+second.CompletionTokens
 		kept.Decided, kept.Second = aicheck.Second(a.Decided, b.Decided), b.Verdict
+		if second.Model != first.Model {
+			kept.SecondModel = second.Model
+		}
 	}
 	if err := s.verdicts.KeepVerdict(ctx, run.TenantID(), run.ID(), kept); err != nil {
 		s.logger.Error("AI check: answer not stored", "error", err, "result_id", run.ID().String())
