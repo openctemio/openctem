@@ -311,7 +311,7 @@ func TestKeepOpen_EndsWithAPersonsClosing_DB(t *testing.T) {
 	} {
 		id := f.finding(t, f.host, "nuclei", "s0", nil)
 		f.keep(t, id)
-		f.exec(t, `UPDATE findings SET status = $2, closure_reason = $3, verification = CASE WHEN $2 = 'resolved' THEN 'none' END, resolved_at = NOW() WHERE id = $1`, id, c.status, c.reason)
+		f.exec(t, `UPDATE findings SET status = $2::text, closure_reason = $3::text, verification = CASE WHEN $2::text = 'resolved' THEN 'none' END, resolved_at = NOW() WHERE id = $1`, id, c.status, c.reason)
 		if got := f.keptAt(t, id) == nil; got != c.ends {
 			t.Errorf("%s / %s: ended %v, want %v", c.status, c.reason, got, c.ends)
 		}

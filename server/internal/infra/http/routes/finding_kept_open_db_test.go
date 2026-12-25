@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"testing"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
@@ -20,6 +21,7 @@ import (
 
 func TestKeptOpen_WhoMayDoWhat_DB(t *testing.T) {
 	h := newApprovalPolicyHarness(t)
+	h.svc.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(&postgres.DB{DB: h.db}), logger.NewNop()))
 	h.svc.SetDataScope(datascope.New(postgres.NewDataScopeRepository(&postgres.DB{DB: h.db}), func(ctx context.Context) datascope.Caller {
 		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx), IsOwner: middleware.IsOwner(ctx)}
 	}, logger.NewNop()))
