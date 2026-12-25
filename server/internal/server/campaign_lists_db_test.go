@@ -63,7 +63,7 @@ func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 		return claims.UserID
 	}
 	key := func(user string) string {
-		res, err := h.services.APIKey.Create(context.Background(), apikey.CreateInput{TenantID: tid, UserID: user, Name: "k-" + h.uid()[:8], Scopes: perms, ExpiresInDays: 7, CreatedBy: user})
+		res, err := h.services.APIKey.Create(context.Background(), apikey.CreateInput{TenantID: tid, UserID: user, Name: "k-" + h.uid()[24:], Scopes: perms, ExpiresInDays: 7, CreatedBy: user})
 		if err != nil {
 			t.Fatalf("create a key: %v", err)
 		}

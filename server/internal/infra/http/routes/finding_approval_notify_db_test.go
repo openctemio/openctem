@@ -66,7 +66,7 @@ func withDataScope(svc *finding.VulnerabilityService, _ *handler.VulnerabilityHa
 		func(ctx context.Context) datascope.Caller {
 			return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
 		}, logger.NewNop())
-	// As in production: an administrator is recognised when they are not the caller.
+	// As in production: an administrator is recognized when they are not the caller.
 	enforcer.SetAdminLookup(datascope.MembershipAdminLookup(postgres.NewTenantRepository(db)))
 	svc.SetDataScope(enforcer)
 }
