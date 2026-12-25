@@ -66,7 +66,8 @@ around it and the facts the scanner knows, and the secret itself has not left th
 **Platform**
 
 - **R12.** On receipt the platform applies R1 to R3 itself to the match, the lines and the sources kept per tool. A marker
-  or asterisks exempt nothing but themselves. A well masked snippet is stored unchanged.
+  or asterisks exempt nothing but themselves. A well masked snippet is stored unchanged. The other code of a secret
+  finding (data flow steps, related locations, stack frames, attachments) gets the same, on receipt and when it is read.
 - **R13. The finding stays the same finding.** `secret.masked_value`, the fingerprints and the reported line keep their
   present form. No identity is built from the snippet, the lines or a fact.
 - **R14. One scan, one picture.** Match, lines, their first line number, position, commit and the state of R8 are
@@ -184,6 +185,6 @@ that moves the stored key of a finding through the existing adoption step.
 | R4 to R8 | ctis `codesnippet` `TestFill_Secret*`; ci `TestScan_SecretLines*`; sensor `importparse` `TestBetterleaks_Lines*` |
 | R9, R10 | ctis importer `TestLeaks_Facts`; server `TestSecretFacts_DecideNothing` (only listed files read them, no gate among them) |
 | R11 | server integration `TestSecretPlaces_StayInScope` |
-| R12 to R14 | server ingest `TestSecretLines_*`, `TestSecretFacts_Stored`; `TestEnrichFrom_SecretPictureIsReplacedAsOne`; integration `TestSecretLines_*` |
-| R15 | server `TestSecretFinding_CodeNeverLeaves` (only listed files read the code of a finding), and a test at each way out: `TestBuild_SecretFindingNeverSendsSnippet`, `TestTriagePrompt_NoSnippetForASecretFinding`, `TestPrepareResult_NoCodeOfASecretFinding` |
+| R12 to R14 | server ingest `TestSecretLines_*`, `TestSecretFacts_Stored`; `TestEnrichFrom_SecretPictureIsReplacedAsOne`; integration `TestSecretLines_*`; handler `TestFindingAnswer_OtherCodeOfASecret` |
+| R15 | server `TestSecretFinding_CodeNeverLeaves` (only listed files read the code of a finding), and a test at each way out: `TestBuild_SecretFindingNeverSendsSnippet`, `TestTriagePrompt_NoSnippetForASecretFinding`, `TestPrepareResult_NoCodeOfASecretFinding`, `TestDataFlowSection_NotForSecretsOrExposedData` |
 | R16, R17 | web `finding-code-location.test.tsx`, one case per state |

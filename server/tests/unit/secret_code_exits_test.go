@@ -17,7 +17,10 @@ import (
 // finding's code out.
 var findingCodeReaders = map[string]string{
 	"internal/infra/http/handler/vulnerability_handler.go": "the finding itself, to a person who may read it",
-	"internal/app/finding/vulnerability_service.go":        "steps of a data flow, which a secret finding has not",
+	"internal/infra/http/handler/finding_code_mask.go":     "its data flow, TestFindingAnswer_OtherCodeOfASecret",
+	"internal/app/finding/vulnerability_service.go":        "gives the stored data flow to the handler",
+	"internal/app/ticketing/data_flow.go":                  "TestDataFlowSection_NotForSecretsOrExposedData",
+	"pkg/domain/vulnerability/data_flow.go":                "joins the stored steps of a data flow for the two above",
 	"internal/infra/postgres/finding_repository.go":        "storage",
 	"internal/app/ingest/processor_findings.go":            "storage, hidden before",
 	"pkg/domain/vulnerability/finding_source_record.go":    "storage, hidden before",
@@ -34,11 +37,18 @@ var findingCodeReaders = map[string]string{
 func TestSecretFinding_CodeNeverLeaves(t *testing.T) {
 	checkReaders(t, findingCodeReaders, "reads the code of a finding: check that a secret finding's code stays inside", func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 0 {
+		if !ok {
 			return false
 		}
 		sel, ok := call.Fun.(*ast.SelectorExpr)
-		return ok && (sel.Sel.Name == "Snippet" || sel.Sel.Name == "ContextSnippet")
+		if !ok {
+			return false
+		}
+		switch sel.Sel.Name {
+		case "Snippet", "ContextSnippet", "DataFlows", "RelatedLocations", "Stacks":
+			return len(call.Args) == 0
+		}
+		return sel.Sel.Name == "AssembleDataFlows"
 	})
 }
 

@@ -15,8 +15,8 @@ const (
 	// maxSecretLines is the largest text of lines around one secret, in bytes.
 	maxSecretLines = 8 << 10
 	// maxSecretLinesPerReport bounds the work on one report, once for the
-	// lines and once for the matches: past it a text is left out, never kept
-	// unread. Lines never use up the room of the matches.
+	// lines, once for the matches and once for the other code: past it a text
+	// is left out, never kept unread. None uses up the room of another.
 	maxSecretLinesPerReport = 4 << 20
 )
 
@@ -96,7 +96,7 @@ func redactReportSecrets(report *ctis.Report) {
 	if report.Tool != nil || reportCapability(report) != "" {
 		secretTool = reportFindingSource(report) == vulnerability.FindingSourceSecret
 	}
-	lineBudget, matchBudget := maxSecretLinesPerReport, maxSecretLinesPerReport
+	lineBudget, matchBudget, otherBudget := maxSecretLinesPerReport, maxSecretLinesPerReport, maxSecretLinesPerReport
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		typ := f.Type
@@ -118,7 +118,9 @@ func redactReportSecrets(report *ctis.Report) {
 		if preview != "" && f.Secret != nil {
 			f.Secret.MaskedValue = preview
 		}
-		if f.Type != ctis.FindingTypeSecret {
+		if f.Type == ctis.FindingTypeSecret {
+			lines.hideOtherCode(f, &otherBudget)
+		} else {
 			redactCodeSecrets(f)
 		}
 		f.Type = typ
@@ -154,6 +156,13 @@ func redactCodeSecrets(f *ctis.Finding) {
 		}
 		l.ContextSnippet = maskCode(l.ContextSnippet, l.Path)
 	}
+	eachOtherCode(f, func(code *string, file string) { *code = maskCode(*code, file) })
+}
+
+// eachOtherCode calls do for every piece of code a finding quotes beside its
+// own location, with the file it is from: related locations, stack frames,
+// attachments and data flow steps.
+func eachOtherCode(f *ctis.Finding, do func(code *string, file string)) {
 	others := slices.Clone(f.RelatedLocations)
 	for _, s := range f.Stacks {
 		if s == nil {
@@ -172,16 +181,23 @@ func redactCodeSecrets(f *ctis.Finding) {
 	}
 	for _, l := range others {
 		if l != nil {
-			l.Snippet = maskCode(l.Snippet, l.Path)
-			l.ContextSnippet = maskCode(l.ContextSnippet, l.Path)
+			do(&l.Snippet, l.Path)
+			do(&l.ContextSnippet, l.Path)
 		}
 	}
-	if df := f.DataFlow; df != nil {
-		for _, steps := range [][]ctis.DataFlowLocation{df.Sources, df.Intermediates, df.Sanitizers, df.Sinks} {
-			for i := range steps {
-				steps[i].Content = maskCode(steps[i].Content, steps[i].Path)
-				steps[i].ContextSnippet = maskCode(steps[i].ContextSnippet, steps[i].Path)
-			}
+	eachFlowStep(f, func(l *ctis.DataFlowLocation) {
+		do(&l.Content, l.Path)
+		do(&l.ContextSnippet, l.Path)
+	})
+}
+
+func eachFlowStep(f *ctis.Finding, do func(l *ctis.DataFlowLocation)) {
+	if f.DataFlow == nil {
+		return
+	}
+	for _, steps := range [][]ctis.DataFlowLocation{f.DataFlow.Sources, f.DataFlow.Intermediates, f.DataFlow.Sanitizers, f.DataFlow.Sinks} {
+		for i := range steps {
+			do(&steps[i])
 		}
 	}
 }
@@ -256,6 +272,37 @@ func (h *heldLines) putBack(f *ctis.Finding, lineBudget, matchBudget *int) {
 		(f.Location == nil || f.Location.ContextSnippet == "") {
 		facts.Lines = ctis.SecretLinesUnreadable
 		_ = f.SetSecretFacts(*facts) // valid: read back a moment ago
+	}
+}
+
+// hideOtherCode hides every secret in the code a secret finding quotes beside
+// its own lines, and in the words of its data flow (R12). Text that is too
+// long, or past the budget of the report, is replaced as a whole.
+func (h *heldLines) hideOtherCode(f *ctis.Finding, budget *int) {
+	if h == nil {
+		return
+	}
+	hide := func(text *string, file string) {
+		if *text == "" {
+			return
+		}
+		hidden := ""
+		if len(*text) <= *budget {
+			*budget -= len(*text)
+			hidden = maskCode(hideSecretLines(*text, h.known...), file)
+		}
+		if hidden == "" {
+			hidden = secretSnippetPlaceholder
+		}
+		*text = hidden
+	}
+	eachOtherCode(f, hide)
+	eachFlowStep(f, func(l *ctis.DataFlowLocation) {
+		hide(&l.Label, l.Path)
+		hide(&l.Notes, l.Path)
+	})
+	if f.DataFlow != nil {
+		hide(&f.DataFlow.Summary, "")
 	}
 }
 

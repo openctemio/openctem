@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -55,6 +56,70 @@ func TestSecretLines_Hostile(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// otherCode is a secret finding that quotes code beside its own lines.
+func otherCode(code string) *ctis.Report {
+	rep := secretReport("TOKEN=ghp_********", "", "")
+	loc := func() *ctis.FindingLocation {
+		return &ctis.FindingLocation{Path: "config/app.env", StartLine: 3, Snippet: code, ContextSnippet: code, ContextStartLine: 3}
+	}
+	step := func() []ctis.DataFlowLocation {
+		return []ctis.DataFlowLocation{{Path: "config/app.env", Line: 3, Content: code, ContextSnippet: code, ContextStartLine: 3, Label: code, Notes: code}}
+	}
+	f := &rep.Findings[0]
+	f.RelatedLocations = []*ctis.FindingLocation{loc()}
+	f.Stacks = []*ctis.StackTrace{{Frames: []*ctis.StackFrame{{Location: loc()}}}}
+	f.Attachments = []*ctis.Attachment{{Regions: []*ctis.FindingLocation{loc()}}}
+	f.DataFlow = &ctis.DataFlow{Sources: step(), Intermediates: step(), Sanitizers: step(), Sinks: step(), Summary: code}
+	return rep
+}
+
+// SECURITY (R12): the other code of a secret finding is hidden like its lines:
+// data flow steps, related locations, stack frames and attachments.
+func TestSecretLines_OtherCodeOfTheFinding(t *testing.T) {
+	half := len(linesPass) / 2
+	for _, c := range []struct{ name, code, hidden string }{
+		{"key body without its BEGIN", linesBody + "\n-----END RSA PRIVATE KEY-----\nMODE=fast", linesBody},
+		{"key body without its END", "MODE=fast\n-----BEGIN RSA PRIVATE KEY-----\n" + linesBody, linesBody},
+		{"base64 of the reported value", "v = " + base64.StdEncoding.EncodeToString([]byte(linesPass)), base64.StdEncoding.EncodeToString([]byte(linesPass))},
+		{"reported value over two lines", `p = "` + linesPass[:half] + "\" +\n    \"" + linesPass[half:] + `"`, linesPass[half:]},
+		{"second secret", "DB_PASSWORD=" + linesPass, linesPass},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rep := otherCode(c.code)
+			rep.Findings[0].Secret.MaskedValue = linesPass // a producer that did not mask
+			redactReportSecrets(rep)
+			f := rep.Findings[0]
+			for part, v := range map[string]any{"related": f.RelatedLocations, "stacks": f.Stacks, "attachments": f.Attachments, "data flow": f.DataFlow} {
+				var b strings.Builder
+				enc := json.NewEncoder(&b)
+				enc.SetEscapeHTML(false)
+				if err := enc.Encode(v); err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(b.String(), c.hidden) {
+					t.Errorf("%s kept: %s", part, b.String())
+				}
+			}
+		})
+	}
+}
+
+// The other code of a secret finding stays readable, and its work is bounded.
+func TestSecretLines_OtherCodeStays(t *testing.T) {
+	const code = "client := connect(cfg.Host, cfg.Port)"
+	rep := otherCode(code)
+	redactReportSecrets(rep)
+	f := rep.Findings[0]
+	if f.DataFlow.Sources[0].Content != code || f.RelatedLocations[0].ContextSnippet != code || f.Stacks[0].Frames[0].Location.Snippet != code {
+		t.Errorf("code without a secret changed: %+v", f.DataFlow.Sources[0])
+	}
+	long := otherCode(strings.Repeat("a = 1\n", maxSecretLines))
+	redactReportSecrets(long)
+	if got := long.Findings[0].DataFlow.Sinks[0]; got.Content != secretSnippetPlaceholder || got.ContextSnippet != secretSnippetPlaceholder {
+		t.Errorf("text too long to read was kept: %d and %d bytes", len(got.Content), len(got.ContextSnippet))
 	}
 }
 
