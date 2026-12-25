@@ -507,6 +507,7 @@ func TestDataScope_ByIDWrites_OutOfScopeIs404AndUnchanged(t *testing.T) {
 		{http.MethodPost, fb + "/comments", map[string]any{"content": "hi"}},
 		{http.MethodDelete, fb, nil},
 		{http.MethodPut, "/api/v1/assets/" + h.assetB.String(), map[string]any{"description": "pwned"}},
+		{http.MethodPut, "/api/v1/assets/" + h.assetB.String() + "/repository", map[string]any{"default_branch": "pwned"}},
 		{http.MethodPost, "/api/v1/assets/" + h.assetB.String() + "/archive", nil},
 		{http.MethodDelete, "/api/v1/assets/" + h.assetB.String(), nil},
 		{http.MethodPost, "/api/v1/exposures/" + h.exposureB.String() + "/resolve", map[string]any{"reason": "x"}},

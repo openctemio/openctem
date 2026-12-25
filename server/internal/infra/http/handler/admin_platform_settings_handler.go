@@ -49,10 +49,21 @@ import (
 // Error codes of the moved settings.
 const (
 	CodeSettingLockedByEnvironment apierror.Code = "SETTING_LOCKED_BY_ENVIRONMENT"
-	CodeRegionAlreadySet           apierror.Code = "REGION_ALREADY_SET"
-	CodeRegionOrganizationsExist   apierror.Code = "REGION_ORGANIZATIONS_EXIST"
-	CodeSettingTestFailed          apierror.Code = "SETTING_TEST_FAILED"
-	CodeSettingNotConfigured       apierror.Code = "SETTING_NOT_CONFIGURED"
+	// CodeCaptchaSecretUnchecked: the CAPTCHA service could not be asked about
+	// the new secret; the same request with save_unchecked saves it.
+	CodeCaptchaSecretUnchecked   apierror.Code = "CAPTCHA_SECRET_UNCHECKED"
+	CodeRegionAlreadySet         apierror.Code = "REGION_ALREADY_SET"
+	CodeRegionOrganizationsExist apierror.Code = "REGION_ORGANIZATIONS_EXIST"
+	// CodeAlertHostNotFound and CodeAlertHostBlocked: why an alert webhook
+	// address was refused. Only a platform owner can change that address.
+	CodeAlertHostNotFound apierror.Code = "ALERT_HOST_NOT_FOUND"
+	CodeAlertHostBlocked  apierror.Code = "ALERT_HOST_BLOCKED"
+	// CodeIdPHostNotFound and CodeIdPHostBlocked: the same for the issuer of
+	// the console's identity provider.
+	CodeIdPHostNotFound      apierror.Code = "IDP_HOST_NOT_FOUND"
+	CodeIdPHostBlocked       apierror.Code = "IDP_HOST_BLOCKED"
+	CodeSettingTestFailed    apierror.Code = "SETTING_TEST_FAILED"
+	CodeSettingNotConfigured apierror.Code = "SETTING_NOT_CONFIGURED"
 )
 
 // AdminDirectory resolves who last changed a setting.
@@ -164,6 +175,8 @@ func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, 
 		errors.Is(err, platformai.ErrLockedByEnvironment), errors.Is(err, platformsociallogin.ErrLockedByEnvironment),
 		errors.Is(err, vulnfeedsources.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
+	case errors.Is(err, platformcaptcha.ErrSecretUnchecked): //errmap:ok its own code: the console then offers the deliberate save
+		apierror.New(http.StatusConflict, CodeCaptchaSecretUnchecked, "The CAPTCHA service could not be reached, so the secret key was not checked. Nothing was saved.").WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrAlreadySet):
 		apierror.New(http.StatusConflict, CodeRegionAlreadySet, err.Error()).WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrOrganizationsExist):
@@ -204,6 +217,9 @@ type UpdateCaptchaRequest struct {
 	Secret  *string `json:"secret,omitempty"`
 	Reason  string  `json:"reason"`
 	Version int     `json:"version"`
+	// SaveUnchecked saves a new secret although the CAPTCHA service could not
+	// be asked about it. A secret the service refuses is never saved.
+	SaveUnchecked bool `json:"save_unchecked,omitempty"`
 }
 
 // CaptchaVerifyRequest checks a secret key before or after saving it.
@@ -243,7 +259,7 @@ func (h *AdminPlatformSettingsHandler) GetCaptcha(w http.ResponseWriter, r *http
 
 // UpdateCaptcha changes the CAPTCHA keys.
 // @Summary      Change the CAPTCHA keys
-// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. Both keys are set or removed together; the secret is encrypted at rest and never returned. A new secret is checked with the CAPTCHA service first: refused when the service does not know it (400), and when the service cannot be reached (409 CAPTCHA_SECRET_UNCHECKED) unless save_unchecked is set. Refused (409 SETTING_LOCKED_BY_ENVIRONMENT) while CAPTCHA_TURNSTILE_SECRET is set on the server. Applies without a restart; audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -262,7 +278,7 @@ func (h *AdminPlatformSettingsHandler) UpdateCaptcha(w http.ResponseWriter, r *h
 	if !decodeSetting(w, r, &req) {
 		return
 	}
-	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason},
+	s, err := h.Captcha.Update(r.Context(), actor, platformcaptcha.Input{SiteKey: req.SiteKey, Secret: req.Secret, Reason: req.Reason, SaveUnchecked: req.SaveUnchecked},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
 	if err != nil {
 		h.writeSettingError(w, "CAPTCHA keys", err)
@@ -808,7 +824,7 @@ func (h *AdminPlatformSettingsHandler) GetAlertWebhook(w http.ResponseWriter, r 
 
 // UpdateAlertWebhook changes the alert webhook.
 // @Summary      Change the alert webhook
-// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; internal addresses are refused. The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
+// @Description  Super admin with a fresh confirmation and a reason. HTTPS only; a host with a private address is refused unless its range is open (ALERT_HOST_BLOCKED), as is a name that does not resolve (ALERT_HOST_NOT_FOUND). The address and the signing secret are encrypted at rest and never returned. The previous receiver is told before it stops getting alerts. Audited critical, every administrator is told.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
@@ -829,7 +845,14 @@ func (h *AdminPlatformSettingsHandler) UpdateAlertWebhook(w http.ResponseWriter,
 	}
 	s, err := h.Alerts.Update(r.Context(), actor, platformalert.Input{Enabled: req.Enabled, URL: req.URL, Secret: req.Secret, Reason: req.Reason},
 		req.Version, middleware.ClientIP(r), r.UserAgent())
-	if err != nil {
+	switch {
+	case errors.Is(err, platformalert.ErrHostNotFound): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, "The host name was not found.").WriteJSON(w)
+		return
+	case errors.Is(err, platformalert.ErrHostBlocked): //errmap:ok its own code: the page names the next step for it
+		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, "The host has a private or reserved address that is not open.").WriteJSON(w)
+		return
+	case err != nil:
 		h.writeSettingError(w, "alert webhook", err)
 		return
 	}
@@ -1204,7 +1227,7 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 		typed := req.input()
 		in = &typed
 	}
-	extendWriteTime(w)
+	extendWriteTime(w, llm.MaxCheckTime)
 	answer, err := h.AI.Test(r.Context(), actor, in, middleware.ClientIP(r), r.UserAgent())
 	failed := (*platformai.TestError)(nil)
 	switch {

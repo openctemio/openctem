@@ -18,6 +18,8 @@ exposure: [branch-only-findings.md](branch-only-findings.md).
 - **Baseline** (`repository_branches.baseline_*`): per branch, the state (`none`, `queued`, `running`, `done` or `failed`), the commit and time of the last completed full scan, the error, and the trigger of the last full scan.
 - **Findings** stay where they always were. A full scan writes per-branch occurrences (`finding_branch_occurrences`) and reconciles them: a finding not seen by the tool on the branch is marked `auto_fixed`. Findings seen only on non-protected branches are branch-only and do not count as exposure.
 
+A full scan request never makes up a default branch. When `{default}` is protected and nobody named the default branch, the request is refused with 409 and what to do.
+
 ## Code map
 
 | Piece | Where |

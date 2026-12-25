@@ -197,7 +197,7 @@ func TestEmailService_SendPasswordResetEmail_Success(t *testing.T) {
 	if data.Email != "user@example.com" {
 		t.Errorf("expected Email=user@example.com, got %s", data.Email)
 	}
-	expectedURL := "https://app.example.com/reset-password#token=reset-tok"
+	expectedURL := "https://app.example.com/reset-password#token=reset-tok&email=user%40example.com"
 	if data.ResetURL != expectedURL {
 		t.Errorf("expected ResetURL=%s, got %s", expectedURL, data.ResetURL)
 	}
@@ -432,8 +432,9 @@ func TestEmailService_SendTeamInvitationEmail_NotConfigured(t *testing.T) {
 	svc := emailNewService(mock)
 
 	err := svc.SendTeamInvitationEmail(context.Background(), "invite@example.com", "Admin", "Team", "tok", time.Hour)
-	if err != nil {
-		t.Fatalf("expected nil error when not configured, got: %v", err)
+	// nil would say that the mail server accepted the invitation.
+	if !errors.Is(err, email.ErrNotConfigured) {
+		t.Fatalf("not configured: got %v, want ErrNotConfigured", err)
 	}
 	if mock.sendTemplateCalls != 0 {
 		t.Errorf("expected 0 SendTemplate calls when not configured, got %d", mock.sendTemplateCalls)
@@ -533,7 +534,7 @@ func TestEmailService_URLConstruction_DifferentBaseURLs(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			rData := mock.lastData.(email.PasswordResetData)
-			expectedResetURL := fmt.Sprintf("%s/reset-password#token=t2", tc.baseURL)
+			expectedResetURL := fmt.Sprintf("%s/reset-password#token=t2&email=u%%40e.com", tc.baseURL)
 			if rData.ResetURL != expectedResetURL {
 				t.Errorf("expected ResetURL=%s, got %s", expectedResetURL, rData.ResetURL)
 			}
@@ -646,8 +647,9 @@ func TestEmailService_NotConfigured_AllMethodsReturnNil(t *testing.T) {
 	if err := svc.SendWelcomeEmail(ctx, "u@e.com", "U"); err != nil {
 		t.Errorf("SendWelcomeEmail: expected nil, got %v", err)
 	}
-	if err := svc.SendTeamInvitationEmail(ctx, "u@e.com", "A", "T", "t", time.Hour); err != nil {
-		t.Errorf("SendTeamInvitationEmail: expected nil, got %v", err)
+	// An invitation says so: nil means that the mail server accepted it.
+	if err := svc.SendTeamInvitationEmail(ctx, "u@e.com", "A", "T", "t", time.Hour); !errors.Is(err, email.ErrNotConfigured) {
+		t.Errorf("SendTeamInvitationEmail: expected ErrNotConfigured, got %v", err)
 	}
 
 	if mock.sendTemplateCalls != 0 {
@@ -666,18 +668,18 @@ func TestEmailService_SendAccountSetupEmail_Success(t *testing.T) {
 	if !svc.CanDeliverTo(context.Background(), "") {
 		t.Fatal("a configured system sender can deliver")
 	}
-	err := svc.SendAccountSetupEmail(context.Background(), "", "new@example.com", "New", "Acme", "setup-tok", 24*time.Hour)
+	err := svc.SendAccountSetupEmail(context.Background(), "", "né+new@example.com", "New", "Acme", "setup-tok", 24*time.Hour)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if mock.lastTemplate != email.TemplateAccountSetup || mock.lastTo != "new@example.com" {
+	if mock.lastTemplate != email.TemplateAccountSetup || mock.lastTo != "né+new@example.com" {
 		t.Fatalf("unexpected send: template=%s to=%s", mock.lastTemplate, mock.lastTo)
 	}
 	data, ok := mock.lastData.(email.AccountSetupData)
 	if !ok {
 		t.Fatalf("expected AccountSetupData, got %T", mock.lastData)
 	}
-	if data.SetupURL != "https://app.example.com/set-password#token=setup-tok" {
+	if data.SetupURL != "https://app.example.com/set-password#token=setup-tok&email=n%C3%A9%2Bnew%40example.com" {
 		t.Errorf("unexpected SetupURL %s", data.SetupURL)
 	}
 	if data.TeamName != "Acme" || data.ExpiresIn != "24 hours" {

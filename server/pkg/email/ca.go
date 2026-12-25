@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/textproto"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // A CA bundle is the operator's own root of trust for an internal mail relay
@@ -87,11 +89,17 @@ const (
 	ReasonAuthMethod       = "auth_method_unsupported"
 	ReasonSenderRejected   = "sender_rejected"
 	ReasonRelayDenied      = "relay_denied"
-	ReasonHostRejected     = "host_rejected"
-	ReasonConnectFailed    = "connect_failed"
-	ReasonTimeout          = "timeout"
-	ReasonNotConfigured    = "not_configured"
-	ReasonUnknown          = "unknown"
+	// ReasonHostRejected: the address is not one the platform may connect to
+	// (a private range nobody opened, or one that is never reachable).
+	ReasonHostRejected = "host_rejected"
+	// ReasonHostNotFound: the server name does not resolve. Only the platform
+	// owner's own test may tell the two apart: for an organization the
+	// difference would answer which internal names exist.
+	ReasonHostNotFound  = "host_not_found"
+	ReasonConnectFailed = "connect_failed"
+	ReasonTimeout       = "timeout"
+	ReasonNotConfigured = "not_configured"
+	ReasonUnknown       = "unknown"
 )
 
 // ClassifySendError names why a send failed, in terms an administrator can act
@@ -128,6 +136,8 @@ func ClassifySendError(err error) string {
 	var tp *textproto.Error
 	haveCode := errors.As(err, &tp)
 	switch {
+	case errors.Is(err, httpsec.ErrUnresolvable):
+		return ReasonHostNotFound
 	case strings.Contains(msg, "smtp host rejected"):
 		return ReasonHostRejected
 	case strings.Contains(msg, "failed to start TLS"), strings.Contains(msg, "TLS handshake"):

@@ -163,7 +163,8 @@ func TestCheck_RestrictedMember(t *testing.T) {
 		t.Fatal("the fallback user must reach the enforcer")
 	}
 	want := map[string]string{
-		"theirs.example.com":      ReasonOutOfDataScope,
+		// Typed names answer alike, so the answer does not say which exist.
+		"theirs.example.com":      ReasonNotAnAsset,
 		"app.allowed.example.com": ReasonNotAnAsset,
 		"b-only.example.com":      ReasonNotAnAsset,
 		"203.0.113.5":             ReasonNotAnAsset,

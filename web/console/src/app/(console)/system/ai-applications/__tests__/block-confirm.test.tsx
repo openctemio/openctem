@@ -43,7 +43,10 @@ describe('AI applications block', () => {
   it('blocking everywhere asks first', async () => {
     clients.list = [client(false)]
     render(<AiApplicationsPage />)
-    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    // The row itself has no Block button: it is in the row menu.
+    expect(screen.queryByRole('button', { name: 'Block' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Desk Assistant' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Block' }))
     expect(setMcpClientBlocked).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Block Desk Assistant everywhere?')

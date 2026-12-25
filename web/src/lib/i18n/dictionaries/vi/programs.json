@@ -111,6 +111,7 @@
   "programs.notify.reasonHint": "Từ {min} đến {max} ký tự (hiện có {n})",
   "programs.notify.title": "Thông báo",
   "programs.one": "chương trình",
+  "programs.ownScopeWaits": "Mục này trùng với phạm vi của chính tổ chức, cần một người có quyền xem mọi tài sản phê duyệt.",
   "programs.pending.applied": "Phạm vi mới đã có hiệu lực",
   "programs.pending.apply": "Chấp nhận phạm vi mới",
   "programs.pending.attest": "Tôi chấp nhận quy định và phạm vi mới của chương trình như trên (điều khoản {hash}). Các mục mới có hiệu lực ngay; việc chấp nhận được ghi kèm tên tôi.",
@@ -212,6 +213,7 @@
   "programs.visibility.public": "Công khai",
   "programs.visibility.publicHint": "Thành viên chương trình và mọi người được xem toàn bộ tổ chức.",
   "programs.visibility.title": "Ai được xem chương trình này",
+  "programs.waits": "Đang chờ duyệt",
   "programs.windows": "Khung giờ kiểm thử",
   "programs.windowsAny": "Bất cứ lúc nào"
 }

@@ -280,7 +280,7 @@ func around(text string, at int) (_ string, cut bool) {
 		}
 	}
 	out := strings.Join(lines[from:to], "")
-	return strings.ToValidUTF8(out[:min(len(out), 2*maxContext)], ""), true
+	return safetext.CutWhole(out, 2*maxContext), true
 }
 
 func (w *builder) evidence() {
@@ -353,6 +353,12 @@ func orFull(m *aimask.Masker) *aimask.Masker {
 	full, _ := aimask.New(key, aimask.FullPolicy())
 	return full
 }
+
+// Version names the text of the question and the rules its answer is read by
+// (Read, aicheck.Decide). It is stored with each answer, so that answers to
+// different questions are never counted together: whoever changes one of them
+// changes it too.
+const Version = "1"
 
 const systemPrompt = `You check findings of security scanners. You say whether a finding is real, from what is in the message and from nothing else.
 

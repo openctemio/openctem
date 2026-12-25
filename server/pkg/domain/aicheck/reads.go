@@ -58,6 +58,8 @@ type Exported struct {
 	Why                                                 Why
 	Choice                                              Choice
 	At                                                  *time.Time
+	// HeldBack: it has an answer, which is not told before the trial is judged.
+	HeldBack bool
 }
 
 // Estimate is about what the questions that are left will take.

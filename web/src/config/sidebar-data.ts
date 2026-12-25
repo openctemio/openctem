@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Workflow,
   FileWarning,
+  Sparkles, // decoration-ok: the AI icon
   Bug,
   FileText,
   Crosshair,
@@ -154,6 +155,14 @@ const coreSidebarData: SidebarData = {
           module: 'findings',
         },
         {
+          // Findings given to the AI to look at: people decide on its answers.
+          title: 'AI work',
+          url: '/ai-work',
+          icon: Sparkles, // decoration-ok: the AI icon
+          permission: Permission.AITriageRead,
+          module: 'ai_triage',
+        },
+        {
           // Campaigns of every kind (Test and Fix) in one list. Each kind has
           // its own read permission and module; the page and the API show only
           // the kinds the person may read, so the row needs either permission.
@@ -271,7 +280,7 @@ const coreSidebarData: SidebarData = {
           title: 'CI/CD',
           url: '/ci-cd',
           icon: Workflow,
-          permission: Permission.CIRead,
+          permission: [Permission.CIRead, Permission.CIRunsRead],
           module: 'scans',
         },
         // The next steps the platform plans to learn more about the surface

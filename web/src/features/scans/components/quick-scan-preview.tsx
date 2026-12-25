@@ -77,6 +77,7 @@ const SKIP_KEYS: Record<string, string> = {
   internal_outside_zones: 'scans.quickPreview.skip.internal_outside_zones',
   incompatible_type: 'scans.quickPreview.skip.incompatible_type',
   archived: 'scans.quickPreview.skip.archived',
+  not_one_target: 'scans.quickPreview.skip.not_one_target',
 }
 
 const REFUSED_KEYS: Record<string, string> = {

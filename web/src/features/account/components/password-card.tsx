@@ -17,6 +17,7 @@ import {
   DialogBody,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { AccountNameField } from '@/components/account-name-field'
 import { PasswordInput } from '@/components/password-input'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
@@ -33,13 +34,20 @@ const EMPTY = { current_password: '', new_password: '', confirm_password: '' }
 interface PasswordCardProps {
   /** false for accounts that sign in through an identity provider */
   isLocalAccount: boolean
+  /** The signed-in person's address, for the password manager. */
+  email?: string
   /** Called after a change: the server signed out every other session. */
   onChanged?: () => void
   /** API keys the person owns, for the "Also revoke API keys (N)" choice. */
   activeApiKeys?: number
 }
 
-export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: PasswordCardProps) {
+export function PasswordCard({
+  isLocalAccount,
+  email,
+  onChanged,
+  activeApiKeys,
+}: PasswordCardProps) {
   const { t } = useTranslation()
   const { changePassword, isChanging } = useChangePassword()
   const [open, setOpen] = useState(false)
@@ -122,6 +130,7 @@ export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: Passw
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
+              <AccountNameField email={email} />
               <div className="space-y-2">
                 <Label htmlFor="current-password">
                   {t('account.password.current', 'Current password')}
@@ -138,6 +147,7 @@ export function PasswordCard({ isLocalAccount, onChanged, activeApiKeys }: Passw
                 <PasswordInput
                   id="new-password"
                   autoComplete="new-password"
+                  choosing
                   value={form.new_password}
                   onChange={(e) => setForm({ ...form, new_password: e.target.value })}
                 />

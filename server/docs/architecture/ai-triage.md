@@ -41,7 +41,9 @@ Status: shipped. Planned work is listed at the end. Design and decisions:
 works (`is_enabled`) and, when not, why: `not_enabled` (an organization
 administrator turns it on in Settings > AI), `platform_not_configured` (a
 platform administrator sets up a provider in the console) or
-`budget_exhausted`. It also returns the month's platform token use and limit.
+`budget_exhausted`. `platform_configured` says whether the platform has an AI
+provider, also while the organization has not opted in, so that Settings > AI
+can name every reason the button is missing. It also returns the month's platform token use and limit.
 
 ## Web UI
 

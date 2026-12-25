@@ -2,11 +2,14 @@ package ingest
 
 import (
 	"context"
+	"time"
 
 	"github.com/openctemio/ctis/v2"
 
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // ProducerCIRun names the producer of a CI run's report in the ingest path
@@ -34,16 +37,63 @@ func ciRunSubmitter(tenantID, runID shared.ID) *sensor.Sensor {
 // asset in the report is that repository.
 // addPackagesOnly: the repository's package list gains the report's packages
 // and loses none.
+//
+// A run older than one that reported already (the pipeline number decides)
+// adds findings and packages only: it reopens nothing that a newer run no
+// longer has, and does not become the branch's last commit.
 func (s *Service) IngestForCIRun(ctx context.Context, tenantID, runID shared.ID, repository string, report *ctis.Report, addPackagesOnly bool) (*Output, error) {
-	return s.Ingest(ctx, ciRunSubmitter(tenantID, runID), Input{
+	place, err := s.ciRunPlace(ctx, tenantID, runID, report)
+	if err != nil {
+		return nil, err
+	}
+	binding := CIRunBinding(runID, repository)
+	binding.DispatchedAt = place.StartedAt
+	return s.Ingest(withCIRun(ctx, ciRunRef{id: runID, older: place.Older}), ciRunSubmitter(tenantID, runID), Input{
 		Report: report,
 		Options: Options{
-			Binding:                 CIRunBinding(runID, repository),
+			Binding:                 binding,
 			Route:                   "ci",
 			RequireAssetForFindings: true,
 			NoCatalogWrites:         true,
 			DeferSensorStats:        true,
-			AddPackagesOnly:         addPackagesOnly,
+			AddPackagesOnly:         addPackagesOnly || place.OlderForTool,
 		},
 	})
+}
+
+// ciRunOrderRepo knows the order of CI runs (the postgres finding repository).
+type ciRunOrderRepo interface {
+	CIRunPlace(ctx context.Context, tenantID, runID shared.ID, tool string) (ingestreport.CIRunPlace, error)
+	AutoReopenForCIRun(ctx context.Context, tenantID, runID shared.ID, fingerprints []string, observedAt time.Time) (map[string]vulnerability.ReopenedFinding, error)
+	NoteSeenInOlderCommit(ctx context.Context, tenantID, runID shared.ID, fingerprints []string) error
+}
+
+func (s *Service) ciRunPlace(ctx context.Context, tenantID, runID shared.ID, report *ctis.Report) (ingestreport.CIRunPlace, error) {
+	repo, ok := s.findingRepo.(ciRunOrderRepo)
+	if !ok {
+		return ingestreport.CIRunPlace{}, nil
+	}
+	tool := ""
+	if report != nil && report.Tool != nil {
+		tool = report.Tool.Name
+	}
+	return repo.CIRunPlace(ctx, tenantID, runID, tool)
+}
+
+// ciRunRef is the CI run an ingest belongs to.
+type ciRunRef struct {
+	id shared.ID
+	// older: a newer pipeline of the branch reported already.
+	older bool
+}
+
+type ciRunKey struct{}
+
+func withCIRun(ctx context.Context, r ciRunRef) context.Context {
+	return context.WithValue(ctx, ciRunKey{}, r)
+}
+
+func ciRunOf(ctx context.Context) (ciRunRef, bool) {
+	r, ok := ctx.Value(ciRunKey{}).(ciRunRef)
+	return r, ok
 }

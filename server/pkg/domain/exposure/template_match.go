@@ -97,6 +97,13 @@ func TemplateMatchType(ruleID string, tags []string) EventType {
 	return EventTypeCustom
 }
 
+// UnstoredMatch is a template match that was not filed as an exposure: its
+// position in the list it came in, and why.
+type UnstoredMatch struct {
+	Index int
+	Err   error
+}
+
 // NewTemplateMatchEvent builds the info exposure event of match m.
 func NewTemplateMatchEvent(tenantID shared.ID, m TemplateMatch) (*ExposureEvent, error) {
 	title := cleanTemplateValue(m.Title, maxTemplateTitle)

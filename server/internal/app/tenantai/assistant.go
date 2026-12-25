@@ -119,7 +119,7 @@ func (s *Service) SaveAssistant(ctx context.Context, tenantID string, in assista
 	if len(loosened) > 0 && s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.ai_assistant_widened", "Assistant settings widened",
 			"Assistant: "+strings.Join(assistantLoosenedText(loosened, next), "; "),
-			"/settings/ai?tab=assistant", "changes", assistantLoosenedMessage(loosened, next))
+			"/settings/ai", "changes", assistantLoosenedMessage(loosened, next))
 	}
 	return AssistantView{Settings: next, Loosened: loosened}, nil
 }

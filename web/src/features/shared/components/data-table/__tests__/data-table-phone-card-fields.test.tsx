@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { HealthStatus } from '@/components/ui/health-status'
 import { DataTable } from '../data-table'
 
 type Row = {
@@ -88,6 +89,26 @@ const slot = (container: HTMLElement, name: string) =>
   container.querySelector<HTMLElement>(`[data-slot="mobile-card-${name}"]`)
 
 describe('automatic phone card: compact lines', () => {
+  it('puts a label on the middle line of the state beside it', () => {
+    const { container } = render(
+      <DataTable
+        columns={[
+          columns[0],
+          {
+            id: 'sast',
+            header: 'SAST',
+            meta: { label: 'SAST' },
+            cell: () => <HealthStatus state="ok" label="Fresh" />,
+          },
+        ]}
+        data={[base]}
+      />
+    )
+    const row = slot(container, 'field')!
+    expect(row.querySelector('[data-slot="health-status"]')).not.toBeNull()
+    expect(row.className).toContain('has-[[data-slot=health-status]]:items-center')
+  })
+
   it('puts the status chip on the title line and the naming column on the subtitle line', () => {
     const { container } = render(
       <DataTable columns={columns} data={[base]} getRowId={(r) => r.id} />

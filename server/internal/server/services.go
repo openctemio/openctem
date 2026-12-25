@@ -1417,6 +1417,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Initialize asset services
 	s.Asset = asset.NewAssetService(repos.Asset, log)
 	s.Asset.SetRepositoryExtensionRepository(repos.RepoExt)
+	s.Asset.SetBranchRepository(repos.Branch)
 	// Wire owner_ref→user auto-resolution (was dead: SetUserMatcher never called,
 	// so an email owner_ref never resolved to a real user_id). Membership-checked.
 	s.Asset.SetUserMatcher(assetOwnerMatcher{users: repos.User, tenants: repos.Tenant})
@@ -1492,6 +1493,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
 	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetOtherNames(repos.Attribution)        // former, merged and recorded names
 	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
@@ -1553,6 +1555,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	s.BountyProgram.SetGuardrails(scopeGuardrails)
 	s.BountyProgram.SetNotifier(s.Scope)
+	// A program entry over the organization's own scope waits for approval
+	// when the importer's data scope is limited.
+	s.BountyProgram.SetAssetAccess(s.Scope)
 	// Program rules (RFC-065 §12) are matched against the scope entries.
 	s.BountyProgram.SetRuleScope(s.Scope)
 	// RFC-040 §11.5: program entries reach the job signer's ledger through
@@ -2554,6 +2559,18 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.GitHubTicket.SetWorkItemFindingLister(repos.Finding)
 	s.GitHubTicket.SetEgressGate(ticketEgress)
 
+	// The data flow of a code finding, in the organization's language, for
+	// every ticket writer.
+	orgLanguage := auth.NewRepoEmailLocaleResolver(nil, repos.Tenant, log)
+	ticketFlows := ticketing.NewDataFlows(repos.DataFlow, cfg.SMTP.BaseURL, func(ctx context.Context, tenantID shared.ID) string {
+		return orgLanguage.LocaleForUser(ctx, "", tenantID.String())
+	}, log)
+	s.JiraSync.SetDataFlows(ticketFlows)
+	s.GitHubTicket.SetDataFlows(ticketFlows)
+	if s.TicketMapping != nil {
+		s.TicketMapping.SetDataFlows(ticketFlows)
+	}
+
 	// Initialize integration & notification services
 	s.Integration = integration.NewIntegrationService(repos.Integration, repos.IntegrationSCMExt, s.Encryptor, log)
 	s.Integration.SetBrand(cfg.Brand)
@@ -3255,6 +3272,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenableSC.SetScopeAdder(easmapp.NewConnectorScope(s.Scope, s.Scope, repos.Asset, s.ActiveGate,
 			repos.IngestReport, audit, log))
+		s.TenableSC.SetScopeHold(repos.Integration)
 	}
 
 	// Initialize scan service with adapters for its interfaces
@@ -3525,6 +3543,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.WorkflowNodeRun,
 		log, automation.WithExecutorDB(deps.DB), automation.WithExecutorOutboxService(s.Outbox), automation.WithExecutorIntegrationService(s.Integration), automation.WithExecutorAuditService(s.Audit),
 		automation.WithExecutorStepAuthorizer(workflowAuthorizer),
+		automation.WithExecutorFindings(repos.Finding),
 		automation.WithExecutorVersions(repos.WorkflowVersion),
 		// Simulate runs reach only this read-only evaluator; egress steps
 		// record what they sent or would have sent.

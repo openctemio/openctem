@@ -35,6 +35,7 @@ import type {
 } from '@/lib/api/generated'
 import { cn } from '@/lib/utils'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import {
   AUDIT_CHAIN_ERROR,
   rebaselineAuditChain,
@@ -146,6 +147,8 @@ export function OrganizationAuditChainPanel({
         return
       }
       setConfirmOpen(false)
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       if (e.code === AUDIT_CHAIN_ERROR.unexplained || e.code === AUDIT_CHAIN_ERROR.changed) {
         // Show what the server saw when it refused; nothing was changed.
         const seen = e.details as AdminAuditChainStatusResponse | undefined

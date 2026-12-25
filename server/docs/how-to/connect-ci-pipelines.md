@@ -210,7 +210,9 @@ Each job requests an ID token with the audience
 `openctem:tenant:<organization id>`, which must equal the trust configuration's
 audience (GitLab 16.1 or later expands the variable in it). On a self-managed
 GitLab the trust's issuer is the job's `CI_SERVER_URL` exactly, with its port
-and path. Step by step, including older GitLab, private networks and
+and path. When OpenCTEM uses a certificate from a private authority, add the
+group variable `SSL_CERT_FILE` of type File with that authority and the public
+roots; without it the first pipeline fails. Step by step, including older GitLab, private networks and
 pipelines without internet access: [Run OpenCTEM security scans in GitLab CI/CD](gitlab-ci.md).
 
 Merge requests from forks run in the fork's project by default, whose path does
@@ -312,8 +314,21 @@ under a key the exchange hands the job (CTIS fingerprint `secretHMAC/v1`); the
 raw value never leaves the job. The platform keys the finding on it and does not store or return the hash.
 
 A repository with an expected-scan list (**Coverage**, **Expect**) fails a
-run that reports no tool for one of its expected capabilities
-(`missing_capability`, "Expected scan missing").
+run when no job of its pipeline did one of the expected scans
+(`missing_capability`, "Expected scan missing"). What counts is the scan that
+was done, not what its tool could also do: a job that scans infrastructure
+code is no dependency scan, even with the same tool. Two cases are a note and
+never fail:
+
+- `capability_not_stated`: a tool that can do the scan ran, and its results do
+  not say what it did. `openctem-ci` before 0.4.0 and uploaded files do not
+  say it; run the scan as a job (`scan --capability sca`).
+- `capability_not_seen_yet`: jobs that report in runs of their own (without
+  `--aggregate`) may still do it. If none does, Coverage lists the gap.
+
+A failed scan is reported once, as failed. When a later attempt of the
+pipeline runs another scan with the same tool, the failed one stays failed:
+run its own job again, or start a new pipeline.
 
 The verdict request also carries each capability's state as the job saw it
 (`capabilities: [{name, tool, state, reason}]`). Any state but `uploaded`
@@ -372,6 +387,7 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 |---|---|
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted: the trust configuration accepts only ...`) | The token verified but a rule refused it. On a self-managed issuer the message names the rule and quotes the job's own value that did not match (for a pipeline file, the exact `ci_config_ref_uri` or `job_workflow_ref`, such as `gitlab.example.com/grp/proj//.gitlab-ci.yml@refs/heads/main`); `details.reasons` lists the rule codes. **Recent refused pipelines** shows the same value next to the configuration that refused it, and for a pipeline file or a branch offers to add it (`POST /api/v1/ci/trust-configs/{id}/allow` with the refusal's id, same permission, recent sign-in and audit as editing the configuration) |
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | The token did not verify, or no trust configuration has its issuer: a wrong audience or tenant id, an expired token, or an issuer that differs from the configured one (a trailing slash, another host name). These never reach the audit log (anyone can send a token), but the organization keeps a short record per issuer: **Tokens refused before verification** (`GET /api/v1/ci/trust-refusals/unverified`) lists the issuer the token named, the reason, how often and when, and the configured issuer nearest to it with the difference |
+| `CI_TOKEN_AUDIENCE_MISMATCH` | The job's token was made for another audience. **Connections** says so on the connection and shows the right value with **Copy**: put it in the job (GitLab: `id_tokens`, `aud`). A space or a line break pasted together with the organization id does no harm; one inside it does. After 20 such refusals the administrators get the alert "CI jobs refused" |
 | `503 CI_ISSUER_UNAVAILABLE` | The platform could not fetch the CI provider's signing keys. For a self-managed issuer `details.cause` and the message name the class (for GitHub, gitlab.com and other hosted services the job gets a plain retry message and only the organization's record names it): `blocked_address` (the provider's host resolves to a private address the platform does not connect to: a platform administrator opens it under Settings > General > Private networks in the platform console), `dns`, `tls` (a private certificate authority or a wrong certificate), `timeout`, `issuer_mismatch` (the provider's discovery document names another issuer), `http_status`, `key_not_found` (keys just rotated) or `unreachable`. The same cause is shown under Tokens refused before verification. No address is ever named. A trust can also use pasted signing keys instead of fetching them |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted signing keys and the token is signed with another key: the provider rotated its keys. Paste its current key document in the trust (**Signing keys**) |
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than the job's repository |

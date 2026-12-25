@@ -80,7 +80,8 @@ func compareLines(a, b orderedLine) int {
 // informs reports whether the reason only informs, whatever its mode.
 func informs(code string) bool {
 	switch code {
-	case ReasonSecretPreExisting, ReasonNoBaseline, ReasonBaselineEstablished, ReasonOverride, ReasonNotShown:
+	case ReasonSecretPreExisting, ReasonNoBaseline, ReasonClosingOff, ReasonBaselineEstablished, ReasonOverride, ReasonNotShown,
+		ReasonCapabilityNotStated, ReasonCapabilityNotSeenYet:
 		return true
 	}
 	return false

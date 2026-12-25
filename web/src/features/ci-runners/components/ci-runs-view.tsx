@@ -74,6 +74,7 @@ import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
 import { CIOverrideDialog } from './ci-override-dialog'
 import { CISetupEntry } from './ci-setup-wizard'
+import { useCIRunsOnly } from '../lib/runs-only'
 import { formatDate } from '@/lib/app-locale'
 
 /** Whether a load error is a 404: the run is missing or out of the caller's data scope. */
@@ -276,6 +277,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
     repository && repositoryValid ? repository : null
   )
   const { can } = usePermissions()
+  const runsOnly = useCIRunsOnly()
   const canWrite = can(Permission.CIWrite)
   const runs = useMemo(() => (repositoryValid ? (data?.data ?? []) : []), [data, repositoryValid])
   const repositoryName =
@@ -295,7 +297,10 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
       onRemove={() => list.setFilter('repository', '')}
     />
   ) : undefined
-  const columns = useMemo(() => runColumns(t, locale, runAttempts(runs)), [t, locale, runs])
+  const columns = useMemo(
+    () => runColumns(t, locale, runAttempts(runs)).filter((c) => !runsOnly || c.id !== 'actor'),
+    [t, locale, runs, runsOnly]
+  )
   const noneYet = !isLoading && !error && runs.length === 0 && !verdict && !repository
 
   return (
@@ -398,7 +403,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
         />
       )}
 
-      <CIOverrides canOverride={can(Permission.CIOverride)} />
+      {!runsOnly && <CIOverrides canOverride={can(Permission.CIOverride)} />}
       <CIRunSheet id={selected} onClose={() => setSelected(null)} />
     </PageStack>
   )
@@ -701,12 +706,17 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                   </AlertTitle>
                   <AlertDescription>
                     <p className="break-words">
-                      {t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
-                        who:
-                          override.created_by ||
-                          t('scans.ci.breakGlass.anAdmin', 'an administrator'),
-                        reason: override.reason ?? '',
-                      })}
+                      {override.reason
+                        ? t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
+                            who:
+                              override.created_by ||
+                              t('scans.ci.breakGlass.anAdmin', 'an administrator'),
+                            reason: override.reason,
+                          })
+                        : t(
+                            'scans.ci.runDetail.overrideByAdmin',
+                            'A break-glass by an administrator let this commit pass.'
+                          )}
                     </p>
                     {override.expires_at && (
                       <p className="text-xs">
@@ -827,7 +837,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                     {PROVIDER_LABEL[run.provider ?? ''] ?? run.provider}
                   </Row>
                   <Row label={t('scans.ci.col.event', 'Event')}>{run.event}</Row>
-                  <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>
+                  {run.actor && <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>}
                   <Row label={t('scans.ci.col.defaultBranch', 'Default branch')}>
                     {run.default_branch}
                   </Row>

@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/joinrequest"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -828,7 +829,8 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 		SELECT t.id, t.name, t.slug, t.description, t.logo_url, t.settings, t.created_by, t.created_at, t.updated_at,
 		       COALESCE(ver.role, 'member') as role, m.joined_at,
 		       m.status, m.kind, m.home_tenant_id, m.home_domain, m.expires_at, m.suspended_reason,
-		       t.status = 'suspended' AS organization_suspended
+		       t.status = 'suspended' AS organization_suspended,
+		       CASE WHEN t.status = 'pending_deletion' THEN t.deletion_due_at END AS deletion_due_at
 		FROM tenants t
 		INNER JOIN tenant_members m ON t.id = m.tenant_id
 		INNER JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
@@ -859,12 +861,14 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			expiresAt            sql.NullTime
 			suspendedReason      sql.NullString
 			orgSuspended         bool
+			deletionDueAt        sql.NullTime
 		)
 
 		err := rows.Scan(
 			&idStr, &name, &slug, &description, &logoURL, &settingsJSON, &createdBy, &createdAt, &updatedAt,
 			&roleStr, &joinedAt,
 			&memberStatus, &kind, &homeTenantID, &homeDomain, &expiresAt, &suspendedReason, &orgSuspended,
+			&deletionDueAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan tenant with role: %w", err)
@@ -901,6 +905,7 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			SuspendedReason: suspendedReason.String,
 
 			OrganizationSuspended: orgSuspended,
+			DeletionDueAt:         nullTimeValue(deletionDueAt),
 		})
 	}
 
@@ -1618,7 +1623,8 @@ func (r *TenantRepository) GetInvitationByID(ctx context.Context, tenantID, id s
 func (r *TenantRepository) UpdateInvitation(ctx context.Context, inv *tenant.Invitation) error {
 	query := `
 		UPDATE tenant_invitations
-		SET accepted_at = $2, token = $3, last_sent_at = $5, resend_count = $6, expires_at = $8
+		SET accepted_at = $2, token = $3::text, last_sent_at = $5, resend_count = $6, expires_at = $8,
+		    email_accepted_at = CASE WHEN token = $3::text THEN email_accepted_at END
 		WHERE id = $1 AND tenant_id = $4 AND revoked_at IS NULL AND resend_count = $7
 	`
 
@@ -1627,6 +1633,9 @@ func (r *TenantRepository) UpdateInvitation(ctx context.Context, inv *tenant.Inv
 	// The e-mail of a rotated token (a resend) is queued with the rotation.
 	var result sql.Result
 	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := dropStaleInvitationMailTx(ctx, tx, inv); err != nil {
+			return err
+		}
 		var execErr error
 		result, execErr = tx.ExecContext(ctx, query, inv.ID().String(), inv.AcceptedAt(), inv.Token(), inv.TenantID().String(),
 			inv.LastSentAt(), inv.ResendCount(), inv.LoadedResendCount(), inv.ExpiresAt())
@@ -1651,6 +1660,59 @@ func (r *TenantRepository) UpdateInvitation(ctx context.Context, inv *tenant.Inv
 	}
 
 	return nil
+}
+
+// dropStaleInvitationMailTx removes the unsent and given-up e-mail of the old
+// token when the invitation gets a new one: that link no longer works, and its
+// result is not the new one's.
+func dropStaleInvitationMailTx(ctx context.Context, tx *sql.Tx, inv *tenant.Invitation) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM durable_jobs
+		WHERE tenant_id = $1 AND kind = $2 AND subject_id = $3 AND status IN ('pending', 'dead')
+		  AND EXISTS (SELECT 1 FROM tenant_invitations i
+		               WHERE i.id = $3 AND i.tenant_id = $1 AND i.revoked_at IS NULL
+		                 AND i.resend_count = $4 AND i.token <> $5)`,
+		inv.TenantID().String(), string(durablejob.KindInvitationEmail), inv.ID().String(),
+		inv.LoadedResendCount(), inv.Token()); err != nil {
+		return fmt.Errorf("drop the e-mail of the old invitation token: %w", err)
+	}
+	return nil
+}
+
+// RecordInvitationMailAccepted records that the mail server accepted the
+// e-mail carrying tokenHash. An invitation that has another token by now was
+// sent again: it stays as it is.
+func (r *TenantRepository) RecordInvitationMailAccepted(ctx context.Context, tenantID, invitationID shared.ID, tokenHash string) error {
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE tenant_invitations SET email_accepted_at = now()
+		WHERE id = $1 AND tenant_id = $2 AND token = $3`,
+		invitationID.String(), tenantID.String(), tokenHash); err != nil {
+		return fmt.Errorf("record accepted invitation e-mail: %w", err)
+	}
+	return nil
+}
+
+// InvitationMailRecord reads what is stored about the invitation's e-mail: the
+// acceptance, and its newest job.
+func (r *TenantRepository) InvitationMailRecord(ctx context.Context, tenantID, invitationID shared.ID) (tenant.InvitationMailRecord, error) {
+	var rec tenant.InvitationMailRecord
+	err := r.db.QueryRowContext(ctx, `
+		SELECT i.email_accepted_at IS NOT NULL, COALESCE(j.status, ''), COALESCE(j.last_error, '')
+		FROM tenant_invitations i
+		LEFT JOIN LATERAL (
+			SELECT d.status, d.last_error FROM durable_jobs d
+			WHERE d.tenant_id = i.tenant_id AND d.kind = $3 AND d.subject_id = i.id
+			ORDER BY d.created_at DESC, d.id DESC LIMIT 1) j ON true
+		WHERE i.id = $1 AND i.tenant_id = $2`,
+		invitationID.String(), tenantID.String(), string(durablejob.KindInvitationEmail),
+	).Scan(&rec.Accepted, &rec.JobStatus, &rec.JobError)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rec, shared.ErrNotFound
+	}
+	if err != nil {
+		return rec, fmt.Errorf("read invitation e-mail record: %w", err)
+	}
+	return rec, nil
 }
 
 // DeleteInvitation revokes a pending invitation (canceled or declined): the

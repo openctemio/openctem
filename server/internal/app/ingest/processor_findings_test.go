@@ -1556,9 +1556,9 @@ func newSecretFindingForTest(t *testing.T) *vulnerability.Finding {
 	return f
 }
 
-// A raw secret line is never stored: the snippet becomes the placeholder and
-// the context lines are dropped.
-func TestRedactSecretSnippet_RawLineBecomesPlaceholderAndClearsContext(t *testing.T) {
+// A raw secret line is never stored: the snippet becomes the placeholder, and
+// the lines around it keep the name without the value.
+func TestRedactSecretSnippet_RawLineIsHiddenInBoth(t *testing.T) {
 	p := &FindingProcessor{}
 	f := newSecretFindingForTest(t)
 	f.SetSnippet("AWS_SECRET_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE")
@@ -1568,7 +1568,7 @@ func TestRedactSecretSnippet_RawLineBecomesPlaceholderAndClearsContext(t *testin
 	p.redactSecretSnippet(f)
 
 	assert.Equal(t, "[redacted secret]", f.Snippet())
-	assert.Equal(t, "", f.ContextSnippet(), "context snippet (may contain the secret) must be cleared")
+	assert.Equal(t, "foo()\nAWS_SECRET_ACCESS_KEY=AKIA********\nbar()", f.ContextSnippet())
 	assert.NotContains(t, f.Snippet(), "AKIAIOSFODNN7EXAMPLE")
 }
 
@@ -1625,6 +1625,9 @@ func (s *defaultBranchStubRepo) SetDefaultBranchIfNone(ctx context.Context, repo
 	if s.defaultBranch != nil {
 		return false, nil
 	}
+	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
+}
+func (s *defaultBranchStubRepo) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, src branch.DefaultSource) (bool, error) {
 	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
 }
 func (s *defaultBranchStubRepo) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID, src branch.DefaultSource) error {

@@ -6,6 +6,7 @@ import { messages } from '@extension/messages'
 import { assertCompatible, mergeMessages } from '@/lib/extension/merge'
 import vi_account from './vi/account.json'
 import vi_activity from './vi/activity.json'
+import vi_aiWork from './vi/aiWork.json'
 import vi_auditLog from './vi/auditLog.json'
 import vi_actor from './vi/actor.json'
 import vi_admin from './vi/admin.json'
@@ -123,6 +124,7 @@ type Dictionary = Record<string, string>
 export const viNamespaces: Record<string, Dictionary> = {
   account: vi_account,
   activity: vi_activity,
+  aiWork: vi_aiWork,
   auditLog: vi_auditLog,
   actor: vi_actor,
   admin: vi_admin,

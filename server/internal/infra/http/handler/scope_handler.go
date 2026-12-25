@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -141,6 +140,7 @@ func (h *ScopeHandler) targetOut(r *http.Request, t *scopedom.Target) ScopeTarge
 	h.addApprovalStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addAttestationStatus(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	h.addCITrustLinks(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
+	h.addTargetAccess(r, []*ScopeTargetResponse{&out}, []*scopedom.Target{t})
 	return out
 }
 
@@ -190,6 +190,7 @@ func (h *ScopeHandler) addCITrustLinks(r *http.Request, outs []*ScopeTargetRespo
 func (h *ScopeHandler) exclusionOut(r *http.Request, e *scopedom.Exclusion) ScopeExclusionResponse {
 	out := toScopeExclusionResponse(e)
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), exclusionActorRefs(&out))
+	h.addExclusionAccess(r, []*ScopeExclusionResponse{&out}, []*scopedom.Exclusion{e})
 	return out
 }
 
@@ -289,6 +290,12 @@ type ScopeEntryPreviewResponse struct {
 	// today; excluded and internal assets stay out). Absent when it could not
 	// be counted in time.
 	AssetsEntering *int `json:"assets_entering,omitempty"`
+	// NeedsFullAccess: the entry would wait for approval by somebody with
+	// access to all assets.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// DiscoveryLeftOff: the entry would find no further names, because the
+	// caller's data scope is limited; with discovery on it would wait.
+	DiscoveryLeftOff bool `json:"discovery_left_off,omitempty"`
 }
 
 // PreviewTarget handles POST /api/v1/scope/targets/preview
@@ -326,6 +333,12 @@ func (h *ScopeHandler) PreviewTarget(w http.ResponseWriter, r *http.Request) {
 		out.AssetsEntering = &n
 	} else if !errors.Is(err, scope.ErrImpactNotCounted) {
 		h.logger.Warn("scope entry preview: assets not counted", "error", logger.SanitizeError(err))
+	}
+	// A refusal (a duplicate, a guardrail) is answered when the entry is
+	// added; here it leaves the two answers out.
+	if p, err := h.service.PreviewTarget(r.Context(), scope.CreateTargetInput{TenantID: tenantID, TargetType: req.TargetType,
+		Pattern: req.Pattern, Actor: scopeActor(r)}); err == nil {
+		out.NeedsFullAccess, out.DiscoveryLeftOff = p.NeedsFullAccess, p.DiscoveryLeftOff
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -375,10 +388,103 @@ func (h *ScopeHandler) auditExclusion(r *http.Request, action audit.Action, id s
 	auditResourceChange(h.audit, h.logger, r, action, audit.ResourceTypeScopeExclusion, id, name, b, a)
 }
 
+// listedTarget reads an entry the caller's list shows: an entry of a private
+// program they are not a member of is not found.
+func (h *ScopeHandler) listedTarget(r *http.Request, tenantID, id string) (*scopedom.Target, error) {
+	t, err := h.service.GetTarget(r.Context(), tenantID, id)
+	if err != nil || t.ProgramID() == nil {
+		return t, err
+	}
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		return nil, err
+	}
+	if hiddenProgramEntry(t, hidden) {
+		return nil, scopedom.ErrTargetNotFound
+	}
+	return t, nil
+}
+
+// listedDuplicate is the refusal of an entry that already exists. When the
+// existing one is not in the caller's list, it does not name it.
+func (h *ScopeHandler) listedDuplicate(r *http.Request, err error) error {
+	var dup *scopedom.DuplicateError
+	if !errors.As(err, &dup) || !errors.Is(err, scopedom.ErrTargetAlreadyExists) {
+		return err
+	}
+	if _, listErr := h.listedTarget(r, middleware.MustGetTenantID(r.Context()), dup.Existing.ID.String()); listErr != nil {
+		return scopedom.ErrTargetAlreadyExists
+	}
+	return err
+}
+
+// addTargetAccess and addExclusionAccess tell the caller which entries they
+// may change, so a client can say why a control is off. An access that cannot
+// be decided reads as none: the change would be refused too.
+func (h *ScopeHandler) addTargetAccess(r *http.Request, outs []*ScopeTargetResponse, targets []*scopedom.Target) {
+	access, err := h.service.TargetChangeAccess(r.Context(), middleware.MustGetTenantID(r.Context()), targets)
+	if err != nil {
+		h.logger.Warn("scope entry change access", "error", logger.SanitizeError(err))
+	}
+	for i := range outs {
+		outs[i].ChangeAccess = string(scope.ChangeNone)
+		if err == nil {
+			outs[i].ChangeAccess = string(access[i])
+		}
+	}
+	h.addDiscoveryOff(r, outs, targets)
+}
+
+// What a target answer says where discovery is off for one exact name.
+const (
+	DiscoveryOffAskAdministrator = "ask_administrator"
+	DiscoveryOffCanTurnOn        = "can_turn_on"
+)
+
+// addDiscoveryOff says for each exact name without discovery whether the
+// caller can turn it on. When that cannot be decided they are sent to an
+// administrator.
+func (h *ScopeHandler) addDiscoveryOff(r *http.Request, outs []*ScopeTargetResponse, targets []*scopedom.Target) {
+	said := ""
+	for i, t := range targets {
+		if !scope.FindsNoFurtherNames(t) {
+			continue
+		}
+		if said == "" {
+			said = DiscoveryOffAskAdministrator
+			all, err := h.service.SeesAllAssets(r.Context(), middleware.MustGetTenantID(r.Context()))
+			if err != nil {
+				h.logger.Warn("scope entry discovery", "error", logger.SanitizeError(err))
+			} else if all {
+				said = DiscoveryOffCanTurnOn
+			}
+		}
+		outs[i].DiscoveryOff = said
+	}
+}
+
+func (h *ScopeHandler) addExclusionAccess(r *http.Request, outs []*ScopeExclusionResponse, exclusions []*scopedom.Exclusion) {
+	access, err := h.service.ExclusionChangeAccess(r.Context(), middleware.MustGetTenantID(r.Context()), exclusions)
+	if err != nil {
+		h.logger.Warn("scope exclusion change access", "error", logger.SanitizeError(err))
+	}
+	waits, werr := h.service.ExclusionsNeedFullAccess(r.Context(), middleware.MustGetTenantID(r.Context()), exclusions)
+	if werr != nil {
+		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(werr))
+	}
+	for i := range outs {
+		outs[i].NeedsFullAccess = werr == nil && waits[i]
+		outs[i].ChangeAccess = string(scope.ChangeNone)
+		if err == nil {
+			outs[i].ChangeAccess = string(access[i])
+		}
+	}
+}
+
 // targetBefore and exclusionBefore read the state a change starts from.
 // A failed read answers the request (the change would fail the same way).
 func (h *ScopeHandler) targetBefore(w http.ResponseWriter, r *http.Request, tenantID, id string) (*scopedom.Target, bool) {
-	t, err := h.service.GetTarget(r.Context(), tenantID, id)
+	t, err := h.listedTarget(r, tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, "Scope target", err)
 		return nil, false
@@ -450,9 +556,13 @@ type ScopeTargetResponse struct {
 	// Discovery: names under the entry are discovered (Certificate
 	// Transparency) and join the inventory; only a permanent domain entry
 	// discovers.
-	Discovery bool      `json:"discovery"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Discovery bool `json:"discovery"`
+	// DiscoveryOff is set where the entry names one hostname and finds no
+	// further names: ask_administrator (the caller's data scope is limited)
+	// or can_turn_on.
+	DiscoveryOff string    `json:"discovery_off,omitempty" enums:"ask_administrator,can_turn_on"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 	// SupersedesID is the entry this one replaces (a pattern replacement);
 	// SupersededByID the entry that replaced this one.
 	SupersedesID   *string `json:"supersedes_id,omitempty"`
@@ -465,6 +575,11 @@ type ScopeTargetResponse struct {
 	Approval *ScopeApprovalStatusResponse `json:"approval,omitempty"`
 	// Attestation is set on an active t2 entry that is attested.
 	Attestation *ScopeAttestationResponse `json:"attestation,omitempty"`
+	// ChangeAccess is what the caller's view of the assets lets them do to
+	// the entry, permissions aside: all, own_pending (correct or withdraw
+	// their own request while it waits for approval) or none (it needs access
+	// to all assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
 }
 
 // ScopeApprovalResponse is one approval of a scope entry.
@@ -513,6 +628,14 @@ type ScopeExclusionResponse struct {
 	TestingUntil     *time.Time `json:"testing_until,omitempty"`
 	TestingChangedBy string     `json:"testing_changed_by,omitempty"`
 	TestingChangedAt *time.Time `json:"testing_changed_at,omitempty"`
+	// ChangeAccess is what the caller's view of the assets lets them do to
+	// the exclusion, permissions aside: all, or none (it needs access to all
+	// assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,none"`
+	// NeedsFullAccess: it waits for approval by somebody with access to all
+	// assets, because it would close findings and whoever requested it does
+	// not see every asset it matches.
+	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.
@@ -935,6 +1058,7 @@ func (h *ScopeHandler) ListTargets(w http.ResponseWriter, r *http.Request) {
 	h.addApprovalStatus(r, outs, result.Data)
 	h.addAttestationStatus(r, outs, result.Data)
 	h.addCITrustLinks(r, outs, result.Data)
+	h.addTargetAccess(r, outs, result.Data)
 
 	response := ScopeTargetListResponse{ListResponse: ListResponse[ScopeTargetResponse]{
 		Data:       responses,
@@ -1007,7 +1131,7 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 
 	target, err := h.service.CreateTarget(r.Context(), input)
 	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+		h.handleServiceError(w, "Scope target", h.listedDuplicate(r, err))
 		return
 	}
 	h.auditTarget(r, audit.ActionScopeTargetCreated, target.ID().String(), nil, target)
@@ -1015,7 +1139,11 @@ func (h *ScopeHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 	out := h.joinedOut(r, target)
 
 	// Check for pattern overlaps (non-blocking warnings)
-	warnings, overlapErr := h.service.CheckPatternOverlaps(r.Context(), tenantID, req.TargetType, req.Pattern)
+	var warnings []string
+	hidden, overlapErr := h.hiddenProgramIDs(r)
+	if overlapErr == nil {
+		warnings, overlapErr = h.service.CheckPatternOverlaps(r.Context(), tenantID, req.TargetType, req.Pattern, hidden...)
+	}
 	if overlapErr != nil {
 		h.logger.Warn("failed to check pattern overlaps", "error", overlapErr)
 	}
@@ -1050,21 +1178,9 @@ func (h *ScopeHandler) GetTarget(w http.ResponseWriter, r *http.Request) {
 	targetID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
 
-	target, err := h.service.GetTarget(r.Context(), tenantID, targetID)
-	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+	target, ok := h.targetBefore(w, r, tenantID, targetID)
+	if !ok {
 		return
-	}
-	if pid := target.ProgramID(); pid != nil {
-		hidden, err := h.hiddenProgramIDs(r)
-		if err != nil {
-			h.handleServiceError(w, "Scope target", err)
-			return
-		}
-		if slices.Contains(hidden, pid.String()) {
-			apierror.NotFound("Scope target").WriteJSON(w)
-			return
-		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1277,6 +1393,12 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 		refs = append(refs, exclusionActorRefs(&responses[i])...)
 	}
 	resolveActors(r.Context(), h.actors, h.logger, middleware.MustGetTenantID(r.Context()), refs)
+
+	outs := make([]*ScopeExclusionResponse, len(responses))
+	for i := range responses {
+		outs[i] = &responses[i]
+	}
+	h.addExclusionAccess(r, outs, result.Data)
 
 	response := ScopeExclusionListResponse{ListResponse: ListResponse[ScopeExclusionResponse]{
 		Data:       responses,
@@ -1854,6 +1976,12 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 		apierror.InternalServerError("the scope check failed").WriteJSON(w)
 		return
 	}
+	hidden, err := h.hiddenProgramIDs(r)
+	if err != nil {
+		h.handleServiceError(w, "Scope check", err)
+		return
+	}
+	explain.HidePrograms(hidden)
 	var allowed []string
 	for _, res := range results {
 		if res.Allowed {
@@ -1877,7 +2005,10 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	for _, res := range results {
 		item := ScopeCheckResult{Target: res.Target, AssetID: res.AssetID, Allowed: res.Allowed}
 		if res.Allowed {
-			if v, ok := cover[res.Target]; ok {
+			if v, ok := cover[res.Target]; ok && explain.Hidden(v.ID) {
+				// Covered by an entry the caller's list does not show.
+				item.Via = &ScopeCheckVia{Kind: v.Kind}
+			} else if ok {
 				item.Via = &ScopeCheckVia{Kind: v.Kind, ID: v.ID, Pattern: v.Pattern, Proof: v.Proof}
 			} else {
 				item.Via = &ScopeCheckVia{Kind: "internal"}
@@ -2016,7 +2147,7 @@ func (h *ScopeHandler) BulkDeleteTargets(w http.ResponseWriter, r *http.Request)
 	}
 
 	result := h.bulkDeleteItems(r.Context(), req.TargetIDs, tenantID, func(ctx context.Context, id, tid string) error {
-		before, err := h.service.GetTarget(ctx, tid, id)
+		before, err := h.listedTarget(r, tid, id)
 		if err != nil {
 			return err
 		}
@@ -2089,6 +2220,12 @@ func (h *ScopeHandler) bulkDeleteItems(
 		if err := deleteFn(ctx, id, tenantID); err != nil {
 			failedIDs = append(failedIDs, id)
 			errs[id] = err.Error()
+			if errors.Is(err, scope.ErrEntryNeedsFullAccess) {
+				errs[id] = scope.ErrEntryNeedsFullAccess.Message
+			}
+			if errors.Is(err, scopedom.ErrEntryChanged) {
+				errs[id] = scopedom.ErrEntryChanged.Message
+			}
 		} else {
 			affected++
 		}

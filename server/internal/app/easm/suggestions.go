@@ -282,6 +282,9 @@ type SuggestionCards struct {
 	NameRules int `json:"name_rules"`
 	// CanAdd: the caller may accept a card (scope write permission).
 	CanAdd bool `json:"can_add"`
+	// CanAnswerNetworks: the caller has access to all assets, which "is this
+	// network yours?" needs either way.
+	CanAnswerNetworks bool `json:"can_answer_networks"`
 	// AddressMode is the organization's address setting in force
 	// (auto_strong, ask or never): with auto_strong, addresses with strong
 	// evidence are added automatically (AddressAutoAdd) and the card holds
@@ -454,6 +457,7 @@ func (s *SuggestionService) Cards(ctx context.Context, tenantID shared.ID, canAd
 		}
 		view = sc
 	}
+	out.CanAnswerNetworks = !view.Restricted()
 	out.AddressMode = s.addressModeOf(ctx, tenantID)
 	if out.AddressMode != tenant.AddressNever {
 		addrCard, err := s.addressCard(ctx, tenantID, view, MaxSuggestionItems)

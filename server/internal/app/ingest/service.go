@@ -96,6 +96,10 @@ type Service struct {
 	// audit_log_chain_append), whichever path wrote it.
 	auditSvc *auditapp.AuditService
 
+	// stepUp asks for a recent re-authentication before the policy for
+	// unsolicited results is loosened (quarantine.go).
+	stepUp shared.RecentAuthGate
+
 	// assetExposureProjector promotes recon-discovered assets (open ports,
 	// exposed services, TLS certificates) into the Exposure Register. Runs
 	// post-asset-insert, best-effort. Nil-safe: when unwired, recon assets are
@@ -601,6 +605,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	}
 	if holds != nil {
 		output.HeldAssetRefs, output.HeldFindings, output.HoldLost = holds.assetRefs, holds.findings, holds.lost
+		output.findingsLeft(sentFindings, holds.findings)
 	}
 	addRefusedItems(output, sent, holds, opts.RefusedItems)
 	if mismatched != nil {
@@ -795,7 +800,11 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 2b: info matches of template scanners become exposures, not
 	// findings (info_matches.go).
-	s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope)
+	if err := s.routeInfoMatches(ctx, tenantID, report, assetMap, output, binding, factsMap, scope); err != nil {
+		s.logger.Warn("filing info matches hit a transient store error; the report is retried",
+			"report_id", reportID, "error", logger.SanitizeError(err))
+		return nil, retryLater("exposures", err)
+	}
 
 	s.stageSourceScope(ctx, tenantID, report, scope)
 
@@ -810,6 +819,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
 		}
+		output.failedAsSent()
 		if output.retryErr != nil {
 			// A finding write failed for a transient reason: the findings
 			// it kept out are not rejected, the report runs again (the
@@ -909,6 +919,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 
 	// Step 5b: the receipt of the upload or run this report belongs to.
 	s.recordReceipt(ctx, agt, tenantID, binding, opts, report, output)
+	s.recordStepInfo(ctx, tenantID, binding, output)
 
 	// Step 6: Create audit log for ingestion
 	s.createIngestAuditLog(ctx, agt, tenantID, report, output)

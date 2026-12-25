@@ -91,7 +91,7 @@ type DestinationAddress struct {
 	Source   string `json:"source,omitempty"`
 	// AllPrivateOpen: opened by the development-only switch.
 	AllPrivateOpen bool `json:"all_private_open,omitempty"`
-	// Suggested: the /24 (or /64) that would open it (blocked_private).
+	// Suggested: the address alone (/32 or /128), which would open it (blocked_private).
 	Suggested string `json:"suggested,omitempty"`
 	// HardBlock: why it is never reachable (loopback, link_local,
 	// cloud_metadata, shared_address_space, unspecified, multicast,

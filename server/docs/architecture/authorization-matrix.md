@@ -207,8 +207,8 @@ organization comes from the caller's own token.
 Every credential that reaches an organization asks one access gate
 (`tenant.AccessGate`, `internal/app/suspension.Gate`) once it knows the
 organization; a suspended organization answers **403
-`ORGANIZATION_SUSPENDED`** ("This organization is suspended — contact
-support"; the administrator's reason is never shown). The gate reads
+`ORGANIZATION_SUSPENDED`** (the message names an owner to ask, and support for
+owners; the administrator's reason is never shown). The gate reads
 `tenants.status` through a shared Redis cache that the console overwrites on
 every change, and fails closed (an unreadable status refuses the request).
 
@@ -318,6 +318,7 @@ Details: [api-keys.md](./api-keys.md).
 | `POST /api/v1/assets/{id}/risk-requests/{request_id}/approve` · `/reject` | `findings:approve`, the asset in the caller's data scope; the requester and the asset's owners never approve (403); step-up when the tier asks for it |
 | `POST /api/v1/assets/{id}/risk-requests/{request_id}/cancel` | `assets:write`, the requester only |
 | `DELETE /api/v1/assets/{id}` | `assets:delete` + data scope. Refused with 409 (`asset_has_findings`) while the asset has any finding (archive it instead); otherwise a soft delete, audited `asset.deleted` (see [asset-deletion.md](asset-deletion.md)) |
+| `POST /api/v1/assets/bulk/reactivate` | `assets:delete`. Undoes a delete until the purge, audited `asset.restored` |
 
 #### Business units (`/api/v1/business-units`)
 
@@ -485,11 +486,37 @@ priority explanation (`findings:read`). They say that an asset sits on some
 route, never which route, so they are not the attack recipe this permission
 guards.
 
+#### Scope targets a limited member adds
+
+In every approval mode, a target added or put into effect by a member whose
+data scope is limited waits for approval by somebody with access to all
+assets, unless it is one exact name or address that matches an asset they see
+and none they do not (RFC-054, "Data scope"). `approval.needs_full_access`
+says so.
+
+A program entry takes effect on the attestation of the program's terms. One
+that overlaps the organization's own scope (a target, an exclusion or a
+verified domain) waits the same way when the person's data scope is limited
+(RFC-065, "Own scope").
+
+`PUT /api/v1/scope/settings` needs access to all assets besides
+`attack_surface:scope:approve`: the settings hold for the whole organization.
+
 #### Scope exclusions (`/api/v1/scope/exclusions`)
 
 An exclusion stops scans from touching whatever it matches. Whether it is a
 two-person control follows the organization's scan approval mode (RFC-073
 §6, owner decision 2026-10-10: approvals are for scans, not scope entries):
+
+
+A permanent `not_ours` or `retired` exclusion closes findings, so in every mode
+one added by a member whose data scope is limited waits for approval by somebody
+with access to all assets, unless they see every asset it matches.
+
+What an exclusion matches here includes the assets it leaves out by another
+name: one that had the name before, that an asset with the name was merged
+into, or that records it as its host name. A member who does not see such an
+asset cannot change or lift the exclusion.
 
 - **Off (default) and On:** `attack_surface:scope:write` is enough. A new
   exclusion is in effect at once and records its creator as `approved_by`
@@ -820,7 +847,8 @@ the billing page in the UI.
 
 | Endpoint | Permission Required |
 |----------|---------------------|
-| `GET /api/v1/ci/runs` · `/runs/{id}` · `/pipelines` · `/pipelines/{id}` · `/trust-configs` · `/trust-configs/{id}` · `/gate-policies` · `/gate-overrides` | `scans:ci:read` |
+| `GET /api/v1/ci/runs` · `/runs/{id}` | `scans:ci:read` or `scans:ci:runs:read` (fewer fields, below) |
+| `GET /api/v1/ci/pipelines` · `/pipelines/{id}` · `/trust-configs` · `/trust-configs/{id}` · `/gate-policies` · `/gate-overrides` | `scans:ci:read` |
 | `POST /api/v1/ci/trust-configs` · `PUT /{id}` · `DELETE /{id}` · `PUT /api/v1/ci/settings` · `/api/v1/ci/scm-apps/*` writes · `POST /api/v1/ci/pipelines/{id}/retire` | `scans:ci:write` |
 | `POST /api/v1/ci/gate-policies` · `PATCH /{id}` · `DELETE /{id}` · `PUT`/`DELETE /api/v1/ci/coverage/expectations/{id}` | `scans:ci:policy` |
 | `POST /api/v1/ci/gate-overrides` · `POST /{id}/revoke` | `scans:ci:override` |
@@ -837,6 +865,15 @@ the billing page in the UI.
 > scope). Every change, every token exchange (issued or refused after
 > verification) and every verdict is audited; no token is ever written.
 > Pipelines follow the repository data scope like runs.
+>
+> `scans:ci:runs:read` is for the person who fixes: the runs of the
+> repositories in their data scope, and the runs on a finding, nothing else of
+> CI. Its answer leaves out the trust configuration, pipeline, environment,
+> gate policy, the person who started the run, the reason and author of a
+> break-glass and what was posted at the code host; findings in the reasons
+> need `findings:read` (`handler/ci_run_narrow.go`). No built-in role carries
+> it (they have `scans:ci:read`); the Security analyst and Remediation owner
+> templates do. Whoever holds `scans:ci:read` may give it (`permission.Covers`).
 
 #### Rule sources and the secret store (`/api/v1/content-sources`, `/api/v1/secret-store`)
 
@@ -1014,6 +1051,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `POST /api/v1/tenants/{tenant}/members/{id}/reset-2fa` | Team admin+; **owner only when the target is an owner or administrator**; never the caller themself; the caller needs the same authority in **every other organization** the target belongs to (the factor is account-wide). See `user-two-factor-authentication.md` › Recovery |
 | `POST /api/v1/tenants/{tenant}/invitations` | Team admin+; `group_ids`: only teams the inviter may add a member to (a team carrying a privileged role: owner + **step-up**), checked again for the inviter at acceptance |
 | `DELETE /api/v1/tenants/{tenant}/invitations/{id}` | Team admin+ |
+| `GET /api/v1/organization/invitations/{invitation_id}/email` | Team admin+ (`members:invite`); another organization's invitation answers like an unknown one (404) |
 | `POST /api/v1/tenants/{tenant}/users` | Team admin+ (creates an account + one-time set-password link; RFC-025) |
 | `POST /api/v1/tenants/{tenant}/users/{userId}/setup-link` | Team admin+ (only an unused account that belongs to this organization only). The link takes the account over before its first sign-in, so an **owner or admin target needs an owner**, and the caller must be able to grant every role the target holds (403 otherwise). The platform console never uses this route: it issues a new organization's owner link under the first-owner rule (emailed only, see Organizations). |
 | `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP) |
@@ -1720,6 +1758,34 @@ member scans only assets in their scope, and an unrestricted actor's free-text
 targets must match a scope target (decision D9). See
 [active-probe-gate.md](active-probe-gate.md#act-scope-who-may-scan-what).
 
+Scope targets and exclusions are listed to everyone with `attack_surface:scope:read`
+(a private program's targets only to its members). Changing an existing one needs its
+whole reach in the caller's data scope: one exact hostname or address that matches at
+least one asset, and they see every asset it matches. Anything broader, and an exact entry
+that matches nothing yet, needs access to all assets and answers 403
+`SCOPE_ENTRY_NEEDS_FULL_ACCESS`, also for whoever created it. A member may still correct a
+target they requested while it waits for approval, or delete it to take the request back.
+Rules: RFC-054 §20.3 (`internal/app/scope/entry_reach.go`).
+
+Naming a network as the organization's (`POST /api/v1/easm/network-seeds`,
+`POST /api/v1/easm/suggestions/networks/ours`) needs access to all assets besides
+`attack_surface:scope:write` (403 `NETWORK_NEEDS_FULL_ACCESS`): a network seed decides which
+addresses join the scope by themselves. Removing one (`DELETE
+/api/v1/easm/network-seeds/{id}`) needs the same access besides `attack_surface:scope:delete`.
+"Not ours" (`POST /api/v1/easm/suggestions/networks/not-ours`) and taking it back need the same
+access besides `assets:write`: the question is then closed for everybody. `GET
+/api/v1/easm/suggestions` and `GET /api/v1/easm/network-seeds` say whether the caller has it
+(`can_answer_networks`). Marking single addresses not ours (`POST
+/api/v1/easm/suggestions/addresses/reject`) follows the caller's data scope.
+
+A CI trust configuration puts the projects it accepts into scope by itself. Only
+administrators change one: `scans:ci:write` cannot be given to a custom role. Deleting or
+disabling one, removing repositories from it, no longer letting it manage scope and blocking a
+project it accepted take entries out of scope, so each needs access to all of those entries;
+the check runs before anything is saved. An API key never has access to all assets: it is
+refused with 403 `SCOPE_ENTRY_NEEDS_FULL_ACCESS`, and the message says that an administrator
+does it in the console.
+
 Permissions decide what *kind* of thing a member may do; the data scope decides
 *which* assets — and so which findings, exposures and other asset-bound rows —
 they may see and change. Scope rows live in `user_accessible_assets`, computed
@@ -2240,6 +2306,7 @@ a personal address, or be a work domain nobody has verified.
 | `POST /remediation/tasks/{id}/resolve` (RFC-098) | — | `RequireAll(findings:remediation:write, findings:fix_apply)`; every finding of the task in the caller's scope; each finding moves only through the bulk path's legal steps and owner check |
 | `/remediation/tasks*` (new, RFC-098) | — | a task is listed and read through its in-scope findings only (counters, deadline and risk over those; `hidden_members` counts the rest; none visible = 404); a change needs every finding in scope; named findings must be in scope (404 otherwise) |
 | `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags` | bypass | out-of-scope ids skipped (counted as failed) |
+| `POST /assets/bulk/reactivate` | new | a deleted asset has no scope rows: a restricted member restores only what they deleted themselves; any other id is `not_found` |
 | `POST /approvals/{id}/{approve,reject,cancel}`; `GET /approvals` | bypass | 404 / list, total and status counts filtered in SQL |
 | `POST /findings/ai-triage/bulk`; `GET /findings/{id}/ai-triage/{triageId}` | bypass | out-of-scope ids reported as not found; a result is checked against its own finding |
 | `GET /exploration/leads`, `/{id}`, open, approve, reject | new | a lead is seen and changed only when its subject asset is in scope (list filtered in SQL; by id 404; per-lead `not_found` in bulk results) |

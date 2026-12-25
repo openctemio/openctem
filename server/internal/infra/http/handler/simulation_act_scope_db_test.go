@@ -118,6 +118,13 @@ func TestSimulationTargets_ActScope_DB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restricted member, in-scope asset: %v", err)
 	}
+	// The counts by technique are the organization's own.
+	for tn, want := range map[string]int{tenantA: 1, tenantB: 0} {
+		counts, err := svc.CountSimulationTechniques(ctx, tn)
+		if err != nil || len(counts) != want || (want == 1 && (counts[0].TechniqueID != "T1046" || counts[0].Count != 1)) {
+			t.Errorf("simulation technique counts = %+v, %v, want %d", counts, err, want)
+		}
+	}
 	if _, err := svc.UpdateSimulation(as(scoped, false), compliance.UpdateSimulationInput{
 		TenantID: tenantA, SimulationID: simID, Name: "moved", TargetAssets: []string{outScope}, ActorID: scoped,
 	}); !errors.Is(err, compliance.ErrSimulationTargetNotFound) {

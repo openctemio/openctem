@@ -45,6 +45,33 @@ describe('TriageResultCard', () => {
     expect(vi).toHaveProperty([key])
   })
 
+  it('shows the one answer with its evidence, and no second figure beside it', () => {
+    render(
+      <TriageResultCard
+        result={{
+          ...result,
+          falsePositiveLikelihood: 0.3,
+          answer: {
+            verdict: 'likely_false_positive',
+            reasons: [
+              {
+                text: 'The page is a login form',
+                quote: 'HTTP/1.1 302',
+                field: 'x',
+                from: 0,
+                to: 12,
+              },
+            ],
+          },
+        }}
+      />
+    )
+    expect(screen.getByText('Likely false positive')).toBeInTheDocument()
+    expect(screen.getByText('HTTP/1.1 302')).toBeInTheDocument()
+    expect(screen.queryByText('30%')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/request/i)
+  })
+
   it('has a Vietnamese value for every card key', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('findings.aiTriage.card.'))
     expect(keys.length).toBeGreaterThan(10)
