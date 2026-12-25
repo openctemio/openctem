@@ -210,7 +210,9 @@ Each job requests an ID token with the audience
 `openctem:tenant:<organization id>`, which must equal the trust configuration's
 audience (GitLab 16.1 or later expands the variable in it). On a self-managed
 GitLab the trust's issuer is the job's `CI_SERVER_URL` exactly, with its port
-and path. Step by step, including older GitLab, private networks and
+and path. When OpenCTEM uses a certificate from a private authority, add the
+group variable `SSL_CERT_FILE` of type File with that authority and the public
+roots; without it the first pipeline fails. Step by step, including older GitLab, private networks and
 pipelines without internet access: [Run OpenCTEM security scans in GitLab CI/CD](gitlab-ci.md).
 
 Merge requests from forks run in the fork's project by default, whose path does

@@ -42,6 +42,7 @@ vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
 }))
 
 const create = vi.fn()
+const record = vi.fn()
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
   useSimulationRuns: () => ({
     data: undefined,
@@ -49,11 +50,27 @@ vi.mock('@/features/simulation/api/use-simulation-api', () => ({
     isLoading: false,
     mutate: () => {},
   }),
-  useControlTests: () => ({ data: { data: [], total: 0 }, isLoading: false, mutate: vi.fn() }),
+  useControlTests: () => ({
+    data: {
+      data: [
+        {
+          id: 'ct1',
+          name: 'MFA enforcement',
+          control_id: 'AC-2',
+          framework: 'NIST',
+          status: 'untested',
+          risk_level: 'high',
+        },
+      ],
+      total: 1,
+    },
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
   useControlTestStats: () => ({ data: [], isLoading: false, mutate: vi.fn() }),
   useSimulations: () => ({ data: { data: [], total: 0 }, isLoading: false, mutate: vi.fn() }),
   useCreateControlTest: () => ({ trigger: create, isMutating: false }),
-  useRecordControlTestResult: () => ({ trigger: vi.fn(), isMutating: false }),
+  useRecordControlTestResult: () => ({ trigger: record, isMutating: false }),
 }))
 
 import ControlTestingPage from '../page'
@@ -61,6 +78,7 @@ import ControlTestingPage from '../page'
 describe('control testing gates', () => {
   beforeEach(() => {
     create.mockReset()
+    record.mockReset()
     held.permissions = []
   })
 
@@ -98,5 +116,22 @@ describe('control testing gates', () => {
     fireEvent.change(dialog.querySelector('#ct-name')!, { target: { value: 'MFA check' } })
     expect(within(dialog).queryByText('Give the control test a name.')).not.toBeInTheDocument()
     expect(within(dialog).getByText('Choose a framework.')).toBeInTheDocument()
+  })
+
+  it('has no result chosen beforehand when recording a test result', () => {
+    held.permissions = ['validation:read', 'validation:write']
+    render(<ControlTestingPage />)
+    fireEvent.click(
+      screen.getByRole('button', { name: /Record a test result for MFA enforcement/ })
+    )
+    const dialog = screen.getByRole('dialog')
+    // The field shows no answer, and a record without one is said under it.
+    expect(within(dialog).getByRole('combobox', { name: /Result/ })).toHaveTextContent(
+      'Choose a result'
+    )
+    fireEvent.submit(dialog.querySelector('form')!)
+    expect(within(dialog).getByText('Choose a result.')).toBeInTheDocument()
+    expect(dialog.querySelector('#ct-result')).toHaveAttribute('aria-invalid', 'true')
+    expect(record).not.toHaveBeenCalled()
   })
 })

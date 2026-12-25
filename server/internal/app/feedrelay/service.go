@@ -689,6 +689,15 @@ func (s *Service) Reconcile(ctx context.Context) (int, error) {
 
 func (s *Service) reconcile(ctx context.Context) (int, error) {
 	now := s.cfg.Now()
+	// First: every wait below counts from the time of the newest round.
+	moved, err := s.repo.CorrectFuture(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	for _, m := range moved {
+		s.logger.Warn("feed relay: rounds lay in the future and were moved back: the server clock ran ahead and was set back",
+			"feed", m.Feed, "rounds", m.Rounds, "moved_back", m.Back.Round(time.Second).String())
+	}
 	if _, err := s.repo.ExpireOpen(ctx, now); err != nil {
 		return 0, err
 	}

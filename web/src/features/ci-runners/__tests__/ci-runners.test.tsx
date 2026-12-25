@@ -593,6 +593,24 @@ describe('CIRunsView', () => {
     expect(screen.queryByText(/x\.example/)).not.toBeInTheDocument()
   })
 
+  it('shows a note that nothing closes apart from what blocks', async () => {
+    runDetail = {
+      ...judgedRun,
+      verdict: 'pass',
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        verdict: 'pass',
+        summary: { evaluated: 1, new: 0, blocking: 0 },
+        reasons: [{ code: 'closing_off', message: 'the default branch is not known' }],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    expect(await screen.findByText(/the default branch is not known/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Blocking' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ci-run-not-shown')).not.toBeInTheDocument()
+  })
+
   it('says what a verdict stored before lines were counted left out', async () => {
     runDetail = {
       ...judgedRun,

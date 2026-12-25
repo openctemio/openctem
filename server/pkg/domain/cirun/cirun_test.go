@@ -500,4 +500,7 @@ func TestGate_ClosingOffOnlyInforms(t *testing.T) {
 	if v.Verdict != VerdictPass || v.WouldFail || v.Summary.Blocking != 0 || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonClosingOff {
 		t.Fatalf("%s would fail %v blocking %d reasons %v, want a pass with one note", v.Verdict, v.WouldFail, v.Summary.Blocking, v.Reasons)
 	}
+	if v.Reasons[0].Blocks() {
+		t.Fatal("the note counts as a blocking reason")
+	}
 }

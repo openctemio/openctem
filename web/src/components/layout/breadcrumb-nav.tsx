@@ -120,7 +120,8 @@ function crumbsFromUrl(
     if (!isLast && !hasPage && !isIdSegment(segment) && !breadcrumbIsNamed(path, segment)) return []
     const label = isIdSegment(segment)
       ? (titles.get(path) ?? record(filteredSegments[index - 1]))
-      : crumb(path, segment)
+      : // A page may name itself too ("Answers of the AI" under a record).
+        (titles.get(path) ?? crumb(path, segment))
     return [{ path, label, isLast, hasPage }]
   })
   if (detailPageLabel) {

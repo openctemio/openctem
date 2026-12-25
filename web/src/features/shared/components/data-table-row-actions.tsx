@@ -42,6 +42,11 @@ interface DataTableRowActionsProps {
   label?: string
   /** The row's name: the title of the bottom sheet on a phone. */
   title?: string
+  /**
+   * Keep the menu when one action is left, for an action that needs its words:
+   * an icon alone does not say what it does. Off: a lone action is a button.
+   */
+  keepMenu?: boolean
 }
 
 /**
@@ -77,7 +82,7 @@ function GatedRowActions({ actions, ...rest }: DataTableRowActionsProps) {
   return <RowActionsMenu actions={allowed} {...rest} />
 }
 
-function RowActionsMenu({ actions, label, title }: DataTableRowActionsProps) {
+function RowActionsMenu({ actions, label, title, keepMenu }: DataTableRowActionsProps) {
   const { t } = useTranslation()
   const items = useMemo<ActionMenuEntry[]>(() => {
     const out: ActionMenuEntry[] = []
@@ -104,6 +109,7 @@ function RowActionsMenu({ actions, label, title }: DataTableRowActionsProps) {
       items={items}
       title={title ?? triggerLabel}
       label={triggerLabel}
+      keepMenu={keepMenu}
       trigger={
         // Dense, as the table row it sits in (28, so compact rows stay 32).
         <Button variant="ghost" size="icon-sm" aria-label={triggerLabel}>

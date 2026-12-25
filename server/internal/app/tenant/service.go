@@ -80,9 +80,13 @@ type TenantService struct {
 	// stepUp requires the acting owner's recent re-authentication (SetStepUpGate).
 	stepUp shared.RecentAuthGate
 	// assetPolicy re-resolves assets after a source precedence change.
-	assetPolicy      AssetPolicyListener
-	auditService     *auditapp.AuditService
-	emailEnqueuer    EmailJobEnqueuer
+	assetPolicy   AssetPolicyListener
+	auditService  *auditapp.AuditService
+	emailEnqueuer EmailJobEnqueuer
+	// invitationMail and mailAvailability answer what became of an
+	// invitation's e-mail (invitation_mail.go).
+	invitationMail   InvitationMailReader
+	mailAvailability InvitationMailAvailability
 	userInfoProvider UserInfoProvider // For fetching user names
 	// Permission sync services for immediate cache invalidation on member removal
 	permCacheSvc   *accesscontrol.PermissionCacheService

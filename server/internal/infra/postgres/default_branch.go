@@ -27,17 +27,27 @@ import (
 // because of that column default: called main, no source, never reported on,
 // and the repository has no clone address (nobody described it). CASE keeps
 // the lookups for the few rows that pass the cheap tests.
+//
+// Each lookup asks for the first row in the order of an index and names the
+// repository's own organization. Asked only whether a row exists, the
+// planner expects to meet one early and reads the table from its start, over
+// the rows of every organization. The range on branch_id is that order: with
+// an equality the ORDER BY is dropped.
 func assumedDefaultSQL(alias string) string {
 	return fmt.Sprintf(`(CASE WHEN %[1]s.default_source IS NULL AND %[1]s.name = 'main'
 			AND %[1]s.last_commit_sha IS NULL AND %[1]s.last_scanned_at IS NULL AND %[1]s.last_full_scan_at IS NULL
 		THEN NOT EXISTS (SELECT 1 FROM asset_repositories adr WHERE adr.asset_id = %[1]s.repository_id AND COALESCE(adr.clone_url, '') <> '')
-			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN finding_branch_occurrences ado ON ado.tenant_id = ada.tenant_id AND ado.branch_id = %[1]s.id
-				WHERE ada.id = %[1]s.repository_id)
-			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN findings adf ON adf.tenant_id = ada.tenant_id AND adf.branch_id = %[1]s.id
-				WHERE ada.id = %[1]s.repository_id)
-			AND NOT EXISTS (SELECT 1 FROM assets ada JOIN ci_runs adc ON adc.tenant_id = ada.tenant_id AND adc.repository_asset_id = ada.id
-				WHERE ada.id = %[1]s.repository_id AND adc.branch = 'main' AND adc.is_default_branch AND adc.reports_count > 0)
-		ELSE false END)`, alias)
+			AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM finding_branch_occurrences ado
+				WHERE ado.tenant_id = %[2]s AND ado.branch_id = %[1]s.id
+				ORDER BY ado.status LIMIT 1) AS seen)
+			AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM findings adf
+				WHERE adf.tenant_id = %[2]s AND adf.branch_id >= %[1]s.id AND adf.branch_id <= %[1]s.id
+				ORDER BY adf.branch_id LIMIT 1) AS found)
+			AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM ci_runs adc
+				WHERE adc.tenant_id = %[2]s AND adc.repository_asset_id = %[1]s.repository_id
+					AND adc.branch = 'main' AND adc.is_default_branch AND adc.reports_count > 0
+				ORDER BY adc.created_at DESC LIMIT 1) AS ran)
+		ELSE false END)`, alias, "(SELECT ada.tenant_id FROM assets ada WHERE ada.id = "+alias+".repository_id)")
 }
 
 // defaultBranchIDSQL is the id of the default branch of the repository whose
@@ -60,6 +70,15 @@ func defaultBranchIDSQL(repo string) string {
 func oneDefaultBranchSQL(repo string) string {
 	return `((SELECT count(*) FROM repository_branches odb
 		WHERE odb.repository_id = ` + repo + ` AND odb.is_default AND NOT ` + assumedDefaultSQL("odb") + `) = 1)`
+}
+
+// withOneDefaultSQL is the array of the repositories among repos (a query
+// that names each id once) that have exactly one default branch. It does not
+// depend on the finding the statement looks at, so the database asks once per
+// repository; asked per finding it reads a table for each of them. OFFSET 0
+// keeps the planner from asking for repositories that are not in repos.
+func withOneDefaultSQL(repos string) string {
+	return `ARRAY(SELECT wod.id FROM (` + repos + ` OFFSET 0) AS wod(id) WHERE ` + oneDefaultBranchSQL("wod.id") + `)`
 }
 
 // DefaultBranchNames returns the names of the repository's branches marked
@@ -201,6 +220,7 @@ func (r *BranchRepository) ClearAssumedDefault(ctx context.Context, repositoryID
 // clearAssumedDefault is ClearAssumedDefault inside a transaction that holds
 // the repository's default branch lock.
 func clearAssumedDefault(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) (bool, error) {
+	//nolint:gosec // G202: assumedDefaultSQL is a fixed SQL fragment
 	res, err := tx.ExecContext(ctx, `UPDATE repository_branches b SET is_default = false, updated_at = NOW()
 		WHERE b.repository_id = $1 AND b.is_default AND `+assumedDefaultSQL("b"), repositoryID.String())
 	if err != nil {

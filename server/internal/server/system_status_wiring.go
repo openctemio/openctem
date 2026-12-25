@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/systemstatus"
 	"github.com/openctemio/openctem/server/internal/app/versioncheck"
 	"github.com/openctemio/openctem/server/internal/config"
@@ -101,32 +103,64 @@ type systemMailer struct {
 	log     *logger.Logger
 }
 
+var errMailRefused = errors.New("the mail server did not accept the message to the administrators")
+
+// mailTimeout bounds one message to the mail server.
+const mailTimeout = 30 * time.Second
+
+// NotifyAdmins sends in the background; a failure is only logged.
 func (m systemMailer) NotifyAdmins(ctx context.Context, subject, body string) error {
+	to, err := m.recipients(ctx)
+	if err != nil || len(to) == 0 {
+		return err
+	}
+	go func() {
+		if err := m.send(context.WithoutCancel(ctx), to, subject, body); err != nil {
+			m.log.Warn("system check email failed", "alert", "system_mail")
+		}
+	}()
+	return nil
+}
+
+// DeliverAdmins sends and returns the mail server's answer.
+func (m systemMailer) DeliverAdmins(ctx context.Context, subject, body string) error {
+	to, err := m.recipients(ctx)
+	if err != nil {
+		return err
+	}
+	if len(to) == 0 {
+		return adminnotice.ErrNoChannel
+	}
+	if err := m.send(ctx, to, subject, body); err != nil {
+		m.log.Warn("system check email failed", "alert", "system_mail")
+		return errMailRefused // the mail server's own text can hold an address
+	}
+	return nil
+}
+
+// recipients is empty when mail is not configured or nobody is active.
+func (m systemMailer) recipients(ctx context.Context) ([]string, error) {
 	if m.email == nil || !m.email.IsConfigured() {
-		return nil
+		return nil, nil
 	}
 	list, err := m.admins.ListActive(ctx)
 	if err != nil {
-		return fmt.Errorf("list administrators: %w", err)
+		return nil, fmt.Errorf("list administrators: %w", err)
 	}
 	to := make([]string, 0, len(list))
 	for _, a := range list {
 		to = append(to, a.Email())
 	}
-	if len(to) == 0 {
-		return nil
-	}
+	return to, nil
+}
+
+func (m systemMailer) send(ctx context.Context, to []string, subject, body string) error {
 	name := m.appName
 	if name == "" {
 		name = defaultAppName
 	}
 	subject = strings.NewReplacer("\r", "", "\n", "").Replace(fmt.Sprintf("[%s] %s", name, subject))
-	go func() {
-		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := m.email.SendReport(c, "", to, subject, body); err != nil {
-			m.log.Warn("system check email failed", "alert", "system_mail")
-		}
-	}()
-	return nil
+	ctx, cancel := context.WithTimeout(ctx, mailTimeout)
+	defer cancel()
+	return m.email.SendReport(ctx, "", to, subject, body)
 }

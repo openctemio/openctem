@@ -33,11 +33,13 @@ func insertDurableJobsTx(ctx context.Context, tx *sql.Tx, jobs []durablejob.Job)
 // the same kind and subject is replaced (payload and due time): its subject
 // changed again before it ran, and the newest payload wins (a rotated
 // invitation token); with a delay the due time moves out again, so a burst
-// of changes to one subject runs once (a bulk decision re-judges once).
+// of changes to one subject runs once (a bulk decision re-judges once). A
+// delay above durablejob.MaxDelay is refused.
 func insertDelayedJobsTx(ctx context.Context, tx *sql.Tx, delay time.Duration, jobs []durablejob.Job) error {
-	if delay < 0 {
-		delay = 0
+	if delay > durablejob.MaxDelay {
+		return fmt.Errorf("queue durable jobs: delay %s is longer than %s", delay, durablejob.MaxDelay)
 	}
+	delay = max(delay, 0)
 	for _, j := range jobs {
 		var payload any
 		if j.Payload != "" {
@@ -47,7 +49,8 @@ func insertDelayedJobsTx(ctx context.Context, tx *sql.Tx, delay time.Duration, j
 			INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload, next_attempt_at)
 			VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
 			ON CONFLICT (kind, subject_id) WHERE status = 'pending'
-			DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = EXCLUDED.next_attempt_at
+			DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = EXCLUDED.next_attempt_at,
+				created_at = LEAST(durable_jobs.created_at, now())
 			WHERE durable_jobs.tenant_id = EXCLUDED.tenant_id`,
 			j.TenantID.String(), string(j.Kind), j.SubjectID.String(), payload, delay.Seconds()); err != nil {
 			return fmt.Errorf("queue %s job: %w", j.Kind, err)
@@ -111,7 +114,9 @@ func (r *DurableJobRepository) Enqueue(ctx context.Context, delay time.Duration,
 }
 
 // Claim (see durablejob.Store). A processing job whose lease passed is due
-// again: its worker died before finishing it.
+// again: its worker died before finishing it. Times stored while the server
+// clock ran ahead do not hold a job back: a new job says when it was written,
+// a retry is never due later than durablejob.MaxDelay.
 func (r *DurableJobRepository) Claim(ctx context.Context, kinds []durablejob.Kind, limit int, lease time.Duration) ([]durablejob.Claimed, error) {
 	if len(kinds) == 0 || limit <= 0 {
 		return nil, nil
@@ -120,20 +125,31 @@ func (r *DurableJobRepository) Claim(ctx context.Context, kinds []durablejob.Kin
 	for i, k := range kinds {
 		ks[i] = string(k)
 	}
+	tolerance := pgSeconds(shared.ClockTolerance)
+	// The worker of a running job may be alive: the lease starts again now.
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE durable_jobs SET locked_until = now() + make_interval(secs => $2)
+		 WHERE kind = ANY($1) AND status = 'processing'
+		   AND locked_until > now() + make_interval(secs => $2) + $3::interval`,
+		pq.Array(ks), lease.Seconds(), tolerance); err != nil {
+		return nil, fmt.Errorf("correct durable job leases: %w", err)
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		UPDATE durable_jobs d
 		   SET status = 'processing', attempts = d.attempts + 1,
 		       locked_until = now() + make_interval(secs => $3)
 		  FROM (SELECT id FROM durable_jobs
 		         WHERE kind = ANY($1)
-		           AND ((status = 'pending' AND next_attempt_at <= now())
+		           AND ((status = 'pending' AND (next_attempt_at <= now()
+		                  OR next_attempt_at > now() + $4::interval + $5::interval
+		                  OR (attempts = 0 AND created_at > now() + $5::interval)))
 		             OR (status = 'processing' AND locked_until < now()))
 		         ORDER BY next_attempt_at
 		         LIMIT $2
 		         FOR UPDATE SKIP LOCKED) due
 		 WHERE d.id = due.id
 		RETURNING d.id, d.tenant_id, d.kind, d.subject_id, COALESCE(d.payload, ''), d.attempts`,
-		pq.Array(ks), limit, lease.Seconds())
+		pq.Array(ks), limit, lease.Seconds(), pgSeconds(durablejob.MaxDelay), tolerance)
 	if err != nil {
 		return nil, fmt.Errorf("claim durable jobs: %w", err)
 	}

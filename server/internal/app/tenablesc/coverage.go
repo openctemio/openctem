@@ -221,7 +221,7 @@ func (s *Service) settleCoverage(ctx context.Context, intg *integration.Integrat
 	if err != nil {
 		state.CoverageCommandID = ""
 		writeState(intg, *state)
-		return true, s.integrations.Update(ctx, intg)
+		return true, s.integrations.RecordSync(ctx, intg, metadataKey)
 	}
 	cmd, err := s.commands.GetByTenantAndID(ctx, intg.TenantID(), id)
 	switch {
@@ -272,7 +272,7 @@ func (s *Service) settleCoverage(ctx context.Context, intg *integration.Integrat
 	}
 	state.CoverageCommandID = ""
 	writeState(intg, *state)
-	if err := s.integrations.Update(ctx, intg); err != nil {
+	if err := s.integrations.RecordSync(ctx, intg, metadataKey); err != nil {
 		return false, fmt.Errorf("record coverage batch outcome: %w", err)
 	}
 	return true, nil
@@ -570,7 +570,7 @@ func (s *Service) DispatchCoverageBatch(ctx context.Context, tenantID, integrati
 		state.Cycle, state.CycleStartedAt = 1, &now
 	}
 	writeState(intg, state)
-	if err := s.integrations.Update(ctx, intg); err != nil {
+	if err := s.integrations.RecordSync(ctx, intg, metadataKey); err != nil {
 		return cmd.ID, fmt.Errorf("record coverage batch on the integration: %w", err)
 	}
 	return cmd.ID, nil
@@ -636,7 +636,7 @@ func (s *Service) ResumeRotation(ctx context.Context, tenantID, integrationID sh
 		state.RecycleNext = true
 	}
 	writeState(intg, state)
-	if err := s.integrations.Update(ctx, intg); err != nil {
+	if err := s.integrations.RecordSync(ctx, intg, metadataKey); err != nil {
 		return nil, fmt.Errorf("resume rotation: %w", err)
 	}
 	s.auditRotationResumed(ctx, intg, actx)

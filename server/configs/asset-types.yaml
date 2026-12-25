@@ -1068,7 +1068,7 @@ types:
       bsd: { attributes: { os_family: bsd } }
       kubernetes_cluster: { type: kubernetes, sub_type: cluster }
     identity_keys: [host_id, cloud_id, bios_uuid, serial_number, directory_object_id, mac, fqdn, hostname, ip, name]
-    recommended_fields: [owner, environment, criticality]
+    recommended_fields: [owner, criticality]
     attributes:
       - { name: hostname, type: string }
       - { name: fqdn, type: string }
@@ -1173,7 +1173,7 @@ types:
       azure: { provider: azure, attributes: { provider: azure } }
       digitalocean: { attributes: { provider: digitalocean } }
     identity_keys: [cloud_id, attr.account_id, name]
-    recommended_fields: [owner, environment]
+    recommended_fields: [owner]
     attributes:
       - { name: provider, type: enum, values: [aws, gcp, azure, digitalocean, other], facet: true, group: true }
       - { name: account_id, type: string }
@@ -1256,7 +1256,7 @@ types:
     alias_of: { type: kubernetes, sub_type: cluster }
     legacy_category: infrastructure
     identity_keys: [cloud_id, name]
-    recommended_fields: [owner, environment]
+    recommended_fields: [owner]
     attributes:
       - { name: cluster_name, type: string }
       - { name: provider, type: enum, values: [eks, gke, aks, self-managed, other], facet: true, group: true }

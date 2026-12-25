@@ -10,7 +10,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
-func idStrings(ids []shared.ID) []string {
+// idTexts writes ids for a uuid[] parameter, in their order.
+func idTexts(ids []shared.ID) []string {
 	out := make([]string, len(ids))
 	for i, id := range ids {
 		out[i] = id.String()
@@ -39,7 +40,7 @@ func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.
 			WHERE cr.tenant_id = a.tenant_id AND cr.repository_asset_id = a.id AND `+branchReportSQL("cr")+`
 				AND NOT cr.is_default_branch AND cr.branch IS DISTINCT FROM d.name
 			ORDER BY cr.created_at DESC LIMIT 1) l
-		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(idStrings(repositoryIDs)))
+		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(idTexts(repositoryIDs)))
 	if err != nil {
 		return nil, fmt.Errorf("read the last scans of other branches: %w", err)
 	}
@@ -76,7 +77,7 @@ func (r *CIRunRepository) LastBranchVerdicts(ctx context.Context, tenantID share
 			FROM ci_runs cr
 			WHERE cr.tenant_id = p.tenant_id AND cr.pipeline_id = p.id AND NOT cr.fork AND cr.verdict IS NOT NULL
 			ORDER BY cr.created_at DESC LIMIT 1) l
-		WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(idStrings(pipelineIDs)))
+		WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(idTexts(pipelineIDs)))
 	if err != nil {
 		return nil, fmt.Errorf("read the last results of pipelines: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/internal/app/retest"
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -91,7 +92,7 @@ func TestTicketDescription_LocationCarriesNoRequestData(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.SetLocation("https://app.example.com/u?mail=a@example.com", 0, 0, 0, 0)
-	if got := ticketDescription(f); strings.Contains(got, "mail") || strings.Contains(got, "a@example.com") || !strings.Contains(got, "app.example.com/u") {
+	if got := ticketDescription(f, ticketing.DataFlowSection{}); strings.Contains(got, "mail") || strings.Contains(got, "a@example.com") || !strings.Contains(got, "app.example.com/u") {
 		t.Errorf("description:\n%s", got)
 	}
 }

@@ -57,6 +57,10 @@ type CoverageQuery struct {
 	// receipt was reported, whatever its scan_id says now. Without a
 	// complete receipt nothing is a candidate (ErrReceiptIncomplete).
 	CommandID shared.ID
+	// CoveredTargets are the command's targets the run covered. A finding
+	// closes only when they show that its own place was looked at again
+	// (PlaceCovered); none closes nothing.
+	CoveredTargets []string
 	// TemplatesDigest is the template release digest every report of the
 	// run scanned with (tool.properties.content, nuclei-templates); "" when
 	// none was reported or the reports disagree. A candidate whose last
@@ -67,6 +71,17 @@ type CoverageQuery struct {
 	// none) out of the candidates: the run filed its info matches as
 	// exposures, so not reporting one as a finding proves nothing.
 	KeepInformational bool
+}
+
+// CIRunPlace is the place of a CI run among the runs of its branch.
+type CIRunPlace struct {
+	// StartedAt is when the run's first job identified itself, by the
+	// platform's clock: its reports saw nothing earlier.
+	StartedAt time.Time
+	// Older: a newer pipeline of the branch reported already.
+	Older bool
+	// OlderForTool: one did with the report's tool.
+	OlderForTool bool
 }
 
 // CIRunCoverageQuery selects what one tool of a judged CI run did not

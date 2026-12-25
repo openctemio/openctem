@@ -590,7 +590,8 @@ func (h *TenantHandler) buildAuditContext(r *http.Request) auditsvc.AuditContext
 		actx.ActorEmail = localUser.Email()
 	}
 
-	// Set tenant ID if available
+	// The organization in the address, or the session's on routes without one.
+	actx.TenantID = middleware.GetTenantID(r.Context())
 	if tenantID := middleware.GetTeamID(r.Context()); !tenantID.IsZero() {
 		actx.TenantID = tenantID.String()
 	}
@@ -1798,6 +1799,43 @@ type InvitationLinkResponse struct {
 	Invitation InvitationResponse `json:"invitation"`
 	// Token is the new raw invitation token; build the link from it.
 	Token string `json:"token"`
+}
+
+// InvitationEmailResponse is what became of an invitation's e-mail.
+type InvitationEmailResponse struct {
+	// State: sending, handed_over (the mail server accepted it), refused (tried
+	// again), given_up, not_configured (no mail server) or unknown.
+	State string `json:"state"`
+	// Reason of refused and given_up: unreachable, sign_in_refused,
+	// certificate, message_refused or failed.
+	Reason string `json:"reason,omitempty"`
+}
+
+// GetInvitationEmail handles GET /api/v1/organization/invitations/{invitation_id}/email
+//
+// @Summary      What became of an invitation's e-mail
+// @Description  Whether the mail server accepted the e-mail that carries the invitation's current link. "handed_over" is said only after the mail server accepted it and never means delivered; without a record the state is "unknown". The reason is one of a few words and never names a server. The organization comes from the token. Owner or administrator with members:invite; another organization's invitation is a 404, like one that does not exist.
+// @Tags         Tenants
+// @Produce      json
+// @Param        invitation_id  path  string  true  "Invitation ID"
+// @Success      200  {object}  InvitationEmailResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /organization/invitations/{invitation_id}/email [get]
+func (h *TenantHandler) GetInvitationEmail(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
+		apierror.Unauthorized("Authentication required").WriteJSON(w)
+		return
+	}
+	res, err := h.service.InvitationMail(r.Context(), tenantID, r.PathValue("invitation_id"))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, InvitationEmailResponse{State: string(res.State), Reason: string(res.Reason)})
 }
 
 // RegenerateInvitationLink handles POST /api/v1/tenants/{tenant}/invitations/{invitationId}/link
@@ -3350,8 +3388,9 @@ func (h *TenantHandler) UpdateAssetLifecycleSettings(w http.ResponseWriter, r *h
 // @Security     BearerAuth
 // @Router       /organization/settings/owner-confirmation [get]
 func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.GetTeamID(r.Context())
-	if tenantID.IsZero() {
+	// The route names no organization: it is the session's.
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}
@@ -3379,8 +3418,9 @@ func (h *TenantHandler) GetOwnerConfirmationSettings(w http.ResponseWriter, r *h
 // @Security     BearerAuth
 // @Router       /organization/settings/owner-confirmation [put]
 func (h *TenantHandler) UpdateOwnerConfirmationSettings(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.GetTeamID(r.Context())
-	if tenantID.IsZero() {
+	// The route names no organization: it is the session's.
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}

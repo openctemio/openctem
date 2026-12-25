@@ -39,7 +39,9 @@ vi.mock('../validation-evidence-panel', () => ({
 vi.mock('../compliance-mapping-card', () => ({
   ComplianceMappingCard: () => <div data-testid="compliance-card" />,
 }))
-vi.mock('../manual-evidence-notes', () => ({ ManualEvidenceNotesSection: () => null }))
+vi.mock('../manual-evidence-notes', () => ({
+  ManualEvidenceNotesSection: () => <div data-testid="evidence-notes" />,
+}))
 vi.mock('../finding-evidence-items', () => ({ FindingEvidenceItems: () => null }))
 
 const { EvidenceTab } = await import('../evidence-tab')
@@ -89,6 +91,14 @@ describe('Evidence tab sources', () => {
     validationLoading = true
     renderTab()
     expect(screen.queryByText('No evidence')).toBeNull()
+  })
+
+  it('asks for evidence notes, except on a pentest finding where the API refuses them', () => {
+    const { unmount } = renderTab()
+    expect(screen.getByTestId('evidence-notes')).toBeInTheDocument()
+    unmount()
+    renderTab(finding({ source: 'pentest' }))
+    expect(screen.queryByTestId('evidence-notes')).toBeNull()
   })
 
   it('shows an error row with Retry when the uploaded files fail to load', async () => {

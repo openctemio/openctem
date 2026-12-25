@@ -21,7 +21,7 @@ func TestViaLabel_NoWriteGoesAroundTheLabel(t *testing.T) {
 	allowed := []string{
 		"withStatementTimeout(ctx, r.db.DB,", // hands the label over itself
 		"execWithTimeout(ctx, r.db.DB,", "queryRowWithTimeout(ctx, r.db.DB,", "withFactBound(ctx, r.db.DB,",
-		"beginRead(ctx, r.db.DB,", "beginRead(ctx, db.DB,", "beginReadSnapshot(ctx, r.db.DB,",
+		"beginRead(ctx, r.db.DB,", "beginRead(ctx, db.DB,", "beginReadSnapshot(ctx, r.db.DB,", "beginReadSnapshot(ctx, r.q.db.DB,",
 		"deferQueueHead(ctx, r.db.DB,",
 		"NewBusinessContextLookupRepo(r.db.DB)", "SyncSoftwareTechnologies(ctx, r.db.DB,",
 	}

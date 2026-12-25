@@ -83,10 +83,10 @@ func TestGitHubClient_CreateIssue_PathEscaping(t *testing.T) {
 	defer srv.Close()
 
 	c := newGitHubClientForTest(srv.URL, "t")
-	if _, _, err := c.CreateIssue(context.Background(), "org with space", "re/po", "t", "b", nil); err != nil {
+	if _, _, err := c.CreateIssue(context.Background(), "org with space", "re?po", "t", "b", nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if gotPath != "/repos/org%20with%20space/re%2Fpo/issues" {
+	if gotPath != "/repos/org%20with%20space/re%3Fpo/issues" {
 		t.Errorf("escaped path = %q, want owner/repo escaped", gotPath)
 	}
 }
@@ -111,14 +111,14 @@ func TestGitHubClient_UpdateIssueState_Success(t *testing.T) {
 	defer srv.Close()
 
 	c := newGitHubClientForTest(srv.URL, "tok-xyz")
-	if err := c.UpdateIssueState(context.Background(), "octo", "re/po", 7, "closed"); err != nil {
+	if err := c.UpdateIssueState(context.Background(), "octo", "re?po", 7, "closed"); err != nil {
 		t.Fatalf("UpdateIssueState returned error: %v", err)
 	}
 
 	if gotMethod != http.MethodPatch {
 		t.Errorf("method = %q, want PATCH", gotMethod)
 	}
-	if gotPath != "/repos/octo/re%2Fpo/issues/7" {
+	if gotPath != "/repos/octo/re%3Fpo/issues/7" {
 		t.Errorf("path = %q, want escaped issue path", gotPath)
 	}
 	if gotAuth != "Bearer tok-xyz" {
