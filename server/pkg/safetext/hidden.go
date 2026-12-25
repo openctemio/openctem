@@ -117,7 +117,7 @@ func edges(text string, gaps hiddenGaps) map[int]bool {
 			continue
 		}
 		at = append(at, g)
-		if m := fixedSecret.FindStringIndex(behind); m != nil && m[0] == 0 && joins[g+m[1]] {
+		if m := fixedSecret.FindStringIndex(behind); len(m) == 2 && m[0] == 0 && joins[g+m[1]] {
 			at = append(at, g+m[1])
 		}
 	}
