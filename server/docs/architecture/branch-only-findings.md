@@ -68,8 +68,18 @@ out. The platform learns it from
   another branch that GitLab signed as protected asks again, at most once a
   minute;
 - the repository sync, also when the branches cannot be listed;
+- adding a repository from the code host, and the sync of one or many
+  repositories;
 - the signed GitHub webhook of the integration (`push` and `repository`
   events; each names the default branch).
+
+A name sent with a repository request (`POST /assets/repository`,
+`PUT /assets/{id}/repository`) is used the same way
+(`AssetService.useGivenDefault`): the caller's own choice (`admin`), or the
+code host's (`provider`) when the request says so with
+`default_branch_source: "code_host"`. The field only makes a name weaker; any
+other value is refused. Adding a repository that exists is no edit: a default
+a person chose stays, and the answer names the one in use.
 
 A default a person chose stays. When the code host names the branch that is
 already marked, but by nobody or only by a report, the mark becomes the code
