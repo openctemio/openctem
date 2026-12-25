@@ -18,8 +18,8 @@ deploy OpenCTEM with Docker Compose or the all-in-one image, follow
 | `server/docker-compose.yml` | Base services: PostgreSQL 17 and Redis 7 (ports published for development). Supported PostgreSQL: 16, 17 and 18; 17 is recommended. |
 | `server/docker-compose.dev.yml` | The API in the `development` target, source bind-mounted |
 | `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-roles` and `migrate` services |
-| `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; encrypts with age when `BACKUP_AGE_RECIPIENT` is set (decrypt with `BACKUP_AGE_IDENTITY`) |
-| `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)) |
+| `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; unencrypted unless turned on ([encrypting backups](backup-and-restore.md#encrypting-these-backups)) |
+| `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)); `backup-encryption on`, `off`, `status` |
 | `server/deploy/docker-compose.backup.yml` | Optional overlay: WAL archiving and scheduled full/differential backups to S3-compatible storage, an SFTP host or a local path ([guide](backup-and-restore.md)) |
 | `server/deploy/gateway/` | Gateway Caddyfile, TLS modes, entrypoint and `smoke-test.sh`. `planes.caddy` is generated from the API's plane table: do not edit it by hand |
 | `deploy/allinone/` | The all-in-one image (`ghcr.io/openctemio/openctem`): API, web, platform console and gateway in one container |

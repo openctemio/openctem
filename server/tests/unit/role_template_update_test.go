@@ -153,3 +153,25 @@ func TestRoleTemplate_UpdateIsOfferedAndApplied(t *testing.T) {
 		t.Errorf("second apply: %v, want nothing to apply", err)
 	}
 }
+
+// A role made from a template before it had the right to view CI runs keeps
+// its permissions; the offer names that right and nothing else.
+func TestRoleTemplate_CIRunsAreOfferedNotGiven(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, tid, owner, _ := templateService(t)
+	for _, id := range []string{"security-analyst", "remediation-owner"} {
+		tpl, _ := permission.RoleTemplateByID(id)
+		older := slices.DeleteFunc(permission.ToStrings(tpl.Permissions), func(p string) bool { return p == string(permission.CIRunsRead) })
+		r := role.New(tid, id, id, "", 10, false, older, owner)
+		r.SetTemplate(&role.TemplateOrigin{ID: tpl.ID, Version: tpl.Version - 1, Permissions: older})
+		repo.roles[r.ID().String()] = r
+		_, st, err := svc.RoleTemplateStatus(ctx, tid.String(), r.ID().String())
+		if err != nil || st == nil || !st.UpdateAvailable || len(st.Diff.Removed) != 0 ||
+			!slices.Equal(st.Diff.Added, []string{string(permission.CIRunsRead)}) {
+			t.Errorf("%s: offer = %+v (%v)", id, st, err)
+		}
+		if got, _ := svc.GetRole(ctx, tid.String(), r.ID().String()); !slices.Equal(got.Permissions(), older) {
+			t.Errorf("%s: the role changed by itself", id)
+		}
+	}
+}

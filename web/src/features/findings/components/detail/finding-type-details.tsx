@@ -106,8 +106,11 @@ function PackageSection({ finding }: { finding: FindingDetail }) {
 
 function SecretSection({ finding }: { finding: FindingDetail }) {
   const { t, locale } = useTranslation()
+  const facts = finding.secretFacts
   const s = finding.secretDetails
   if (!s) return null
+  const yesNo = (v?: boolean) =>
+    v == null ? null : v ? t('findings.typeDetails.yes', 'Yes') : t('findings.typeDetails.no', 'No')
   const active = s.valid === true && s.revoked !== true
   const state = s.revoked
     ? t('findings.typeDetails.revoked', 'Revoked')
@@ -143,6 +146,22 @@ function SecretSection({ finding }: { finding: FindingDetail }) {
         </DetailField>
         <DetailField label={t('findings.typeDetails.value', 'Value')}>
           {s.maskedValue ? <Mono>{s.maskedValue}</Mono> : null}
+        </DetailField>
+        <DetailField label={t('findings.typeDetails.length', 'Length')}>
+          {facts?.length
+            ? t('findings.typeDetails.characters', '{count} characters', { count: facts.length })
+            : facts?.shortLength
+              ? t('findings.typeDetails.shortLength', 'Under 16 characters')
+              : null}
+        </DetailField>
+        <DetailField label={t('findings.typeDetails.keyLines', 'Lines')}>
+          {facts?.keyLines ?? null}
+        </DetailField>
+        <DetailField label={t('findings.typeDetails.passphrase', 'Passphrase')}>
+          {yesNo(facts?.passphrase)}
+        </DetailField>
+        <DetailField label={t('findings.typeDetails.placeholder', 'Placeholder')}>
+          {yesNo(facts?.placeholder)}
         </DetailField>
         <DetailField label={t('findings.typeDetails.age', 'Age')}>
           {s.ageInDays != null

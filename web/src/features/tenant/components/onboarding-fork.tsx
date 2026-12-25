@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
+import { useEmailUnavailable } from '@/features/auth/api/use-auth-providers'
 import {
   onboardingAcceptAction,
   onboardingOptionsAction,
@@ -89,6 +90,7 @@ export function OnboardingFork({
 }: OnboardingForkProps) {
   const plain = variant === 'plain'
   const { t } = useTranslation()
+  const noEmail = useEmailUnavailable()
   const [options, setOptions] = useState<OnboardingOptions | null>(null)
   const [failed, setFailed] = useState(false)
   const [busyRef, setBusyRef] = useState<string | null>(null)
@@ -236,7 +238,11 @@ export function OnboardingFork({
                   </div>
                 ))}
                 {organizations.some((o) => o.pending) && (
-                  <p className="text-xs text-muted-foreground">{t('org.onboarding.waitingHint')}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      noEmail ? 'org.onboarding.waitingHintNoEmail' : 'org.onboarding.waitingHint'
+                    )}
+                  </p>
                 )}
               </>
             </Group>

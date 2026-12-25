@@ -397,8 +397,8 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 		// job gets the generic refusal.
 		cause := VerifyCause(err)
 		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
-		if verifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
-			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, s.now())}
+		if VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, tenantID, s.now())}
 		}
 		return nil, ErrExchangeRefused
 	}
@@ -678,7 +678,8 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 			}
 			tried[key] = true
 			tok, err := s.verifier.VerifyWorkloadToken(ctx, raw, oidc.WorkloadExpectations{Issuer: c.Issuer, Audience: aud,
-				JTIOptional: cirun.JTIOptional(c.Provider), Keys: keys})
+				NormalizeAudience: cirun.NormalizeAudience,
+				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys})
 			if err != nil {
 				lastErr = err
 				switch {
@@ -1278,16 +1279,18 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// The tool block is self-declared: a label on the run, sanitized and
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
-		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version,
-				Sources: ingest.ReportFindingSources(report), Content: toolContent(report.Tool)}}); err != nil {
+		label := cirun.ToolLabel{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report),
+			Stated: ingest.ReportStatesTechnique(report), Content: toolContent(report.Tool)}
+		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID, []cirun.ToolLabel{label}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
-		// A report of a capability that failed in an earlier attempt clears
-		// that capability, and only that one: the report's tool name is
-		// matched against the tool registry.
-		if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, report.Tool.Name); err != nil {
-			return nil, fmt.Errorf("clear carried capabilities: %w", err)
+		// A report that did a capability which failed in an earlier attempt
+		// clears that capability, and only that one. What a tool found before
+		// it failed again clears nothing.
+		if !targetFailed(report) {
+			if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, label); err != nil {
+				return nil, fmt.Errorf("clear carried capabilities: %w", err)
+			}
 		}
 		s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	}
@@ -1296,6 +1299,11 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	s.raiseSecretExposure(ctx, run, report, out)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
+}
+
+// targetFailed reports whether the report says its scan did not finish.
+func targetFailed(report *ctis.Report) bool {
+	return slices.ContainsFunc(report.Metadata.Targets, func(t ctis.TargetOutcome) bool { return t.State == ctis.TargetFailed })
 }
 
 // toolContent is the content releases (rule packs) a report's tool declared.

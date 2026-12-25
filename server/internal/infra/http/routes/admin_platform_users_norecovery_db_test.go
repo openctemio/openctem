@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,7 @@ func TestAdminPlatformUsers_NoEmailRecovery_DB(t *testing.T) {
 	mail := &toggleMailer{}
 	h := newNoEmailRecoveryHarness(t, mfa, mail)
 	org := h.organization(0)
-	uid, _ := h.supportUser(org)
+	uid, email := h.supportUser(org)
 	h.exec(`UPDATE users SET auth_provider = 'local', password_hash = 'x', email_verified = false WHERE id = $1`, uid)
 	base := "/api/v1/admin/platform-users/" + uid
 
@@ -133,7 +134,10 @@ func TestAdminPlatformUsers_NoEmailRecovery_DB(t *testing.T) {
 		if !strings.HasPrefix(resp.Link, prefix) {
 			t.Fatalf("link = %q", resp.Link)
 		}
-		token := strings.TrimPrefix(resp.Link, prefix)
+		token, address, ok := strings.Cut(strings.TrimPrefix(resp.Link, prefix), "&email=")
+		if !ok || address != url.QueryEscape(email) {
+			t.Fatalf("the link does not name its account: %q", resp.Link)
+		}
 		if d := time.Until(resp.ExpiresAt); d > time.Hour || d < 55*time.Minute {
 			t.Fatalf("link lives %v", d)
 		}

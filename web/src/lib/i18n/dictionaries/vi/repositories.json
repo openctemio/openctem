@@ -6,5 +6,8 @@
   "repositories.branchStatus.warning": "Cảnh báo",
   "repositories.triage.escalated": "Đã chuyển cấp",
   "repositories.triage.needs_triage": "Cần phân loại",
-  "repositories.triage.triaged": "Đã phân loại"
+  "repositories.triage.triaged": "Đã phân loại",
+  "repositories.visibility.internal": "Nội bộ",
+  "repositories.visibility.private": "Riêng tư",
+  "repositories.visibility.public": "Công khai"
 }
