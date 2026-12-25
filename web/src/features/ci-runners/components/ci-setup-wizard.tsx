@@ -618,7 +618,7 @@ export function CISetupWizard({
                 <p className="text-xs text-muted-foreground" data-testid="ci-setup-private-cert">
                   {t(
                     'scans.ci.connect.privateCertHint',
-                    'If this console uses a private certificate, add a group variable SSL_CERT_FILE, type File: your CA plus public roots.'
+                    'For a private console certificate, add group variable SSL_CERT_FILE, type File: CA plus public roots.'
                   )}
                 </p>
               )}
