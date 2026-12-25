@@ -17,6 +17,8 @@ delete followed by a restore changes nothing.
   control, identifier, service, component and child it had, unchanged.
 - **R3.** A link whose other end is gone does not come back; the answer says how
   many.
+  When the other end was merged into another asset meanwhile, the link leads to
+  the asset that was kept.
 - **R4.** Nobody gains access they no longer have a right to: a person who left
   or is suspended does not get ownership or access back, also when they were
   invited again after the delete.
@@ -46,6 +48,10 @@ delete followed by a restore changes nothing.
    - Given a person who just deleted one or several assets
    - When they choose Undo
    - Then the assets are back and the list is refreshed
+6. **The other end was merged** (R3)
+   - Given a deleted asset that was linked to a second one, which is then merged into a third
+   - When the first is restored
+   - Then it is linked to the third, and no link was left out
 
 ## Permissions and isolation
 

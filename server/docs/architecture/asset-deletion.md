@@ -72,7 +72,8 @@ purge. Requirements and scenarios: [the spec](../specs/asset-restore.md).
   Access and ownership return only to a person who has been an active member
   since the delete.
 - When the asset at the other end is deleted too, the link waits for it and
-  comes back with the second restore.
+  comes back with the second restore. When it was merged into another asset
+  meanwhile, the kept rows name the asset that stays.
 - Data scope rows are made again from the owners and grants. Scan coverage and
   pending duplicate reviews are not kept: the asset is due for scanning again.
 - Another asset may have taken the name (`name_in_use`): nothing changes then.

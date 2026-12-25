@@ -187,3 +187,38 @@ func TestAssetRestore_NameTakenAndPurge(t *testing.T) {
 		t.Errorf("%d kept links outlive the purged asset", n)
 	}
 }
+
+// The neighbour of a deleted asset is merged into another one meanwhile: the
+// restored asset is linked to the asset that was kept. Requires DATABASE_URL.
+func TestAssetRestore_NeighbourMerged(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	x := restoreFixture{t, db, NewAssetRepository(&DB{DB: db})}
+	tenant := seedTestTenant(ctx, t, db)
+	victim, merged, keep := seedOwnedAsset(ctx, t, db, tenant, nil), seedOwnedAsset(ctx, t, db, tenant, nil), seedOwnedAsset(ctx, t, db, tenant, nil)
+	x.edge(tenant, victim, merged, "contains")
+	x.edge(tenant, merged, victim, "runs_on")
+	x.exec(`UPDATE assets SET parent_id = $1 WHERE id = $2`, victim.String(), merged.String())
+	if err := x.repo.Delete(ctx, tenant, victim, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := mergeInTx(t, db, tenant, keep, merged); err != nil {
+		t.Fatal(err)
+	}
+	res, err := x.repo.Restore(ctx, tenant, victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LeftOut != 0 {
+		t.Errorf("%d links left out, want none", res.LeftOut)
+	}
+	for q, want := range map[string]int{
+		`SELECT count(*) FROM asset_relationships WHERE source_asset_id = $1 AND target_asset_id = $2 AND relationship_type = 'contains'`: 1,
+		`SELECT count(*) FROM asset_relationships WHERE source_asset_id = $2 AND target_asset_id = $1 AND relationship_type = 'runs_on'`:  1,
+		`SELECT count(*) FROM assets WHERE parent_id = $1 AND id = $2`:                                                                    1,
+	} {
+		if n := x.count(q, victim.String(), keep.String()); n != want {
+			t.Errorf("%s = %d, want %d", q, n, want)
+		}
+	}
+}
