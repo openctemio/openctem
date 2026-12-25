@@ -692,7 +692,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	if mcpHandler != nil && svc.Scope != nil {
 		// check_scope answers from the same scope authority a scan asks.
-		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), postgres.NewBountyProgramRepository(deps.DB))
+		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram)
 	}
 	mcpDiscovery := newMCPDiscovery(cfg, log)
 	if mcpHandler != nil {

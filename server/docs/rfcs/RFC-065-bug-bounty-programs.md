@@ -486,7 +486,11 @@ program records `scope_source = file_import`.
   membership only.
 - `GET /scope/targets` and `GET /scope/targets/{id}` leave out the entries
   of private programs the caller may not see or has not accepted (404 by
-  id), so a scope reader does not learn a private program's scope.
+  id), so a scope reader does not learn a private program's scope. A scope
+  check (`POST /scope/check` and the `check_scope` tool of AI applications)
+  answers a caller who is neither a member nor an owner as if a private program
+  had no entries: a target only it covers is `no_entry`. What a scan may
+  do is unchanged.
 - Assets of a private program (owner decision, 2026-10-10): a
   program-only asset (§16.5) linked to private programs only, and its
   findings, are visible only to the members of one of those programs and to

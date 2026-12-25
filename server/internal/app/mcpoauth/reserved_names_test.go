@@ -44,3 +44,19 @@ func TestNameRefused(t *testing.T) {
 		}
 	}
 }
+
+// Letters that show as blank space neither hide the product's name from the
+// check nor stay in the name a person reads.
+func TestBlankLettersInNames(t *testing.T) {
+	for _, blank := range []string{"\u3164", "\u115f", "\u1160", "\uffa0", "\u034f", "\u2800", "\ufe0f"} {
+		if !reservedClientName(blank + "Open" + blank + "CTEM Support") {
+			t.Errorf("%+q hides the product name", blank)
+		}
+		if got := cleanClientName(blank + "Desk" + blank + " Assistant"); got != "Desk Assistant" {
+			t.Errorf("%+q stays in the shown name: %+q", blank, got)
+		}
+	}
+	if got := cleanClientName("Tr\u1ee3 l\u00fd \u754c \ud55c"); got != "Tr\u1ee3 l\u00fd \u754c \ud55c" {
+		t.Errorf("ordinary letters changed: %+q", got)
+	}
+}

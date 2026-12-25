@@ -118,7 +118,7 @@ type ProviderHolds interface {
 }
 
 // Load reads the tenant's authority. Both sources are required; a nil one
-// fails (fail closed).
+// fails (fail closed). WithoutPrograms leaves entries out.
 func Load(ctx context.Context, tenantID shared.ID, targets Targets, roots Roots) (*Authority, error) {
 	if targets == nil || roots == nil {
 		return nil, fmt.Errorf("scope authority is not configured; nothing dispatched")
@@ -130,6 +130,7 @@ func Load(ctx context.Context, tenantID shared.ID, targets Targets, roots Roots)
 	if err != nil {
 		return nil, fmt.Errorf("list scope targets: %w", err)
 	}
+	ts = listedEntries(ctx, ts)
 	verified, err := roots.VerifiedDomainNames(ctx, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list verified domains: %w", err)

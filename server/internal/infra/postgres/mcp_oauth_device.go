@@ -41,8 +41,8 @@ func (r *MCPOAuthRepository) ClaimDeviceRequest(ctx context.Context, userCodeHas
 }
 
 // PollDeviceCode implements mcpoauth.Repository. The row is locked while
-// the poll is judged, so two polls of one code cannot both redeem it. The
-// device code is only good for the client it was issued to: any other
+// the poll is judged. An approved request stays approved: RedeemRequest marks
+// it used together with storing the connection. The device code is only good for the client it was issued to: any other
 // client_id finds nothing.
 func (r *MCPOAuthRepository) PollDeviceCode(ctx context.Context, deviceCodeHash, clientID string, now time.Time) (*mcpoauth.AuthRequest, mcpoauth.DevicePoll, error) {
 	var (
@@ -83,16 +83,15 @@ func (r *MCPOAuthRepository) PollDeviceCode(ctx context.Context, deviceCodeHash,
 				poll_interval_seconds = LEAST(poll_interval_seconds + $3, $4) WHERE id = $1`, id, now, step, limit)
 			return err
 		}
-		next := status
 		switch mcpoauth.RequestStatus(status) {
 		case mcpoauth.RequestApproved:
-			out, next = mcpoauth.DeviceApproved, string(mcpoauth.RequestRedeemed)
+			out = mcpoauth.DeviceApproved
 		case mcpoauth.RequestDenied:
 			out = mcpoauth.DeviceDenied
 		default:
 			out = mcpoauth.DevicePending
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE mcp_oauth_requests SET last_polled_at = $2, status = $3 WHERE id = $1`, id, now, next)
+		_, err = tx.ExecContext(ctx, `UPDATE mcp_oauth_requests SET last_polled_at = $2 WHERE id = $1`, id, now)
 		return err
 	})
 	if err != nil {

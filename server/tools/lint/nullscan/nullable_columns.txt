@@ -1441,11 +1441,13 @@ mcp_oauth_clients.blocked_at
 mcp_oauth_clients.metadata_expires_at
 mcp_oauth_clients.metadata_fetched_at
 mcp_oauth_clients.tenant_id
+mcp_oauth_grants.approved_at
 mcp_oauth_grants.dpop_jkt
 mcp_oauth_grants.last_used_at
 mcp_oauth_grants.last_used_ip
 mcp_oauth_grants.revoked_at
 mcp_oauth_grants.revoked_reason
+mcp_oauth_requests.approved_at
 mcp_oauth_requests.client_ref
 mcp_oauth_requests.code_expires_at
 mcp_oauth_requests.code_hash
@@ -2433,6 +2435,7 @@ users.avatar_url
 users.blocked_at
 users.blocked_by
 users.blocked_reason
+users.credentials_changed_at
 users.email_verification_expires_at
 users.email_verification_token
 users.erased_at

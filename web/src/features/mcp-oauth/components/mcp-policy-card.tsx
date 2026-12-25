@@ -5,6 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -339,6 +340,22 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                     'Applications must sign every request with their own key, so a copied token is useless. Applications without DPoP support can no longer connect.'
                   )}
                 </p>
+                {draft.require_dpop && draft.api_keys_allowed && (
+                  <p className="text-sm" data-testid="mcp-dpop-keys">
+                    {t('mcp.policy.dpopKeys', 'API keys are not covered.')}{' '}
+                    {!disabled && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={() => set({ api_keys_allowed: false })}
+                      >
+                        {t('mcp.policy.dpopKeysOff', 'Turn off API keys')}
+                      </Button>
+                    )}
+                  </p>
+                )}
               </div>
               <Switch
                 id="mcp-dpop"

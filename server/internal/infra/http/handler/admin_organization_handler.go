@@ -337,6 +337,10 @@ type AdminSSOEnforcementResponse struct {
 	// Readiness is set on GET: the preconditions of turning enforcement on and
 	// the credentials that revoking at enable would end.
 	Readiness *tenantapp.SSOEnforcementReadiness `json:"readiness,omitempty"`
+	// Ended is set on PUT when credentials were to be revoked: how many were,
+	// or that it failed. Send the request again with revoke_credentials=true
+	// to try again.
+	Ended *tenantapp.AccessEnded `json:"ended,omitempty"`
 }
 
 // ownerDomains returns the distinct, sorted domains of the owners' addresses.
@@ -935,7 +939,7 @@ func (h *AdminOrganizationHandler) GetSSOEnforcement(w http.ResponseWriter, r *h
 // env fallback), the same guard the tenant settings used to apply; the owner
 // break-glass at login still applies.
 // @Summary Set an organization's SSO enforcement
-// @Description Requires members to sign in via SSO. An owner can still enter with a password and their second factor (break-glass, audited). Turning it on is refused with 400 when the organization has no usable SSO path, no verified domain, no owner or admin has signed in through the identity provider yet, or no owner has two-factor authentication. By default it revokes the user API keys and connector grants that exist at that moment (revoke_credentials=false keeps them).
+// @Description Requires members to sign in via SSO. An owner can still enter with a password and their second factor (break-glass, audited). Turning it on is refused with 400 when the organization has no usable SSO path, no verified domain, no owner or admin has signed in through the identity provider yet, or no owner has two-factor authentication. By default it revokes the user API keys and connector grants that exist at that moment (revoke_credentials=false keeps them); revoke_credentials=true with enforcement already on revokes the ones that exist now.
 // @Tags Admin Organizations
 // @Accept json
 // @Produce json
@@ -956,7 +960,7 @@ func (h *AdminOrganizationHandler) SetSSOEnforcement(w http.ResponseWriter, r *h
 		apierror.BadRequest("enforced is required").WriteJSON(w)
 		return
 	}
-	settings, err := h.tenants.UpdateSecuritySettings(r.Context(), id.String(),
+	settings, ended, err := h.tenants.SaveSecuritySettings(r.Context(), id.String(),
 		tenantapp.UpdateSecuritySettingsInput{SSOEnforced: req.Enforced, RevokeCredentialsOnSSOEnforce: req.RevokeCredentials}, adminAuditContext(r, id.String()))
 	if err != nil {
 		if WriteFeatureDenied(w, err) {
@@ -973,7 +977,7 @@ func (h *AdminOrganizationHandler) SetSSOEnforcement(w http.ResponseWriter, r *h
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, AdminSSOEnforcementResponse{Enforced: settings.Security.SSOEnforced})
+	writeJSON(w, http.StatusOK, AdminSSOEnforcementResponse{Enforced: settings.Security.SSOEnforced, Ended: ended})
 }
 
 // adminActorID is the acting platform administrator's id (zero when none).

@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // ChangeKind is what happened to a finding that people should hear about
@@ -148,8 +149,10 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 // cleanDetail bounds and flattens free text before it reaches a ticket or a
 // notification. Part of it can come from a sensor's summary (the retest
 // reason), so control characters and line breaks are dropped and the length is
-// capped: one line of plain text, never a payload.
+// capped: one line of plain text, never a payload. Secrets go first: the shared
+// finder needs the line breaks and the text behind the cut.
 func cleanDetail(s string) string {
+	s = safetext.RedactSecrets(s)
 	s = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '

@@ -473,6 +473,7 @@
   "auditLog.action.mcp_grant.denied": "Đã từ chối cấp quyền cho ứng dụng MCP",
   "auditLog.action.mcp_grant.full_data_allowed": "Đã cho ứng dụng MCP xem toàn bộ dữ liệu",
   "auditLog.action.mcp_grant.full_data_removed": "Đã thôi cho ứng dụng MCP xem toàn bộ dữ liệu",
+  "auditLog.action.mcp_grant.proof_refused": "Từ chối bằng chứng của ứng dụng MCP",
   "auditLog.action.mcp_grant.refresh_reused": "Token làm mới MCP bị dùng lại",
   "auditLog.action.mcp_grant.revoked": "Đã thu hồi quyền của ứng dụng MCP",
   "auditLog.action.mcp_grant.token_issued": "Đã cấp token cho ứng dụng MCP",

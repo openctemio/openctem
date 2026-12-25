@@ -935,6 +935,8 @@
   "findings.evidenceItems.footerTemplate": "Mẫu {digest}…",
   "findings.evidenceItems.footerTool": "Công cụ: {value}",
   "findings.evidenceItems.headersCount": "Tiêu đề HTTP ({count})",
+  "findings.evidenceItems.hidden": "Đã ẩn, không được lưu để hiển thị",
+  "findings.evidenceItems.hiddenWhy": "Giá trị này không được lưu để hiển thị, nên không ai xem được.",
   "findings.evidenceItems.itemAria": "Bằng chứng {kind}",
   "findings.evidenceItems.kind.command_output": "Đầu ra lệnh",
   "findings.evidenceItems.kind.curl": "Lệnh tái hiện",

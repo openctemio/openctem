@@ -473,6 +473,7 @@
   "auditLog.action.mcp_grant.denied": "MCP grant denied",
   "auditLog.action.mcp_grant.full_data_allowed": "MCP grant full data allowed",
   "auditLog.action.mcp_grant.full_data_removed": "MCP grant full data removed",
+  "auditLog.action.mcp_grant.proof_refused": "MCP grant proof refused",
   "auditLog.action.mcp_grant.refresh_reused": "MCP grant refresh reused",
   "auditLog.action.mcp_grant.revoked": "MCP grant revoked",
   "auditLog.action.mcp_grant.token_issued": "MCP grant token issued",

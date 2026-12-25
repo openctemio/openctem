@@ -543,6 +543,12 @@ export const tenantEndpoints = {
     `${API_BASE.TENANTS}/${tenantIdOrSlug}/settings/security`,
 
   /**
+   * What a two-factor rule would end, before it is saved
+   */
+  twoFactorImpact: (query: string) =>
+    `/api/v1/organization/settings/security/two-factor-impact?${query}`,
+
+  /**
    * Update API settings
    */
 

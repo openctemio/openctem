@@ -2,6 +2,7 @@ package aiquestion
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -31,6 +32,13 @@ type Answer struct {
 	aicheck.Decided
 	Reasons []Reason
 	Missing []string
+}
+
+// Until lets the reading of an answer end with ctx. What was read then is no answer.
+func (q *Question) Until(ctx context.Context) {
+	if q.unmask != nil {
+		q.unmask.Until(ctx)
+	}
 }
 
 // Read turns what the model wrote into an answer. It never fails: what cannot
@@ -76,7 +84,7 @@ func (q *Question) Read(content string) Answer {
 			why = why || reason.Text != ""
 		}
 	}
-	if !why { // quotes alone do not say why
+	if !why || q.unmask.Unread() { // quotes alone do not say why
 		return Answer{Decided: aicheck.Decided{Verdict: aicheck.CannotTell, Why: aicheck.WhyNoAnswer}}
 	}
 	return a
@@ -92,7 +100,8 @@ func (q *Question) reason(text, quote string) (Reason, bool) {
 				continue
 			}
 			if from, to, ok := aicheck.Find(p.shown, plain); ok {
-				return Reason{Text: q.words(text), Quote: string([]rune(p.shown)[from:to]), Field: p.field, From: from, To: to}, true
+				// SECURITY: the text a person sees can hold a value the model got.
+				return Reason{Text: q.words(text), Quote: q.unmask.WithoutSent(string([]rune(p.shown)[from:to])), Field: p.field, From: from, To: to}, true
 			}
 		}
 	}

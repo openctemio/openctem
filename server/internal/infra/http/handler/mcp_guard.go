@@ -16,7 +16,8 @@ import (
 //
 //   - hidden text is removed (bidi controls, zero-width characters, Unicode tag
 //     characters, C0/C1 controls), so the model reads what a person would see;
-//   - secrets are redacted (keys, tokens, private key blocks, password=...);
+//   - secrets are redacted (keys, tokens, private key blocks, password=...),
+//     and so is the value of a field whose name says it holds one;
 //   - every string is capped by field kind, and a cut field ends with "…";
 //   - the whole result is capped, so a large tenant cannot flood the context.
 
@@ -78,24 +79,42 @@ func guardUntrusted(v any) any {
 	if err := dec.Decode(&generic); err != nil {
 		return v
 	}
-	return guardWalk(generic, "")
+	return guardWalk(generic, "", false)
 }
 
-func guardWalk(v any, key string) any {
+// guardWalk guards v, the value of the field key. secret: v is inside a field
+// whose name says it holds a secret (safetext.SecretField).
+func guardWalk(v any, key string, secret bool) any {
+	own, below := safetext.SecretField(key)
 	switch t := v.(type) {
 	case string:
-		return guardString(t, mcpFieldCap(key))
+		if secret || own {
+			t = safetext.RedactField(t)
+		}
+		return guardString(t, mcpFieldCap(strings.ToLower(key)))
+	case json.Number:
+		// "tokens" is a count, "password" with a number is not.
+		if own && !strings.HasSuffix(strings.ToLower(key), "s") {
+			return safetext.RedactionPlaceholder
+		}
 	case []any:
 		for i := range t {
-			t[i] = guardWalk(t[i], key)
+			t[i] = guardWalk(t[i], key, secret)
 		}
 		return t
 	case map[string]any:
+		// {"name": "DB_PASSWORD", "value": ...}: the name stands beside the value.
+		pair := false
+		for _, k := range []string{"name", "key"} {
+			name, _ := t[k].(string)
+			is, _ := safetext.SecretField(name)
+			pair = pair || is
+		}
 		// A key can come from a scanner too (the names in imported metadata).
 		return safetext.MapKeys(t, func(k string) string {
 			seen, _ := safetext.CleanForModel(k)
 			return safetext.SingleLine(safetext.RedactSecrets(seen), mcpMaxTitleRunes)
-		}, func(k string, val any) any { return guardWalk(val, strings.ToLower(k)) })
+		}, func(k string, val any) any { return guardWalk(val, k, secret || below || pair && k == "value") })
 	}
 	return v
 }

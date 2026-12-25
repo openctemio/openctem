@@ -935,6 +935,8 @@
   "findings.evidenceItems.footerTemplate": "Template {digest}…",
   "findings.evidenceItems.footerTool": "Tool: {value}",
   "findings.evidenceItems.headersCount": "Headers ({count})",
+  "findings.evidenceItems.hidden": "Hidden, not saved for Reveal",
+  "findings.evidenceItems.hiddenWhy": "This value was not saved for Reveal, so nobody can show it.",
   "findings.evidenceItems.itemAria": "{kind} evidence",
   "findings.evidenceItems.kind.command_output": "Command output",
   "findings.evidenceItems.kind.curl": "Reproduction",
