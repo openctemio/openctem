@@ -70,7 +70,10 @@ that last saw the finding with the job of this run
   sensor says it applied (`effective_settings`, with the organization's and the
   sensor's layers) are compared too. So are the run's intensity and depth, the
   two members a job's `context` has that can matter; the rest of `context` names
-  targets, routing and notes, and no sensor reads it. For a tool without a template release, the
+  targets, routing and notes, and no sensor reads it. The request timeout and the
+  retries may be higher than before, never lower: a run that waits less can miss a
+  slow answer. Named by neither job they are the default of both; named by one only
+  they cannot be compared. For a tool without a template release, the
   tool and rule versions must match.
 - **The same place** (`ingestreport.PlaceCovered`). Every target of the earlier
   job that could have found the finding must be covered again: scheme, host,
