@@ -31,7 +31,7 @@ const scopeTargetSelectQuery = `
 	       expires_at, reason, max_tier, approvals_required, approved_at, rejected_by, rejected_at, origin, discovery,
 	       authorization_source, program_id, letter_id,
 	       approval_reminded_at, attested_at, attested_by, attestation_requested_at,
-	       ports, protocol, supersedes_id, superseded_by_id
+	       ports, protocol, supersedes_id, superseded_by_id, row_version
 	FROM scope_targets
 `
 
@@ -68,6 +68,7 @@ func (r *ScopeTargetRepository) scanTarget(row interface{ Scan(...any) error }) 
 		protocol    string
 		supersedes  sql.NullString
 		supersededB sql.NullString
+		rowVersion  int64
 	)
 
 	err := scanNullAsZero(row,
@@ -76,7 +77,7 @@ func (r *ScopeTargetRepository) scanTarget(row interface{ Scan(...any) error }) 
 		&expiresAt, &reason, &maxTier, &approvals, &approvedAt, &rejectedBy, &rejectedAt, &origin, &discovery,
 		&authSource, &programID, &letterID,
 		&remindedAt, &attestedAt, &attestedBy, &attestReqAt,
-		&ports, &protocol, &supersedes, &supersededB,
+		&ports, &protocol, &supersedes, &supersededB, &rowVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -122,6 +123,7 @@ func (r *ScopeTargetRepository) scanTarget(row interface{ Scan(...any) error }) 
 		return nil, fmt.Errorf("scope target %s: %w", id, err)
 	}
 	t.RestoreReplacement(scopeIDPtr(supersedes), scopeIDPtr(supersededB))
+	t.MarkStored(rowVersion)
 	t.RestoreRemindedAt(scopeTimePtr(remindedAt))
 	t.RestoreAttestation(scope.AttestationState{
 		AttestedAt: scopeTimePtr(attestedAt), AttestedBy: attestedBy.String, RequestedAt: scopeTimePtr(attestReqAt),
@@ -276,6 +278,7 @@ func insertScopeTarget(ctx context.Context, exec sqlExecer, target *scope.Target
 		}
 		return fmt.Errorf("failed to create scope target: %w", err)
 	}
+	target.MarkStored(scope.NewRowVersion)
 	return nil
 }
 
@@ -362,6 +365,9 @@ func isPendingReplacementViolation(err error) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "ux_scope_targets_pending_replacement"
 }
 
+// updateInTx saves the entry over the version it was read from. Only an
+// attestation closes the request for one: another save leaves the request that
+// may have been opened since the read.
 func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, target *scope.Target) error {
 	query := `
 		UPDATE scope_targets SET
@@ -381,11 +387,15 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 			discovery = $16,
 			attested_at = $17,
 			attested_by = $18,
-			attestation_requested_at = $19,
-			superseded_by_id = $20
-		WHERE id = $1 AND tenant_id = $7
+			attestation_requested_at = CASE WHEN attested_at IS DISTINCT FROM $17::timestamptz
+				THEN $19::timestamptz ELSE attestation_requested_at END,
+			superseded_by_id = $20,
+			row_version = row_version + 1
+		WHERE id = $1 AND tenant_id = $7 AND row_version = $21
+		RETURNING row_version
 	`
-	result, err := tx.ExecContext(ctx, query,
+	var version int64
+	err := tx.QueryRowContext(ctx, query,
 		target.ID().String(),
 		nullString(target.Description()),
 		target.Priority(),
@@ -406,7 +416,12 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 		nullString(target.AttestedBy()),
 		target.AttestationRequestedAt(),
 		scopeIDArg(target.SupersededBy()),
-	)
+		target.RowVersion(),
+	).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return changedOrGone(ctx, tx, `SELECT EXISTS (SELECT 1 FROM scope_targets WHERE tenant_id = $1 AND id = $2)`,
+			target.TenantID(), target.ID(), scope.ErrTargetNotFound)
+	}
 	if err != nil {
 		if isPendingReplacementViolation(err) {
 			return scope.ErrReplacementPending
@@ -414,14 +429,11 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 		return fmt.Errorf("failed to update scope target: %w", err)
 	}
 
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
+	if err := r.saveApprovals(ctx, tx, target); err != nil {
+		return err
 	}
-	if rows == 0 {
-		return scope.ErrTargetNotFound
-	}
-	return r.saveApprovals(ctx, tx, target)
+	target.MarkStored(version)
+	return nil
 }
 
 // MarkReminded records a reminder of the approvers of a pending entry when
