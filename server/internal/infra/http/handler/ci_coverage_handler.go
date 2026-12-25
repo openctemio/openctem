@@ -31,7 +31,7 @@ func (h *CIAdminHandler) SetCoverageService(svc CICoverageService) { h.coverage 
 // CICapabilityCoverage is one capability of one repository.
 type CICapabilityCoverage struct {
 	Capability string     `json:"capability" enums:"sast,sca,secrets,iac"`
-	State      string     `json:"state" enums:"fresh,stale,never"`
+	State      string     `json:"state" enums:"fresh,stale,never,unknown"`
 	Expected   bool       `json:"expected"`
 	LastAt     *time.Time `json:"last_at,omitempty"`
 	SourceKind string     `json:"source_kind,omitempty" enums:"ci_pipeline,scan"`
@@ -192,7 +192,7 @@ func (h *CIAdminHandler) GetCoverage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch in.State {
-	case "", cirun.CoverageFresh, cirun.CoverageStale, cirun.CoverageNever:
+	case "", cirun.CoverageFresh, cirun.CoverageStale, cirun.CoverageNever, cirun.CoverageUnknown:
 	default:
 		apierror.BadRequest("state must be fresh, stale or never").WriteJSON(w)
 		return

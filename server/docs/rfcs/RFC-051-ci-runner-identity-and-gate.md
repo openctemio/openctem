@@ -453,9 +453,10 @@ branch sees it. See `docs/architecture/branch-only-findings.md`.
 
 **Expected capabilities.** A repository with a coverage expectation
 (section 10.6; an empty list means sast, sca, secrets and iac) must report
-each expected capability in every run. A run with no tool for one, per the
-tool catalog, gets a blocking `missing_capability` reason, like a scanner
-that failed. Without it, a pull request that edits its pipeline to drop a
+each expected capability in every pipeline. When no run of the pipeline did
+one, the run gets a blocking `missing_capability` reason, like a scanner that
+failed. What a run did is what its reports say (architecture, "What a scan
+did"); where they do not say, the reason is a note. Without it, a pull request that edits its pipeline to drop a
 scanner passes on silence. The tool labels are self-declared, so this does
 not prove that a scan ran. It closes the "report nothing" path, and the
 platform's own code scans (RFC-091) are the independent check.

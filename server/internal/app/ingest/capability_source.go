@@ -174,3 +174,14 @@ func ReportFindingSources(report *ctis.Report) []string {
 	sort.Strings(out)
 	return out
 }
+
+// ReportStatesTechnique reports whether the report's tool named exactly one
+// technique the receiver knows. Then ReportFindingSources is what it did; of
+// several only the first would be a source, so that states nothing.
+func ReportStatesTechnique(report *ctis.Report) bool {
+	if report == nil || report.Tool == nil || len(report.Tool.Techniques) != 1 {
+		return false
+	}
+	_, ok := techniqueSource[report.Tool.Techniques[0]]
+	return ok
+}

@@ -209,6 +209,33 @@ The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
 on `INGEST_PENDING` within `OPENCTEM_GATE_WAIT` (default 10 minutes).
 
+### What a scan did
+
+One tool can do several scans: dependencies, infrastructure code, images.
+Coverage, the expected scans of the gate and a failure carried from an earlier
+attempt therefore never ask what a tool could do. They read the tool's label
+on the run (`ci_runs.tools[]`): `sources`, what its reports were filed under,
+and `stated`, true when every report named the one technique it ran.
+`internal/infra/postgres/ci_scan_evidence.go` holds the one rule:
+
+| Label | Answer |
+|---|---|
+| stated | the sources are done, everything else is not |
+| not stated, a tool of one capability | that capability is done |
+| not stated, a tool of several | not known |
+| the capability is in `failed_capabilities` | not done |
+
+Without a stated technique the source is a guess from the tool's name. Labels
+from before the mark: trivy and grype were always filed under `container` when
+they did not say, so a label of theirs without it was stated.
+
+A sensor's scan is read the same way from the header of its report: the
+capability of the task, else the one technique its tool names.
+
+Coverage answers `unknown` only when nothing proves the scan and the last run
+of that tool in the pipeline did not say. What is stated is the job's own
+claim: this rule prevents honest mistakes, it does not prove a scan.
+
 ### Refusal reasons
 
 What a refused job and the organization's administrators are told, without

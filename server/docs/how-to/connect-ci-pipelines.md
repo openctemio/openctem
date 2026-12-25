@@ -312,8 +312,21 @@ under a key the exchange hands the job (CTIS fingerprint `secretHMAC/v1`); the
 raw value never leaves the job. The platform keys the finding on it and does not store or return the hash.
 
 A repository with an expected-scan list (**Coverage**, **Expect**) fails a
-run that reports no tool for one of its expected capabilities
-(`missing_capability`, "Expected scan missing").
+run when no job of its pipeline did one of the expected scans
+(`missing_capability`, "Expected scan missing"). What counts is the scan that
+was done, not what its tool could also do: a job that scans infrastructure
+code is no dependency scan, even with the same tool. Two cases are a note and
+never fail:
+
+- `capability_not_stated`: a tool that can do the scan ran, and its results do
+  not say what it did. `openctem-ci` before 0.4.0 and uploaded files do not
+  say it; run the scan as a job (`scan --capability sca`).
+- `capability_not_seen_yet`: jobs that report in runs of their own (without
+  `--aggregate`) may still do it. If none does, Coverage lists the gap.
+
+A failed scan is reported once, as failed. When a later attempt of the
+pipeline runs another scan with the same tool, the failed one stays failed:
+run its own job again, or start a new pipeline.
 
 The verdict request also carries each capability's state as the job saw it
 (`capabilities: [{name, tool, state, reason}]`). Any state but `uploaded`

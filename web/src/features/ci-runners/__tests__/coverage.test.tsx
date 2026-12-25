@@ -73,7 +73,7 @@ const gapRepo = {
     },
     { capability: 'sca', state: 'stale', expected: false },
     { capability: 'secrets', state: 'never', expected: true },
-    { capability: 'iac', state: 'never', expected: false },
+    { capability: 'iac', state: 'unknown', expected: false },
   ],
 }
 

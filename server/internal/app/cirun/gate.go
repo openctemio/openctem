@@ -262,10 +262,10 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 			return nil, fmt.Errorf("load gate override: %w", err)
 		}
 	}
-	// The tools a run reports are self-declared, so this does not prove a
+	// What a run says it scanned is self-declared, so this does not prove a
 	// scan ran; it stops a pipeline edited to drop a capability the
 	// repository is expected to have from passing on silence.
-	missing, err := s.repo.MissingExpectedCapabilities(ctx, run.TenantID, run.ID)
+	gaps, err := s.repo.ExpectedScanGaps(ctx, run.TenantID, run.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load expected capabilities: %w", err)
 	}
@@ -283,13 +283,13 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		NoResults: noResults,
 		Policy:    policy, PolicySource: source, Findings: findings, NewFingerprints: cmp.newSet,
 		BaselineBranch: cmp.branch, BaselineKnown: cmp.known, BaselineSetAt: cmp.baselineAt, BaselineEstablished: cmp.established, BaselineDueAt: cmp.dueAt, ScanFailures: in.ScanFailures,
-		FailedCapabilities:  failedCaps,
-		UploadsNotApplied:   len(in.uploadsNotApplied),
-		UploadErrors:        in.uploadsNotApplied,
-		FindingsOverCap:     overCap,
-		MissingCapabilities: missing,
-		DefaultBranch:       defaultBranchRun(run),
-		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
+		FailedCapabilities: failedCaps,
+		UploadsNotApplied:  len(in.uploadsNotApplied),
+		UploadErrors:       in.uploadsNotApplied,
+		FindingsOverCap:    overCap,
+		ScanGaps:           cirun.WithoutFailed(gaps, failedCaps),
+		DefaultBranch:      defaultBranchRun(run),
+		Override:           override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
 	}
 	if !closesNothing(run) {
 		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
@@ -512,7 +512,7 @@ func withCarriedCapabilities(failed []cirun.CapabilityState, carried []string) [
 		}
 		seen[name] = true
 		failed = append(failed, cirun.CapabilityState{Name: name, State: CapabilityCarried,
-			Reason: "failed in an earlier attempt of this pipeline run, and no report of it arrived since"})
+			Reason: "failed in an earlier attempt of this pipeline run, and no report of it arrived since; run this scan's job again, or start a new pipeline"})
 	}
 	return failed
 }
