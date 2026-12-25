@@ -278,7 +278,7 @@ func parseRoutes(t *testing.T) []routeRec {
 				if exprContainsCall(a, "requireStepUp") {
 					return "critical"
 				}
-				for _, name := range []string{"requireStepUpSensitive", "requireStepUpWhenClosing", "requireStepUpWhenConfirming", "requireStepUpWhenFullCoverage"} {
+				for _, name := range []string{"requireStepUpSensitive", "requireStepUpWhenClosing", "requireStepUpWhenConfirming", "requireStepUpWhenImportCloses"} {
 					if exprContainsCall(a, name) {
 						tier = "sensitive"
 					}

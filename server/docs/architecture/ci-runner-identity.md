@@ -192,6 +192,19 @@ sequenceDiagram
   D->>D: GitHub check run OpenCTEM gate + comment, or GitLab commit status
 ```
 
+**What a verdict lists** ([spec](../specs/ci-gate-reason-lines.md),
+`cirun.listFindings`). Reasons about the run itself (a scan that failed, results
+that did not arrive) are always listed. Findings take at most 50 lines. A
+library at one installed version is one line (`count`, `package`,
+`package_version`, `fixed_version`). New findings come before old ones, blocking
+before not blocking, then secret, known exploited, code, infrastructure,
+library, then severity. The summary counts findings, never lines, and
+`not_shown` says how many no line shows; a reason with the code `not_shown`
+says it in words, with the link to the list, for the runners in use. The merge
+request comment shows 20 lines and counts what it leaves out the same way. Code
+that needs every finding that blocked reads the run's snapshot
+(`JudgeSnapshot.Blocked`), never the reasons.
+
 The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
 on `INGEST_PENDING` within `OPENCTEM_GATE_WAIT` (default 10 minutes).
@@ -489,15 +502,30 @@ The same body sent to the run again is the same upload
 
 `GET .../results/{report_id}?wait=10` answers `queued`, `processing`,
 `applied` (with the counts and `known`) or `failed` with a fixed
-`error_code` (`unreadable`, `too_large`, `report_out_of_scope`,
-`run_evaluated`, `payload_unavailable`, `apply_failed`).
+`error_code` (`unreadable`, `not_storable`, `too_large`, `report_out_of_scope`,
+`run_evaluated`, `payload_unavailable`, `apply_failed`). `not_storable` is a
+report that was valid when it was accepted and was refused when it was stored:
+a fault of the platform, with the reason in the server log.
 
 The verdict waits for the run's uploads: `POST .../evaluate` waits up to 10 s
 (`cirunapp.Config.GateUploadWait`) and answers `503 INGEST_PENDING` with
 `Retry-After` while one is still being applied; the runner asks again. Saving
 a verdict is refused while any upload of the run is pending (the update
 checks `ingest_jobs`), so a verdict never covers part of the results. An
-upload that failed for good fails the run with `upload_not_applied`.
+upload that failed for good fails the run with `upload_not_applied`, whose
+message says in words why the results were not stored and what to do.
+
+Before a report is stored the platform cuts it to what the run may write: only
+the run's repository, and off the default branch not the package list
+([software components](software-components.md)). What is taken out takes its
+references with it (`ingest.DropDanglingRefs`), since a finding that names a
+package no longer in the report makes the whole report invalid. The finding
+keeps its own package, versions and dependency chain.
+
+`GET /repositories/{id}/branches` says per branch whether its number of
+findings can be compared with the default branch's (`comparable`,
+`not_comparable_reason`): a pull or merge request scans only its change, and a
+run whose results were not all stored shows fewer findings than the code has.
 
 ### Exchange rate limit
 
@@ -846,10 +874,11 @@ choice afterwards).
   annotations, and the verdict its job gets give details only of problems the
   pull request adds (`cirun.publicVerdict`). Problems that were there before,
   every problem of a run that is no pull request, and every problem while the
-  target branch was never scanned are a count and a link. A secret the pull
+  target branch was never scanned are one line per kind and a link; their
+  number is given only while the verdict lists every finding. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
   out. The upload result tells the job which results are decided, not how or
-  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
+  by which rule (`cirun.JobUpload`). The decision, the kinds of reasons and the summary's counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,

@@ -311,10 +311,25 @@ func (s *GitHubTicketService) SyncFindingStatus(ctx context.Context, tenantID, f
 		return err
 	}
 
+	// Other findings may still need the issue (docs/specs/shared-ticket.md).
+	lead := finding
+	if finding.Status().IsClosed() {
+		ticket, err := s.sharedIssue(ctx, tenantID, finding, issueURL)
+		if err != nil {
+			return err
+		}
+		if ticket.Held || !ticket.Lead.Status().IsClosed() {
+			s.logger.Info("github outbound: other findings still need the issue, left as it is",
+				"finding_id", findingID.String())
+			return nil
+		}
+		lead = ticket.Lead
+	}
+
 	// A finding closed because its asset is out of scope was not fixed:
 	// its issue is left as it is, never closed by the platform.
-	if finding.Status() == vulnerability.FindingStatusResolved &&
-		finding.ClosureReason() == vulnerability.ClosureReasonOutOfScope {
+	if lead.Status() == vulnerability.FindingStatusResolved &&
+		lead.ClosureReason() == vulnerability.ClosureReasonOutOfScope {
 		s.logger.Info("github outbound: finding closed as out of scope, issue left open",
 			"finding_id", findingID.String())
 		return nil
@@ -338,6 +353,21 @@ func (s *GitHubTicketService) SyncFindingStatus(ctx context.Context, tenantID, f
 	s.logger.Info("github outbound: synced finding status to issue",
 		"finding_id", findingID.String(), "issue_url", issueURL, "state", desired)
 	return nil
+}
+
+// sharedIssue judges a closed finding with the others on its issue.
+func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, issueURL string) (SharedTicket, error) {
+	lister, ok := s.workItems.(TicketFindingLister)
+	if !ok {
+		if lister, ok = s.findingRepo.(TicketFindingLister); !ok {
+			return SharedTicket{}, errors.New("the lookup of an issue's findings is not wired")
+		}
+	}
+	ids, err := lister.ListIDsByWorkItemURI(ctx, tenantID, issueURL, MaxTicketFindings)
+	if err != nil {
+		return SharedTicket{}, fmt.Errorf("list the issue's findings: %w", err)
+	}
+	return JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
 }
 
 // firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL

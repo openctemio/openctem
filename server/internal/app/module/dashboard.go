@@ -36,7 +36,21 @@ type DashboardStats struct {
 
 	// Finding trend (monthly breakdown by severity)
 	FindingTrend []FindingTrendPoint
+
+	// Unavailable names the parts whose read failed (see the Part constants).
+	// The figures of such a part are zero values and must not be shown; the
+	// list is never nil.
+	Unavailable []string
 }
+
+// The parts of the dashboard statistics that are read apart and can fail apart.
+const (
+	PartAssets         = "assets"
+	PartFindings       = "findings"
+	PartRepositories   = "repositories"
+	PartRecentActivity = "recent_activity"
+	PartFindingTrend   = "finding_trend"
+)
 
 // FindingTrendPoint represents one month's finding counts by severity.
 type FindingTrendPoint struct {
@@ -222,10 +236,13 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		return nil, fmt.Errorf("resolve data scope: %w", err)
 	}
 	// Batched query: all counts + activity in 2 queries
+	unavailable := []string{}
 	all, err := s.repo.GetAllStats(ctx, tenantID, countScope)
 	if err != nil {
 		s.logger.Error("failed to get dashboard stats", "error", err, "tenant_id", tenantID)
-		// Fallback to empty
+		// The figures stay zero values so the shape holds, and the parts are
+		// named: a caller must not show them as real counts.
+		unavailable = append(unavailable, PartAssets, PartFindings, PartRepositories, PartRecentActivity)
 		all = &DashboardAllStats{
 			Assets:   AssetStatsData{ByType: make(map[string]int), ByStatus: make(map[string]int)},
 			Findings: FindingStatsData{BySeverity: make(map[string]int), ByStatus: make(map[string]int)},
@@ -245,6 +262,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		if aerr != nil {
 			s.logger.Error("failed to get scoped recent activity", "error", aerr, "tenant_id", tenantID)
 			activity = []ActivityItem{}
+			unavailable = appendPart(unavailable, PartRecentActivity)
 		}
 		all.Activity = activity
 	}
@@ -254,6 +272,7 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 	if err != nil {
 		s.logger.Error("failed to get finding trend", "error", err, "tenant_id", tenantID)
 		trend = []FindingTrendPoint{}
+		unavailable = append(unavailable, PartFindingTrend)
 	}
 	if aggregated {
 		all.Assets.ByType = kFloor(all.Assets.ByType)
@@ -278,7 +297,18 @@ func (s *DashboardService) GetStats(ctx context.Context, tenantID shared.ID) (*D
 		RepositoriesWithFindings: all.Repos.WithFindings,
 		RecentActivity:           all.Activity,
 		FindingTrend:             trend,
+		Unavailable:              unavailable,
 	}, nil
+}
+
+// appendPart adds a part name once.
+func appendPart(parts []string, part string) []string {
+	for _, p := range parts {
+		if p == part {
+			return parts
+		}
+	}
+	return append(parts, part)
 }
 
 // GetMTTRMetrics returns MTTR (Mean Time To Remediate) in hours by severity.

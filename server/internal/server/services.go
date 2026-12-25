@@ -2412,6 +2412,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// them immediately (the key's own status can't reflect member lifecycle).
 	// The account must be active too. Fails closed on a lookup error.
 	s.APIKey.SetMembershipChecker(apikey.NewMembershipChecker(repos.Tenant, repos.User, s.OrganizationGate))
+	// How many assets a key reads, shown before it is made and in the list.
+	s.APIKey.SetReachCounter(repos.DataScope)
 	// Audit oct_ key create / revoke / delete.
 	s.APIKey.SetAuditService(s.Audit)
 	// During an encryption-key rotation, keys hashed under the old key
@@ -3332,6 +3334,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Targets chosen by tag or filter: resolved at every run as the scan's owner.
 	s.Scan.SetAssetSelections(selectionapp.NewService(repos.Asset, s.DataScope), repos.Scan)
 	s.Scan.SetOrganizationAccess(s.DataScope)
+	// A scan names only asset groups the caller can read.
+	s.Scan.SetGroupReader(s.AssetGroup)
 	s.Scan.SetTagRulesInvalidator(s.TagGovernor)
 	// A skipped (missed) scheduled occurrence is announced as scan.schedule_missed.
 	s.Scan.SetScheduleMissEvents(s.Outbox)
@@ -4344,6 +4348,7 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 		s.OAuth.SetPersonalOrganizations(s.PersonalOrgs)
 		if s.DomainVerify != nil {
 			s.OAuth.SetClaimGuard(repos.Tenant, s.DomainVerify)
+			s.OAuth.SetDomainOwnerLookup(s.DomainVerify)
 		}
 		s.OAuth.SetBreakGlassGate(breakGlassChecker{admins: repos.Admin})
 		s.OAuth.SetIdentityRepo(repos.UserIdentity)

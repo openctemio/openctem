@@ -168,6 +168,10 @@ func TestDecideCoverage(t *testing.T) {
 			c.Reports[0].Header = coverageHeader(t, "nuclei", ctis.ReportMetadata{CoverageType: "partial"})
 			c.Result = json.RawMessage(`{"exit_code":0,"target_outcomes":[{"target":"a.example.com","state":"done"}],"metadata":{"coverage_gaps":[{"host":"b.example.com","reason":"breaker_open"}],"coverage_gaps_total":1}}`)
 		}, coverageEligible},
+		{"partial run that does not say what it left out", func(c *ingestreport.CommandCoverage) {
+			c.Reports[0].Header = coverageHeader(t, "nuclei", ctis.ReportMetadata{CoverageType: "partial"})
+			c.Result = json.RawMessage(`{"exit_code":0,"target_outcomes":[{"target":"a.example.com","state":"done"}]}`)
+		}, coveragePartial},
 		{"incremental run with per-target outcomes", func(c *ingestreport.CommandCoverage) {
 			c.Reports[0].Header = coverageHeader(t, "nuclei", ctis.ReportMetadata{CoverageType: "incremental"})
 			c.Result = json.RawMessage(`{"exit_code":0,"target_outcomes":[{"target":"a.example.com","state":"done"}]}`)

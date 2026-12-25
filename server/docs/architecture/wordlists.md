@@ -123,6 +123,7 @@ A false or incomplete manifest refuses the whole pack. It never just leaves a fi
 
 An organization adds its own words (branch codes, product names, local words) as lists of DNS
 labels under Settings > Scanning > Wordlists, or with `/api/v1/wordlists`
+(both follow the `scanner_templates` module)
 ([authorization-matrix.md](authorization-matrix.md)). No archive, manifest or git is needed: a list
 is text, pasted or uploaded as a `.txt`.
 

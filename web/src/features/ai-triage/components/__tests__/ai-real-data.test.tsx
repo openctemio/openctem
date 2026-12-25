@@ -105,7 +105,9 @@ describe('AIRealData', () => {
     unmount()
     show({ real_data: true })
     expect(screen.queryByText(/^Masked now/)).toBeNull()
-    expect(screen.getByText(/go unmasked to https:\/\/llm\.example\.com\/v1/)).toBeInTheDocument()
+    expect(
+      screen.getByText('go unmasked to https://llm.example.com/v1', { exact: false })
+    ).toBeInTheDocument()
   })
 
   it('turns off with one click', async () => {
