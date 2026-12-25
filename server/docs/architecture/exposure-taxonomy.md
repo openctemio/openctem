@@ -105,7 +105,8 @@ or in a report that runs again:
 - **R1.5** A report that runs again creates no second exposure, finding, held
   item or announcement.
 - **R1.6** The step run counts the matches of a report once, after its receipt
-  is written.
+  is written. Known limit: when the outcome of a segment cannot be recorded
+  after that, the segment runs again and its step count grows a second time.
 - **R1.7** The matches that stayed findings are logged in one line per report:
   how many, the first cause and at most five rule ids.
 

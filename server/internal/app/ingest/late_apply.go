@@ -180,7 +180,9 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 	if binding.LateCommandID != nil {
 		event = event.WithMetadata("command_id", binding.LateCommandID.String())
 	}
-	if !again { // a report that ran again: its hold is in the audit log
+	// A report that ran again wrote its entry the first time. The entry follows
+	// the item, so a process that stops between the two leaves an item without one.
+	if !again {
 		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
 	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}

@@ -430,7 +430,9 @@ func (s *Service) bindOutputTypesFlagged(ctx context.Context, agt *sensor.Sensor
 	s.logger.Info("sensor report: output types its tool does not produce were held for review",
 		"sensor_id", agt.ID.String(), "tenant_id", tenantID.String(), "tool", sanitizeIngestLogField(tool),
 		"assets", sp.heldCount(), "findings", sp.heldFindings, "dependencies", sp.heldDependencies, "quarantine_id", quarantineID)
-	if !again { // a report that ran again: its hold is in the audit log
+	// A report that ran again wrote its entry the first time. The entry follows
+	// the item, so a process that stops between the two leaves an item without one.
+	if !again {
 		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()},
 			event.WithMetadata("quarantine_id", quarantineID).
 				WithMessage(fmt.Sprintf("%d asset(s), %d finding(s) and %d dependency(ies) of types the tool does not produce were held for review, not applied",

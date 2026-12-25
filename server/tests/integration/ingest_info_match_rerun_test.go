@@ -91,34 +91,38 @@ var rerunByMeaning = map[string]string{
 	"exposure_events.peak_severity": "count(*) FILTER (WHERE COALESCE(peak_severity, severity) <> severity)::text",
 }
 
-// footprint is what an organization's rows add up to: per table with a
-// tenant_id the number of rows, and per column the sum of its numbers, how
-// often it is true, or how many rows have a value (texts, times, ids and
-// documents differ between two organizations by their nature).
-func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
+// rerunColumn is a column and what the comparison reads of it.
+type rerunColumn struct{ name, expr string }
+
+// rerunColumns lists every column of every table with a tenant_id: the sum
+// of its numbers, how often it is true, or how many rows have a value
+// (texts, times, ids and documents differ between two organizations by
+// their nature). The first entry of a table is its number of rows.
+func (g *infoMatchRig) rerunColumns() map[string][]rerunColumn {
 	g.t.Helper()
 	rows, err := g.db.Query(`
-		SELECT c.table_name, c.column_name, c.data_type
-		FROM information_schema.columns c
-		JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-		WHERE c.table_schema = 'public' AND EXISTS (SELECT 1 FROM information_schema.columns o
-			WHERE o.table_schema = c.table_schema AND o.table_name = c.table_name AND o.column_name = 'tenant_id' AND o.data_type = 'uuid')
-		ORDER BY c.table_name, c.ordinal_position`)
+		SELECT c.relname, a.attname, format_type(a.atttypid, NULL)
+		FROM pg_class c
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+		WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+		  AND EXISTS (SELECT 1 FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attname = 'tenant_id'
+			AND o.atttypid = 'uuid'::regtype AND NOT o.attisdropped)
+		ORDER BY c.relname, a.attnum`)
 	if err != nil {
 		g.t.Fatal(err)
 	}
-	type column struct{ name, expr string }
-	tables, known := map[string][]column{}, map[string]bool{}
+	tables, known := map[string][]rerunColumn{}, map[string]bool{}
 	for rows.Next() {
 		var table, name, kind string
 		if err := rows.Scan(&table, &name, &kind); err != nil {
 			g.t.Fatal(err)
 		}
-		known[table+"."+name] = true
+		full := table + "." + name
+		known[full] = true
 		if tables[table] == nil {
-			tables[table] = []column{{table, "count(*)::text"}}
+			tables[table] = []rerunColumn{{table, "count(*)::text"}}
 		}
-		if rerunLeftOut[table+"."+name] != "" {
+		if rerunLeftOut[full] != "" {
 			continue
 		}
 		q := pq.QuoteIdentifier(name)
@@ -131,10 +135,10 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 		case "boolean":
 			expr = "count(*) FILTER (WHERE " + q + ")::text"
 		}
-		if e := rerunByMeaning[table+"."+name]; e != "" {
+		if e := rerunByMeaning[full]; e != "" {
 			expr = e
 		}
-		tables[table] = append(tables[table], column{table + "." + name, expr})
+		tables[table] = append(tables[table], rerunColumn{full, expr})
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		g.t.Fatal(err)
@@ -142,18 +146,28 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 	if len(tables) < 100 {
 		g.t.Fatalf("only %d tables with a tenant_id: the check looks at nothing", len(tables))
 	}
-	for c := range rerunLeftOut {
-		if !known[c] {
-			g.t.Errorf("%s is left out of the comparison and does not exist", c)
+	for _, list := range []map[string]string{rerunLeftOut, rerunByMeaning} {
+		for c := range list {
+			if !known[c] {
+				g.t.Errorf("%s has a rule of its own in the comparison and does not exist", c)
+			}
 		}
 	}
-	for c := range rerunByMeaning {
-		if !known[c] {
-			g.t.Errorf("%s is compared by its meaning and does not exist", c)
-		}
-	}
+	return tables
+}
+
+// footprint is what an organization's rows add up to, column by column.
+func (g *infoMatchRig) footprint(tables map[string][]rerunColumn, tn v2Tenant) map[string]string {
+	g.t.Helper()
 	out := map[string]string{}
 	for table, cols := range tables {
+		var found bool
+		if err := g.db.QueryRow("SELECT EXISTS (SELECT 1 FROM "+pq.QuoteIdentifier(table)+" WHERE tenant_id = $1)", tn.tenant.String()).Scan(&found); err != nil {
+			g.t.Fatalf("%s: %v", table, err)
+		}
+		if !found {
+			continue
+		}
 		exprs, vals, ptrs := make([]string, len(cols)), make([]string, len(cols)), make([]any, len(cols))
 		for i := range cols {
 			exprs[i], ptrs[i] = cols[i].expr, &vals[i]
@@ -161,9 +175,6 @@ func (g *infoMatchRig) footprint(tn v2Tenant) map[string]string {
 		q := "SELECT " + strings.Join(exprs, ", ") + " FROM " + pq.QuoteIdentifier(table) + " WHERE tenant_id = $1"
 		if err := g.db.QueryRow(q, tn.tenant.String()).Scan(ptrs...); err != nil {
 			g.t.Fatalf("%s: %v", table, err)
-		}
-		if vals[0] == "0" {
-			continue
 		}
 		for i, v := range vals {
 			out[cols[i].name] = v
@@ -228,7 +239,8 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 	g, n := newRerunRig(t, ff)
 	bystander := g.newTenant("nuclei")
 	g.job(bystander)
-	before := g.footprint(bystander)
+	tables := g.rerunColumns()
+	before := g.footprint(tables, bystander)
 
 	run := func(interrupt, back func()) (map[string]string, [3]int32) {
 		t.Helper()
@@ -250,7 +262,7 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 		if _, err := g.sendRich(j); err != nil {
 			t.Fatalf("run: %v", err)
 		}
-		return g.footprint(tn), [3]int32{n.discovered.Load(), n.exposed.Load(), n.findings.Load()}
+		return g.footprint(tables, tn), [3]int32{n.discovered.Load(), n.exposed.Load(), n.findings.Load()}
 	}
 	clean, cleanCalls := run(nil, nil)
 	if clean["exposure_events"] != "20" || clean["findings"] != "2" || clean["sensor_result_quarantine"] != "1" {
@@ -288,7 +300,7 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 			}
 		})
 	}
-	if after := g.footprint(bystander); !maps.Equal(before, after) {
+	if after := g.footprint(tables, bystander); !maps.Equal(before, after) {
 		t.Errorf("another organization's rows changed: %s", fmt.Sprint(before, after))
 	}
 }
