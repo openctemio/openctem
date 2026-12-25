@@ -5,6 +5,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import {
   FLOATING_COLLISION_PADDING,
   FLOATING_SURFACE_CLASSES,
@@ -69,6 +70,7 @@ function DropdownMenuContent({
   side,
   collisionPadding = FLOATING_COLLISION_PADDING,
   style,
+  onCloseAutoFocus,
   ref,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
@@ -97,6 +99,7 @@ function DropdownMenuContent({
         align={floating.align}
         collisionPadding={floating.collisionPadding}
         style={{ ...floating.style, ...style }}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         className={cn(
           FLOATING_SURFACE_CLASSES,
           MENU_WIDTH,

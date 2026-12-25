@@ -419,6 +419,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	runLogs := runlogapp.NewService(repos.RunLog, commandLogs)
 	commandHandler.SetRunLog(runLogs)
 	commandHandler.SetFindingScope(svc.DataScope)
+	commandHandler.SetReaderNames(readerNames(svc.DataScope, repos))
+	sensorHandler.SetReaderNames(readerNames(svc.DataScope, repos))
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
 	// Sensor authentication and the services the protocol v2 control handler
@@ -852,6 +854,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h := handler.NewBranchHandler(svc.Branch, v, log)
 			// S-2: wire AssetService so branch handler can verify repo ownership.
 			h.SetAssetService(svc.Asset)
+			if repos.CIRun != nil {
+				h.SetBranchScans(repos.CIRun)
+			}
 			return h
 		}(),
 
@@ -978,6 +983,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
 		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),
 
@@ -1263,6 +1269,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Limits = handler.NewLimitsHandler(svc.Entitlement, adminConsoleSvc, log)
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
 	}
+	if svc.AIBudget != nil {
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
+	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.
 	{
@@ -1341,6 +1350,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
 			approvals.SetReaderNames(readerNames(svc.DataScope, repos))
 			approvals.SetViaLabels(repos.ViaLabel)
+			approvals.SetGroups(svc.Scan)
 			handlers.Scan.SetApprovals(approvals)
 		}
 	}

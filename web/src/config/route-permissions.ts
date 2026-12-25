@@ -572,11 +572,13 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // the page and the API).
   '/settings/scanning/wordlists': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization detection rules: saving needs scans:content:write
   // (checked by the page and the API).
   '/settings/scanning/detection-rules': {
     permission: Permission.ContentPacksRead,
+    module: Module.ScannerTemplates,
   },
   // Organization tool defaults: a sensors setting; saving needs
   // sensors:write (checked by the page and the API).
@@ -783,6 +785,7 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   // Content catalog (RFC-099): content:read to see; the API gates every change.
   '/settings/content': {
     permission: Permission.ContentRead,
+    module: Module.ScannerTemplates,
   },
   // Asset source precedence (RFC-069): owner/admin on the API.
   '/settings/asset-sources': {

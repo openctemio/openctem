@@ -325,9 +325,14 @@ background job lease lay in the future and was taken over: the server clock ran 
 `lease` names the job and `ahead` says how far the stored time lay in the
 future. The job runs again by itself, nothing has to be restarted. Find out why
 the clock moved: check the time service on the host of the database and, for a
-virtual machine, that only one source sets its clock. Work queued while the
-clock was ahead (a finding import, a notification, a page check) can still wait
-until the clock reaches its stored time.
+virtual machine, that only one source sets its clock. Finding imports,
+notifications, ticket updates and invitation e-mails queued while the clock was
+ahead run within minutes after it is set back. Work that a worker had already
+started waits one more lease first (two to ten minutes), so it does not run
+twice. A page check queued in that time can still wait until the clock reaches
+its stored time. Known limit: when only the clock of an API host ran ahead and
+the clock of the database did not, a failed finding import can also wait until
+that time.
 
 ### FeedStale
 

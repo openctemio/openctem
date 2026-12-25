@@ -35,10 +35,8 @@ describe('Vietnamese sentences about one thing', () => {
       translate(viDict, key, undefined, vars, 'vi')
     const one = say('remediationHub.markFixed.description', { n: 1 })
     expect(one).not.toMatch(/trong 1 phát hiện/)
-    expect(one).toMatch(/^Phát hiện còn mở được báo sửa và kiểm tra lại\./)
-    expect(say('remediationHub.markFixed.description', { n: 3 })).toMatch(
-      /^Mỗi phát hiện trong 3 phát hiện còn mở/
-    )
+    expect(one).toMatch(/^Phát hiện còn mở chờ/)
+    expect(say('remediationHub.markFixed.description', { n: 3 })).toMatch(/^3 phát hiện còn mở chờ/)
     const review = say('remediationHub.markFixed.nextReview', { count: 1 })
     expect(review).not.toMatch(/chúng/)
     expect(say('remediationHub.markFixed.nextReview', { count: 2 })).toMatch(/chúng/)

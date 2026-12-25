@@ -11,6 +11,7 @@ import (
 
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 
+	aicheckapp "github.com/openctemio/openctem/server/internal/app/aicheck"
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	assettechapp "github.com/openctemio/openctem/server/internal/app/assettech"
 	"github.com/openctemio/openctem/server/internal/app/auth"
@@ -86,6 +87,7 @@ type Workers struct {
 	JobWorker                 *jobs.Worker
 	AITriageRecoveryJob       *jobs.AITriageRecoveryJob
 	AIQueue                   *aitriage.QueueWorker
+	AIChecks                  *aicheckapp.Engine
 	ScanScheduler             *scan.ScanScheduler
 	CommandExpirationChecker  *command.ExpirationChecker
 	OutboxScheduler           *outbox.Scheduler
@@ -297,6 +299,7 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	}
 
 	w.AIQueue = svc.AIQueueWorker
+	w.AIChecks = svc.AIChecks
 
 	// Initialize AI triage recovery job if AI triage service is available
 	if svc.AITriage != nil && cfg.AITriage.RecoveryEnabled {
@@ -758,6 +761,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// E-mail about people's own work, batched and limited per person.
 	if svc.WorkMail != nil {
 		w.ControllerManager.Register(controller.NewWorkEmailController(svc.WorkMail, log.With("controller", "work-email")))
+	}
+	if svc.AICheckMails != nil {
+		w.ControllerManager.Register(controller.NewAICheckEmailController(svc.AICheckMails, log.With("controller", "ai-check-email")))
 	}
 	// Approver notices for requests VEX statements made, drained from the
 	// requests table (the outbox) off the ingest path.
@@ -1651,6 +1657,9 @@ func (w *Workers) Start(ctx context.Context, log *logger.Logger) error {
 	if w.AIQueue != nil {
 		w.AIQueue.Start(ctx)
 	}
+	if w.AIChecks != nil {
+		w.AIChecks.Start(ctx)
+	}
 
 	// Start AI triage recovery job
 	if w.AITriageRecoveryJob != nil {
@@ -1765,6 +1774,9 @@ func (w *Workers) Stop(log *logger.Logger) {
 		log.Info("job worker stopped")
 	}
 
+	if w.AIChecks != nil {
+		w.AIChecks.Stop()
+	}
 	if w.AIQueue != nil {
 		w.AIQueue.Stop()
 	}

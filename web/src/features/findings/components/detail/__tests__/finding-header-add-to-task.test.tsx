@@ -90,6 +90,17 @@ describe('Add to task on the finding page', () => {
     expect(screen.queryByRole('menuitem', { name: 'Add to task' })).toBeNull()
   })
 
+  it.each(['new', 'resolved'] as const)(
+    'is offered nowhere on a %s pentest finding: the API refuses it',
+    async (status) => {
+      render(<FindingHeader finding={{ ...finding, source: 'pentest' }} status={status} />)
+      expect(screen.queryByRole('button', { name: 'Add to task' })).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+      await screen.findByRole('menuitem', { name: 'Copy link' })
+      expect(screen.queryByRole('menuitem', { name: 'Add to task' })).toBeNull()
+    }
+  )
+
   it('is hidden when the remediation module is off', () => {
     moduleOn = false
     render(<FindingHeader finding={finding} status="new" />)

@@ -158,10 +158,10 @@ func (r *TenantAISettingsRepository) Save(ctx context.Context, tenantID shared.I
 		       updated_by = NULLIF($12, '')::uuid, updated_at = now(), max_parallel = NULLIF($14, 0),
 		       sign_in = $15, calls_per_minute = NULLIF($16, 0), answer_seconds = NULLIF($17, 0),
 		       headers_enc = $18, header_names = $19, ca_pem = $20,
-		       -- Real data was allowed for one source, provider, address, sign-in,
+		       -- Real data and evidence were allowed for one source, provider, address, sign-in,
 		       -- authority, set of extra headers and model. A kept set keeps its ciphertext.
 		       masking = CASE WHEN (source, provider, base_url, model, sign_in, headers_enc, ca_pem) IS DISTINCT FROM ($2, $3, $4, $5, $15, $18, $20)
-		                      THEN masking - 'connections' ELSE masking END
+		                      THEN masking - 'connections' - 'evidence' ELSE masking END
 		 WHERE tenant_id = $1 AND updated_at = $13`
 		res, err = r.db.ExecContext(ctx, upd, tenantID.String(), modeToSource(s.Mode), string(s.Provider), s.BaseURL, s.ModelOverride,
 			key, s.KeyLast4, s.KeyUpdatedAt, s.KeyUpdatedBy, s.EnabledAt, s.EnabledBy, s.UpdatedBy, expected.UTC(), s.MaxParallel,
@@ -228,7 +228,8 @@ func (r *TenantAISettingsRepository) GetMasking(ctx context.Context, tenantID sh
 // consents); the row's updated_at is left alone, so a concurrent edit of the
 // provider settings is not reported as a conflict.
 func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID shared.ID, p tenant.AIMaskingPolicy) error {
-	p.Connections = nil // kept as stored; AllowRealData and SetRealSecrets write it
+	// Kept as stored; AllowRealData, SetRealSecrets and AllowEvidence write them.
+	p.Connections, p.Evidence = nil, nil
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return fmt.Errorf("encode AI masking policy: %w", err)
@@ -236,7 +237,8 @@ func (r *TenantAISettingsRepository) SaveMasking(ctx context.Context, tenantID s
 	const q = `
 		INSERT INTO tenant_ai_settings (tenant_id, masking) VALUES ($1, $2)
 		ON CONFLICT (tenant_id) DO UPDATE SET masking = EXCLUDED.masking ||
-			jsonb_strip_nulls(jsonb_build_object('connections', tenant_ai_settings.masking->'connections'))`
+			jsonb_strip_nulls(jsonb_build_object('connections', tenant_ai_settings.masking->'connections',
+				'evidence', tenant_ai_settings.masking->'evidence'))`
 	if _, err := r.db.ExecContext(ctx, q, tenantID.String(), raw); err != nil {
 		return fmt.Errorf("save AI masking policy: %w", err)
 	}
@@ -315,4 +317,48 @@ func (r *TenantAISettingsRepository) StopRealData(ctx context.Context, tenantID 
 		return fmt.Errorf("remove AI real data permission: %w", err)
 	}
 	return nil
+}
+
+var _ tenant.AIEvidenceRepository = (*TenantAISettingsRepository)(nil)
+
+// AllowEvidence writes the permission of the connection in use, in one
+// statement with the check that it still is the one the person confirmed.
+func (r *TenantAISettingsRepository) AllowEvidence(ctx context.Context, tenantID shared.ID, id tenant.AIConnectionID, g tenant.AIEvidenceGrant, read *time.Time) error {
+	raw, err := json.Marshal(g)
+	if err != nil {
+		return fmt.Errorf("encode AI evidence permission: %w", err)
+	}
+	const q = `
+		UPDATE tenant_ai_settings
+		   SET masking = masking || jsonb_build_object('evidence', jsonb_build_object($2::text, $3::jsonb))
+		 WHERE tenant_id = $1 AND updated_at = $7 AND source = $2::text AND ($2::text = 'platform' OR (provider = $4 AND base_url = $5 AND model = $6))`
+	res, err := r.db.ExecContext(ctx, q, tenantID.String(), string(id), raw, string(g.Provider), g.BaseURL, g.Model, utc(read))
+	if err != nil {
+		return fmt.Errorf("save AI evidence permission: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return tenant.ErrAIConnectionChanged
+	}
+	return nil
+}
+
+// StopEvidence removes the permission. What it returns is what this statement
+// removed, also when it was given a moment before.
+func (r *TenantAISettingsRepository) StopEvidence(ctx context.Context, tenantID shared.ID) (map[tenant.AIConnectionID]tenant.AIEvidenceGrant, error) {
+	var raw []byte
+	err := r.db.QueryRowContext(ctx, `
+		WITH was AS (SELECT s.tenant_id, s.masking->'evidence' AS evidence FROM tenant_ai_settings s WHERE s.tenant_id = $1 FOR UPDATE)
+		UPDATE tenant_ai_settings t SET masking = t.masking - 'evidence' FROM was WHERE t.tenant_id = $1 AND t.tenant_id = was.tenant_id
+		RETURNING COALESCE(was.evidence, '{}'::jsonb)`, tenantID.String()).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("remove AI evidence permission: %w", err)
+	}
+	var out map[tenant.AIConnectionID]tenant.AIEvidenceGrant
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("read the removed AI evidence permission: %w", err)
+	}
+	return out, nil
 }
