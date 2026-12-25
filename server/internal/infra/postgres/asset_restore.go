@@ -44,33 +44,38 @@ type assetLinkTable struct {
 const activeMemberSince = `EXISTS (SELECT 1 FROM tenant_members tm
 	WHERE tm.tenant_id = $1::uuid AND tm.user_id = x.user_id AND tm.status = 'active' AND tm.joined_at <= k.created_at)`
 
+const (
+	linkOfAsset = `asset_id = $1`
+	usersTable  = "users"
+)
+
 // assetLinkTables, in the order they come back.
 var assetLinkTables = []assetLinkTable{
-	{name: "asset_group_members", where: `asset_id = $1`,
+	{name: "asset_group_members", where: linkOfAsset,
 		still: `EXISTS (SELECT 1 FROM asset_groups g WHERE g.id = x.asset_group_id AND g.tenant_id = $1::uuid)`},
-	{name: "asset_owners", where: `asset_id = $1`,
+	{name: "asset_owners", where: linkOfAsset,
 		still: `(x.user_id IS NULL OR ` + activeMemberSince + `)
 			AND (x.group_id IS NULL OR EXISTS (SELECT 1 FROM groups g WHERE g.id = x.group_id AND g.tenant_id = $1::uuid))
 			AND (x.assignment_source IS DISTINCT FROM 'scope_rule'
 			     OR EXISTS (SELECT 1 FROM group_asset_scope_rules sr WHERE sr.id = x.scope_rule_id AND sr.tenant_id = $1::uuid AND sr.is_active))`,
-		clear: map[string]string{"assigned_by": "users", "scope_rule_id": "group_asset_scope_rules"}},
-	{name: "asset_access_grants", where: `asset_id = $1`, still: activeMemberSince,
-		clear: map[string]string{"granted_by": "users"}},
+		clear: map[string]string{"assigned_by": usersTable, "scope_rule_id": "group_asset_scope_rules"}},
+	{name: "asset_access_grants", where: linkOfAsset, still: activeMemberSince,
+		clear: map[string]string{"granted_by": usersTable}},
 	{name: "asset_relationships", where: `source_asset_id = $1 OR target_asset_id = $1`, still: otherEndLive},
 	{name: "relationship_suggestions", where: `source_asset_id = $1 OR target_asset_id = $1`, still: otherEndLive,
-		clear: map[string]string{"reviewed_by": "users"}},
-	{name: "business_unit_assets", where: `asset_id = $1`,
+		clear: map[string]string{"reviewed_by": usersTable}},
+	{name: "business_unit_assets", where: linkOfAsset,
 		still: `EXISTS (SELECT 1 FROM business_units u WHERE u.id = x.business_unit_id AND u.tenant_id = $1::uuid)`},
-	{name: "business_service_assets", where: `asset_id = $1`,
+	{name: "business_service_assets", where: linkOfAsset,
 		still: `EXISTS (SELECT 1 FROM business_services s WHERE s.id = x.service_id AND s.tenant_id = $1::uuid)`},
-	{name: "compensating_control_assets", where: `asset_id = $1`,
+	{name: "compensating_control_assets", where: linkOfAsset,
 		still: `EXISTS (SELECT 1 FROM compensating_controls c WHERE c.id = x.control_id AND c.tenant_id = $1::uuid)`},
-	{name: "asset_identifiers", where: `asset_id = $1`, still: `TRUE`},
-	{name: "asset_services", where: `asset_id = $1`, still: `TRUE`},
+	{name: "asset_identifiers", where: linkOfAsset, still: sqlTrue},
+	{name: "asset_services", where: linkOfAsset, still: sqlTrue},
 	{name: "asset_software", where: `asset_id = $1 AND source = 'package'`,
 		still: `EXISTS (SELECT 1 FROM software_versions v WHERE v.id = x.software_version_id)
 			AND EXISTS (SELECT 1 FROM software_products p WHERE p.id = x.product_id)`},
-	{name: "asset_software_edges", where: `asset_id = $1`,
+	{name: "asset_software_edges", where: linkOfAsset,
 		still: `(SELECT count(*) FROM asset_software s WHERE s.id IN (x.parent_id, x.child_id)
 			AND s.tenant_id = $1::uuid AND s.asset_id = $2::uuid) = 2`},
 }
@@ -98,6 +103,7 @@ func detachDeletedAsset(ctx context.Context, tx *sql.Tx, tenantID, assetID share
 	// they hang on.
 	for i := len(assetLinkTables) - 1; i >= 0; i-- {
 		t := assetLinkTables[i]
+		//nolint:gosec // G202: table names and conditions are the constants above
 		if _, err := tx.ExecContext(ctx, `
 			WITH gone AS (DELETE FROM `+t.name+` WHERE `+t.where+` RETURNING *)
 			INSERT INTO asset_deleted_links (tenant_id, asset_id, kind, row_data)
@@ -263,6 +269,7 @@ func putBackLinks(ctx context.Context, tx *sql.Tx, t assetLinkTable, tenantID, i
 	if kept == 0 || !columns.Valid {
 		return kept, nil
 	}
+	//nolint:gosec // G202: constants above; the columns come quoted from the catalog
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO `+t.name+` (`+columns.String+`)
 		SELECT `+values.String+`

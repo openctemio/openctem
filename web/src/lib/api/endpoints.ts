@@ -738,7 +738,7 @@ export const assetEndpoints = {
   /**
    * Restore deleted assets, with what they were linked to
    */
-  bulkRestore: () => `${API_BASE.ASSETS}/bulk/restore`,
+  bulkRestore: () => `${API_BASE.ASSETS}/bulk/reactivate`,
 
   // ============================================
   // STATISTICS

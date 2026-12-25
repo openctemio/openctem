@@ -67,7 +67,7 @@ delete followed by a restore changes nothing.
 
 ## Interface
 
-- `POST /api/v1/assets/bulk/restore` with `asset_ids` (1 to 100); answers
+- `POST /api/v1/assets/bulk/reactivate` with `asset_ids` (1 to 100); answers
   `restored` (`id`, `name`, `left_out`) and `failed` (`id`, `reason`).
 - Undo in the message after a delete. The dialog no longer says that a delete
   cannot be undone.

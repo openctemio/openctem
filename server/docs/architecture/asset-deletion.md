@@ -60,7 +60,7 @@ another tenant's reads unaffected.
 
 ## Restoring a deleted asset
 
-`POST /api/v1/assets/bulk/restore` (`assets:delete`, at most 100 assets, each
+`POST /api/v1/assets/bulk/reactivate` (`assets:delete`, at most 100 assets, each
 in its own transaction, audited `asset.restored`) undoes a delete until the
 purge. Requirements and scenarios: [the spec](../specs/asset-restore.md).
 

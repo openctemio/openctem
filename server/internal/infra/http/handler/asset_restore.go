@@ -38,7 +38,7 @@ type AssetRestoreError struct {
 	Reason string `json:"reason" enums:"not_found,name_in_use,limit_reached,error"`
 }
 
-// BulkRestore handles POST /api/v1/assets/bulk/restore
+// BulkRestore handles POST /api/v1/assets/bulk/reactivate
 // @Summary      Restore deleted assets
 // @Description  Undoes DELETE /assets/{id} until the asset is purged (30 days after the delete): each asset returns under its name with its relationships, groups, owners, access, services and components. `left_out` counts links that did not return because their other end is gone. A caller limited to a data scope can restore only what they deleted themselves; any other id is `not_found`. Assets deleted before this existed cannot be restored.
 // @Tags         Assets
@@ -50,7 +50,7 @@ type AssetRestoreError struct {
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      403  {object}  map[string]string
-// @Router       /assets/bulk/restore [post]
+// @Router       /assets/bulk/reactivate [post]
 func (h *AssetHandler) BulkRestore(w http.ResponseWriter, r *http.Request) {
 	var req AssetRestoreRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

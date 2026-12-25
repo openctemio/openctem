@@ -12,7 +12,7 @@ import (
 // Requires DATABASE_URL.
 func TestAssetRestore_WhoMayUndoADelete(t *testing.T) {
 	h := newDSHarness(t)
-	const path = "/api/v1/assets/bulk/restore"
+	const path = "/api/v1/assets/bulk/reactivate"
 	seed := func(name string) string {
 		id := shared.NewID().String()
 		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'domain')`, id, h.tenant.String(), name)
@@ -45,7 +45,7 @@ func TestAssetRestore_WhoMayUndoADelete(t *testing.T) {
 		t.Errorf("the member reads the restored asset = %d, want 200 (owned again)", status)
 	}
 	var links int
-	if err := h.db.QueryRow(`SELECT count(*) FROM asset_relationships WHERE source_asset_id = $1`, mine).Scan(&links); err != nil || links != 1 {
+	if err := h.db.QueryRowContext(t.Context(), `SELECT count(*) FROM asset_relationships WHERE source_asset_id = $1`, mine).Scan(&links); err != nil || links != 1 {
 		t.Errorf("%d relationships after restore (%v), want 1", links, err)
 	}
 	// An administrator restores anybody's; a second time there is nothing to do.

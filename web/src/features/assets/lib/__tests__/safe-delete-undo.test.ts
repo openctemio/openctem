@@ -35,7 +35,7 @@ describe('undo of a delete', () => {
     expect(toast.success.mock.calls[0][0]).toBe('web deleted')
     undo()
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
-    expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/assets\/bulk\/restore$/), {
+    expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/assets\/bulk\/reactivate$/), {
       asset_ids: ['a1'],
     })
     expect(toast.success.mock.calls[1][0]).toBe('Restored')
