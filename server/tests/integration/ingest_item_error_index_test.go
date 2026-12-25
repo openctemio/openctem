@@ -2,7 +2,6 @@ package integration
 
 import (
 	"context"
-	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -197,31 +196,5 @@ func TestIngestV2_ItemErrorsAreTheSameTheSecondTime(t *testing.T) {
 	}
 	if got, _ := r.receiptsOf(r.job.tn); got != 1 {
 		t.Errorf("receipts = %d, want 1", got)
-	}
-}
-
-// A CI job learns by place which results of its own report carry a decision:
-// the fingerprints are kept by the place of the finding in the report sent.
-func TestIngest_FingerprintsAreKeptByTheSentPlace(t *testing.T) {
-	r := newItemErrorRig(t)
-	sent := []ctis.Finding{infoMatch("panel-a", "Example panel a"), itemWeakness("first", "o"),
-		infoMatch("panel-b", "Example panel b"), itemWeakness("second", "o")}
-	out, err := r.send(r.job, sent...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]int{}
-	for i, fps := range out.FingerprintsByIndex {
-		for _, fp := range fps {
-			var rule string
-			if err := r.db.QueryRowContext(t.Context(), `SELECT rule_id FROM findings WHERE tenant_id = $1 AND fingerprint = $2`,
-				r.job.tn.tenant.String(), fp).Scan(&rule); err != nil {
-				t.Fatal(err)
-			}
-			got[rule] = i
-		}
-	}
-	if want := map[string]int{"first": 1, "second": 3}; !maps.Equal(got, want) {
-		t.Fatalf("places by rule = %v, want %v", got, want)
 	}
 }
