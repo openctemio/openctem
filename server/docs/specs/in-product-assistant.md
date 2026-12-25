@@ -82,11 +82,18 @@ links to its sources, and never learns anything they could not open themselves.
 
 **Console**
 
-- **R17.** An Ask button and shortcut open a panel: beside the page from
-  1440 px, a drawer below, a bottom sheet on phones. Absent while the
-  organization has it off.
+- **R17.** A round button in the lower right corner, the command menu and a
+  shortcut open a window that floats above the page: 400 by 600 px, never above
+  the top bar, 16 px from the edges; one button makes it 720 px wide. The page
+  keeps its width and stays usable: nothing is dimmed and the focus is free.
+  On a phone it is a sheet from below. Dialogs, drawers and menus of the page lie
+  above it. Closing it keeps the conversation, the text being typed and an answer
+  being written; the button shows when that answer is there. It stays open from
+  page to page. Button and window rise above a bar at the bottom of the page that
+  they would touch, and toasts stand beside them. Without the right to it, or
+  while the organization has it off, there is no button and nothing is loaded.
 
-**In the panel**
+**In the window**
 
 If one of these and R1 to R18 disagree, R1 to R18 win.
 
@@ -95,7 +102,9 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   question whose data the person's permissions do not open is not offered.
 - **R21. What it knows about the page.** A line above the question box names it:
   the kind of page, the open record, or how many filters are used. The person
-  can remove it. Sent are the kind of page, a record's id, and filters whose
+  can remove it. When the person moves to another record, the window keeps the
+  one it was opened on and offers the new page with one button; opened again, it
+  starts with the page that is open then. Sent are the kind of page, a record's id, and filters whose
   value comes from a fixed set, an id, a number or a date, checked by the same
   parser as the list. Text the person typed into a search is not sent, and the
   line says so. Nothing shown on the page is ever sent.
@@ -105,8 +114,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   opens that list with the same filter.
 - **R23. How it was found.** One line says how many of how many were read; the
   steps with their numbers are folded.
-- **R24. After an answer.** *(not built yet)* Copy as text, ask again, right, not right with one of
-  four reasons. A verdict is kept without the question, the answer or the
+- **R24. After an answer.** Copy as text, ask again. *Not built yet:* right, not
+  right with one of four reasons. A verdict is kept without the question, the answer or the
   person's name in any figure shown.
 - **R25. What next.** *(not built yet)* Up to two further questions, chosen by the product from a
   fixed list for the records of the answer; the model does not write them.
@@ -120,8 +129,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   tab until it is answered, for that person and organization only, and is
   removed when they sign out.
 - **R28. Nothing found** says what was searched and offers the wider search.
-- **R29. The question box.** Enter asks, Shift+Enter breaks the line, Escape stops
-  an answer and then closes the panel, the up arrow brings the last question
+- **R29. The question box.** Enter asks, Shift+Enter breaks the line, Escape
+  closes the window and never stops an answer: only Stop does. The up arrow brings the last question
   back to be changed and asked as a new one. The conversation stays from page to
   page. The view follows new text only while the person is at its end.
 
@@ -254,7 +263,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 29. **Limit with an end** (R27). Given a person at their hourly limit, when they
     ask, then the card says at what time they can ask again, that it did not
     count, and gives an administrator the link to the limits.
-30. **Budget used up** (R27). Given the budget is used up, when the panel opens,
+30. **Budget used up** (R27). Given the budget is used up, when the window opens,
     then the question box is closed with the reason and the day it starts again;
     earlier conversations can still be read.
 31. **First open** (R20). Given a member who may read findings and not sensors, on
@@ -294,11 +303,23 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     person finds their question; another person on that browser does not.
 46. **Nothing found** (R28). Given no match among open findings, then it says so,
     and offers to look among closed ones.
-47. **Keys** (R29). Escape stops, a second Escape closes; the up arrow in an empty
-    box brings the last question back; the text does not jump while scrolled up.
+47. **Keys** (R29). Escape closes, also while an answer is written, and the answer
+    goes on; the focus returns to the button. The up arrow in an empty box brings
+    the last question back; the text does not jump while scrolled up.
 48. **Numbers for the administrator** *(not built yet)* (R35). Given answers, failures and verdicts of
     a week, then the totals match, and no name, question or answer is in them. With
     four people asking, no verdict is shown, and it says why.
+49. **Closed while it answers** (R17). Given a question, when the window is closed
+    before the answer, then the button shows when it is there, and the window
+    opens with the answer and the text that was being typed.
+50. **Another page** (R17, R21). Given the window opened on a finding, when the
+    person goes to another one, then it stays open, still uses the first and
+    offers the second with one button. Closed and opened there, it uses the second.
+51. **Nothing covered** (R17). Given selected rows, a save bar, or the end of a
+    long list, then the button covers none of their controls. A dialog of the page
+    lies above the window.
+52. **Nothing before it is opened** (R17). A page load makes no request for the
+    assistant and loads none of its code.
 
 ## Permissions and isolation
 
@@ -326,7 +347,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 
 - API: `/api/v1/assistant` (status, conversations, messages as server-sent
   events, cancel) and `/api/v1/organization/settings/ai/assistant`.
-- Pages: the Ask panel; Organization settings > AI >
+- Pages: the Ask button and window; Organization settings > AI >
   Assistant.
 - Defaults: off, `internal`, prompts not kept, 30 days, 30 questions an hour and
   200 a day.
@@ -341,7 +362,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 
 | Question | Answer |
 |---|---|
-| Dock from which width? | 1440 px. If three wide tables do not fit beside it there, a drawer at 1440 px too |
+| Beside the page or above it? | Above it, as a floating window: the page keeps its width |
 | May a person attach their question to a "not right"? | No. Someone else would read it, against R5: a verdict carries only its reason |
 | On by default for new organizations? | No. An administrator always turns it on (R13) |
 
@@ -367,7 +388,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | R14 | `TestBegin_Refusals`, `TestAsk_BudgetUsedUpSendsNothing`, `TestSpec_R14_ProviderFailureIsNotCounted`, `TestAssistant_CancelAndLimits`, `TestAssistantRunStore` |
 | R15 | `TestAIAssistantRepository_DB`, `TestMemberLifecycle_OffboardAndEraseRemoveWatches`, `TestStart_AnEmptyConversationGoesSoon` |
 | R16 | `TestAssistant_AuditHoldsNoContent` |
-| R17 | `panel.test.tsx`, `77-assistant-panel.spec.ts` |
+| R17, R21, R29 | `window.test.tsx`, `corner-clearance.test.tsx`, `panel.test.tsx`, `77-assistant-window.spec.ts` |
 | R20, R23, R27 (part) | `panel.test.tsx`, `lib.test.ts`, `TestStatus_BudgetSaysWhenItStartsAgain`, `TestSteps_HowMuchWasRead` |
 | R18 | `TestSpec_R18_LeftOutByDefault`, `TestAssistant_FindingsFollowTheListDefault` |
 | R22 (rows) | `TestRows_FiveOfTheRecordsRead`, `TestRows_TheReasonIsInert` (and its fuzz test), `TestRows_TheReasonIsChecked`, `TestRows_BrokenRowsAreLeftOut` |
@@ -375,5 +396,5 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | R27, R33 | `TestFailures_EachHasOneEnd`, `TestFailures_ConnectionLostAtEachStep`, `TestAssistant_CancelAndLimits` |
 | R19 | `cmd/assistant-eval`, `TestInjectionCorpus_RealModel` (with the evaluation set) |
 
-R17 and the parts marked "panel" come with the console panel; R19 with the
+R17 and the `.tsx` tests come with the console window; R19 with the
 evaluation set. Everything else is in the first pull request.

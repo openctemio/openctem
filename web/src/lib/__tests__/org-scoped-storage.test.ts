@@ -25,6 +25,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/assets/hooks/use-last-visit.ts': 'org-keyed',
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
+  // One entry, with the organization and the person it belongs to.
+  'src/features/assistant/lib/keep.ts': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
   'src/lib/logo-storage.ts': 'org-keyed',
   'src/lib/permission-storage.ts': 'org-keyed',

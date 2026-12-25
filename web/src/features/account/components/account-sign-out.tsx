@@ -6,6 +6,7 @@ import { LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { clearKept } from '@/features/assistant/lib/keep'
 import { useTranslation } from '@/context/i18n-provider'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
 import { useAuthStore } from '@/stores/auth-store'
@@ -30,6 +31,7 @@ export function AccountSignOutConfirm({
     onOpenChange(false)
     try {
       sessionStorage.removeItem('app_user')
+      clearKept()
     } catch {
       // Storage may be blocked; the cookies are what matter.
     }

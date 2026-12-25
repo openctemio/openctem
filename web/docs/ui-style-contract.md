@@ -1811,6 +1811,15 @@ sites pass nothing for them.
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
+**The lower right corner.** One thing floats there: the assistant's button, and
+its window once opened (`features/assistant/components/assistant-corner.tsx`).
+They lie above the page and its pinned bars, and under the top bar, dialogs,
+drawers and menus. A bar pinned to the bottom of a page (a save bar, the bar of
+selected rows) calls `useCornerBar(ref, shown)` from
+`components/ui/corner-clearance.ts`: button and window then rise above it when
+they would touch. No page sets an offset of its own. `Main` keeps room under the
+last row and the toaster stands beside the corner, both from the same module.
+
 #### Action menus: `ActionMenu`
 
 A "⋯" menu (row, card, page-header More, toolbar More, bulk More) is one

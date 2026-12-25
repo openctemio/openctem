@@ -8,6 +8,7 @@
 
 'use client'
 
+import { clearKept } from '@/features/assistant/lib/keep'
 import { useTransition } from 'react'
 import { useAuthStore } from '@/stores/auth-store'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -54,6 +55,7 @@ export function SignOutDialog({ open, onOpenChange, redirectTo }: SignOutDialogP
     // Clear sessionStorage user data
     try {
       sessionStorage.removeItem('app_user')
+      clearKept()
     } catch {
       // Ignore sessionStorage errors
     }
@@ -106,6 +108,7 @@ export function SignOutButton({
     // Clear sessionStorage user data
     try {
       sessionStorage.removeItem('app_user')
+      clearKept()
     } catch {
       // Ignore sessionStorage errors
     }

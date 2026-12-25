@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslation } from '@/context/i18n-provider'
@@ -120,8 +121,11 @@ export function TriagePhoneBar({
   onAction: (a: TriageAction) => void
 }) {
   const { t } = useTranslation()
+  const barRef = useRef<HTMLDivElement>(null)
+  useCornerBar(barRef)
   return (
     <div
+      ref={barRef}
       role="region"
       aria-label={t('findings.triageMode.phoneBar', 'Confirm, skip or go back')}
       data-testid="triage-phone-bar"

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCornerBar } from '@/components/ui/corner-clearance'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ShortcutKeys } from '@/components/layout/shortcut-keys'
@@ -64,6 +65,9 @@ export function SettingsSaveBar({
   const [leaveTo, setLeaveTo] = useState<string | null>(null)
   const submitRef = useRef<HTMLButtonElement>(null)
 
+  const barRef = useRef<HTMLDivElement>(null)
+  useCornerBar(barRef, dirty)
+
   useUnsavedChangesGuard(dirty, setLeaveTo)
 
   const save = useCallback(() => {
@@ -102,6 +106,7 @@ export function SettingsSaveBar({
       {dirty && (
         <>
           <div
+            ref={barRef}
             role="region"
             data-slot="settings-save-bar"
             aria-label={t('settings.saveBar.label', 'Unsaved changes')}
