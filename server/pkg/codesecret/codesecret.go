@@ -112,9 +112,11 @@ var (
 	// product: ctis keeps four characters, evidence writes a placeholder. A
 	// value that only holds asterisks or such a word is a value.
 	maskedValue = regexp.MustCompile(`^(?:[*•]+|\[?REDACTED\]?|.{4}\*{8}|«secret:[a-z_]{1,32}#[0-9]{1,4}»)$`)
-	filePath    = regexp.MustCompile(`^(?:\.{0,2}/|~/|[A-Za-z]:\\)[a-z0-9._\-]*[a-z][a-z0-9._\-]*(?:[/\\][a-z0-9._\-]+)+/?$`)
-	fileName    = regexp.MustCompile(`^[A-Za-z0-9_.\-/~]*[A-Za-z0-9_\-]\.(?i:ya?ml|json|toml|pem|key|crt|cer|jks|p12|pfx|txt|env|conf)$`)
-	version     = regexp.MustCompile(`^[\^~]?[0-9]{1,4}\.[0-9]{1,5}\.[0-9]{1,5}$`)
+	// prefixedMask is a mask after a start that may be public ("glpat-").
+	prefixedMask = regexp.MustCompile("^[^\\s*\"'`]{1,32}\\*{8}$")
+	filePath     = regexp.MustCompile(`^(?:\.{0,2}/|~/|[A-Za-z]:\\)[a-z0-9._\-]*[a-z][a-z0-9._\-]*(?:[/\\][a-z0-9._\-]+)+/?$`)
+	fileName     = regexp.MustCompile(`^[A-Za-z0-9_.\-/~]*[A-Za-z0-9_\-]\.(?i:ya?ml|json|toml|pem|key|crt|cer|jks|p12|pfx|txt|env|conf)$`)
+	version      = regexp.MustCompile(`^[\^~]?[0-9]{1,4}\.[0-9]{1,5}\.[0-9]{1,5}$`)
 	// lookup is a call that fetches the value; scripts inside YAML have them.
 	lookup    = regexp.MustCompile(`^(?i:[a-z0-9_.]*(?:get|read|load|fetch|lookup|find|env)[a-z0-9_.]*)\(.*\)$`)
 	fewDigits = regexp.MustCompile(`^[0-9]{1,3}$`)
@@ -187,7 +189,7 @@ func Mask(code, file string) string {
 	// "ſ" counts as an s where case is ignored.
 	lower := strings.ReplaceAll(strings.ToLower(code), "ſ", "s")
 	if sharedRulesApply(lower) {
-		code = ctis.RedactCodeSecrets(code)
+		code = sharedRules(code)
 	}
 	if !hinted(lower) {
 		return code
@@ -374,6 +376,47 @@ func replaceValue(re *regexp.Regexp, line string, name, value int, kind fileKind
 	return b.String() + line[last:]
 }
 
+// hiddenKey is a private key as ctis.SecretLines leaves it: the BEGIN and END
+// lines, or a text that ends before the END, and nothing between them but
+// masks and the number of hidden lines. What may stand beside them (a comment
+// sign, quotes, "\n") is too little to hold a secret.
+var hiddenKey = func() *regexp.Regexp {
+	const label = `(?:(?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY)-----`
+	const beside = "[ \\t\\\\nr\"'`+,;#*|>]{0,32}"
+	return regexp.MustCompile(`-----BEGIN ` + label + beside +
+		`(?:\r?\n[ \t]*\[hidden, [0-9]{1,6} lines\]\r?(?:\n` + beside + `)?)?(?:-----END ` + label + `|\z)`)
+}()
+
+// sharedRules applies ctis.RedactCodeSecrets to all but the keys hidden
+// before: it would take their kind and their line numbers away.
+func sharedRules(code string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range hiddenKey.FindAllStringIndex(code, -1) {
+		b.WriteString(ctis.RedactCodeSecrets(code[last:m[0]]))
+		b.WriteString(code[m[0]:m[1]])
+		last = m[1]
+	}
+	if last == 0 {
+		return ctis.RedactCodeSecrets(code)
+	}
+	return b.String() + ctis.RedactCodeSecrets(code[last:])
+}
+
+// isMask reports a value that is a mask and nothing else. A start that stays
+// readable must be one that ctis itself leaves of a token: a value that merely
+// ends in asterisks is a value.
+func isMask(v string) bool {
+	if maskedValue.MatchString(v) {
+		return true
+	}
+	if !prefixedMask.MatchString(v) {
+		return false
+	}
+	start := strings.TrimSuffix(v, Hidden)
+	return ctis.SecretLines(`password = "`+start+`0a1B2c3D4e5F6g7H8i9J"`) == `password = "`+v+`"`
+}
+
 // harmless reports a value that holds no secret: none at all, one masked
 // before, a type, a reference to where the secret is kept, or (outside
 // configuration) an expression.
@@ -383,7 +426,7 @@ func harmless(v string, kind fileKind) bool {
 	switch {
 	case c == "", c == "~", c[0] == '{', c[0] == '[':
 		return true
-	case maskedValue.MatchString(c):
+	case isMask(scheme.ReplaceAllString(c, "")):
 		return true
 	case strings.HasPrefix(c, "=="), strings.HasPrefix(c, "!="), strings.HasPrefix(c, "=>"):
 		return true

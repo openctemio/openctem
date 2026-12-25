@@ -56,8 +56,12 @@ const (
 	CodeRegionOrganizationsExist apierror.Code = "REGION_ORGANIZATIONS_EXIST"
 	// CodeAlertHostNotFound and CodeAlertHostBlocked: why an alert webhook
 	// address was refused. Only a platform owner can change that address.
-	CodeAlertHostNotFound    apierror.Code = "ALERT_HOST_NOT_FOUND"
-	CodeAlertHostBlocked     apierror.Code = "ALERT_HOST_BLOCKED"
+	CodeAlertHostNotFound apierror.Code = "ALERT_HOST_NOT_FOUND"
+	CodeAlertHostBlocked  apierror.Code = "ALERT_HOST_BLOCKED"
+	// CodeIdPHostNotFound and CodeIdPHostBlocked: the same for the issuer of
+	// the console's identity provider.
+	CodeIdPHostNotFound      apierror.Code = "IDP_HOST_NOT_FOUND"
+	CodeIdPHostBlocked       apierror.Code = "IDP_HOST_BLOCKED"
 	CodeSettingTestFailed    apierror.Code = "SETTING_TEST_FAILED"
 	CodeSettingNotConfigured apierror.Code = "SETTING_NOT_CONFIGURED"
 )

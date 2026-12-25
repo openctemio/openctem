@@ -160,9 +160,9 @@ type Repository interface {
 	DeleteGateBaseline(ctx context.Context, tenantID, assetID shared.ID) error
 
 	// ClearCarriedCapabilities drops from a run's carried failed
-	// capabilities those the tool registry says the named tool provides (a
-	// report naming that tool arrived).
-	ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, tool string) error
+	// capabilities those the report behind the label did (its tool stated
+	// it, or does nothing else).
+	ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, label ToolLabel) error
 
 	CreateOverride(ctx context.Context, o *GateOverride) error
 	ListOverrides(ctx context.Context, tenantID shared.ID, assetID *shared.ID, scope *shared.DataScope) ([]GateOverride, error)
@@ -171,11 +171,11 @@ type Repository interface {
 	// ActiveOverride returns the newest unrevoked, unexpired override that
 	// covers the commit, or nil.
 	ActiveOverride(ctx context.Context, tenantID, assetID shared.ID, sha string, now time.Time) (*GateOverride, error)
-	// MissingExpectedCapabilities returns the capabilities the run's
-	// repository is expected to report (its coverage expectation; an empty
-	// list means every capability) that no tool the run reported has, per
-	// the tool catalog. None when the repository has no expectation.
-	MissingExpectedCapabilities(ctx context.Context, tenantID, runID shared.ID) ([]string, error)
+	// ExpectedScanGaps returns the capabilities the run's repository is
+	// expected to report (its coverage expectation; an empty list means every
+	// capability) that no run of the same pipeline did. None when the
+	// repository has no expectation.
+	ExpectedScanGaps(ctx context.Context, tenantID, runID shared.ID) ([]ScanGap, error)
 
 	PipelineRepository
 	CoverageRepository
@@ -195,6 +195,8 @@ var (
 type CoverageRepository interface {
 	ListRepositories(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, limit int) ([]RepositoryRef, error)
 	CoverageObservations(ctx context.Context, tenantID shared.ID, since time.Time) ([]CoverageObservation, error)
+	OtherBranchScans(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) (map[shared.ID]OtherBranchScan, error)
+	LastBranchVerdicts(ctx context.Context, tenantID shared.ID, pipelineIDs []shared.ID) (map[shared.ID]BranchVerdict, error)
 	ListExpectations(ctx context.Context, tenantID shared.ID) (map[shared.ID]Expectation, error)
 	UpsertExpectation(ctx context.Context, e *Expectation) error
 	DeleteExpectation(ctx context.Context, tenantID, assetID shared.ID) error

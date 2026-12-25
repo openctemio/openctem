@@ -615,6 +615,7 @@
   "org.onboarding.verifyFirst": "Verify your email address to see the organizations you can join. Check your inbox for the link.",
   "org.onboarding.waiting": "Waiting for approval",
   "org.onboarding.waitingHint": "The organization's administrators have your request. You will get an email when they decide.",
+  "org.onboarding.waitingHintNoEmail": "The organization's administrators have your request. This server cannot send email, so ask them for the answer.",
   "org.onboarding.yourCompany": "Your company on {product}",
   "org.onboarding.yourCompanyDesc": "This organization verified your email domain and lets colleagues join.",
   "org.organizationSuspended": "Suspended. Ask one of its owners; if you own it, contact support.",

@@ -27,7 +27,6 @@
   "features/import-mappings/components/transform-dialog.tsx": 1,
   "features/integrations/components/jira-webhook-dialog.tsx": 1,
   "features/programs/components/program-form.tsx": 1,
-  "features/repositories/components/repository-workspace.tsx": 1,
   "features/ticket-mapping/components/workflow-mapper.tsx": 2,
   "features/tools/components/tool-availability.tsx": 1,
   "features/vulnerabilities/components/list/vuln-list-cells.tsx": 1,

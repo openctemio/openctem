@@ -197,6 +197,6 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 				return fmt.Errorf("erase account: %w", err)
 			}
 		}
-		return nil
+		return forgetPersonInDeletedLinks(ctx, tx, userID)
 	})
 }

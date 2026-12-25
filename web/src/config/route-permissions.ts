@@ -552,6 +552,8 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
   },
   '/ci-cd': {
     permission: Permission.CIRead,
+    // Only the Runs of the person's repositories (ci-runners/lib/runs-only.ts).
+    orPermissions: [Permission.CIRunsRead],
     module: Module.Scans,
   },
   // GitHub App setup redirect (RFC-077): binding needs scans:ci:write.
