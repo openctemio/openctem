@@ -73,7 +73,7 @@ plain reason, and offers the link when the mail did not leave.
 
 ## Interface
 
-- `GET /api/v1/tenants/{tenant}/invitations/{invitationId}/email` answers
+- `GET /api/v1/organization/invitations/{invitation_id}/email` answers
   `{"state": "sending|handed_over|refused|given_up|not_configured|unknown", "reason": "..."}`.
 - The dialog asks every 2 seconds, for 20 seconds at most, only while it shows a new invitation. After
   "Resend email" the page asks the same way and shows the result as a notice.

@@ -123,8 +123,6 @@ func registerTenantRoutes(
 		r.POST("/users", h.CreateUser, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersWrite), requireStepUpSensitive())
 		r.POST("/users/{userId}/setup-link", h.ReissueSetupLink, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersWrite))
 		r.POST("/invitations/{invitationId}/resend", h.ResendInvitation, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))
-		// What became of the e-mail: handed over, refused or not known.
-		r.GET("/invitations/{invitationId}/email", h.GetInvitationEmail, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))
 		// A new link without email (servers that cannot send mail, lost links)
 		// and renewal of an expired invitation: rotate the token, return it once.
 		r.POST("/invitations/{invitationId}/link", h.RegenerateInvitationLink, middleware.RequireTeamAdmin(), tenantPerm(permission.MembersInvite))
@@ -332,6 +330,8 @@ func registerOrganizationMemberRoutes(router Router, localAuth *handler.LocalAut
 		// same gate as creating an invitation.
 		router.Group("/api/v1/organization/invitations", func(r Router) {
 			r.POST("/preview", tenantH.PreviewInvitation, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
+			// What became of the e-mail: handed over, refused or not known.
+			r.GET("/{invitation_id}/email", tenantH.GetInvitationEmail, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
 		}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 	}
 	if tenantH != nil {

@@ -281,7 +281,6 @@ export function InviteUserDialog({
                 )}
                 {tenantSlug && (
                   <InvitationMailStatus
-                    tenantSlug={tenantSlug}
                     invitationId={link.id}
                     email={link.email}
                     hasLink={!!link.url}

@@ -38,7 +38,6 @@ const wait = (ms: number, signal: AbortSignal) =>
  * that fails is "not known", never success.
  */
 export async function followInvitationMail(
-  tenantSlug: string,
   invitationId: string,
   signal: AbortSignal
 ): Promise<InvitationMail> {
@@ -47,7 +46,7 @@ export async function followInvitationMail(
     if (signal.aborted) break
     try {
       const mail = await fetcherWithOptions<InvitationMail>(
-        tenantEndpoints.invitationEmail(tenantSlug, invitationId),
+        tenantEndpoints.invitationEmail(invitationId),
         { signal }
       )
       if (mail.state !== 'sending') return mail

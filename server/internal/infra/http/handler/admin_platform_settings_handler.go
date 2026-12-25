@@ -172,7 +172,7 @@ func (h *AdminPlatformSettingsHandler) writeSettingError(w http.ResponseWriter, 
 		errors.Is(err, vulnfeedsources.ErrLockedByEnvironment):
 		apierror.New(http.StatusConflict, CodeSettingLockedByEnvironment, err.Error()).WriteJSON(w)
 	case errors.Is(err, platformcaptcha.ErrSecretUnchecked): //errmap:ok its own code: the console then offers the deliberate save
-		apierror.New(http.StatusConflict, CodeCaptchaSecretUnchecked, err.Error()).WriteJSON(w)
+		apierror.New(http.StatusConflict, CodeCaptchaSecretUnchecked, "The CAPTCHA service could not be reached, so the secret key was not checked. Nothing was saved.").WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrAlreadySet):
 		apierror.New(http.StatusConflict, CodeRegionAlreadySet, err.Error()).WriteJSON(w)
 	case errors.Is(err, deploymentregion.ErrOrganizationsExist):
@@ -843,10 +843,10 @@ func (h *AdminPlatformSettingsHandler) UpdateAlertWebhook(w http.ResponseWriter,
 		req.Version, middleware.ClientIP(r), r.UserAgent())
 	switch {
 	case errors.Is(err, platformalert.ErrHostNotFound): //errmap:ok its own code: the page names the next step for it
-		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, err.Error()).WriteJSON(w)
+		apierror.New(http.StatusBadRequest, CodeAlertHostNotFound, "The host name was not found.").WriteJSON(w)
 		return
 	case errors.Is(err, platformalert.ErrHostBlocked): //errmap:ok its own code: the page names the next step for it
-		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, err.Error()).WriteJSON(w)
+		apierror.New(http.StatusBadRequest, CodeAlertHostBlocked, "The host has a private or reserved address that is not open.").WriteJSON(w)
 		return
 	case err != nil:
 		h.writeSettingError(w, "alert webhook", err)

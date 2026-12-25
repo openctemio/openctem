@@ -432,8 +432,8 @@ export const tenantEndpoints = {
    * What became of the invitation's email (GET): handed over to the mail
    * server, refused, or not known.
    */
-  invitationEmail: (tenantIdOrSlug: string, invitationId: string) =>
-    `${API_BASE.TENANTS}/${tenantIdOrSlug}/invitations/${invitationId}/email`,
+  invitationEmail: (invitationId: string) =>
+    `/api/v1/organization/invitations/${invitationId}/email`,
 
   /**
    * Resend invitation email (POST) — re-queues the email without

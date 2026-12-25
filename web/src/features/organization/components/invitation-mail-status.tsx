@@ -15,12 +15,10 @@ import { invitationMailText, invitationNeedsLink } from '../lib/invitation-mail-
  * points to the link.
  */
 export function InvitationMailStatus({
-  tenantSlug,
   invitationId,
   email,
   hasLink,
 }: {
-  tenantSlug: string
   invitationId: string
   email: string
   /** The link is on screen below; otherwise it is in the Invitations list. */
@@ -31,11 +29,11 @@ export function InvitationMailStatus({
 
   useEffect(() => {
     const stop = new AbortController()
-    void followInvitationMail(tenantSlug, invitationId, stop.signal).then((result) => {
+    void followInvitationMail(invitationId, stop.signal).then((result) => {
       if (!stop.signal.aborted) setMail(result)
     })
     return () => stop.abort()
-  }, [tenantSlug, invitationId])
+  }, [invitationId])
 
   const { title, body } = invitationMailText(t, mail, email)
   const needsLink = invitationNeedsLink(mail)

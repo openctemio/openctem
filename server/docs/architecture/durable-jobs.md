@@ -67,7 +67,7 @@ durable-jobs controller (every 5 s, every replica)
   worker writes `tenant_invitations.email_accepted_at`, only while the
   invitation still has the mailed token. A completed row is deleted, so a
   missing row is not a success. A refusal stores one of five reasons in front of
-  `last_error`; `GET /tenants/{tenant}/invitations/{id}/email` returns that
+  `last_error`; `GET /organization/invitations/{invitation_id}/email` returns that
   reason and never the text ([spec](../specs/invitation-mail-result.md)).
 - **No echo loop:** only OpenCTEM-initiated status changes queue a push; the
   inbound ticket webhooks update findings through another path.

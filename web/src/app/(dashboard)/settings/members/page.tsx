@@ -1263,11 +1263,7 @@ export default function UsersPage() {
       })
       toast.info(t('org.invitations.resent'))
       mutateInvitations()
-      const mail = await followInvitationMail(
-        tenantSlug,
-        invitation.id,
-        new AbortController().signal
-      )
+      const mail = await followInvitationMail(invitation.id, new AbortController().signal)
       const { title, body } = invitationMailText(t, mail, invitation.email)
       if (invitationNeedsLink(mail)) {
         toast.warning(title, { description: `${body} ${t('org.inviteMail.useListLink')}` })
