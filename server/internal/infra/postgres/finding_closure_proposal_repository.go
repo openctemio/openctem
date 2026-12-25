@@ -28,13 +28,27 @@ var _ vulnerability.ClosureProposalRepository = (*FindingRepository)(nil)
 // maxProposalEvidenceBytes bounds the evidence a proposal stores.
 const maxProposalEvidenceBytes = 4096
 
+// onDefaultBranchSQL is true when finding f is of its repository's default
+// branch.
+const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
+	WHERE pb.id = f.branch_id AND pb.repository_id = f.asset_id AND pb.is_default)`
+
+// proposalBranchSQL is true when a person may close finding f from a proposal
+// as far as its branch goes: it has none (a host, an application), or it is of
+// the repository's default branch and no other counting branch has it open,
+// the rule of the automatic close (ResolveRepoCoverageStale). A finding that
+// lives only on a side branch is not one of the repository's findings yet.
+var proposalBranchSQL = `(f.branch_id IS NULL OR (
+	` + onDefaultBranchSQL + `
+	AND NOT ` + openOnOtherCountingBranchSQL("f") + `))`
+
 // proposalEligibleSQL is true for a pending proposal that a person may still
-// confirm: the finding is open (a status a platform close starts from), not
-// a secret or a protected source, and not seen after the proposal's
-// evidence.
+// confirm: the finding is open (a status a platform close starts from), on no
+// side branch, not a secret or a protected source, and not seen after the
+// proposal's evidence. The list, its count and the confirm share it.
 var proposalEligibleSQL = `p.state = 'pending'
 	AND f.status IN ` + autoResolveFromSQL + `
-	AND f.branch_id IS NULL
+	AND ` + proposalBranchSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources + `
 	AND NOT ` + secretFindingSQL("f") + `
 	AND COALESCE(f.last_seen_at, f.created_at) <= p.evidence_at`
@@ -106,17 +120,21 @@ func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID
 }
 
 // CancelStaleClosureProposals cancels the tenant's pending proposals whose
-// finding was seen after the evidence (seen_again) or is no longer open
-// (status_changed).
+// finding is no longer open (status_changed), was seen after the evidence
+// (seen_again), or is of a repository but not of its default branch any more
+// (not_default_branch). One that a protected branch still has open stays
+// pending, unlisted: it is true again once that branch is fixed.
 func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, tenantID shared.ID) (int, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE finding_closure_proposals p
 		SET state = 'canceled', decided_at = now(),
-			reason = CASE WHEN f.status IN `+autoResolveFromSQL+` THEN 'seen_again' ELSE 'status_changed' END
+			reason = CASE WHEN f.status NOT IN `+autoResolveFromSQL+` THEN 'status_changed'
+				WHEN COALESCE(f.last_seen_at, f.created_at) > p.evidence_at THEN 'seen_again' ELSE 'not_default_branch' END
 		FROM findings f
 		WHERE p.tenant_id = $1 AND p.state = 'pending'
 			AND f.tenant_id = p.tenant_id AND f.id = p.finding_id
-			AND (f.status NOT IN `+autoResolveFromSQL+` OR COALESCE(f.last_seen_at, f.created_at) > p.evidence_at)`,
+			AND (f.status NOT IN `+autoResolveFromSQL+` OR COALESCE(f.last_seen_at, f.created_at) > p.evidence_at
+				OR (f.branch_id IS NOT NULL AND NOT `+onDefaultBranchSQL+`))`,
 		tenantID.String())
 	if err != nil {
 		return 0, fmt.Errorf("cancel stale closure proposals: %w", err)

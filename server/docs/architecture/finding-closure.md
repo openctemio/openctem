@@ -141,6 +141,10 @@ flowchart TD
   closing mode: under `off` nothing is proposed; otherwise every candidate the
   mode would close or propose is proposed in Ready to close
   (`coverage_autoresolve.go`).
+  This holds for a scan command and for a CI run of the default branch
+  (`ci_coverage.go`): the findings of a repository are listed there too, while
+  those that live only on a side branch are not
+  (`finding-verification-plan.md`, "Ready to close").
 - A retest that confirms a fix with the organization's retest setting
   `auto_resolve` on also passes the closing mode (method `retest_verified`,
   `internal/app/retest/closing_mode.go`): `auto` resolves, `review` records a

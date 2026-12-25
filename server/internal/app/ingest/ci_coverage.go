@@ -81,6 +81,7 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 		out.Reason = coverageDisabled
 		return out
 	}
+	s.cancelStaleProposals(ctx, in.TenantID)
 	br := in.Branch
 	for _, t := range in.Tools {
 		tool := t.Name
