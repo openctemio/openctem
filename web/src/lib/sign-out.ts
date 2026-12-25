@@ -62,7 +62,7 @@ function withUnconfirmed(target: string): string {
  * page. Returns false, with everything as it was, when it is still signed in.
  */
 export async function signOut(target = '/login', onSignedOut?: () => void): Promise<boolean> {
-  let confirmed = true
+  let confirmed: boolean
   try {
     let res = await send()
     if (res.status === 403) {

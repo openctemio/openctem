@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -108,11 +108,11 @@ describe('signing out', () => {
   it('no button signs out through a server action', () => {
     const files: string[] = []
     const walk = (dir: string) => {
-      for (const n of readdirSync(dir)) {
-        const f = join(dir, n)
-        if (statSync(f).isDirectory()) {
-          if (n !== '__tests__') walk(f)
-        } else if (/\.tsx?$/.test(n) && !/\.test\./.test(n)) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const f = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (entry.name !== '__tests__') walk(f)
+        } else if (/\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name)) {
           if (readFileSync(f, 'utf8').includes('localLogoutAction'))
             files.push(relative(process.cwd(), f))
         }
