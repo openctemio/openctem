@@ -306,7 +306,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	extendWriteTime(w)
+	extendWriteTime(w, llm.MaxCheckTime)
 	res, err := h.store.Test(r.Context(), tenantID, req.update(), h.actx(r))
 	if err != nil {
 		h.fail(w, err)

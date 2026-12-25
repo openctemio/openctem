@@ -25,7 +25,10 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
+// noTenantMiddlewares leaves out the tenant chain for one test, which signs its
+// people in itself.
+func noTenantMiddlewares(t *testing.T) {
+	t.Helper()
 	saved := []Middleware{csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware,
 		permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware, dataScopeGuardMiddleware}
 	t.Cleanup(func() {
@@ -36,7 +39,10 @@ func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
 	csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware = nil, nil, nil
 	permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware = nil, nil, nil
 	dataScopeGuardMiddleware = nil
+}
 
+func TestAIRun_ReadableLikeItsFinding_DB(t *testing.T) {
+	noTenantMiddlewares(t)
 	h := newCampaignHarness(t)
 	h.exec(`UPDATE tenant_members SET role = 'admin' WHERE tenant_id = $1 AND user_id = $2`, h.tenant.String(), h.admin.String())
 	db := &postgres.DB{DB: h.db}
