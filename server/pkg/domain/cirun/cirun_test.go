@@ -335,7 +335,7 @@ func TestEvaluate(t *testing.T) {
 	for i := range 80 {
 		many = append(many, RunFinding{Fingerprint: strings.Repeat("x", i+1), Severity: "critical", Status: "new"})
 	}
-	if v := eval(all, many, nil); len(v.Reasons) > maxReasons+1 || v.Summary.Blocking != 80 {
+	if v := eval(all, many, nil); len(v.Reasons) > MaxReasons+1 || v.Summary.Blocking != 80 {
 		t.Fatalf("cap: %d reasons, %d blocking", len(v.Reasons), v.Summary.Blocking)
 	}
 }
