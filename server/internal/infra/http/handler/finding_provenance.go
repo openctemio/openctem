@@ -5,8 +5,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
-	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
