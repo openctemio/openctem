@@ -699,6 +699,12 @@ function formatTimeAgo(dateString: string | undefined | null, t: TFn): string {
 // Tab Components
 // ============================================
 
+// A finding in a list of this page. On a phone the text has a line of its own
+// and every badge stands under it; from sm on, all are side by side.
+const FINDING_ROW = 'flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-4'
+const FINDING_ROW_TEXT = 'order-first w-full min-w-0 sm:order-none sm:w-auto sm:flex-1'
+const FINDING_ROW_BADGES = 'contents sm:flex sm:gap-2'
+
 // Overview Tab
 function OverviewTab({
   repository,
@@ -838,7 +844,7 @@ function OverviewTab({
           <CardContent>
             {defaultBranch ? (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <div className="flex items-center gap-2">
                     <code className="text-sm bg-muted px-2 py-1 rounded">{defaultBranch.name}</code>
                     <BranchStatusBadge status={defaultBranch.scan_status} />
@@ -1026,11 +1032,14 @@ function OverviewTab({
               .map((finding) => (
                 <div
                   key={finding.id}
-                  className="flex items-center gap-4 p-3 rounded-lg border hover:bg-muted/50 cursor-pointer"
+                  className={cn(
+                    FINDING_ROW,
+                    'p-3 rounded-lg border hover:bg-muted/50 cursor-pointer'
+                  )}
                   onClick={() => router.push(`/findings/${finding.id}`)}
                 >
                   <SeverityCountBadge severity={finding.severity} />
-                  <div className="flex-1 min-w-0">
+                  <div className={FINDING_ROW_TEXT}>
                     <span className="block truncate text-sm font-medium">{finding.title}</span>
                     {finding.file_path && (
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -1039,7 +1048,7 @@ function OverviewTab({
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className={cn(FINDING_ROW_BADGES, 'sm:items-center')}>
                     <FindingStatusBadge status={finding.status} />
                     <SLAStatusBadge
                       status={finding.sla_status}
@@ -1653,11 +1662,11 @@ function FindingsTab({
                 className="p-4 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
                 onClick={() => router.push(`/findings/${finding.id}`)}
               >
-                <div className="flex items-start gap-4">
-                  <div className="shrink-0 mt-1">
+                <div className={cn(FINDING_ROW, 'sm:items-start')}>
+                  <div className="shrink-0 sm:mt-1">
                     <SeverityCountBadge severity={finding.severity} />
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className={FINDING_ROW_TEXT}>
                     {/* Title leads; the raw UUID is dropped from the row (it's
                         machine noise — the row is clickable to the detail page). */}
                     <h4 className="font-medium leading-snug">{finding.title}</h4>
@@ -1712,7 +1721,7 @@ function FindingsTab({
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-2">
+                  <div className={cn(FINDING_ROW_BADGES, 'sm:flex-col sm:items-end')}>
                     <FindingStatusBadge status={finding.status} />
                     <SLAStatusBadge
                       status={finding.sla_status}
