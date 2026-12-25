@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/aimask"
@@ -65,6 +66,9 @@ type Input struct {
 	// (already limited to the AI agent's scope and ceiling). Each excerpt is
 	// masked with the run's key, fenced, and labeled kb:<ordinal>.
 	Knowledge []Excerpt
+	// Evidence is what a scanner recorded, already cleaned and limited to the
+	// connection and the ceiling (aievidence). nil: none.
+	Evidence *aievidence.Evidence
 }
 
 // Excerpt is one retrieved knowledge excerpt.
@@ -173,7 +177,8 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 		return nil, err
 	}
 
-	cands := candidates(in)
+	words := aievidence.ScannerWords(in.Finding)
+	cands := candidates(in, words)
 	names := make([]aipolicy.Field, 0, len(cands))
 	for _, c := range cands {
 		names = append(names, c.field)
@@ -202,7 +207,7 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 	}
 	sort.Slice(withheld, func(i, j int) bool { return withheld[i] < withheld[j] })
 
-	out := &Bundle{FieldsWithheld: withheld, DataClass: aipolicy.ClassPublic, Masker: m}
+	out := &Bundle{FieldsWithheld: withheld, DataClass: aipolicy.ClassPublic, Masker: m, InjectionSuspected: words.Hidden}
 	for _, c := range cands {
 		if !ok[c.field] {
 			continue
@@ -233,6 +238,7 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 			out.DataClass = fc
 		}
 	}
+	evidenceFacts := out.addEvidence(in, m)
 	if len(out.Fields) == 0 {
 		return nil, ErrEmpty
 	}
@@ -246,7 +252,7 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 			out.DataClass = aipolicy.ClassInternal
 		}
 	}
-	out.Facts = m.Facts()
+	out.Facts = append(m.Facts(), evidenceFacts...)
 	out.Text, out.InjectionSuspected = render(out, out.InjectionSuspected)
 	out.Digest = digest(out.Fields, out.Facts, out.Knowledge)
 	return out, nil
@@ -344,7 +350,7 @@ func seed(m *aimask.Masker, in Input) {
 	}
 }
 
-func candidates(in Input) []candidate {
+func candidates(in Input, words aievidence.Words) []candidate {
 	f := in.Finding
 	var c []candidate
 	add := func(field aipolicy.Field, v string, untrusted, mask bool) {
@@ -368,6 +374,8 @@ func candidates(in Input) []candidate {
 	}
 	// Masked where it is read too, whatever wrote it.
 	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
+	add(aipolicy.FieldFindingMessage, words.Message, true, true)
+	add(aipolicy.FieldFindingAdvice, words.Advice, true, true)
 	add(aipolicy.FieldFindingExposure, strconv.FormatBool(f.IsInternetAccessible()), false, false)
 	add(aipolicy.FieldFindingDataExposure, string(f.DataExposureRisk()), false, false)
 	add(aipolicy.FieldFindingCompliance, strings.Join(f.ComplianceImpact(), ", "), true, false)

@@ -74,10 +74,14 @@ type MaskingService struct {
 	// data (real_data.go). nil: every connection is masked.
 	settings tenant.AISettingsRepository
 	grants   tenant.AIRealDataRepository
-	notifier LooseningNotifier
-	ownNames OwnNames
-	log      *logger.Logger
-	now      func() time.Time
+	// evidence and evidenceStore serve the switch for what scanners recorded
+	// (evidence.go). nil: no connection gets any.
+	evidence      EvidenceSource
+	evidenceStore tenant.AIEvidenceRepository
+	notifier      LooseningNotifier
+	ownNames      OwnNames
+	log           *logger.Logger
+	now           func() time.Time
 }
 
 // NewMaskingService builds the service. findings, assets and tenants may be
@@ -194,7 +198,7 @@ func (s *MaskingService) SaveMasking(ctx context.Context, tenantID string, in Ma
 		WithMessage(msg).
 		WithSeverity(audit.SeverityHigh)
 	s.logAudit(ctx, actx, event)
-	next.Connections = cur.Connections
+	next.Connections, next.Evidence = cur.Connections, cur.Evidence
 	return s.view(ctx, tid, next)
 }
 
@@ -259,7 +263,7 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	// The preview shows what the connection in use gets, but never a secret,
 	// whether or not secret values are sent.
 	masker := policy.MaskerPolicyFor(conn).SecretsMasked()
-	bin, err := s.bundleInput(ctx, tid, f, ceiling, masker, key)
+	bin, err := s.bundleInput(ctx, tid, f, ceiling, conn, masker, key)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
@@ -302,10 +306,10 @@ func (s *MaskingService) BundleInput(ctx context.Context, tenantID shared.ID, f 
 	if err != nil {
 		return aibundle.Input{}, err
 	}
-	return s.bundleInput(ctx, tenantID, f, ceiling, policy.MaskerPolicyFor(conn), runKey)
+	return s.bundleInput(ctx, tenantID, f, ceiling, conn, policy.MaskerPolicyFor(conn), runKey)
 }
 
-func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, policy aimask.Policy, key []byte) (aibundle.Input, error) {
+func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, policy aimask.Policy, key []byte) (aibundle.Input, error) {
 	bin := aibundle.Input{TenantID: tid, Finding: f, Ceiling: ceiling, Policy: policy, RunKey: key}
 	// The organization's and the asset's names are seeded identifiers the
 	// masker replaces wherever they appear. Without them the text would go out
@@ -336,6 +340,17 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 		case known:
 			bin.CheckedNames, bin.OwnNames = names, own
 		}
+	}
+	if s.evidence != nil {
+		var hosts []string
+		if bin.Asset != nil {
+			hosts = bin.Asset.Identifiers
+		}
+		ev, err := s.evidence.ForFinding(ctx, f, conn, ceiling, hosts)
+		if err != nil { // fail closed: the run is tried again
+			return aibundle.Input{}, err
+		}
+		bin.Evidence = &ev
 	}
 	return bin, nil
 }

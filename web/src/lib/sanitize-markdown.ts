@@ -87,10 +87,9 @@ export interface HastNode {
  * member-written description could embed a tracking pixel and learn the
  * viewer's IP address and timing. An absolute http(s) source on another
  * origin is therefore never loaded; it becomes a plain link the viewer may
- * click. Relative paths (including the attachments API) and same-origin
- * sources keep rendering.
+ * click. The same test marks links that leave the app.
  */
-function isRemoteImageSource(raw: unknown): boolean {
+function isRemoteSource(raw: unknown): boolean {
   if (typeof raw !== 'string') return false
   const url = normaliseURL(raw)
   if (!/^https?:/i.test(url)) return false
@@ -99,6 +98,32 @@ function isRemoteImageSource(raw: unknown): boolean {
     return new URL(url).origin !== self
   } catch {
     return true
+  }
+}
+
+/** The address of one uploaded file, the only thing content may load. */
+const ATTACHMENT_PATH_RE = /^\/api\/v1\/attachments\/[A-Za-z0-9-]+$/
+
+/**
+ * What an element may fetch while the page renders: an uploaded file, or
+ * nothing (`#...`, the placeholder of a running upload). Any other address of
+ * this site could answer with a redirect to another one, so it is not loaded.
+ * The parsed path decides, so dot segments cannot pass for an attachment.
+ */
+function isLoadableSource(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false
+  const url = normaliseURL(raw)
+  if (url.startsWith('#')) return true
+  try {
+    const self = typeof window !== 'undefined' ? window.location.href : 'https://app.invalid/'
+    const parsed = new URL(url, self)
+    return (
+      parsed.origin === new URL(self).origin &&
+      parsed.search === '' &&
+      ATTACHMENT_PATH_RE.test(parsed.pathname)
+    )
+  } catch {
+    return false
   }
 }
 
@@ -229,7 +254,8 @@ function neutralise(node: HastNode): void {
  *  3. URL attrs with non-whitelisted scheme → rewrite to `#`.
  *  4. class → only the classes the pipeline itself emits.
  *  5. id and in-page `#fragment` links → `user-content-` prefix.
- *  6. Remote (other-origin) <img> → plain link to the URL, never auto-loaded.
+ *  6. <img> that is not an uploaded file → plain link to the URL, never
+ *     auto-loaded.
  *  7. Links to another origin → rel="noopener noreferrer nofollow" and
  *     referrerpolicy="no-referrer".
  */
@@ -280,20 +306,19 @@ export function sanitiseNode(node: HastNode, _index?: number, _parent?: HastNode
     if (id) props.id = id
     else delete props.id
   }
-  if (tag === 'img' && isRemoteImageSource(props.src)) {
+  if (tag === 'img' && 'src' in props && !isLoadableSource(props.src)) {
     const src = String(props.src)
     node.tagName = 'a'
-    node.properties = { href: src, ...externalLinkProps() }
+    node.properties = { href: src, ...(isRemoteSource(src) ? externalLinkProps() : {}) }
     node.children = [{ type: 'text', value: src }]
     return
   }
   // Any other element that fetches its src on render (video, audio, source,
-  // track) gets the same rule: a remote source is never loaded.
-  if (tag !== 'img' && isRemoteImageSource(props.src)) {
+  // track) gets the same rule.
+  if (tag !== 'img' && 'src' in props && !isLoadableSource(props.src)) {
     props.src = '#'
   }
-  // Same origin test as images: absolute http(s) on another origin.
-  if (tag === 'a' && isRemoteImageSource(props.href)) {
+  if (tag === 'a' && isRemoteSource(props.href)) {
     Object.assign(props, externalLinkProps())
   }
 

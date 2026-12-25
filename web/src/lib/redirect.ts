@@ -182,23 +182,6 @@ export function isHttpsUrl(url: unknown): url is string {
   }
 }
 
-export function isInternalUrl(url: string): boolean {
-  try {
-    // Internal paths always start with /
-    if (url.startsWith('/') && !url.startsWith('//')) {
-      return true
-    }
-
-    // Parse as absolute URL
-    const parsed = new URL(url, env.app.url)
-    const appOrigin = new URL(env.app.url).origin
-
-    return parsed.origin === appOrigin
-  } catch {
-    return false
-  }
-}
-
 /**
  * Sanitizes URL for display purposes
  * Removes sensitive information like tokens from URL

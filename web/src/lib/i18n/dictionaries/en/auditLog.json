@@ -27,6 +27,8 @@
   "auditLog.action.ai_knowledge.source_rejected": "AI knowledge source rejected",
   "auditLog.action.ai_knowledge.source_updated": "AI knowledge source updated",
   "auditLog.action.ai_settings.auto_triage_updated": "AI settings auto triage updated",
+  "auditLog.action.ai_settings.evidence_allowed": "AI model gets what scanners recorded",
+  "auditLog.action.ai_settings.evidence_stopped": "AI model no longer gets what scanners recorded",
   "auditLog.action.ai_settings.masking_previewed": "AI settings masking previewed",
   "auditLog.action.ai_settings.masking_updated": "AI settings masking updated",
   "auditLog.action.ai_settings.opt_in_migrated": "AI settings opt in migrated",
