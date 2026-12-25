@@ -183,7 +183,7 @@ func (s *Service) recordReceipt(ctx context.Context, agt *sensor.Sensor, tenantI
 				break
 			}
 			if output.ContractMismatchRefs[report.Findings[i].AssetRef] {
-				d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: i, Code: ingestreceipt.ErrorContractMismatch})
+				d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: output.sentIndex(i), Code: ingestreceipt.ErrorContractMismatch})
 			}
 		}
 	}

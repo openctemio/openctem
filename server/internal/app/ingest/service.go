@@ -605,6 +605,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	}
 	if holds != nil {
 		output.HeldAssetRefs, output.HeldFindings, output.HoldLost = holds.assetRefs, holds.findings, holds.lost
+		output.findingsLeft(sentFindings, holds.findings)
 	}
 	addRefusedItems(output, sent, holds, opts.RefusedItems)
 	if mismatched != nil {
@@ -817,6 +818,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			opts.RequireAssetForFindings, scope, sourceIdentity(agt, binding, opts, report)); err != nil {
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
+		}
+		for i := range output.FailedFindings {
+			output.FailedFindings[i].Index = output.sentIndex(output.FailedFindings[i].Index)
 		}
 		if output.retryErr != nil {
 			// A finding write failed for a transient reason: the findings

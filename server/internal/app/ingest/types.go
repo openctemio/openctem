@@ -448,6 +448,9 @@ type Output struct {
 	// FailedFindings contains detailed info about findings that failed to save.
 	// This is used for audit logging and debugging purposes.
 	FailedFindings []FailedFinding `json:"-"` // Not exposed in API response
+	// findingAt is, for each finding still in the report, its index in the
+	// report as it was sent; nil while none has left it (finding_index.go).
+	findingAt []int
 
 	// AssetMap maps each CTIS asset id of the report to the persisted asset
 	// it was merged into. Not exposed; v2 derives per-item outcomes from it.
