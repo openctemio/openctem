@@ -43,6 +43,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/lib/form-drafts.ts': 'cleared-on-switch',
   'src/lib/org-scoped-storage.ts': 'cleared-on-switch',
   // UI preferences, the account, the session: no organization data.
+  // When this tab last left a closed organization: a time only, so it never loops.
+  'src/context/bootstrap-provider.tsx': 'not-org-data',
   'src/components/dashboard-kit/source-view.tsx': 'not-org-data',
   'src/components/layout/shell-banner-slot.tsx': 'not-org-data',
   'src/components/layout/tenant-gate.tsx': 'not-org-data',
