@@ -262,7 +262,7 @@ function TokenPasswordForm({ mode, token, email }: PasswordTokenFormProps) {
             // stores the new password under this name.
             <div className="grid gap-2">
               <Label htmlFor={emailId}>{t('auth.login.email', 'Email')}</Label>
-              <Input id={emailId} type="email" autoComplete="username" value={email} readOnly />
+              <Input id={emailId} autoComplete="username" value={email} readOnly />
             </div>
           )}
 
