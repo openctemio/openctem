@@ -21,14 +21,14 @@ type CodeServer struct {
 func ServerOf(address string) CodeServer {
 	host, _ := RepositoryFromURL(address)
 	u, err := url.Parse(strings.TrimSpace(address))
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+	if err != nil || (u.Scheme != schemeHTTPS && u.Scheme != schemeHTTP) {
 		return CodeServer{Host: host}
 	}
 	if host == "" {
 		host = strings.ToLower(u.Hostname())
 	}
 	port := u.Port()
-	if (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+	if (u.Scheme == schemeHTTPS && port == "443") || (u.Scheme == schemeHTTP && port == "80") {
 		port = ""
 	}
 	return CodeServer{Host: host, Port: port, PortKnown: true}

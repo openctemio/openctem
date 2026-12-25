@@ -34,6 +34,7 @@ const AzureDevOpsAudience = "api://AzureADTokenExchange"
 
 const (
 	schemeHTTPS    = "https"
+	schemeHTTP     = "http"
 	azureReposHost = "dev.azure.com"
 )
 
