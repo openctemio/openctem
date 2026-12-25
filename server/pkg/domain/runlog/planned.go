@@ -21,7 +21,8 @@ const (
 	HeldYes
 	// HeldUnknown: the list cannot be read, it names a parent domain of the
 	// host, or it names an address where the question names a host (or the
-	// reverse) and nothing links the two.
+	// reverse) and nothing links the two. Also a job for the host that a sensor
+	// gave back to the queue: when it had it is not known.
 	HeldUnknown
 )
 

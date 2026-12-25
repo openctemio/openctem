@@ -19,6 +19,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	apprunlog "github.com/openctemio/openctem/server/internal/app/runlog"
+	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/runlog"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -309,6 +311,119 @@ func TestRunLog_JobsOfALookup_DB(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the name's address was among the targets, %d jobs do not say so", len(jobs))
+	}
+}
+
+// betweenReads runs do after a lookup picked its jobs and before it reads them.
+type betweenReads struct {
+	*RunLogRepository
+	do func()
+}
+
+func (b betweenReads) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
+	ids, sizes, err := b.pickJobs(ctx, tenantID, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	b.do()
+	return b.readJobs(ctx, tenantID, q, nil, ids, sizes)
+}
+
+// A sensor that took a job and gave it back may have sent requests: the answer
+// for the job's host is never no, also when that happens during the lookup.
+func TestRunLog_LookupOfAJobGivenBack_DB(t *testing.T) {
+	const host = "192.0.2.10"
+	exec := func(t *testing.T, f *runTasksFixture, q string, args ...any) {
+		t.Helper()
+		if _, err := f.db.ExecContext(f.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID) {
+		t.Helper()
+		if ok, err := f.cmds.ReleaseForSensor(f.ctx, f.tenant, cmd, sensor.String(), "restart"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	unclaim := func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID) {
+		t.Helper()
+		exec(t, f, `UPDATE commands SET status = 'acknowledged' WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String())
+		if ok, err := f.cmds.UnclaimForPlatform(f.ctx, f.tenant, cmd, sensor.String(), false); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	type step func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID)
+	refuse := func(rule string) step {
+		return func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID) {
+			t.Helper()
+			fence := command.Fence{SensorID: sensor.String(), Status: command.CommandStatusRunning, Epoch: 1}
+			rec := command.RefusalRecord{SensorID: sensor.String(), Layer: "local", Rule: rule, At: time.Now()}
+			if ok, err := f.cmds.RequeueRefused(f.ctx, f.tenant, cmd, fence, rec, "refused", nil); err != nil || !ok {
+				t.Fatal(ok, err)
+			}
+		}
+	}
+	lostThenRefused := func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID) {
+		t.Helper()
+		release(t, f, cmd, sensor)
+		exec(t, f, `UPDATE commands SET created_at = now() - interval '5 hours', status = 'failed', sensor_id = $3, acknowledged_at = now(),
+			started_at = now(), completed_at = now(), lease_epoch = 2 WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String(), sensor.String())
+		if err := f.cmds.AppendRefusal(f.ctx, f.tenant, cmd, command.RefusalRecord{SensorID: sensor.String(), Layer: "local", Rule: "targets.allow", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name            string
+		before, between step
+		ask             string
+		at              time.Duration // the window ends this much from now
+		want            string
+		unplaced        int
+		incomplete      bool
+	}{
+		{name: "given back, not taken again", before: release, ask: host, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "taken back by the platform", before: unclaim, ask: host, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "given back during the lookup", between: release, ask: host, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "removed during the lookup", between: func(t *testing.T, f *runTasksFixture, cmd, _ shared.ID) {
+			exec(t, f, `DELETE FROM commands WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String())
+		}, ask: host, want: apprunlog.AnswerNotRecorded, incomplete: true},
+		{name: "given back and taken again after the window", before: func(t *testing.T, f *runTasksFixture, cmd, sensor shared.ID) {
+			release(t, f, cmd, sensor)
+			exec(t, f, `UPDATE commands SET created_at = now() - interval '5 hours', status = 'running', sensor_id = $3, acknowledged_at = now(),
+				started_at = now(), lease_epoch = 2 WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String(), sensor.String())
+		}, ask: host, at: -time.Hour, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "taken once, after the window", before: func(t *testing.T, f *runTasksFixture, cmd, _ shared.ID) {
+			exec(t, f, `UPDATE commands SET created_at = now() - interval '5 hours' WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String())
+		}, ask: host, at: -time.Hour, want: apprunlog.AnswerNo},
+		{name: "given back, another host asked", before: release, ask: "192.0.2.11", want: apprunlog.AnswerNotRecorded},
+		{name: "refused before it started", before: refuse("targets.allow"), ask: host, want: apprunlog.AnswerNo},
+		{name: "stopped by the sensor's owner while it ran", before: refuse("kill_switch"), ask: host, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "refused for a rule that is not known", before: refuse("unknown"), ask: host, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "given back, then refused for good after the window", before: lostThenRefused, ask: host, at: -time.Hour, want: apprunlog.AnswerNotRecorded, unplaced: 1},
+		{name: "given back, a window before the job", before: release, ask: host, at: -time.Hour, want: apprunlog.AnswerNo},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRunTasksFixture(t)
+			sensor := f.sensor(t, f.tenant, "edge")
+			run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+			cmd := f.command(t, f.tenant, run.ID, &sensor, "running", map[string]any{"scanner": "naabu", "targets": []string{host}})
+			// As a claim leaves it.
+			exec(t, f, `UPDATE commands SET lease_epoch = 1 WHERE tenant_id = $1 AND id = $2`, f.tenant.String(), cmd.String())
+			if c.before != nil {
+				c.before(t, f, cmd, sensor)
+			}
+			repo := betweenReads{NewRunLogRepository(&DB{DB: f.db}), func() {
+				if c.between != nil {
+					c.between(t, f, cmd, sensor)
+				}
+			}}
+			to := time.Now().Add(c.at + time.Minute)
+			got, err := apprunlog.NewService(repo, nil).Lookup(f.ctx, f.tenant,
+				apprunlog.LookupInput{Subject: c.ask, From: to.Add(-2 * time.Hour), To: to, IncludeFindingTasks: true})
+			if err != nil || got.Answer != c.want || got.Unplaced != c.unplaced || got.Incomplete != c.incomplete {
+				t.Errorf("%s, %d unplaced, incomplete %v, %v; want %s, %d, %v", got.Answer, got.Unplaced, got.Incomplete, err, c.want, c.unplaced, c.incomplete)
+			}
+		})
 	}
 }
 

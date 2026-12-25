@@ -109,8 +109,16 @@ addresses where the question names a host (or the reverse) with nothing that lin
 then never `no`. A job without a run log shows the sensor's address only when the organization has no proxy
 pools; otherwise the route is `unknown`, never guessed.
 
+A job that a sensor took and gave back to the queue (a lost lease, a restart, a closed scan window) keeps no
+times of that sensor and no record of what it sent. If it may have been taken in the window it counts in
+`unrecorded_tasks`, and in `unplaced_tasks` when its targets may hold the host, so the answer is
+`not_recorded` until a match is found. A sensor that refused the job did not start it, so a refusal does not
+count, except for one that its owner stopped while it ran (`kill_switch`) or whose rule is not known. A run's
+own read does not count jobs given back.
+
 One lookup reads the targets of the newest jobs first and stops after 200,000 targets or 10 seconds. Then
-`incomplete` is true and the answer is never `no`; a shorter time is read in full. `unplaced_tasks` depends on
+`incomplete` is true and the answer is never `no`; a shorter time is read in full. It is also true when a job was
+removed during the lookup. `unplaced_tasks` depends on
 the host asked about, so it leaves out tasks about findings for a caller who may not see them.
 
 The count reads one organization's tasks by when they ended (`idx_commands_run_log_coverage`).

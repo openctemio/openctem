@@ -144,7 +144,8 @@ type Repository interface {
 	// Jobs finds the jobs a sensor took in q's window whose own target list
 	// holds the looked up host or address, or may hold it (Held is never
 	// HeldNo), newest first. It reads a bounded amount: unread is how many
-	// older jobs of the window it did not look at. A read of Lookup, Coverage
+	// jobs of the window it did not look at (the oldest, or removed since). A
+	// job that a sensor gave back to the queue is HeldUnknown. A read of Lookup, Coverage
 	// or Jobs that the database or ctx stopped for time is ErrTooSlow.
 	Jobs(ctx context.Context, tenantID shared.ID, q Query) (jobs []JobMatch, unread int, err error)
 	// Coverage counts tasks by tool, and those without a full run log.

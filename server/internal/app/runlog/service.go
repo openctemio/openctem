@@ -214,10 +214,12 @@ type LookupResult struct {
 	Tasks, Unrecorded, UnknownSource int
 	// Unplaced jobs may have had the host among their targets: their list
 	// cannot be read, names a parent domain, or nothing links its names and
-	// addresses to the host. Tasks about findings are not counted for a caller
+	// addresses to the host; or a sensor gave the job back, and when it had it
+	// is not known. Tasks about findings are not counted for a caller
 	// who may not see them: the count depends on the host asked about.
 	Unplaced int
-	// Incomplete: the window holds more than one lookup reads.
+	// Incomplete: the window holds more than one lookup reads, or a job was
+	// removed while it was read.
 	Incomplete bool
 	// Limited: tasks about findings are left out for this caller.
 	Limited bool
