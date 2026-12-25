@@ -3194,7 +3194,7 @@
   "admin.system.backup": "Backup",
   "admin.system.backupAge": "Age",
   "admin.system.backupFailed": "Failed",
-  "admin.system.backupNotReported": "No backup status is reported. Point the server at the backup job status file.",
+  "admin.system.backupNotReported": "No backup has reported yet. Schedule the backup on the server and its result shows here.",
   "admin.system.backupStale": "Older than 26 h",
   "admin.system.cert.sensor-ca": "Sensor certificate authority",
   "admin.system.certificates": "Certificates",

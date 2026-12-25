@@ -3194,7 +3194,7 @@
   "admin.system.backup": "Sao lưu",
   "admin.system.backupAge": "Đã qua",
   "admin.system.backupFailed": "Thất bại",
-  "admin.system.backupNotReported": "Chưa có trạng thái sao lưu. Hãy trỏ máy chủ tới tệp trạng thái của tác vụ sao lưu.",
+  "admin.system.backupNotReported": "Chưa có bản sao lưu nào báo kết quả. Hãy đặt lịch sao lưu trên máy chủ, kết quả sẽ hiện ở đây.",
   "admin.system.backupStale": "Quá 26 giờ",
   "admin.system.cert.sensor-ca": "Cơ quan chứng thực của sensor",
   "admin.system.certificates": "Chứng chỉ",
