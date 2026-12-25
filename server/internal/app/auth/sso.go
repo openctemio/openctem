@@ -815,7 +815,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 		// Google confirms no new sign-in on request. A link (only) goes on
 		// without one: the caller then compares the addresses.
 		if claims, err = s.verifyIDToken(ctx, rp, tokens.IDToken, st.nonce, 0); err == nil &&
-			claims.IssuedAt.Time.Before(st.linkStartedAt.Add(-linkClockSkew)) {
+			claims.IssuedAt.Before(st.linkStartedAt.Add(-linkClockSkew)) {
 			err = oidc.ErrNotFresh
 		}
 	}
