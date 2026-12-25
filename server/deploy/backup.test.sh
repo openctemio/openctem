@@ -243,6 +243,7 @@ d="$(fixture)"
 yes_if "an unencrypted backup is 0700 and 0600 under a loose umask" bash -c "[ \$(stat -c %a '$d/backups') = 700 ] && [ -z \"\$(find '$d/backups' -type f ! -perm 600)\" ] && [ -z \"\$(find '$d/backups' -mindepth 1 -type d ! -perm 700)\" ]"
 
 # 9. Every way a run can end early is recorded, after a run that was good.
+# shellcheck disable=SC2016 # expanded by the scripts these lines start
 failed_run() { # failed_run <text> <what the output says> <env assignments...>: a good run, then one that fails
 	local t="$1" says="$2" rc d last
 	shift 2
