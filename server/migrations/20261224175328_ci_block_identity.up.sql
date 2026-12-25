@@ -12,6 +12,7 @@ ALTER TABLE ci_trust_new_repositories
 -- Blocked projects without an id take it from the configuration's runs and
 -- pipelines, or from the repository asset, only when all of them name one
 -- and the same project; else the next refused run gives it.
+-- lock-ok(dml): only the rows a person blocked, a few in a small table
 WITH blocked AS (
     SELECT n.tenant_id, n.config_id, n.name, c.provider, c.issuer
     FROM ci_trust_new_repositories n
@@ -44,6 +45,7 @@ WHERE n.config_id = one.config_id AND n.kind = 'project' AND n.name = one.name A
 
 -- Blocked groups: an id belongs to the group it was last seen in when the
 -- group was blocked. An id seen elsewhere only since then stays the group's.
+-- lock-ok(dml): only the rows a person blocked, a few in a small table
 WITH seen AS (
     SELECT b.config_id, b.name AS blocked, p.group_name, p.project_id, p.namespace_id, p.last_seen
     FROM ci_trust_new_repositories b
