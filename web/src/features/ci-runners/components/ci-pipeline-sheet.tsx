@@ -190,7 +190,7 @@ function Overview({ p }: { p: CIPipelineDetail }) {
 
       <DetailSection title={t('scans.ci.col.defaultGate', 'Default-branch gate')}>
         <div className="mb-2 flex items-center gap-2 text-sm">
-          <GateLabel gate={p.gate} />
+          <GateLabel gate={p.gate} other={p.other_gate} />
           {p.pr_gate && p.pr_gate !== 'none' && (
             <span className="text-muted-foreground">
               , {t('scans.ci.sheet.pullRequests', 'pull requests:')}{' '}

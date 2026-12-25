@@ -43,7 +43,7 @@ func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) 
 		return err
 	}
 	if !ok {
-		s.recordPasswordFailure(ctx, u)
+		s.recordCodeFailure(ctx, u)
 		return ErrStepUpFailed
 	}
 	return nil

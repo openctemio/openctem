@@ -193,7 +193,7 @@ export function FindingHeader({
       section: 'track',
       disabledReason:
         methodReason(t, safeCheck?.reason) ||
-        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding'),
+        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding.'),
       onSelect: () => {},
     })
   }

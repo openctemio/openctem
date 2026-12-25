@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { deletePlatformIdP, savePlatformIdP } from '../api/use-platform-idp'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { adminErrorMessage } from './totp-step-form'
 import type { PlatformIdP, PlatformIdPInput } from '../types'
 import { useTranslation } from '@/context/i18n-provider'
@@ -142,6 +143,24 @@ export function PlatformIdPForm({
     } catch (e) {
       // The approval dialog is open and says what happens next.
       if (isSecondApprovalNeeded(e)) return
+      if (e instanceof AdminApiError && e.code === 'IDP_HOST_NOT_FOUND') {
+        setError(
+          t(
+            'admin.platformIdpForm.hostNotFound',
+            'The server name in the issuer URL was not found. Check its spelling, and that this platform can look up the name.'
+          )
+        )
+        return
+      }
+      if (e instanceof AdminApiError && e.code === 'IDP_HOST_BLOCKED') {
+        setError(
+          t(
+            'admin.platformIdpForm.hostBlocked',
+            'The identity provider has a private address that is not open yet. A platform owner opens it under Settings > Private networks: test the server name there and add its address. Then save again.'
+          )
+        )
+        return
+      }
       setError(
         adminErrorMessage(
           e,

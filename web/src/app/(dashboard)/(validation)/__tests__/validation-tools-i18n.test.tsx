@@ -66,7 +66,11 @@ vi.mock('@/features/validation/components/validation-coverage-card', () => ({
 }))
 vi.mock('@/hooks/use-url-param', () => ({ useUrlFilter: () => ['all', vi.fn()] }))
 vi.mock('@/features/pentest/api/use-pentest-api', () => ({
-  useAllPentestFindings: () => ({ data: { data: [] }, isLoading: false, mutate: vi.fn() }),
+  usePentestTechniqueCounts: () => ({
+    data: { data: [], total: 0 },
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
 }))
 vi.mock('@/features/simulation/api/use-simulation-api', () => ({
   useSimulationRuns: () => ({
@@ -75,6 +79,7 @@ vi.mock('@/features/simulation/api/use-simulation-api', () => ({
     isLoading: false,
     mutate: () => {},
   }),
+  useSimulationTechniqueCounts: () => ({ data: { data: [] }, isLoading: false, mutate: vi.fn() }),
   useSimulations: () => ({
     data: {
       data: [

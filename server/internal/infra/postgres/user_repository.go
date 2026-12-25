@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 // userColumns is the list of columns to select for a user.
 const userColumns = `id, keycloak_id, email, name, avatar_url, phone, status, preferences, last_login_at, created_at, updated_at,
 	auth_provider, password_hash, email_verified, email_verification_token, email_verification_expires_at,
-	password_reset_token, password_reset_expires_at, failed_login_attempts, locked_until`
+	password_reset_token, password_reset_expires_at, failed_login_attempts, locked_until, last_failed_login_at`
 
 // UserRepository implements user.Repository using PostgreSQL.
 type UserRepository struct {
@@ -296,31 +297,44 @@ func (r *UserRepository) UpdatePreferences(ctx context.Context, u *user.User) er
 	return nil
 }
 
-// RecordFailedLogin atomically adds one failed attempt and locks the account
-// by the backed-off rule of user.LockoutAfter: the maxAttempts-th failure
-// locks for lockout, each further run of maxAttempts failures (including
-// failures while locked) locks for twice as long, up to
-// user.MaxLockoutDuration. Concurrent failures each count.
-func (r *UserRepository) RecordFailedLogin(ctx context.Context, id shared.ID, maxAttempts int, lockout time.Duration) (*time.Time, error) {
-	if maxAttempts < 1 {
-		maxAttempts = 1
-	}
+// agedFailuresSQL is user.AgedFailures over a users row: the failures that
+// still count, with maxAttempts an integer expression. It reads the row's own
+// columns, with no subquery, so a concurrent UPDATE recomputes it on the
+// latest row and every failure counts.
+func agedFailuresSQL(maxAttempts string) string {
+	return `(CASE WHEN last_failed_login_at IS NULL AND locked_until IS NULL THEN 0
+	        ELSE GREATEST(0, failed_login_attempts - (` + maxAttempts + `)::bigint * GREATEST(0, floor(
+	            extract(epoch FROM NOW() - GREATEST(last_failed_login_at, locked_until)) / ` +
+		strconv.Itoa(int(user.FailureAgeStep.Seconds())) + `))::bigint)
+	        END)::int`
+}
+
+// RecordFailedLogin atomically ages the older failures (user.AgedFailures),
+// adds this one and locks the account by the backed-off rule of
+// user.LockoutAfter: the maxAttempts-th failure locks for lockout, each
+// further run of maxAttempts failures locks for twice as long, up to
+// user.MaxLockoutDuration. Concurrent failures each count. A try during a
+// lock runs the same statement and rewrites the row with the same values.
+func (r *UserRepository) RecordFailedLogin(ctx context.Context, id shared.ID, f user.FailedLogin) (*time.Time, error) {
+	count := `(` + agedFailuresSQL("$2::int") + ` + 1)`
 	var lockedUntil sql.NullTime
 	err := r.db.QueryRowContext(ctx, `
 		UPDATE users
-		SET failed_login_attempts = failed_login_attempts + 1,
+		SET failed_login_attempts = CASE WHEN $6::bool THEN failed_login_attempts ELSE `+count+` END,
 		    locked_until = CASE
-		        WHEN failed_login_attempts + 1 >= $2::int
-		         AND (failed_login_attempts + 1 - $2::int) % $2::int = 0
+		        WHEN NOT $6::bool AND `+count+` >= $2::int AND `+count+` % $2::int = 0
 		        THEN NOW() + make_interval(secs => LEAST(
-		            $3::float8 * power(2, LEAST((failed_login_attempts + 1 - $2::int) / $2::int, $5::int)),
+		            $3::float8 * power(2, LEAST(`+count+` / $2::int - 1, $5::int)),
 		            $4::float8))
 		        ELSE locked_until
 		    END,
+		    last_failed_login_at = CASE WHEN $6::bool THEN last_failed_login_at ELSE NOW() END,
+		    last_failed_login_reason = CASE WHEN $6::bool THEN last_failed_login_reason ELSE NULLIF($7::text, '') END,
 		    updated_at = NOW()
 		WHERE id = $1
 		RETURNING locked_until`,
-		id.String(), maxAttempts, lockout.Seconds(), user.MaxLockoutDuration.Seconds(), user.LockoutMaxDoublings,
+		id.String(), max(f.MaxAttempts, 1), f.Lockout.Seconds(), user.MaxLockoutDuration.Seconds(), user.LockoutMaxDoublings,
+		f.DuringLock, f.Reason,
 	).Scan(&lockedUntil)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -531,6 +545,7 @@ type userScanFields struct {
 	passwordResetExpiresAt     sql.NullTime
 	failedLoginAttempts        int
 	lockedUntil                sql.NullTime
+	lastFailedLoginAt          sql.NullTime
 }
 
 func (r *UserRepository) scanUser(row *sql.Row) (*user.User, error) {
@@ -542,7 +557,7 @@ func (r *UserRepository) scanUser(row *sql.Row) (*user.User, error) {
 		&f.authProvider, &f.passwordHash, &f.emailVerified,
 		&f.emailVerificationToken, &f.emailVerificationExpiresAt,
 		&f.passwordResetToken, &f.passwordResetExpiresAt,
-		&f.failedLoginAttempts, &f.lockedUntil,
+		&f.failedLoginAttempts, &f.lockedUntil, &f.lastFailedLoginAt,
 	)
 	if err != nil {
 		return nil, err
@@ -560,7 +575,7 @@ func (r *UserRepository) scanUserFromRows(rows *sql.Rows) (*user.User, error) {
 		&f.authProvider, &f.passwordHash, &f.emailVerified,
 		&f.emailVerificationToken, &f.emailVerificationExpiresAt,
 		&f.passwordResetToken, &f.passwordResetExpiresAt,
-		&f.failedLoginAttempts, &f.lockedUntil,
+		&f.failedLoginAttempts, &f.lockedUntil, &f.lastFailedLoginAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan user: %w", err)
@@ -633,7 +648,7 @@ func (r *UserRepository) reconstructUser(f userScanFields) (*user.User, error) {
 		lockedUntil = &f.lockedUntil.Time
 	}
 
-	return user.Reconstitute(
+	u := user.Reconstitute(
 		parsedID,
 		kcID,
 		f.email,
@@ -654,7 +669,11 @@ func (r *UserRepository) reconstructUser(f userScanFields) (*user.User, error) {
 		passwordResetExpiresAt,
 		f.failedLoginAttempts,
 		lockedUntil,
-	), nil
+	)
+	if f.lastFailedLoginAt.Valid {
+		u.SetLastFailedLogin(&f.lastFailedLoginAt.Time)
+	}
+	return u, nil
 }
 
 func (r *UserRepository) buildWhereClause(filter user.Filter) (string, []any) {

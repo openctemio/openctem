@@ -26,7 +26,7 @@ func newPlatformUserService(repos *Repositories, svc *Services, cfg *config.Conf
 	if svc.Email != nil {
 		mailer = svc.Email
 	}
-	dir := postgres.NewPlatformUserDirectory(db)
+	dir := postgres.NewPlatformUserDirectory(db).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts)
 	s := platformuser.NewService(repos.User, sessions, resets, mailer, dir,
 		platformuser.Durations{
 			PasswordReset:     cfg.Auth.PasswordResetDuration,

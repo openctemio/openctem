@@ -49,7 +49,9 @@ The `mfa_token`:
 Wrong codes increment `users.failed_login_attempts`. After `AUTH_MAX_LOGIN_ATTEMPTS`
 the account is locked for `AUTH_LOCKOUT_DURATION`, the same lockout as wrong
 passwords; each further run of failures doubles the lock, capped at 24 hours
-(`user.LockoutAfter`). The counter is reset only after the second step succeeds. The
+(`user.LockoutAfter`). The counter is reset after the second step succeeds, and one run of failures
+ages away for each 24 quiet hours (`user.AgedFailures`,
+[lockout](tenantless-account-space.md#flow)). The
 `/auth/mfa/*` routes have their own rate-limit buckets (10/min per challenge,
 30/min per IP), counted in Redis so every API replica shares them (see
 [Authentication rate limits](../redis-production-guide.md#authentication-rate-limits)).
