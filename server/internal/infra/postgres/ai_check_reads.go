@@ -86,8 +86,7 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 		SELECT COALESCE(c.left_out, ''), CASE WHEN `+aiCheckShown+` THEN COALESCE(c.verdict, '') ELSE '' END,
 		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false),
 		       CASE WHEN q.state = 'failed' THEN `+aiCheckFailure+` ELSE '' END, count(*)
-		FROM ai_check_findings c
-		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id
+		FROM ai_check_findings c `+aiCheckFindingByKey+`
 		LEFT JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id
 		WHERE c.tenant_id = $1 AND c.check_id = $2 AND `+visible+` GROUP BY 1, 2, 3, 4, 5, 6, 7`, args...)
 	if err != nil {
@@ -147,7 +146,7 @@ func (r *AIChecks) Trial(ctx context.Context, tenant, check shared.ID, scope *sh
 		SELECT c.finding_id::text, `+aiCheckTitle+`, f.severity, COALESCE(c.kind, ''), COALESCE(f.is_in_kev, false),
 		       c.verdict IS NOT NULL, COALESCE(j.judgement, ''), CASE WHEN j.judgement IS NULL THEN '' ELSE COALESCE(c.verdict, '') END, `+aiCheckLocation+`
 		FROM ai_check_findings c
-		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		`+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
 		LEFT JOIN ai_check_judgements j ON j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id
 		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.in_trial AND c.left_out IS NULL AND `+visible+`
 		ORDER BY c.finding_id`, args...)
@@ -185,7 +184,7 @@ func (r *AIChecks) Unanswered(ctx context.Context, tenant, check shared.ID, scop
 		FROM (SELECT f.id, `+aiCheckTitle+` AS title, f.severity, COALESCE(f.is_in_kev, false) AS exploited, COALESCE(c.kind, '') AS kind, `+aiCheckLocation+` AS location,
 		             c.left_out IS NULL AS failed, COALESCE(c.left_out, `+aiCheckFailure+`) AS reason
 		      FROM ai_check_findings c
-		      JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		      `+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
 		      LEFT JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id
 		      WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.verdict IS NULL AND (c.left_out IS NOT NULL OR q.state = 'failed') AND `+visible+`) x
 		WHERE (`+reasonArg+`::text = '' OR x.reason = `+reasonArg+`)
@@ -422,7 +421,7 @@ func (r *AIChecks) LeftByKind(ctx context.Context, tenant, check shared.ID, scop
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
 		SELECT COALESCE(c.kind, ''), count(*) FROM ai_check_findings c
-		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		`+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
 		WHERE c.tenant_id = $1 AND c.check_id = $2 AND NOT c.in_trial AND c.left_out IS NULL AND c.verdict IS NULL AND `+visible+` GROUP BY 1`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("AI check: %w", err)
@@ -448,7 +447,7 @@ func (r *AIChecks) WithoutGround(ctx context.Context, tenant, check shared.ID, s
 		SELECT x.kind, x.why, x.n, x.of_all FROM (
 			SELECT COALESCE(c.kind, '') AS kind, COALESCE(c.no_ground, '') AS why, count(*) AS n, sum(count(*)) OVER (PARTITION BY COALESCE(c.kind, '')) AS of_all
 			FROM ai_check_findings c
-			JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+			`+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
 			WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL AND `+visible+` GROUP BY 1, 2) x
 		WHERE x.why <> '' ORDER BY x.kind, x.why`, args...)
 	if err != nil {

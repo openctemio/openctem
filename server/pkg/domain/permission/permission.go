@@ -232,7 +232,11 @@ const (
 	// connections, which issue or admit upload credentials) is admin-only.
 	// Policy (gate policies and coverage expectations) and override
 	// (break-glass, with step-up) can be delegated to a custom role.
-	CIRead     Permission = "scans:ci:read"
+	CIRead Permission = "scans:ci:read"
+	// CIRunsRead reads the CI runs of the repositories in the holder's data
+	// scope and their verdict, nothing about how CI is connected or judged
+	// (handler/ci_run_narrow.go). CIRead covers it (Covers).
+	CIRunsRead Permission = "scans:ci:runs:read"
 	CIWrite    Permission = "scans:ci:write"
 	CIPolicy   Permission = "scans:ci:policy"
 	CIOverride Permission = "scans:ci:override"
@@ -545,7 +549,7 @@ func AllPermissions() []Permission {
 		ScannerTemplatesRead, ScannerTemplatesWrite, ScannerTemplatesDelete,
 		ContentPacksRead, ContentPacksWrite,
 		SecretStoreRead, SecretStoreWrite, SecretStoreDelete,
-		CIRead, CIWrite, CIPolicy, CIOverride,
+		CIRead, CIRunsRead, CIWrite, CIPolicy, CIOverride,
 		ScanWindowsManage, ScanWindowsOverride,
 
 		// Content catalog

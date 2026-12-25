@@ -146,6 +146,7 @@ type User struct {
 	passwordResetExpiresAt     *time.Time
 	failedLoginAttempts        int
 	lockedUntil                *time.Time
+	lastFailedLoginAt          *time.Time
 }
 
 // NormalizeEmail is the one spelling of an address an account is stored and
@@ -654,15 +655,13 @@ const MaxLockoutDuration = 24 * time.Hour
 // LockoutMaxDoublings bounds the exponent so the doubling cannot overflow.
 const LockoutMaxDoublings = 20
 
-// LockoutAfter returns the lock a failed sign-in starts when it brings the
-// account's failure count to attempts, or 0 when it starts none. Every
-// failure counts, including those made while the account is locked. The
+// LockoutAfter returns the lock a counted failure starts when it brings the
+// account's failure count to attempts, or 0 when it starts none. The
 // maxAttempts-th failure locks for base; each further run of maxAttempts
 // failures locks again for twice the previous lock, up to MaxLockoutDuration.
-// Failures in between keep the current lock. A guesser who rotates source
-// addresses therefore gets at most maxAttempts guesses per lock window, and
-// the windows grow. UserRepository.RecordFailedLogin applies the same rule in
-// one SQL statement.
+// A guesser who rotates source addresses therefore gets at most maxAttempts
+// guesses per lock window, and the windows grow.
+// UserRepository.RecordFailedLogin applies the same rule in one SQL statement.
 func LockoutAfter(attempts, maxAttempts int, base time.Duration) time.Duration {
 	if maxAttempts < 1 || attempts < maxAttempts || (attempts-maxAttempts)%maxAttempts != 0 {
 		return 0
@@ -671,15 +670,63 @@ func LockoutAfter(attempts, maxAttempts int, base time.Duration) time.Duration {
 	return min(base*time.Duration(1<<doublings), MaxLockoutDuration)
 }
 
-// RecordFailedLogin increments the failed login counter and locks the account
-// per LockoutAfter.
-func (u *User) RecordFailedLogin(maxAttempts int, lockoutDuration time.Duration) {
-	u.failedLoginAttempts++
-	if d := LockoutAfter(u.failedLoginAttempts, maxAttempts, lockoutDuration); d > 0 {
-		lockUntil := time.Now().Add(d)
+// FailureAgeStep is the time without a failure and without a lock that takes
+// away one run of maxAttempts failures. It equals MaxLockoutDuration, so
+// waiting never earns more guesses than the longest lock allows
+// (docs/specs/sign-in-with-the-right-password.md).
+const FailureAgeStep = 24 * time.Hour
+
+// Why a failure was counted, as the platform console shows it.
+const (
+	FailedLoginWrongPassword = "wrong_password"
+	FailedLoginWrongCode     = "wrong_code"
+)
+
+// FailedLogin is one refused try of a password or a code.
+type FailedLogin struct {
+	MaxAttempts int
+	Lockout     time.Duration
+	// Reason is one of the FailedLogin constants, or empty when neither fits.
+	Reason string
+	// DuringLock: the account was locked when the try was checked. Such a try
+	// is refused whatever was typed, so it counts nothing, moves no lock and
+	// delays no aging. The write still happens, so that it costs the same.
+	DuringLock bool
+}
+
+// AgedFailures is how many of the failures still count at now: every
+// FailureAgeStep since the later of the last failure and the end of the lock
+// takes away maxAttempts of them. Failures of unknown age count no more.
+func AgedFailures(attempts, maxAttempts int, lastFailed, lockedUntil *time.Time, now time.Time) int {
+	quietSince := lastFailed
+	if quietSince == nil || (lockedUntil != nil && lockedUntil.After(*quietSince)) {
+		quietSince = lockedUntil
+	}
+	if quietSince == nil {
+		return 0
+	}
+	steps := max(0, int(now.Sub(*quietSince)/FailureAgeStep))
+	return max(0, attempts-max(maxAttempts, 1)*steps)
+}
+
+// SetLastFailedLogin restores the time of the last counted failure.
+func (u *User) SetLastFailedLogin(at *time.Time) { u.lastFailedLoginAt = at }
+
+// RecordFailedLogin mirrors UserRepository.RecordFailedLogin on the entity:
+// the older failures age, this one counts, and the account locks per
+// LockoutAfter. A try during a lock changes nothing.
+func (u *User) RecordFailedLogin(f FailedLogin) {
+	now := time.Now().UTC()
+	u.updatedAt = now
+	if f.DuringLock {
+		return
+	}
+	u.failedLoginAttempts = AgedFailures(u.failedLoginAttempts, f.MaxAttempts, u.lastFailedLoginAt, u.lockedUntil, now) + 1
+	u.lastFailedLoginAt = &now
+	if d := LockoutAfter(u.failedLoginAttempts, max(f.MaxAttempts, 1), f.Lockout); d > 0 {
+		lockUntil := now.Add(d)
 		u.lockedUntil = &lockUntil
 	}
-	u.updatedAt = time.Now().UTC()
 }
 
 // RecordSuccessfulLogin clears failed login attempts and updates last login.

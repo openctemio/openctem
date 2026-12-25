@@ -158,7 +158,7 @@ func TestIssueResetLinkOnlyWithoutEmailAndStoresOnlyTheHash(t *testing.T) {
 	m := &fakeMailer{}
 	s := NewService(users, nil, nil, m, &fakeStates{}, Durations{})
 
-	token, expires, err := s.IssueResetLink(context.Background(), shared.NewID())
+	token, _, expires, err := s.IssueResetLink(context.Background(), shared.NewID())
 	if err != nil || token == "" {
 		t.Fatalf("issue: token %q err %v", token, err)
 	}
@@ -176,7 +176,7 @@ func TestIssueResetLinkOnlyWithoutEmailAndStoresOnlyTheHash(t *testing.T) {
 	// Email works: the account's own mailbox is the way, nothing is issued.
 	users.updated = nil
 	m.configured = true
-	if _, _, err := s.IssueResetLink(context.Background(), shared.NewID()); !errors.Is(err, ErrEmailAvailable) || users.updated != nil {
+	if _, _, _, err := s.IssueResetLink(context.Background(), shared.NewID()); !errors.Is(err, ErrEmailAvailable) || users.updated != nil {
 		t.Fatalf("with email: %v (updated %v)", err, users.updated != nil)
 	}
 }
@@ -184,7 +184,7 @@ func TestIssueResetLinkOnlyWithoutEmailAndStoresOnlyTheHash(t *testing.T) {
 func TestIssueResetLinkRefusesAdministratorAndFederatedAccounts(t *testing.T) {
 	users := &fakeUsers{u: localUser(t, true)}
 	s := NewService(users, nil, nil, &fakeMailer{}, &fakeStates{admin: true}, Durations{})
-	if _, _, err := s.IssueResetLink(context.Background(), shared.NewID()); !errors.Is(err, ErrPlatformAdmin) || users.updated != nil {
+	if _, _, _, err := s.IssueResetLink(context.Background(), shared.NewID()); !errors.Is(err, ErrPlatformAdmin) || users.updated != nil {
 		t.Fatalf("platform administrator: %v", err)
 	}
 	if err := s.MarkVerified(context.Background(), shared.NewID()); !errors.Is(err, ErrPlatformAdmin) {

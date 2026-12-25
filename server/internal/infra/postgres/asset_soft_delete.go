@@ -15,7 +15,9 @@ package postgres
 //     work to it: groups, owners, data scope, grants, relationships,
 //     suggestions, business units and services, controls, identifiers, scan
 //     coverage, its discovered services and components, pending dedup reviews,
-//     and its children's parent link;
+//     and its children's parent link. What it was detached from is kept in
+//     asset_deleted_links until the purge, so Restore (asset_restore.go) puts
+//     it back;
 //   - its history (state history, exposures, attribution evidence) stays for
 //     the retention period; PurgeDeleted then hard-deletes the row.
 //
@@ -49,27 +51,6 @@ func liveAssetSQL(alias string) string {
 // asset id stays visible.
 func notOfDeletedAssetSQL(col string) string {
 	return "NOT EXISTS (SELECT 1 FROM assets d WHERE d.id = " + col + " AND d.deleted_at IS NOT NULL)"
-}
-
-// assetDetachStatements remove the rows that make a deleted asset appear in
-// lists or receive work. $1 is the asset id (already checked against the
-// tenant).
-var assetDetachStatements = []string{
-	`DELETE FROM asset_group_members WHERE asset_id = $1`,
-	`DELETE FROM user_accessible_assets WHERE asset_id = $1`,
-	`DELETE FROM asset_access_grants WHERE asset_id = $1`,
-	`DELETE FROM asset_owners WHERE asset_id = $1`,
-	`DELETE FROM asset_relationships WHERE source_asset_id = $1 OR target_asset_id = $1`,
-	`DELETE FROM relationship_suggestions WHERE source_asset_id = $1 OR target_asset_id = $1`,
-	`DELETE FROM business_unit_assets WHERE asset_id = $1`,
-	`DELETE FROM business_service_assets WHERE asset_id = $1`,
-	`DELETE FROM compensating_control_assets WHERE asset_id = $1`,
-	`DELETE FROM asset_identifiers WHERE asset_id = $1`,
-	`DELETE FROM asset_coverage WHERE tenant_id = (SELECT tenant_id FROM assets WHERE id = $1) AND asset_id = $1`,
-	`DELETE FROM asset_services WHERE asset_id = $1`,
-	`DELETE FROM asset_software WHERE asset_id = $1 AND source = 'package'`,
-	`DELETE FROM asset_dedup_review WHERE status = 'pending' AND (keep_asset_id = $1 OR $1 = ANY(merge_asset_ids))`,
-	`UPDATE assets SET parent_id = NULL WHERE parent_id = $1`,
 }
 
 // Delete implements asset.Repository: a refused-or-soft delete.
@@ -110,6 +91,14 @@ func (r *AssetRepository) Delete(ctx context.Context, tenantID, assetID shared.I
 	if deletedBy != nil {
 		by = deletedBy.String()
 	}
+	// The original name, for a restore: the tombstone below may cut it.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO asset_deleted_links (tenant_id, asset_id, kind, row_data)
+		SELECT tenant_id, id, '`+deletedAssetKind+`', jsonb_build_object('name', name)
+		  FROM assets WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), assetID.String()); err != nil {
+		return fmt.Errorf("failed to keep the name of a deleted asset: %w", err)
+	}
 	// Tombstone name: unique (it carries the id), within VARCHAR(255).
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE assets
@@ -122,10 +111,8 @@ func (r *AssetRepository) Delete(ctx context.Context, tenantID, assetID shared.I
 		return fmt.Errorf("failed to soft-delete asset: %w", err)
 	}
 
-	for _, stmt := range assetDetachStatements {
-		if _, err := tx.ExecContext(ctx, stmt, assetID.String()); err != nil {
-			return fmt.Errorf("failed to detach deleted asset: %w", err)
-		}
+	if err := detachDeletedAsset(ctx, tx, tenantID, assetID); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(); err != nil {

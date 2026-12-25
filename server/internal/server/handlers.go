@@ -542,7 +542,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		vulnHandler.SetPriorityExplainer(svc.PriorityClassification)
 	}
 	vulnHandler.SetFindingCorrelations(repos.FindingCorrelation)
-	vulnHandler.SetProvenanceLister(repos.Finding)
+	vulnHandler.SetProvenanceLister(repos.Finding, svc.DataScope)
 	vulnHandler.SetPackageFixLister(repos.Finding)
 	vulnHandler.SetIntelFeeds(repos.ThreatIntel.EPSS(), repos.ThreatIntel.KEV())
 	// The approvals inbox names each requester from this tenant's members.
@@ -1034,7 +1034,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			repos.Admin, shippedSchemaVersion(log), log).
 			WithApprovals(adminApprovalRepo.Waiting),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
-			postgres.NewPlatformUserDirectory(deps.DB),
+			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
 			log).WithAudit(repos.AdminAuditLog).WithApprovals(adminApprovals).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).

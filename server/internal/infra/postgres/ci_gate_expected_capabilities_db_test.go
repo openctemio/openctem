@@ -12,7 +12,7 @@ import (
 
 // A run must report every capability its repository is expected to have;
 // what it reported comes from its tools through the tool catalog.
-func TestCIRunMissingExpectedCapabilities(t *testing.T) {
+func TestCIRunExpectedScanGaps(t *testing.T) {
 	db := openSensorDB(t)
 	ctx := context.Background()
 	repo := NewCIRunRepository(&DB{DB: db})
@@ -35,9 +35,16 @@ func TestCIRunMissingExpectedCapabilities(t *testing.T) {
 	}
 	missing := func(run *cirun.Run) []string {
 		t.Helper()
-		got, err := repo.MissingExpectedCapabilities(ctx, run.TenantID, run.ID)
+		gaps, err := repo.ExpectedScanGaps(ctx, run.TenantID, run.ID)
 		if err != nil {
 			t.Fatal(err)
+		}
+		var got []string
+		for _, g := range gaps {
+			if g.State != cirun.ScanGapMissing {
+				t.Fatalf("gap %+v, want it missing", g)
+			}
+			got = append(got, g.Capability)
 		}
 		return got
 	}
@@ -83,7 +90,7 @@ func TestCIRunMissingExpectedCapabilities(t *testing.T) {
 	if got := missing(newRun(other, otherAsset)); len(got) != 0 {
 		t.Fatalf("other tenant's run, missing = %v", got)
 	}
-	got, err := repo.MissingExpectedCapabilities(ctx, other, run.ID)
+	got, err := repo.ExpectedScanGaps(ctx, other, run.ID)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("run id under another tenant: %v %v", got, err)
 	}

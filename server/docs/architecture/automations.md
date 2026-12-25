@@ -114,6 +114,12 @@ once: a value is text, never read as a placeholder. A name outside the list, or 
 event does not have, stays as written. Each value is masked, then cut to 2,000
 characters; in the link it is escaped.
 
+**Pentest findings.** A step about a pentest finding runs only for a person who is a member of its campaign
+or an administrator; for anybody else the finding does not exist (404). A notification step never sends one,
+whoever runs the automation and whatever its text says: like a ticket step it is refused
+(`internal/app/automation/message_gate.go`), in `simulate` and in the preview of a draft too. This also keeps the campaign's TLP. A finding
+that cannot be read is not sent.
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
@@ -179,7 +185,7 @@ owner may not run.
 Each step records a trace on `automation_run_steps`: `in_count` (subjects
 that reached it), `out_count` (acted on, or would act on) and `skipped`, per
 reason (`condition_false`, `branch_not_taken`, `both_answers`, `no_change`, `no_subject`,
-`refused:not_authorized`, and for a ticket step that filed nothing
+`refused:not_authorized`, `refused:pentest_message` in a preview, and for a ticket step that filed nothing
 `held:below_threshold`, `held:daily_cap` or `held:waiting_status` (the connection's create policy; the last waits for its create-from status) or
 `held:finding_held` (the finding waits for verification)). The run view shows
 such a step as Held with the reason, not as completed. Every notification and ticket step records a

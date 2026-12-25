@@ -78,6 +78,8 @@ func scanCITrust(row ciScanner) (cirun.TrustConfig, error) {
 		return c, err
 	}
 	c.LegacyAudienceUntil = optTime(legacyUntil)
+	// Every reader compares the same form, whatever a row holds.
+	c.Audience, c.LegacyAudience = cirun.NormalizeAudience(c.Audience), cirun.NormalizeAudience(c.LegacyAudience)
 	c.KeySource = cirun.KeySource(keySource)
 	c.SigningKeysUpdatedAt = optTime(keysUpdated)
 	c.ID, _ = shared.IDFromString(id)
@@ -519,16 +521,25 @@ func (r *CIRunRepository) OpenAggregateRun(ctx context.Context, run *cirun.Run) 
 }
 
 // ClearCarriedCapabilities drops the carried failed capabilities that the
-// named tool provides: the report's tool name is matched against the tool
-// registry (the platform's tools and the tenant's own), whose capabilities
-// decide what is cleared.
-func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, tool string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
-			SELECT c FROM unnest(r.carried_failed_capabilities) AS c
-			WHERE NOT EXISTS (SELECT 1 FROM tools tt WHERE lower(tt.name) = lower($3)
-				AND (tt.tenant_id IS NULL OR tt.tenant_id = r.tenant_id) AND c = ANY(tt.capabilities)))
+// report behind the label did (ci_scan_evidence.go). A tool that could do one
+// and did not say so clears nothing: the scan that failed is still missing.
+func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, label cirun.ToolLabel) error {
+	clean := cirun.SanitizeTools([]cirun.ToolLabel{label})
+	if len(clean) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(clean[0])
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `WITH `+ciToolKindsCTE+`, label AS (
+			SELECT $3::jsonb AS label, (SELECT kinds FROM tool_kinds WHERE name = lower($3::jsonb->>'name')) AS kinds
+		)
+		UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
+			SELECT c.kind FROM unnest(r.carried_failed_capabilities) AS c(kind) CROSS JOIN label l
+			WHERE NOT (`+ciKindDoneSQL("l.label", "l.kinds", "c.kind")+`))
 		WHERE r.tenant_id = $1 AND r.id = $2 AND cardinality(r.carried_failed_capabilities) > 0`,
-		tenantID.String(), runID.String(), tool)
+		tenantID.String(), runID.String(), string(raw))
 	return err
 }
 
@@ -1416,25 +1427,29 @@ func (r *CIRunRepository) RequestRepoExceptions(ctx context.Context, tenantID, a
 			desc = "Requested by the repository's scanner ignore file: " + e.Reason
 		}
 		id := shared.NewID().String()
-		res, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
+		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, auditKeySource: nonEmptyOr(e.Source, "repo_file"), "repository": repository})
+		if err != nil {
+			return created, fmt.Errorf("exception request details: %w", err)
+		}
+		// One statement: a rule is never stored without the first row of its
+		// own trail.
+		res, err := r.db.ExecContext(ctx, `WITH rule AS (
+			INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
 				name, description, suppression_type, status, expires_at, requested_by_actor, reason_code)
 			SELECT $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar, $7::text, 'accepted_risk', 'pending', $8::timestamptz, $9::varchar,
 			       'risk_accepted'
 			WHERE NOT EXISTS (SELECT 1 FROM suppression_rules
 				WHERE tenant_id = $2::uuid AND asset_id = $5::uuid AND rule_id IS NOT DISTINCT FROM $3::varchar
-				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))`,
-			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester)
+				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))
+			RETURNING id)
+			INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
+			SELECT id, 'created', $10::jsonb FROM rule`,
+			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester, string(details))
 		if err != nil {
-			return created, err
+			return created, fmt.Errorf("request exception: %w", err)
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			continue
-		}
-		created++
-		details, _ := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
-		if _, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
-			VALUES ($1, 'created', $2::jsonb)`, id, string(details)); err != nil {
-			return created, fmt.Errorf("audit exception request: %w", err)
+		if n, _ := res.RowsAffected(); n == 1 {
+			created++
 		}
 	}
 	return created, nil
