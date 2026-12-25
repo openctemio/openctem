@@ -94,6 +94,24 @@ export function useSimulations(filters?: {
   return useSWR<PaginatedResponse<Simulation>>(key, get, { revalidateOnFocus: false })
 }
 
+/** How many simulations test an ATT&CK technique and ended with one result. */
+export interface SimulationTechniqueCount {
+  tactic: string
+  technique_id: string
+  technique_name: string
+  last_result: string
+  count: number
+}
+
+/** Every simulation, counted by ATT&CK technique; nothing is asked while the module is off. */
+export function useSimulationTechniqueCounts(enabled: boolean) {
+  return useSWR<{ data: SimulationTechniqueCount[] }>(
+    enabled ? '/api/v1/simulations/techniques' : null,
+    get,
+    { revalidateOnFocus: false }
+  )
+}
+
 /** One run of a simulation (GET /simulations/{id}/runs, pentest:read). */
 export interface SimulationRun {
   id: string

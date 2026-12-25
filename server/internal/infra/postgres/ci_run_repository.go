@@ -520,16 +520,25 @@ func (r *CIRunRepository) OpenAggregateRun(ctx context.Context, run *cirun.Run) 
 }
 
 // ClearCarriedCapabilities drops the carried failed capabilities that the
-// named tool provides: the report's tool name is matched against the tool
-// registry (the platform's tools and the tenant's own), whose capabilities
-// decide what is cleared.
-func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, tool string) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
-			SELECT c FROM unnest(r.carried_failed_capabilities) AS c
-			WHERE NOT EXISTS (SELECT 1 FROM tools tt WHERE lower(tt.name) = lower($3)
-				AND (tt.tenant_id IS NULL OR tt.tenant_id = r.tenant_id) AND c = ANY(tt.capabilities)))
+// report behind the label did (ci_scan_evidence.go). A tool that could do one
+// and did not say so clears nothing: the scan that failed is still missing.
+func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, label cirun.ToolLabel) error {
+	clean := cirun.SanitizeTools([]cirun.ToolLabel{label})
+	if len(clean) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(clean[0])
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `WITH `+ciToolKindsCTE+`, label AS (
+			SELECT $3::jsonb AS label, (SELECT kinds FROM tool_kinds WHERE name = lower($3::jsonb->>'name')) AS kinds
+		)
+		UPDATE ci_runs r SET carried_failed_capabilities = ARRAY(
+			SELECT c.kind FROM unnest(r.carried_failed_capabilities) AS c(kind) CROSS JOIN label l
+			WHERE NOT (`+ciKindDoneSQL("l.label", "l.kinds", "c.kind")+`))
 		WHERE r.tenant_id = $1 AND r.id = $2 AND cardinality(r.carried_failed_capabilities) > 0`,
-		tenantID.String(), runID.String(), tool)
+		tenantID.String(), runID.String(), string(raw))
 	return err
 }
 

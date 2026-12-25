@@ -542,7 +542,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		vulnHandler.SetPriorityExplainer(svc.PriorityClassification)
 	}
 	vulnHandler.SetFindingCorrelations(repos.FindingCorrelation)
-	vulnHandler.SetProvenanceLister(repos.Finding)
+	vulnHandler.SetProvenanceLister(repos.Finding, svc.DataScope)
 	if svc.Suppression != nil {
 		vulnHandler.SetExceptionReader(svc.Suppression) // the exception short of approval behind an open finding
 	}

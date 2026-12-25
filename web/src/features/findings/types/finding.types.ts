@@ -292,7 +292,7 @@ export interface FindingBranchSighting {
   lastCommit?: string
 }
 
-/** A CI run that reported a finding (detail only, scans:ci:read). */
+/** A CI run that reported a finding (detail only, for people who may see CI runs). */
 export interface FindingRunSighting {
   id: string
   provider: string

@@ -130,11 +130,15 @@ export function SlaWindows({ policy }: { policy: SlaWindowValues }) {
  * tenant default, else the platform defaults), read from the API.
  */
 export function AssetSlaPolicyCard({ assetId }: { assetId: string }) {
+  const { t } = useTranslation()
   const { data: policy, isLoading } = useAssetSlaPolicyApi(assetId)
   const source = !policy
-    ? 'The SLA policy could not be loaded.'
+    ? t('settings.slaPolicies.asset.loadFailed', 'The SLA policy could not be loaded.')
     : policy.is_platform_default
-      ? 'Platform defaults (no SLA policy is configured)'
+      ? t(
+          'settings.slaPolicies.asset.platformDefaults',
+          'Platform defaults (no SLA policy is configured)'
+        )
       : policy.name
 
   return (
@@ -142,9 +146,9 @@ export function AssetSlaPolicyCard({ assetId }: { assetId: string }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Timer className="h-4 w-4" />
-          SLA policy
+          {t('settings.slaPolicies.asset.title', 'SLA policy')}
         </CardTitle>
-        <CardDescription>{isLoading ? 'Loading…' : source}</CardDescription>
+        <CardDescription>{isLoading ? t('common.loading', 'Loading…') : source}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {isLoading ? (
@@ -153,9 +157,14 @@ export function AssetSlaPolicyCard({ assetId }: { assetId: string }) {
           <>
             <SlaWindows policy={policy} />
             <p className="text-xs text-muted-foreground">
-              Findings with a priority class use the P0–P3 windows; others use the severity windows.
-              Warning at {policy.warning_threshold_pct}% of the window; deadline notifications{' '}
-              {policy.escalation_enabled ? 'on' : 'off'}.
+              {t(
+                'settings.slaPolicies.asset.windowsNote',
+                'Findings with a priority class use the P0–P3 windows; others use the severity windows. Warning at {pct}% of the window.',
+                { pct: policy.warning_threshold_pct }
+              )}{' '}
+              {policy.escalation_enabled
+                ? t('settings.slaPolicies.asset.noticesOn', 'Deadline notifications are on.')
+                : t('settings.slaPolicies.asset.noticesOff', 'Deadline notifications are off.')}
             </p>
           </>
         )}

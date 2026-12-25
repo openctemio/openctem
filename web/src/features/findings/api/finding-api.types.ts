@@ -144,7 +144,7 @@ export interface ApiFindingBranch {
   last_commit?: string
 }
 
-/** A CI run that reported a finding (only for callers with scans:ci:read). */
+/** A CI run that reported a finding (only for callers who may see CI runs). */
 export interface ApiFindingRun {
   id: string
   provider: string
