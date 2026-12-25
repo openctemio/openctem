@@ -138,6 +138,10 @@ func (r *linkAuditRows) Create(_ context.Context, l *auditdom.AuditLog) error {
 	return nil
 }
 
+func (*linkAuditRows) LatestChainHash(context.Context, shared.ID) (string, error) { return "", nil }
+
+func (*linkAuditRows) AppendChainEntry(context.Context, auditdom.ChainEntry) error { return nil }
+
 func (r *linkAuditRows) linked() []*auditdom.AuditLog {
 	var out []*auditdom.AuditLog
 	for _, l := range r.rows {
