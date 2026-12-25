@@ -75,8 +75,11 @@ import { useTenant } from '@/context/tenant-provider'
 import { exportToCsv, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { fetchAllPages } from '@/lib/api/fetch-all-pages'
 import { exposureEndpoints } from '@/lib/api/endpoints'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
+import { isContextId } from '@/lib/context-link'
 
 import {
+  useExposure,
   useExposures,
   useExposureStats,
   useExposureHistory,
@@ -233,6 +236,32 @@ export default function ExposuresPage() {
   const [detailExposure, setDetailExposure] = useState<ExposureEvent | null>(null)
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
 
+  // A link to one exposure (`?exposure=<id>`, the address in an alert) opens
+  // its sheet whatever page or filter the list is on; closing the sheet drops
+  // the param. One that is gone, or that the person may not see, says so.
+  const [linkedId, setLinkedId] = useUrlFilter('exposure', '')
+  const linked = useExposure(tenantId, isContextId(linkedId) ? linkedId : null)
+  useEffect(() => {
+    if (linked.exposure) setDetailExposure(linked.exposure)
+  }, [linked.exposure])
+  useEffect(() => {
+    if (!linked.error) return
+    const gone = linked.error instanceof ApiClientError && linked.error.statusCode === 404
+    toast.error(
+      gone
+        ? t(
+            'exposures.linkedNotFound',
+            'This exposure no longer exists, or you do not have access to it.'
+          )
+        : getErrorMessage(linked.error)
+    )
+    setLinkedId('')
+  }, [linked.error, setLinkedId, t])
+  const closeDetail = useCallback(() => {
+    setDetailExposure(null)
+    setLinkedId('')
+  }, [setLinkedId])
+
   const apiFilters: ExposureListFilters = useMemo(
     () => ({
       page: pagination.pageIndex + 1,
@@ -348,8 +377,8 @@ export default function ExposuresPage() {
     handleRefresh()
     clearSelection()
     // Close detail sheet after successful action
-    setDetailExposure(null)
-  }, [handleRefresh, clearSelection])
+    closeDetail()
+  }, [handleRefresh, clearSelection, closeDetail])
 
   // Bulk handlers apply the per-exposure state-change API to every selected id.
   // They run through a pool of 5, never reject on a partial failure and return
@@ -930,14 +959,14 @@ export default function ExposuresPage() {
       <ExposureDetailSheet
         exposure={detailExposure}
         open={detailExposure !== null}
-        onOpenChange={(open) => !open && setDetailExposure(null)}
+        onOpenChange={(open) => !open && closeDetail()}
         onAction={(action) => {
           if (detailExposure) {
             handleAction(detailExposure, action)
           }
         }}
         onChanged={() => {
-          setDetailExposure(null)
+          closeDetail()
           handleRefresh()
         }}
       />

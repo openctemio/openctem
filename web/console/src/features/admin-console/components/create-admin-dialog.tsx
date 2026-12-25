@@ -30,8 +30,10 @@ import {
 } from '@/components/ui/select'
 import { copyToClipboard } from '@/lib/clipboard'
 import { provisionAdministrator, requestAdminPromotion } from '../api/use-admin-users'
+import { assignPlatformRole, usePlatformRoles } from '../api/use-platform-roles'
 import { useEmailSettings } from '../api/use-email-settings'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import type { AdminRole } from '../types'
 import { roleName } from '../lib/role-name'
 import { BreakText } from '@/features/shared/components/break-text'
@@ -40,6 +42,7 @@ import {
   fieldErrorProps,
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
+import { MailText } from './mail-text'
 
 export const ADMIN_ROLE_OPTIONS: {
   value: AdminRole
@@ -59,6 +62,13 @@ export const ADMIN_ROLE_OPTIONS: {
   },
 ]
 
+/** What became of the additional role that was chosen with the invitation. */
+interface RoleGift {
+  key: string
+  /** not_asked: it needs a second approval, and none was asked for (yet). */
+  result: 'giving' | 'given' | 'asked' | 'not_asked' | 'not_given'
+}
+
 /**
  * Invite someone as a platform administrator. They are e-mailed a single-use
  * link to choose their own password; no password is ever shown. Without
@@ -76,7 +86,10 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
-  const [role, setRole] = useState<AdminRole>('readonly')
+  // A base role, or an additional one: that person starts as read-only and is
+  // given the role right after the account exists.
+  const [role, setRole] = useState<string>('readonly')
+  const [roleGift, setRoleGift] = useState<RoleGift | null>(null)
   const [breakGlass, setBreakGlass] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +110,16 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   // (still loading, or unreadable) does not block: the API decides.
   const { data: emailSettings } = useEmailSettings()
   const cannotEmail = emailSettings?.enabled === false
+  const { data: catalog } = usePlatformRoles(open)
+  const extraRoles = (catalog?.roles ?? []).filter((r) => !r.base)
+  const extraRole = breakGlass ? undefined : extraRoles.find((r) => r.key === role)
+  const baseRole = extraRole ? 'readonly' : (role as AdminRole)
+  const roleHint = extraRole
+    ? t(`admin.platformRoleDesc.${extraRole.key}`, extraRole.description)
+    : t(
+        ADMIN_ROLE_OPTIONS.find((o) => o.value === (breakGlass ? 'super_admin' : role))?.hintKey ??
+          ''
+      )
   const [focusEmail, setFocusEmail] = useState(false)
   useEffect(() => {
     if (focusEmail && !offerPromotion) {
@@ -110,6 +133,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setEmail('')
     setName('')
     setRole('readonly')
+    setRoleGift(null)
     setBreakGlass(false)
     setError(null)
     setCreated(null)
@@ -117,6 +141,13 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     setOfferPromotion(false)
     setReason('')
     setPromoted(null)
+  }
+
+  // The approval dialog takes over: nothing went wrong here. What was typed
+  // stays for the repeat after the approval.
+  const makeWay = () => {
+    setOpen(false)
+    setError(null)
   }
 
   const promote = async (e: FormEvent<HTMLFormElement>) => {
@@ -133,12 +164,16 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     try {
       const res = await requestAdminPromotion({
         email: email.trim(),
-        role,
+        role: baseRole,
         reason: reason.trim(),
       })
       setPromoted(res.email)
       onCreated()
     } catch (err) {
+      if (isSecondApprovalNeeded(err)) {
+        makeWay()
+        return
+      }
       setError(
         err instanceof AdminApiError
           ? err.message
@@ -149,16 +184,38 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  const submit = async (e: FormEvent) => {
+  // The invitation and its one-time link are on screen by now: whatever comes
+  // of the role is said there, and never hides them.
+  const giveRole = async (adminId: string, key: string, linkOnScreen: boolean) => {
+    setRoleGift({ key, result: 'giving' })
+    try {
+      await assignPlatformRole(adminId, key, reason.trim(), {
+        keepPage: linkOnScreen,
+        onSent: () => setRoleGift({ key, result: 'asked' }),
+      })
+      setRoleGift({ key, result: 'given' })
+      onCreated()
+    } catch (err) {
+      setRoleGift({ key, result: isSecondApprovalNeeded(err) ? 'not_asked' : 'not_given' })
+    }
+  }
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (extraRole && !reason.trim()) {
+      setReasonError(t('admin.createAdminDialog.reasonRequired', 'Enter a reason.'))
+      focusFirstInvalid(e.currentTarget)
+      return
+    }
     setBusy(true)
     setError(null)
+    setRoleGift(null)
     try {
       const res = await provisionAdministrator({
         email: email.trim(),
         name: name.trim(),
         // A break-glass account must be able to fix anything.
-        role: breakGlass ? 'super_admin' : role,
+        role: breakGlass ? 'super_admin' : baseRole,
         break_glass: breakGlass,
       })
       setCreated({
@@ -168,7 +225,12 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
         failed: !!res.invitation_failed,
       })
       onCreated()
+      if (extraRole) await giveRole(res.admin.id, extraRole.key, !!res.invitation_url)
     } catch (err) {
+      if (isSecondApprovalNeeded(err)) {
+        makeWay()
+        return
+      }
       if (err instanceof AdminApiError && err.code === 'EMAIL_HAS_ACCOUNT' && !breakGlass) {
         setOfferPromotion(true)
         return
@@ -184,7 +246,14 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpen(true)
+        // The answer about the role must land on this administrator.
+        else if (roleGift?.result !== 'giving') close()
+      }}
+    >
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus className="me-2 size-4" />
@@ -273,10 +342,19 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                     {t('admin.createAdminDialog.role', 'Role')}
                   </dt>
                   <dd>
-                    {roleName(t, role)}
-                    <span className="block text-cap text-muted-foreground">
-                      {t(ADMIN_ROLE_OPTIONS.find((o) => o.value === role)?.hintKey ?? '')}
-                    </span>
+                    {roleName(t, baseRole)}
+                    {!extraRole && (
+                      <span className="block text-cap text-muted-foreground">{roleHint}</span>
+                    )}
+                    {extraRole && (
+                      <span className="block text-cap text-muted-foreground">
+                        {t(
+                          'admin.createAdminDialog.roleAfterAccept',
+                          'Give them {role} on Roles after they accept.',
+                          { role: roleName(t, extraRole.key) }
+                        )}
+                      </span>
+                    )}
                     {role === 'readonly' && (
                       <span className="block text-cap text-muted-foreground">
                         {t(
@@ -361,6 +439,18 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                 <dd className="min-w-0 break-words">
                   <BreakText>{created.email}</BreakText>
                 </dd>
+                {roleGift && (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t('admin.createAdminDialog.role', 'Role')}
+                    </dt>
+                    <dd role="status">
+                      {t(`admin.createAdminDialog.roleGift.${roleGift.result}`, undefined, {
+                        role: roleName(t, roleGift.key),
+                      })}
+                    </dd>
+                  </>
+                )}
                 {created.link && (
                   <>
                     <dt className="text-muted-foreground">
@@ -392,7 +482,9 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
               </dl>
             </DialogBody>
             <DialogFooter>
-              <Button onClick={close}>{t('admin.createAdminDialog.done', 'Done')}</Button>
+              <Button onClick={close} disabled={roleGift?.result === 'giving'}>
+                {t('admin.createAdminDialog.done', 'Done')}
+              </Button>
             </DialogFooter>
           </>
         ) : (
@@ -402,10 +494,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                 {t('admin.createAdminDialog.newAdministrator', 'New administrator')}
               </DialogTitle>
               <DialogDescription>
-                {t(
-                  'admin.createAdminDialog.anAdministratorSignsInOn',
-                  'The new administrator is emailed a link to choose their own password. They belong to no organization: use an email that has no account yet.'
-                )}
+                <MailText k="admin.createAdminDialog.anAdministratorSignsInOn" />
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
@@ -436,13 +525,13 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t('admin.createAdminDialog.role', 'Role')}</Label>
+                  <Label htmlFor="adm-role">{t('admin.createAdminDialog.role', 'Role')}</Label>
                   <Select
                     value={breakGlass ? 'super_admin' : role}
                     disabled={breakGlass}
-                    onValueChange={(v) => setRole(v as AdminRole)}
+                    onValueChange={setRole}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="adm-role">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -451,16 +540,45 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                           {roleName(t, o.value)}
                         </SelectItem>
                       ))}
+                      {extraRoles.map((r) => (
+                        <SelectItem key={r.key} value={r.key}>
+                          {roleName(t, r.key)}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {t(
-                      ADMIN_ROLE_OPTIONS.find(
-                        (o) => o.value === (breakGlass ? 'super_admin' : role)
-                      )?.hintKey ?? ''
+                    {roleHint}
+                    {extraRole && (
+                      <>
+                        {' '}
+                        {t(
+                          'admin.createAdminDialog.startsReadOnly',
+                          'They also get Read-only, which every administrator has at least.'
+                        )}
+                      </>
                     )}
                   </p>
                 </div>
+                {extraRole && (
+                  <div className="space-y-2">
+                    <Label htmlFor="adm-role-reason">
+                      {t('admin.createAdminDialog.reason', 'Reason')}
+                    </Label>
+                    <Textarea
+                      id="adm-role-reason"
+                      maxLength={1000}
+                      rows={2}
+                      value={reason}
+                      onChange={(e) => {
+                        setReason(e.target.value)
+                        setReasonError(null)
+                      }}
+                      {...fieldErrorProps('adm-role-reason', reasonError).control}
+                    />
+                    <FieldError {...fieldErrorProps('adm-role-reason', reasonError).message} />
+                  </div>
+                )}
                 <div className="flex items-start gap-3 rounded-md border p-3">
                   <Checkbox
                     id="adm-break-glass"

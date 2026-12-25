@@ -95,7 +95,15 @@ func TestCoverage_ClosesOnlyWhenTheSameChecksRanAgain(t *testing.T) {
 		reason, severity                      string
 	}{
 		{name: "the same settings", closes: true},
-		{name: "the same settings, another pace", firstConfig: m{"rate_limit": 10}, config: m{"rate_limit": 150, "timeout": 5}, closes: true},
+		{name: "the same settings, another pace", firstConfig: m{"rate_limit": 10}, config: m{"rate_limit": 150}, closes: true},
+		{name: "a shorter timeout", firstConfig: m{"timeout": 10}, config: m{"timeout": 1}, reason: "checks_changed"},
+		{name: "a longer timeout", firstConfig: m{"timeout": 9}, config: m{"timeout": 10}, closes: true},
+		{name: "fewer retries", firstConfig: m{"retries": 3}, config: m{"retries": 1}, reason: "checks_changed"},
+		{name: "a longer timeout but fewer retries", firstConfig: m{"timeout": 5, "retries": 3}, config: m{"timeout": 10, "retries": 1}, reason: "checks_changed"},
+		{name: "a timeout only one job names", config: m{"timeout": 5}, reason: "checks_unknown"},
+		{name: "an unreadable timeout", firstConfig: m{"timeout": 5}, config: m{"timeout": "short"}, reason: "checks_unknown"},
+		{name: "the sensor applied a shorter timeout", firstConfig: m{"timeout": 10}, config: m{"timeout": 10}, firstApplied: m{"timeout": 10}, applied: m{"timeout": 2}, reason: "checks_changed"},
+		{name: "the sensor applied the same timeout", firstConfig: m{"timeout": 5}, config: m{"timeout": 3}, firstApplied: m{"timeout": 5}, applied: m{"timeout": 5}, closes: true},
 		{name: "the same own template", firstExtra: own("a1"), extra: own("a1"), closes: true},
 		{name: "a severity filter", config: m{"severity": []string{"critical"}}, reason: "checks_changed"},
 		{name: "a tag filter", config: m{"tags": []string{"wordpress"}}, reason: "checks_changed"},

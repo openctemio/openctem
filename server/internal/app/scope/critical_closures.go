@@ -5,9 +5,8 @@ package scope
 // (critical severity, P0 or KEV; vulnerability.FindingRiskTier), marking the
 // asset out of scope could hide a real exposure, so the caller must confirm
 // it: the request is refused with EXCLUSION_CLOSES_CRITICAL_FINDINGS and the
-// count until it says confirm_critical (research/438). The count is the
-// whole organization's, taken after the data scope reach check
-// (exclusion_reach.go), so a member with limited access only ever counts
+// count until it says confirm_critical (research/438). The count is within
+// the caller's data scope, so a member with limited access only ever counts
 // assets they can see.
 
 import (
@@ -50,7 +49,17 @@ func (s *Service) checkCriticalClosures(ctx context.Context, tenantID shared.ID,
 	if s.exclusionMatches == nil {
 		return fmt.Errorf("%w: closing exclusions need the findings check", ErrClosesCriticalFindings)
 	}
-	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tenantID, nil, items)
+	if s.dataScope == nil {
+		return fmt.Errorf("%w: closing exclusions need the data scope check", ErrClosesCriticalFindings)
+	}
+	ds, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("resolve data scope: %w", err)
+	}
+	if !ds.Restricted() {
+		ds = nil // the whole organization
+	}
+	matches, err := s.exclusionMatches.ExclusionMatches(ctx, tenantID, ds, items)
 	if err != nil {
 		return err
 	}

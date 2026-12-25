@@ -2805,6 +2805,7 @@
   "findings.triageMode.receipt.keep": "Keep triaging",
   "findings.triageMode.receipt.title": "Triage session",
   "findings.triageMode.retestFailed": "Retest failed to start",
+  "findings.triageMode.retestOff": "Retest is off: {reason}",
   "findings.triageMode.thisView": "Selected view",
   "findings.triageMode.title": "Triage",
   "findings.triageMode.unassigned": "Unassigned",

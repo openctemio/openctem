@@ -46,6 +46,9 @@ type CoverageQuery struct {
 	AssetIDs  []shared.ID
 	ToolName  string
 	ProfileID string
+	// Branch is the default branch a repository run scanned: the run proves
+	// nothing about another branch. "" when its reports do not name it.
+	Branch string
 	// SeenScanIDs are this run's report ids: a finding whose scan_id is one of
 	// them was reported by this run and stays open.
 	SeenScanIDs []string
@@ -68,6 +71,17 @@ type CoverageQuery struct {
 	// none) out of the candidates: the run filed its info matches as
 	// exposures, so not reporting one as a finding proves nothing.
 	KeepInformational bool
+}
+
+// CIRunPlace is the place of a CI run among the runs of its branch.
+type CIRunPlace struct {
+	// StartedAt is when the run's first job identified itself, by the
+	// platform's clock: its reports saw nothing earlier.
+	StartedAt time.Time
+	// Older: a newer pipeline of the branch reported already.
+	Older bool
+	// OlderForTool: one did with the report's tool.
+	OlderForTool bool
 }
 
 // CIRunCoverageQuery selects what one tool of a judged CI run did not

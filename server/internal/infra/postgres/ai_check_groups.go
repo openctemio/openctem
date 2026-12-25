@@ -24,13 +24,15 @@ const (
 	aiCheckDecisionHolds = `(d.finished_at IS NOT NULL OR d.decided_at > now() - interval '10 minutes')
 		AND NOT EXISTS (SELECT 1 FROM finding_bulk_dismissals b WHERE b.tenant_id = d.tenant_id AND b.id = d.bulk_id AND b.status = 'undone')`
 
-	// aiCheckAnswers are the findings of check $2 with an answer. SECURITY: not
-	// one of the trial that nobody has judged, and none on a hidden asset.
-	aiCheckAnswers = `FROM ai_check_findings c
+	// aiCheckAnswered are the findings of check $2 with an answer, seen or not.
+	// SECURITY: none on a hidden asset.
+	aiCheckAnswered = `FROM ai_check_findings c
 		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
 		LEFT JOIN ai_check_decisions d ON d.tenant_id = c.tenant_id AND d.id = c.decision_id AND ` + aiCheckDecisionHolds + `
-		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NOT NULL
-		  AND (NOT c.in_trial OR EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id))`
+		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NOT NULL`
+
+	// aiCheckAnswers are those whose answer may be seen, and so decided about.
+	aiCheckAnswers = aiCheckAnswered + ` AND ` + aiCheckShown
 
 	// aiCheckWaits: a person can decide it from here.
 	aiCheckWaits = `(d.id IS NULL AND (c.verdict = 'real' AND f.status = 'new' OR c.verdict = 'likely_false_positive' AND f.status NOT IN ` + closedStatusesSQL + `))`
@@ -173,7 +175,7 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 	n := len(args)
 	args = append(args, reader.String(), limit, offset)
 	rows, err := r.q.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT c.finding_id::text, `+aiCheckGroupKey+`, c.verdict, COALESCE(c.reason_key, ''),
+		SELECT c.finding_id::text, `+aiCheckGroupKey+`, COALESCE(c.verdict, ''), COALESCE(c.reason_key, ''),
 		       COALESCE((SELECT v.reasons->0->>'quote' FROM ai_triage_verdicts v WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       f.severity, COALESCE(f.is_in_kev, false),
 		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = $%d::uuid),

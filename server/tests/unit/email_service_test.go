@@ -432,8 +432,9 @@ func TestEmailService_SendTeamInvitationEmail_NotConfigured(t *testing.T) {
 	svc := emailNewService(mock)
 
 	err := svc.SendTeamInvitationEmail(context.Background(), "invite@example.com", "Admin", "Team", "tok", time.Hour)
-	if err != nil {
-		t.Fatalf("expected nil error when not configured, got: %v", err)
+	// nil would say that the mail server accepted the invitation.
+	if !errors.Is(err, email.ErrNotConfigured) {
+		t.Fatalf("not configured: got %v, want ErrNotConfigured", err)
 	}
 	if mock.sendTemplateCalls != 0 {
 		t.Errorf("expected 0 SendTemplate calls when not configured, got %d", mock.sendTemplateCalls)
@@ -646,8 +647,9 @@ func TestEmailService_NotConfigured_AllMethodsReturnNil(t *testing.T) {
 	if err := svc.SendWelcomeEmail(ctx, "u@e.com", "U"); err != nil {
 		t.Errorf("SendWelcomeEmail: expected nil, got %v", err)
 	}
-	if err := svc.SendTeamInvitationEmail(ctx, "u@e.com", "A", "T", "t", time.Hour); err != nil {
-		t.Errorf("SendTeamInvitationEmail: expected nil, got %v", err)
+	// An invitation says so: nil means that the mail server accepted it.
+	if err := svc.SendTeamInvitationEmail(ctx, "u@e.com", "A", "T", "t", time.Hour); !errors.Is(err, email.ErrNotConfigured) {
+		t.Errorf("SendTeamInvitationEmail: expected ErrNotConfigured, got %v", err)
 	}
 
 	if mock.sendTemplateCalls != 0 {

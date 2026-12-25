@@ -13,6 +13,7 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
@@ -290,6 +291,14 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		DefaultBranch:       defaultBranchRun(run),
 		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
 	}
+	if !closesNothing(run) {
+		gin.ClosingOff = s.closingOff(ctx, run.RepositoryAssetID)
+	}
+	if !run.Fork && run.PullRequest == "" {
+		if !cmp.known && cmp.branch != "" {
+			gin.OtherScanned = s.otherScanned(ctx, run, cmp.branch)
+		}
+	}
 	gv := cirun.Evaluate(gin)
 	// What the verdict was computed with, so a decision made later can
 	// re-judge the run without the job (verdict revisions).
@@ -339,7 +348,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 
 // RunPath is the console page of a CI run: the runs view of the CI/CD page
 // with the run open.
-func RunPath(id shared.ID) string { return "/ci-cd?view=runs&run=" + id.String() }
+func RunPath(id shared.ID) string { return weblink.CIRun(id.String()) }
 
 // storedVerdict returns the verdict a run already has.
 func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, error) {
@@ -455,16 +464,23 @@ func (s *Service) newFindings(ctx context.Context, run *cirun.Run, findings []ci
 		}
 		return cmp, nil
 	}
-	brID, base, ok := s.baselineBranch(ctx, run)
+	br, base := s.baselineBranch(ctx, run)
 	cmp.branch = base
-	if !ok {
+	if br == nil {
 		// The baseline branch was never scanned: no baseline, everything is
 		// new (fail closed).
 		return cmp, nil
 	}
-	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, brID, fps)
+	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, br.ID(), fps)
 	if err != nil {
 		return comparison{}, fmt.Errorf("read baseline: %w", err)
+	}
+	if len(open) == 0 {
+		// Only named, never scanned: the verdict says that there was nothing
+		// to compare with.
+		if never, err := s.neverScanned(ctx, run.TenantID, br.ID()); err != nil || never {
+			return cmp, err
+		}
 	}
 	onBase := make(map[string]bool, len(open))
 	// The baseline is of the default branch: it narrows a comparison with
@@ -555,27 +571,27 @@ func (s *Service) firstRunBaseline(ctx context.Context, run *cirun.Run) (*cirun.
 // baselineBranch picks the branch a run is compared with: the pull or merge
 // request's verified base branch when the repository has scanned it and it
 // may serve as a baseline (default or protected), else the repository's
-// default branch. ok is false when that branch was never scanned. Nothing the
+// default branch. It is nil when the platform has no such branch. Nothing the
 // job reports chooses the baseline (cirun.Hints.BaseRef).
-func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (shared.ID, string, bool) {
+func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (*branch.Branch, string) {
 	if s.branches == nil || s.baseline == nil {
-		return shared.ID{}, run.DefaultBranch, false
+		return nil, run.DefaultBranch
 	}
 	if base := s.verifiedBaseRef(ctx, run); base != "" && base != run.DefaultBranch {
 		if br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, base); err == nil && br != nil {
-			if counts, err := s.baseline.BranchCountsAsExposure(ctx, run.TenantID, br.ID()); err == nil && counts {
-				return br.ID(), base, true
+			if counts, err := s.baseline.BranchMayBeBaseline(ctx, run.TenantID, br.ID()); err == nil && counts {
+				return br, base
 			}
 		}
 	}
 	if run.DefaultBranch == "" {
-		return shared.ID{}, "", false
+		return nil, ""
 	}
 	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, run.DefaultBranch)
-	if err != nil || br == nil {
-		return shared.ID{}, run.DefaultBranch, false
+	if err != nil {
+		return nil, run.DefaultBranch
 	}
-	return br.ID(), run.DefaultBranch, true
+	return br, run.DefaultBranch
 }
 
 // verifiedBaseRef is a pull or merge request run's base branch from a
@@ -712,12 +728,12 @@ func (s *Service) BaselineDiff(ctx context.Context, run *cirun.Run, fingerprints
 	if len(fingerprints) == 0 {
 		return out, nil
 	}
-	brID, base, ok := s.baselineBranch(ctx, run)
+	br, base := s.baselineBranch(ctx, run)
 	out.BaseBranch = base
-	if !ok {
+	if br == nil {
 		return out, nil // an unscanned baseline means everything is new
 	}
-	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, brID, fingerprints)
+	open, err := s.baseline.FingerprintsOpenOnBranch(ctx, run.TenantID, br.ID(), fingerprints)
 	if err != nil {
 		return nil, fmt.Errorf("read baseline: %w", err)
 	}

@@ -51,6 +51,9 @@ const (
 	// job did not run), so the sweeper concluded it as a failure.
 	ReasonNotJudged  = "not_judged"
 	ReasonNoBaseline = "no_baseline"
+	// ReasonClosingOff notes that the run closes no finding, because the
+	// repository's default branch is not known or marked more than once.
+	ReasonClosingOff = "closing_off"
 	// ReasonBaselineEstablished notes that this run recorded the
 	// repository's first gate baseline: its open findings stopped blocking.
 	ReasonBaselineEstablished = "baseline_established"
@@ -363,6 +366,9 @@ type GateInput struct {
 	NewFingerprints map[string]bool
 	BaselineBranch  string
 	BaselineKnown   bool
+	// OtherScanned names a branch that was scanned, and when, while
+	// BaselineBranch never was ("" when there is none).
+	OtherScanned string
 	// BaselineSetAt is when the repository's gate baseline was recorded (nil
 	// when it has none).
 	BaselineSetAt *time.Time
@@ -374,7 +380,9 @@ type GateInput struct {
 	// DefaultBranch: the run is on the repository's default branch, where
 	// every open secret blocks.
 	DefaultBranch bool
-	ScanFailures  int
+	// ClosingOff says why the run closes no finding ("" when it may).
+	ClosingOff   string
+	ScanFailures int
 	// UploadsNotApplied counts the run's uploads the platform could not
 	// apply; any fails the run.
 	UploadsNotApplied int
@@ -712,11 +720,20 @@ func Evaluate(in GateInput) GateVerdict {
 	}
 	if p.NewFindingsOnly && !in.BaselineKnown && len(in.Findings) > 0 {
 		// Informational: listed after the blocking reasons, not counted.
-		msg := fmt.Sprintf("no scan of the baseline branch %q is known: every finding counts as new", in.BaselineBranch)
+		msg := fmt.Sprintf("the baseline branch %q was never scanned: every finding counts as new. If it is not the default branch, set the default branch on the repository", in.BaselineBranch)
+		if in.OtherScanned != "" {
+			msg = fmt.Sprintf("the baseline branch %q was never scanned; %s: every finding counts as new. If that is the default branch, set it on the repository", in.BaselineBranch, in.OtherScanned)
+		}
+		if in.BaselineBranch == "" {
+			msg = "the repository's default branch is not known, so there is nothing to compare with: every finding counts as new until it is set on the repository"
+		}
 		if in.DefaultBranch {
 			msg = "no gate baseline is recorded for this repository: every finding counts as new until an administrator records one"
 		}
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonNoBaseline, Message: msg})
+	}
+	if in.ClosingOff != "" {
+		v.Reasons = append(v.Reasons, GateReason{Code: ReasonClosingOff, Message: in.ClosingOff})
 	}
 	if in.BaselineEstablished {
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonBaselineEstablished,

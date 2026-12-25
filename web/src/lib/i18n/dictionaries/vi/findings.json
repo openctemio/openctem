@@ -2805,6 +2805,7 @@
   "findings.triageMode.receipt.keep": "Tiếp tục phân loại",
   "findings.triageMode.receipt.title": "Phiên phân loại",
   "findings.triageMode.retestFailed": "Không bắt đầu được kiểm tra lại",
+  "findings.triageMode.retestOff": "Không kiểm tra lại được: {reason}",
   "findings.triageMode.thisView": "Chế độ xem đã chọn",
   "findings.triageMode.title": "Phân loại",
   "findings.triageMode.unassigned": "Chưa giao",

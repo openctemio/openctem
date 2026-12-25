@@ -204,6 +204,23 @@ describe('MarkOutOfScopeAction', () => {
     expect(screen.getByLabelText(/By rule/)).toBeEnabled()
   })
 
+  it('says before saving which ones wait for approval, and only where findings would close', async () => {
+    api.post.mockImplementation(async (url: string, body: never) =>
+      url.endsWith('/bulk/preview')
+        ? { items: previewFor(body).items.map((i) => ({ ...i, closing_waits: true })) }
+        : created
+    )
+    render(<MarkOutOfScopeAction selected={selection} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Mark out of scope' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('oos-waits')).toHaveTextContent(
+        'Someone with access to all assets has to approve'
+      )
+    )
+    await userEvent.click(screen.getByLabelText(/Do not scan/))
+    expect(screen.queryByTestId('oos-waits')).not.toBeInTheDocument()
+  })
+
   it('do not scan keeps findings open and records no decision', async () => {
     api.post.mockImplementation(async (url: string, body: never) =>
       url.endsWith('/bulk/preview') ? previewFor(body) : created

@@ -53,6 +53,7 @@ type AssetAttributionHandler struct {
 	certificates CertificateStandingReader
 	effects      *easmapp.DecisionEffects
 	confirm      *easmapp.ConfirmScope
+	names        easmapp.EntryNames
 	logger       *logger.Logger
 }
 
@@ -97,6 +98,9 @@ func (h *AssetAttributionHandler) SetExclusionReader(x AssetExclusionReader) { h
 type CertificateStandingReader interface {
 	CertificateStandings(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[string]easmapp.CertStanding, error)
 }
+
+// SetEntryNames says which scope entries the answer may name.
+func (h *AssetAttributionHandler) SetEntryNames(n easmapp.EntryNames) { h.names = n }
 
 // SetCertificateReader fills certificate on a certificate asset's
 // attribution (RFC-054 §19).
@@ -280,6 +284,7 @@ func (h *AssetAttributionHandler) applyActiveGate(ctx context.Context, tenantID 
 			h.logger.Warn("asset scope lookup failed", "error", logger.SanitizeError(err))
 			return
 		}
+		via = h.names.Via(ctx, tenantID, middleware.GetUserID(ctx), via)
 		resp.ScopeStatus, resp.CoveredBy = status, h.visibleVia(via, resp)
 	}
 }
@@ -320,6 +325,10 @@ func (h *AssetAttributionHandler) applyCertificate(ctx context.Context, tenantID
 	if !ok {
 		return
 	}
+	named := func(v *scopeauth.Via) *scopeauth.Via {
+		return h.names.Via(ctx, tenantID, middleware.GetUserID(ctx), v)
+	}
+	st.ServedBy = named(st.ServedBy)
 	seen := map[string]bool{}
 	visible := func(endpointID string) bool {
 		if v, ok := seen[endpointID]; ok {
@@ -332,6 +341,7 @@ func (h *AssetAttributionHandler) applyCertificate(ctx context.Context, tenantID
 	eps := make([]easmapp.CertEndpoint, 0, len(st.Endpoints))
 	for _, e := range st.Endpoints {
 		if visible(e.AssetID) {
+			e.CoveredBy = named(e.CoveredBy)
 			eps = append(eps, e)
 		}
 	}

@@ -1627,6 +1627,9 @@ func (s *defaultBranchStubRepo) SetDefaultBranchIfNone(ctx context.Context, repo
 	}
 	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
 }
+func (s *defaultBranchStubRepo) ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, src branch.DefaultSource) (bool, error) {
+	return true, s.SetDefaultBranch(ctx, repositoryID, branchID, src)
+}
 func (s *defaultBranchStubRepo) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID, src branch.DefaultSource) error {
 	s.setCalls = append(s.setCalls, branchID)
 	s.setSources = append(s.setSources, src)

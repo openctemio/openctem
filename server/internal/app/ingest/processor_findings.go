@@ -996,6 +996,7 @@ func (p *FindingProcessor) processBatch(
 		reportCommit = report.Metadata.Branch.CommitSHA
 	}
 	occurrences := make([]vulnerability.BranchOccurrenceUpsert, 0, len(validFindings))
+	ciRun, _ := ciRunOf(ctx)
 	for _, fm := range validFindings {
 		if fm.branchID == nil {
 			continue
@@ -1009,6 +1010,7 @@ func (p *FindingProcessor) processBatch(
 			BranchID:    *fm.branchID,
 			ScanID:      reportIDOf(ctx),
 			CommitSHA:   commit,
+			CIRunID:     ciRun.id,
 		})
 	}
 	if len(occurrences) > 0 {
@@ -2360,7 +2362,9 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 	// Try to find existing branch by name
 	existingBranch, err := p.branchRepo.GetByName(ctx, repositoryID, branchInfo.Name)
 	if err == nil && existingBranch != nil {
-		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() {
+		// An older pipeline that reports late does not bring its commit back.
+		run, _ := ciRunOf(ctx)
+		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() && !run.older {
 			existingBranch.UpdateLastCommit(branchInfo.CommitSHA, "", "", "", time.Now().UTC())
 			if err := p.branchRepo.Update(ctx, existingBranch); err != nil {
 				p.logger.Warn("failed to update branch",
@@ -3076,9 +3080,10 @@ type branchSighting struct {
 // offDefaultBranchFingerprints returns the fingerprints this report sighted on
 // a branch that is not its repository's default branch. The default is the
 // stored one (a report cannot re-point it, see maybeSetDefaultBranch); when
-// the repository has none yet (not found), the report's own claim decides; any
-// other lookup error treats the branch as off-default. A report
-// without branch information is not a branch sighting.
+// it is not known (not found), a branch that could be the default counts as it:
+// in doubt a finding that is seen again is open. A pull request, a fork and a
+// tag are never the default branch. Any other lookup error treats the branch
+// as off-default. A report without branch information is not a branch sighting.
 func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, report *ctis.Report, findings []branchSighting) map[string]bool {
 	if p.branchRepo == nil || report.Metadata.Branch == nil {
 		return nil
@@ -3096,8 +3101,7 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 			case err == nil && def != nil:
 				v = def.ID() != *fm.branchID
 			case err == nil || errors.Is(err, shared.ErrNotFound):
-				// No stored default yet: the report's claim decides.
-				v = !report.Metadata.Branch.IsDefaultBranch
+				v = neverDefaultBranch(report.Metadata.Branch)
 			default:
 				// The lookup failed: do not trust the report's claim (it is
 				// what a hostile upload would forge); treat the branch as
@@ -3112,6 +3116,21 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 		}
 	}
 	return off
+}
+
+// neverDefaultBranch reports whether results are recorded on something that
+// cannot be a repository's default branch: a pull or merge request, a fork
+// or a tag (cirun.Run.ReportBranch).
+func neverDefaultBranch(b *ctis.BranchInfo) bool {
+	if b.PullRequestNumber > 0 {
+		return true
+	}
+	for _, scope := range []string{"pull/", "merge-requests/", "fork/", "tag:"} {
+		if strings.HasPrefix(b.Name, scope) {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only

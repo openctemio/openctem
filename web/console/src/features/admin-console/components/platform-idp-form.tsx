@@ -19,6 +19,7 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 
 /** Splits a comma- or space-separated list. */
 export function parseList(raw: string): string[] {
@@ -139,11 +140,13 @@ export function PlatformIdPForm({
       toast.success(t('admin.platformIdpForm.adminSignInSaved', 'Admin sign-in saved'))
       onSaved()
     } catch (e) {
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       setError(
         adminErrorMessage(
           e,
           t('admin.platformIdpForm.saveFailed', 'Could not save the identity provider'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
     } finally {
@@ -178,11 +181,13 @@ export function PlatformIdPForm({
       )
       onSaved()
     } catch (e) {
+      // The approval dialog is open and says what happens next.
+      if (isSecondApprovalNeeded(e)) return
       toast.error(
         adminErrorMessage(
           e,
           t('admin.platformIdpForm.removeFailed', 'Could not remove the identity provider'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
     } finally {

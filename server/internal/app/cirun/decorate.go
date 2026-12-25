@@ -976,6 +976,8 @@ func reasonLabel(code string) string {
 		return "Break-glass"
 	case cirun.ReasonNoBaseline:
 		return "No baseline"
+	case cirun.ReasonClosingOff:
+		return "Nothing closes"
 	}
 	return code
 }

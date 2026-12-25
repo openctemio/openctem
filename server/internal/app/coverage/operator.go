@@ -23,7 +23,7 @@ import (
 // channel (e-mail and the alert webhook) when it appears or gets clearly
 // worse. Counts only: no tenant, asset or target leaves the platform.
 
-// OperatorNotifier tells the platform administrators (systemstatus.Notifier:
+// OperatorNotifier tells the platform administrators (consolesetting.Notifier:
 // the e-mail and the alert webhook).
 type OperatorNotifier interface {
 	NotifyAdmins(ctx context.Context, subject, htmlBody string) error

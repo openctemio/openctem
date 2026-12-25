@@ -89,6 +89,41 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 	return r.sweptOccurrences(ctx, tenantID, branchID, rows)
 }
 
+// resolveFixedOnEveryCountingBranchSQL is the statement of
+// ResolveFixedOnEveryCountingBranch.
+var resolveFixedOnEveryCountingBranchSQL = `
+	UPDATE findings f
+	SET status = 'resolved',
+		resolution = 'auto_fixed',
+		closure_reason = 'fixed', verification = 'covered_scan',
+		resolved_at = NOW(),
+		updated_at = NOW()
+	FROM repository_branches sb
+	WHERE f.tenant_id = $1
+		AND f.id = ANY($2)
+		AND sb.id = $3
+		AND sb.repository_id = f.asset_id
+		AND sb.is_protected AND NOT sb.is_default
+		-- A mark that only a CI token gave closes nothing: the next scan of
+		-- the default branch does.
+		AND sb.protected_source IS DISTINCT FROM 'claim'
+		AND sb.repository_id = ANY(` + withOneDefaultSQL(`SELECT dsb.repository_id FROM repository_branches dsb WHERE dsb.id = $3`) + `)
+		AND EXISTS (SELECT 1 FROM finding_branch_occurrences so
+			WHERE so.finding_id = f.id AND so.tenant_id = f.tenant_id
+				AND so.branch_id = sb.id AND so.status = 'auto_fixed')
+		AND EXISTS (SELECT 1 FROM finding_branch_occurrences dfo
+			JOIN repository_branches dfb ON dfb.id = dfo.branch_id
+			WHERE dfo.finding_id = f.id AND dfo.tenant_id = f.tenant_id
+				AND dfb.is_default AND dfo.status = 'auto_fixed')
+		AND NOT EXISTS (SELECT 1 FROM finding_branch_occurrences oo
+			JOIN repository_branches ob ON ob.id = oo.branch_id
+			WHERE oo.finding_id = f.id AND oo.tenant_id = f.tenant_id
+				AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
+		AND f.status IN ` + autoResolveFromSQL + `
+		AND f.source NOT IN ` + coverageProtectedSources + `
+		AND NOT ` + secretFindingSQL("f") + `
+	RETURNING f.id::text`
+
 // ResolveFixedOnEveryCountingBranch resolves, among findingIDs (whose
 // occurrence on branchID a full scan of that branch just marked fixed), the
 // findings no counting branch has open any more. It acts only when branchID
@@ -114,34 +149,7 @@ func (r *FindingRepository) ResolveFixedOnEveryCountingBranch(ctx context.Contex
 		idStrs[i] = id.String()
 	}
 	resolved, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: fileCloseActivity, Source: fileCloseSource, Reason: "fixed_on_every_protected_branch", ActorType: fileCloseActorType,
-		ActorName: "system: protected-branch scan", Message: "Fixed on the default branch and on every protected branch"}, `
-		UPDATE findings f
-		SET status = 'resolved',
-			resolution = 'auto_fixed',
-			closure_reason = 'fixed', verification = 'covered_scan',
-			resolved_at = NOW(),
-			updated_at = NOW()
-		FROM repository_branches sb
-		WHERE f.tenant_id = $1
-			AND f.id = ANY($2)
-			AND sb.id = $3
-			AND sb.repository_id = f.asset_id
-			AND sb.is_protected AND NOT sb.is_default
-			AND EXISTS (SELECT 1 FROM finding_branch_occurrences so
-				WHERE so.finding_id = f.id AND so.tenant_id = f.tenant_id
-					AND so.branch_id = sb.id AND so.status = 'auto_fixed')
-			AND EXISTS (SELECT 1 FROM finding_branch_occurrences dfo
-				JOIN repository_branches dfb ON dfb.id = dfo.branch_id
-				WHERE dfo.finding_id = f.id AND dfo.tenant_id = f.tenant_id
-					AND dfb.is_default AND dfo.status = 'auto_fixed')
-			AND NOT EXISTS (SELECT 1 FROM finding_branch_occurrences oo
-				JOIN repository_branches ob ON ob.id = oo.branch_id
-				WHERE oo.finding_id = f.id AND oo.tenant_id = f.tenant_id
-					AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
-			AND f.status IN `+autoResolveFromSQL+`
-			AND f.source NOT IN `+coverageProtectedSources+`
-			AND NOT `+secretFindingSQL("f")+`
-		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs), branchID.String())
+		ActorName: "system: protected-branch scan", Message: "Fixed on the default branch and on every protected branch"}, resolveFixedOnEveryCountingBranchSQL, tenantID.String(), pq.Array(idStrs), branchID.String())
 	if err != nil {
 		return nil, fmt.Errorf("resolve findings fixed on every counting branch: %w", err)
 	}

@@ -59,7 +59,7 @@ decision), favicon/analytics-id seeds.
   a generic error (no response content).
 - Routes (module `attack_surface`, scope permissions like the verified
   domains): `GET /api/v1/easm/network-seeds` (`scope:read`), `POST`
-  (`scope:write`), `DELETE /{id}` (`scope:delete`), `POST /{id}/expand`
+  (`scope:write` and access to all assets, else 403 `NETWORK_NEEDS_FULL_ACCESS`), `DELETE /{id}` (`scope:delete` and the same access), `POST /{id}/expand`
   (`scope:write`). Add, remove and refresh are audited
   (`easm_network_seed.*`).
 - The list returns, per AS seed, `prefix_suggestions` (prefix, allowed,
