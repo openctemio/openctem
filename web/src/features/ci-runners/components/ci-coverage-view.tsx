@@ -47,6 +47,7 @@ import type {
 } from '../types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDateTime } from '@/lib/app-locale'
+import { CRITICALITY_LABEL_KEYS, CRITICALITY_LABELS, normalizeCriticality } from '@/lib/criticality'
 import { formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
@@ -95,6 +96,16 @@ export function otherBranchText(r: CIRepositoryCoverage, t: TFn): string | undef
         'Scanned on {branch} {when}, default branch not known',
         { branch, when }
       )
+}
+
+/** "Medium criticality" in the reader's language, as a part of a sentence. */
+function criticalityText(raw: string | undefined, t: TFn): string | null {
+  const level = normalizeCriticality(raw)
+  if (!level) return null
+  if (level === 'none') return t('scans.ci.coverage.criticalityNone', 'criticality not rated')
+  return t('scans.ci.coverage.criticality', '{level} criticality', {
+    level: t(CRITICALITY_LABEL_KEYS[level], CRITICALITY_LABELS[level]).toLocaleLowerCase(),
+  })
 }
 
 /** The text with the exact time behind it, for a tooltip. */
@@ -172,11 +183,7 @@ export function coverageColumns(opts: {
         const r = row.original
         const facts = [
           otherBranchText(r, t),
-          r.criticality
-            ? t('scans.ci.coverage.criticality', '{level} criticality', {
-                level: r.criticality,
-              })
-            : null,
+          criticalityText(r.criticality, t),
           r.pipelines
             ? r.pipelines === 1
               ? t('scans.ci.coverage.onePipeline', '1 pipeline')

@@ -39,6 +39,10 @@ type PipelineListOutput struct {
 	Items  []PipelineView
 	Total  int
 	Counts map[cirun.PipelineStatus]int
+	// FailingElsewhere counts the active pipelines without a result on the
+	// default branch whose newest result, on another branch or a request,
+	// is failing. Counts has them by their status, never as failing.
+	FailingElsewhere int
 }
 
 // MaxPipelinesPerPage bounds a listing page.
@@ -58,13 +62,23 @@ func (s *Service) ListPipelines(ctx context.Context, tenantID shared.ID, in Pipe
 		out.Counts[st] = 0
 	}
 	q := strings.ToLower(strings.TrimSpace(in.Search))
-	matched := make([]PipelineView, 0, len(all))
+	searched := make([]PipelineView, 0, len(all))
 	for _, v := range all {
 		if q != "" && !strings.Contains(strings.ToLower(v.RepositoryName), q) &&
 			!strings.Contains(strings.ToLower(v.WorkflowPath), q) && !strings.Contains(strings.ToLower(v.WorkflowName), q) {
 			continue
 		}
+		searched = append(searched, v)
+	}
+	if err := s.addLastVerdicts(ctx, tenantID, searched); err != nil {
+		return nil, err
+	}
+	matched := make([]PipelineView, 0, len(searched))
+	for _, v := range searched {
 		out.Counts[v.Assessment.Status]++
+		if v.LastVerdict != nil && v.LastVerdict.Gate() == cirun.GateFailing && !v.Assessment.Status.IsInactive() {
+			out.FailingElsewhere++
+		}
 		switch {
 		case len(in.Statuses) > 0:
 			if !slices.Contains(in.Statuses, v.Assessment.Status) {
@@ -98,9 +112,6 @@ func (s *Service) ListPipelines(ctx context.Context, tenantID shared.ID, in Pipe
 	start := min((page-1)*perPage, len(matched))
 	end := min(start+perPage, len(matched))
 	out.Items = matched[start:end]
-	if err := s.addLastVerdicts(ctx, tenantID, out.Items); err != nil {
-		return nil, err
-	}
 	return out, nil
 }
 

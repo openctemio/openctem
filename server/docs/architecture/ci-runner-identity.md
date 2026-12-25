@@ -918,7 +918,9 @@ choice afterwards).
   code host, an administrator or a run named it.
   `other_branch.capabilities` is what that newest scan had, by its tools; the
   other capabilities stay "Never". Its time (`at`) has no limit, so the lists
-  show how old it is.
+  show how old it is. `failing_elsewhere` counts, over every page, the active
+  pipelines whose `other_gate` is failing; `counts.failing` stays the default
+  branch's.
 - Coverage lists only repositories in the caller's data scope; marking a
   repository or retiring a pipeline out of scope is a 404. The alert job lists
   tenants once and every later query is tenant-scoped.
