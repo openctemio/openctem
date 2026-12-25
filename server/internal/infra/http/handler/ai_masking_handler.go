@@ -29,6 +29,8 @@ type AIMaskingStore interface {
 	AllowRealData(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 	AllowRealSecrets(ctx context.Context, tenantID string, in tenantai.RealDataInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 	StopRealData(ctx context.Context, tenantID string, secretsOnly bool, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	AllowEvidence(ctx context.Context, tenantID string, in tenantai.EvidenceInput, actx auditapp.AuditContext) (tenantai.MaskingView, error)
+	StopEvidence(ctx context.Context, tenantID string, actx auditapp.AuditContext) (tenantai.MaskingView, error)
 }
 
 // AIMaskingHandler serves /api/v1/organization/settings/ai/masking.
@@ -104,6 +106,12 @@ type AIMaskingConnection struct {
 	// EndedAt: real data was on for the platform's model and ended then,
 	// because that model changed.
 	EndedAt *time.Time `json:"ended_at,omitempty"`
+	// MayHaveEvidence: what scanners recorded can be sent to this connection.
+	MayHaveEvidence bool `json:"may_have_evidence"`
+	// Evidence: it is sent, without login data.
+	Evidence          bool       `json:"evidence"`
+	EvidenceUpdatedAt *time.Time `json:"evidence_updated_at,omitempty"`
+	EvidenceUpdatedBy string     `json:"evidence_updated_by,omitempty"`
 }
 
 // AllowAIRealDataRequest names the connection the person confirmed: provider
@@ -168,6 +176,10 @@ func toAIMaskingResponse(v tenantai.MaskingView) AIMaskingResponse {
 	if c.Grant != nil {
 		out.Connection.UpdatedAt, out.Connection.UpdatedBy = c.Grant.UpdatedAt, c.Grant.UpdatedBy
 	}
+	out.Connection.MayHaveEvidence = c.MayHaveEvidence
+	if g := c.Evidence; g != nil {
+		out.Connection.Evidence, out.Connection.EvidenceUpdatedAt, out.Connection.EvidenceUpdatedBy = true, g.UpdatedAt, g.UpdatedBy
+	}
 	return out
 }
 
@@ -196,7 +208,7 @@ func (h *AIMaskingHandler) fail(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusConflict, aiErrConnectionChangedCode, "The connection has changed. Look at it again.").WriteJSON(w)
 	case errors.Is(err, tenantai.ErrRealDataFirst):
 		apierror.Conflict("Turn on real data first.").WriteJSON(w)
-	case errors.Is(err, tenantai.ErrRealDataUnavailable):
+	case errors.Is(err, tenantai.ErrRealDataUnavailable), errors.Is(err, tenantai.ErrEvidenceUnavailable):
 		apierror.ServiceUnavailable("This setting is not available on this server.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Finding").WriteJSON(w)
@@ -332,7 +344,7 @@ func (h *AIMaskingHandler) AllowRealData(w http.ResponseWriter, r *http.Request)
 
 // AllowRealSecrets handles POST /api/v1/organization/settings/ai/masking/real-data/secrets
 // @Summary      Send secret values to the organization's own AI model too
-// @Description  A second choice, possible only while real data is on: passwords, keys and tokens in the title or description of a finding are sent as they are. Those in lines of code go to no model. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
+// @Description  A second choice, possible only while real data is on: passwords, keys and tokens in the title or description of a finding are sent as they are. Those in lines of code, in what a scanner recorded and in its message or advice go to no model. A value the model repeats is removed from every answer, comment, stored result and log line. Same gates as real data.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

@@ -18,9 +18,13 @@ Element.prototype.releasePointerCapture ??= () => {}
 const update = vi.fn()
 const testProvider = vi.fn()
 const toastError = vi.fn()
+const toastSuccess = vi.fn()
 
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: (...a: unknown[]) => toastError(...a) },
+  toast: {
+    success: (...a: unknown[]) => toastSuccess(...a),
+    error: (...a: unknown[]) => toastError(...a),
+  },
 }))
 vi.mock('../../api/use-ai-settings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/use-ai-settings')>()),
@@ -84,6 +88,37 @@ describe('AI source', () => {
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeEnabled()
   })
 
+  it('names only what is missing, at its field', async () => {
+    render(
+      <AISourceCard
+        settings={{ ...base, source: 'own', provider: 'openai_compatible' }}
+        canEdit
+        onSaved={vi.fn()}
+      />
+    )
+    const model = screen.getByLabelText('Model')
+    const address = screen.getByLabelText('Base URL')
+    expect(model).toHaveAccessibleDescription(/Choose a model\./)
+    expect(address).toHaveAccessibleDescription(/Enter the base URL\./)
+    await userEvent.type(address, 'https://llm.example.com/v1')
+    expect(screen.queryByText('Enter the base URL.')).toBeNull()
+    expect(address).not.toBeInvalid()
+    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
+    expect(model).toBeInvalid()
+    await userEvent.type(model, 'llama3')
+    expect(screen.queryByText('Choose a model.')).toBeNull()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
+  })
+
+  it('says what happens to the key, at its field', async () => {
+    render(<AISourceCard settings={base} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('radio', { name: /Own provider/ }))
+    expect(screen.getByLabelText('API key')).toHaveAccessibleDescription(
+      'Stored encrypted, used only for this provider and never shown again.'
+    )
+    expect(screen.queryByText(/never sees your key/)).toBeNull()
+  })
+
   it('saves an OpenAI-compatible provider with a base URL and no key', async () => {
     const onSaved = vi.fn()
     update.mockResolvedValue({ ...base, source: 'own' })
@@ -132,6 +167,18 @@ describe('AI source', () => {
     await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(expect.objectContaining({ max_parallel: 0 }))
+    )
+  })
+
+  it('says after a save that the permissions of the old connection are off', async () => {
+    update.mockResolvedValue({ ...gateway, model: 'llama4', permissions_ended: ['evidence'] })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Model'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('AI source saved', {
+        description: 'Real data and scanner evidence are off for the changed connection.',
+      })
     )
   })
 
@@ -481,12 +528,15 @@ describe('AI source', () => {
       expect(screen.getByText(/Only an API key works for now, and it can expire/)).toBeVisible()
       await userEvent.type(screen.getByLabelText('API key'), 'bedrock-fake-0123456789')
       expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      expect(screen.getByLabelText('AWS region')).toHaveAccessibleDescription(/Required\./)
       await userEvent.type(screen.getByLabelText('AWS region'), 'x.example.com/')
       expect(screen.getByText('Letters, digits and - only.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
       await userEvent.clear(screen.getByLabelText('AWS region'))
       await userEvent.type(screen.getByLabelText('AWS region'), 'eu-west-1')
-      expect(screen.getByText(/bedrock-runtime\.eu-west-1\.amazonaws\.com/)).toBeInTheDocument()
+      expect(
+        screen.getByText('bedrock-runtime.eu-west-1.amazonaws.com', { exact: false })
+      ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
     })
 

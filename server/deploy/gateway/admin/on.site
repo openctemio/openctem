@@ -8,9 +8,11 @@
 # root of this site), which serves only the console's pages and its API proxy
 # to the API's console listener. The main site has no console
 # (admin/on.tenant).
-{$OPENCTEM_ADMIN_ADDRESS} {
-	import ../modes/{$OPENCTEM_TLS_MODE}.admin
-
+#
+# Two names answer, and no other: the console's own, and localhost for an SSH
+# tunnel to a console port published on loopback (localhost.names, port mode).
+# Both are fixed by the installation's settings, never taken from a request.
+(console_site) {
 	request_body {
 		max_size {$GATEWAY_MAX_BODY_SIZE:256MB}
 	}
@@ -29,15 +31,13 @@
 	}
 
 	# defer: the operations run when the response headers are written, after
-	# the upstream's, so they apply to the proxied console pages too. HSTS is
-	# set, not defaulted: the gateway's value wins over any the upstream sends.
+	# the upstream's, so they apply to the proxied console pages too.
 	header {
 		-Server
 		-Via
 		?X-Content-Type-Options nosniff
 		?X-Frame-Options DENY
 		?Referrer-Policy same-origin
-		Strict-Transport-Security "max-age=31536000"
 		defer
 	}
 
@@ -92,3 +92,18 @@
 		}
 	}
 }
+
+{$OPENCTEM_ADMIN_ADDRESS} {
+	import ../modes/{$OPENCTEM_TLS_MODE}.admin
+	# HSTS is set, not defaulted: the gateway's value wins over any the
+	# upstream sends.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		defer
+	}
+	import console_site
+}
+
+# off.site (nothing) unless the console has a TLS port of its own. That file is
+# in every copy of this directory (the kits' files in smoke-test.sh).
+import {$OPENCTEM_ADMIN_NAMES_FILE:off.site}

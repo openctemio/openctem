@@ -63,7 +63,7 @@ func outsideFences(prompt string) string {
 }
 
 func TestTriagePrompt_UntrustedContentCannotCloseTheFence(t *testing.T) {
-	s := &AITriageService{promptSanitizer: NewPromptSanitizer()}
+	s := &AITriageService{}
 	prompt, _, _ := s.buildTriagePromptSafe(fenceBreakoutFinding(t), aipolicy.ClassRestricted, nil)
 
 	require.Contains(t, prompt, pwnMarker, "test precondition: the payload reaches the prompt")
@@ -72,7 +72,7 @@ func TestTriagePrompt_UntrustedContentCannotCloseTheFence(t *testing.T) {
 }
 
 func TestTriagePrompt_FenceIsRandomPerRequest(t *testing.T) {
-	s := &AITriageService{promptSanitizer: NewPromptSanitizer()}
+	s := &AITriageService{}
 	f := fenceBreakoutFinding(t)
 	p1, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
 	p2, _, _ := s.buildTriagePromptSafe(f, aipolicy.ClassRestricted, nil)
@@ -84,7 +84,7 @@ func TestTriagePrompt_FenceIsRandomPerRequest(t *testing.T) {
 }
 
 func TestTriagePrompt_FlagsInjectionAttempt(t *testing.T) {
-	s := &AITriageService{promptSanitizer: NewPromptSanitizer()}
+	s := &AITriageService{}
 	_, suspicious, _ := s.buildTriagePromptSafe(fenceBreakoutFinding(t), aipolicy.ClassRestricted, nil)
 	require.True(t, suspicious, "fence markers in finding content must be reported")
 
@@ -115,7 +115,7 @@ func TestTriagePrompt_SafetyMarkersArePinned(t *testing.T) {
 		require.Contains(t, triageSystemPrompt, m, "system prompt lost a safety marker")
 	}
 
-	s := &AITriageService{promptSanitizer: NewPromptSanitizer()}
+	s := &AITriageService{}
 	prompt, _, _ := s.buildTriagePromptSafe(fenceBreakoutFinding(t), aipolicy.ClassRestricted, nil)
 	tag := strings.TrimSuffix(strings.TrimPrefix(fenceTagRe.FindString(prompt), "<"), ">")
 	require.NotEmpty(t, tag)

@@ -13,8 +13,10 @@ import (
 // RenderOptions supplies the platform-owned parts of rendering. They are not
 // configurable by a profile.
 type RenderOptions struct {
-	// Redact removes secret material. It runs on every text value after the
-	// template is rendered and before encoding; it cannot be switched off.
+	// Redact removes secret material. It runs on every value before anything
+	// reads it (a filter or a cut can make a secret unrecognizable), and again
+	// on the rendered text before encoding (a secret can be split across
+	// values); it cannot be switched off.
 	Redact func(string) string
 	// EncodeBlock / EncodeInline encode multi-line and one-line text for the
 	// tracker's markup (so a value cannot add links, mentions or macros).
@@ -59,6 +61,10 @@ const (
 	maxSummaryRunes = 255
 	maxTextRunes    = 32000
 	maxLabelRunes   = 255
+	// maxRenderedRunes bounds a template's output before it is masked,
+	// encoded and cut to the field: a template can name a long value many
+	// times. It is above maxTextRunes because masking can shorten the text.
+	maxRenderedRunes = 4 * maxTextRunes
 )
 
 // RenderOutbound renders the field payload of one object. meta is used to
@@ -79,7 +85,7 @@ func RenderOutbound(kind ObjectKind, s Spec, values Values, meta *ProjectMeta, o
 	visible := make(Values, len(values))
 	for path, v := range values {
 		if a, ok := LookupAttr(kind, path); ok && s.Minimization.Allows(a.Tier) {
-			visible[path] = v
+			visible[path] = maskValue(a, v, redact)
 		}
 	}
 
@@ -226,7 +232,7 @@ func shapeValue(r Row, v Value, schema FieldSchema, fm *FieldMeta, opt RenderOpt
 			if sep == "" {
 				sep = ", "
 			}
-			s = strings.Join(v.Strings(), sep)
+			s = joinRunes(v.Strings(), sep, maxRenderedRunes)
 		} else {
 			s = mapped(v.String())
 		}
@@ -335,6 +341,42 @@ func shapeValue(r Row, v Value, schema FieldSchema, fm *FieldMeta, opt RenderOpt
 		return nil, false, noNote
 	}
 	return text(s, maxTextRunes, false), true, noNote
+}
+
+// maskValue is v with the secret material removed from every text in it. A
+// link the platform built is left as it is.
+func maskValue(a Attribute, v Value, redact func(string) string) Value {
+	if a.Type == TypeLink {
+		return v
+	}
+	all := func(in []string) []string {
+		if in == nil {
+			return nil
+		}
+		out := make([]string, len(in))
+		for i, s := range in {
+			out[i] = redact(s)
+		}
+		return out
+	}
+	if v.Str != nil {
+		s := cutRunes(redact(*v.Str), maxRenderedRunes)
+		v.Str = &s
+	}
+	v.List = all(v.List)
+	if v.User != nil {
+		u := *v.User
+		u.Name = redact(u.Name)
+		v.User = &u
+	}
+	if v.Table != nil {
+		t := Table{Header: all(v.Table.Header), More: v.Table.More, Rows: make([][]string, len(v.Table.Rows))}
+		for i, row := range v.Table.Rows {
+			t.Rows[i] = all(row)
+		}
+		v.Table = &t
+	}
+	return v
 }
 
 // textLines encodes text line by line (inline encoding keeps no markup).
