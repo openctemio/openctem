@@ -103,7 +103,7 @@ func TestKeepOpen_NoRuleCloses_DB(t *testing.T) {
 			_, err := NewSoftwareMatchRepository(r.db).CloseFindings(ctx, r.tenant, ids, softwarematch.CloseAdvisoryUpdated)
 			return err
 		}},
-		{"licence policy", licensepolicy.ToolName, nil, func(r *rig, ids []shared.ID) error {
+		{"license policy", licensepolicy.ToolName, nil, func(r *rig, ids []shared.ID) error {
 			_, err := NewLicensePolicyRepository(r.db).ResolveFindings(ctx, r.tenant, ids)
 			return err
 		}},

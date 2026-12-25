@@ -490,6 +490,7 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 // finding fixed and that it stays open for the person who kept it open: once
 // per choice, however often statements are imported.
 func noteStatementHeldByKeepOpen(ctx context.Context, tx *sql.Tx, tenantID, findingID shared.ID) error {
+	//nolint:gosec // G202: fixed SQL fragments; values are placeholders
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, message)
 		SELECT f.tenant_id, f.id, '`+string(vulnerability.ActivityDecisionReview)+`', 'system', 'system: VEX statement',

@@ -52,7 +52,7 @@ var closesWithoutKeepOpenCheck = map[string]string{
 
 var (
 	branchFixedRe  = regexp.MustCompile("(?is)UPDATE\\s+finding_branch_occurrences\\b[^`]*?\\bSET\\b[^`]*?status\\s*=\\s*'auto_fixed'")
-	updateFindRe   = regexp.MustCompile("(?is)UPDATE\\s+findings\\b(?:\\s+(?:AS\\s+)?[a-z]+)?\\s+SET\\b(.*?)(?:\\bWHERE\\b|\\bFROM\\b|$)")
+	updateFindRe   = regexp.MustCompile(`(?is)UPDATE\s+findings\b(?:\s+(?:AS\s+)?[a-z]+)?\s+SET\b(.*?)(?:\bWHERE\b|\bFROM\b|$)`)
 	statusValueRe  = regexp.MustCompile(`(?is)(?:^|[\s,(])status\s*=\s*('[a-z_]+'|[^\s,]+)`)
 	openStatusVals = []string{"'new'", "'confirmed'", "'in_progress'", "'fix_applied'", "'draft'", "'in_review'"}
 )
