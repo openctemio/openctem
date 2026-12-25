@@ -6,5 +6,4 @@
 - A member with a limited data scope can restore only what they deleted themselves.
 - Assets deleted before the upgrade cannot be restored.
 - Migration `20261224193000_asset_deleted_links`: one new empty table. The API can keep running.
-- **Upgrade note:** no action. Assets deleted before the upgrade cannot be restored.
 - Docs: server/docs/architecture/asset-deletion.md
