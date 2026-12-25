@@ -399,9 +399,7 @@ describe('LoginForm two-factor step', () => {
     await signIn()
     const notice = await screen.findByTestId('login-notice')
     expect(notice).toHaveTextContent('Invalid email or password.')
-    expect(notice).toHaveTextContent(
-      'After several failed attempts sign-in stops for a while, also with the right password.'
-    )
+    expect(notice).toHaveTextContent('Several failures pause sign-in, even with the right password')
     loginAction.mockReset()
   })
 
@@ -433,7 +431,7 @@ describe('LoginForm two-factor step', () => {
     loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
     await signIn()
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
-      'After several failed attempts sign-in stops for a while'
+      'Several failures pause sign-in'
     )
     loginAction.mockReset()
   })

@@ -169,8 +169,7 @@ address.
   your typing method and type it again."
 - Space: "This password starts or ends with a space. If you did not mean to type it, remove it."
 - Caps Lock: "Caps Lock is on."
-- Sign-in refusal, added line: "After several failed attempts sign-in stops for a while, also with the right password.
-  You can wait or reset your password."
+- Sign-in refusal, added line: "Several failures pause sign-in, even with the right password: wait a while, or reset it."
 
 ## Out of scope
 
