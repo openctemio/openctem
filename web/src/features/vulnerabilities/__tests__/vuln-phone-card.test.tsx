@@ -55,7 +55,9 @@ function card(over: Partial<VulnListItem> = {}) {
 describe('VulnPhoneCard colour', () => {
   it('shows the priority as the shared badge', () => {
     const { container } = card()
-    expect(container.querySelector('[data-slot="priority-badge"][data-priority="P0"]')).not.toBeNull()
+    expect(
+      container.querySelector('[data-slot="priority-badge"][data-priority="P0"]')
+    ).not.toBeNull()
   })
 
   it('shows the severity as the shared badge with the score beside it', () => {
