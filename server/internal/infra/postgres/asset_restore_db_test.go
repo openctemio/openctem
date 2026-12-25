@@ -188,7 +188,7 @@ func TestAssetRestore_NameTakenAndPurge(t *testing.T) {
 	}
 }
 
-// The neighbour of a deleted asset is merged into another one meanwhile: the
+// The neighbor of a deleted asset is merged into another one meanwhile: the
 // restored asset is linked to the asset that was kept. Requires DATABASE_URL.
 func TestAssetRestore_NeighbourMerged(t *testing.T) {
 	ctx := context.Background()
