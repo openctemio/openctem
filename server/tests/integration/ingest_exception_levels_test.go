@@ -175,24 +175,29 @@ func TestIngest_ExceptionClosesQuietly(t *testing.T) {
 
 // TestIngest_ExceptionLevels_Timing prints the time of an import of 10,000
 // findings with 0 and with 200 active exceptions (EXCEPTION_TIMING=1). It runs
-// on two builds in turns; the comparison is made outside.
+// on two builds in turns; the comparison is made outside. Without the variable
+// it runs once at a small size and checks only that every finding is stored.
 func TestIngest_ExceptionLevels_Timing(t *testing.T) {
-	if os.Getenv("EXCEPTION_TIMING") != "1" {
-		t.Skip("EXCEPTION_TIMING=1 measures an import of 10,000 findings")
+	findings, exceptions := 200, 20
+	if os.Getenv("EXCEPTION_TIMING") == "1" {
+		findings, exceptions = 10_000, 200
 	}
 	r := newExceptionRig(t)
-	for _, rules := range []int{0, 200} {
+	for _, rules := range []int{0, exceptions} {
 		tn := r.newTenant()
 		r.level(tn.tenant, "all")
 		for i := range rules {
 			r.rule(tn.tenant, fmt.Sprintf("py.rule%d", i), "peer")
 		}
-		sev := make(map[string]string, 10_000)
-		for i := range 10_000 {
+		sev := make(map[string]string, findings)
+		for i := range findings {
 			sev[fmt.Sprintf("py.rule%d", i)] = "low"
 		}
 		start := time.Now()
 		out := r.send(tn, sev)
 		t.Logf("rules=%d created=%d closed=%d ms=%d", rules, out.FindingsCreated, out.FindingsSuppressed, time.Since(start).Milliseconds())
+		if out.FindingsCreated != findings {
+			t.Errorf("with %d exceptions %d of %d findings are stored", rules, out.FindingsCreated, findings)
+		}
 	}
 }
