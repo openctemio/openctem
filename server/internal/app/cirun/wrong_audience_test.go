@@ -9,6 +9,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // Spec: docs/specs/ci-wrong-audience.md.
@@ -169,6 +170,33 @@ func TestSignedRefusalAlerts_SharedServiceRaisesNothing(t *testing.T) {
 		configs := []cirun.TrustConfig{{ID: shared.NewID(), Name: "ci", Issuer: issuer, Enabled: true}}
 		if got := signedRefusalAlerts(records, configs, nil, now); len(got) != want {
 			t.Errorf("%s: %d alerts, want %d", issuer, len(got), want)
+		}
+	}
+}
+
+// Anybody can write the text of a token nobody signed, or of a shared
+// service: none of it is kept.
+func TestRecordRefused_TokenTextOnlyOfTheOwnServer(t *testing.T) {
+	detail := tokenDetail{audience: "https://scan.example.com", repository: "acme/api"}
+	for _, tc := range []struct {
+		issuer, cause string
+		kept          bool
+	}{
+		{"https://gitlab.example.com", VerifyCauseAudience, true},
+		{"https://gitlab.example.com", VerifyCauseExpired, true},
+		{"https://gitlab.example.com", VerifyCauseSignature, false},
+		{"https://gitlab.example.com", VerifyCauseUnknown, false},
+		{"https://gitlab.com", VerifyCauseAudience, false},
+	} {
+		st := &memUnverified{}
+		s := &Service{now: time.Now, log: logger.NewNop()}
+		s.SetUnverifiedRefusalStore(st)
+		s.recordRefused(context.Background(), shared.NewID(), tc.issuer, UnverifiedNotVerified, tc.cause, detail)
+		if len(st.rows) != 1 {
+			t.Fatalf("%s %s: %d records", tc.issuer, tc.cause, len(st.rows))
+		}
+		if got := st.rows[0].Audience != "" || st.rows[0].Repository != ""; got != tc.kept {
+			t.Errorf("%s %s: kept %t, want %t", tc.issuer, tc.cause, got, tc.kept)
 		}
 	}
 }

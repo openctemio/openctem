@@ -396,9 +396,9 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 		// jobs hold a signed token; on a hosted issuer anyone does, and the
 		// job gets the generic refusal.
 		cause := VerifyCause(err)
-		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
+		s.recordRefused(ctx, tenantID, issuer, UnverifiedNotVerified, cause, tokenDetailOf(in.IDToken, configs[0].Provider))
 		if VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
-			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, tenantID, s.now())}
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyMessage(err, in.IDToken, tenantID, s.now())}
 		}
 		return nil, ErrExchangeRefused
 	}

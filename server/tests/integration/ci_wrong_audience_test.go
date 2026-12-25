@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 
@@ -295,18 +296,18 @@ func TestCIWrongAudience_TextOfTheJob(t *testing.T) {
 	r := newWrongAudienceRig(t)
 	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
 	const other = "The CI token was not accepted: the token was made for another organization id than the one in OPENCTEM_TENANT_ID."
-	const leftOut = "its value is left out here because it contains an id"
+	const leftOut = "Its value is left out here because it contains an id"
 	for name, tc := range map[string]struct {
 		aud       any
 		want, not string
 	}{
-		"another organization":           {namesOrganization + r.other.String(), other, "audience ("},
-		"another organization, a space":  {namesOrganization + r.other.String() + " ", other, "audience ("},
-		"another among several":          {[]string{"https://scan.example.com", namesOrganization + r.other.String()}, other, "audience ("},
+		"another organization":           {namesOrganization + r.other.String(), other, "wrong audience"},
+		"another organization, a space":  {namesOrganization + r.other.String() + " ", other, "wrong audience"},
+		"another among several":          {[]string{"https://scan.example.com", namesOrganization + r.other.String()}, other, "wrong audience"},
 		"other value with an id":         {"https://scan.example.com/" + r.other.String(), leftOut, "another organization"},
-		"a value without an id":          {"openctem", `aud "openctem"`, "left out"},
-		"an empty variable":              {namesOrganization, `aud "openctem:tenant:", with no organization id after it`, "left out"},
-		"a variable that was not filled": {namesOrganization + "$OPENCTEM_TENANT_ID", `aud "openctem:tenant:$OPENCTEM_TENANT_ID"`, "left out"},
+		"a value without an id":          {"openctem", `The token has "openctem"`, "left out"},
+		"an empty variable":              {namesOrganization, `The token has no organization id after "openctem:tenant:"`, "left out"},
+		"a variable that was not filled": {namesOrganization + "$OPENCTEM_TENANT_ID", `The token has "openctem:tenant:$OPENCTEM_TENANT_ID"`, "left out"},
 	} {
 		code, out := r.exchange(r.tenant, r.idp.token(t, "", "acme/api", "main", "3333333333333333333333333333333333333333", map[string]any{"aud": tc.aud}))
 		msg, _ := out["message"].(string)
@@ -316,7 +317,7 @@ func TestCIWrongAudience_TextOfTheJob(t *testing.T) {
 		if !strings.Contains(msg, tc.want) || strings.Contains(msg, tc.not) {
 			t.Errorf("%s: %q, want %q and not %q", name, msg, tc.want, tc.not)
 		}
-		if strings.Contains(msg, `tenant:")`) || strings.Contains(msg, `""`) || strings.Contains(msg, `com/"`) {
+		if strings.Contains(msg, `has "openctem:tenant:"`) || strings.Contains(msg, `""`) || strings.Contains(msg, `com/"`) {
 			t.Errorf("%s: the value looks empty: %q", name, msg)
 		}
 		if strings.Contains(msg, cfg.Name) || strings.Contains(msg, r.other.String()) {
@@ -328,5 +329,82 @@ func TestCIWrongAudience_TextOfTheJob(t *testing.T) {
 	if _, out := r.exchange(r.tenant, tok[:strings.LastIndex(tok, ".")+1]+"AAAA"); out["code"] != "CI_TOKEN_NOT_TRUSTED" ||
 		strings.Contains(fmt.Sprint(out["message"]), "another organization") {
 		t.Errorf("a forged token was told %v", out)
+	}
+}
+
+// A token with a wrong audience that expired as well: the job reads both, or
+// the person fixes one and meets the other. The response cuts long texts, so
+// the fix has to fit.
+func TestCIWrongAudience_ExpiredToo(t *testing.T) {
+	r := newWrongAudienceRig(t)
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
+	past := time.Now().Add(-2 * time.Hour)
+	old := func(aud string) map[string]any {
+		return map[string]any{"aud": aud, "iat": past.Unix(), "nbf": past.Unix(), "exp": past.Add(time.Hour).Unix()}
+	}
+	const fix = "exchange the token at the start of the job."
+	for name, tc := range map[string]struct {
+		over map[string]any
+		code string
+		want []string
+	}{
+		"wrong and expired": {old("openctem"), "CI_TOKEN_AUDIENCE_MISMATCH", []string{"has a wrong audience and had expired", fix}},
+		"another organization and expired": {old(namesOrganization + r.other.String()), "CI_TOKEN_AUDIENCE_MISMATCH",
+			[]string{"names another organization id and had expired", fix}},
+		"only expired": {old(cfg.Audience), "CI_TOKEN_EXPIRED", []string{"the token expired. Exchange it", "platform time "}},
+		"only wrong":   {map[string]any{"aud": "openctem"}, "CI_TOKEN_AUDIENCE_MISMATCH", []string{"under CI/CD, Connections.", `The token has "openctem".`}},
+	} {
+		code, out := r.exchange(r.tenant, r.idp.token(t, "", "acme/api", "main", "3333333333333333333333333333333333333333", tc.over))
+		msg, _ := out["message"].(string)
+		if code != http.StatusUnauthorized || out["code"] != tc.code {
+			t.Errorf("%s: %d %v", name, code, out)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(msg, w) {
+				t.Errorf("%s: %q lacks %q", name, msg, w)
+			}
+		}
+	}
+	// Nobody signed it: nothing about its times or audience.
+	tok := r.idp.token(t, "", "acme/api", "main", "3333333333333333333333333333333333333333", old("openctem"))
+	if _, out := r.exchange(r.tenant, tok[:strings.LastIndex(tok, ".")+1]+"AAAA"); out["code"] != "CI_TOKEN_NOT_TRUSTED" {
+		t.Errorf("a forged token was told %v", out)
+	}
+}
+
+// What the last refused token says about itself reaches the administrator as
+// short plain text, and only from a token the organization's own CI server
+// signed.
+func TestCIWrongAudience_TokenTextIsKeptPlain(t *testing.T) {
+	r := newWrongAudienceRig(t)
+	r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
+	r.trust(r.other, cirun.Rules{Owners: []string{"acme"}})
+	text := func() (aud, repo string) {
+		t.Helper()
+		if err := r.db.QueryRowContext(context.Background(), `SELECT last_audience, last_repository FROM ci_unverified_refusals
+			WHERE tenant_id = $1 AND cause = 'audience'`, r.tenant.String()).Scan(&aud, &repo); err != nil {
+			t.Fatal(err)
+		}
+		return aud, repo
+	}
+	r.refuse(r.tenant, 1, map[string]any{"aud": "https://scan.example.com"})
+	if aud, repo := text(); aud != "https://scan.example.com" || repo != "acme/api" {
+		t.Fatalf("kept %q of %q", aud, repo)
+	}
+	// Made-up tokens change nothing.
+	forged := r.idp.token(t, "evil", "evil/repo", "main", "3333333333333333333333333333333333333333", nil)
+	r.exchange(r.tenant, forged[:strings.LastIndex(forged, ".")+1]+"AAAA")
+	if aud, repo := text(); aud != "https://scan.example.com" || repo != "acme/api" {
+		t.Fatalf("a forged token changed it to %q of %q", aud, repo)
+	}
+	r.refuse(r.tenant, 1, map[string]any{"aud": "<b>a</b>\r\n\x1b[31m\u202eb " + strings.Repeat("é", 5000)})
+	aud, _ := text()
+	if !strings.HasPrefix(aud, "<b>a</b> [31mb é") || len(aud) > cirun.MaxRefusedTokenText || !utf8.ValidString(aud) {
+		t.Fatalf("kept %d bytes: %.60q", len(aud), aud)
+	}
+	var n int
+	if err := r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM ci_unverified_refusals WHERE tenant_id = $1`,
+		r.other.String()).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the other organization has %d records, %v", n, err)
 	}
 }

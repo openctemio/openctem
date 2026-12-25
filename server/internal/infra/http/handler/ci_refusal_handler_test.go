@@ -23,8 +23,10 @@ type fakeRefusalActions struct {
 
 func (f *fakeRefusalActions) UnverifiedRefusals(_ context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error) {
 	f.tenant = tenantID
-	return []cirun.UnverifiedRefusal{{Issuer: "https://gitlab.example.com/", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseAudience, LastSeen: time.Now(), Count: 3},
-		{Issuer: "https://gitlab.example.com", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseSignature, Count: 9},
+	return []cirun.UnverifiedRefusal{{Issuer: "https://gitlab.example.com/", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseAudience, LastSeen: time.Now(), Count: 3,
+		Audience: "https://scan.example.com", Repository: "acme/api"},
+		{Issuer: "https://gitlab.example.com", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseSignature, Count: 9,
+			Audience: "made-up", Repository: "made-up/too"},
 		{Issuer: "", Reason: cirunapp.UnverifiedKeysUnavailable, Cause: cirunapp.IssuerCauseBlockedAddress, Count: 1}}, f.configs, nil
 }
 
@@ -62,7 +64,10 @@ func TestCIListUnverifiedRefusals(t *testing.T) {
 	if strings.Contains(body, "openctem:tenant:") {
 		t.Errorf("the list shows an audience: %s", body)
 	}
-	for _, want := range []string{`"cause":"audience","signed":true`, `"cause":"signature","signed":false`, `"nearest_issuer":"https://gitlab.example.com"`, `"difference":"trailing_slash"`,
+	if strings.Contains(body, "made-up") {
+		t.Errorf("the list shows the text of a token nobody signed: %s", body)
+	}
+	for _, want := range []string{`"token_audience":"https://scan.example.com","token_repository":"acme/api"`, `"cause":"audience","signed":true`, `"cause":"signature","signed":false`, `"nearest_issuer":"https://gitlab.example.com"`, `"difference":"trailing_slash"`,
 		`"cause":"blocked_address"`, `"configured_issuers":[{"config_id":"` + cfgID.String()} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)

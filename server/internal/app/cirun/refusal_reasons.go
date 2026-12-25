@@ -218,6 +218,31 @@ func (u *unverifiedRecorder) takeNew(tenant shared.ID, now time.Time) bool {
 // unverifiedNewPerHour new keys per tenant and hour, and the store keeps a
 // bounded number per tenant without pushing recent ones out.
 func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issuer, reason, cause string) {
+	s.recordRefused(ctx, tenantID, issuer, reason, cause, tokenDetail{})
+}
+
+// tokenDetail is what a refused token says about itself, for the
+// administrator of the connection: text from outside, made short and plain.
+type tokenDetail struct {
+	audience   string
+	repository string
+}
+
+func tokenDetailOf(raw string, provider cirun.Provider) tokenDetail {
+	claims, err := oidc.UnverifiedClaims(raw)
+	if err != nil {
+		return tokenDetail{}
+	}
+	return tokenDetail{
+		audience:   cirun.SanitizeLabel(tokenAudience(claims), cirun.MaxRefusedTokenText),
+		repository: cirun.SanitizeLabel(cirun.ParseClaims(provider, claims).Repository, cirun.MaxRefusedTokenText),
+	}
+}
+
+// recordRefused is recordUnverified with what the token says about itself.
+// It is kept only for a signed refusal of the organization's own CI server:
+// anybody can write any other token.
+func (s *Service) recordRefused(ctx context.Context, tenantID shared.ID, issuer, reason, cause string, detail tokenDetail) {
 	if tenantID.IsZero() || s.unverifiedStore == nil {
 		return
 	}
@@ -251,6 +276,9 @@ func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issu
 	// so its count is exact and an alert is not late: only that server's jobs
 	// can cause one, and the exchange limit bounds them.
 	exact := reason == UnverifiedNotVerified && VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer)
+	if !exact {
+		detail = tokenDetail{}
+	}
 	if !exact && !p.written.IsZero() && now.Sub(p.written) < unverifiedThrottle {
 		s.unverified.mu.Unlock()
 		return
@@ -271,7 +299,7 @@ func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issu
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if err := s.unverifiedStore.RecordUnverifiedRefusal(wctx, cirun.UnverifiedRefusal{TenantID: tenantID, Issuer: issuer,
-		Reason: reason, Cause: cause, LastSeen: now, Count: n}); err != nil {
+		Reason: reason, Cause: cause, LastSeen: now, Count: n, Audience: detail.audience, Repository: detail.repository}); err != nil {
 		s.log.Warn("ci unverified refusal not recorded", "error", err)
 	}
 }
