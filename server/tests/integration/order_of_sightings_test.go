@@ -238,6 +238,32 @@ func TestOrder_OldPipelineAddsWhatNobodyKnew(t *testing.T) {
 	r.want(t, "a newer pipeline does not report it", "go.unknown", false)
 }
 
+// The default branch says nothing about a release line: what a protected
+// branch reports is there, also when its report was made before the default
+// branch closed the finding.
+func TestOrder_ProtectedBranchReopensWhatTheDefaultBranchClosed_Wanted(t *testing.T) {
+	k, x := odFinding("go.kept", 3), odFinding("go.back", 9)
+	r := newDefaultRig(t, "develop", "develop", k)
+	r.whole(t, "release", 2000, "", k)
+	r.exec(t, `UPDATE repository_branches SET is_protected = true WHERE repository_id = $1 AND name = 'release'`, r.repo.String())
+	r.whole(t, "develop", 2001, "", k, x)
+	line := r.open(t, "release", 2002, "")
+	made := time.Now().UTC()
+	r.whole(t, "develop", 2003, "", k)
+	r.want(t, "fixed on the default branch", "go.back", false)
+	r.send(t, line, made, k, x)
+	r.judge(t, line)
+	r.want(t, "reported on the protected branch", "go.back", true)
+	if s := r.branchRow(t, "release", "go.back"); s != "open" {
+		t.Errorf("the finding on the protected branch is %s, want open", s)
+	}
+	if s := r.branchRow(t, "develop", "go.back"); s != "auto_fixed" {
+		t.Errorf("the finding on the default branch is %s, want auto_fixed", s)
+	}
+	r.whole(t, "develop", 2004, "", k)
+	r.want(t, "the default branch scanned again", "go.back", true)
+}
+
 // The same commit scanned again is never older, and a branch set back gets a
 // new pipeline, which closes.
 func TestOrder_SameCommitAndBranchSetBack(t *testing.T) {
