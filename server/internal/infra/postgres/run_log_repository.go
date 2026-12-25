@@ -287,8 +287,9 @@ func (r *RunLogRepository) runTasks(ctx context.Context, tenantID, runID shared.
 const lookupQuestionsSQL = `unnest($2::text[], $3::inet[], $4::timestamptz[], $5::timestamptz[]) WITH ORDINALITY AS q(host, addr, from_at, to_at, i)`
 
 // lookupFoundSQL counts the rows of x, the newest of one question, and numbers
-// them; the caller keeps the first ones.
-const lookupFoundSQL = `SELECT x.*, count(*) OVER () AS total, row_number() OVER (ORDER BY x.last_at DESC, x.command_id) AS nth FROM`
+// them; the caller keeps the first ones. Hosts of one task often share a time, so
+// their names decide last: the same question always shows the same host.
+const lookupFoundSQL = `SELECT x.*, count(*) OVER () AS total, row_number() OVER (ORDER BY x.last_at DESC, x.command_id, x.host) AS nth FROM`
 
 // lookupHostRowsSQL and lookupSourceRowsSQL read the rows in the window of question
 // q. Each way to match is its own read, so each uses its index: with both in one
@@ -358,7 +359,7 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, reade
 		               UNION ALL `+lookupHostRowsSQL+` AND q.addr IS NOT NULL AND h.addrs @> ARRAY[q.addr] AND h.host <> q.host) h
 		         JOIN scan_run_logs t ON t.tenant_id = $1 AND t.command_id = h.command_id
 		        WHERE ($6 OR NOT t.about_finding)`+visible+`
-		        ORDER BY h.last_at DESC, h.command_id
+		        ORDER BY h.last_at DESC, h.command_id, h.host
 		        LIMIT $7) x) f
 		  JOIN `+runLogTaskFrom+` ON l.tenant_id = $1 AND l.command_id = f.command_id
 		 WHERE f.nth <= $8
@@ -374,7 +375,7 @@ func (r *RunLogRepository) Lookup(ctx context.Context, tenantID shared.ID, reade
 		       COALESCE(agg.first_at, COALESCE(l.started_at, l.completed_at)), COALESCE(agg.last_at, l.completed_at)
 		  FROM `+lookupQuestionsSQL+`
 		 CROSS JOIN LATERAL (`+lookupFoundSQL+` (
-		       SELECT t.command_id, t.completed_at AS last_at
+		       SELECT t.command_id, t.completed_at AS last_at, '' AS host
 		         FROM (`+lookupSourceRowsSQL+visible+` AND t.seen_ip = q.addr
 		               UNION `+lookupSourceRowsSQL+visible+` AND cardinality(t.endpoint_ids) > 0 AND t.endpoint_ids && ARRAY(
 		                   SELECT x.endpoint_id FROM proxy_endpoint_exits x WHERE x.tenant_id = $1 AND x.address = q.addr)) t
