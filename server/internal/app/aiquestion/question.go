@@ -280,7 +280,7 @@ func around(text string, at int) (_ string, cut bool) {
 		}
 	}
 	out := strings.Join(lines[from:to], "")
-	return strings.ToValidUTF8(out[:min(len(out), 2*maxContext)], ""), true
+	return safetext.CutWhole(out, 2*maxContext), true
 }
 
 func (w *builder) evidence() {
