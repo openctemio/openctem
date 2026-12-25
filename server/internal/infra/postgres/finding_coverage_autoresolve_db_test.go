@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sort"
 	"testing"
 
 	"github.com/lib/pq"
@@ -134,6 +135,15 @@ func (f *coverageFixture) status(t *testing.T, id shared.ID) string {
 		t.Fatalf("status: %v", err)
 	}
 	return s
+}
+
+func idStrings(ids []shared.ID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	sort.Strings(out)
+	return out
 }
 
 // TestCoverageAutoResolve_NonRepositoryFindings is the regression for
