@@ -1,6 +1,7 @@
 package cirun
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -48,8 +49,8 @@ func JobVerdict(run *cirun.Run, v *Verdict) *Verdict {
 func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 	out := *v
 	out.withheldWhy = withheldWhy(now, run.Visibility)
-	out.Reasons = make([]cirun.GateReason, len(v.Reasons))
-	out.withheld = make([]bool, len(v.Reasons))
+	out.Reasons = make([]cirun.GateReason, 0, len(v.Reasons))
+	out.public = true
 	// Only a pull request adds problems, and only a comparison with its
 	// target branch tells which.
 	comparable := (run.PullRequest != "" || gitlabMergeRequestEvent(run)) && v.Baseline.Known
@@ -57,22 +58,50 @@ func publicVerdict(run *cirun.Run, v *Verdict, now string) *Verdict {
 		// Judged before reasons said which findings are old.
 		comparable = false
 	}
-	for i, r := range v.Reasons {
+	// Strangers learn no more about older problems than one line per kind:
+	// not how many libraries they are in, nor how many no line shows.
+	left := v.Summary
+	if !comparable {
+		left.NotShownOld, left.NotShownOldBlocking = left.NotShown, left.NotShownBlocking
+	}
+	out.Summary.NotShown, out.Summary.NotShownBlocking = left.NotShown-left.NotShownOld, left.NotShownBlocking-left.NotShownOldBlocking
+	out.Summary.NotShownOld, out.Summary.NotShownOldBlocking = 0, 0
+	out.withheld = left.NotShownOld
+	shown, withheld := out.Summary.NotShown, map[cirun.GateReason]bool{}
+	for _, r := range v.Reasons {
 		switch {
+		case r.Code == cirun.ReasonNotShown:
+			if out.Summary.NotShown == 0 {
+				continue
+			}
+			r = cirun.NotShownReason(out.Summary.NotShown, out.Summary.NotShownBlocking)
 		case r.Code == cirun.ReasonOverride:
 			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, Message: "an exception for this commit is active"}
 		case !findingReason(r):
 			// About the run itself: a failed scan, no baseline.
 		case !comparable || r.PreExisting || r.Code == cirun.ReasonSecretPreExisting:
-			out.withheld[i] = true
-			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: "details are in the console: " + out.withheldWhy}
+			out.withheld += r.Findings()
+			r = cirun.GateReason{Code: r.Code, Mode: r.Mode, PreExisting: r.PreExisting, Message: withheldPrefix + out.withheldWhy}
+			if withheld[r] {
+				continue
+			}
+			withheld[r] = true
 		case r.Code == cirun.ReasonSecret:
 			r.Title, r.Fingerprint = "Secret", ""
 			if kind := strings.TrimSpace(cirun.SanitizeLabel(r.SecretType, 60)); kind != "" {
 				r.Title += " of kind " + kind
 			}
 		}
-		out.Reasons[i] = r
+		if findingReason(r) && !withheld[r] {
+			shown += r.Findings()
+		}
+		out.Reasons = append(out.Reasons, r)
+	}
+	out.linkNotShown()
+	// The exact number of withheld problems is given only while the verdict
+	// lists every finding, as it was before one line stood for many.
+	if out.withheld > max(cirun.MaxReasons-shown, 0) {
+		out.withheld = manyWithheld
 	}
 	if v.Override != nil {
 		o := *v.Override
@@ -96,15 +125,22 @@ func findingReason(r cirun.GateReason) bool {
 	return isBlockingCode(r.Code) || r.Code == cirun.ReasonSecretPreExisting || r.FindingID != "" || r.File != "" || r.Title != ""
 }
 
-// withheldCount is how many reasons' details are withheld.
-func (v *Verdict) withheldCount() int {
-	n := 0
-	for _, w := range v.withheld {
-		if w {
-			n++
-		}
+// withheldPrefix starts the text of a reason whose details are left out.
+const withheldPrefix = "details are in the console: "
+
+// manyWithheld: more problems are withheld than strangers are told.
+const manyWithheld = -1
+
+// withheldText says how many problems a public repository's text leaves out;
+// "" for none.
+func (v *Verdict) withheldText() string {
+	switch v.withheld {
+	case 0:
+		return ""
+	case manyWithheld:
+		return "More problems"
 	}
-	return n
+	return fmt.Sprintf("%d more problem(s)", v.withheld)
 }
 
 // knownDecided replaces the decision on a result of a public repository.
