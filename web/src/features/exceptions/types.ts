@@ -30,7 +30,10 @@ export interface SuppressionRule {
   path_pattern?: string
   asset_id?: string | null
   status: SuppressionStatus
-  /** The approval tier; `single` = its requester decides it alone at creation. */
+  /**
+   * The approval the rule has: single, peer, security or dual; `single` = its
+   * requester decides it alone at creation.
+   */
   tier?: string
   requested_by: string
   /** A requester that is not a user, e.g. "ci:gitlab:alice". */
@@ -51,8 +54,6 @@ export interface SuppressionRule {
   review_flagged_at?: string | null
   /** Why the rule is flagged: `no_end_date`. */
   review_reason?: string
-  /** The approval the rule has: single, peer, security or dual. */
-  tier?: string
   /**
    * In force, but approved by fewer people than the organization's level asks
    * of every rule now (list and read).
