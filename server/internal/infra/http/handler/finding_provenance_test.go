@@ -19,6 +19,7 @@ import (
 type fakeProvenance struct {
 	runCalls int
 	tenant   shared.ID
+	repo     shared.ID
 }
 
 func (f *fakeProvenance) ListFindingBranches(_ context.Context, tenantID, _ shared.ID, _ int) ([]vulnerability.BranchSighting, error) {
@@ -30,8 +31,9 @@ func (f *fakeProvenance) ListFindingBranches(_ context.Context, tenantID, _ shar
 	}, nil
 }
 
-func (f *fakeProvenance) ListFindingRuns(_ context.Context, _ shared.ID, _ string, _ int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
+func (f *fakeProvenance) ListFindingRuns(_ context.Context, _, repo shared.ID, _ string, _ int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
 	f.runCalls++
+	f.repo = repo
 	r := vulnerability.RunSighting{ID: "r1", Provider: "gitlab", ExternalRunID: "2101", PipelineURL: "javascript:alert(1)", Branch: "main", CommitSHA: "67da69d", PullRequest: "12"}
 	ok := r
 	ok.PipelineURL = "https://gitlab.com/acme/app/-/pipelines/2101"
@@ -94,6 +96,9 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String(), permission.CIRunsRead.String()})
 	if resp.Provenance == nil || len(resp.Provenance.Runs) != 2 {
 		t.Fatalf("the narrow permission lists the finding's runs: %+v", resp.Provenance)
+	}
+	if prov.repo != f.AssetID() {
+		t.Error("runs must be read for the finding's repository")
 	}
 }
 

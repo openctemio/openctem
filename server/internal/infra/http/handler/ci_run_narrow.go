@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
@@ -39,8 +41,8 @@ func narrowCIRun(r CIRunResponse, findings bool) CIRunResponse {
 		Ref: r.Ref, Branch: r.Branch, CommitSHA: r.CommitSHA, CommitVerified: r.CommitVerified,
 		PullRequest: r.PullRequest, DefaultBranch: r.DefaultBranch, IsDefaultBranch: r.IsDefaultBranch,
 		Event: r.Event, ExternalRunID: r.ExternalRunID, RunAttempt: r.RunAttempt, ExternalJobID: r.ExternalJobID,
-		Workflow: r.Workflow, PipelineURL: httpURL(r.PipelineURL), Fork: r.Fork,
-		Tools: r.Tools, ScanFailures: r.ScanFailures, Status: r.Status, Verdict: r.Verdict,
+		Workflow: ownWorkflow(r.Repository, r.Workflow), PipelineURL: httpURL(r.PipelineURL), Fork: r.Fork,
+		Tools: knownTools(r.Tools), ScanFailures: r.ScanFailures, Status: r.Status, Verdict: r.Verdict,
 		EvaluatedAt: r.EvaluatedAt, WouldFail: r.WouldFail, Override: narrowOverride(r.Override),
 		ReportsCount: r.ReportsCount, FindingsCount: r.FindingsCount, CreatedAt: r.CreatedAt,
 	}
@@ -64,7 +66,7 @@ func narrowOverride(o *cirun.GateOverrideView) *cirun.GateOverrideView {
 func narrowVerdict(v *cirunapp.Verdict, findings bool) *cirunapp.Verdict {
 	out := &cirunapp.Verdict{RunID: v.RunID, GateVerdict: cirun.GateVerdict{
 		Verdict: v.Verdict, WouldFail: v.WouldFail, Summary: v.Summary, Baseline: v.Baseline,
-		Override: narrowOverride(v.Override), ScanProblems: v.ScanProblems,
+		Override: narrowOverride(v.Override), ScanProblems: knownProblems(v.ScanProblems),
 		Reasons: make([]cirun.GateReason, 0, len(v.Reasons)),
 	}, Links: cirunapp.VerdictLinks{Run: v.Links.Run}}
 	if v.Revision != nil {
@@ -81,18 +83,26 @@ func narrowVerdict(v *cirunapp.Verdict, findings bool) *cirunapp.Verdict {
 }
 
 // narrowReason leaves out what the caller may not read: the words of a
-// break-glass, and without findings:read everything that tells which finding
-// a reason is about. Without it only the codes that speak about the run keep
-// their words, so a new code is closed until it is placed here.
+// break-glass, the limits of the gate policy, and without findings:read
+// everything that tells which finding a reason is about. Without it only the
+// codes that speak about the run keep their words (the platform writes them
+// from counts, branch names and fixed lists), so a new code is closed until it
+// is placed here.
 func narrowReason(r cirun.GateReason, findings bool) cirun.GateReason {
-	if r.Code == cirun.ReasonOverride {
+	switch r.Code {
+	case cirun.ReasonOverride:
 		return cirun.GateReason{Code: r.Code, Message: "a break-glass by an administrator lets this commit pass"}
+	case cirun.ReasonCapabilityFailed:
+		// Its text repeats what the job sent; scan_problems says which scan.
+		return cirun.GateReason{Code: r.Code, Message: "a scan did not fully reach the platform: the run cannot be judged"}
+	case cirun.ReasonSeverity, cirun.ReasonEPSS:
+		r.Message, _, _ = strings.Cut(r.Message, " is at or above ")
 	}
 	if findings {
 		return r
 	}
 	switch r.Code {
-	case cirun.ReasonScanFailure, cirun.ReasonUploadNotApplied, cirun.ReasonMissingCapability, cirun.ReasonCapabilityFailed,
+	case cirun.ReasonScanFailure, cirun.ReasonUploadNotApplied, cirun.ReasonMissingCapability,
 		cirun.ReasonNoResults, cirun.ReasonNotJudged, cirun.ReasonNoBaseline, cirun.ReasonBaselineEstablished,
 		cirun.ReasonTooManyFindings, cirun.ReasonNotShown:
 		// The link leads to the findings, and the text repeats it.
@@ -103,4 +113,62 @@ func narrowReason(r cirun.GateReason, findings bool) cirun.GateReason {
 	}
 	return cirun.GateReason{Code: r.Code, Severity: r.Severity, Count: r.Count, Mode: r.Mode, PreExisting: r.PreExisting,
 		Message: "a finding; its details need the permission to view findings"}
+}
+
+// plainVersion is a release number: no suffix, and not four parts, which
+// could be an address.
+var plainVersion = regexp.MustCompile(`^v?[0-9]{1,6}(\.[0-9]{1,6}){0,2}$`)
+
+// knownTools keeps the scanners the platform knows by name. The job sends the
+// name and the version, so either could be any text.
+func knownTools(in []CIToolLabel) []CIToolLabel {
+	out := make([]CIToolLabel, 0, len(in))
+	for _, t := range in {
+		name := ingest.KnownToolName(t.Name)
+		if name == "" {
+			continue
+		}
+		if !plainVersion.MatchString(t.Version) {
+			t.Version = ""
+		}
+		out = append(out, CIToolLabel{Name: name, Version: t.Version})
+	}
+	return out
+}
+
+// knownProblems keeps the fixed words of a scan problem and replaces the rest:
+// the job sends all four.
+func knownProblems(in []cirun.CapabilityState) []cirun.CapabilityState {
+	var out []cirun.CapabilityState
+	for _, p := range in {
+		c := cirun.CapabilityState{Name: "unknown", Tool: ingest.KnownToolName(p.Tool), State: "failed"}
+		if cirun.Capability(p.Name).IsValid() {
+			c.Name = p.Name
+		}
+		switch p.State {
+		case "failed", "partial", "not_uploaded", "missing", cirunapp.CapabilityCarried:
+			c.State = p.State
+		}
+		if scanProblemReason.MatchString(p.Reason) {
+			c.Reason = p.Reason
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// scanProblemReason are the reason words of the CI runner.
+var scanProblemReason = regexp.MustCompile(`^(scan_failed|timeout|redaction_failed|cache_in_checkout|tool_missing|` +
+	`no_oidc|not_configured|refused|network|error|http_[0-9]{3})$`)
+
+// ownWorkflow is the path of the pipeline definition inside the run's own
+// repository. A definition kept in another repository would name it.
+func ownWorkflow(repository, workflow string) string {
+	_, path, _ := strings.Cut(repository, "/") // without the code host
+	for _, own := range []string{repository, path} {
+		if n := len(own) + 1; own != "" && len(workflow) > n && strings.EqualFold(workflow[:n], own+"/") {
+			return strings.TrimLeft(workflow[n:], "/")
+		}
+	}
+	return ""
 }

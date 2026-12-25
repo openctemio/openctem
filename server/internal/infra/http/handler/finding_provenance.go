@@ -14,7 +14,7 @@ import (
 // the CI runs that reported it (tenant-scoped).
 type FindingProvenanceLister interface {
 	ListFindingBranches(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]vulnerability.BranchSighting, error)
-	ListFindingRuns(ctx context.Context, tenantID shared.ID, fingerprint string, limit int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error)
+	ListFindingRuns(ctx context.Context, tenantID, repositoryAssetID shared.ID, fingerprint string, limit int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error)
 }
 
 // SetProvenanceLister wires the provenance of the single-finding response.
@@ -153,7 +153,7 @@ func (h *VulnerabilityHandler) enrichFindingWithProvenance(ctx context.Context, 
 	}
 	// CI runs are CI data: listed only for a caller who may read CI runs.
 	if f.Fingerprint() != "" && mayReadCIRuns(ctx) {
-		runs, first, err := h.provenance.ListFindingRuns(ctx, tid, f.Fingerprint(), provenanceRunCap)
+		runs, first, err := h.provenance.ListFindingRuns(ctx, tid, f.AssetID(), f.Fingerprint(), provenanceRunCap)
 		if err != nil {
 			h.logger.Debug("failed to list finding runs", "finding_id", f.ID().String(), "error", err)
 		}

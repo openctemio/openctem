@@ -46,12 +46,14 @@ func (f *listCIService) ListRuns(_ context.Context, tenant shared.ID, flt cirun.
 func fullCIRun(tenant shared.ID) *cirun.Run {
 	trust, pipeline, failures, now := shared.NewID(), shared.NewID(), 1, time.Now().UTC()
 	return &cirun.Run{ID: shared.NewID(), TenantID: tenant, RepositoryAssetID: shared.NewID(), Status: cirun.StatusEvaluated,
-		TrustConfigID: &trust, PipelineID: &pipeline, Provider: cirun.Provider("github"), Repository: "acme/shop",
+		TrustConfigID: &trust, PipelineID: &pipeline, Provider: cirun.Provider("github"), Repository: "github.com/acme/shop",
 		Ref: "refs/heads/fix", Branch: "fix", CommitSHA: strings.Repeat("a", 40), CommitVerified: true, PullRequest: "7",
 		DefaultBranch: "main", Event: "pull_request", Environment: "HIDDEN-environment", Actor: "HIDDEN-actor",
-		ExternalRunID: "11", RunAttempt: "2", ExternalJobID: "12", Workflow: "ci", PipelineURL: "https://ci.example.com/11",
+		ExternalRunID: "11", RunAttempt: "2", ExternalJobID: "12", Workflow: "acme/shop/.github/workflows/ci.yml@refs/heads/fix", PipelineURL: "https://ci.example.com/11",
 		SensorVersion: "HIDDEN-version", TemplateRef: "HIDDEN-template", ScanFailures: &failures,
 		DecorationState: "HIDDEN-state", DecorationDetail: "HIDDEN-detail", Verdict: cirun.VerdictFail, EvaluatedAt: &now,
+		Tools: []cirun.ToolLabel{{Name: "Trivy", Version: "0.58.1"}, {Name: "semgrep", Version: "HIDDEN.example.com"},
+			{Name: "grype", Version: "10.0.0.5"}, {Name: "trivy on HIDDEN.example.com", Version: "1"}},
 		ReportsCount: 1, FindingsCount: 3, CreatedAt: now,
 		VerdictDetail: json.RawMessage(`{"run_id":"r","verdict":"fail","would_fail":true,
 			"reasons":[
@@ -61,9 +63,12 @@ func fullCIRun(tenant shared.ID) *cirun.Run {
 				{"code":"scan_failure","message":"1 scanner failed"},
 				{"code":"override","message":"HIDDEN break-glass words"},
 				{"code":"not_shown","message":"2 more: https://console.example.com/FINDINGS","url":"https://console.example.com/FINDINGS"},
+				{"code":"capability_failed","message":"the sca scan did not fully reach the platform (failed: /srv/HIDDEN/work)"},
+				{"code":"severity","message":"severity high is at or above HIDDEN-limit","finding_id":"FINDING-2","severity":"high"},
 				{"code":"not_placed_yet","message":"FINDING of a new kind"}],
 			"summary":{"evaluated":3,"new":3,"pre_existing":0,"accepted":0,"blocking":3},
 			"policy":{"source":"HIDDEN-source","mode":"HIDDEN-mode","fail_on_severity":"HIDDEN-severity","new_findings_only":true,"fail_on_kev":true},
+			"scan_problems":[{"name":"sca","tool":"trivy","state":"failed","reason":"timeout"},{"name":"HIDDEN.example.com","tool":"HIDDEN","state":"HIDDEN-state","reason":"/srv/HIDDEN/work"}],
 			"baseline":{"branch":"main","known":true},
 			"override":{"id":"HIDDEN-o","reason":"HIDDEN-reason","created_by":"HIDDEN-admin","expires_at":"2026-10-20T00:00:00Z"},
 			"repo_file":"HIDDEN-file","links":{"run":"https://console.example.com/run","findings":"https://console.example.com/FINDINGS"},
@@ -157,7 +162,7 @@ func TestCIRunNarrow_FindingsNeedTheirPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := got.VerdictDetail
-	if got.Verdict != cirun.VerdictFail || got.FindingsCount != 3 || v == nil || v.Summary.Blocking != 3 || len(v.Reasons) != 7 {
+	if got.Verdict != cirun.VerdictFail || got.FindingsCount != 3 || v == nil || v.Summary.Blocking != 3 || len(v.Reasons) != 9 {
 		t.Fatalf("the verdict and the counts stay: %s", body)
 	}
 	if v.Reasons[1].Severity != "high" || v.Reasons[1].Count != 2 || v.Reasons[3].Message != "1 scanner failed" || v.Reasons[5].Message != "2 more" {
@@ -185,6 +190,52 @@ func TestCIRunNarrow_ScopeAndEmptyList(t *testing.T) {
 		scoped.ListRuns(w, ciReader(tenantRequest(http.MethodGet, q, "", tenant), permission.CIRunsRead))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"data":[]`) || svc.filter.DataScope == nil {
 			t.Errorf("%s with nothing in scope: %d %s", q, w.Code, w.Body.String())
+		}
+	}
+}
+
+// Every text the job sends is matched with a fixed list; the rest is left out.
+func TestCIRunNarrow_JobTextIsReduced(t *testing.T) {
+	tenant := shared.NewID()
+	run := fullCIRun(tenant)
+	h := NewCIAdminHandler(&fakeCIService{run: run}, nil, logger.NewNop())
+	_, body := getCIRun(t, h, tenant, run, permission.CIRunsRead, permission.FindingsRead)
+	var got CIRunResponse
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := []CIToolLabel{{Name: "trivy", Version: "0.58.1"}, {Name: "semgrep"}, {Name: "grype"}}; !slices.Equal(got.Tools, want) {
+		t.Errorf("tools = %+v, want %+v", got.Tools, want)
+	}
+	if want := []cirun.CapabilityState{{Name: "sca", Tool: "trivy", State: "failed", Reason: "timeout"}, {Name: "unknown", State: "failed"}}; !slices.Equal(got.VerdictDetail.ScanProblems, want) {
+		t.Errorf("scan problems = %+v, want %+v", got.VerdictDetail.ScanProblems, want)
+	}
+	if r := got.VerdictDetail.Reasons; r[6].Message != "a scan did not fully reach the platform: the run cannot be judged" || r[7].Message != "severity high" {
+		t.Errorf("reasons = %+v", r)
+	}
+	for wf, want := range map[string]string{
+		"acme/shop/.github/workflows/ci.yml@refs/heads/fix":         ".github/workflows/ci.yml@refs/heads/fix",
+		"github.com/acme/shop//.gitlab-ci.yml@refs/heads/main":      ".gitlab-ci.yml@refs/heads/main",
+		"acme/shop-secret/.github/workflows/ci.yml@refs/heads/main": "",
+		"github.com/acme/ci-templates//scan.yml@refs/heads/main":    "",
+	} {
+		if got := ownWorkflow("github.com/acme/shop", wf); got != want {
+			t.Errorf("workflow %q = %q, want %q", wf, got, want)
+		}
+	}
+}
+
+// A person who is not shown pipelines cannot filter by one.
+func TestCIRunNarrow_NoPipelineFilter(t *testing.T) {
+	tenant := shared.NewID()
+	run := fullCIRun(tenant)
+	h := NewCIAdminHandler(&listCIService{fakeCIService: fakeCIService{run: run}}, nil, logger.NewNop())
+	q := "/?pipeline_id=" + run.PipelineID.String()
+	for perm, want := range map[permission.Permission]int{permission.CIRunsRead: http.StatusBadRequest, permission.CIRead: http.StatusOK} {
+		w := httptest.NewRecorder()
+		h.ListRuns(w, ciReader(tenantRequest(http.MethodGet, q, "", tenant), perm))
+		if w.Code != want {
+			t.Errorf("%s: %d %s, want %d", perm, w.Code, w.Body.String(), want)
 		}
 	}
 }

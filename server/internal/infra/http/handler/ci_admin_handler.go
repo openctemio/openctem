@@ -851,7 +851,7 @@ func (h *CIAdminHandler) DeleteTrustConfig(w http.ResponseWriter, r *http.Reques
 // @Produce      json
 // @Security     BearerAuth
 // @Param        repository_asset_id query string false "Repository asset"
-// @Param        pipeline_id query string false "CI pipeline"
+// @Param        pipeline_id query string false "CI pipeline (needs scans:ci:read)"
 // @Param        verdict query string false "pass, fail or none"
 // @Param        provider query string false "github, gitlab, azure_devops, bitbucket, circleci or jenkins"
 // @Param        page query int false "Page (default 1)"
@@ -882,6 +882,11 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		f.RepositoryAssetID = &id
 	}
 	if v := q.Get("pipeline_id"); v != "" {
+		// A person who is not shown pipelines cannot ask about one.
+		if !middleware.HasPermission(r.Context(), permission.CIRead.String()) {
+			apierror.BadRequest("pipeline_id needs scans:ci:read").WriteJSON(w)
+			return
+		}
 		id, err := shared.IDFromString(v)
 		if err != nil {
 			apierror.BadRequest("pipeline_id must be an id").WriteJSON(w)

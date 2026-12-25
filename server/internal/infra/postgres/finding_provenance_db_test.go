@@ -19,9 +19,10 @@ func provExec(ctx context.Context, t *testing.T, db *sql.DB, q string, args ...a
 
 // provenanceFixture: a repository with main and a feature branch, one
 // finding seen on both, and two CI runs that reported it.
-func provenanceFixture(ctx context.Context, t *testing.T, db *sql.DB, tenant shared.ID) (finding shared.ID, fp string) {
+func provenanceFixture(ctx context.Context, t *testing.T, db *sql.DB, tenant shared.ID) (finding, repo shared.ID, fp string) {
 	t.Helper()
-	repo, main, feat := shared.NewID(), shared.NewID(), shared.NewID()
+	repo = shared.NewID()
+	main, feat := shared.NewID(), shared.NewID()
 	provExec(ctx, t, db, `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'repository')`,
 		repo.String(), tenant.String(), "repo-"+repo.String())
 	provExec(ctx, t, db, `INSERT INTO asset_repositories (asset_id) VALUES ($1)`, repo.String())
@@ -41,7 +42,7 @@ func provenanceFixture(ctx context.Context, t *testing.T, db *sql.DB, tenant sha
 			run.String(), tenant.String(), repo.String(), []string{"aaa", "bbb"}[i], []string{"7", ""}[i], []string{"1", "2"}[i])
 		provExec(ctx, t, db, `INSERT INTO ci_run_findings (tenant_id, run_id, fingerprint) VALUES ($1, $2, $3)`, tenant.String(), run.String(), fp)
 	}
-	return finding, fp
+	return finding, repo, fp
 }
 
 func TestFindingProvenance_BranchesAndRunsTenantScoped(t *testing.T) {
@@ -49,13 +50,13 @@ func TestFindingProvenance_BranchesAndRunsTenantScoped(t *testing.T) {
 	db := openGroupsDB(t)
 	repo := NewFindingRepository(&DB{DB: db})
 	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
-	finding, fp := provenanceFixture(ctx, t, db, tenant)
+	finding, asset, fp := provenanceFixture(ctx, t, db, tenant)
 
 	branches, err := repo.ListFindingBranches(ctx, tenant, finding, 20)
 	if err != nil || len(branches) != 2 || branches[0].Name != "main" || !branches[0].IsDefault || branches[0].LastCommit != "bbb" {
 		t.Fatalf("branches = %+v (%v)", branches, err)
 	}
-	runs, first, err := repo.ListFindingRuns(ctx, tenant, fp, 5)
+	runs, first, err := repo.ListFindingRuns(ctx, tenant, asset, fp, 5)
 	if err != nil || len(runs) != 2 || runs[0].ExternalRunID != "2" || first == nil || first.ExternalRunID != "1" || first.PullRequest != "7" {
 		t.Fatalf("runs = %+v first = %+v (%v)", runs, first, err)
 	}
@@ -64,8 +65,34 @@ func TestFindingProvenance_BranchesAndRunsTenantScoped(t *testing.T) {
 	if b, err := repo.ListFindingBranches(ctx, other, finding, 20); err != nil || len(b) != 0 {
 		t.Fatalf("cross-tenant branches = %v (%v)", b, err)
 	}
-	if r, f, err := repo.ListFindingRuns(ctx, other, fp, 5); err != nil || len(r) != 0 || f != nil {
+	if r, f, err := repo.ListFindingRuns(ctx, other, asset, fp, 5); err != nil || len(r) != 0 || f != nil {
 		t.Fatalf("cross-tenant runs = %v %v (%v)", r, f, err)
+	}
+}
+
+// The runs of a finding are those of its own repository, also when a run of
+// another repository recorded the same key.
+func TestFindingProvenance_RunsOfTheFindingsRepositoryOnly(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	repo := NewFindingRepository(&DB{DB: db})
+	tenant := seedTestTenant(ctx, t, db)
+	_, mine, fp := provenanceFixture(ctx, t, db, tenant)
+	_, other, _ := provenanceFixture(ctx, t, db, tenant)
+	run := shared.NewID()
+	provExec(ctx, t, db, `INSERT INTO ci_runs (id, tenant_id, repository_asset_id, provider, issuer, repository, branch, commit_sha, pipeline_url, external_run_id, created_at)
+		VALUES ($1, $2, $3, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/other', 'main', 'ccc', 'https://gitlab.example.com/acme/other/-/pipelines/9', '9', NOW() - interval '9 days')`,
+		run.String(), tenant.String(), other.String())
+	provExec(ctx, t, db, `INSERT INTO ci_run_findings (tenant_id, run_id, fingerprint) VALUES ($1, $2, $3)`, tenant.String(), run.String(), fp)
+
+	runs, first, err := repo.ListFindingRuns(ctx, tenant, mine, fp, 5)
+	if err != nil || len(runs) != 2 || first == nil || first.ExternalRunID != "1" {
+		t.Fatalf("runs = %+v first = %+v (%v)", runs, first, err)
+	}
+	for _, r := range runs {
+		if r.ID == run.String() || r.ExternalRunID == "9" {
+			t.Errorf("a run of another repository is listed: %+v", r)
+		}
 	}
 }
 
