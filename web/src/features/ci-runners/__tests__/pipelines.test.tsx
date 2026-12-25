@@ -17,6 +17,7 @@ import {
 
 let pipelines: unknown[] = []
 let counts: Record<string, number> = {}
+let failingElsewhere = 0
 let lastPipelineFilters: Record<string, unknown> | undefined
 
 vi.mock('../api/use-ci', async (importOriginal) => ({
@@ -24,7 +25,13 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
   useCIPipelines: (f: Record<string, unknown>) => {
     lastPipelineFilters = f
     return {
-      data: { data: pipelines, counts, total: pipelines.length, total_pages: 1 },
+      data: {
+        data: pipelines,
+        counts,
+        failing_elsewhere: failingElsewhere,
+        total: pipelines.length,
+        total_pages: 1,
+      },
       isLoading: false,
       mutate: vi.fn(),
     }
@@ -137,6 +144,7 @@ describe('CIPipelinesPanel', () => {
     window.history.replaceState(null, '', '/ci-cd')
     pipelines = []
     counts = {}
+    failingElsewhere = 0
     lastPipelineFilters = undefined
   })
 
@@ -180,6 +188,23 @@ describe('CIPipelinesPanel', () => {
       'false'
     )
     expect(lastPipelineFilters?.includeInactive).toBe(false)
+  })
+
+  it('says on the failing tile how many fail on other branches', () => {
+    pipelines = [{ ...failing, status: 'fresh', gate: 'none' }]
+    counts = { fresh: 3 }
+    failingElsewhere = 3
+    const { unmount } = render(<CIPipelinesPanel />)
+    const strip = screen
+      .getByText('CI pipelines')
+      .closest('[data-slot="metric-strip"]') as HTMLElement
+    expect(within(strip).getByText('3 fail on other branches')).toBeInTheDocument()
+    expect(within(strip).queryByText('no default-branch run failing')).not.toBeInTheDocument()
+    unmount()
+
+    failingElsewhere = 0
+    render(<CIPipelinesPanel />)
+    expect(screen.getByText('no default-branch run failing')).toBeInTheDocument()
   })
 
   it('shows inactive pipelines on request and filters by a quick metric', async () => {

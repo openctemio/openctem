@@ -30,6 +30,8 @@ export interface SuppressionRule {
   path_pattern?: string
   asset_id?: string | null
   status: SuppressionStatus
+  /** The approval tier; `single` = its requester decides it alone at creation. */
+  tier?: string
   requested_by: string
   /** A requester that is not a user, e.g. "ci:gitlab:alice". */
   requested_by_actor?: string

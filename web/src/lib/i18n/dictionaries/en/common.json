@@ -319,6 +319,7 @@
   "common.permission.thing.reports": "reports",
   "common.permission.thing.scans": "scans",
   "common.permission.thing.scans.ci": "CI scanning",
+  "common.permission.thing.scans.ci.runs": "CI runs",
   "common.permission.thing.scans.content": "scans content",
   "common.permission.thing.scans.profiles": "scans profiles",
   "common.permission.thing.scans.secret_store": "stored scan secrets",

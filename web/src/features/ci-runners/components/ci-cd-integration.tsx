@@ -18,7 +18,9 @@ import { PageHeader, PageStack } from '@/features/shared'
 import { DOCS } from '@/lib/docs-links'
 import { useEffect } from 'react'
 import { replaceUrlSearch, useUrlFilter } from '@/hooks/use-url-param'
+import { useCIRunsOnly } from '../lib/runs-only'
 import { CIPipelinesPanel } from './ci-pipelines-panel'
+import { CIRunsView } from './ci-runs-view'
 import { CIConnections } from './ci-connections'
 import { CIGateSettings } from './ci-gate-settings'
 import { CIPRFeedback } from './ci-pr-feedback'
@@ -95,6 +97,7 @@ export function CICDIntegration() {
     const next = canonicalCICDSearch(window.location.search)
     if (next !== null) replaceUrlSearch(new URLSearchParams(next))
   }, [tabParam, sectionParam])
+  const runsOnly = useCIRunsOnly()
   const { can } = usePermissions()
   // The way in for a new pipeline sits in the header, on every tab.
   const canWrite = can(Permission.CIWrite)
@@ -129,32 +132,37 @@ export function CICDIntegration() {
           </SafeExternalLink>
         </Button>
       </PageHeader>
-      <Tabs value={tab} onValueChange={changeTab}>
-        <TabsList aria-label={t('scans.ci.tabsLabel', 'CI/CD sections')}>
-          <TabsTrigger value="pipelines">{t('scans.ci.view.pipelines', 'Pipelines')}</TabsTrigger>
-          <TabsTrigger value="runs">{t('scans.ci.view.runs', 'Runs')}</TabsTrigger>
-          <TabsTrigger value="coverage">{t('scans.ci.view.coverage', 'Coverage')}</TabsTrigger>
-          <TabsTrigger value="connections">
-            {t('scans.ci.tab.connections', 'Connections')}
-          </TabsTrigger>
-          <TabsTrigger value="gate">{t('scans.ci.tab.gate', 'Gate')}</TabsTrigger>
-          <TabsTrigger value="feedback">
-            {t('scans.ci.feedback.tab', 'Pull request feedback')}
-          </TabsTrigger>
-        </TabsList>
-        {/* The open tab's panel only: each trigger points at its panel. */}
-        <TabsContent value={tab}>
-          {tab === 'connections' ? (
-            <CIConnections />
-          ) : tab === 'gate' ? (
-            <CIGateSettings />
-          ) : tab === 'feedback' ? (
-            <CIPRFeedback canWrite={canWrite} />
-          ) : (
-            <CIPipelinesPanel />
-          )}
-        </TabsContent>
-      </Tabs>
+      {/* One list needs no tab row; an address of another tab shows it too. */}
+      {runsOnly ? (
+        <CIRunsView embedded />
+      ) : (
+        <Tabs value={tab} onValueChange={changeTab}>
+          <TabsList aria-label={t('scans.ci.tabsLabel', 'CI/CD sections')}>
+            <TabsTrigger value="pipelines">{t('scans.ci.view.pipelines', 'Pipelines')}</TabsTrigger>
+            <TabsTrigger value="runs">{t('scans.ci.view.runs', 'Runs')}</TabsTrigger>
+            <TabsTrigger value="coverage">{t('scans.ci.view.coverage', 'Coverage')}</TabsTrigger>
+            <TabsTrigger value="connections">
+              {t('scans.ci.tab.connections', 'Connections')}
+            </TabsTrigger>
+            <TabsTrigger value="gate">{t('scans.ci.tab.gate', 'Gate')}</TabsTrigger>
+            <TabsTrigger value="feedback">
+              {t('scans.ci.feedback.tab', 'Pull request feedback')}
+            </TabsTrigger>
+          </TabsList>
+          {/* The open tab's panel only: each trigger points at its panel. */}
+          <TabsContent value={tab}>
+            {tab === 'connections' ? (
+              <CIConnections />
+            ) : tab === 'gate' ? (
+              <CIGateSettings />
+            ) : tab === 'feedback' ? (
+              <CIPRFeedback canWrite={canWrite} />
+            ) : (
+              <CIPipelinesPanel />
+            )}
+          </TabsContent>
+        </Tabs>
+      )}
     </PageStack>
   )
 }

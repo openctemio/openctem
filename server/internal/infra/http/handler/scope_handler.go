@@ -2230,6 +2230,9 @@ func (h *ScopeHandler) bulkDeleteItems(
 			if errors.Is(err, scope.ErrEntryNeedsFullAccess) {
 				errs[id] = scope.ErrEntryNeedsFullAccess.Message
 			}
+			if errors.Is(err, scopedom.ErrEntryChanged) {
+				errs[id] = scopedom.ErrEntryChanged.Message
+			}
 		} else {
 			affected++
 		}

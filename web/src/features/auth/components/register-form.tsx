@@ -333,6 +333,7 @@ export function RegisterForm({
                 <PasswordInput
                   placeholder={t('auth.register.passwordPlaceholder', 'Create a password')}
                   autoComplete="new-password"
+                  choosing
                   disabled={isLoading}
                   {...field}
                 />

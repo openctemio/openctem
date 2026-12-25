@@ -34,7 +34,7 @@ import { SEVERITY_LEVELS, normalizeSeverity } from '@/lib/severity'
 import type { Asset, AssetFinding } from '../types/asset.types'
 import { assetFindingsHref } from './service-cells/open-findings-link'
 import type { FindingStatus } from '@/features/findings/types'
-import { useFindingsApi } from '@/features/findings/api/use-findings-api'
+import { useFindingsApi, useFindingStatsApi } from '@/features/findings/api/use-findings-api'
 import type { ApiFinding } from '@/features/findings/api/finding-api.types'
 import { formatDate } from '@/lib/app-locale'
 
@@ -144,20 +144,26 @@ export function AssetFindings({
     return response.data.map(mapApiFinding)
   }, [response])
 
-  // The asset's own per-severity counts; the loaded page (50 rows) only
-  // stands in when the row carries none.
+  // The asset's own per-severity counts. When the row carries none, the server
+  // counts them once more findings exist than the page holds.
+  const uncounted = !assetSeverityCounts || Object.keys(assetSeverityCounts).length === 0
+  const { data: stats } = useFindingStatsApi(
+    { asset_id: assetId, state: 'open', out_of_scope: 'include' },
+    { enabled: uncounted && (response?.total ?? 0) > findings.length }
+  )
   const severityCounts = React.useMemo(() => {
     const counts = Object.fromEntries(SEVERITY_LEVELS.map((s) => [s, 0])) as Record<
       AssetFinding['severity'],
       number
     >
-    if (assetSeverityCounts && Object.keys(assetSeverityCounts).length > 0) {
-      for (const s of SEVERITY_LEVELS) counts[s] = assetSeverityCounts[s] ?? 0
-    } else {
+    const counted = uncounted ? stats?.open_by_severity : assetSeverityCounts
+    if (counted) {
+      for (const s of SEVERITY_LEVELS) counts[s] = counted[s] ?? 0
+    } else if ((response?.total ?? 0) <= findings.length) {
       for (const f of findings) counts[f.severity] += 1
     }
     return counts
-  }, [findings, assetSeverityCounts])
+  }, [findings, response?.total, assetSeverityCounts, uncounted, stats])
 
   if (isLoading) {
     return (
