@@ -627,6 +627,8 @@ Enforcement and pull request feedback by the platform: RFC-077.
 | Token in logs | Neither token is logged or audited; tests assert the audit log carries none |
 
 Permissions: `scans:ci:read` (owner, admin, member, viewer),
+`scans:ci:runs:read` (the runs of the holder's repositories only, for custom
+roles; [spec](../specs/ci-runs-read.md)),
 `scans:ci:write` and `scans:ci:override` (owner, admin; admin-only, refused on
 custom roles).
 
@@ -750,7 +752,7 @@ revocation.
 |---|---|
 | `GET /api/v1/ci/pipelines` (`status`, `include_inactive`, `provider`, `repository_asset_id`, `search`, paging; status counts) | `scans:ci:read` |
 | `GET /api/v1/ci/pipelines/{id}` (status, branches, default-branch gate trend) | `scans:ci:read` |
-| `GET /api/v1/ci/runs?pipeline_id=` | `scans:ci:read` |
+| `GET /api/v1/ci/runs?pipeline_id=` | `scans:ci:read` or `scans:ci:runs:read` |
 
 Mode is `daemon` (a row in `sensors`) or `runner` (a CI pipeline); the
 sensor's role (scanner, collector) is independent of the mode. The legacy v1

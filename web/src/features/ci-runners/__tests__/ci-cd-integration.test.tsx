@@ -29,6 +29,9 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
 vi.mock('../components/ci-pipelines-panel', () => ({
   CIPipelinesPanel: () => <div data-testid="pipelines-panel" />,
 }))
+vi.mock('../components/ci-runs-view', () => ({
+  CIRunsView: () => <div data-testid="runs" />,
+}))
 vi.mock('../components/ci-connections', () => ({
   CIConnections: () => <div data-testid="connections" />,
 }))
@@ -97,6 +100,30 @@ describe('CI/CD integration page', () => {
     expect(screen.getByTestId('feedback')).toBeInTheDocument()
     expect(screen.queryByTestId('pipelines-panel')).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  // A person who fixes sees the runs of their repositories and nothing else
+  // of CI/CD: no tabs that would be refused, whatever the address asks for.
+  it.each(['/ci-cd', '/ci-cd?tab=gate', '/ci-cd?tab=connections', '/ci-cd?view=coverage'])(
+    'shows only the runs with the runs permission alone (%s)',
+    (path) => {
+      window.history.replaceState(null, '', path)
+      perms = [Permission.CIRunsRead]
+      render(<CICDIntegration />)
+      expect(screen.getByTestId('runs')).toBeInTheDocument()
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('gate')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('connections')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Connect a CI provider' })
+      ).not.toBeInTheDocument()
+    }
+  )
+
+  it('keeps every tab for a holder of both CI permissions', () => {
+    perms = [Permission.CIRunsRead, Permission.CIRead]
+    render(<CICDIntegration />)
+    expect(screen.getAllByRole('tab')).toHaveLength(6)
   })
 
   it('reads the tab from the URL', () => {
