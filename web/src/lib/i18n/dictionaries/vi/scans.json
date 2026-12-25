@@ -3918,7 +3918,7 @@
   "scans.zones.sensorsDialog.goToSensors": "Đến trang sensor",
   "scans.zones.sensorsDialog.removed": "Đã gỡ \"{sensor}\" khỏi vùng \"{zone}\"",
   "scans.zones.sensorsDialog.title": "Sensor của {name}",
-  "scans.zones.sensorsOnline": "sensor trực tuyến",
+  "scans.zones.sensorsOnline": "sensor nhận được việc",
   "scans.zones.toast.createFailed": "Không tạo được vùng",
   "scans.zones.toast.created": "Đã tạo vùng \"{name}\"",
   "scans.zones.toast.deleteFailed": "Không xóa được vùng",

@@ -3918,7 +3918,7 @@
   "scans.zones.sensorsDialog.goToSensors": "Go to sensors",
   "scans.zones.sensorsDialog.removed": "\"{sensor}\" removed from zone \"{zone}\"",
   "scans.zones.sensorsDialog.title": "Sensors for {name}",
-  "scans.zones.sensorsOnline": "sensors online",
+  "scans.zones.sensorsOnline": "sensors can take work",
   "scans.zones.toast.createFailed": "Could not create zone",
   "scans.zones.toast.created": "Zone \"{name}\" created",
   "scans.zones.toast.deleteFailed": "Could not delete zone",
