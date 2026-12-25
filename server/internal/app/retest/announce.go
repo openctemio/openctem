@@ -104,6 +104,13 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 	}
 	detail := cleanDetail(c.Detail)
 	headline, eventType := changeHeadline(c, titleOrID(f, f.Title()))
+	channelDetail := detail
+	if f.Source() == vulnerability.FindingSourcePentest {
+		// The organization's channels are read by people off the campaign:
+		// they get that something changed, not the finding.
+		headline, eventType = changeHeadline(c, "Pentest finding")
+		channelDetail = ""
+	}
 
 	if a.tickets != nil {
 		// The ticket gets the text a tracker may receive: the same title as
@@ -132,7 +139,7 @@ func (a *ChangeAnnouncer) Announce(ctx context.Context, c Change) {
 			AggregateType: "finding",
 			AggregateID:   &fid,
 			Title:         headline,
-			Body:          detail,
+			Body:          channelDetail,
 			Severity:      string(f.Severity()),
 			Metadata: map[string]any{
 				"finding_id": c.FindingID.String(),

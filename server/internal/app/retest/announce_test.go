@@ -70,6 +70,28 @@ func TestChangeAnnouncer_FixAndRegressionReachTicketAndNotifications(t *testing.
 	}
 }
 
+// The organization's channels hear that a pentest finding changed, not which
+// one or what was seen: their readers are not the campaign's.
+func TestChangeAnnouncer_PentestFindingUnnamedOnChannels(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourcePentest, "manual",
+		vulnerability.SeverityHigh, "SECRET-MESSAGE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.SetTitle("SECRET-TITLE")
+	for _, kind := range []ChangeKind{ChangeFixed, ChangeRegression, ChangeVerifiedRegression, ChangeFixRejected} {
+		notes := &outboxCapture{}
+		NewChangeAnnouncer(oneFinding{f}, nil, notes, logger.NewNop()).Announce(context.Background(),
+			Change{TenantID: f.TenantID(), FindingID: f.ID(), Kind: kind, Source: "retest", Detail: "SECRET-DETAIL"})
+		if len(notes.params) != 1 {
+			t.Fatalf("%s: %d notifications", kind, len(notes.params))
+		}
+		if p := notes.params[0]; strings.Contains(p.Title+p.Body, "SECRET-") || !strings.Contains(p.Title, "Pentest finding") {
+			t.Errorf("%s: title %q, body %q", kind, p.Title, p.Body)
+		}
+	}
+}
+
 type countingAnnouncer struct {
 	mu sync.Mutex
 	n  int
