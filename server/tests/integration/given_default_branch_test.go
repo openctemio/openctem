@@ -137,7 +137,7 @@ func TestGivenDefault_AnAPICallersNameIsAPersonsChoice(t *testing.T) {
 func (r *givenRig) wantDefault(t *testing.T, name, source string) {
 	t.Helper()
 	var names, sources string
-	if err := r.db.QueryRow(`SELECT COALESCE(string_agg(name, ',' ORDER BY name), ''), COALESCE(string_agg(COALESCE(default_source, 'nobody'), ',' ORDER BY name), '')
+	if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(string_agg(name, ',' ORDER BY name), ''), COALESCE(string_agg(COALESCE(default_source, 'nobody'), ',' ORDER BY name), '')
 		FROM repository_branches WHERE repository_id = $1 AND is_default`, r.repo.String()).Scan(&names, &sources); err != nil {
 		t.Fatal(err)
 	}
