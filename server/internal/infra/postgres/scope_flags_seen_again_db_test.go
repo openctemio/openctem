@@ -265,3 +265,69 @@ func TestScopeFlags_SeenAgainNewReason(t *testing.T) {
 		}
 	}
 }
+
+// The first pass after the upgrade shows what is in use again without touching
+// a finding: what was closed before the upgrade is reopened when a person
+// brings the asset back, and nothing goes out until then. Requires DATABASE_URL.
+func TestScopeFlags_SeenAgainFirstPassIsQuiet(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	repo := NewScopeEffectsRepository(&DB{DB: db})
+	x := scopeFlagFixture{t, db}
+	tenant := seedTestTenant(ctx, t, db)
+	id := x.asset(tenant, "before.example.org", "subdomain", "active")
+	before := x.finding(tenant, id, "critical")
+	mustExec(t, db, `UPDATE findings SET work_item_uris = '{https://tracker.example.com/browse/EX-1}', sla_deadline = now() - interval '5 days' WHERE id = $1`, before)
+	x.exclusion(tenant, "domain", "before.example.org", "retired")
+	jobs := func() int {
+		return countRows(ctx, t, db, `SELECT count(*) FROM durable_jobs WHERE tenant_id = $1`, tenant.String())
+	}
+	status := func(f string) (s string) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT status FROM findings WHERE id = $1`, f).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	pass := func() (reopened int) {
+		t.Helper()
+		x.sync(repo, tenant)
+		if _, err := repo.CloseOutOfScope(ctx, tenant, 100); err != nil {
+			t.Fatal(err)
+		}
+		back, err := repo.ReopenBackInScope(ctx, tenant, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(back)
+	}
+	pass()
+	if got := status(before); got != "resolved" {
+		t.Fatalf("finding of a retired asset is %q, want resolved", got)
+	}
+	// Retired and closed long before the upgrade, reported since.
+	mustExec(t, db, `UPDATE assets SET hidden_since = now() - interval '200 days', out_of_scope_since = now() - interval '200 days' WHERE id = $1`, id)
+	mustExec(t, db, `UPDATE findings SET resolved_at = (SELECT seen_again_from FROM scope_effects_cutover) - interval '1 hour' WHERE id = $1`, before)
+	x.reported(id, "scan", "nuclei", time.Hour)
+	// The close queued its ticket jobs, and a waiting job is not queued twice.
+	mustExec(t, db, `DELETE FROM durable_jobs WHERE tenant_id = $1`, tenant.String())
+	for range 2 {
+		if n := pass(); n != 0 {
+			t.Errorf("the first passes reopened %d findings, want none", n)
+		}
+	}
+	if x.kind(id) != "retired_seen" || status(before) != "resolved" || jobs() != 0 {
+		t.Errorf("kind %q, finding %q, %d new jobs; want retired_seen, resolved and none", x.kind(id), status(before), jobs())
+	}
+	// New work on it is open work.
+	after := x.finding(tenant, id, "high")
+	pass()
+	if got := status(after); got != "new" {
+		t.Errorf("a new finding is %q, want new", got)
+	}
+	// A person brings the asset back: now the old one opens too.
+	mustExec(t, db, `UPDATE scope_exclusions SET status = 'inactive' WHERE tenant_id = $1`, tenant.String())
+	if n := pass(); n != 1 || status(before) != "new" || jobs() == 0 {
+		t.Errorf("brought back: %d reopened, finding %q, %d jobs; want 1, new and its ticket jobs", n, status(before), jobs())
+	}
+}

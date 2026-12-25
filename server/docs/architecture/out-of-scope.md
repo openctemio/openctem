@@ -44,9 +44,11 @@ column, which would keep the old answer.
 
 **Seen again.** An asset a person archived or retired may turn out to be in use. When there is proof of that from more
 than a day after `hidden_since` (table below), the pass stores `archived_seen` or `retired_seen`: the asset and its findings are visible
-again, findings the retired exclusion had closed are reopened, and the audit entry says so. The status, the exclusion and
+again, findings the retired exclusion had closed are reopened, and the audit entry says so. Findings closed before
+`scope_effects_cutover.seen_again_from` (the upgrade) wait until a person brings the asset back, so the first pass
+changes no status, moves no ticket and sends no notice. The status, the exclusion and
 every scan rule stay as the person left them. The day leaves room for the last scans before a machine was taken away.
-The asset's Findings tab asks: Bring back (activate the asset, or end the exclusion) or Keep hidden
+The asset's Findings tab asks, and the inventory's bulk actions answer for many: Bring back (activate the asset, or end the exclusion) or Keep hidden
 (`POST /api/v1/assets/bulk/keep-hidden`, `assets:write`, at most 100 assets, others than the caller's count as failed,
 audited as `asset.kept_hidden`), which sets `hidden_kept_at` so that later sightings do not ask again. Hiding the asset
 for another reason starts over. An address the platform archived as a provider's shared one is left to

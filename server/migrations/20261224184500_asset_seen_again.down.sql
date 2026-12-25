@@ -27,3 +27,5 @@ ALTER TABLE assets
 ALTER TABLE assets
     DROP COLUMN IF EXISTS hidden_kept_at,
     DROP COLUMN IF EXISTS hidden_since;
+
+ALTER TABLE scope_effects_cutover DROP COLUMN IF EXISTS seen_again_from;

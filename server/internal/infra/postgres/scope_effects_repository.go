@@ -60,6 +60,13 @@ const scopeEffectsOpenStatuses = `('new', 'confirmed', 'in_progress', 'fix_appli
 // stop scanning, as before the feature; a missing row closes nothing.
 const scopeEffectsCutoverSQL = `(SELECT effective_at FROM scope_effects_cutover)`
 
+// scopeSeenAgainFromSQL is when a retired asset that is seen again started to
+// reopen its closed findings. What was closed before waits for a person to
+// bring the asset back: the first pass after the upgrade would otherwise
+// reopen years of work in one go, with a ticket move and a missed-deadline
+// notice for each finding.
+const scopeSeenAgainFromSQL = `(SELECT seen_again_from FROM scope_effects_cutover)`
+
 // scopeRejectedDecisionSQL is "the organization marked the asset (alias a)
 // not its own" at or after the cut-over.
 func scopeRejectedDecisionSQL(a string) string {
@@ -303,6 +310,9 @@ func moveIDs(moves []scopeMove) []shared.ID {
 // returns their ids. A reopen is not a regression: nothing failed a fix.
 // The SLA deadline is kept, so excluding and re-including never resets a
 // clock. Every reopen has its timeline entry and its audit row.
+//
+// An asset that is only seen again (retired_seen) reopens what was closed since
+// seen_again_from; older closes wait until a person brings it back.
 func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID shared.ID, limit int) ([]shared.ID, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -328,6 +338,7 @@ func (r *ScopeEffectsRepository) ReopenBackInScope(ctx context.Context, tenantID
 				JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 				WHERE f.tenant_id = $1 AND f.status = 'resolved' AND f.closure_reason = 'out_of_scope'
 				  AND NOT `+assetOutOfScopeForGoodSQL("a")+`
+				  AND (a.out_of_scope_kind IS DISTINCT FROM 'retired_seen' OR f.resolved_at >= `+scopeSeenAgainFromSQL+`)
 				ORDER BY f.id
 				LIMIT $2
 				FOR UPDATE OF f SKIP LOCKED

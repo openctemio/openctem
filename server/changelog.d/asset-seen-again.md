@@ -5,7 +5,8 @@
 - A mere listing does not count: name lookups, certificate logs, a code host's repository list, inventories, syncs of another platform, and files of scans older than the archive.
 - Two limits: an asset known only through a sync of another platform, and a repository that only a sensor scans without finding anything, stay hidden.
 - Searching the exclusions for an asset also finds the wildcard or range that covers it.
-- **After the upgrade** some archived or retired assets, and their findings, may come back into lists and figures.
+- **After the upgrade** archived or retired assets that were in use in the meantime come back into lists and figures, with their open findings, within a few minutes. Expect higher counts that day. No finding is reopened, no ticket moves and nothing is announced for it: findings that a retired exclusion closed before the upgrade reopen only when somebody ends the exclusion.
+- **To answer for many at once**, select the assets labeled "seen again" in the inventory (archived ones show with the status Archived) and choose Keep hidden or Bring back under More actions, at most 100 at a time. A retired asset is brought back by ending its exclusion on the Scope page.
 - API: `out_of_scope_kind` has two more values, `archived_seen` and `retired_seen`. New `POST /api/v1/assets/bulk/keep-hidden` (`assets:write`, at most 100 assets).
-- Migrations `20261224184500_asset_seen_again` and `20261224184501_asset_seen_again_validate`: two nullable columns, a wider check constraint and one function. No rewrite; the API can keep running.
+- Migrations `20261224184500_asset_seen_again` and `20261224184501_asset_seen_again_validate`: two nullable columns on assets, one date in the one-row table `scope_effects_cutover`, a wider check constraint and one function. No rewrite; the API can keep running.
 - Docs: server/docs/architecture/out-of-scope.md

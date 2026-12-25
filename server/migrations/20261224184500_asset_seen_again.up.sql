@@ -15,6 +15,15 @@ COMMENT ON COLUMN assets.hidden_since IS
 COMMENT ON COLUMN assets.hidden_kept_at IS
     'When a person said that the asset stays hidden although it was seen again; it is not asked again until the reason changes.';
 
+-- Since when a retired asset that is seen again reopens its closed findings: the
+-- upgrade. What was closed before it stays closed until a person answers, so
+-- the first pass changes no status and sends nothing. One row, no rewrite.
+ALTER TABLE scope_effects_cutover
+    ADD COLUMN IF NOT EXISTS seen_again_from TIMESTAMPTZ NOT NULL DEFAULT now();
+
+COMMENT ON COLUMN scope_effects_cutover.seen_again_from IS
+    'A finding closed as out of scope before this is not reopened because its retired asset was seen again, only when a person brings the asset back.';
+
 ALTER TABLE assets DROP CONSTRAINT IF EXISTS chk_assets_out_of_scope;
 ALTER TABLE assets
     ADD CONSTRAINT chk_assets_out_of_scope CHECK (

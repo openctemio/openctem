@@ -79,7 +79,9 @@ organization's own and its findings are real work, so they stay, with a label.
   run on the repository; the time is when the source saw it, not when it was received. A mere listing (name lookups,
   certificate logs, a code host's repository list, an inventory, a sync of another platform) is no proof.
   Nothing a person decided is undone: the archive or the exclusion stays, and so does every scan rule. Findings that the
-  retired exclusion closed are reopened. A person answers: bring it back, or keep it hidden, which holds until the asset
+  retired exclusion closed are reopened, except those closed before the upgrade that brought this rule: they are reopened
+  when a person brings the asset back, so the first pass changes no status, moves no ticket and announces nothing. A
+  person answers, for one asset on its page or for many in the inventory: bring it back, or keep it hidden, which holds until the asset
   is brought back or hidden for another reason. Assets marked not ours or do not scan, and provider addresses the
   platform archived itself, are not affected.
 - **R18.** Every query of findings or exposures, and every asset list, declares how it treats out-of-scope rows; a test refuses one that does not.
@@ -221,6 +223,16 @@ organization's own and its findings are real work, so they stay, with a label.
     - Given a retired asset seen again whose exclusion is a wildcard or a range
     - When a person opens the exclusions from the question
     - Then the page is searched for the asset and shows the entry that covers it
+33. **The first pass is quiet** (R22)
+    - Given an asset retired long before the upgrade, with a ticketed finding past its deadline that the exclusion closed,
+      and reported since
+    - When the first pass after the upgrade runs
+    - Then the asset is visible, "Retired, seen again", the old finding stays closed, no ticket moves and no notice is sent;
+      a new finding stays open, and the old one opens when a person ends the exclusion
+34. **Many at once** (R22)
+    - Given several assets in the inventory that were seen again, and one that was not
+    - When a person selects them and chooses Keep hidden, or Bring back
+    - Then the answer is saved for those that were seen again and the others stay as they are
 
 ## Permissions and isolation
 
