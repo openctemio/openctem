@@ -125,6 +125,8 @@ type AssetService struct {
 	createdHook CreatedAssetsHook
 	// scopeKick asks the scope effects reconciler for a pass.
 	scopeKick func(tenantID shared.ID)
+	// hiddenKeeper stores "stays hidden although it was seen again".
+	hiddenKeeper HiddenKeeper
 	// Background re-resolution after a precedence change, per tenant.
 	reresolving    sync.Map
 	reresolveAgain sync.Map

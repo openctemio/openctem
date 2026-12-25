@@ -383,7 +383,7 @@ type AssetResponse struct {
 	// OutOfScopeKind is why the asset is out of scope, on a list; absent in
 	// scope. OutOfScope: that reason hides it from default lists and figures
 	// (do_not_scan does not).
-	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan"`
+	OutOfScopeKind string `json:"out_of_scope_kind,omitempty" enums:"not_ours,retired,archived,do_not_scan,archived_seen,retired_seen"`
 	OutOfScope     bool   `json:"out_of_scope,omitempty"`
 	// Edge: the asset is a CDN, edge, SaaS-hosting or cloud-shared address,
 	// or a name or service served through one (pkg/domain/edgeaddr). The

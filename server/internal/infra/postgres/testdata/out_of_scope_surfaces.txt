@@ -369,8 +369,8 @@ internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.Op
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.RepositoryOpenCounts	pending: work queues, scores and asset counts
 internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.exclusionMatches	the scope effects and previews themselves
 internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.CloseOutOfScope	the scope effects and previews themselves
-internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.ReopenBackInScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves
+internal/infra/postgres/scope_flags_repository.go:scopeInUseSQL	the scope effects and previews themselves
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueIntelChanges	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueReconcile	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/scoring_repository.go:ScoringRepository.EnqueueTenant	keeps records: matches or changes findings by key, shows and counts none
