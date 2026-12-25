@@ -43,5 +43,8 @@ describe('gate of a pipeline without a default-branch result', () => {
     const green = container.innerHTML
     rerender(<PipelineStatusBadge status="fresh" defaultUnjudged />)
     expect(container.innerHTML).not.toBe(green)
+    // The two signs never share their words.
+    expect(screen.queryByText('Fresh')).not.toBeInTheDocument()
+    expect(screen.getByText('No default-branch result')).toBeInTheDocument()
   })
 })

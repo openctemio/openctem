@@ -43,9 +43,24 @@ export function PipelineStatusBadge({
   const { t } = useTranslation()
   const meta = pipelineStatusMeta(status)
   const known = isPipelineStatus(status)
+  // Its own words: the grey sign never says the same as the green one.
+  if (status === 'fresh' && defaultUnjudged)
+    return (
+      <TonePill
+        tone="muted"
+        label={t('scans.ci.status.unjudged.label', 'No default-branch result')}
+        title={t(
+          'scans.ci.status.unjudged.description',
+          'It ran within its expected cadence, but the default branch has no gate result yet.'
+        )}
+        state={status}
+        detail={detail}
+        className={className}
+      />
+    )
   return (
     <TonePill
-      tone={status === 'fresh' && defaultUnjudged ? 'muted' : meta.tone}
+      tone={meta.tone}
       label={known ? t(`scans.ci.status.${status}.label`, meta.label) : meta.label}
       title={
         known ? t(`scans.ci.status.${status}.description`, meta.description) : meta.description

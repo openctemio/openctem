@@ -848,7 +848,8 @@ reference.
     the line under it. The fields are chosen on one fixed line each; once
     shown, neither a label nor its value ends in an ellipsis ("Last seen" cut
     to "Last se…", "about 2 months…"): the value sits beside its label when both fit,
-    else under it, and wraps across the field. A text the table cuts on one
+    else under it, and wraps across the field. A label beside a state
+    (`HealthStatus`) is centred on it, any other on its value's text line. A text the table cuts on one
     line takes up to three lines here, and a chip with a text beside it wraps
     the text under the chip, never into a sliver beside it. A value longer
     than three lines ends in a clamp, its whole text the field's title

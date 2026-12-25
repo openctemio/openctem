@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { formatDateTime } from '@/lib/app-locale'
+import { I18nProvider } from '@/context/i18n-provider'
 import { CIPipelinesPanel } from '../components/ci-pipelines-panel'
 import { RetirePipelineDialog } from '../components/ci-pipeline-sheet'
 import { coverageExpectationURL, coverageURL, validRetireReason } from '../lib/coverage'
@@ -234,6 +235,20 @@ describe('Coverage view', () => {
     // Only the capability that scan had; the others were never scanned.
     expect(screen.getAllByText('Other branch')).toHaveLength(2)
     expect(screen.getAllByText('Never')).toHaveLength(6)
+  })
+
+  it('writes the criticality in the language of the reader', async () => {
+    setCoverage([
+      { ...uncoveredRepo, criticality: 'medium' },
+      { ...uncoveredRepo, repository_asset_id: 'a4', criticality: 'none' },
+    ])
+    render(
+      <I18nProvider locale="vi">
+        <CIPipelinesPanel />
+      </I18nProvider>
+    )
+    expect(await screen.findByText(/mức độ quan trọng trung bình/)).toBeInTheDocument()
+    expect(screen.getByText(/chưa đánh giá mức độ quan trọng/)).toBeInTheDocument()
   })
 
   it('explains an empty scope', () => {

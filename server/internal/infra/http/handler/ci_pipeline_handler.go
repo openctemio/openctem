@@ -161,6 +161,9 @@ type CIPipelineDetailResponse struct {
 type CIPipelineListResponse struct {
 	ListResponse[CIPipelineResponse]
 	Counts map[string]int `json:"counts"`
+	// FailingElsewhere counts the active pipelines without a result on the
+	// default branch whose newest result elsewhere (other_gate) is failing.
+	FailingElsewhere int `json:"failing_elsewhere"`
 }
 
 func toCIPipelineResponse(v *cirunapp.PipelineView) CIPipelineResponse {
@@ -289,7 +292,8 @@ func (h *CIAdminHandler) ListPipelines(w http.ResponseWriter, r *http.Request) {
 	pages := (out.Total + in.PerPage - 1) / in.PerPage
 	ciWriteJSON(w, http.StatusOK, CIPipelineListResponse{ListResponse: ListResponse[CIPipelineResponse]{Data: data,
 		Total: int64(out.Total), Page: in.Page, PerPage: in.PerPage, TotalPages: pages,
-		Links: NewPaginationLinks(r, in.Page, in.PerPage, pages)}, Counts: counts})
+		Links: NewPaginationLinks(r, in.Page, in.PerPage, pages)}, Counts: counts,
+		FailingElsewhere: out.FailingElsewhere})
 }
 
 // GetPipeline handles GET /api/v1/ci/pipelines/{id}
