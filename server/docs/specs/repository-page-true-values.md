@@ -31,7 +31,12 @@ signed token or a person, and a missing value says so.
 - **R10.** Settings shows no state for a feature the platform does not know.
 - **R11.** A repository can be archived from its Settings tab, with Undo, as in the inventory.
 - **R12.** When the code host names another default branch than the one in use, or the default branch was never scanned
-  while another one was, the page says so and offers that branch with one click. Nothing changes by itself.
+  while another one was, the page says so and offers that branch: one click for a scanned branch, the dialog of R15 for
+  another one. The notice stays until the default branch has been scanned. Nothing changes by itself.
+- **R15.** Whoever may change assets can always set the default branch: in the row of any other branch and in the page's
+  menu. The dialog says what changes, offers the scanned branches first, each with its last scan, and takes any other
+  name. A name that was never scanned is asked about once more in the same dialog, and never refused. A choice a person
+  made stays when a later report or the code host names another branch.
 - **R14.** "Compared with default" shows a difference only when the server says that both branches can be compared. Otherwise it says "Not comparable" with the reason, in the muted colour, never a better figure. A reason the page does not know reads "Reason not known"; without the server's word there is no figure.
 
 ## Acceptance scenarios
@@ -56,6 +61,11 @@ signed token or a person, and a missing value says so.
     `master` until somebody clicks.
 14. **Default never scanned** (R12): `aaa` is the default and was never scanned, `main` was: the page says both and offers
     `main`. With a scanned default it says nothing.
+15. **Change a right-looking default** (R15): `main` is the default and was scanned, no notice: the row of `develop` offers
+    "Set default branch". Without the right to change assets nothing offers it.
+16. **Mistyped name** (R15): `devlop` was never scanned: the dialog says so and names the branch that was. Corrected to a
+    scanned name, it asks nothing more.
+17. **Change back** (R12, R15): after a wrong name the notice offers the scanned branch with one click.
 
 ## Personal data
 

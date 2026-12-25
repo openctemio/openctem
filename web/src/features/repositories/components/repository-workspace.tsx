@@ -1117,8 +1117,8 @@ function BranchesTab({
   repositoryId: string
   /** The repository's default branch, also when it is not in the list. */
   defaultBranchName?: string
-  /** Opens "Set default branch"; absent without the permission. */
-  onSetDefaultBranch?: () => void
+  /** Opens "Set default branch", for a branch when given; absent without the permission. */
+  onSetDefaultBranch?: (name?: string) => void
   onViewBranchFindings?: (branchName: string) => void
 }) {
   const [_selectedBranch, setSelectedBranch] = useState<string | null>(null)
@@ -1291,7 +1291,7 @@ function BranchesTab({
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               {t('assets.repository.defaultBranch.notKnown', 'Default branch not known')}
               {onSetDefaultBranch && (
-                <Button variant="outline" size="sm" onClick={onSetDefaultBranch}>
+                <Button variant="outline" size="sm" onClick={() => onSetDefaultBranch()}>
                   {t('assets.repository.defaultBranch.set', 'Set default branch')}
                 </Button>
               )}
@@ -1403,12 +1403,27 @@ function BranchesTab({
                   <TableCell>
                     <DataTableRowActions
                       title={branch.name}
+                      label={t('common.rowActions.actionsFor', 'Actions for {name}', {
+                        name: branch.name,
+                      })}
                       actions={[
                         {
                           label: t('assets.repository.branches.viewFindings', 'View findings'),
                           icon: Eye,
                           onClick: () => onViewBranchFindings?.(branch.name),
                         },
+                        ...(onSetDefaultBranch && !branch.is_default
+                          ? [
+                              {
+                                label: t(
+                                  'assets.repository.defaultBranch.set',
+                                  'Set default branch'
+                                ),
+                                icon: GitBranch,
+                                onClick: () => onSetDefaultBranch(branch.name),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </TableCell>
@@ -2007,6 +2022,12 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
   const [isDeleting, setIsDeleting] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showDefaultBranch, setShowDefaultBranch] = useState(false)
+  // The branch "Set default branch" was opened for, if any.
+  const [defaultBranchFor, setDefaultBranchFor] = useState<string>()
+  const askDefaultBranch = (name?: string) => {
+    setDefaultBranchFor(name)
+    setShowDefaultBranch(true)
+  }
 
   // Fetch repository data from API
   const {
@@ -2261,6 +2282,16 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                       else toast.error(t('common.copyFailed', 'Could not copy'))
                     },
                   },
+                  ...(can(Permission.AssetsWrite) && branches.length > 0
+                    ? [
+                        {
+                          id: 'default-branch',
+                          label: t('assets.repository.defaultBranch.set', 'Set default branch'),
+                          icon: GitBranch,
+                          onSelect: () => askDefaultBranch(),
+                        },
+                      ]
+                    : []),
                   ...(can(Permission.AssetsDelete)
                     ? [
                         {
@@ -2302,7 +2333,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 open={showDefaultBranch}
                 onOpenChange={setShowDefaultBranch}
                 repositoryId={repositoryId}
+                defaultBranch={repository.default_branch}
                 branches={branches}
+                initialName={defaultBranchFor}
                 onDone={() => {
                   void mutateBranches()
                   void mutateRepo()
@@ -2318,6 +2351,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           hostDefaultBranch={repository.host_default_branch}
           branches={branches}
           canChange={can(Permission.AssetsWrite)}
+          onAsk={askDefaultBranch}
           onDone={() => {
             void mutateBranches()
             void mutateRepo()
@@ -2377,9 +2411,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 repositoryName={repository.name}
                 repositoryId={repositoryId}
                 defaultBranchName={repository.default_branch}
-                onSetDefaultBranch={
-                  can(Permission.AssetsWrite) ? () => setShowDefaultBranch(true) : undefined
-                }
+                onSetDefaultBranch={can(Permission.AssetsWrite) ? askDefaultBranch : undefined}
                 onViewBranchFindings={(branchName) => {
                   setActiveTab('findings')
                   // Branch filter will be picked up by FindingsTab
