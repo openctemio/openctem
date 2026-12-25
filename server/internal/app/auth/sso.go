@@ -190,7 +190,7 @@ func (s *SSOService) SetIdentityRepo(repo useridentity.Repository) {
 }
 
 func (s *SSOService) accounts() federatedAccounts {
-	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSSO}
+	return federatedAccounts{identities: s.identities, users: s.userRepo, logger: s.logger, source: useridentity.SourceSSO, domainOwner: s.domainOwner}
 }
 
 // SetSessionRevocationStore wires immediate revocation for sessions ended by

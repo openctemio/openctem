@@ -163,6 +163,7 @@ internal/infra/postgres/finding_duplicate_candidates.go:FindingRepository.Duplic
 internal/infra/postgres/finding_evidence_manual.go:FindingEvidenceRepository.InsertManual	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_manual.go:lockLegacyRequestResponses	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingExists	reads findings somebody already named by id
+internal/infra/postgres/finding_evidence_for_ai.go:forAIFactsSQL	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.FindingSource	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.InsertForFinding	reads findings somebody already named by id
 internal/infra/postgres/finding_evidence_repository.go:FindingEvidenceRepository.State	reads findings somebody already named by id
@@ -268,6 +269,7 @@ internal/infra/postgres/finding_repository.go:openIDsByAssetAfterSQL	recomputes 
 internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.ListComponentCVEPairs	pending: outputs: gate, exports, software and compliance
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.ListAutoCandidates	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.Settle	pending: work queues, scores and asset counts
+internal/infra/postgres/finding_same_checks.go:FindingRepository.NoteNotRechecked	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.ClearScannerOutputClosedBefore	reads findings somebody already named by id
 internal/infra/postgres/finding_scanner_output.go:FindingRepository.GetScannerEvidence	reads findings somebody already named by id
 internal/infra/postgres/finding_sightings.go:IngestReceiptRepository.FindingSightings	what one report or asset record holds

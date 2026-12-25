@@ -19,8 +19,8 @@ var (
 	ErrBudgetExceeded = errors.New("ai-triage monthly token budget exceeded")
 
 	// ErrBudgetUnavailable is returned when the budget repository
-	// cannot answer (DB down, Redis down). The service's strict-mode
-	// flag controls whether callers treat this as fail-closed.
+	// cannot answer (DB down, Redis down): always for a call nobody asked
+	// for, and with the strict flag also for a person's request.
 	ErrBudgetUnavailable = errors.New("ai-triage budget service unavailable")
 )
 
@@ -82,7 +82,8 @@ type BudgetServiceConfig struct {
 	// Enabled gates the whole service. When false, Check always
 	// returns nil and Record becomes a no-op. Phase 1 default.
 	Enabled bool
-	// Strict controls repo-failure behaviour. See ErrBudgetUnavailable.
+	// Strict refuses a person's request too when the counter cannot be read.
+	// See ErrBudgetUnavailable.
 	Strict bool
 	// DefaultTokensPerMonth applied when a tenant's row has
 	// token_limit = 0 AND the tenant has no plan override. 0 =
@@ -127,22 +128,22 @@ func (s *BudgetService) Enabled() bool { return s != nil && s.cfg.Enabled }
 // past block_threshold_pct. The check uses the CURRENT tokens_used;
 // actual usage is recorded post-call via Record.
 //
+// asked says that a person asked for this call and waits for it. When the
+// counter cannot be read, such a call goes on (unless Strict): a person makes
+// few of them. A call the platform starts on its own is refused, because
+// without a counter nothing else ends the spending.
+//
 // Phase 1: returns nil unconditionally when cfg.Enabled == false.
-func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimatedTokens int) error {
+func (s *BudgetService) Check(ctx context.Context, tenantID shared.ID, estimatedTokens int, asked bool) error {
 	if !s.cfg.Enabled {
 		return nil
 	}
 	if s.repo == nil {
-		return s.repoUnavailable("repo=nil")
+		return s.repoUnavailable("repo=nil", asked)
 	}
 	row, err := s.fetchOrInitRow(ctx, tenantID)
 	if err != nil {
-		return err
-	}
-	if row == nil {
-		// Non-strict fallback path: repoUnavailable returned nil so
-		// the caller can proceed. Treat as "unlimited" for this call.
-		return nil
+		return s.repoUnavailable(err.Error(), asked)
 	}
 	if row.TokenLimit == 0 { // unlimited
 		return nil
@@ -234,16 +235,16 @@ func (s *BudgetService) fetchOrInitRow(ctx context.Context, tenantID shared.ID) 
 	periodEnd := currentPeriodEnd(now)
 	row, err := s.repo.GetOrCreate(ctx, tenantID, periodStart, periodEnd, s.cfg.DefaultTokensPerMonth)
 	if err != nil {
-		return nil, s.repoUnavailable(err.Error())
+		return nil, err
 	}
 	return row, nil
 }
 
-func (s *BudgetService) repoUnavailable(reason string) error {
-	if s.cfg.Strict {
+func (s *BudgetService) repoUnavailable(reason string, asked bool) error {
+	if s.cfg.Strict || !asked {
 		return fmt.Errorf("%w: %s", ErrBudgetUnavailable, reason)
 	}
-	s.log.Warn("ai-triage budget repo unavailable; proceeding (non-strict mode)", "reason", reason)
+	s.log.Warn("ai-triage budget repo unavailable; a person's request goes on", "reason", reason)
 	return nil
 }
 

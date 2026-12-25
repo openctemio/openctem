@@ -102,6 +102,7 @@ type JudgeSnapshot struct {
 	// The run's own failures: a re-judge never clears them.
 	ScanFailures        int               `json:"scan_failures"`
 	UploadsNotApplied   int               `json:"uploads_not_applied"`
+	UploadErrors        []string          `json:"upload_errors,omitempty"`
 	NoResults           bool              `json:"no_results"`
 	FailedCapabilities  []CapabilityState `json:"failed_capabilities,omitempty"`
 	FindingsOverCap     bool              `json:"findings_over_cap"`
@@ -133,13 +134,21 @@ type FrozenFinding struct {
 	SecretValid       *bool      `json:"secret_valid,omitempty"`
 	SecretType        string     `json:"secret_type,omitempty"`
 	SecretFingerprint string     `json:"secret_fp,omitempty"`
+	Package           string     `json:"pkg,omitempty"`
+	PackageVersion    string     `json:"pkg_version,omitempty"`
+	PackageType       string     `json:"pkg_type,omitempty"`
+	FixedVersions     []string   `json:"fixed,omitempty"`
+	// Blocked is the reason code the finding failed the gate with ("": it
+	// did not, or the snapshot is older than the field).
+	Blocked string `json:"blocked,omitempty"`
 }
 
 func freeze(f RunFinding) FrozenFinding {
 	return FrozenFinding{ID: f.ID, Fingerprint: f.Fingerprint, Title: f.Title, RuleID: f.RuleID, Severity: f.Severity,
 		FindingType: f.FindingType, Source: f.Source, ToolName: f.ToolName, FilePath: f.FilePath, StartLine: f.StartLine,
 		IsInKEV: f.IsInKEV, EPSSScore: f.EPSSScore, FixAvailable: f.FixAvailable, FirstDetectedAt: f.FirstDetectedAt,
-		LastReopenedAt: f.LastReopenedAt, SecretValid: f.SecretValid, SecretType: f.SecretType, SecretFingerprint: f.SecretFingerprint}
+		LastReopenedAt: f.LastReopenedAt, SecretValid: f.SecretValid, SecretType: f.SecretType, SecretFingerprint: f.SecretFingerprint,
+		Package: f.Package, PackageVersion: f.PackageVersion, PackageType: f.PackageType, FixedVersions: f.FixedVersions}
 }
 
 func (z FrozenFinding) withDecision(live RunFinding) RunFinding {
@@ -147,6 +156,7 @@ func (z FrozenFinding) withDecision(live RunFinding) RunFinding {
 		FindingType: z.FindingType, Source: z.Source, ToolName: z.ToolName, FilePath: z.FilePath, StartLine: z.StartLine,
 		IsInKEV: z.IsInKEV, EPSSScore: z.EPSSScore, FixAvailable: z.FixAvailable, FirstDetectedAt: z.FirstDetectedAt,
 		LastReopenedAt: z.LastReopenedAt, SecretValid: z.SecretValid, SecretType: z.SecretType, SecretFingerprint: z.SecretFingerprint,
+		Package: z.Package, PackageVersion: z.PackageVersion, PackageType: z.PackageType, FixedVersions: z.FixedVersions,
 		Status: live.Status, AcceptanceExpiresAt: live.AcceptanceExpiresAt, Suppressed: live.Suppressed}
 }
 
@@ -162,7 +172,7 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 		AllNew:         in.NewFingerprints == nil,
 		BaselineBranch: in.BaselineBranch, BaselineKnown: in.BaselineKnown, BaselineSetAt: in.BaselineSetAt,
 		BaselineEstablished: in.BaselineEstablished, BaselineDueAt: in.BaselineDueAt, DefaultBranch: in.DefaultBranch, ClosingOff: in.ClosingOff, OtherScanned: in.OtherScanned,
-		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, NoResults: in.NoResults,
+		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, UploadErrors: in.UploadErrors, NoResults: in.NoResults,
 		FailedCapabilities: in.FailedCapabilities, FindingsOverCap: in.FindingsOverCap,
 		MissingCapabilities: in.MissingCapabilities,
 	}
@@ -187,6 +197,15 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 			}
 			s.NewFingerprints = append(s.NewFingerprints, fp)
 		}
+	}
+	return s
+}
+
+// WithBlocked records which findings failed v, the verdict Evaluate computed
+// from the same input.
+func (s JudgeSnapshot) WithBlocked(v GateVerdict) JudgeSnapshot {
+	for i := range s.Findings {
+		s.Findings[i].Blocked = v.blocked[s.Findings[i].ID]
 	}
 	return s
 }
@@ -226,7 +245,7 @@ func (s JudgeSnapshot) Input(findings []RunFinding, override *GateOverride, now 
 		PolicySource: s.PolicySource, Findings: findings, NewFingerprints: newSet,
 		BaselineBranch: s.BaselineBranch, BaselineKnown: s.BaselineKnown, BaselineSetAt: s.BaselineSetAt,
 		BaselineEstablished: s.BaselineEstablished, BaselineDueAt: s.BaselineDueAt, DefaultBranch: s.DefaultBranch, ClosingOff: s.ClosingOff, OtherScanned: s.OtherScanned,
-		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, NoResults: s.NoResults,
+		ScanFailures: s.ScanFailures, UploadsNotApplied: s.UploadsNotApplied, UploadErrors: s.UploadErrors, NoResults: s.NoResults,
 		FailedCapabilities: s.FailedCapabilities, FindingsOverCap: s.FindingsOverCap,
 		MissingCapabilities: s.MissingCapabilities, Override: override, Now: now, FindingURL: findingURL,
 	}
@@ -491,19 +510,48 @@ type RevisionRepository interface {
 	LatestPullRequestRun(ctx context.Context, tenantID shared.ID, repository, pullRequest string) (*Run, error)
 }
 
-// DecidedByDecision counts, by decision, the findings that blocked prev and
-// carry a decision now (the ids returned too, in order).
-func DecidedByDecision(prev GateVerdict, findings []RunFinding, now time.Time) (map[string]int, []shared.ID) {
-	blocking := map[string]bool{}
-	for _, r := range prev.Reasons {
-		if r.FindingID != "" && r.Mode == "" && blockingReason(r.Code) {
-			blocking[r.FindingID] = true
+// BlockedFindings are the findings that failed a verdict, by id, each true
+// when it is a serious one: a secret, a known-exploited vulnerability or a
+// critical one.
+type BlockedFindings map[string]bool
+
+func seriousReason(code, severity string) bool {
+	return code == ReasonSecret || code == ReasonKEV || severityRank[strings.ToLower(severity)] >= severityRank["critical"]
+}
+
+// Blocked returns the findings that failed the snapshot's verdict prev,
+// also those no reason of prev shows. A snapshot older than the field knows
+// only what prev lists.
+func (s JudgeSnapshot) Blocked(prev GateVerdict) BlockedFindings {
+	out := BlockedFindings{}
+	for _, z := range s.Findings {
+		if z.Blocked != "" {
+			out[z.ID.String()] = seriousReason(z.Blocked, z.Severity)
 		}
 	}
+	if len(out) == 0 {
+		return blockedByReasons(prev)
+	}
+	return out
+}
+
+func blockedByReasons(prev GateVerdict) BlockedFindings {
+	out := BlockedFindings{}
+	for _, r := range prev.Reasons {
+		if r.FindingID != "" && r.Mode == "" && blockingReason(r.Code) {
+			out[r.FindingID] = seriousReason(r.Code, r.Severity)
+		}
+	}
+	return out
+}
+
+// DecidedByDecision counts, by decision, the blocked findings that carry a
+// decision now (the ids returned too, in order).
+func DecidedByDecision(blocked BlockedFindings, findings []RunFinding, now time.Time) (map[string]int, []shared.ID) {
 	counts := map[string]int{}
 	ids := []shared.ID{}
 	for _, f := range findings {
-		if !blocking[f.ID.String()] {
+		if _, ok := blocked[f.ID.String()]; !ok {
 			continue
 		}
 		if d := Decision(f, now); d != "" {
@@ -514,19 +562,11 @@ func DecidedByDecision(prev GateVerdict, findings []RunFinding, now time.Time) (
 	return counts, ids
 }
 
-// SeriousReopen reports whether reopening a run whose previous verdict was
-// prev unblocks a serious finding among ids: a secret, a known-exploited
-// vulnerability or a critical one. The owners are told about those.
-func SeriousReopen(prev GateVerdict, ids []shared.ID) bool {
-	decided := make(map[string]bool, len(ids))
+// SeriousReopen reports whether reopening a run unblocks a serious finding
+// among ids. The owners are told about those.
+func SeriousReopen(blocked BlockedFindings, ids []shared.ID) bool {
 	for _, id := range ids {
-		decided[id.String()] = true
-	}
-	for _, r := range prev.Reasons {
-		if !decided[r.FindingID] || r.Mode != "" {
-			continue
-		}
-		if r.Code == ReasonSecret || r.Code == ReasonKEV || severityRank[strings.ToLower(r.Severity)] >= severityRank["critical"] {
+		if blocked[id.String()] {
 			return true
 		}
 	}

@@ -29,6 +29,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/openctemio/contract/outcome"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -36,6 +38,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
@@ -226,7 +229,9 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 		case "":
 			return coverageDecision{reason: coverageUndeclared}
 		case string(CoverageTypePartial):
-			if !perTarget {
+			// The result must say what was left out. A partial run whose
+			// result names nothing left something out that is not known.
+			if !perTarget || !partialExplained(c.Result) {
 				return coverageDecision{reason: coveragePartial}
 			}
 		default:
@@ -270,6 +275,18 @@ func decideRunCoverage(c *ingestreport.CommandCoverage, repo bool) coverageDecis
 	}
 	q.TemplatesDigest = templates
 	return coverageDecision{reason: coverageEligible, query: q, perTarget: perTarget}
+}
+
+// partialExplained reports whether a result names what a partial run did not
+// cover: a target that is not done, or a gap, unreached or refused entry.
+func partialExplained(raw json.RawMessage) bool {
+	outcomes, _ := resultTargetOutcomes(raw)
+	for _, o := range outcomes {
+		if o.State != outcome.Done || o.Class != "" {
+			return true
+		}
+	}
+	return resultLeftTargetsUncovered(raw)
 }
 
 // resultLeftTargetsUncovered reports whether a command result says the
@@ -335,6 +352,9 @@ type CoverageOutcome struct {
 	// marked stale (NotObserved, observation_state) in enforce mode.
 	TemplateDrift []shared.ID
 	NotObserved   []shared.ID
+	// NotRechecked counts the findings the run did not report that stay open
+	// because it did not repeat the check that found them.
+	NotRechecked int
 	// Proposed are the candidates the organization's closing mode and the
 	// tier rule send to a person instead of closing (enforce only).
 	Proposed []shared.ID
@@ -343,6 +363,40 @@ type CoverageOutcome struct {
 	// stay open because a protected branch still has them open (fixed on
 	// the default branch, still on a release line).
 	KeptOpenOnBranch int
+}
+
+// notRecheckedRepo is implemented by the postgres finding repository.
+type notRecheckedRepo interface {
+	CoverageKeptFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (map[string][]shared.ID, error)
+	NoteNotRechecked(ctx context.Context, tenantID shared.ID, kept map[string][]shared.ID) error
+}
+
+// keptNotRechecked counts the findings the run leaves open because it did not
+// repeat their check and, with note, says so on their timelines. A failure is
+// logged: the findings stay open either way.
+func (s *Service) keptNotRechecked(ctx context.Context, tenantID, commandID shared.ID, q ingestreport.CoverageQuery, note bool) int {
+	repo, ok := s.findingRepo.(notRecheckedRepo)
+	if !ok {
+		return 0
+	}
+	kept, err := repo.CoverageKeptFindings(ctx, tenantID, q)
+	if err == nil && note {
+		err = repo.NoteNotRechecked(ctx, tenantID, kept)
+	}
+	if err != nil {
+		s.logger.Warn("coverage auto-resolve: findings that were not checked again could not be noted",
+			"command_id", commandID.String(), "error", logger.SanitizeError(err))
+	}
+	n := 0
+	for why, ids := range kept {
+		n += len(ids)
+		s.logger.Info("coverage auto-resolve: findings stay open, the run did not repeat their check",
+			"command_id", commandID.String(), "reason", why, "count", len(ids))
+	}
+	if n > 0 {
+		metrics.FindingsCoverageAutoResolve.WithLabelValues("coverage", "not_rechecked").Add(float64(n))
+	}
+	return n
 }
 
 // templateDriftRepo is implemented by the postgres finding repository.
@@ -515,6 +569,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		"scanner": d.query.ToolName, "scan_id": commandID.String(), "profile_id": d.query.ProfileID,
 	})
 	d.query.CommandID = commandID
+	d.query.CoveredTargets = coveredTargets(s.bindingFromCommandID(ctx, tenantID, &commandID).Targets, cov.Result)
 	d.query.KeepInformational = s.infoMatchesRouted(ctx, tenantID, d.query.ToolName)
 	stale, open, err := repo.CoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
@@ -522,6 +577,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 		s.logger.Warn("coverage auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
 		return out
 	}
+	out.NotRechecked = s.keptNotRechecked(ctx, tenantID, commandID, d.query, mode == CoverageAutoResolveEnforce)
 	if mode == CoverageAutoResolveEnforce {
 		out.NotObserved = append(out.NotObserved, s.markSecretsNotObserved(ctx, tenantID, commandID, d.query, false)...)
 		s.cancelStaleProposals(ctx, tenantID)

@@ -117,6 +117,7 @@ func TestFindingCode_ColumnReadersAreKnown(t *testing.T) {
 		"internal/infra/postgres/finding_source_records.go":            "fills the records; toFindingSourcesResponse masks them",
 		"internal/infra/postgres/finding_evidence_repository.go":       "fills the evidence; toEvidenceItemResponse masks it",
 		"internal/infra/postgres/remediation_suggestion_repository.go": "fix_code; SuggestionService.Members masks it",
+		"internal/infra/postgres/finding_evidence_for_ai.go":           "fills the evidence for an AI model; itemText of aievidence masks its code",
 		"internal/infra/postgres/finding_correlation_repository.go":    "takes the URL and method of a request, no code",
 		"internal/infra/postgres/finding_taint_source.go":              "compares hashes, hands no text out",
 		"internal/infra/postgres/finding_line_decisions.go":            "compares the hash in the identity key, hands no text out",

@@ -1341,7 +1341,9 @@ const repoAssetRef = "ci-repository"
 // ScopeReport limits a report to the run's repository: every asset must be
 // that repository, or the container image the run scanned (else
 // ErrReportOutOfScope); every finding is attached to the repository, the
-// only asset left, and the branch information is the run's.
+// only asset left, and the branch information is the run's. A CTIS document
+// was validated before (DecodeReport), so a reference cleared here is one the
+// cut itself broke.
 func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	want := asset.NormalizeName(run.Repository, asset.AssetTypeRepository, "")
 	repoValue, err := ctis.CanonicalRepository(run.Repository)
@@ -1404,6 +1406,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	if report.Metadata.CoverageType == ctis.CoverageFull && (!run.IsDefaultBranch || run.Fork) {
 		report.Metadata.CoverageType = ctis.CoveragePartial
 	}
+	ingest.DropDanglingRefs(report)
 	return nil
 }
 

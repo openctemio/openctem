@@ -1711,7 +1711,11 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// report); the detail view picks the nearest one for the installed version.
 	if fixed := vulnerability.NormalizeFixedVersions("",
 		ctisFinding.Vulnerability.FixedVersions); len(fixed) > 0 {
-		f.SetMetadata(vulnerability.FindingMetaFixedVersions, fixed)
+		key := vulnerability.FindingMetaFixedVersions
+		if newer, _ := vulnerability.SplitFixedVersions(ctisFinding.Vulnerability.InstalledVersion, fixed); len(newer) == 0 {
+			key = vulnerability.FindingMetaOlderFixedVersions
+		}
+		f.SetMetadata(key, fixed)
 	}
 	// Direct dependency or the chain that brings the package in (bounded).
 	if d := vulnerability.NewDependencyInfo(ctisFinding.Vulnerability.IsDirect,
