@@ -276,10 +276,10 @@ func (s *Service) CreateRule(ctx context.Context, input CreateRuleInput) (*Rule,
 	return rule, nil
 }
 
-// savedRule is the answer when a new rule was saved but its requester's own
-// approval failed: the rule as it is stored, waiting for an approval. An
-// error would read as "nothing happened", and a second try would make a
-// second rule.
+// savedRule is the answer when a new or edited rule was saved but its
+// requester's own approval failed: the rule as it is stored, waiting for an
+// approval. An error would read as "nothing happened", and a second try would
+// make a second rule.
 func (s *Service) savedRule(ctx context.Context, waiting *Rule, cause error) *Rule {
 	if s.log != nil {
 		s.log.Warn("suppression rule saved, but its requester's approval failed; it waits for an approval",
@@ -705,8 +705,9 @@ func (s *Service) updateLoadedRule(ctx context.Context, rule *Rule, input Update
 	// The change left a rule one person decides, and its requester made it:
 	// it is decided as at creation.
 	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil && rule.RequestedBy() == input.UpdatedBy {
+		waiting := *rule
 		if err := s.approveAlone(ctx, rule); err != nil {
-			return nil, err
+			return s.savedRule(ctx, &waiting, err), nil
 		}
 	}
 

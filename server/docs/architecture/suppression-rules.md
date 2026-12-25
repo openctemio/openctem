@@ -90,9 +90,11 @@ finding appears than the rule was approved for:
 - the rule keeps what it closed and closes no new finding it is short for;
 - the CI gate counts such a finding too, and its reason says that an exception
   matches but a second approval is missing (`exception_short`; the one line of
-  a library says for how many of its vulnerabilities), without naming
-  the exception: the verdict reaches pipeline logs. The run's page in the
-  console names it for a reader with `findings:suppressions:read`;
+  a library says for how many of its vulnerabilities), without naming the
+  exception: the verdict reaches pipeline logs. The run's page in the console
+  names it for a reader with `findings:suppressions:read`. On the line of a
+  library the name shows only when the exception matches the worst finding of
+  that line;
 - `GET /api/v1/suppressions/{id}` returns `needs_tier` and
   `waiting_findings` (open findings in the reader's data scope it is short
   for), the list returns `below_level` for a rule under what the level asks of
