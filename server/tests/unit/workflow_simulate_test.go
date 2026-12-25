@@ -111,6 +111,7 @@ func TestWorkflowSimulate_NoEgressAndRecordsWouldSend(t *testing.T) {
 			automationsvc.WithExecutorStepAuthorizer(wfExecAllowAll{}),
 			automationsvc.WithExecutorNotificationHandler(egress),
 			automationsvc.WithExecutorDeliveries(deliveries),
+			automationsvc.WithExecutorFindings(memFindings{f.ID(): f}),
 			automationsvc.WithExecutorEvaluator(automationsvc.NewSimulateEvaluator(memFindings{f.ID(): f})))
 		ex.RegisterActionHandler(automation.ActionTypeCreateTicket, egress)
 		wf := simulateWorkflow(tenantID)

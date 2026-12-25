@@ -114,6 +114,12 @@ once: a value is text, never read as a placeholder. A name outside the list, or 
 event does not have, stays as written. Each value is masked, then cut to 2,000
 characters; in the link it is escaped.
 
+**Pentest findings.** A step about a pentest finding runs only for a person who is a member of its campaign
+or an administrator; for anybody else the finding does not exist (404). A notification step never sends one,
+whoever runs the automation and whatever its text says: like a ticket step it is refused
+(`internal/app/automation/message_gate.go`), in `simulate` too. This also keeps the campaign's TLP. A finding
+that cannot be read is not sent.
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
