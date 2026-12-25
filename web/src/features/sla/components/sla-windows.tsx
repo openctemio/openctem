@@ -70,9 +70,9 @@ export function SlaWindows({ policy }: { policy: SlaWindowValues }) {
   const { t } = useTranslation()
   const kevCap = policy.kev_cap_days ?? DEFAULT_KEV_CAP_DAYS
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-y-1.5">
       <div
-        className="flex flex-wrap items-center gap-3"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
         aria-label={t('settings.slaPolicies.windows.priority', 'Priority-class windows')}
       >
         {PRIORITY_WINDOWS.map((w) => (
@@ -102,7 +102,7 @@ export function SlaWindows({ policy }: { policy: SlaWindowValues }) {
         </div>
       </div>
       <div
-        className="flex flex-wrap items-center gap-3"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
         aria-label={t('settings.slaPolicies.windows.severity', 'Severity windows')}
       >
         {SEVERITY_WINDOWS.map((w) => (
