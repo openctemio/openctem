@@ -66,6 +66,9 @@ const (
 // deliveryTimeout bounds one delivery.
 const deliveryTimeout = 10 * time.Second
 
+// alertType is the message type of every alert the webhook receives.
+const alertType = "openctem.alert"
+
 // Errors of the service.
 var (
 	ErrInvalid       = fmt.Errorf("%w: invalid alert webhook", shared.ErrValidation)
@@ -229,7 +232,7 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	}
 	// Tell the previous receiver before it stops getting alerts.
 	if prev.Enabled && prev.URLEncrypted != "" && (urlChanged || !next.Enabled) {
-		if err := s.deliverStoredErr(ctx, prev, Message{Type: "openctem.alert",
+		if err := s.deliverStoredErr(ctx, prev, Message{Type: alertType,
 			Subject: "Alert webhook changed by " + actor.Email(),
 			Text:    "This address no longer receives the platform's alerts. Reason: " + reason}); err != nil {
 			s.log.Warn("alert webhook delivery failed", "alert", "alert_webhook_failed", "host", prev.URLHost, "error", err)
@@ -276,7 +279,7 @@ func (s *Service) Send(ctx context.Context, subject, htmlBody string) error {
 	if st.URLEncrypted == "" {
 		return adminnotice.ErrNoChannel
 	}
-	return s.deliverStoredErr(ctx, st, Message{Type: "openctem.alert", Subject: subject, Text: textOf(htmlBody)})
+	return s.deliverStoredErr(ctx, st, Message{Type: alertType, Subject: subject, Text: textOf(htmlBody)})
 }
 
 func (s *Service) deliverStoredErr(ctx context.Context, st stored, msg Message) error {

@@ -223,7 +223,7 @@ func (c *Collector) Collect(ctx context.Context) Snapshot {
 		c.probe(ctx, "redis", c.d.PingRedis),
 		c.httpProbe(ctx, "web", c.cfg.WebHealthURL),
 		c.httpProbe(ctx, "gateway", c.cfg.GatewayHealthURL))
-	sensors := Service{Name: "sensors", Configured: c.d.Sensors != nil, OK: true}
+	sensors := Service{Name: sensorsName, Configured: c.d.Sensors != nil, OK: true}
 	if c.d.Sensors != nil {
 		total, online, err := c.d.Sensors(ctx)
 		if err != nil {
