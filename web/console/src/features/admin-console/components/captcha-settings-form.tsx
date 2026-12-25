@@ -69,6 +69,11 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
 
   const dirty = siteKey.trim() !== settings.site_key || secret !== '' || clearSecret
   const turningOff = clearSecret && siteKey.trim() === ''
+  // One key alone is refused by the server: said at the field, before the
+  // reason and the code are asked.
+  const keepsSecret = settings.secret_set && !clearSecret
+  const siteMissing = dirty && siteKey.trim() === '' && (secret.trim() !== '' || keepsSecret)
+  const secretMissing = dirty && siteKey.trim() !== '' && secret.trim() === '' && !keepsSecret
 
   const check = async () => {
     setChecking(true)
@@ -183,6 +188,14 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
             <SettingsField
               id={`${id}-site`}
               label={t('admin.captcha.siteKey', 'Site key (public)')}
+              error={
+                siteMissing
+                  ? t(
+                      'admin.captcha.siteKeyMissing',
+                      'Enter the site key too: the CAPTCHA needs both keys.'
+                    )
+                  : undefined
+              }
             >
               {(control) => (
                 <Input
@@ -211,7 +224,12 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
                       'admin.captcha.checkInvalid',
                       'The CAPTCHA service does not know this secret key'
                     )
-                  : undefined
+                  : secretMissing && !clearSecret
+                    ? t(
+                        'admin.captcha.secretMissing',
+                        'Enter the secret key too: the CAPTCHA needs both keys.'
+                      )
+                    : undefined
               }
               clear={clearSecret}
               onClear={setClearSecret}
@@ -254,6 +272,7 @@ export function CaptchaSettingsForm({ settings, canEdit, onSaved }: CaptchaSetti
         <SettingsSaveBar
           dirty={dirty}
           saving={saveChecking}
+          saveDisabled={siteMissing || secretMissing}
           onSave={() => void startSave()}
           onDiscard={reset}
         />
