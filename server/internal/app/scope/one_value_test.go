@@ -2,7 +2,9 @@ package scope
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
@@ -39,5 +41,43 @@ func TestWebJobGuard_TargetIsOneValue(t *testing.T) {
 		if err := g.GuardCreate(context.Background(), cmd); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Targets the guard cannot read are not checked by anyone: the command is
+// refused, in every field that names targets.
+func TestWebJobGuard_UnreadableTargetsAreRefused(t *testing.T) {
+	g := NewWebJobGuard(&fakeWebScope{}, fakeConfined{has: true})
+	guard := func(typ commanddom.CommandType, payload string) error {
+		cmd, err := commanddom.NewCommand(shared.NewID(), typ, commanddom.CommandPriorityNormal, json.RawMessage(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g.GuardCreate(context.Background(), cmd)
+	}
+	for _, typ := range []commanddom.CommandType{commanddom.CommandTypeScan, commanddom.CommandTypeRetest, commanddom.CommandTypeConnectorScan, commanddom.CommandTypeValidate} {
+		for _, fields := range []string{
+			`"targets":"app.example.com,198.51.100.7"`, `"targets":{"a":"app.example.com"}`, `"targets":["app.example.com",7]`,
+			`"targets":[["app.example.com"]]`, `"targets":[{"name":"app.example.com"}]`, `"target":7`, `"target":["app.example.com"]`,
+			`"target":{"address":["app.example.com"]}`, `"context":"app.example.com"`, `"context":["app.example.com"]`,
+			`"targets":["app.example.com"],"context":{"targets":"app.example.com,198.51.100.7"}`, `"context":{"target":7}`,
+		} {
+			var de *shared.DomainError
+			if err := guard(typ, `{"scanner":"naabu",`+fields+`}`); !errors.As(err, &de) || de.Code != "TARGET_NOT_ONE_VALUE" || !strings.Contains(de.Message, "cannot be read") {
+				t.Errorf("%s with %s: %v, want it refused", typ, fields, err)
+			}
+		}
+	}
+	for _, payload := range []string{
+		`{"scanner":"naabu"}`, `{"scanner":"naabu","targets":null,"target":null,"context":null}`, `{"scanner":"naabu","targets":[],"context":{}}`,
+		`{"scanner":"naabu","target":"","targets":["app.example.com"],"context":{"targets":["app.example.com"],"note":7}}`,
+	} {
+		if err := guard(commanddom.CommandTypeScan, payload); err != nil {
+			t.Errorf("%s: %v", payload, err)
+		}
+	}
+	// A command that names no targets keeps its own fields.
+	if err := guard(commanddom.CommandTypeConnectorSync, `{"targets":"all"}`); err != nil {
+		t.Errorf("another command type: %v", err)
 	}
 }

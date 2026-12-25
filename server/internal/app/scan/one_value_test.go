@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tool"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -149,6 +152,59 @@ func TestCommandTargets_OneValue(t *testing.T) {
 	for _, p := range []string{`{"target":"203.0.113.5:80,198.51.100.7"}`, `{"targets":["203.0.113.5 198.51.100.7"]}`, `{"targets":["https://app.example.com%2C198.51.100.7/"]}`} {
 		if _, got, err := commandTargets(json.RawMessage(p)); err == nil {
 			t.Errorf("%s accepted as %q", p, got)
+		}
+	}
+}
+
+// The rule is about network targets. A tool that declares only other types (a
+// cloud account, a storage bucket) gets its assets under any name; one that
+// takes a network type, or declares nothing the platform knows, does not.
+func TestEveryTargetIsOneValue_OnlyForNetworkTools(t *testing.T) {
+	tools := &stubTools{tools: map[string]*tool.Tool{
+		"cloud":  {Name: "cloud", SupportedTargets: []string{"cloud_account", "storage"}},
+		"images": {Name: "images", SupportedTargets: []string{"container"}},
+		"mixed":  {Name: "mixed", SupportedTargets: []string{"cloud_account", "host"}},
+		"nets":   {Name: "nets", SupportedTargets: []string{"network"}},
+		"silent": {Name: "silent"},
+		"odd":    {Name: "odd", SupportedTargets: []string{"something-else"}},
+	}}
+	for _, c := range []struct {
+		tool, name string
+		typ        asset.AssetType
+		sent       bool
+	}{
+		{"cloud", "Prod account", asset.AssetTypeCloudAccount, true},
+		{"images", "payments, core", asset.AssetTypeContainer, true},
+		{"mixed", "Prod account", asset.AssetTypeCloudAccount, false},
+		{"nets", "office network", asset.AssetTypeNetwork, false},
+		{"silent", "Prod account", asset.AssetTypeCloudAccount, false},
+		{"odd", "Prod account", asset.AssetTypeCloudAccount, false},
+		{"unknown", "Prod account", asset.AssetTypeCloudAccount, false},
+	} {
+		want := []string{}
+		if c.sent {
+			want = []string{c.name}
+		}
+		repo := &typedMembersRepo{members: []*assetgroup.ScanMember{member(c.name, c.typ, "")}}
+		svc := allowAllChecks(&Service{assetGroupRepo: repo, toolRepo: tools, zones: &gateZones{}, logger: logger.NewNop()})
+		sc := testScan(c.tool)
+		sc.AssetGroupID = shared.NewID()
+		run, err := svc.resolveScanTargets(context.Background(), sc)
+		if err != nil {
+			t.Fatalf("%s: %v", c.tool, err)
+		}
+		if !slices.Equal(run.Targets, want) || (run.NotOne == 1) == c.sent {
+			t.Errorf("a run of %s is sent %q, %d left out; want %q", c.tool, run.Targets, run.NotOne, want)
+		}
+		rc := map[string]any{"targets": []string{c.name}, RunContextKeyTargetTypes: map[string]string{c.name: string(c.typ)}}
+		step, err := svc.FilterStepTargets(context.Background(), shared.NewID(), c.tool, rc)
+		if (err == nil) != c.sent || c.sent && !slices.Equal(step.Targets, want) {
+			t.Errorf("a step of %s: %+v, %v; want %q", c.tool, step, err, want)
+		}
+		claim, err := svc.ResolveDispatchTargets(context.Background(), DispatchTargetsInput{TenantID: shared.NewID(), Targets: []string{c.name},
+			AllowNonNetworkTargets: true, Job: &scopedom.JobShape{Tool: c.tool}})
+		if err != nil || !slices.Equal(claim.Allowed, want) {
+			t.Errorf("a job of %s at claim: %+v, %v; want %q", c.tool, claim, err, want)
 		}
 	}
 }

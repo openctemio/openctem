@@ -296,6 +296,38 @@
     {
       "target": "https://example.com/a\u0000",
       "refused": "control character in the path"
+    },
+    {
+      "target": "https://a.example%2Cb.example%zz/",
+      "refused": "encoded comma beside a broken escape"
+    },
+    {
+      "target": "https://a.example%zz%2Cb.example/",
+      "refused": "encoded comma after a broken escape"
+    },
+    {
+      "target": "https://a.example%2Cb.example%/",
+      "refused": "encoded comma, then a bare percent sign"
+    },
+    {
+      "target": "a.example%2Cb.example%2",
+      "refused": "encoded comma, then half an escape"
+    },
+    {
+      "target": "https://a.example%252Cb.example%zz/",
+      "refused": "comma encoded twice beside a broken escape"
+    },
+    {
+      "target": "https://a.example%zz%EF%BC%8Cb.example/",
+      "refused": "encoded full-width comma beside a broken escape"
+    },
+    {
+      "target": "https://us%zz%20er@a.example/",
+      "refused": "encoded space in the user info beside a broken escape"
+    },
+    {
+      "target": "https://a.example%zz/",
+      "sent": "https://a.example%zz/"
     }
   ]
 }
