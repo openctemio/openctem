@@ -56,6 +56,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/account/components/account-sign-out.tsx': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',
+  // Whether the assistant's window is large (a UI preference).
+  'src/features/assistant/lib/window-size.ts': 'not-org-data',
   'src/features/auth/components/login-form.tsx': 'not-org-data',
   // The ids of the ownership invitations the person put off (account level, no organization data).
   'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',
