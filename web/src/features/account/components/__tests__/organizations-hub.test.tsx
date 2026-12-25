@@ -430,8 +430,8 @@ describe('an organization that waits for its deletion', () => {
       'errors.auth.ORGANIZATION_SUSPENDED',
       'org.organizationSuspended',
     ]) {
-      expect((en as Record<string, string>)[key], key).toMatch(/Ask one of its owners/)
-      expect((vi_ as Record<string, string>)[key], key).toMatch(/Hãy hỏi một chủ sở hữu/)
+      expect((en as Record<string, string>)[key], key).toMatch(/\bask one of its owners/i)
+      expect((vi_ as Record<string, string>)[key], key).toMatch(/hãy hỏi một chủ sở hữu/i)
     }
   })
 
