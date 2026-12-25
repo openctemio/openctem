@@ -177,6 +177,8 @@ if grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json
   # Repo-wide ratchets and guards (kit-restyle, silent-disabled-submit,
   # select-trigger-width, a11y, vocabulary, ...): they count the whole tree, so any web
   # change can trip one, even in a file the test does not import. Seconds each.
+  # The *-vocabulary.test.ts files in src/lib are left out: they read the
+  # dictionaries, so the gate tests above have run them.
   ratchets=$(cd web && find src console \( -name '*-ratchet.test.ts' -o -name '*-guard.test.ts' -o -name 'silent-disabled-submit.test.ts' \
     -o -name '*-vocabulary-guard.test.tsx' -o \( -name '*-vocabulary.test.ts' ! -path 'src/lib/*' \) \) 2>/dev/null | sort || true)
   # shellcheck disable=SC2086

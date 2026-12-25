@@ -134,12 +134,18 @@ lint-guards:
 ## lint-ci: Run the Go lint and source guards CI gates on (lint-new + go vet + staticcheck + lint-guards).
 ## The whole point of this target is that it IS what CI runs — nothing else uses
 ## it. If you add a step to the Lint job, add it here in the same commit.
+## go vet, staticcheck and the guards run side by side: all three finish, each
+## prints its output in one piece (GNU make 4), and any failure fails the target.
 lint-ci: lint-new
+	@$(MAKE) --no-print-directory -k -j3 $(if $(filter output-sync,$(.FEATURES)),--output-sync=target) lint-vet lint-staticcheck lint-guards
+
+lint-vet:
 	@echo "Running go vet..."
 	@GOWORK=off go vet ./...
+
+lint-staticcheck:
 	@echo "Running staticcheck..."
 	@GOWORK=off go run honnef.co/go/tools/cmd/staticcheck@latest ./...
-	@$(MAKE) --no-print-directory lint-guards
 
 ## release-branch: build a release branch that can merge into main (VERSION=v0.5.0)
 ## Releases are squash-merged, so main ends up single-parent and git stops seeing
