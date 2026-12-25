@@ -355,7 +355,10 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
             {testResult && (
               <p
                 role={testResult.ok ? 'status' : 'alert'}
-                className={cn('pb-4 text-sm', testResult.ok ? 'text-success' : 'text-destructive')}
+                className={cn(
+                  'pb-4 text-body',
+                  testResult.ok ? 'text-success' : 'text-destructive'
+                )}
               >
                 {testResult.text}
               </p>
