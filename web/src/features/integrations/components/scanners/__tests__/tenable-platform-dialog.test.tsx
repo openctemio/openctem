@@ -163,4 +163,18 @@ describe('Tenable.sc dialog, "This platform"', () => {
     expect(body.base_url).toBe('https://tsc.internal')
     expect(body.config).toMatchObject({ placement: 'platform', repositories: [3] })
   })
+
+  it('keeps the typed keys when saving fails', async () => {
+    create.mockRejectedValue(new Error('refused'))
+    const user = userEvent.setup()
+    open()
+    await choosePlatform(user)
+    await user.type(screen.getByLabelText(/Tenable.sc address/), 'https://tenable.example.com')
+    await user.type(screen.getByLabelText(/Access key/), 'access-1')
+    await user.type(screen.getByLabelText(/Secret key/), 'secret-1')
+    await user.click(screen.getByRole('button', { name: /Add connector/ }))
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(screen.getByLabelText(/Access key/)).toHaveValue('access-1')
+    expect(screen.getByLabelText(/Secret key/)).toHaveValue('secret-1')
+  })
 })
