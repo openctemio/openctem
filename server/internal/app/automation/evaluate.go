@@ -235,12 +235,16 @@ func (s *SimulateEvaluator) notification(ctx context.Context, in *EvalInput) *Ef
 	// The rule of checkMessageFindings: a preview must not say "sent" for a
 	// message a run refuses.
 	base := map[string]any{"would": "notify:" + string(in.Config.NotificationType)}
-	if ids, _ := stepSubjects(nil, in.TriggerData); len(ids) > 0 {
-		f, _ := s.subjectFinding(ctx, &EvalInput{TenantID: in.TenantID, TriggerData: in.TriggerData})
-		switch {
-		case f == nil:
+	ids, _ := stepSubjects(nil, in.TriggerData)
+	for _, id := range ids {
+		if s.findings == nil {
 			return leftAlone(automationdom.SkipNoSubject, base)
-		case ticketing.IsPentest(f):
+		}
+		f, err := s.findings.GetByID(ctx, in.TenantID, id)
+		if err != nil || f == nil {
+			return leftAlone(automationdom.SkipNoSubject, base)
+		}
+		if ticketing.IsPentest(f) {
 			return leftAlone(automationdom.SkipPentestMessage, base)
 		}
 	}
