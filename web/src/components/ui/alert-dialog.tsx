@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
 
 import { cn } from '@/lib/utils'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { buttonVariants } from '@/components/ui/button'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
@@ -60,6 +61,7 @@ function AlertDialogContent({
   children,
   size = 'md',
   typingSurface,
+  onCloseAutoFocus,
   ref,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
@@ -96,6 +98,7 @@ function AlertDialogContent({
             : 'grid gap-4 overflow-x-hidden overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6',
           className
         )}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
         <ModalLayoutContext.Provider value={layout}>
