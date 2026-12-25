@@ -347,8 +347,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                       <Button
                         type="button"
                         variant="link"
-                        size="sm"
-                        className="h-auto p-0"
+                        size="inline"
                         onClick={() => set({ api_keys_allowed: false })}
                       >
                         {t('mcp.policy.dpopKeysOff', 'Turn off API keys')}

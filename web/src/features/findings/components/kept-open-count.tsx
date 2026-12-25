@@ -4,7 +4,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 /**
  * In the confirmation of an act that closes many findings (an asset out of
- * scope, a source or a pipeline retired): how many of them a person decided
+ * scope, a scan source retired here or in CI/CD): how many of them a person decided
  * to keep open. Nothing when there are none.
  */
 export function KeptOpenCount({ count }: { count: number }) {
