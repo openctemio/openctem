@@ -5,7 +5,8 @@ package scope
 // whole reach they can see: one exact hostname or IP address that matches at
 // least one asset, all of them in their data scope. A pattern, a network or an
 // entry that discovers names also reaches assets that appear later, so it
-// needs full access. An exact entry that matches nothing yet is answered like
+// needs full access. An exclusion also reaches the assets that had its name
+// before, were merged with one that had it, or record it as their host name. An exact entry that matches nothing yet is answered like
 // one that matches an asset they cannot see, also for whoever created it. One
 // exception: they may correct or withdraw a target they requested while it
 // waits for approval, since it authorizes nothing yet.
@@ -56,6 +57,9 @@ type entryReach struct {
 	discovers bool
 	createdBy string
 	pending   bool // a target that waits for approval
+	// exclusion: it also leaves out assets that have the name besides their
+	// present one (other_names.go). A target never covers those.
+	exclusion bool
 	// fullOnly: a program entry that waits because it overlaps the
 	// organization's own scope; seeing what it matches is not enough.
 	fullOnly bool
@@ -68,7 +72,7 @@ func targetReach(t *scopedom.Target) entryReach {
 }
 
 func exclusionReach(e *scopedom.Exclusion) entryReach {
-	return entryReach{kind: e.ExclusionType(), pattern: e.Pattern(), createdBy: e.CreatedBy()}
+	return entryReach{kind: e.ExclusionType(), pattern: e.Pattern(), createdBy: e.CreatedBy(), exclusion: true}
 }
 
 // changeAccess answers the caller's access to each entry, in order. An error
@@ -100,6 +104,8 @@ type reachCheck struct {
 	exact []BulkExclusionItem
 	at    []int
 	all   []ExclusionMatch
+	// otherNames: one of them is an exclusion.
+	otherNames bool
 }
 
 func (s *Service) newReachCheck(tenantID shared.ID, entries []entryReach) *reachCheck {
@@ -107,6 +113,7 @@ func (s *Service) newReachCheck(tenantID shared.ID, entries []entryReach) *reach
 	for i, e := range entries {
 		if !e.fullOnly && !e.discovers && isExactClosingRule(e.kind, e.pattern) {
 			c.exact, c.at = append(c.exact, BulkExclusionItem{ExclusionType: string(e.kind), Pattern: e.pattern}), append(c.at, i)
+			c.otherNames = c.otherNames || e.exclusion
 		}
 	}
 	return c
@@ -129,20 +136,21 @@ func (c *reachCheck) within(ctx context.Context, ds *shared.DataScope) ([]Change
 	if len(c.exact) == 0 {
 		return out, nil
 	}
-	visible, err := c.s.matchCounts(ctx, c.tenantID, ds, c.exact)
+	visible, err := c.s.matchCounts(ctx, c.tenantID, ds, c.exact, c.otherNames)
 	if err != nil {
 		return nil, err
 	}
 	// Read after the person's own view: an asset added in between counts as
 	// one they do not see.
 	if c.all == nil {
-		if c.all, err = c.s.matchCounts(ctx, c.tenantID, nil, c.exact); err != nil {
+		if c.all, err = c.s.matchCounts(ctx, c.tenantID, nil, c.exact, c.otherNames); err != nil {
 			return nil, err
 		}
 	}
 	for j, i := range c.at {
 		sees := visible[j].Matched > 0 || visible[j].Names > 0
-		hidden := c.all[j].Matched > visible[j].Matched || c.all[j].Names > visible[j].Names
+		hidden := c.all[j].Matched > visible[j].Matched || c.all[j].Names > visible[j].Names ||
+			c.entries[i].exclusion && c.all[j].OtherNames > visible[j].OtherNames
 		if sees && !hidden {
 			out[i] = ChangeAll
 		}
@@ -153,20 +161,23 @@ func (c *reachCheck) within(ctx context.Context, ds *shared.DataScope) ([]Change
 // matchCounter counts what rules match without their findings
 // (*postgres.ScopeCoverageRepository).
 type matchCounter interface {
-	ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem) ([]ExclusionMatch, error)
+	ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, otherNames bool) ([]ExclusionMatch, error)
 }
 
 // matchCounts counts the assets of the tenant each rule matches, by an asset's
 // own name or by an address it resolves to, within ds (nil: all of them).
-func (s *Service) matchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem) ([]ExclusionMatch, error) {
+// With otherNames also those that have the name besides their present one.
+func (s *Service) matchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []BulkExclusionItem, otherNames bool) ([]ExclusionMatch, error) {
 	if s.exclusionMatches == nil {
 		return nil, fmt.Errorf("scope entry reach: the match counter is not configured")
 	}
-	count := s.exclusionMatches.ExclusionMatches
+	var out []ExclusionMatch
+	var err error
 	if c, ok := s.exclusionMatches.(matchCounter); ok {
-		count = c.ExclusionMatchCounts
+		out, err = c.ExclusionMatchCounts(ctx, tenantID, ds, items, otherNames)
+	} else {
+		out, err = s.exclusionMatches.ExclusionMatches(ctx, tenantID, ds, items)
 	}
-	out, err := count(ctx, tenantID, ds, items)
 	if err != nil {
 		return nil, err
 	}

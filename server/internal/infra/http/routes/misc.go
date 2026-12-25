@@ -625,6 +625,7 @@ func registerAPIKeyRoutes(
 	router.Group("/api/v1/api-keys", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.APIKeysRead))
 		r.POST("/", h.Create, middleware.Require(permission.APIKeysWrite), requireStepUp(), requireCredentialFactor())
+		r.GET("/reach", h.Reach, middleware.Require(permission.APIKeysWrite))
 		r.GET("/{id}", h.Get, middleware.Require(permission.APIKeysRead))
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.APIKeysDelete), requireStepUpSensitive())
 		r.POST("/{id}/revoke", h.Revoke, middleware.Require(permission.APIKeysWrite))

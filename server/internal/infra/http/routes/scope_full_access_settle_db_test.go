@@ -36,9 +36,9 @@ func (c *scopeReads) ExclusionMatches(ctx context.Context, tenantID shared.ID, d
 	return c.cov.ExclusionMatches(ctx, tenantID, ds, items)
 }
 
-func (c *scopeReads) ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
+func (c *scopeReads) ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, otherNames bool) ([]scopeapp.ExclusionMatch, error) {
 	c.matches++
-	return c.cov.ExclusionMatchCounts(ctx, tenantID, ds, items)
+	return c.cov.ExclusionMatchCounts(ctx, tenantID, ds, items, otherNames)
 }
 
 func (w *reachWorld) countReads() *scopeReads {

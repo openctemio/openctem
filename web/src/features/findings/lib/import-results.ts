@@ -126,6 +126,6 @@ export function vexModeText(
   }
   return t(
     'findings.importResults.vexModeDryRun',
-    'VEX statements are stored on the matching findings and counted; no false positive approval is requested (dry run mode).'
+    'VEX statements are stored on the matching findings and counted. This platform is set to record them only: no false positive approval is requested.'
   )
 }

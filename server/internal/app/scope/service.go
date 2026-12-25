@@ -55,6 +55,8 @@ type Service struct {
 	// recorded reads the addresses of excluded names (derived_addresses.go).
 	recorded RecordedAddressReader
 	derived  derivedCache // the last read of recorded, per tenant
+	// others reads the other names of assets (other_names.go).
+	others OtherNameReader
 	// exclusionMatches backs the bulk exclusion preview (bulk_exclusions.go).
 	exclusionMatches ExclusionMatchCounter
 	// entryImpact backs the bulk entry change preview (entry_impact.go).
@@ -1414,7 +1416,8 @@ type ExclusionCandidate struct {
 }
 
 // ExcludedTargets returns the set of candidate IDs that match an ACTIVE scope
-// exclusion for the tenant, the targets a scan must skip. Unlike
+// exclusion for the tenant, by a value or by another name of the asset a value
+// names (other_names.go), the targets a scan must skip. Unlike
 // FilterExcludedTargets it reports a failed lookup as an error, so the scan
 // path can refuse to dispatch rather than scan something the tenant excluded
 // (fail closed, RFC-023 D17).
@@ -1428,9 +1431,29 @@ func (s *Service) ExcludedTargets(ctx context.Context, tenantID string, candidat
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
+	if len(exclusions) == 0 {
+		return excluded, nil
+	}
+	var rest []string
 	for _, c := range candidates {
-		if len(exclusions) > 0 && s.isAssetExcluded(c.Values, exclusions) {
+		if s.isAssetExcluded(c.Values, exclusions) {
 			excluded[c.ID] = true
+			continue
+		}
+		rest = append(rest, c.Values...)
+	}
+	byOther, err := s.excludedByOtherName(ctx, parsedTenantID, exclusions, rest)
+	if err != nil {
+		return nil, err
+	}
+	if len(byOther) == 0 {
+		return excluded, nil
+	}
+	for _, c := range candidates {
+		for _, v := range c.Values {
+			if _, hit := byOther[v]; hit {
+				excluded[c.ID] = true
+			}
 		}
 	}
 	return excluded, nil

@@ -42,6 +42,12 @@ func validateNotificationWebhookURL(provider integrationdom.Provider, credential
 	switch provider {
 	case integrationdom.ProviderSlack, integrationdom.ProviderTeams, integrationdom.ProviderWebhook:
 		if _, err := httpsec.ValidateURL(credentials); err != nil {
+			// One answer for a name that does not resolve and one that leads
+			// to an internal address: the difference would tell which names
+			// exist in the platform's network.
+			if errors.Is(err, httpsec.ErrUnresolvable) || errors.Is(err, httpsec.ErrBlockedDestination) {
+				return fmt.Errorf("%w: webhook URL rejected: the server name was not found, or its address is not public", shared.ErrValidation)
+			}
 			return fmt.Errorf("%w: webhook URL rejected: %v", shared.ErrValidation, err)
 		}
 	}

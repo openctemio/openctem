@@ -77,7 +77,7 @@ vi.mock('@/features/validation/api/use-validation-coverage', () => ({
   }),
 }))
 vi.mock('@/features/pentest/api/use-pentest-api', () => ({
-  RETEST_PENDING_STATUSES: ['in_progress', 'fix_applied'],
+  RETEST_PENDING_STATUSES: ['fix_applied'],
   useAdaptedPentestFindingPage: (q: unknown) => {
     pentestQueries.push(q)
     return { data: q ? { total: state.retestsDue, data: [] } : undefined }
@@ -188,6 +188,11 @@ describe('Validation overview', () => {
       'href',
       '/findings?state=all&last_reopened_at_gte=-P30D'
     )
+  })
+
+  it('counts retests due by the statuses the retest queue lists, a fix waiting for its retest', () => {
+    render(<ValidationOverviewPage />)
+    expect(pentestQueries).toContainEqual({ statuses: ['fix_applied'], perPage: 1 })
   })
 
   it('with pentest off: no pentest request, its rows leave, awaiting counts pentest findings too', () => {

@@ -77,6 +77,12 @@ that last saw the finding with the job of this run
   port and path. A scan of `:8443` says nothing about `:443`. An address the job
   was told to leave out was not looked at. Neither was a name found through a
   range when the job left out any address of it.
+- **The same scan zone, for an internal address.** An internal address
+  (contract `addrscope`) in another zone is another machine, so a finding there
+  closes only when both jobs ran in the same zone, or both in none. A name counts
+  as internal when any address known for it is, or when none is known. A renamed
+  zone is the same zone; a deleted one is not comparable any more. For a public
+  address the zone does not matter. Another sensor alone never matters.
 - A partial run counts only when its result names what it left out.
 
 Unknown on either side counts as different. The finding keeps its status and

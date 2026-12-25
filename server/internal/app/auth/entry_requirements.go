@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	sessiondom "github.com/openctemio/openctem/server/pkg/domain/session"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 )
 
 // EntryRefusal is the answer of CheckEntry when an organization's entry
@@ -42,6 +44,59 @@ func (e *EntryRefusal) PublicMessage() string { return e.Message }
 // A refusal is an *EntryRefusal; any other error is a failure to decide and
 // the caller must refuse the request.
 func (s *AuthService) CheckEntry(ctx context.Context, sessionID, userID, tenantID string) error {
+	return s.checkEntry(ctx, sessionID, userID, tenantID, nil)
+}
+
+// CheckEntryToStopDeletion is CheckEntry for an owner who stops their
+// organization's scheduled deletion. The organization is closed to everyone
+// while it waits, so a rule that only its settings or its identity provider
+// could satisfy can no longer be repaired, and refusing the owner would lose
+// the organization. Such a rule is passed over when the owner has just signed
+// in (StepUpWindow); the codes of the rules passed over are returned for the
+// audit entry. A rule the owner can still meet from the sign-in page (a
+// verified email, a second factor, their own sign-in) holds as everywhere.
+func (s *AuthService) CheckEntryToStopDeletion(ctx context.Context, sessionID, userID, tenantID string) ([]string, error) {
+	var passed []string
+	err := s.checkEntry(ctx, sessionID, userID, tenantID, func(sess *sessiondom.Session, u *userdom.User, refusal *EntryRefusal) error {
+		if !beyondReachWhileClosed(sess, u, refusal) {
+			return refusal
+		}
+		at, err := s.RecentAuthAt(ctx, userID, sessionID)
+		if err != nil && !errors.Is(err, ErrStepUpUnavailable) {
+			return fmt.Errorf("read the session's last sign-in: %w", err)
+		}
+		if err != nil || time.Since(at) > StepUpWindow {
+			return &EntryRefusal{Status: http.StatusForbidden, Code: apierror.CodeReauthRequired,
+				Message: "Sign in again, then stop the deletion within 10 minutes.", cause: refusal}
+		}
+		passed = append(passed, string(refusal.Code))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return passed, nil
+}
+
+// beyondReachWhileClosed says whether a refused rule cannot be met from the
+// sign-in page while the organization is closed.
+func beyondReachWhileClosed(sess *sessiondom.Session, u *userdom.User, refusal *EntryRefusal) bool {
+	switch {
+	case errors.Is(refusal, ErrSSORequired), errors.Is(refusal, ErrSSOMFAEvidenceRequired), errors.Is(refusal, ErrPersonalAccountsBlocked):
+		return true
+	case errors.Is(refusal, ErrMFAEnrollmentRequired):
+		// A session of an organization's identity provider cannot set up our
+		// second factor (SessionMFAChallenge); a password or social one can.
+		return sess.AuthMethod().IsFederated() && (!sess.IDPTenantID().IsZero() || !isSocialAccount(u))
+	default:
+		return false
+	}
+}
+
+// checkEntry applies the rules in order. onRefusal, when set, decides what a
+// refused rule means: nil goes on to the next rule.
+func (s *AuthService) checkEntry(ctx context.Context, sessionID, userID, tenantID string,
+	onRefusal func(*sessiondom.Session, *userdom.User, *EntryRefusal) error) error {
 	sid, err := shared.IDFromString(sessionID)
 	if err != nil {
 		return &EntryRefusal{Status: http.StatusUnauthorized, Code: apierror.CodeUnauthorized,
@@ -85,8 +140,17 @@ func (s *AuthService) CheckEntry(ctx context.Context, sessionID, userID, tenantI
 		func() error { return s.enforcePersonalPolicy(ctx, sess, uid, tenantID) },
 		func() error { return s.enforceOutsidePrivilegePolicy(ctx, sess, uid, tenantID) },
 	} {
-		if err := check(); err != nil {
-			return EntryRefusalFor(err)
+		err := check()
+		if err == nil {
+			continue
+		}
+		err = EntryRefusalFor(err)
+		var refusal *EntryRefusal
+		if onRefusal != nil && errors.As(err, &refusal) {
+			err = onRefusal(sess, u, refusal)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil

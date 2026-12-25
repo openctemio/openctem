@@ -112,3 +112,5 @@ func TestAITriage_MonthlyCapAppliesToOwnProvider(t *testing.T) {
 		})
 	}
 }
+
+func (m *memBudget) SetLimit(context.Context, shared.ID, *int64, shared.ID) error { return nil }

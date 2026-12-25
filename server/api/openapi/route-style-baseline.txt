@@ -56,6 +56,9 @@ R3 DELETE /api/v1/users/{userId}/roles/{roleId}
 R3 DELETE /api/v1/workflows/{id}/edges/{edgeId}
 R3 DELETE /api/v1/workflows/{id}/nodes/{nodeId}
 R3 GET /api/v1/admin/tenants/{tenantId}
+R3 DELETE /api/v1/admin/tenants/{tenantId}/ai-budget
+R3 GET /api/v1/admin/tenants/{tenantId}/ai-budget
+R3 PUT /api/v1/admin/tenants/{tenantId}/ai-budget
 R3 GET /api/v1/admin/tenants/{tenantId}/audit-chain
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/enforcement
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/identity-providers
@@ -392,3 +395,4 @@ R3 GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}
+R3 GET /api/v2/sensor/content/packs/{digest}/files/{sha256}

@@ -181,6 +181,9 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	// What a new key of a service account would read: the account is read by
+	// tenant and id first, and another organization's answers 404.
+	"GET /api/v1/service-accounts/{id}/api-keys/reach": "test: TestServiceAccountKeyReach_DB",
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",
@@ -226,6 +229,31 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/findings/{id}/decision-reviews/":                        "test: TestKeepDecision_DB",
 	"POST /api/v1/findings/{id}/decision-reviews/keep":                   "test: TestKeepDecision_DB",
 	"DELETE /api/v1/findings/{id}/ai-triage/request":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}":                                "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"PATCH /api/v1/findings/ai-checks/{id}":                              "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/start":                         "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/run":                           "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/suspend":                       "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/visits":                        "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/reactivate":                    "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/cancel":                        "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/claim":                         "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/trial":                          "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/trial/summary":                  "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/trial/additions":               "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/judgements/{finding_id}":       "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/unanswered":                     "test: TestAICheckRoutes_Unanswered_DB",
+	"GET /api/v1/findings/ai-checks/{id}/answer-groups":                  "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/answer-groups/{key}":            "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/answer-groups/{key}/preview":   "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"POST /api/v1/findings/ai-checks/{id}/answer-groups/{key}/apply":     "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/ai-checks/{id}/one-by-one":                     "test: TestAICheckRoutes_OneByOneAndTime_DB",
+	"GET /api/v1/findings/ai-checks/{id}/export":                         "test: TestAICheckRoutes_Export_DB",
+	"GET /api/v1/findings/ai-checks/{id}/answers/{finding_id}":           "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/findings/{id}/ai-check/":                                "test: TestAICheckRoutes_WhoMayDoWhat_DB",
+	"GET /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
+	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
+	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                  "test: TestAdminAIBudget_Routes_DB",
 	"DELETE /api/v1/findings/{id}/ai-triage/waiting":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/sla-policies/{id}/default-preview":                      "test: TestSLADefaultPreview_DB",
 	"PUT /api/v1/ai/agents/{id}/executor":                                "test: TestAIWorker_ChangeExecutor_DB",

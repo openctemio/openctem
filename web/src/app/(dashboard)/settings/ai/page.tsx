@@ -1,16 +1,15 @@
 'use client'
 
 import { useEffect, useMemo, useRef } from 'react'
-import { AlertTriangle } from 'lucide-react'
 
 import { Main } from '@/components/layout'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import { AIActivityCard } from '@/features/ai-triage/components/ai-activity-card'
 import { AIAgentsSection } from '@/features/ai-triage/components/ai-agents-section'
 import { AIAutonomyCard } from '@/features/ai-triage/components/ai-autonomy-card'
 import { AIAutoTriageCard } from '@/features/ai-triage/components/ai-auto-triage-card'
+import { AIButtonNotice } from '@/features/ai-triage/components/ai-button-notice'
 import { AIConsentCard } from '@/features/ai-triage/components/ai-consent-card'
 import { AIKnowledgeSection } from '@/features/ai-triage/components/ai-knowledge-section'
 import { AIMaskingSection } from '@/features/ai-triage/components/ai-masking-section'
@@ -106,7 +105,6 @@ export default function AISettingsPage() {
     (settings.error && !settings.data ? settings.error : undefined) ??
     (config.error && !config.data ? config.error : undefined) ??
     (masking.error && !masking.data ? masking.error : undefined)
-  const platformMissing = config.data?.reason === 'platform_not_configured'
   const enabled = settings.data?.enabled === true
 
   return (
@@ -162,20 +160,7 @@ export default function AISettingsPage() {
 
           <TabsContent value="provider">
             <PageStack>
-              {platformMissing && (
-                <Alert role="status">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>
-                    {t('settings.ai.platformMissingTitle', 'No AI provider is set up yet')}
-                  </AlertTitle>
-                  <AlertDescription>
-                    {t(
-                      'settings.ai.platformMissing',
-                      'A platform administrator sets up the AI provider in the console (Settings > AI > AI provider). You can turn AI triage on now; it works once a provider is set up.'
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
+              <AIButtonNotice settings={settings.data} config={config.data} canEdit={canEdit} />
               <AIConsentCard
                 settings={settings.data}
                 isLoading={settings.isLoading}

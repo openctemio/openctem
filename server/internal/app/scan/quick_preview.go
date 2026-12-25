@@ -220,7 +220,9 @@ func (s *Service) previewQuickTarget(ctx context.Context, tenantID shared.ID, in
 	skip(SkipArchived, resolved.Archived)
 	for _, d := range resolved.ExcludedDetail {
 		for _, r := range d.Rules {
-			if len(p.ExcludedRules) < maxQuickPreviewRules && !slices.Contains(p.ExcludedRules, r.Pattern) {
+			// An exclusion that does not name the target is not named here:
+			// the reader may not be allowed to see it.
+			if !r.HidesNames() && len(p.ExcludedRules) < maxQuickPreviewRules && !slices.Contains(p.ExcludedRules, r.Pattern) {
 				p.ExcludedRules = append(p.ExcludedRules, r.Pattern)
 			}
 		}

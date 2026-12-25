@@ -310,7 +310,17 @@ export function MarkOutOfScopeAction({
     const p = preview[keyOf(i)]
     if (!p) return previewing ? t('assets.triage.preview.loading', 'Checking…') : ''
     if (p.code) return p.message || t('assets.triage.preview.refused', 'Would be refused')
-    return t('assets.triage.preview.matches', 'matches {count} assets', { count: p.matched })
+    const matches = t('assets.triage.preview.matches', 'matches {count} assets', {
+      count: p.matched,
+    })
+    const others = p.other_names ?? 0
+    if (others === 0) return matches
+    const sample = p.other_names_sample ?? []
+    return `${matches}. ${t(
+      'assets.triage.preview.otherNames',
+      'Also leaves out {count} more known by this name: {sample}',
+      { count: others, sample: sample.join(', ') + (others > sample.length ? '...' : '') }
+    )}`
   }
 
   const kindLabel = (k: ExclusionKind) =>

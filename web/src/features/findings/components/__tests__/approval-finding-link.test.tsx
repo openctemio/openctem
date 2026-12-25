@@ -26,4 +26,17 @@ describe('ApprovalFindingLink', () => {
     expect(link.className).toContain('[unicode-bidi:isolate]')
     expect(link.textContent).not.toContain('\u0007')
   })
+
+  it('hides a credential in a name taken from a finding message', () => {
+    // A finding without a title is named by its message, which can hold a secret.
+    render(
+      <ApprovalFindingLink
+        findingId={ID}
+        findingTitle="Connects with https://admin:Sup3rSecretPw@db.internal.example/app"
+      />
+    )
+    const link = screen.getByRole('link')
+    expect(link.textContent).not.toContain('Sup3rSecretPw')
+    expect(link.textContent).toContain('Connects with')
+  })
 })

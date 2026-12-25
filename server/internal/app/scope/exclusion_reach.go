@@ -82,7 +82,7 @@ func (s *Service) checkClosingReach(ctx context.Context, tenantID shared.ID, kin
 	if !isExactClosingRule(exclusionType, pattern) {
 		return false, ErrClosingRuleNeedsFullAccess
 	}
-	access, err := s.accessWithin(ctx, tenantID, ds, []entryReach{{kind: exclusionType, pattern: pattern}})
+	access, err := s.accessWithin(ctx, tenantID, ds, []entryReach{{kind: exclusionType, pattern: pattern, exclusion: true}})
 	if err != nil {
 		return false, err
 	}

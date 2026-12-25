@@ -86,7 +86,7 @@ func (h *AssetAttributionHandler) SetScopeReader(s AssetScopeReader) { h.scope =
 // asset, with the values a scan matches (*easm.AssetExclusions). An error
 // means the answer is unknown.
 type AssetExclusionReader interface {
-	Excluded(ctx context.Context, tenantID shared.ID, a *assetdom.Asset) (bool, error)
+	Excluded(ctx context.Context, tenantID shared.ID, a *assetdom.Asset) (excluded bool, by *scopedom.RuleRef, err error)
 }
 
 // SetExclusionReader makes the answer report an asset an active scope
@@ -151,7 +151,12 @@ type AssetAttributionResponse struct {
 	// keeps the asset and its findings; active checks stop (out_of_scope).
 	ScopeStatus string         `json:"scope_status,omitempty"`
 	CoveredBy   *scopeauth.Via `json:"covered_by,omitempty"`
-	DecidedAt   *time.Time     `json:"decided_at,omitempty"`
+	// ExcludedBy: the exclusion that covers the asset without naming it: it
+	// holds another name of the asset (other_name, known_as), or a name that
+	// resolves to its address (resolved_name). A caller who may not read
+	// exclusions gets no names.
+	ExcludedBy *scopedom.RuleRef `json:"excluded_by,omitempty"`
+	DecidedAt  *time.Time        `json:"decided_at,omitempty"`
 	// Certificate: on a certificate asset, why it is or is not in scope
 	// (the endpoints that served it) and whether it is the organization's
 	// (a name in it under a domain root). Endpoints outside the caller's
@@ -233,7 +238,7 @@ func (h *AssetAttributionHandler) applyExclusion(ctx context.Context, tenantID s
 	if h.exclusions == nil {
 		return
 	}
-	excluded, err := h.exclusions.Excluded(ctx, tenantID, a)
+	excluded, by, err := h.exclusions.Excluded(ctx, tenantID, a)
 	if err != nil {
 		h.logger.Warn("scope exclusion lookup failed", "error", logger.SanitizeError(err))
 		resp.ActiveChecksAllowed = false
@@ -247,6 +252,11 @@ func (h *AssetAttributionHandler) applyExclusion(ctx context.Context, tenantID s
 	resp.BlockedCode = scopedom.RefusalExcluded
 	resp.ScopeStatus = easmapp.ScopeStatusExcluded
 	resp.CoveredBy = nil
+	if by != nil && !readsExclusions(ctx) {
+		general := by.WithoutNames()
+		by = &general
+	}
+	resp.ExcludedBy = by
 }
 
 // applyActiveGate answers active_checks_allowed with the gate scans use, so

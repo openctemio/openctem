@@ -1210,7 +1210,9 @@ flowchart TD
   - **Preview:** `POST /scope/exclusions/bulk/preview` answers, for an address,
     range or CIDR, `resolving_names` and `resolving_sample` (the caller's
     visible names that resolve to a dedicated address inside it, within the
-    data scope: they are excluded too), and for a shared front end
+    data scope: they are excluded too), for a name or repository
+    `other_names` and `other_names_sample` (more visible assets it leaves out
+    because they had the name before), and for a shared front end
     `edge {class, provider, address}` with `names_unaffected: true`.
 
 ## 4m2. Provider addresses are recorded on the name (built)

@@ -44,6 +44,7 @@ internal/infra/postgres/scan_window_assets.go:ScanWindowAssetRepository.Matching
 internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.CountVisibleAssets	how many of the assets a scope change touches the caller may see
 internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.exclusionMatches	the preview of an exclusion counts every asset it matches, those another exclusion hides included
 internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.resolvingNames	the names behind the addresses an exclusion matches, for the same preview
+internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.siteHostMatches	the other targets on the host of an excluded site, for the same preview
 internal/infra/postgres/scope_coverage_repository.go:scopeCoverageQuery	the Scope page's own figures: how many assets are covered, not covered or excluded
 internal/infra/postgres/scope_entry_impact.go:entryImpactSQL	the preview of a scope entry; it leaves out assets an exclusion matches, by the exclusions themselves
 internal/infra/postgres/sensor_upgrade_check.go:sensorRenameProbes	the upgrade check counts rows that still use a former name

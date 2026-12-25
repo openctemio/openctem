@@ -54,6 +54,9 @@ function previewFor(body: { items: { exclusion_type: string; pattern: string }[]
       matched: i.pattern.startsWith('*.') ? 5 : 1,
       open_findings: i.pattern.startsWith('*.') ? 9 : 2,
       sample: [],
+      ...(i.pattern === 'a.cdn.example.net'
+        ? { other_names: 1, other_names_sample: ['new.example.net'] }
+        : {}),
     })),
   }
 }
@@ -85,6 +88,9 @@ describe('MarkOutOfScopeAction', () => {
     await waitFor(() =>
       expect(screen.getByTestId('oos-preview-total')).toHaveTextContent('match 3 assets')
     )
+    expect(
+      screen.getByText(/Also leaves out 1 more known by this name: new\.example\.net/)
+    ).toBeInTheDocument()
     expect(screen.getByTestId('oos-effects-findings')).toHaveTextContent('6 open findings close')
     await userEvent.type(screen.getByLabelText('Reason (optional)'), 'Sold')
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))

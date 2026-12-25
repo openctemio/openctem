@@ -160,6 +160,18 @@ type ExclusionMatch struct {
 	// ten of them.
 	Names      int
 	NameSample []string
+	// OtherNames is how many more assets a name or repository pattern leaves
+	// out because they had the name before, were merged with an asset that
+	// had it, or record it as their host name (other_names.go).
+	// OtherNameSample lists up to ten of their present names.
+	OtherNames      int
+	OtherNameSample []string
+	// WholeSite: a URL pattern that covers a whole site. Web tools then leave
+	// out every asset of its host (WebTargets): SiteTargets of them besides
+	// Matched, SiteTargetSample up to ten.
+	WholeSite        bool
+	SiteTargets      int
+	SiteTargetSample []string
 }
 
 // ExclusionMatchCounter counts the matches of patterns in the database
@@ -254,7 +266,7 @@ func (s *Service) PreviewExclusions(ctx context.Context, tenantID string, items 
 	}
 	reach := make([]entryReach, len(valid))
 	for k, it := range valid {
-		reach[k] = entryReach{kind: scopedom.ExclusionType(it.ExclusionType), pattern: it.Pattern}
+		reach[k] = entryReach{kind: scopedom.ExclusionType(it.ExclusionType), pattern: it.Pattern, exclusion: true}
 	}
 	access, err := s.accessWithin(ctx, tid, ds, reach)
 	if err != nil {

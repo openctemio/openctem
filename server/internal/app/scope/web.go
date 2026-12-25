@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/ctis/v2/weburl"
 
+	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -195,7 +196,8 @@ func (s *Service) discoveryScope(ctx context.Context, tenantID shared.ID, target
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
-	if err := refuseExcludedSites(exclusions, targets); err != nil {
+	// The guard checks a tool that does not keep to its site (web_job.go).
+	if err := refuseExcludedSites(siteRulesFor(commanddom.DiscoveryTool, exclusions), targets); err != nil {
 		return nil, err
 	}
 	hosts := make([]string, 0, len(targets))
@@ -251,7 +253,7 @@ func (s *Service) BuildWebScope(ctx context.Context, tenantID shared.ID, targets
 	if err != nil {
 		return nil, fmt.Errorf("list active scope exclusions: %w", err)
 	}
-	if err := refuseExcludedSites(exclusions, targets); err != nil {
+	if err := refuseExcludedSites(siteRulesFor("", exclusions), targets); err != nil {
 		return nil, err
 	}
 	hosts := make([]string, 0, len(targets))
@@ -318,7 +320,7 @@ func (w *WebScope) finishDeny() {
 // hostOfTarget is the host a scan target names: a URL's host, a host:port's
 // host, or the target itself.
 func hostOfTarget(t string) string {
-	forms := exclusionMatchForms(t)
+	forms := exclusionMatchForms(scopedom.SingleAddress(strings.TrimSpace(t)))
 	return strings.ToLower(forms[len(forms)-1])
 }
 
