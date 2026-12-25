@@ -311,7 +311,7 @@ func (s *Service) stepReadiness(ctx context.Context, tenantID shared.ID, step *s
 		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonSensorOffline, candidates
 		sr.Reason = fmt.Sprintf("No sensor that can run %s is online now", what)
 		sr.Fix = "Start a sensor that has one of: " + strings.Join(candidates, ", ")
-	case len(notAllowed) > 0 && !(placed && ciCapabilities[st.Key]):
+	case len(notAllowed) > 0 && (!placed || !ciCapabilities[st.Key]):
 		// A sensor has the tool: allowing it is the shorter way than adding
 		// a sensor.
 		sr.State, sr.Code, sr.Tools = ReadinessWaiting, ReasonToolNotAllowed, notAllowed

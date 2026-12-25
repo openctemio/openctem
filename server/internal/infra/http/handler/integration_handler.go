@@ -708,11 +708,9 @@ func (h *IntegrationHandler) ListSCM(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// refusedAddressText is what a person reads when the server address of an
-// integration is refused.
-func refusedAddressText(err error) string {
-	return "This address cannot be used: " + err.Error()
-}
+// refusedAddress is what a person reads when the server address of an
+// integration is refused, followed by the reason.
+const refusedAddress = "This address cannot be used: "
 
 // Create handles POST /api/v1/integrations
 // @Summary      Create integration
@@ -747,7 +745,7 @@ func (h *IntegrationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != "" {
 		if err := validator.ValidateWebhookURL(req.BaseURL); err != nil {
-			apierror.BadRequest(refusedAddressText(err)).WriteJSON(w)
+			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}
 	}
@@ -883,7 +881,7 @@ func (h *IntegrationHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != nil && *req.BaseURL != "" {
 		if err := validator.ValidateWebhookURL(*req.BaseURL); err != nil {
-			apierror.BadRequest(refusedAddressText(err)).WriteJSON(w)
+			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}
 	}
@@ -1030,7 +1028,7 @@ func (h *IntegrationHandler) TestCredentials(w http.ResponseWriter, r *http.Requ
 	// Security: Validate BaseURL against SSRF (CWE-918)
 	if req.BaseURL != "" {
 		if err := validator.ValidateWebhookURL(req.BaseURL); err != nil {
-			apierror.BadRequest(refusedAddressText(err)).WriteJSON(w)
+			apierror.BadRequest(refusedAddress + err.Error()).WriteJSON(w)
 			return
 		}
 	}
