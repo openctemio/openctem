@@ -89,7 +89,7 @@ describe('StackedCell in a DataTable row', () => {
     const secondary = () => container.querySelector('[data-slot=stacked-cell-secondary]')
     for (const c of ['line-clamp-2!', 'whitespace-normal!', '[&_*]:whitespace-normal!'])
       expect(secondary()).toHaveClass(c)
-    rerender(<StackedCell primary="web" secondary="1 pipeline" truncate />)
+    rerender(<StackedCell primary="web" secondary="1 item" truncate />)
     expect(secondary()).not.toHaveClass('whitespace-normal!')
   })
 
