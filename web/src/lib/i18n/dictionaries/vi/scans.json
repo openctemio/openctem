@@ -510,7 +510,7 @@
   "scans.ci.coverage.state.never.label": "Chưa từng",
   "scans.ci.coverage.state.stale.description": "Lần kiểm tra gần nhất đã quá nhịp, trong vòng 90 ngày.",
   "scans.ci.coverage.state.stale.label": "Cũ",
-  "scans.ci.coverage.state.unknown.description": "Công cụ của lần quét gần nhất làm được việc này, nhưng kết quả không nói đã làm hay chưa.",
+  "scans.ci.coverage.state.unknown.description": "Công cụ của lượt quét gần nhất làm được việc này, nhưng kết quả không nói đã làm hay chưa.",
   "scans.ci.coverage.state.unknown.label": "Chưa rõ",
   "scans.ci.coverage.stateExpected": "{state}, được kỳ vọng",
   "scans.ci.coverage.stopExpectLabel": "Ngừng kỳ vọng độ phủ cho {repository}",
