@@ -125,7 +125,7 @@ describe('ZoneCoverageCard', () => {
     const one = coverage().zones[0]
     const { unmount } = renderCard(coverage({ zones: [{ ...one, assigned_sensors: 2 }] }))
     expect(
-      screen.getByRole('heading', { name: 'Zones without a sensor that can take work' })
+      screen.getByRole('heading', { name: 'Zones without usable sensors' })
     ).toBeInTheDocument()
     expect(screen.getByTestId('zone-unhealthy-list')).toHaveTextContent('0 of 2 can take work')
     unmount()

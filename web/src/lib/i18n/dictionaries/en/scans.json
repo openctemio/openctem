@@ -3857,7 +3857,7 @@
   "scans.zones.coverage.outsidePublicDefault": "Public, scanned through the default zone",
   "scans.zones.coverage.privateTag": "private",
   "scans.zones.coverage.title": "Coverage",
-  "scans.zones.coverage.unhealthyHeading": "Zones without a sensor that can take work",
+  "scans.zones.coverage.unhealthyHeading": "Zones without usable sensors",
   "scans.zones.coverage.viewAll": "{count, plural, one {View the # address in Assets} other {View all # addresses in Assets}}",
   "scans.zones.coverage.zeroOnline": "0 of {assigned} can take work",
   "scans.zones.default": "Default",
