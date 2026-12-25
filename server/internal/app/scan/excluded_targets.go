@@ -30,6 +30,9 @@ type ExcludedTarget struct {
 	Rules            []scopedom.RuleRef `json:"rules,omitempty"`
 	RemovedAddresses uint64             `json:"removed_addresses,omitempty"`
 	Cut              bool               `json:"cut,omitempty"`
+	// WebOnly: a workflow's target that only its web tools leave out. It is
+	// not in the run's count of excluded targets.
+	WebOnly bool `json:"web_only,omitempty"`
 }
 
 // ExclusionExplainer names the exclusions matching targets (*scope.Service).

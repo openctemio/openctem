@@ -30,6 +30,13 @@ type GitHubIssueSink interface {
 	HandleIssueEvent(ctx context.Context, tenantID shared.ID, ev ticketing.GitHubIssueEvent) error
 }
 
+// The X-GitHub-Event values the handler reads.
+const (
+	githubEventPush       = "push"
+	githubEventIssues     = "issues"
+	githubEventRepository = "repository"
+)
+
 // githubWebhookMaxBody bounds the raw body read before signature verification.
 const githubWebhookMaxBody = 5 * 1024 * 1024 // 5 MiB
 
@@ -157,7 +164,7 @@ func (h *GitHubWebhookHandler) IncomingGitHubWebhook(w http.ResponseWriter, r *h
 	}
 	event := r.Header.Get("X-GitHub-Event")
 	var payload githubEventPayload
-	if event == "push" || event == "issues" || event == "repository" {
+	if event == githubEventPush || event == githubEventIssues || event == githubEventRepository {
 		if jerr := json.Unmarshal(body, &payload); jerr != nil {
 			apierror.BadRequest("invalid webhook payload").WriteJSON(w)
 			return
@@ -211,7 +218,7 @@ func (h *GitHubWebhookHandler) IncomingGitHubWebhook(w http.ResponseWriter, r *h
 
 	var perr error
 	switch event {
-	case "issues":
+	case githubEventIssues:
 		// closed/reopened move the linked findings through the finding
 		// service rules (the reverse of create-ticket).
 		if h.issueSink != nil && payload.Issue.HTMLURL != "" {
@@ -222,7 +229,7 @@ func (h *GitHubWebhookHandler) IncomingGitHubWebhook(w http.ResponseWriter, r *h
 				Sender:      payload.Sender.Login,
 			})
 		}
-	case "push", "repository":
+	case githubEventPush, githubEventRepository:
 		// Both name the repository's default branch; a repository event
 		// (renamed default branch) carries no commit.
 		ev, err := integration.ParseGitHubPush(body)

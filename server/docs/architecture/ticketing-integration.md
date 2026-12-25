@@ -343,6 +343,30 @@ action, so it is a durable job (`durable_jobs`, see
 with retry/backoff. A status change can no longer lose its push to a Redis outage,
 and a Jira failure never fails the originating status change.
 
+### The data flow of a code finding
+
+A ticket of a finding with a data flow has a "Data flow" section right after
+the location ([spec](../specs/ticket-data-flow.md)): one line per step with its
+number, role (source, passes through, cleaned, sink), file, line and message.
+
+- `ticketing.DataFlows` reads the flow and `ticketing.NewDataFlowSection` lays
+  it out, for every writer: `ticketDescription` (Jira without a mapping),
+  `buildIssueBody` (GitHub, in a closed code block) and the mapping attribute
+  `finding.data_flow`. `finding.data_flow_code` (code of the same steps) has the
+  Full data level and is in no preset.
+- Limits: 8 steps (first, last, cleaning steps, then by the scanner's
+  importance), 200 characters a message, 3,000 characters in all. What is left
+  out is counted in the last line, with the link to the finding, which is
+  never cut.
+- Steps are scanner text: paths go through `DisplayPath`, everything through
+  secret removal and the encoder of the ticket system. A secret or data
+  exposure finding has neither value.
+- The template filter `prefix:"text"` writes its text only before a value, so
+  the preset leaves no empty line for a finding without a flow.
+- Ingest stores the flow of a new finding before it announces the finding, so
+  a ticket opened by a rule has the section. A flow that cannot be read leaves
+  the section out; the ticket is still created.
+
 ## Outbound gate
 
 Every path that sends finding or task content to a tracker asks one gate first,
@@ -512,6 +536,10 @@ a good connection test, a ticket the platform created and an answer to reading c
 24 hours. A login refused while reading counts against it, whatever the last test said. Lines
 behind a login that does not work say so instead of showing an old result. The answer holds
 codes and times, never an account, a credential or the tracker's own error text.
+
+In the console, `/settings/integrations/ticketing/{id}` shows these lines, each with at most one
+button, its fix, and the projects tickets go to. **Check now** runs the connection test. A login that
+is not proven any more is tested once when a person who may manage opens the page.
 
 ### What is written to existing tickets
 

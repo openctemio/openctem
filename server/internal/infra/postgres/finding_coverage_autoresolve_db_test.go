@@ -75,13 +75,16 @@ func (f *coverageFixture) exec(t *testing.T, q string, args ...any) {
 	}
 }
 
+// coverageTargets are the targets of every command run records.
+var coverageTargets = []string{"a.example.com"}
+
 // run records a scan command of the given scan with one completed nuclei
 // report that touched the given assets, and returns command and report ids.
 func (f *coverageFixture) run(t *testing.T, scanID shared.ID, status string, touched ...shared.ID) (shared.ID, string) {
 	t.Helper()
 	cmd, report := shared.NewID(), shared.NewID().String()
 	f.exec(t, `INSERT INTO commands (id, tenant_id, sensor_id, type, status, payload, result)
-		VALUES ($1, $2, $3, 'scan', $4, jsonb_build_object('scan_id', $5::text, 'scanner', 'nuclei'), '{"exit_code":0}')`,
+		VALUES ($1, $2, $3, 'scan', $4, jsonb_build_object('scan_id', $5::text, 'scanner', 'nuclei', 'targets', jsonb_build_array('a.example.com')), '{"exit_code":0}')`,
 		cmd, f.tenant, f.sensor, status, scanID)
 	ids := make([]string, len(touched))
 	for i, a := range touched {
@@ -176,7 +179,7 @@ func TestCoverageAutoResolve_NonRepositoryFindings(t *testing.T) {
 	}
 
 	f.receipt(t, cmd)
-	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
+	q := ingestreport.CoverageQuery{CoveredTargets: coverageTargets, AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
 	stale, open, err := repo.CoverageStaleFindings(ctx, f.tenant, q)
 	if err != nil {
 		t.Fatalf("CoverageStaleFindings: %v", err)
@@ -237,7 +240,7 @@ func TestCoverageAbsence_ReceiptDecides(t *testing.T) {
 	// run did: its scan_id is the other run's report id.
 	_, concurrent := f.run(t, f.scan, "completed", f.host)
 	f.exec(t, `UPDATE findings SET scan_id = $1 WHERE id = $2`, concurrent, reported)
-	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(),
+	q := ingestreport.CoverageQuery{CoveredTargets: coverageTargets, AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(),
 		SeenScanIDs: []string{today}, CommandID: cmd}
 
 	// No receipt yet: nothing can be proven absent.
@@ -372,7 +375,7 @@ func TestCoverageStale_KeepInformational(t *testing.T) {
 	f.exec(t, `UPDATE findings SET severity = 'none' WHERE id = $1`, none)
 	cmd, today := f.run(t, f.scan, "completed", f.host)
 	f.receipt(t, cmd)
-	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
+	q := ingestreport.CoverageQuery{CoveredTargets: coverageTargets, AssetIDs: []shared.ID{f.host}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
 
 	stale, open, err := repo.CoverageStaleFindings(ctx, f.tenant, q)
 	if err != nil || len(stale) != 3 || open != 3 {

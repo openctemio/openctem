@@ -945,6 +945,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         url: '/settings/content',
         icon: Package,
         permission: Permission.ContentRead,
+        module: 'scanner_templates',
         keywords: ['content', 'packages', 'catalog', 'install', 'rules', 'templates', 'signed'],
       },
       {
@@ -968,6 +969,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         url: '/settings/scanning/detection-rules',
         icon: ScanSearch,
         permission: Permission.ContentPacksRead,
+        module: 'scanner_templates',
         keywords: ['fingerprint', 'technology', 'secret', 'token', 'regex', 'rule', 'sensitive'],
       },
       {
@@ -980,6 +982,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
         url: '/settings/scanning/wordlists',
         icon: ListChecks,
         permission: Permission.ContentPacksRead,
+        module: 'scanner_templates',
         keywords: [
           'wordlist',
           'subdomain',

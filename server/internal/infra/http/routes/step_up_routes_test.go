@@ -132,6 +132,7 @@ var stepUpCoreRoutes = []string{
 	// Sending real data, and secret values, to the organization's AI model.
 	"POST /api/v1/organization/settings/ai/masking/real-data",
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
+	"POST /api/v1/organization/settings/ai/masking/evidence",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys",
 	"POST /api/v1/service-accounts/{id}/api-keys",

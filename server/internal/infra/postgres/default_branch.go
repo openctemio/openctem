@@ -201,6 +201,7 @@ func (r *BranchRepository) ClearAssumedDefault(ctx context.Context, repositoryID
 // clearAssumedDefault is ClearAssumedDefault inside a transaction that holds
 // the repository's default branch lock.
 func clearAssumedDefault(ctx context.Context, tx *sql.Tx, repositoryID shared.ID) (bool, error) {
+	//nolint:gosec // G202: assumedDefaultSQL is a fixed SQL fragment
 	res, err := tx.ExecContext(ctx, `UPDATE repository_branches b SET is_default = false, updated_at = NOW()
 		WHERE b.repository_id = $1 AND b.is_default AND `+assumedDefaultSQL("b"), repositoryID.String())
 	if err != nil {

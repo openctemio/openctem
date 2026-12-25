@@ -33,6 +33,12 @@ export const LEGACY_SETTINGS_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     destination: '/settings/sign-in',
     permanent: true,
   },
+  // The address in notices about a loosened closing mode.
+  {
+    source: '/settings/closing-findings',
+    destination: '/settings/finding-lifecycle',
+    permanent: true,
+  },
   // Personal notification settings moved to the user's own area.
   { source: '/settings/notifications', destination: '/settings/me/notifications', permanent: true },
   // Access group: identity and machine access, out of Integrations.
@@ -220,6 +226,14 @@ export const LEGACY_DISCOVERY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   // section of Attack surface > Discovery.
   { source: '/scope/domain-proof', destination: '/settings/scope', permanent: true },
   { source: '/scope/networks', destination: '/attack-surface/discovery', permanent: true },
+  // Exposure alerts linked to /exposures/<id>, which never had a page: the
+  // exposure opens over the list. An id only, so the pages beside it
+  // (/exposures/secrets) are not caught.
+  {
+    source: '/exposures/:id([0-9a-fA-F-]{36})',
+    destination: '/exposures?exposure=:id',
+    permanent: true,
+  },
 ]
 
 /**
@@ -253,6 +267,12 @@ export const LEGACY_CI_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
     permanent: true,
   },
   { source: '/ci-runners', destination: '/ci-cd', permanent: true },
+  // The address in alerts about refused CI jobs.
+  {
+    source: '/settings/scanning/ci',
+    destination: '/ci-cd?tab=connections&refused=1',
+    permanent: true,
+  },
   { source: '/runners', destination: '/ci-cd', permanent: true },
   {
     source: '/sensors',

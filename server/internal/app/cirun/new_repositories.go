@@ -31,6 +31,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // SetNewRepositoryStore wires the new repositories. Without it an
@@ -289,7 +290,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		Message: msg,
 		Title:   title,
 		Body:    body,
-		URL:     "/ci-cd?tab=connections&connection=" + cfg.ID.String(), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
+		URL:     weblink.CIConnection(cfg.ID.String()), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
 			"group": group, "project": project, "held_back": held},
 	}))
 }

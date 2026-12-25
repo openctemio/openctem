@@ -197,11 +197,11 @@ export function AIConnectionAdvanced({
             platform
               ? t(
                   'settings.aiConnection.parallelAll',
-                  'For all organizations together; empty finds the best number.'
+                  'For all organizations together; set it for a check of many findings.'
                 )
               : t(
                   'settings.ai.source.parallelHelp',
-                  'Questions the model gets at the same time; empty finds the best number.'
+                  'Questions asked at the same time; set it for a check of many findings.'
                 ),
             [1, MAX_AI_PARALLEL],
             validParallel(value.parallel),

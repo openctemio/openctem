@@ -210,7 +210,9 @@ Each job requests an ID token with the audience
 `openctem:tenant:<organization id>`, which must equal the trust configuration's
 audience (GitLab 16.1 or later expands the variable in it). On a self-managed
 GitLab the trust's issuer is the job's `CI_SERVER_URL` exactly, with its port
-and path. Step by step, including older GitLab, private networks and
+and path. When OpenCTEM uses a certificate from a private authority, add the
+group variable `SSL_CERT_FILE` of type File with that authority and the public
+roots; without it the first pipeline fails. Step by step, including older GitLab, private networks and
 pipelines without internet access: [Run OpenCTEM security scans in GitLab CI/CD](gitlab-ci.md).
 
 Merge requests from forks run in the fork's project by default, whose path does
@@ -278,8 +280,10 @@ repository): the severity threshold, KEV, an EPSS threshold, and whether only
 new findings count (the default: compared with the pull request's base branch
 when it is a release line, otherwise the default branch). **Dependency and
 image vulnerabilities block only when a fix exists** (`fixable_only`, off by
-default; turning it on needs a fresh sign-in) lists unfixable ones without
-blocking; CISA KEV still fails. Committed
+default; turning it on needs a fresh sign-in) lists the ones with
+no known fix without blocking; CISA KEV still fails. A fix is known when the
+scanner, the CVE catalog or the upgrade advice names a version that is not the
+installed one or older; a version of another release line counts. Committed
 secrets always fail; false positives and approved suppressions are always
 honored, accepted risks until their end date; a scanner that fails to run fails the job. **Warn** mode reports what
 would fail and passes.

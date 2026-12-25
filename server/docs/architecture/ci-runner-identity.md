@@ -45,7 +45,7 @@ graph TD
 | Ingest entry point and the `ci_run` binding | `internal/app/ingest/ci_run.go`, `binding.go` |
 | Repository | `internal/infra/postgres/ci_run_repository.go` |
 | Routes and their chains | `internal/infra/http/routes/ci.go` |
-| Console | `web/src/features/ci-runners`: CI/CD integration page `/ci-cd` (pipelines, runs, coverage; Settings tab, `?tab=setup`, every section on one page, `?section=` scrolls to one; "Connect a pipeline" in the page header and "Recent refused pipelines" from `GET /api/v1/ci/trust-refusals`, also announced above the pipelines for CI writers when any came in the last 7 days); `/ci-runners` and `/runners` redirect to `/ci-cd` |
+| Console | `web/src/features/ci-runners`: CI/CD integration page `/ci-cd` (pipelines, runs, coverage; Connections, Gate and Pull request feedback tabs, `?tab=connections`, `gate`, `feedback`; an old `?tab=setup` link opens the matching tab; the server builds its links in `pkg/weblink/pages.go`; "Connect a pipeline" in the page header and "Recent refused pipelines" from `GET /api/v1/ci/trust-refusals`, also announced above the pipelines for CI writers when any came in the last 7 days); `/ci-runners` and `/runners` redirect to `/ci-cd` |
 | Pipelines: identity, status | `pkg/domain/cirun/pipeline.go`, `internal/app/cirun/pipelines.go`, `internal/infra/postgres/ci_pipeline_repository.go`, `handler/ci_pipeline_handler.go` |
 | Coverage, expectations, retirement | `pkg/domain/cirun/coverage.go`, `internal/app/cirun/coverage.go`, `internal/infra/postgres/ci_coverage_repository.go`, `handler/ci_coverage_handler.go` |
 | Alerts and stale sources (every 15 minutes, one replica) | `internal/app/cirun/alerts.go`, `internal/infra/controller/ci_alerts.go` |
@@ -191,6 +191,19 @@ sequenceDiagram
   D->>DB: pending decorations (8 attempts max)
   D->>D: GitHub check run OpenCTEM gate + comment, or GitLab commit status
 ```
+
+**What a verdict lists** ([spec](../specs/ci-gate-reason-lines.md),
+`cirun.listFindings`). Reasons about the run itself (a scan that failed, results
+that did not arrive) are always listed. Findings take at most 50 lines. A
+library at one installed version is one line (`count`, `package`,
+`package_version`, `fixed_version`). New findings come before old ones, blocking
+before not blocking, then secret, known exploited, code, infrastructure,
+library, then severity. The summary counts findings, never lines, and
+`not_shown` says how many no line shows; a reason with the code `not_shown`
+says it in words, with the link to the list, for the runners in use. The merge
+request comment shows 20 lines and counts what it leaves out the same way. Code
+that needs every finding that blocked reads the run's snapshot
+(`JudgeSnapshot.Blocked`), never the reasons.
 
 The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
@@ -863,10 +876,11 @@ choice afterwards).
   annotations, and the verdict its job gets give details only of problems the
   pull request adds (`cirun.publicVerdict`). Problems that were there before,
   every problem of a run that is no pull request, and every problem while the
-  target branch was never scanned are a count and a link. A secret the pull
+  target branch was never scanned are one line per kind and a link; their
+  number is given only while the verdict lists every finding. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
   out. The upload result tells the job which results are decided, not how or
-  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
+  by which rule (`cirun.JobUpload`). The decision, the kinds of reasons and the summary's counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,

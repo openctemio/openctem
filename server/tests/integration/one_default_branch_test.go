@@ -34,7 +34,7 @@ func newDefaultRig(t *testing.T, scanned, def string, f ...ctis.Finding) *defaul
 	t.Helper()
 	r := &defaultRig{ciRuleRig: newCIRuleRig(t)}
 	r.push(t, scanned, f...)
-	if err := r.db.QueryRow(`SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), defaultRepoName).Scan(&r.repo); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), defaultRepoName).Scan(&r.repo); err != nil {
 		t.Fatal(err)
 	}
 	r.exec(t, `UPDATE repository_branches SET is_default = false, default_source = NULL WHERE repository_id = $1`, r.repo.String())
@@ -46,7 +46,7 @@ func newDefaultRig(t *testing.T, scanned, def string, f ...ctis.Finding) *defaul
 
 func (r *defaultRig) exec(t *testing.T, q string, args ...any) {
 	t.Helper()
-	if _, err := r.db.Exec(q, args...); err != nil {
+	if _, err := r.db.ExecContext(t.Context(), q, args...); err != nil {
 		t.Fatalf("%v\n%s", err, q)
 	}
 }
@@ -107,7 +107,7 @@ func (r *defaultRig) status(t *testing.T, rule string) string {
 
 func (r *defaultRig) defaults(t *testing.T) (names string) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT COALESCE(string_agg(name, ',' ORDER BY name), '') FROM repository_branches WHERE repository_id = $1 AND is_default`,
+	if err := r.db.QueryRowContext(t.Context(), `SELECT COALESCE(string_agg(name, ',' ORDER BY name), '') FROM repository_branches WHERE repository_id = $1 AND is_default`,
 		r.repo.String()).Scan(&names); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func (r *defaultRig) defaults(t *testing.T) (names string) {
 
 func (r *defaultRig) history(t *testing.T) (n int) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT count(*) FROM asset_change_events WHERE tenant_id = $1 AND asset_id = $2 AND attribute = 'default_branch'`,
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM asset_change_events WHERE tenant_id = $1 AND asset_id = $2 AND attribute = 'default_branch'`,
 		r.tenant.String(), r.repo.String()).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestOneDefault_NotKnown(t *testing.T) {
 			r.exec(t, `UPDATE findings SET branch_only = true WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String())
 			r.push(t, "uat", f)
 			var hidden bool
-			if err := r.db.QueryRow(`SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String()).Scan(&hidden); err != nil || hidden {
+			if err := r.db.QueryRowContext(t.Context(), `SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = 'go.uat'`, r.tenant.String()).Scan(&hidden); err != nil || hidden {
 				t.Errorf("the only branch's finding does not count (%v)", err)
 			}
 			r.exec(t, `UPDATE findings SET status = 'resolved', resolution = 'auto_fixed', closure_reason = 'fixed', verification = 'covered_scan', resolved_at = NOW(), branch_only = false

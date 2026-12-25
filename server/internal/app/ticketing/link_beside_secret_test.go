@@ -19,7 +19,7 @@ func TestTicket_LinkBesideASecret(t *testing.T) {
 		f.SetDescription(text)
 		return f
 	}
-	linksample.Check(t, func(text string) string { return buildIssueBody(finding(text)) })
+	linksample.Check(t, func(text string) string { return buildIssueBody(finding(text), DataFlowSection{}) })
 	linksample.Check(t, func(text string) string {
 		f := finding("d")
 		f.SetTitle(text)

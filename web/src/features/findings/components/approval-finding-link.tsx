@@ -3,6 +3,7 @@
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { cn } from '@/lib/utils'
 
 /**
@@ -21,7 +22,7 @@ export function ApprovalFindingLink({
   lines?: 1 | 2
 }) {
   const { t } = useTranslation()
-  const title = toDisplayText(findingTitle ?? '', 500).trim()
+  const title = toDisplayText(maskSensitiveText(findingTitle ?? ''), 500).trim()
   return (
     <Link
       href={`/findings/${encodeURIComponent(findingId)}`}

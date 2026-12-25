@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,11 +21,25 @@ type fakeRepo struct {
 	match []runlog.Match
 	cov   []runlog.ToolCoverage
 	covQ  runlog.CoverageQuery
+	jobs  []runlog.JobMatch
+	left  int
+	slow  string // the read that is stopped for time
+}
+
+func (f *fakeRepo) stop(read string) error {
+	if f.slow == read {
+		return fmt.Errorf("read: %w", runlog.ErrTooSlow)
+	}
+	return nil
+}
+
+func (f *fakeRepo) Jobs(context.Context, shared.ID, runlog.Query) ([]runlog.JobMatch, int, error) {
+	return slices.Clone(f.jobs), f.left, f.stop("jobs")
 }
 
 func (f *fakeRepo) Coverage(_ context.Context, _ shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
 	f.covQ = q
-	return f.cov, nil
+	return f.cov, f.stop("coverage")
 }
 
 func (f *fakeRepo) Save(_ context.Context, e runlog.Entry) (bool, error) {
@@ -36,16 +53,27 @@ func (f *fakeRepo) ListForRun(context.Context, shared.ID, shared.ID, int, int) (
 
 func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, q runlog.Query) ([]runlog.Match, error) {
 	f.q = &q
-	return f.match, nil
+	return f.match, f.stop("lookup")
 }
 
 type fakeSubjects struct {
-	fid *shared.ID
-	err error
+	fid  *shared.ID
+	only map[shared.ID]bool // nil: every command
+	err  error
 }
 
 func (f fakeSubjects) CommandSubject(context.Context, shared.ID, shared.ID) (*shared.ID, error) {
 	return f.fid, f.err
+}
+
+func (f fakeSubjects) CommandSubjects(_ context.Context, _ shared.ID, ids []shared.ID) (map[shared.ID]shared.ID, error) {
+	out := map[shared.ID]shared.ID{}
+	for _, id := range ids {
+		if f.fid != nil && (f.only == nil || f.only[id]) {
+			out[id] = *f.fid
+		}
+	}
+	return out, f.err
 }
 
 func completed(t *testing.T, via string) *commanddom.Command {
@@ -183,5 +211,92 @@ func TestLookup_Answer(t *testing.T) {
 				t.Fatalf("coverage asked for %+v, lookup for %+v", repo.covQ, repo.q)
 			}
 		})
+	}
+}
+
+// A host that did not respond leaves nothing in the run log: the job's own
+// targets decide whether the answer may be no.
+func TestLookup_JobTargets(t *testing.T) {
+	job := func(tool string, held runlog.Held) runlog.JobMatch {
+		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: tool}, Held: held, Status: "completed"}
+	}
+	fid := shared.NewID()
+	for _, c := range []struct {
+		name     string
+		jobs     []runlog.JobMatch
+		match    []runlog.Match
+		findings bool
+		about    *shared.ID
+		unread   int
+		want     string
+		matches  int
+	}{
+		{name: "no job had the host", findings: true, want: AnswerNo},
+		{name: "a job had the host", jobs: []runlog.JobMatch{job("naabu", runlog.HeldYes)}, findings: true, want: AnswerLikely, matches: 1},
+		{name: "too many jobs to read them all", unread: 3, findings: true, want: AnswerNotRecorded},
+		{name: "too many jobs, one that was read had the host", jobs: []runlog.JobMatch{job("naabu", runlog.HeldYes)}, unread: 3, findings: true, want: AnswerLikely, matches: 1},
+		{name: "a job may have had it", jobs: []runlog.JobMatch{job("naabu", runlog.HeldUnknown)}, findings: true, want: AnswerNotRecorded},
+		{name: "a tool that sends targets nothing", jobs: []runlog.JobMatch{job("subfinder", runlog.HeldYes)}, findings: true, want: AnswerNo},
+		{name: "a recorded connection", jobs: []runlog.JobMatch{job("naabu", runlog.HeldYes)}, match: []runlog.Match{{Kind: runlog.MatchTarget}}, findings: true, want: AnswerYes, matches: 1},
+		{name: "a job about a finding, for a caller who may not see it", jobs: []runlog.JobMatch{job("nuclei", runlog.HeldYes)}, about: &fid, want: AnswerNotRecorded},
+	} {
+		s := NewService(&fakeRepo{jobs: c.jobs, left: c.unread, match: c.match, cov: []runlog.ToolCoverage{{Tool: "naabu", Tasks: 1}}}, &fakeSubjects{fid: c.about})
+		got, err := s.Lookup(context.Background(), shared.NewID(), LookupInput{Subject: "app.example.com", IncludeFindingTasks: c.findings})
+		if err != nil || got.Answer != c.want || len(got.Matches) != c.matches {
+			t.Errorf("%s: %s with %d matches, %v; want %s with %d", c.name, got.Answer, len(got.Matches), err, c.want, c.matches)
+		}
+	}
+}
+
+// A read stopped for time is "not recorded", never an error and never no.
+func TestLookup_TooSlow(t *testing.T) {
+	for _, read := range []string{"lookup", "coverage", "jobs"} {
+		got, err := NewService(&fakeRepo{slow: read}, nil).Lookup(context.Background(), shared.NewID(),
+			LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
+		if err != nil || got.Answer != AnswerNotRecorded || !got.Incomplete || got.From.IsZero() {
+			t.Errorf("%s stopped: %+v %v", read, got, err)
+		}
+	}
+	got, err := NewService(&fakeRepo{slow: "coverage", match: []runlog.Match{{Kind: runlog.MatchTarget}}}, nil).
+		Lookup(context.Background(), shared.NewID(), LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
+	if err != nil || got.Answer != AnswerYes {
+		t.Errorf("a recorded match stands: %+v %v", got, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := NewService(&fakeRepo{slow: "jobs"}, nil).Lookup(ctx, shared.NewID(), LookupInput{Subject: "app.example.com"}); err == nil {
+		t.Error("a caller that went away is an error, not an answer")
+	}
+}
+
+// A caller who may not see tasks about findings gets the same result whether
+// or not such a task had, or may have had, the host among its targets.
+func TestLookup_FindingTasksLeaveNoTrace(t *testing.T) {
+	job := func(held runlog.Held) runlog.JobMatch {
+		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: "nuclei"}, Held: held}
+	}
+	plain := job(runlog.HeldUnknown)
+	fid := shared.NewID()
+	ask := func(sub fakeSubjects, jobs ...runlog.JobMatch) LookupResult {
+		t.Helper()
+		got, err := NewService(&fakeRepo{jobs: jobs, cov: []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 3}}}, sub).
+			Lookup(context.Background(), shared.NewID(), LookupInput{Subject: "app.example.com", To: time.Unix(1_800_000_000, 0)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	want := ask(fakeSubjects{fid: &fid, only: map[shared.ID]bool{}}, plain)
+	if want.Unplaced != 1 {
+		t.Fatalf("the caller's own task: %+v", want)
+	}
+	for _, held := range []runlog.Held{runlog.HeldYes, runlog.HeldUnknown} {
+		about := job(held)
+		if got := ask(fakeSubjects{fid: &fid, only: map[shared.ID]bool{about.Task.CommandID: true}}, about, plain); !reflect.DeepEqual(got, want) {
+			t.Errorf("held %d: %+v, want %+v", held, got, want)
+		}
+	}
+	if got := ask(fakeSubjects{err: errors.New("db down")}, job(runlog.HeldYes)); len(got.Matches) != 0 || got.Unplaced != 0 || got.Answer != AnswerNotRecorded {
+		t.Errorf("subjects that cannot be read: %+v", got)
 	}
 }

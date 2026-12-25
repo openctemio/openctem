@@ -25,6 +25,7 @@ import (
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // payloadKeyTargets is the scanner config key of a job's targets.
@@ -77,6 +78,16 @@ func WebVerifyGroupKey(templateIDs []string) string {
 
 // StartWebVerification starts the templates on the URLs, as the system.
 func (s *Service) StartWebVerification(ctx context.Context, in WebVerifyInput) (*WebVerifyResult, error) {
+	sent, names := asSent(in.Targets)
+	in.Targets = sent
+	res, err := s.startWebVerification(ctx, in)
+	if res != nil {
+		res.Kept, res.Refused = names.own(res.Kept), names.ownRefused(res.Refused)
+	}
+	return res, err
+}
+
+func (s *Service) startWebVerification(ctx context.Context, in WebVerifyInput) (*WebVerifyResult, error) {
 	if in.TenantID.IsZero() || len(in.Targets) == 0 || len(in.TemplateIDs) == 0 {
 		return nil, fmt.Errorf("%w: tenant, targets and templates are required", shared.ErrValidation)
 	}
@@ -94,7 +105,13 @@ func (s *Service) StartWebVerification(ctx context.Context, in WebVerifyInput) (
 	tier := scopedom.TierActive
 	assets := make(map[string]DispatchAsset, len(in.Assets))
 	for u, id := range in.Assets {
-		assets[strings.ToLower(u)] = DispatchAsset{IDs: []string{id}}
+		key := strings.ToLower(onetarget.OrSame(u))
+		a := assets[key]
+		a.IDs = append(a.IDs, id)
+		if own := strings.TrimSpace(u); !strings.EqualFold(own, key) {
+			a.AlsoMatch = append(a.AlsoMatch, own)
+		}
+		assets[key] = a
 	}
 	gated, err := s.ResolveDispatchTargets(ctx, DispatchTargetsInput{
 		TenantID:        in.TenantID,
