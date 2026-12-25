@@ -159,4 +159,46 @@ describe('Social login settings', () => {
     expect(screen.queryByRole('button', { name: 'Test configuration' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
+
+  it('says what is missing at the field and keeps Save off, before the reason is asked', async () => {
+    render(<SocialLoginSettingsForm settings={settings()} canEdit onSaved={() => {}} />)
+    const card = within(screen.getByTestId('social-github'))
+    await userEvent.click(card.getByLabelText('Offer on the sign-in page'))
+    expect(card.getByText('Enter the client ID.')).toBeInTheDocument()
+    expect(card.getByText('Enter the client secret.')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.type(card.getByLabelText('Client ID'), 'Iv1.abc')
+    expect(card.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.type(card.getByLabelText('Client secret'), 'candidate')
+    expect(card.queryByText('Enter the client secret.')).toBeNull()
+    expect(card.getByRole('button', { name: /Save changes/ })).toBeEnabled()
+  })
+
+  it('asks for the secret of a new client ID instead of sending the stored one', () => {
+    const s = settings({
+      providers: [provider('google', { client_id: 'old', secret_set: true, enabled: true })],
+    })
+    render(<SocialLoginSettingsForm settings={s} canEdit onSaved={() => {}} />)
+    const card = within(screen.getByTestId('social-google'))
+    fireEvent.change(card.getByLabelText('Client ID'), { target: { value: 'new' } })
+    expect(
+      card.getByText('Enter the client secret that goes with the new client ID.')
+    ).toBeInTheDocument()
+    expect(card.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+  })
+
+  it('advises the test before an untested client is offered, not after the test', async () => {
+    render(<SocialLoginSettingsForm settings={settings()} canEdit onSaved={() => {}} />)
+    const card = within(screen.getByTestId('social-github'))
+    await userEvent.click(card.getByLabelText('Offer on the sign-in page'))
+    await userEvent.type(card.getByLabelText('Client ID'), 'Iv1.abc')
+    await userEvent.type(card.getByLabelText('Client secret'), 'candidate')
+    await userEvent.click(card.getByRole('button', { name: /Save changes/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(/have not been tested/)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(card.getByRole('button', { name: 'Test configuration' }))
+    await userEvent.click(card.getByRole('button', { name: /Save changes/ }))
+    expect(await screen.findByRole('alertdialog')).not.toHaveTextContent(/have not been tested/)
+  })
 })
