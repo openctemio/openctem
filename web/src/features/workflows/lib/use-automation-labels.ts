@@ -75,6 +75,10 @@ const SKIP_REASON: Record<string, [string, string]> = {
     'automations.skip.statusNotAllowed',
     'refused: status target not allowed',
   ],
+  'refused:pentest_message': [
+    'automations.skip.pentestMessage',
+    'refused: pentest findings are not sent as messages',
+  ],
   'held:below_threshold': ['automations.skip.heldBelowPolicy', 'below the create policy'],
   'held:daily_cap': ['automations.skip.heldDailyCap', 'over the daily issue limit'],
   'held:finding_held': ['automations.skip.heldFinding', 'waiting for verification'],
