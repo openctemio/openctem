@@ -1,0 +1,33 @@
+package handler
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/openctemio/openctem/server/internal/app/runlog"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+type busyRunLog struct{ runLogReader }
+
+func (busyRunLog) Lookup(context.Context, shared.ID, runlog.LookupInput) (runlog.LookupResult, error) {
+	return runlog.LookupResult{}, fmt.Errorf("lookup: %w", runlog.ErrLookupBusy)
+}
+
+// A lookup that finds every place taken is told when to ask again.
+func TestLookupRunLog_Busy(t *testing.T) {
+	h := &ScanWorkflowHandler{logger: logger.NewNop()}
+	h.SetRunLog(busyRunLog{})
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/scan-runs/lookup?q=app.example.com", nil)
+	r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, shared.NewID().String()))
+	w := httptest.NewRecorder()
+	h.LookupRunLog(w, r)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "5" {
+		t.Errorf("%d, Retry-After %q: %s", w.Code, w.Header().Get("Retry-After"), w.Body)
+	}
+}

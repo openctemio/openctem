@@ -138,6 +138,9 @@ question with the same code, so both answer alike:
 3. The targets of the jobs that a question without a match still needs, newest first. `runlog.Matcher` looks each
    target up among all questions instead of comparing it with each.
 
+At most four lookups run at one time in one API process, two of one organization, as each may hold the jobs of its
+span in memory. One more is not queued: the route answers 429 with `Retry-After`.
+
 The limits of one lookup (200,000 targets, 10 seconds) hold for all questions together. When only targets were
 left unread, just the questions whose window has such a job become `incomplete`: without a match the answer is then
 `not_recorded`, which means "not checked in full", never `no`.

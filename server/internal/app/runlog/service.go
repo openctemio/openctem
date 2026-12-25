@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
@@ -39,12 +40,51 @@ type Service struct {
 	repo     runlog.Repository
 	subjects subjects
 	now      func() time.Time
+
+	mu      sync.Mutex
+	lookups int               // that run now
+	running map[shared.ID]int // of them, by organization
 }
 
 // NewService returns a run log service. subjects may be nil (no command is
 // then read as about a finding).
 func NewService(repo runlog.Repository, s subjects) *Service {
-	return &Service{repo: repo, subjects: s, now: time.Now}
+	return &Service{repo: repo, subjects: s, now: time.Now, running: map[shared.ID]int{}}
+}
+
+// Bounds of the lookups at one time in this process: each may hold the jobs of
+// its time span in memory. One organization has at most half of them, so that it
+// cannot keep the others out.
+const (
+	maxLookups       = 4
+	maxTenantLookups = 2
+)
+
+// ErrLookupBusy: as many lookups run as may at one time; ask again in
+// LookupRetryAfter.
+var ErrLookupBusy = errors.New("too many lookups run at once")
+
+// LookupRetryAfter is when to ask again after ErrLookupBusy.
+const LookupRetryAfter = 5 * time.Second
+
+// start takes a place for a lookup of the organization, or reports false; it
+// never waits. done gives the place back.
+func (s *Service) start(tenantID shared.ID) (done func(), ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lookups >= maxLookups || s.running[tenantID] >= maxTenantLookups {
+		return nil, false
+	}
+	s.lookups++
+	s.running[tenantID]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.lookups--
+		if s.running[tenantID]--; s.running[tenantID] == 0 {
+			delete(s.running, tenantID)
+		}
+	}, true
 }
 
 // RecordInput is a completed command and how its sensor reached the
@@ -313,6 +353,11 @@ func (s *Service) lookup(ctx context.Context, tenantID shared.ID, in []LookupInp
 	if l.spans = runlog.MergeSpans(l.qs); l.spans.Total() > runlog.MaxLookupWindow {
 		return nil, ErrLookupSpan
 	}
+	done, ok := s.start(tenantID)
+	if !ok {
+		return nil, ErrLookupBusy
+	}
+	defer done()
 	readCtx, cancel := context.WithTimeout(ctx, lookupTime)
 	defer cancel()
 	err := s.read(readCtx, &l)

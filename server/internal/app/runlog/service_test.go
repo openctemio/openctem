@@ -439,3 +439,92 @@ func TestLookup_MoreJobsThanRead(t *testing.T) {
 		}
 	}
 }
+
+// heldRepo holds every read of the jobs until it is let go.
+type heldRepo struct {
+	fakeRepo
+	in, out chan struct{}
+}
+
+func (f *heldRepo) Window(ctx context.Context, _ shared.ID, _, _ time.Time) ([]runlog.WindowJob, bool, error) {
+	f.in <- struct{}{}
+	select {
+	case <-f.out:
+		return nil, false, nil
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	}
+}
+
+func (f *heldRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	return make([]runlog.Found, len(qs)), nil
+}
+
+// A lookup past the bound of its organization, or of the process, is refused at
+// once, for one question and for many; an ended one gives its place back.
+func TestLookup_AtOnce(t *testing.T) {
+	repo := &heldRepo{in: make(chan struct{}, 100), out: make(chan struct{})}
+	svc := NewService(repo, nil)
+	a, b, c := shared.NewID(), shared.NewID(), shared.NewID()
+	ended := make(chan error, 100)
+	ask := func(tenant shared.ID) {
+		go func() {
+			_, err := svc.Lookup(context.Background(), tenant, LookupInput{Subject: "app.example.com"})
+			ended <- err
+		}()
+	}
+	refused := func(tenant shared.ID, why string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		_, one := svc.Lookup(ctx, tenant, LookupInput{Subject: "app.example.com"})
+		_, many := svc.LookupMany(ctx, tenant, []LookupInput{{Subject: "app.example.com"}, {Subject: "192.0.2.1"}})
+		if !errors.Is(one, ErrLookupBusy) || !errors.Is(many, ErrLookupBusy) {
+			t.Errorf("%s: %v, %v; want busy", why, one, many)
+		}
+	}
+	running := func(n int) {
+		t.Helper()
+		for range n {
+			select {
+			case <-repo.in:
+			case err := <-ended:
+				t.Fatalf("a lookup ended early: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("a lookup did not start")
+			}
+		}
+	}
+	for range 2 {
+		ask(a)
+	}
+	running(2)
+	refused(a, "a third of one organization")
+	for range 2 {
+		ask(b)
+	}
+	running(2)
+	refused(c, "a fifth of all")
+	if _, err := svc.Lookup(context.Background(), c, LookupInput{Subject: "not a host"}); !errors.Is(err, ErrLookupSubject) {
+		t.Errorf("a wrong question while busy: %v", err)
+	}
+	for range 4 {
+		repo.out <- struct{}{}
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		ask(a)
+	}
+	running(2)
+	close(repo.out)
+	for range 2 {
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if svc.lookups != 0 || len(svc.running) != 0 {
+		t.Errorf("places left behind: %d, %v", svc.lookups, svc.running)
+	}
+}
