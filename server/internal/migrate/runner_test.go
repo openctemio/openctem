@@ -162,8 +162,6 @@ func TestUpFreshThenIdempotent(t *testing.T) {
 	eq(t, "run log after the second run", runLog(t, db), []int64{2, 3})
 }
 
-// The case this runner exists for: a migration merged after a higher
-// version was applied runs on the next up instead of being skipped.
 // A migration's report lines reach the upgrade log; any other notice may hold
 // a name and does not.
 func TestUpLogsWhatAMigrationReports(t *testing.T) {
@@ -183,6 +181,8 @@ func TestUpLogsWhatAMigrationReports(t *testing.T) {
 	}
 }
 
+// The case this runner exists for: a migration merged after a higher
+// version was applied runs on the next up instead of being skipped.
 func TestUpAppliesMissingInMiddle(t *testing.T) {
 	db := testdb.EmptyDatabase(t, "migrate_mid")
 	f := newFixture(t)
