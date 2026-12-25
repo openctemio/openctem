@@ -8,8 +8,13 @@ const state = vi.hoisted(() => ({
   repository: {} as Record<string, unknown>,
   status: 'active',
   branches: [] as Record<string, unknown>[],
+  /** Branches the server has beyond the ones it listed. */
+  unlisted: [] as Record<string, unknown>[],
+  search: '',
   denied: [] as string[],
+  findingsError: undefined as Error | undefined,
 }))
+const findingsApi = vi.hoisted(() => vi.fn())
 const api = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
@@ -33,7 +38,7 @@ vi.mock('@/features/assets/api/triage-api', async (orig) => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(state.search),
   usePathname: () => '/assets/r1',
 }))
 
@@ -67,21 +72,18 @@ vi.mock('@/features/repositories', async (orig) => {
       isLoading: false,
       mutate: vi.fn(),
     }),
-    // One page, as the server answers without more words.
-    useRepositoryBranches: () => ({
-      data: state.branches.slice(0, 20),
-      isLoading: false,
-      mutate: vi.fn(),
-    }),
   }
 })
 
-// One page of 20 loaded, 203 in total.
+// One finding loaded, 203 in total.
 vi.mock('@/features/findings/api/use-findings-api', () => ({
-  useFindingsApi: () => ({
-    data: { data: Array.from({ length: 20 }, () => ({})), total: 203, total_pages: 11 },
-    isLoading: false,
-  }),
+  useFindingsApi: (filters: unknown, config?: unknown) => {
+    findingsApi(filters, config)
+    if ((config as { enabled?: boolean } | undefined)?.enabled === false) return {}
+    if (state.findingsError) return { error: state.findingsError, mutate: vi.fn() }
+    return { data: { data: [], total: 203, total_pages: 11 }, isLoading: false }
+  },
+  useFindingStatsApi: () => ({ data: undefined }),
 }))
 
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
@@ -122,41 +124,64 @@ const branch = (over: Record<string, unknown> = {}) => ({
   findingsSummary: { total: 102, bySeverity: { critical: 0, high: 2, medium: 0, low: 0, info: 0 } },
   ...over,
 })
+const counts = (summary: unknown) => {
+  const { total, bySeverity } = summary as { total: number; bySeverity: Record<string, number> }
+  return {
+    findings_total: total,
+    findings_critical: bySeverity.critical ?? 0,
+    findings_high: bySeverity.high ?? 0,
+    findings_medium: bySeverity.medium ?? 0,
+    findings_low: bySeverity.low ?? 0,
+  }
+}
 /** The branch list of the server: exact name, branches only, last scan first. */
 const NOT_A_BRANCH = /^(pull|merge-requests|fork)\/|^tag:/
 const listBranches = async (url: string) => {
-  const q = new URL(url, 'http://localhost').searchParams
+  const { pathname, searchParams: q } = new URL(url, 'http://localhost')
+  if (!pathname.endsWith('/branches')) return { data: [], items: [], total: 0 }
   const exact = q.get('exact_name')
-  const rows = state.branches
+  const listed = q.get('sort') === '-is_default' // the page's own list, up to 20 here
+  const rows = [...state.branches, ...state.unlisted]
     .map((b) => ({
+      type: b.type,
+      is_protected: b.isProtected,
+      last_commit_sha: b.lastCommitSha,
+      last_commit_at: b.lastCommitAt,
+      comparable: b.comparable,
+      not_comparable_reason: b.notComparableReason,
+      ...counts(b.findingsSummary),
       id: b.id,
       name: b.name as string,
       is_default: b.isDefault,
       last_scanned_at: b.lastScannedAt as string | undefined,
+      scan_status: b.scanStatus,
     }))
     .filter((b) => !exact || b.name === exact)
     .filter((b) => q.get('can_be_default') !== 'true' || !NOT_A_BRANCH.test(b.name))
   if (q.get('sort') === '-last_scanned_at') {
     rows.sort((a, b) => Date.parse(b.last_scanned_at ?? '0') - Date.parse(a.last_scanned_at ?? '0'))
   }
-  return { data: rows.slice(0, Number(q.get('per_page') ?? 20)), total: rows.length }
+  const size = listed ? Math.min(20, state.branches.length) : Number(q.get('per_page') ?? 20)
+  return { data: rows.slice(0, size), total: rows.length }
 }
 /** Each test reads the server afresh. */
 const render = (ui: ReactElement) =>
   mount(<SWRConfig value={{ provider: () => new Map() }}>{ui}</SWRConfig>)
-/** Both reads behind the notice have answered. */
-const bothRead = async () => {
+/** The default branch, and what is read because of it, have answered. */
+const defaultRead = async () => {
   await waitFor(() => {
     const urls = api.get.mock.calls.map((c) => String(c[0]))
     expect(urls.some((u) => u.includes('exact_name'))).toBe(true)
-    expect(urls.some((u) => u.includes('can_be_default'))).toBe(true)
   })
   await act(() => Promise.allSettled(api.get.mock.results.map((r) => r.value)))
 }
+/** Whether the other scanned branches were asked for. */
+const askedForOthers = () => api.get.mock.calls.some(([u]) => String(u).includes('can_be_default'))
 const openTab = async (name: RegExp) => {
   const user = userEvent.setup()
   render(<RepositoryWorkspace repositoryId="r1" />)
   await user.click(screen.getByRole('tab', { name }))
+  await act(() => Promise.allSettled(api.get.mock.results.map((r) => r.value)))
   return user
 }
 
@@ -164,7 +189,11 @@ beforeEach(() => {
   state.repository = {}
   state.status = 'active'
   state.branches = []
+  state.unlisted = []
+  state.search = ''
+  findingsApi.mockClear()
   state.denied = []
+  state.findingsError = undefined
   Object.values(api).forEach((f) => f.mockReset())
   api.get.mockImplementation(listBranches)
   setAssetsStatus.mockReset()
@@ -294,6 +323,7 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     expect(
       await screen.findByText(/The default branch aaa was never scanned. uat was scanned on/)
     ).toHaveTextContent('After you correct the default branch, run a pipeline on it once.')
+    expect(askedForOthers()).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Make uat the default' }))
     expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b1/default', {})
   })
@@ -302,8 +332,9 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     state.repository = { default_branch: 'develop' }
     state.branches = [branch(), branch({ id: 'b2', name: 'develop', isDefault: true })]
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
   })
 
   // The default was scanned and the code host agrees: no hint, but whoever may
@@ -430,7 +461,7 @@ describe('RepositoryWorkspace, values nobody reported', () => {
   it('does not call a scanned default never scanned because it is not listed', async () => {
     many({ name: 'main', isDefault: true })
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByText(/was never scanned/)).toBeNull()
   })
 
@@ -441,8 +472,25 @@ describe('RepositoryWorkspace, values nobody reported', () => {
       return listBranches(url)
     })
     await openTab(/Branches/)
-    await bothRead()
+    await defaultRead()
     expect(screen.queryByText(/was never scanned/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
+  })
+
+  it('claims nothing about the default branch while it is being read', async () => {
+    many({ name: 'main', isDefault: true, lastScannedAt: undefined })
+    api.get.mockImplementation((url: string) =>
+      url.includes('exact_name') ? new Promise(() => {}) : listBranches(url)
+    )
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toContain('25')
+    )
+    expect(api.get.mock.calls.some(([u]) => String(u).includes('exact_name=main'))).toBe(true)
+    expect(screen.queryByText(/was never scanned|has not been scanned/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Make .* the default/ })).toBeNull()
+    expect(askedForOthers()).toBe(false)
   })
 
   it('sets a scanned branch that is not listed by its id, without a question', async () => {
@@ -569,6 +617,168 @@ describe('RepositoryWorkspace', () => {
     expect(strip!.querySelectorAll('[data-slot="metric-tile"]').length).toBe(5)
     expect(screen.getByText('Critical and high')).toBeInTheDocument()
     expect(screen.queryByText('Critical/High')).toBeNull()
+  })
+
+  it('takes the last scan from a branch when the repository has no date (R11)', async () => {
+    state.branches = [branch()]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('Last scan: 9h ago')).toBeInTheDocument()
+    expect(screen.queryByText(/Last scan: Never/)).toBeNull()
+  })
+
+  it('counts every branch, not the ones it listed', async () => {
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b2', name: 'x1' }), branch({ id: 'b3', name: 'x2' })]
+    await openTab(/Branches/)
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toContain('3')
+    )
+    expect(screen.getByText(/Showing the first 1\./)).toBeInTheDocument()
+  })
+
+  it('shows no count for a branch that was never scanned', async () => {
+    state.branches = [
+      branch({
+        scanStatus: 'not_scanned',
+        findingsSummary: {
+          total: 0,
+          bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+        },
+      }),
+    ]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(within(row).getByTitle('uat has not been scanned yet.')).toBeInTheDocument()
+    expect(row.textContent).not.toContain('0 total')
+  })
+
+  it('lists the findings of a branch outside the list, never all of them', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b9', name: 'late' })]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenCalledWith(
+        expect.objectContaining({ asset_id: 'r1', branch_id: 'b9', out_of_scope: 'include' }),
+        { enabled: true }
+      )
+    )
+    // Until the branch is known the list is not asked for at all.
+    const whole = findingsApi.mock.calls.filter(
+      ([f, c]) => f.page === 1 && !f.branch_id && c.enabled
+    )
+    expect(whole).toEqual([])
+  })
+
+  it('lists nothing for a branch the repository does not have', () => {
+    state.search = 'tab=findings&branch=gone'
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    const list = findingsApi.mock.calls.filter(([f]) => f.page === 1)
+    expect(list.length).toBeGreaterThan(0)
+    for (const [, config] of list) expect(config).toEqual({ enabled: false })
+  })
+
+  const isFor = (url: string, name: string) => url.includes(`exact_name=${name}`)
+
+  it('says that a branch does not exist and leads back to all of them', async () => {
+    state.search = 'tab=findings&branch=gone'
+    state.branches = [branch()]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('This repository has no branch gone')).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+    findingsApi.mockClear()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show all branches' }))
+    // The whole list, also before the address has followed.
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ branch_id: expect.anything() }),
+        { enabled: true }
+      )
+    )
+    expect(screen.queryByText('This repository has no branch gone')).toBeNull()
+  })
+
+  it('says that a branch could not be read, and reads it again', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b9', name: 'late' })]
+    let broken = true
+    api.get.mockImplementation(async (url: string) => {
+      if (broken && isFor(url, 'late')) throw new Error('The database is away')
+      return listBranches(url)
+    })
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText("Couldn't load the branch late")).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+    broken = false
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenCalledWith(expect.objectContaining({ branch_id: 'b9' }), {
+        enabled: true,
+      })
+    )
+  })
+
+  it('shows that it is still looking for a branch', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    api.get.mockImplementation((url: string) =>
+      isFor(url, 'late') ? new Promise(() => {}) : listBranches(url)
+    )
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(api.get.mock.calls.some(([u]) => isFor(String(u), 'late'))).toBe(true)
+    )
+    expect(screen.getByTestId('findings-loading')).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+  })
+
+  it('does not call a findings list empty that could not be read', () => {
+    state.search = 'tab=findings'
+    state.findingsError = new Error('The database is away')
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText("Couldn't load findings")).toBeInTheDocument()
+    expect(screen.queryByText('No findings match your filters')).toBeNull()
+  })
+
+  it('does not call the branches none when they could not be read', async () => {
+    api.get.mockRejectedValue(new Error('The database is away'))
+    await openTab(/Branches/)
+    expect(screen.getByText("Couldn't load branches")).toBeInTheDocument()
+    expect(screen.queryByText(/0 branches/)).toBeNull()
+    expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toBe('Branches')
+  })
+
+  it('names no number of branches before the server answered', async () => {
+    api.get.mockReturnValue(new Promise(() => {}))
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Branches/ }))
+    expect(screen.getByTestId('branches-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/0 branches/)).toBeNull()
+    expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toBe('Branches')
+  })
+
+  it('names no number of findings when they could not be read', () => {
+    state.findingsError = new Error('The database is away')
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByRole('tab', { name: /Findings/ }).textContent).toBe('Findings')
+  })
+
+  it('asks for the branches once when the list holds them all', async () => {
+    state.repository = { default_branch: 'uat' }
+    state.branches = [branch(), branch({ id: 'b2', name: 'develop', scanStatus: 'failed' })]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('1 passed')).toBeInTheDocument()
+    await defaultRead()
+    const asked = api.get.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/branches?'))
+    // The list and the default branch: a scanned one needs no other to offer.
+    expect(asked).toHaveLength(2)
+  })
+
+  it('names the language the server sends', () => {
+    state.repository = { language: 'Go' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('Go')).toBeInTheDocument()
   })
 
   it('says nothing for a missing description', () => {

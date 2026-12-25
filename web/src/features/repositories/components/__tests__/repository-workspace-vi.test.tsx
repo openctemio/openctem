@@ -45,21 +45,53 @@ vi.mock('@/features/repositories', async (orig) => ({
     },
     mutate: vi.fn(),
   }),
-  useRepositoryBranches: () => ({
-    data: [
-      {
-        id: 'b1',
-        name: 'main',
-        type: 'main',
-        isDefault: true,
-        scanStatus: 'passed',
-        findingsSummary: { total: 6, bySeverity },
-      },
-    ],
-  }),
 }))
 
+// What the overview and the header read themselves.
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  get: async (url: string) => {
+    if (url.includes('/branches?')) {
+      const main = {
+        id: 'b1',
+        name: 'main',
+        is_default: true,
+        scan_status: 'passed',
+        last_scanned_at: '2026-12-01T10:00:00Z',
+        last_commit_sha: 'abcdef1234',
+        last_commit_at: '2026-12-01T10:00:00Z',
+        findings_total: 7,
+        findings_critical: 1,
+        findings_high: 2,
+        findings_medium: 3,
+      }
+      return { data: [main], total: 120 }
+    }
+    if (url.includes('/components/summary')) return { packages: 340, vulnerable_packages: 12 }
+    if (url.includes('/changes')) {
+      const change = {
+        id: 'c1',
+        attribute: 'criticality',
+        old_value: 'medium',
+        new_value: 'high',
+        at: '2026-12-01T10:00:00Z',
+        source: { kind: 'manual', name: '', run: '' },
+        reason: 'manual_lock',
+        flap_count: 0,
+      }
+      return { items: [change], next_cursor: '' }
+    }
+    return { data: [], items: [], total: 0 }
+  },
+}))
 vi.mock('@/features/findings/api/use-findings-api', () => ({
+  useFindingStatsApi: () => ({
+    data: {
+      open_count: 6,
+      open_by_severity: bySeverity,
+      sla: { past_due: 1, due_soon: 1, on_track: 4 },
+    },
+  }),
   useFindingsApi: () => ({
     data: {
       data: [
@@ -153,6 +185,8 @@ describe('repository page in Vietnamese', () => {
         <RepositoryWorkspace repositoryId="r1" />
       </I18nProvider>
     )
+    if (tab === 'overview') await screen.findByRole('button', { name: /Hoạt động/ })
+    if (tab === 'branches') await screen.findByText('main')
     expect(english()).toEqual([])
     if (tab !== 'overview') return
     await userEvent.click(screen.getByRole('button', { name: /Hoạt động/ }))
