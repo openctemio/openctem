@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
+import { ApiClientError } from '@/lib/api/error-handler'
 import { TrafficLookup } from '../traffic-lookup'
 import { RunLogTab } from '../run-log-tab'
 
@@ -130,6 +131,70 @@ describe('Was this us?', () => {
     expect(screen.getByText(/1 task matches 198\.51\.100\.7/)).toBeInTheDocument()
     expect(screen.getAllByText('Left from it').length).toBeGreaterThan(0)
     expect(screen.getByTestId('run-log-time-zone')).toHaveTextContent(/Times are in .*(UTC|GMT)/)
+  })
+
+  // The server runs only a few lookups at one time and says when to ask again.
+  describe('while other lookups run', () => {
+    const running = new ApiClientError('Too many', 'RATE_LIMIT_EXCEEDED', 429, {
+      reason: 'lookups_running',
+      retry_after_seconds: 5,
+    })
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('keeps loading and asks again by itself when the server said to', async () => {
+      openAt('?host=app.example.com')
+      getMock.mockRejectedValueOnce(running).mockResolvedValue(answer({}))
+      const { container } = wrap(<TrafficLookup />)
+      await pass(4900)
+      expect(getMock).toHaveBeenCalledTimes(1)
+      expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await pass(200)
+      expect(getMock).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('No, none of our scans match')).toBeInTheDocument()
+    })
+
+    it('says so after three more tries, and asks again only on Retry', async () => {
+      openAt('?host=app.example.com')
+      getMock.mockRejectedValue(running)
+      const { container } = wrap(<TrafficLookup />)
+      await pass(14_900)
+      expect(getMock).toHaveBeenCalledTimes(3)
+      expect(screen.queryByText('Many lookups are running')).not.toBeInTheDocument()
+      await pass(200)
+      expect(getMock).toHaveBeenCalledTimes(4)
+      expect(screen.getByText('Many lookups are running')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await pass(120_000)
+      expect(getMock).toHaveBeenCalledTimes(4)
+
+      getMock.mockRejectedValueOnce(running).mockResolvedValue(answer({}))
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      await pass(100)
+      expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument()
+      await pass(5000)
+      expect(screen.getByText('No, none of our scans match')).toBeInTheDocument()
+    })
+
+    it('stops asking for a host that is no longer looked up', async () => {
+      openAt('?host=app.example.com')
+      getMock.mockRejectedValue(running)
+      const { unmount } = wrap(<TrafficLookup />)
+      await pass(100)
+      unmount()
+      await pass(60_000)
+      expect(getMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows any other refusal at once', async () => {
+      openAt('?host=app.example.com')
+      getMock.mockRejectedValue(new ApiClientError('Slow down', 'RATE_LIMIT_EXCEEDED', 429))
+      wrap(<TrafficLookup />)
+      await pass(100)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 })
 

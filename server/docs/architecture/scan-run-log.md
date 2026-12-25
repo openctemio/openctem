@@ -139,7 +139,9 @@ question with the same code, so both answer alike:
    target up among all questions instead of comparing it with each.
 
 At most four lookups run at one time in one API process, two of one organization, as each may hold the jobs of its
-span in memory. One more is not queued: the route answers 429 with `Retry-After`.
+span in memory. One more is not queued: the route answers 429 with `Retry-After` and `details.reason`
+`lookups_running`. The page then keeps loading and asks again at that time, at most three times, before it says that
+many lookups are running and offers Retry.
 
 The limits of one lookup (200,000 targets, 10 seconds) hold for all questions together. When only targets were
 left unread, just the questions whose window has such a job become `incomplete`: without a match the answer is then

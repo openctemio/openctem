@@ -1917,6 +1917,8 @@
   "scans.logs.waiting": "Chưa có dòng nào",
   "scans.logs.waitingHint": "Tác vụ đang chờ sensor hoặc vừa bắt đầu. Các dòng sẽ hiện ở đây khi sensor gửi lên.",
   "scans.lookup.badSubject": "Nhập một tên máy chủ hoặc một địa chỉ IP.",
+  "scans.lookup.busyHint": "Chờ vài giây rồi thử lại.",
+  "scans.lookup.busyTitle": "Đang có nhiều lượt tra cứu cùng lúc",
   "scans.lookup.col.match": "Khớp",
   "scans.lookup.from": "Từ",
   "scans.lookup.hostCount": "{count, plural, other {# máy chủ}}",
