@@ -5,6 +5,7 @@ import { Loader2, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { PasswordInput } from '@/components/password-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
@@ -189,9 +190,8 @@ export default function AdminSignInPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor={passwordId}>{t('admin.login.password', 'Password')}</Label>
-                <Input
+                <PasswordInput
                   id={passwordId}
-                  type="password"
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

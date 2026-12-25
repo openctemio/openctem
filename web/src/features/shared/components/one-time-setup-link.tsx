@@ -34,10 +34,15 @@ export interface SetupLinkOutcome {
   setup_expires_at?: string
 }
 
-/** `${origin}/set-password#token=...` — the page the user opens to choose a password. */
-export function buildSetupLink(token: string, origin?: string): string {
+/**
+ * `${origin}/set-password#token=...&email=...`: the page the user opens to
+ * choose a password. It names the account for their password manager.
+ */
+export function buildSetupLink(token: string, origin?: string, email?: string): string {
   const base = origin ?? (typeof window !== 'undefined' ? window.location.origin : '')
-  return `${base}/set-password#token=${encodeURIComponent(token)}`
+  return `${base}/set-password#token=${encodeURIComponent(token)}${
+    email ? `&email=${encodeURIComponent(email)}` : ''
+  }`
 }
 
 function formatExpiry(iso?: string): string | null {
@@ -70,7 +75,7 @@ interface OneTimeSetupLinkProps {
 export function OneTimeSetupLink({ token, url, expiresAt, email }: OneTimeSetupLinkProps) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
-  const link = url || buildSetupLink(token)
+  const link = url || buildSetupLink(token, undefined, email)
   const expiry = formatExpiry(expiresAt)
   const [handOverBefore = '', handOverAfter = ''] = t(
     'components.shared.setupLink.handOver',

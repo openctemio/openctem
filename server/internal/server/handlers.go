@@ -1034,7 +1034,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			repos.Admin, shippedSchemaVersion(log), log).
 			WithApprovals(adminApprovalRepo.Waiting),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
-			postgres.NewPlatformUserDirectory(deps.DB),
+			postgres.NewPlatformUserDirectory(deps.DB).WithMaxLoginAttempts(cfg.Auth.MaxLoginAttempts),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
 			log).WithAudit(repos.AdminAuditLog).WithApprovals(adminApprovals).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).

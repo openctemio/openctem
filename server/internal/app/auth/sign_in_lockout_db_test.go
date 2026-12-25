@@ -282,7 +282,7 @@ func TestSignInLockout_FailuresAge_DB(t *testing.T) {
 }
 
 // A try during a lock changes nothing the person or a guesser could notice,
-// and nothing the ageing uses.
+// and nothing the aging uses.
 func TestSignInLockout_TriesDuringALock_DB(t *testing.T) {
 	h := newLockoutHarness(t)
 	u := h.account()

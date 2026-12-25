@@ -73,3 +73,39 @@ func TestPasswordLimitsApplyToTheStoredForm(t *testing.T) {
 		t.Errorf("11 letters typed as 31 characters: %v, want too short", err)
 	}
 }
+
+// The work depends only on what was typed: not on a match, and not on which
+// form matched. The sign-in of an unknown address verifies against a dummy
+// hash through the same method.
+func TestVerifyDoesTheSameWork(t *testing.T) {
+	calls := 0
+	compareHash = func(hash, pw []byte) error {
+		calls++
+		return bcrypt.CompareHashAndPassword(hash, pw)
+	}
+	t.Cleanup(func() { compareHash = bcrypt.CompareHashAndPassword })
+
+	h := New(WithCost(bcrypt.MinCost))
+	decomposed := norm.NFD.String("Mật khẩu số 2026")
+	asTypedThen, err := bcrypt.GenerateFromPassword([]byte(decomposed), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalized, err := h.Hash(decomposed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := h.Hash("another password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for typed, want := range map[string]int{decomposed: 2, norm.NFC.String(decomposed): 1, "plain-ascii-2026": 1} {
+		for name, hash := range map[string]string{"older hash": string(asTypedThen), "new hash": normalized, "no match": other} {
+			calls = 0
+			_ = h.Verify(typed, hash)
+			if calls != want {
+				t.Errorf("%q against %s: %d comparisons, want %d", typed, name, calls, want)
+			}
+		}
+	}
+}

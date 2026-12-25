@@ -80,16 +80,16 @@ locks are long.
 |---|---|---|
 | A. As today | 5 a day | Four old mistakes and one new one lock the account, weeks apart |
 | B. 24 quiet hours clear everything | about 22 a day: the short locks start again each time | Old mistakes are gone after a day |
-| **C. 24 quiet hours take away one run of 5 (proposed)** | 5 a day, plus 5 once for each lock level | The same, except after several locks in a row, which take a day each |
+| **C. 24 quiet hours take away one run of 5 (decided)** | 5 a day, plus 5 once for each lock level | The same, except after several locks in a row, which take a day each |
 
 C keeps today's limit, because a day of waiting earns 5 guesses and a day of the longest lock does too.
 
-Tries during a lock: proposed is not to count them. The password of a locked account is refused whatever it is, so such
+Tries during a lock are not counted. The password of a locked account is refused whatever it is, so such
 a try tells a guesser nothing and counting it protects nothing. It only makes the lock longer for the person who tries
 the right password again. Counting only the wrong ones is not an option: the length of the lock would then tell which
 one was right.
 
-**D2. The address in the link.** Proposed: `/reset-password#token=...&email=...`.
+**D2. The address in the link.** Decided: `/reset-password#token=...&email=...`.
 
 | Threat | Answer |
 |---|---|
@@ -102,11 +102,12 @@ one was right.
 Alternative without that price: the person types the address. It is not chosen because a typing mistake there makes the
 password manager store a wrong entry, which is the problem to solve.
 
-**D3. Unicode form (R7).** Proposed: yes. NFC is the form RFC 8265 asks for in passwords. It costs one more check, only
+**D3. Unicode form (R7).** Decided: yes. NFC is the form RFC 8265 asks for in passwords. It costs one more check, only
 for a password that is not in NFC. Limit: a password stored earlier in another form is only matched as typed then.
 
-**D4. Address in the log (R13).** Today every "audit event" line carries `actor_email`. Proposed: for a refused sign-in
-the line carries the account's id and the reason instead. The audit entry keeps the address.
+**D4. Address in the log (R13).** Today every "audit event" line carries `actor_email`. Decided: for a refused sign-in
+that line has no address, and a "sign-in refused" line gives the reason and the account's id. The audit entry keeps the
+address.
 
 ## Acceptance scenarios
 

@@ -550,7 +550,7 @@ vars:
     group: "Authentication"
     type: duration
     default: "15m"
-    description: "How long a locked account stays locked."
+    description: "How long the first lock of an account lasts. Each further run of `AUTH_MAX_LOGIN_ATTEMPTS` failures doubles it, up to 24 hours."
   - name: AUTH_MAX_ACTIVE_SESSIONS
     component: api
     group: "Authentication"
@@ -567,7 +567,7 @@ vars:
     group: "Authentication"
     type: int
     default: "5"
-    description: "Failed sign-ins before the account is locked."
+    description: "Failed sign-ins before the account is locked. This many failures age away for each 24 hours without a failure or a lock."
   - name: AUTH_PASSWORD_MIN_LENGTH
     component: api
     group: "Authentication"
