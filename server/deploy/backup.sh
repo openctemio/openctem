@@ -50,7 +50,7 @@
 # reads, default ./backup-status; compose mounts the same variable), METRICS_TEXTFILE_DIR (node-exporter textfile
 # directory; writes openctem_backup.prom for the BackupStale/BackupFailed alerts
 # of deploy/observability), COMPOSE_FILE / COMPOSE_PROJECT_NAME as for docker compose.
-set -Eeuo pipefail # -E: the ERR trap also fires inside functions (volume_tar)
+set -euo pipefail
 umask 077
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -182,19 +182,27 @@ volume_tar() { # volume_tar <volume> <out.tar.gz>
 	docker run --rm --network none -v "${project}_$1:/v:ro" "$HELPER_IMAGE" tar -C /v -czf - . | sink "$2"
 }
 
+# backup_ended: the EXIT trap of a backup until it is complete, so every way
+# out is recorded: a failed step, a refusal (die), a signal.
+partial="" # the backup directory while files are being written to it
+backup_ended() {
+	# No plaintext may stay behind when encryption is on. First, and whatever
+	# happens to the status file.
+	[ -z "$partial" ] || [ -z "$seal_mode" ] || find "$partial" -type f ! -name "*.age" ! -name VERSION ! -name KEY -delete || true
+	metrics 1 || true
+	log "FAILED${partial:+; partial backup left in ${partial}}"
+}
+
 do_backup() {
 	local ts dir how="not encrypted"
-	# A refusal here exits before the ERR trap below is set: record it too.
-	trap 'metrics 1' EXIT
+	trap backup_ended EXIT
 	choose_seal
-	trap - EXIT
 	[ -z "$seal_mode" ] || how="encrypted"
 	ts="$(date -u +%Y%m%dT%H%M%SZ)"
 	dir="${BACKUP_DIR}/${ts}"
 	mkdir -p "$dir"
+	partial="$dir"
 	chmod 0700 "$BACKUP_DIR" "$dir"
-	# On failure no plaintext may stay behind when encryption is on.
-	trap 'metrics 1; [ -z "$seal_mode" ] || find "$dir" -type f ! -name "*.age" ! -name VERSION ! -name KEY -delete; log "FAILED; partial backup left in ${dir}"' ERR
 	[ "$seal_mode" != passphrase ] || cp "$(be_file)" "${dir}/KEY"
 
 	log "database ${db_name} -> ${dir}/openctem.dump"
@@ -220,7 +228,7 @@ do_backup() {
 	if [ -f .env ]; then tar -C "$here" -czf - .env | sink "${dir}/env.tar.gz"; fi
 	env_get OPENCTEM_VERSION >"${dir}/VERSION"
 	chmod 0600 "${dir}"/*
-	trap - ERR
+	partial=""
 
 	# Retention: keep the newest $KEEP backups.
 	local n=0 old
@@ -231,6 +239,7 @@ do_backup() {
 		find "$old" -mindepth 1 -delete && rmdir "$old"
 	done
 	metrics 0
+	trap - EXIT
 	log "OK ${dir} ($(du -sh "$dir" | cut -f1), ${how})"
 }
 

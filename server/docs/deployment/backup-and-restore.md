@@ -54,6 +54,11 @@ sequenceDiagram
     B->>B: compose up -d (migrate runs for an older dump)
 ```
 
+A backup run counts as failed until it is complete. However it ends before that
+(a failed step, a refusal, a stop from outside), the status file gets exit code 1
+and keeps the time of the last good backup. Only a run that is killed outright
+(`kill -9`, a power cut) cannot write it; the age of the last good backup shows that.
+
 The restore never runs `pg_restore --clean` over the running database: that
 fails on partitioned tables (a partition's inherited primary key cannot be
 dropped on its own) and would keep tables the backup does not have. It restores
