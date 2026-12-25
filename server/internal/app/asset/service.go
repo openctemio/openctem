@@ -2169,7 +2169,7 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	// was added before.
 	key := keyOf(input)
 	input.RepoID = key.RepoID()
-	existingAsset, same, err := s.findStoredRepository(ctx, tenantID, key)
+	existingAsset, same, name, err := s.findStoredRepository(ctx, tenantID, key)
 	if err != nil {
 		return nil, nil, none, err
 	}
@@ -2192,21 +2192,21 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	// The name is taken: by another request that stored the repository a moment
 	// ago, or by an asset of another kind.
 	taken := func(conflict error) (*assetdom.Asset, *assetdom.RepositoryExtension, CreateOutcome, error) {
-		if stored, same, err := s.findStoredRepository(ctx, tenantID, key); err == nil && stored != nil {
+		if stored, same, _, err := s.findStoredRepository(ctx, tenantID, key); err == nil && stored != nil {
 			return merge(stored, same)
 		}
 		return nil, nil, none, conflict
 	}
-	exists, err := s.repo.ExistsByName(ctx, tenantID, key.Name())
+	exists, err := s.repo.ExistsByName(ctx, tenantID, name)
 	if err != nil {
 		return nil, nil, none, fmt.Errorf("failed to check asset existence: %w", err)
 	}
 	if exists {
-		return taken(assetdom.AlreadyExistsError(key.Name()))
+		return taken(assetdom.AlreadyExistsError(name))
 	}
 
 	// Create the base asset with Repository type
-	a, err := assetdom.NewAsset(key.Name(), assetdom.AssetTypeRepository, criticality)
+	a, err := assetdom.NewAsset(name, assetdom.AssetTypeRepository, criticality)
 	if err != nil {
 		return nil, nil, none, err
 	}

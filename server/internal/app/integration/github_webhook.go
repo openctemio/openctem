@@ -217,7 +217,7 @@ func (s *IntegrationService) HandleGitHubPush(ctx context.Context, tenantID shar
 	if ev.Host != "" {
 		named.HTMLURL = "https://" + ev.Host + "/" + ev.RepoFullName
 	}
-	ext, err := s.storedRepository(ctx, tenantID, hostKey(assetdom.ProviderGitHub, named))
+	ext, _, err := s.storedRepository(ctx, tenantID, hostKey(assetdom.ProviderGitHub, named))
 	if err != nil {
 		return false, fmt.Errorf("find the pushed repository: %w", err)
 	}

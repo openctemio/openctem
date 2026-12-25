@@ -26,28 +26,30 @@ func keyOf(input CreateRepositoryAssetInput) cirun.RepositoryKey {
 }
 
 // findStoredRepository returns the stored repository an add request names,
-// nil when it is a new one. Only the tenant's assets are looked at.
-func (s *AssetService) findStoredRepository(ctx context.Context, tenantID shared.ID, k cirun.RepositoryKey) (a *assetdom.Asset, same bool, err error) {
+// nil and the name to store it under when it is a new one. Only the tenant's
+// assets are looked at.
+func (s *AssetService) findStoredRepository(ctx context.Context, tenantID shared.ID, k cirun.RepositoryKey) (a *assetdom.Asset, same bool, name string, err error) {
+	name = k.NewName(nil)
 	if tenantID.IsZero() {
-		return nil, false, nil
+		return nil, false, name, nil
 	}
 	if s.repoIdentity == nil {
-		a, err = s.repo.GetByName(ctx, tenantID, k.Name())
+		a, err = s.repo.GetByName(ctx, tenantID, name)
 		if err != nil || a == nil || a.Type() != assetdom.AssetTypeRepository {
-			return nil, false, nil //nolint:nilerr // not found: the create says what is wrong
+			return nil, false, name, nil //nolint:nilerr // not found: the create says what is wrong
 		}
-		return a, true, nil
+		return a, true, name, nil
 	}
 	stored, err := s.repoIdentity.RepositoryCandidates(ctx, tenantID, k.IDs(), append(k.Names(), k.ShortName()))
 	if err != nil {
-		return nil, false, err
+		return nil, false, "", err
 	}
 	c, same := k.Match(stored)
 	if c == nil {
-		return nil, false, nil
+		return nil, false, k.NewName(stored), nil
 	}
 	a, err = s.repo.GetByID(ctx, tenantID, c.AssetID)
-	return a, same, err
+	return a, same, name, err
 }
 
 // withoutStoredIdentity leaves out of an add request what already identifies

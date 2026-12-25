@@ -894,8 +894,11 @@ choice afterwards).
   short name when it is the only one. A server is its host and port: two
   code hosts on one machine are two servers, and an id counts only when their
   kinds do not differ. An SSH address says nothing about the port, so with one
-  the path must match. New assets are named with the port, as CI names them
-  (`gitlab.example.com:8443/acme/shop`). A request without an address finds the
+  the path must match. New assets are named `host/path` without the port, as
+  every report names them; when another stored repository has that host and
+  path, the port tells them apart (`gitlab.example.com:8443/acme/shop`). A CI
+  report may name its repository with or without the port and lands on the
+  repository of its run. A request without an address finds the
   only repository of that path, but never moves its default branch: it does not
   say which server it means. Repository
   import and CI use the same lookup (`cirun.RepositoryKey`); CI does not take a

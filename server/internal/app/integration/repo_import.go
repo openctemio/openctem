@@ -305,14 +305,13 @@ func (s *IntegrationService) upsertRepositoryAsset(ctx context.Context, tenantID
 		return ext.AssetID(), false, nil
 	}
 
-	stored, err := s.storedRepository(ctx, tenantID, key)
+	stored, name, err := s.storedRepository(ctx, tenantID, key)
 	if err != nil {
 		return shared.ID{}, false, err
 	}
 	if stored != nil {
 		return refresh(stored)
 	}
-	name := key.Name()
 
 	a, err := assetdom.NewAssetWithTenant(tenantID, name, assetdom.AssetTypeRepository, assetdom.CriticalityMedium)
 	if err != nil {
@@ -349,42 +348,42 @@ func hostKey(provider assetdom.Provider, r scm.Repository) cirun.RepositoryKey {
 }
 
 // storedRepository returns the repository of the tenant that the key names,
-// nil when there is none. Without the lookup by identity it is found by name.
-func (s *IntegrationService) storedRepository(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryExtension, error) {
+// nil and the name to store it under when there is none. Without the lookup by identity it is found by name.
+func (s *IntegrationService) storedRepository(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryExtension, string, error) {
 	if s.repoIdentity == nil {
-		return s.repositoryNamed(ctx, tenantID, key.Path, key.Name()), nil
+		return s.repositoryNamed(ctx, tenantID, key.Path, key.NewName(nil)), key.NewName(nil), nil
 	}
-	c, err := s.repositoryOfKey(ctx, tenantID, key)
+	c, name, err := s.repositoryOfKey(ctx, tenantID, key)
 	if c == nil || err != nil {
-		return nil, err
+		return nil, name, err
 	}
 	ext, err := s.repoExtRepo.GetByAssetID(ctx, c.AssetID)
 	if errors.Is(err, shared.ErrNotFound) {
-		return nil, nil
+		return nil, name, nil
 	}
-	return ext, err
+	return ext, name, err
 }
 
 // repositoryOfKey looks for the id first: a sync asks for each repository, most
 // are stored with their id, and the lookup by name reads all of them.
-func (s *IntegrationService) repositoryOfKey(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryCandidate, error) {
+func (s *IntegrationService) repositoryOfKey(ctx context.Context, tenantID shared.ID, key cirun.RepositoryKey) (*assetdom.RepositoryCandidate, string, error) {
 	if ids := key.IDs(); len(ids) > 0 {
 		withID, err := s.repoIdentity.RepositoryCandidates(ctx, tenantID, ids, nil)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if c := key.MatchID(withID); c != nil {
-			return c, nil
+			return c, key.NewName(nil), nil
 		}
 	}
 	candidates, err := s.repoIdentity.RepositoryCandidates(ctx, tenantID, key.IDs(), key.Names())
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if c, same := key.Match(candidates); same {
-		return c, nil
+		return c, key.NewName(nil), nil
 	}
-	return nil, nil
+	return nil, key.NewName(candidates), nil
 }
 
 // renameToCanonical gives an existing repository asset its host/path name
@@ -394,7 +393,7 @@ func (s *IntegrationService) renameToCanonical(ctx context.Context, tenantID, as
 	if s.repoIdentity == nil || key.Server.Host == "" {
 		return
 	}
-	canonical := key.Name()
+	canonical := key.NewName(nil)
 	oldName := ""
 	if a, err := s.assetRepo.GetByID(ctx, tenantID, assetID); err == nil && a != nil {
 		oldName = a.Name()
@@ -403,6 +402,10 @@ func (s *IntegrationService) renameToCanonical(ctx context.Context, tenantID, as
 		return
 	}
 	renamed, err := s.repoIdentity.RenameRepositoryAsset(ctx, tenantID, assetID, canonical)
+	if err == nil && !renamed && key.Server.Port != "" {
+		canonical = key.Name() // the name without the port is taken
+		renamed, err = s.repoIdentity.RenameRepositoryAsset(ctx, tenantID, assetID, canonical)
+	}
 	if err != nil {
 		s.logger.Warn("repository asset not renamed", "asset_id", assetID.String(), "error", err)
 		return

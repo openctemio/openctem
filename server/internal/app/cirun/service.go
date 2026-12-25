@@ -586,11 +586,9 @@ func (s *Service) checkRepositoryBinding(ctx context.Context, tenantID shared.ID
 		return nil, nil
 	}
 	name := asset.NormalizeName(c.CanonicalRepository(), asset.AssetTypeRepository, "")
-	names := []string{name}
-	if withPort := c.RepositoryKey("").Name(); withPort != name {
-		names = append(names, withPort)
-	}
-	for _, name := range names {
+	names := []string{name, c.RepositoryKey("").Name(), cirun.NameWithoutPort(name)}
+	slices.Sort(names)
+	for _, name := range slices.Compact(names) {
 		bound, err := s.repo.RepositoryBoundElsewhere(ctx, tenantID, cfg.Provider, cfg.Issuer, name, c.RepositoryID)
 		if err != nil {
 			return nil, fmt.Errorf("check repository binding: %w", err)
@@ -1012,8 +1010,8 @@ func namesRepository(stored string, c cirun.Claims) bool {
 // id (a renamed repository keeps its asset), or of this pipeline when its
 // token signs no id; the asset with that id on the
 // same server (repository import, an added repository); the asset with the same
-// path there; else a new one named host/path, with the port of a server that
-// has its own. An asset found under another path is renamed when the name is
+// path there; else a new one named host/path, with the port when another one
+// has that name. An asset found under another path is renamed when the name is
 // free; a name that only leaves out the port stays. The id is recorded on
 // the asset so repository import finds it too.
 func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID, c cirun.Claims, key cirun.PipelineKey, name string) (*asset.Asset, error) {
@@ -1023,9 +1021,7 @@ func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID
 		return s.repositoryAsset(ctx, tenantID, name)
 	}
 	repo := c.RepositoryKey(repoID)
-	if repo.Server.Port != "" {
-		norm = repo.Name()
-	}
+	norm = cirun.NameWithoutPort(norm)
 	var id shared.ID
 	var found bool
 	var err error
@@ -1035,7 +1031,10 @@ func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID
 		id, found, err = s.pipelineRepository(ctx, tenantID, key, repo)
 	}
 	if err == nil && !found {
-		id, found, err = s.storedRepository(ctx, tenantID, c, repo)
+		var newName string
+		if id, found, newName, err = s.storedRepository(ctx, tenantID, c, repo); newName != "" {
+			norm = newName
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -1052,6 +1051,10 @@ func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID
 		}
 	} else if a.Name() != norm && !namesRepository(a.Name(), c) {
 		renamed, err := s.identity.RenameRepositoryAsset(ctx, tenantID, a.ID(), norm)
+		if err == nil && !renamed && repo.Server.Port != "" {
+			norm = repo.Name() // the name without the port is taken
+			renamed, err = s.identity.RenameRepositoryAsset(ctx, tenantID, a.ID(), norm)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1089,30 +1092,32 @@ func (s *Service) pipelineRepository(ctx context.Context, tenantID shared.ID, ke
 	return id, a != nil && k.AtHost(a.Name()), nil
 }
 
-// storedRepository finds the stored repository a job reports for. A row that
+// storedRepository finds the stored repository a job reports for, or says how
+// to name a new one. A row that
 // does not say which server it is on is not taken: a report must not land on
 // a guess. A job that knows the repository by its checkout address only takes
 // the one row of that path on the host, whatever its port.
-func (s *Service) storedRepository(ctx context.Context, tenantID shared.ID, c cirun.Claims, k cirun.RepositoryKey) (shared.ID, bool, error) {
+func (s *Service) storedRepository(ctx context.Context, tenantID shared.ID, c cirun.Claims, k cirun.RepositoryKey) (id shared.ID, found bool, newName string, err error) {
 	if c.RepositoryAddress != "" {
 		stored, err := s.identity.RepositoryCandidatesAnyPort(ctx, tenantID, k.Server.Host, k.Path)
 		if err != nil {
-			return shared.ID{}, false, err
+			return shared.ID{}, false, "", err
 		}
 		if m := k.MatchCheckout(stored); m != nil {
-			return m.AssetID, true, nil
+			return m.AssetID, true, "", nil
 		}
-		return shared.ID{}, false, nil
+		return shared.ID{}, false, k.NewName(stored), nil
 	}
 	stored, err := s.identity.RepositoryCandidates(ctx, tenantID, k.IDs(), k.Names())
 	if err != nil {
-		return shared.ID{}, false, err
+		return shared.ID{}, false, "", err
 	}
+	newName = k.NewName(stored)
 	stored = slices.DeleteFunc(stored, func(c asset.RepositoryCandidate) bool { return !k.NamesServer(c) })
 	if c, same := k.Match(stored); c != nil && same {
-		return c.AssetID, true, nil
+		return c.AssetID, true, "", nil
 	}
-	return shared.ID{}, false, nil
+	return shared.ID{}, false, newName, nil
 }
 
 // repositoryRenamedEvent records that a CI run renamed the repository asset

@@ -1,6 +1,7 @@
 package cirun
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strings"
@@ -107,14 +108,31 @@ func NewRepositoryKey(provider asset.Provider, repoID, fullName string, addresse
 	return k
 }
 
-// Name is the asset name of the repository: host/path, the one CI gives it
-// (with the port of a server that has its own), or the path without a known
-// host.
+// Name is the full name of the repository: host/path, with the port of a
+// server that has its own, or the path without a known host.
 func (k RepositoryKey) Name() string {
 	if k.Server.Host == "" {
 		return k.Path
 	}
 	return k.Server.String() + "/" + k.Path
+}
+
+// NewName is the name a repository is stored under for the first time:
+// host/path, as every report names it. Only when another stored repository
+// has that host and path does the port tell the two apart.
+func (k RepositoryKey) NewName(stored []asset.RepositoryCandidate) string {
+	if k.Server.Host == "" {
+		return k.Path
+	}
+	if k.Server.PortKnown && slices.ContainsFunc(stored, func(c asset.RepositoryCandidate) bool { return k.AtHost(c.Name) }) {
+		return k.nameWithPort()
+	}
+	return k.Server.Host + "/" + k.Path
+}
+
+// nameWithPort is host:port/path, also for the usual port.
+func (k RepositoryKey) nameWithPort() string {
+	return k.Server.Host + ":" + cmp.Or(k.Server.Port, "443") + "/" + k.Path
 }
 
 // IDs is what to look the id up with.
@@ -128,12 +146,13 @@ func (k RepositoryKey) IDs() []string {
 // RepoID is the code host's id, "" when not given.
 func (k RepositoryKey) RepoID() string { return k.repoID }
 
-// Names is what to look the path up with. Older imports named a repository
-// without the port of its server.
+// Names is what to look the path up with: with and without the port.
 func (k RepositoryKey) Names() []string {
 	out := []string{k.Path, k.Name()}
 	if k.Server.Port != "" {
 		out = append(out, k.Server.Host+"/"+k.Path)
+	} else if k.Server.PortKnown {
+		out = append(out, k.nameWithPort())
 	}
 	return out
 }

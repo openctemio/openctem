@@ -144,7 +144,7 @@ func TestCIRepositoryPort_Jenkins(t *testing.T) {
 			t.Errorf("stored %v", got)
 		}
 	})
-	t.Run("the only one was made by a job, its port in the name", func(t *testing.T) {
+	t.Run("the only one was made by a job", func(t *testing.T) {
 		r, job := setup(t)
 		first := job("api", at8443)
 		if got := job("api-two", at3000); got != first || len(r.repositoryNames()) != 1 {
@@ -175,7 +175,7 @@ func TestCIRepositoryPort_Jenkins(t *testing.T) {
 		r, job := setup(t)
 		id := job("api", at8443)
 		r.storedAs("git.example.com:3000/acme/api", "acme/api", "https://git.example.com:3000/acme/api")
-		if got := job("api", at3000); got != id || r.repositoryNames()[id] != "git.example.com:8443/acme/api" {
+		if got := job("api", at3000); got != id || r.repositoryNames()[id] != reportedAPI {
 			t.Errorf("the job reports on %s, want %s; stored %v", got, id, r.repositoryNames())
 		}
 	})
@@ -188,11 +188,15 @@ func TestCIRepositoryPort_Jenkins(t *testing.T) {
 	})
 }
 
+// reportedAPI is how every report names acme/api on git.example.com, whatever
+// the port of the server.
+const reportedAPI = "git.example.com/acme/api"
+
 // A report never names a port. The job's findings land on its repository on
 // the server with its own port, not on the one of the same path beside it, and
 // a report on that path elsewhere is refused.
 func TestCIRepositoryPort_ReportWithoutThePort(t *testing.T) {
-	const address, reported = "https://git.example.com:8443/acme/api", "git.example.com/acme/api"
+	const address, reported = "https://git.example.com:8443/acme/api", reportedAPI
 	sarif := map[string]any{"version": "2.1.0", "runs": []any{map[string]any{
 		"tool": map[string]any{"driver": map[string]any{"name": "semgrep"}},
 		"results": []any{map[string]any{"ruleId": "go.weak-hash", "level": "error", "message": map[string]any{"text": "Weak hash"},
@@ -211,8 +215,9 @@ func TestCIRepositoryPort_ReportWithoutThePort(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := newProviderRig(t)
 			r.svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(r.db))
-			want := 1
+			want, name := 1, reported
 			if c.stored {
+				name = "git.example.com:8443/acme/api"
 				r.storedAs("git.example.com:8443/acme/api", "acme/api", address)
 				r.storedAs(reported, "acme/api", "https://"+reported)
 				want = 2
@@ -239,7 +244,7 @@ func TestCIRepositoryPort_ReportWithoutThePort(t *testing.T) {
 				JOIN assets a ON a.id = f.asset_id WHERE f.tenant_id = $1`, r.tenant.String()).Scan(&on); err != nil {
 				t.Fatal(err)
 			}
-			if on != "git.example.com:8443/acme/api" {
+			if on != name {
 				t.Errorf("the finding is on %q", on)
 			}
 			if got := r.repositoryNames(); len(got) != want {

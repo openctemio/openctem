@@ -134,8 +134,8 @@ func TestRepositoryImport_ServerOnItsOwnPort(t *testing.T) {
 		for _, s := range r.all(t) {
 			ids[s.name] = s.repoID
 		}
-		if len(ids) != 3 || ids["git.example.com:8443/acme/shop"] != "42" || ids["git.example.com:3000/acme/shop"] != "42" ||
-			ids["git.example.com:3000/other/shop"] != "43" {
+		if len(ids) != 3 || ids["git.example.com/acme/shop"] != "42" || ids["git.example.com:3000/acme/shop"] != "42" ||
+			ids["git.example.com/other/shop"] != "43" {
 			t.Errorf("stored %v", ids)
 		}
 	})
@@ -148,9 +148,23 @@ func TestRepositoryImport_ServerOnItsOwnPort(t *testing.T) {
 			t.Errorf("%d assets, want one", len(got))
 		}
 		for _, s := range got {
-			if s.name != "git.example.com:8443/acme/store" {
+			if s.name != "git.example.com/acme/store" {
 				t.Errorf("named %s", s.name)
 			}
+		}
+	})
+	t.Run("the server with the usual port comes second", func(t *testing.T) {
+		r := newImportRig(t)
+		for range 2 {
+			r.load(t, at8443, "42", "acme/shop")
+			r.load(t, "https://git.example.com", "42", "acme/shop")
+		}
+		names := map[string]string{}
+		for _, s := range r.all(t) {
+			names[s.name] = s.web
+		}
+		if len(names) != 2 || names["git.example.com/acme/shop"] != at8443+"/acme/shop" || names["git.example.com:443/acme/shop"] != "https://git.example.com/acme/shop" {
+			t.Errorf("stored %v", names)
 		}
 	})
 	t.Run("the usual port written out", func(t *testing.T) {
