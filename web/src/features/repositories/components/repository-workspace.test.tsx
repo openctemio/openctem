@@ -139,6 +139,13 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     expect(screen.queryByText(/^private$/i)).toBeNull()
   })
 
+  it('shows nothing for an empty visibility', () => {
+    state.repository = { default_branch: 'develop', visibility: '' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('develop')).toBeInTheDocument()
+    expect(screen.queryByText(/^(private|internal|public|unknown)$/i)).toBeNull()
+  })
+
   it('shows them once they are known', () => {
     state.repository = { default_branch: 'develop', visibility: 'internal' }
     render(<RepositoryWorkspace repositoryId="r1" />)
