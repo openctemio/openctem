@@ -339,7 +339,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 
 // RunPath is the console page of a CI run: the runs view of the CI/CD page
 // with the run open.
-func RunPath(id shared.ID) string { return "/ci-cd?view=runs&run=" + id.String() }
+func RunPath(id shared.ID) string { return weblink.CIRun(id.String()) }
 
 // storedVerdict returns the verdict a run already has.
 func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, error) {

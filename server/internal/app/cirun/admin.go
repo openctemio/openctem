@@ -18,6 +18,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stepup"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // ---------------------------------------------------------- trust configs --
@@ -649,7 +650,7 @@ func (s *Service) announceLoosened(ctx context.Context, tenantID shared.ID, a Ac
 		Title:   "CI gate policy loosened: " + policyName(p),
 		Body: fmt.Sprintf("%s changed the CI gate policy for %s so that more findings pass (%s).",
 			nonEmpty(a.Email, "an administrator"), policyName(p), what),
-		URL: "/ci-cd?tab=setup", Aggregate: "ci_gate_policy", AggregateID: &pid,
+		URL: weblink.CIGate, Aggregate: "ci_gate_policy", AggregateID: &pid,
 		Metadata: map[string]any{"action": "policy_loosened", "scope": policyName(p), "loosened": loosened},
 	}))
 }
@@ -749,7 +750,7 @@ func (s *Service) CreateOverride(ctx context.Context, tenantID shared.ID, in Ove
 		Title: "CI break-glass created: " + repo.Name(),
 		Body: fmt.Sprintf("%s let commit %s of %s pass the CI gate until %s. Reason: %s",
 			nonEmpty(a.Email, "an administrator"), shortSHA(o.CommitSHA), repo.Name(), notifymsg.Time(o.ExpiresAt), o.Reason),
-		URL: "/ci-cd?tab=setup", Aggregate: "ci_gate_override", AggregateID: &oid,
+		URL: weblink.CIBreakGlass, Aggregate: "ci_gate_override", AggregateID: &oid,
 		Metadata: map[string]any{"action": "created", "repository": repo.Name(), "commit_sha": o.CommitSHA,
 			"expires_at": o.ExpiresAt.Format(time.RFC3339)},
 	}))
