@@ -59,6 +59,7 @@ import type { TransitionDecision } from '../../api/use-finding-transitions'
 import { useTriageSession } from '../../hooks/use-triage-session'
 import { isFindingChanged } from '../../lib/finding-conflict'
 import { isTriageLocked } from '../../lib/finding-detail'
+import { methodReason } from '../detail/verification-plan-text'
 import { firstReason } from '../../lib/transition-reasons'
 import { triageActionFor, type TriageAction } from '../../lib/triage-keys'
 import {
@@ -217,7 +218,9 @@ export function TriageMode() {
   const { data: retests } = useFindingRetests(mayRetest ? shown.id : null)
   const canRetest = mayRetest && retests?.can_retest === true
   const retestOffReason =
-    mayRetest && retests && !canRetest ? toDisplayText(retests.reason, 160) : undefined
+    mayRetest && retests && !canRetest
+      ? methodReason(t, toDisplayText(retests.reason, 160))
+      : undefined
   // The finding the question is about.
   const [retestId, setRetestId] = useState<string | null>(null)
 

@@ -488,11 +488,17 @@ describe('TriageMode decisions, part 2', () => {
 
   it('Retest is off, with the reason, when there is nothing to retest', async () => {
     seed(2)
-    retestState.set(id(1), { can_retest: false, reason: 'No sensor can check this rule again.' })
+    // The API sends a code; the person reads the words the finding page uses.
+    retestState.set(id(1), { can_retest: false, reason: 'reimport_to_verify' })
+    const reason =
+      'Imported from a scan report: import a newer report of the same scan to re-check it, or attach a retest check.'
     await ready()
     const button = screen.getByRole('button', { name: /Retest/ })
     expect(button).toBeDisabled()
-    expect(button).toHaveTextContent('No sensor can check this rule again.')
+    expect(button).toHaveAccessibleDescription(`Retest is off: ${reason}`)
+    // The whole sentence is on screen, not one cut line inside the button.
+    expect(screen.getByTestId('triage-retest-off')).toHaveTextContent(reason)
+    expect(screen.getByTestId('triage-retest-off')).not.toHaveClass('truncate')
     press('r')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(requestRetest).not.toHaveBeenCalled()
