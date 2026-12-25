@@ -732,6 +732,7 @@
   "scans.ci.newRepos.blockOnlyHere": "This blocks it in this connection only. Another connection that accepts it still lets it in.",
   "scans.ci.newRepos.blockTitle": "Block {name}?",
   "scans.ci.newRepos.blocked": "{name} blocked",
+  "scans.ci.newRepos.blockedSeenAs": "Now {name}, still blocked",
   "scans.ci.newRepos.blockedTitle": "Blocked",
   "scans.ci.newRepos.count": "{count, plural, one {# job} other {# jobs}}",
   "scans.ci.newRepos.description": "Jobs of a project seen for the first time are refused until you approve the project or its top-level group.",
