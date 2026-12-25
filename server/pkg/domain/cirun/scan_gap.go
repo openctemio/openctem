@@ -12,7 +12,7 @@ const (
 	// ScanGapMissing: nothing did it. It fails the gate.
 	ScanGapMissing = "missing"
 	// ScanGapNotStated: a tool that can do it ran and did not say what it
-	// did. A note: failing would stop every project with an older runner.
+	// did (an uploaded file, for example). A note, since it may be done.
 	ScanGapNotStated = "not_stated"
 	// ScanGapNotSeenYet: the run did something else with a tool that can do
 	// it, and jobs of the pipeline report in runs of their own, so another

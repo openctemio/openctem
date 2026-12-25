@@ -153,13 +153,13 @@ func toCICoverage(r *cirun.RepositoryCoverage) CIRepositoryCoverage {
 
 // GetCoverage handles GET /api/v1/ci/coverage
 // @Summary      Repository coverage
-// @Description  Repository x capability (sast, sca, secrets, iac) coverage from any executor: CI pipelines (their default-branch runs and the tools they reported) and daemon scans. A capability is fresh while its pipeline runs within its cadence (30 days for a scan), stale up to 90 days, never after. Gaps first (an expected capability not fresh), then uncovered, by criticality. Only repositories in the caller's data scope. Template drift lists reusable workflows whose pipelines run different versions.
+// @Description  Repository x capability (sast, sca, secrets, iac) coverage from any executor: CI pipelines (their default-branch runs and the tools they reported) and daemon scans. A capability is fresh while its pipeline runs within its cadence (30 days for a scan), stale up to 90 days, never after, and unknown when a tool of several kinds ran and did not say which. Gaps first (an expected capability not fresh), then uncovered, by criticality. Only repositories in the caller's data scope. Template drift lists reusable workflows whose pipelines run different versions.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
 // @Param        filter query string false "gap, uncovered or covered"
 // @Param        capability query string false "sast, sca, secrets or iac (with state)"
-// @Param        state query string false "fresh, stale or never (with capability)"
+// @Param        state query string false "fresh, stale, never or unknown (with capability)"
 // @Param        expected query bool false "Only repositories marked as expected"
 // @Param        criticality query string false "critical, high, medium, low or none"
 // @Param        search query string false "Repository name"
@@ -194,7 +194,7 @@ func (h *CIAdminHandler) GetCoverage(w http.ResponseWriter, r *http.Request) {
 	switch in.State {
 	case "", cirun.CoverageFresh, cirun.CoverageStale, cirun.CoverageNever, cirun.CoverageUnknown:
 	default:
-		apierror.BadRequest("state must be fresh, stale or never").WriteJSON(w)
+		apierror.BadRequest("state must be fresh, stale, never or unknown").WriteJSON(w)
 		return
 	}
 	paging, ok := listPage(w, r, 25)

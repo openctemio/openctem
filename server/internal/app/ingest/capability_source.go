@@ -175,6 +175,26 @@ func ReportFindingSources(report *ctis.Report) []string {
 	return out
 }
 
+// TechniqueSources returns the finding source of each technique the receiver
+// knows, for a query that reads stored report headers by the same table.
+func TechniqueSources() map[string]string {
+	out := make(map[string]string, len(techniqueSource))
+	for t, src := range techniqueSource {
+		out[string(t)] = string(src)
+	}
+	return out
+}
+
+// CapabilitySources returns the finding source of each capability id
+// (without its version), for the same use as TechniqueSources.
+func CapabilitySources() map[string]string {
+	out := make(map[string]string, len(capabilitySource))
+	for id, src := range capabilitySource {
+		out[id] = string(src)
+	}
+	return out
+}
+
 // ReportStatesTechnique reports whether the report's tool named exactly one
 // technique the receiver knows. Then ReportFindingSources is what it did; of
 // several only the first would be a source, so that states nothing.

@@ -1,5 +1,15 @@
 package postgres
 
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/internal/app/ingest"
+)
+
 // What a scan really did (docs/architecture/ci-runner-identity.md, "What a
 // scan did"). Four readers share this rule: coverage from pipelines, coverage
 // from sensor scans, the gate's expected scans, and the clearing of a failure
@@ -48,16 +58,30 @@ func ciKindUnknownSQL(label, kinds, kind string) string {
 }
 
 // reportLabelSQL is the label of a sensor's report, from its stored header:
-// the capability of the task it ran, else the one technique its tool names.
-// Neither: not stated.
+// the capability of the task it ran, else the one technique its tool names,
+// both by the tables ingest files findings with (capabilityCase,
+// techniqueCase). Neither, or one ingest does not know: not stated.
 func reportLabelSQL(header, tool string) string {
 	capability := `split_part(COALESCE(` + header + `->'metadata'->'extensions'->'io.openctem'->>'capability', ''), '@', 1)`
+	techniques := header + `->'tool'->'techniques'`
 	return `(SELECT jsonb_build_object('name', ` + tool + `, 'stated', s.source IS NOT NULL,
 				'sources', CASE WHEN s.source IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(s.source) END)
-			FROM (SELECT CASE ` + capability + `
-				WHEN 'sast.code' THEN 'sast' WHEN 'sca.deps' THEN 'sca' WHEN 'sbom.generate' THEN 'sca'
-				WHEN 'secrets.code' THEN 'secret' WHEN 'iac.misconfig' THEN 'iac' WHEN 'container.image' THEN 'container'
-				WHEN '' THEN CASE WHEN jsonb_typeof(` + header + `->'tool'->'techniques') = 'array'
-					AND jsonb_array_length(` + header + `->'tool'->'techniques') = 1 THEN ` + header + `->'tool'->'techniques'->>0 END
-				ELSE 'other' END AS source) s)`
+			FROM (SELECT COALESCE(CASE ` + capability + capabilityCase + ` END,
+				CASE WHEN jsonb_typeof(` + techniques + `) = 'array' AND jsonb_array_length(` + techniques + `) = 1
+					THEN CASE ` + techniques + `->>0` + techniqueCase + ` END END) AS source) s)`
+}
+
+var (
+	capabilityCase = sourceCases(ingest.CapabilitySources())
+	techniqueCase  = sourceCases(ingest.TechniqueSources())
+)
+
+// sourceCases writes a table of ingest as the WHEN branches of a CASE. The
+// table is part of the program, never input.
+func sourceCases(table map[string]string) string {
+	var b strings.Builder
+	for _, k := range slices.Sorted(maps.Keys(table)) {
+		b.WriteString(` WHEN ` + pq.QuoteLiteral(k) + ` THEN ` + pq.QuoteLiteral(table[k]))
+	}
+	return b.String()
 }

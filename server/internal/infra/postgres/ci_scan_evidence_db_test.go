@@ -10,6 +10,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -224,6 +225,47 @@ func TestCoverageObservations_SensorScan(t *testing.T) {
 	}
 }
 
+// The label read from a stored header names the source ingest files the
+// findings under, for every technique and capability of ingest's tables; one
+// ingest does not know states nothing.
+func TestReportLabel_SameTablesAsIngest(t *testing.T) {
+	ctx := context.Background()
+	f := newEvidenceFixture(ctx, t)
+	check := func(name string, header map[string]any, want string) {
+		t.Helper()
+		raw, err := json.Marshal(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var label string
+		//nolint:gosec // G202: reportLabelSQL is a fixed SQL fragment
+		if err := f.db.QueryRowContext(ctx, `SELECT `+reportLabelSQL("h.header", "'trivy'")+` FROM (SELECT $1::jsonb AS header) h`, string(raw)).Scan(&label); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var got cirun.ToolLabel
+		if err := json.Unmarshal([]byte(label), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Stated != (want != "") || strings.Join(got.Sources, ",") != want {
+			t.Errorf("%s: stated %v sources %v, want %q", name, got.Stated, got.Sources, want)
+		}
+	}
+	technique := func(names ...string) map[string]any { return map[string]any{"techniques": names} }
+	capability := func(ref string) map[string]any {
+		return map[string]any{"extensions": map[string]any{"io.openctem": map[string]any{"capability": ref}}}
+	}
+	for name, src := range ingest.TechniqueSources() {
+		check(name, map[string]any{"tool": technique(name)}, src)
+	}
+	for id, src := range ingest.CapabilitySources() {
+		check(id, map[string]any{"metadata": capability(id + "@1"), "tool": technique("manual")}, src)
+	}
+	check("unknown technique", map[string]any{"tool": technique("crystal")}, "")
+	check("two techniques", map[string]any{"tool": technique("iac", "sca")}, "")
+	check("unknown capability", map[string]any{"metadata": capability("acme.scan@1")}, "")
+	check("unknown capability, known technique", map[string]any{"metadata": capability("acme.scan@1"), "tool": technique("iac")}, "iac")
+}
+
 // A carried failure goes away only with a report that did that scan.
 func TestClearCarriedCapabilities_WhatTheReportDid(t *testing.T) {
 	ctx := context.Background()
@@ -235,7 +277,7 @@ func TestClearCarriedCapabilities_WhatTheReportDid(t *testing.T) {
 	}{
 		{"S8 only IaC ran again", `{"name":"trivy","sources":["iac"],"stated":true}`, []string{"sca", "secrets"}},
 		{"S9 SCA ran again", `{"name":"trivy","sources":["sca"],"stated":true}`, []string{"secrets"}},
-		{"S10 an old runner did not say", `{"name":"trivy","sources":["container"]}`, []string{"sca", "secrets"}},
+		{"S10 an uploaded file did not say", `{"name":"trivy","sources":["container"]}`, []string{"sca", "secrets"}},
 		{"a tool of one kind", `{"name":"gitleaks"}`, []string{"sca"}},
 		{"a tool nobody knows", `{"name":"who"}`, []string{"sca", "secrets"}},
 	} {
