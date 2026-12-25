@@ -109,16 +109,6 @@ type Match struct {
 	JobStatus string
 }
 
-// CoverageQuery asks how completely tasks are recorded: those of one run
-// (RunID), or those that ran in a window (From, To).
-type CoverageQuery struct {
-	RunID    *shared.ID
-	From, To time.Time
-	// Addr: the question is about an address, so a task whose hosts lack
-	// their addresses, or whose own address is unknown, cannot be ruled out.
-	Addr bool
-}
-
 // ToolCoverage counts the tasks of one tool that a sensor took.
 type ToolCoverage struct {
 	Tool  string
@@ -126,8 +116,16 @@ type ToolCoverage struct {
 	// Unrecorded tasks have no run log, or one that does not say every host
 	// (none, or more than are kept).
 	Unrecorded int
-	// UnknownSource tasks are recorded, but not the address they left from.
+	// UnknownSource tasks are recorded, but not the address they left from
+	// (counted for a question about an address).
 	UnknownSource int
+}
+
+// Found are the recorded matches of one question: of each kind the newest,
+// at most Query.Limit, and Total of both, each counted to at most MaxLookupRows.
+type Found struct {
+	Matches []Match
+	Total   int
 }
 
 // Repository stores and reads run logs. Every method is tenant-scoped.
@@ -139,15 +137,20 @@ type Repository interface {
 	// ListForRun reads a run's tasks and a page of their hosts, most
 	// requests first.
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
-	// Lookup finds the tasks that match q, newest first.
-	Lookup(ctx context.Context, tenantID shared.ID, q Query) ([]Match, error)
-	// Jobs finds the jobs a sensor took in q's window whose own target list
-	// holds the looked up host or address, or may hold it (Held is never
-	// HeldNo), newest first. It reads a bounded amount: unread is how many
-	// jobs of the window it did not look at (the oldest, or removed since). A
-	// job that a sensor gave back to the queue is HeldUnknown. A read of Lookup, Coverage
-	// or Jobs that the database or ctx stopped for time is ErrTooSlow.
-	Jobs(ctx context.Context, tenantID shared.ID, q Query) (jobs []JobMatch, unread int, err error)
-	// Coverage counts tasks by tool, and those without a full run log.
-	Coverage(ctx context.Context, tenantID shared.ID, q CoverageQuery) ([]ToolCoverage, error)
+	// Lookup finds the recorded tasks that match each question, one entry for
+	// each, newest first.
+	Lookup(ctx context.Context, tenantID shared.ID, qs []Query) ([]Found, error)
+	// Window reads the jobs that contact targets and that a sensor had, or may
+	// have had, between from and to, without their targets.
+	Window(ctx context.Context, tenantID shared.ID, from, to time.Time) ([]WindowJob, error)
+	// Jobs finds those of jobs, in their order, whose own target list holds or may
+	// hold the host or address of a question that ran in its window
+	// (WindowJob.Touches). It reads a bounded amount for all questions together:
+	// unread are the jobs it did not look at (the last ones, or removed since).
+	// A job that a sensor gave back to the queue is HeldUnknown. A read of
+	// Lookup, Window or Jobs that the database or ctx stopped for time is
+	// ErrTooSlow.
+	Jobs(ctx context.Context, tenantID shared.ID, qs []Query, jobs []WindowJob) (found []JobMatch, unread []WindowJob, err error)
+	// Coverage counts a run's tasks by tool, and those without a full run log.
+	Coverage(ctx context.Context, tenantID, runID shared.ID) ([]ToolCoverage, error)
 }

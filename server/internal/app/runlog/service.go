@@ -24,6 +24,8 @@ import (
 var (
 	ErrLookupSubject = fmt.Errorf("%w: give one host name or one IP address", shared.ErrValidation)
 	ErrLookupWindow  = fmt.Errorf("%w: the time window must end after it starts and span at most 90 days", shared.ErrValidation)
+	ErrLookupCount   = fmt.Errorf("%w: ask 1 to %d questions", shared.ErrValidation, MaxLookupQuestions)
+	ErrLookupSpan    = fmt.Errorf("%w: the times of all questions together cover more than 90 days: split the list, or give narrower times", shared.ErrValidation)
 )
 
 // subjects tells whether a command is about a finding (*commandlog.Service).
@@ -156,7 +158,7 @@ func (s *Service) ListForRun(ctx context.Context, tenantID, runID shared.ID, lim
 	if err != nil {
 		return RunLog{}, err
 	}
-	cov, err := s.repo.Coverage(ctx, tenantID, runlog.CoverageQuery{RunID: &runID})
+	cov, err := s.repo.Coverage(ctx, tenantID, runID)
 	if err != nil {
 		return RunLog{}, err
 	}
@@ -172,7 +174,6 @@ func contacting(cov []runlog.ToolCoverage) runlog.ToolCoverage {
 		if stage.ToolNetwork(c.Tool).TouchesTargets() {
 			sum.Tasks += c.Tasks
 			sum.Unrecorded += c.Unrecorded
-			sum.UnknownSource += c.UnknownSource
 		}
 	}
 	return sum
@@ -204,10 +205,26 @@ const (
 	AnswerNotRecorded = "not_recorded"
 )
 
+// MaxLookupQuestions bounds the questions answered together.
+const MaxLookupQuestions = 500
+
+// QuestionError is a question that cannot be asked: its place in the list, from
+// 0, and why.
+type QuestionError struct {
+	Index int
+	Err   error
+}
+
+func (e *QuestionError) Error() string { return fmt.Sprintf("question %d: %v", e.Index+1, e.Err) }
+func (e *QuestionError) Unwrap() error { return e.Err }
+
 // LookupResult is the answer to "was this us?" and what it rests on.
 type LookupResult struct {
-	Answer   string
-	Matches  []runlog.Match
+	Answer  string
+	Matches []runlog.Match
+	// Found counts the tasks that match, also those not among Matches; of the
+	// recorded ones at most runlog.MaxLookupRows of each kind are counted.
+	Found    int
 	From, To time.Time
 	// Tasks that contact targets and ran in the window; Unrecorded and
 	// UnknownSource as in runlog.ToolCoverage.
@@ -228,98 +245,209 @@ type LookupResult struct {
 // Lookup answers whether the organization's tasks sent requests to one host
 // or address, or left from that address, in a window.
 func (s *Service) Lookup(ctx context.Context, tenantID shared.ID, in LookupInput) (LookupResult, error) {
-	q := runlog.Query{IncludeFindingTasks: in.IncludeFindingTasks, Limit: runlog.MaxLookupRows}
+	res, err := s.lookup(ctx, tenantID, []LookupInput{in}, runlog.MaxLookupRows)
+	if err != nil {
+		return LookupResult{}, err
+	}
+	return res[0], nil
+}
+
+// LookupMany answers up to MaxLookupQuestions questions of one caller, in their
+// order, each as Lookup does, with the newest match of each kind. Everything is
+// read once for all of them, within the limits of one lookup.
+func (s *Service) LookupMany(ctx context.Context, tenantID shared.ID, in []LookupInput) ([]LookupResult, error) {
+	if len(in) == 0 || len(in) > MaxLookupQuestions {
+		return nil, ErrLookupCount
+	}
+	return s.lookup(ctx, tenantID, in, 1)
+}
+
+// query reads one question.
+func (s *Service) query(in LookupInput, now time.Time) (runlog.Query, error) {
+	q := runlog.Query{IncludeFindingTasks: in.IncludeFindingTasks, From: in.From, To: in.To}
 	subject := strings.TrimSpace(in.Subject)
 	if a, err := netip.ParseAddr(strings.Trim(subject, "[]")); err == nil && a.Zone() == "" {
 		q.Addr = a.Unmap()
 	} else if h := runlog.NormalizeHost(subject); h != "" && !strings.Contains(subject, "://") && !strings.Contains(subject, "/") {
 		q.Host = h
 	} else {
-		return LookupResult{}, ErrLookupSubject
+		return q, ErrLookupSubject
 	}
-	q.To = in.To
 	if q.To.IsZero() {
-		q.To = s.now()
+		q.To = now
 	}
-	q.From = in.From
 	if q.From.IsZero() {
 		q.From = q.To.Add(-DefaultLookupWindow)
 	}
 	if !q.To.After(q.From) || q.To.Sub(q.From) > runlog.MaxLookupWindow {
-		return LookupResult{}, ErrLookupWindow
+		return q, ErrLookupWindow
 	}
-	res := LookupResult{From: q.From, To: q.To, Limited: !in.IncludeFindingTasks}
+	return q, nil
+}
+
+func (s *Service) lookup(ctx context.Context, tenantID shared.ID, in []LookupInput, keep int) ([]LookupResult, error) {
+	l := lookup{tenant: tenantID, keep: keep, findings: true}
+	at, asked := make([]int, len(in)), map[runlog.Query]int{}
+	now := s.now()
+	for i, one := range in {
+		q, err := s.query(one, now)
+		if err != nil {
+			return nil, &QuestionError{Index: i, Err: err}
+		}
+		q.Limit = keep
+		// One caller asks: what one question may not see, none may.
+		l.findings = l.findings && q.IncludeFindingTasks
+		n, ok := asked[q]
+		if !ok {
+			n = len(l.qs)
+			asked[q] = n
+			l.qs = append(l.qs, q)
+		}
+		at[i] = n
+	}
+	l.res = make([]LookupResult, len(l.qs))
+	for i, q := range l.qs {
+		l.qs[i].IncludeFindingTasks = l.findings
+		l.res[i] = LookupResult{From: q.From, To: q.To, Limited: !l.findings}
+	}
+	if l.spans = runlog.MergeSpans(l.qs); l.spans.Total() > runlog.MaxLookupWindow {
+		return nil, ErrLookupSpan
+	}
 	readCtx, cancel := context.WithTimeout(ctx, lookupTime)
 	defer cancel()
-	err := s.read(readCtx, tenantID, q, &res)
+	err := s.read(readCtx, &l)
 	if errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil {
-		res.Incomplete, err = true, nil
+		for i := range l.res {
+			l.res[i].Incomplete = true
+		}
+		err = nil
 	}
 	if err != nil {
-		return LookupResult{}, fmt.Errorf("run log lookup: %w", err)
+		return nil, fmt.Errorf("run log lookup: %w", err)
 	}
+	out := make([]LookupResult, len(in))
+	for i, n := range at {
+		out[i] = l.res[n]
+		out[i].Answer = out[i].answer()
+	}
+	return out, nil
+}
+
+func (r LookupResult) answer() string {
 	switch {
-	case len(res.Matches) > 0 && res.Matches[0].Kind == runlog.MatchJob:
-		res.Answer = AnswerLikely
-	case len(res.Matches) > 0:
-		res.Answer = AnswerYes
-	case res.Incomplete || res.Unplaced > 0 || res.Unrecorded > 0 || res.UnknownSource > 0 || res.Limited:
-		res.Answer = AnswerNotRecorded
-	default:
-		res.Answer = AnswerNo
+	case len(r.Matches) > 0 && r.Matches[0].Kind == runlog.MatchJob:
+		return AnswerLikely
+	case len(r.Matches) > 0:
+		return AnswerYes
+	case r.Incomplete || r.Unplaced > 0 || r.Unrecorded > 0 || r.UnknownSource > 0 || r.Limited:
+		return AnswerNotRecorded
 	}
-	return res, nil
+	return AnswerNo
 }
 
 // lookupTime bounds the reads of one lookup.
 const lookupTime = 10 * time.Second
 
-// read fills res: the recorded matches, how complete the window's records
-// are, and, without a match, the jobs that had the host among their targets.
-func (s *Service) read(ctx context.Context, tenantID shared.ID, q runlog.Query, res *LookupResult) error {
-	var err error
-	if res.Matches, err = s.repo.Lookup(ctx, tenantID, q); err != nil {
-		return err
-	}
-	cov, err := s.repo.Coverage(ctx, tenantID, runlog.CoverageQuery{From: q.From, To: q.To, Addr: q.Addr.IsValid()})
-	if err != nil {
-		return err
-	}
-	sum := contacting(cov)
-	res.Tasks, res.Unrecorded, res.UnknownSource = sum.Tasks, sum.Unrecorded, sum.UnknownSource
-	if len(res.Matches) > 0 {
-		return nil
-	}
-	return s.planned(ctx, tenantID, q, res)
+// lookup is one read for the different questions of a caller, with their
+// results so far.
+type lookup struct {
+	tenant   shared.ID
+	qs       []runlog.Query
+	res      []LookupResult
+	spans    runlog.Spans // the times asked about
+	keep     int
+	findings bool // the caller may read tasks about findings
 }
 
-// planned adds to res the jobs whose own target list holds the looked up
-// host. A sensor records the connections that opened, so a host that did not
-// respond, or one of a job that has not reported, is known from the job only.
-func (s *Service) planned(ctx context.Context, tenantID shared.ID, q runlog.Query, res *LookupResult) error {
-	jobs, unread, err := s.repo.Jobs(ctx, tenantID, q)
+// read fills the results: the recorded matches, how complete each window's
+// records are, and, without a match, the jobs that had the host among their
+// targets.
+func (s *Service) read(ctx context.Context, l *lookup) error {
+	found, err := s.repo.Lookup(ctx, l.tenant, l.qs)
 	if err != nil {
 		return err
 	}
-	res.Incomplete = unread > 0
-	jobs = slices.DeleteFunc(jobs, func(j runlog.JobMatch) bool { return !stage.ToolNetwork(j.Task.Tool).TouchesTargets() })
-	if !q.IncludeFindingTasks {
-		jobs = s.withoutFindingTasks(ctx, tenantID, jobs)
+	for i, f := range found {
+		l.res[i].Matches, l.res[i].Found = f.Matches, f.Total
 	}
-	host := q.Host
-	if q.Addr.IsValid() {
-		host = q.Addr.String()
+	// Questions may be weeks apart: what ran only between them is dropped.
+	jobs, err := s.repo.Window(ctx, l.tenant, l.spans[0].From, l.spans[len(l.spans)-1].To)
+	if err != nil {
+		return err
 	}
-	for _, j := range jobs {
-		switch {
-		case j.Held != runlog.HeldYes:
-			res.Unplaced++
-		case len(res.Matches) < runlog.MaxLookupRows:
-			res.Matches = append(res.Matches, runlog.Match{Kind: runlog.MatchJob, Task: j.Task, Host: host, Hosts: 1,
-				FirstAt: j.From, LastAt: j.To, JobStatus: j.Status})
+	jobs = slices.DeleteFunc(jobs, func(j runlog.WindowJob) bool { return !l.spans.TouchedBy(j) })
+	contact := contactingJobs(jobs)
+	open := []int{} // the questions without a match
+	for i, q := range l.qs {
+		var sum runlog.ToolCoverage
+		for _, j := range contact {
+			j.Count(q, &sum)
+		}
+		l.res[i].Tasks, l.res[i].Unrecorded, l.res[i].UnknownSource = sum.Tasks, sum.Unrecorded, sum.UnknownSource
+		if len(l.res[i].Matches) == 0 {
+			open = append(open, i)
+		}
+	}
+	return s.planned(ctx, l, open, jobs)
+}
+
+// planned adds to the open questions the jobs whose own target list holds their
+// host. A sensor records the connections that opened, so a host that did not
+// respond, or one of a job that has not reported, is known from the job only.
+func (s *Service) planned(ctx context.Context, l *lookup, open []int, jobs []runlog.WindowJob) error {
+	if len(open) == 0 {
+		return nil
+	}
+	qs := make([]runlog.Query, len(open))
+	for i, n := range open {
+		qs[i] = l.qs[n]
+	}
+	jobs = slices.DeleteFunc(jobs, func(j runlog.WindowJob) bool {
+		return !slices.ContainsFunc(qs, func(q runlog.Query) bool { return j.Touches(q.From, q.To) })
+	})
+	runlog.NewestFirst(jobs)
+	found, unread, err := s.repo.Jobs(ctx, l.tenant, qs, jobs)
+	if err != nil {
+		return err
+	}
+	found = slices.DeleteFunc(found, func(j runlog.JobMatch) bool { return !stage.ToolNetwork(j.Task.Tool).TouchesTargets() })
+	if !l.findings {
+		found = s.withoutFindingTasks(ctx, l.tenant, found)
+	}
+	for i, q := range qs {
+		res := &l.res[open[i]]
+		res.Incomplete = slices.ContainsFunc(unread, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
+		host := q.Host
+		if q.Addr.IsValid() {
+			host = q.Addr.String()
+		}
+		for _, j := range found {
+			switch j.Held[i] {
+			case runlog.HeldNo:
+			case runlog.HeldUnknown:
+				res.Unplaced++
+			case runlog.HeldYes:
+				if res.Found++; len(res.Matches) < l.keep {
+					res.Matches = append(res.Matches, runlog.Match{Kind: runlog.MatchJob, Task: j.Task, Host: host, Hosts: 1,
+						FirstAt: j.From, LastAt: j.To, JobStatus: j.Status})
+				}
+			}
 		}
 	}
 	return nil
+}
+
+// contactingJobs are the jobs of tools that contact targets (see contacting).
+func contactingJobs(jobs []runlog.WindowJob) []runlog.WindowJob {
+	touches := map[string]bool{}
+	return slices.DeleteFunc(slices.Clone(jobs), func(j runlog.WindowJob) bool {
+		t, ok := touches[j.Tool]
+		if !ok {
+			t = stage.ToolNetwork(j.Tool).TouchesTargets()
+			touches[j.Tool] = t
+		}
+		return !t
+	})
 }
 
 // withoutFindingTasks leaves out the jobs about a finding, in one read. When
@@ -342,5 +470,5 @@ func (s *Service) withoutFindingTasks(ctx context.Context, tenantID shared.ID, j
 
 // IsInputError reports whether err is a lookup input error.
 func IsInputError(err error) bool {
-	return errors.Is(err, ErrLookupSubject) || errors.Is(err, ErrLookupWindow)
+	return errors.Is(err, ErrLookupSubject) || errors.Is(err, ErrLookupWindow) || errors.Is(err, ErrLookupCount) || errors.Is(err, ErrLookupSpan)
 }

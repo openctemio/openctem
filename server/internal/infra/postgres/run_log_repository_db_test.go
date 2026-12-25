@@ -25,9 +25,30 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
+// oneQuestion asks the store one question at a time.
+type oneQuestion struct{ *RunLogRepository }
+
+func (r oneQuestion) Lookup(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.Match, error) {
+	found, err := r.RunLogRepository.Lookup(ctx, tenantID, []runlog.Query{q})
+	if err != nil {
+		return nil, err
+	}
+	return found[0].Matches, nil
+}
+
+func (r oneQuestion) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
+	jobs, err := r.Window(ctx, tenantID, q.From, q.To)
+	if err != nil {
+		return nil, 0, err
+	}
+	runlog.NewestFirst(jobs)
+	found, unread, err := r.RunLogRepository.Jobs(ctx, tenantID, []runlog.Query{q}, jobs)
+	return found, len(unread), err
+}
+
 func TestRunLog_SaveReadLookup_DB(t *testing.T) {
 	f := newRunTasksFixture(t)
-	repo := NewRunLogRepository(&DB{DB: f.db})
+	repo := oneQuestion{NewRunLogRepository(&DB{DB: f.db})}
 	s1 := f.sensor(t, f.tenant, "edge")
 	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
 	cmd := f.command(t, f.tenant, run.ID, &s1, "completed", map[string]any{"scanner": "nuclei"})
@@ -140,7 +161,7 @@ func TestRunLog_SaveReadLookup_DB(t *testing.T) {
 // no run log or one without hosts, inside the window and organization only.
 func TestRunLog_Coverage_DB(t *testing.T) {
 	f := newRunTasksFixture(t)
-	repo := NewRunLogRepository(&DB{DB: f.db})
+	repo := oneQuestion{NewRunLogRepository(&DB{DB: f.db})}
 	s1 := f.sensor(t, f.tenant, "edge")
 	run := seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
 	nuclei := func(status string) shared.ID {
@@ -170,24 +191,37 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 	log(nuclei("completed"), "198.51.100.7", runlog.ViaDirect, noAddr)
 	f.command(t, f.tenant, run.ID, &s1, "completed", map[string]any{"scanner": "subfinder"})
 
-	window := runlog.CoverageQuery{From: now.Add(-time.Hour), To: now.Add(time.Hour)}
-	count := func(tenant shared.ID, q runlog.CoverageQuery) map[string]runlog.ToolCoverage {
+	window := runlog.Query{Host: "app.example.com", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	count := func(tenant shared.ID, q runlog.Query) map[string]runlog.ToolCoverage {
 		t.Helper()
-		got, err := repo.Coverage(f.ctx, tenant, q)
+		out := map[string]runlog.ToolCoverage{}
+		if q == (runlog.Query{}) {
+			got, err := repo.Coverage(f.ctx, tenant, run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range got {
+				out[c.Tool] = c
+			}
+			return out
+		}
+		jobs, err := repo.Window(f.ctx, tenant, q.From, q.To)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := map[string]runlog.ToolCoverage{}
-		for _, c := range got {
-			out[c.Tool] = c
+		for _, j := range jobs {
+			c := out[j.Tool]
+			c.Tool = j.Tool
+			j.Count(q, &c)
+			out[j.Tool] = c
 		}
 		return out
 	}
 	byAddr := window
-	byAddr.Addr = true
-	byRun := runlog.CoverageQuery{RunID: &run.ID}
+	byAddr.Host, byAddr.Addr = "", netip.MustParseAddr("203.0.113.5")
+	byRun := runlog.Query{}
 	for name, c := range map[string]struct {
-		q    runlog.CoverageQuery
+		q    runlog.Query
 		want runlog.ToolCoverage
 	}{
 		"by host":    {window, runlog.ToolCoverage{Tool: "nuclei", Tasks: 6, Unrecorded: 3}},
@@ -200,16 +234,16 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 		}
 	}
 	// SECURITY: another organization's tasks are never counted.
-	for _, q := range []runlog.CoverageQuery{window, byAddr, byRun} {
+	for _, q := range []runlog.Query{window, byAddr, byRun} {
 		if got := count(shared.NewID(), q); len(got) != 0 {
 			t.Errorf("another organization sees %+v", got)
 		}
 	}
 	// Nothing before they started; after they ended only the running one.
-	if got := count(f.tenant, runlog.CoverageQuery{From: now.Add(-3 * time.Hour), To: now.Add(-2 * time.Hour)}); len(got) != 0 {
+	if got := count(f.tenant, runlog.Query{From: now.Add(-3 * time.Hour), To: now.Add(-2 * time.Hour)}); len(got) != 0 {
 		t.Errorf("before the tasks: %+v", got)
 	}
-	if got := count(f.tenant, runlog.CoverageQuery{From: now.Add(2 * time.Hour), To: now.Add(3 * time.Hour)}); got["nuclei"].Tasks != 1 {
+	if got := count(f.tenant, runlog.Query{From: now.Add(2 * time.Hour), To: now.Add(3 * time.Hour)}); got["nuclei"].Tasks != 1 {
 		t.Errorf("after the tasks: %+v", got)
 	}
 }
@@ -218,7 +252,7 @@ func TestRunLog_Coverage_DB(t *testing.T) {
 // the first only, and the job is found for the second by its own targets.
 func TestRunLog_JobsOfALookup_DB(t *testing.T) {
 	f := newRunTasksFixture(t)
-	repo := NewRunLogRepository(&DB{DB: f.db})
+	repo := oneQuestion{NewRunLogRepository(&DB{DB: f.db})}
 	edge := f.sensor(t, f.tenant, "edge")
 	if _, err := f.db.ExecContext(f.ctx, `UPDATE sensors SET ip_address = '198.51.100.7' WHERE id = $1`, edge.String()); err != nil {
 		t.Fatal(err)
@@ -251,10 +285,10 @@ func TestRunLog_JobsOfALookup_DB(t *testing.T) {
 		}
 		out := map[shared.ID]runlog.JobMatch{}
 		for _, j := range jobs {
-			if j.Task.CommandID == unreadable && j.Held != runlog.HeldUnknown {
-				t.Errorf("%s: a job without targets reads as %d", addr, j.Held)
+			if j.Task.CommandID == unreadable && j.Held[0] != runlog.HeldUnknown {
+				t.Errorf("%s: a job without targets reads as %d", addr, j.Held[0])
 			}
-			if j.Held == runlog.HeldYes {
+			if j.Held[0] == runlog.HeldYes {
 				out[j.Task.CommandID] = j
 			}
 		}
@@ -307,7 +341,7 @@ func TestRunLog_JobsOfALookup_DB(t *testing.T) {
 	}
 	found := false
 	for _, j := range jobs {
-		found = found || j.Task.CommandID == both && j.Held == runlog.HeldYes
+		found = found || j.Task.CommandID == both && j.Held[0] == runlog.HeldYes
 	}
 	if !found {
 		t.Errorf("the name's address was among the targets, %d jobs do not say so", len(jobs))
@@ -320,13 +354,9 @@ type betweenReads struct {
 	do func()
 }
 
-func (b betweenReads) Jobs(ctx context.Context, tenantID shared.ID, q runlog.Query) ([]runlog.JobMatch, int, error) {
-	ids, sizes, err := b.pickJobs(ctx, tenantID, q)
-	if err != nil {
-		return nil, 0, err
-	}
+func (b betweenReads) Jobs(ctx context.Context, tenantID shared.ID, qs []runlog.Query, jobs []runlog.WindowJob) ([]runlog.JobMatch, []runlog.WindowJob, error) {
 	b.do()
-	return b.readJobs(ctx, tenantID, q, nil, ids, sizes)
+	return b.RunLogRepository.Jobs(ctx, tenantID, qs, jobs)
 }
 
 // A sensor that took a job and gave it back may have sent requests: the answer
@@ -429,13 +459,16 @@ func TestRunLog_LookupOfAJobGivenBack_DB(t *testing.T) {
 
 // A batch of long target lists is short; a batch always holds a job.
 func TestNextLookupBatch(t *testing.T) {
-	small := make([]int64, 1200)
-	for i := range small {
-		small[i] = 200
+	sized := func(sizes ...int64) (jobs []runlog.WindowJob) {
+		for _, s := range sizes {
+			jobs = append(jobs, runlog.WindowJob{Size: s})
+		}
+		return jobs
 	}
-	long := []int64{lookupBatchBytes * 2, 300 << 10, 300 << 10, 100, 100}
+	small := sized(slices.Repeat([]int64{200}, 1200)...)
+	long := sized(lookupBatchBytes*2, 300<<10, 300<<10, 100, 100)
 	for _, c := range []struct {
-		sizes []int64
+		sizes []runlog.WindowJob
 		want  []int
 	}{{small, []int{500, 1000, 1200}}, {long, []int{1, 2, 5}}, {nil, nil}} {
 		var got []int
@@ -452,18 +485,18 @@ func TestNextLookupBatch(t *testing.T) {
 // A read past its time is ErrTooSlow.
 func TestRunLog_LookupPastItsTime_DB(t *testing.T) {
 	f := newRunTasksFixture(t)
-	repo := NewRunLogRepository(&DB{DB: f.db})
+	repo := oneQuestion{NewRunLogRepository(&DB{DB: f.db})}
 	ctx, cancel := context.WithDeadline(f.ctx, time.Now().Add(-time.Second))
 	defer cancel()
 	q := runlog.Query{Host: "app.example.com", From: time.Now().Add(-time.Hour), To: time.Now()}
-	if _, _, err := repo.Jobs(ctx, f.tenant, q); !errors.Is(err, runlog.ErrTooSlow) {
+	if _, _, err := repo.RunLogRepository.Jobs(ctx, f.tenant, []runlog.Query{q}, []runlog.WindowJob{{ID: shared.NewID()}}); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("jobs: %v", err)
 	}
 	if _, err := repo.Lookup(ctx, f.tenant, q); !errors.Is(err, runlog.ErrTooSlow) {
 		t.Errorf("lookup: %v", err)
 	}
-	if _, err := repo.Coverage(ctx, f.tenant, runlog.CoverageQuery{From: q.From, To: q.To}); !errors.Is(err, runlog.ErrTooSlow) {
-		t.Errorf("coverage: %v", err)
+	if _, err := repo.Window(ctx, f.tenant, q.From, q.To); !errors.Is(err, runlog.ErrTooSlow) {
+		t.Errorf("window: %v", err)
 	}
 }
 
