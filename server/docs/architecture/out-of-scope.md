@@ -28,7 +28,7 @@ version.
 | A `not_ours` exclusion in effect, or the organization marked the asset not its own | `not_ours` | yes |
 | A `retired` exclusion in effect | `retired` | yes |
 | The asset is archived | `archived` | yes |
-| Retired or archived, then reported again by a source | `retired_seen`, `archived_seen` | no |
+| Retired or archived, then proven to be in use | `retired_seen`, `archived_seen` | no |
 | A `do_not_scan` exclusion in effect | `do_not_scan` | no |
 
 Of several reasons one that hides is stored before one that does not, then the first of the table. "In effect" is active, approved and not past its end date, so a temporary

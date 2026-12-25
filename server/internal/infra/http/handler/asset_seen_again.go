@@ -28,7 +28,7 @@ type AssetKeepHiddenResponse struct {
 
 // KeepHidden handles POST /api/v1/assets/bulk/keep-hidden
 // @Summary      Keep assets hidden that were seen again
-// @Description  An asset that a person archived or retired and that a source reports again more than a day later is shown with its findings (`out_of_scope_kind` archived_seen or retired_seen). This says that it stays hidden: it leaves the lists and figures again and is not asked about again until it is brought back. To bring it back, activate the asset or end its exclusion. Assets outside the caller's data scope are not changed and count as failed.
+// @Description  An asset that a person archived or retired and that proves to be in use more than a day later (a reported finding, a live answer or a CI run, not a mere listing) is shown with its findings (`out_of_scope_kind` archived_seen or retired_seen). This says that it stays hidden: it leaves the lists and figures again and is not asked about again until it is brought back. To bring it back, activate the asset or end its exclusion. Assets outside the caller's data scope are not changed and count as failed.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json

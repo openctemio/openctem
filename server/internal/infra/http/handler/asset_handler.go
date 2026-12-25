@@ -2118,7 +2118,7 @@ func (h *AssetHandler) BulkUpdateStatus(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.auditAsset(r, auditdom.ActionAssetBulkStatusChanged, "", "", "Bulk asset status change",
-		map[string]any{"status": req.Status, fieldAssetIDs: req.AssetIDs, "updated": result.Updated, bulkOutcomeFailed: result.Failed})
+		map[string]any{"status": req.Status, "asset_ids": req.AssetIDs, "updated": result.Updated, "failed": result.Failed})
 
 	resp := AssetBulkStatusResponse{
 		Updated: result.Updated,
@@ -2198,7 +2198,7 @@ func (h *AssetHandler) BulkChangeTags(w http.ResponseWriter, r *http.Request) {
 	}
 	if result.Updated > 0 {
 		h.auditAsset(r, auditdom.ActionAssetBulkTagsChanged, "", "", "Bulk asset tag change",
-			map[string]any{"tags_added": req.Add, "tags_removed": req.Remove, fieldAssetIDs: result.Changed,
+			map[string]any{"tags_added": req.Add, "tags_removed": req.Remove, "asset_ids": result.Changed,
 				"updated": result.Updated, "unchanged": result.Unchanged, "failed": result.Failed})
 	}
 

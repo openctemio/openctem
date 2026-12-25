@@ -135,7 +135,7 @@ func (h *AssetHandler) AnswerOwnerConfirmationBulk(w http.ResponseWriter, r *htt
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	if !requestIDs(w, fieldAssetIDs, &req.AssetIDs, ownerconfirm.MaxBulk) {
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, ownerconfirm.MaxBulk) {
 		return
 	}
 	res, err := h.ownerConfirmation.AnswerBulk(r.Context(), h.ownerAnswerCaller(r), req.AssetIDs, req.Answer, req.Note)
