@@ -755,7 +755,7 @@ func TestSuppressionHandler_UnwritableAuditEntryKeepsTheStep(t *testing.T) {
 	h := handler.NewSuppressionHandler(svc, logger.NewNop())
 	h.SetAuditService(auditsvc.NewAuditService(&failingAuditRepo{}, logger.NewNop()))
 	call := func(fn http.HandlerFunc, by shared.ID, id string, body *bytes.Buffer) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/suppressions/"+id, body)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/suppressions/"+id, body)
 		req.SetPathValue("id", id)
 		rr := httptest.NewRecorder()
 		fn(rr, withSuppressionContext(req, tenantID, by))

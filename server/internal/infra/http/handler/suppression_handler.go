@@ -686,7 +686,7 @@ func auditRuleValue(field string, v any) any {
 	if !ok {
 		return v
 	}
-	if field == "description" {
+	if field == suppression.AuditFieldDescription {
 		return auditapp.RedactedChange
 	}
 	return safetext.RedactSecrets(text)

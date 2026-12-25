@@ -6,6 +6,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
+// Keys of AuditFields. AuditFieldDescription is the rule's note: free text the
+// audit log never copies.
+const (
+	AuditFieldDescription = "description"
+	auditFieldName        = "name"
+	auditFieldTier        = "tier"
+)
+
 // ExpiredRule is a rule the expiry job ended.
 type ExpiredRule struct {
 	ID        shared.ID
@@ -20,9 +28,9 @@ type ExpiredRule struct {
 func (r *Rule) AuditFields() map[string]any {
 	out := map[string]any{}
 	for k, v := range map[string]string{
-		"name": r.name, "description": r.description, "suppression_type": string(r.suppressionType),
+		auditFieldName: r.name, AuditFieldDescription: r.description, "suppression_type": string(r.suppressionType),
 		"rule_id": r.ruleID, "tool_name": r.toolName, "path_pattern": r.pathPattern,
-		"reason_code": r.reasonCode, "tier": r.tier,
+		"reason_code": r.reasonCode, auditFieldTier: r.tier,
 	} {
 		if v != "" {
 			out[k] = v

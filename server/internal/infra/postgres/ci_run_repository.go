@@ -1416,7 +1416,7 @@ func (r *CIRunRepository) RequestRepoExceptions(ctx context.Context, tenantID, a
 			desc = "Requested by the repository's scanner ignore file: " + e.Reason
 		}
 		id := shared.NewID().String()
-		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
+		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, auditKeySource: nonEmptyOr(e.Source, "repo_file"), "repository": repository})
 		if err != nil {
 			return created, fmt.Errorf("exception request details: %w", err)
 		}

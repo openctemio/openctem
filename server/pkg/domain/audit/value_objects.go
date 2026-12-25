@@ -1240,9 +1240,8 @@ func (a Action) Category() string {
 		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionEASMSeedCreated, ActionEASMSeedUpdated, ActionEASMSeedDeleted:
 		return "scope"
-	case ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired:
-		return "suppression"
-	case ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
+	case ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
+		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
 		return "suppression"
 	case ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted:
 		return "suppression"
