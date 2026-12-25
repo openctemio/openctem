@@ -13,6 +13,7 @@ click.
 | Baseline migration (FK validation) | Validates that FK without blocking writes |
 | Baseline migration (purge index) | Partial index for the purge |
 | `internal/infra/postgres/asset_soft_delete.go` | The refused-or-soft delete, the detach list, the purge |
+| `internal/infra/postgres/asset_restore.go` | What is kept of a deleted asset's links, and the restore |
 | `internal/infra/controller/asset_purge.go` | Purges soft-deleted assets after 30 days |
 | `web/src/features/assets/lib/safe-delete.ts` | Every UI delete: refusal message, Archive offer, bulk report |
 
@@ -40,6 +41,8 @@ click.
    - its history stays: state history, exposure events (not listed and not
      counted as active any more: the exposure list and stats, the EASM
      overview and the daily risk snapshot skip them), attribution evidence.
+   - what the asset was detached from is kept, row by row, in
+     `asset_deleted_links` until the purge, so that it can be restored.
 3. An unknown or already deleted asset, or one of another tenant: 404.
 
 **Every read excludes a deleted asset**: lists, counts, facets, stats,
@@ -54,6 +57,41 @@ are read on their own (exposure events) carry `notOfDeletedAssetSQL`.
 the repository reads: lookups, lists, counts, search, graph nodes, tag facets,
 ingest correlation, groups, scope rules, bulk status, exposures and EASM, with
 another tenant's reads unaffected.
+
+## Restoring a deleted asset
+
+`POST /api/v1/assets/bulk/reactivate` (`assets:delete`, at most 100 assets, each
+in its own transaction, audited `asset.restored`) undoes a delete until the
+purge. Requirements and scenarios: [the spec](../specs/asset-restore.md).
+
+- The asset has its name, relationships, suggestions, groups, owners, access
+  grants, business links, controls, identifiers, services, components with
+  their dependency graph, and children again, exactly as they were.
+- A link whose other end is gone stays away and is counted in `left_out`: a
+  deleted group, a scope rule that is off, an identity another asset has now.
+  Access and ownership return only to a person who has been an active member
+  since the delete.
+- When the asset at the other end is deleted too, the link waits for it and
+  comes back with the second restore. When it was merged into another asset
+  meanwhile, the kept rows name the asset that stays.
+- Data scope rows are made again from the owners and grants. Scan coverage and
+  pending duplicate reviews are not kept: the asset is due for scanning again.
+- Another asset may have taken the name (`name_in_use`): nothing changes then.
+- A deleted asset has no scope rows, so a member with a limited data scope
+  restores only what they deleted themselves; any other id is `not_found`.
+- Assets deleted before `asset_deleted_links` existed cannot be restored: what
+  they were linked to was not kept.
+
+- Erasing a person (by the organization or the person's own account) also
+  reaches the kept rows, in every organization: what the person owned or could
+  open is removed, and "assigned by", "granted by" and "reviewed by" are emptied
+  in the other rows. Deleting an organization removes its kept rows.
+
+To keep a new table that links assets, add it to `assetLinkTables`
+(`asset_restore.go`). A test reads the foreign keys of these tables from the
+database and fails for each one that a restore neither checks nor empties.
+
+## The purge
 
 **The purge.** `AssetPurgeController` hard-deletes, daily, soft-deleted
 assets older than 30 days that still have no findings (a finding that raced
@@ -88,6 +126,8 @@ page, the repository page) uses one confirmation
 - bulk delete: one report of what was deleted, refused (with **Archive these
   N**) and failed; archiving reports what was archived, with **Undo**
   (restores those assets);
+- after a delete, single or bulk, the toast offers **Undo**, which restores the
+  assets and says when links were left out;
 - the inventory list leaves archived assets out unless the Archived status is
   selected (`statusQuery` in `web/src/features/assets/lib/inventory-url.ts`),
   so an archived asset leaves the list at once.

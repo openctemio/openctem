@@ -615,6 +615,7 @@
   "org.onboarding.verifyFirst": "Hãy xác minh địa chỉ email để xem các tổ chức bạn có thể tham gia. Kiểm tra hộp thư để lấy liên kết.",
   "org.onboarding.waiting": "Đang chờ duyệt",
   "org.onboarding.waitingHint": "Quản trị viên của tổ chức đã nhận yêu cầu của bạn. Bạn sẽ nhận email khi họ quyết định.",
+  "org.onboarding.waitingHintNoEmail": "Quản trị viên của tổ chức đã nhận yêu cầu của bạn. Máy chủ này không gửi được email, nên hãy hỏi họ về kết quả.",
   "org.onboarding.yourCompany": "Công ty của bạn trên {product}",
   "org.onboarding.yourCompanyDesc": "Tổ chức này đã xác minh tên miền email của bạn và cho phép đồng nghiệp tham gia.",
   "org.organizationSuspended": "Đã tạm ngưng. Hãy hỏi một chủ sở hữu; nếu bạn là chủ sở hữu, hãy liên hệ bộ phận hỗ trợ.",

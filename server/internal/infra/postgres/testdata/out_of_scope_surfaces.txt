@@ -17,9 +17,8 @@ internal/infra/controller/sla_escalation.go:breachSelectUpdateQuery	pending: ser
 internal/infra/controller/sla_escalation.go:warningSelectUpdateQuery	pending: service deadlines
 internal/infra/http/handler/compensating_control_handler.go:CompensatingControlHandler.LinkFindings	reads findings somebody already named by id
 internal/infra/http/routes/exposure.go:registerVulnerabilityRoutes	not a read of findings of its own
-internal/infra/postgres/ai_check_groups.go:AIChecks.Decision	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/ai_check_groups.go:aiCheckFindingByKey	the join alone: the answers leave them out, and the totals count them apart with the reason
 internal/infra/postgres/ai_check_reads.go:AIChecks.AtIt	one named finding; its asset's scope does not change whether the AI is at it
-internal/infra/postgres/ai_check_reads.go:AIChecks.CountsFor	counts them apart, with the reason they are left out
 internal/infra/postgres/ai_check_repository.go:AIChecks.WeakParameter	reads a finding somebody already named by id
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.BatchMembers	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/approval_batch_repository.go:FindingApprovalRepository.ListBatches	a decision on a named finding; its asset's scope does not change it
@@ -87,7 +86,7 @@ internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsI
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsOwnedViaTask	the scope effects and previews themselves
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingPentestAccess	the scope effects and previews themselves
 internal/infra/postgres/default_branch.go:assumedDefaultSQL	whether a branch was ever reported on, to pick the default branch; shows and counts none
-internal/infra/postgres/default_branch.go:branchScannedSQL	whether a branch was ever scanned, so that a run can be compared with it; shows and counts none
+internal/infra/postgres/default_branch.go:branchScanTraceSQL	whether a branch was ever scanned, so that a run can be compared with it; shows and counts none
 internal/infra/postgres/definition_repository.go:FindingDefinitionRepository.ReplaceForFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenExposures	the open records of domains a check is about, so it can close them
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them
@@ -403,6 +402,7 @@ internal/infra/postgres/suppression_apply.go:suppressionCandidatePage	keeps reco
 internal/infra/postgres/suppression_policy.go:SuppressionRepository.RulePolicyInputs	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/suppression_policy.go:SuppressionRepository.findingFacts	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/suppression_repository.go:loadSuppressedCandidates	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/technique_counts.go:FindingRepository.CountByTechnique	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/threat_alert_read.go:ThreatAlertRepository.Get	pending: notifications and alerts
 internal/infra/postgres/threat_alert_repository.go:ThreatAlertRepository.ActiveWindowVulns	pending: notifications and alerts
 internal/infra/postgres/threat_alert_repository.go:ThreatAlertRepository.CoveredByAlert	pending: notifications and alerts

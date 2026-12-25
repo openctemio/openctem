@@ -857,9 +857,16 @@ func findingUpsertConflictSQL() string {
 				THEN EXCLUDED.tool_version ELSE findings.tool_version END,
 			-- Text: the primary (first reporting) tool refreshes it, another
 			-- tool only fills an empty value (finding-source-records.md).
-			snippet = ` + primaryTextSQL("snippet") + `,
-			context_snippet = COALESCE(EXCLUDED.context_snippet, findings.context_snippet),
-			context_start_line = COALESCE(EXCLUDED.context_start_line, findings.context_start_line),
+			-- A secret's match, lines and position are one picture.
+			snippet = ` + secretPictureSQL("COALESCE(NULLIF(EXCLUDED.snippet, ''), findings.snippet)", "findings.snippet", primaryTextSQL("snippet")) + `,
+			context_snippet = ` + secretPictureSQL("EXCLUDED.context_snippet", "findings.context_snippet",
+		"COALESCE(EXCLUDED.context_snippet, findings.context_snippet)") + `,
+			context_start_line = ` + secretPictureSQL("EXCLUDED.context_start_line", "findings.context_start_line",
+		"COALESCE(EXCLUDED.context_start_line, findings.context_start_line)") + `,
+			start_line = ` + secretPositionSQL("start_line") + `,
+			end_line = ` + secretPositionSQL("end_line") + `,
+			start_column = ` + secretPositionSQL("start_column") + `,
+			end_column = ` + secretPositionSQL("end_column") + `,
 			title = ` + primaryTextSQL("title") + `,
 			description = ` + primaryTextSQL("description") + `,
 			message = ` + primaryTextSQL("message") + `,
@@ -882,7 +889,10 @@ func findingUpsertConflictSQL() string {
 			-- it (a normal re-sighting goes through EnrichBatchByFingerprints,
 			-- which merges metadata in Go). Overwriting dropped whatever the
 			-- first writer, or a user in the meantime, had stored.
-			metadata = EXCLUDED.metadata || COALESCE(findings.metadata, '{}'::jsonb),
+			metadata = CASE WHEN ` + newSecretPictureSQL + ` THEN EXCLUDED.metadata - '` + vulnerability.FindingMetaSecretFacts + `' ELSE EXCLUDED.metadata END
+				|| COALESCE(findings.metadata, '{}'::jsonb) || CASE WHEN ` + takesSecretPictureSQL + `
+				THEN jsonb_build_object('` + vulnerability.FindingMetaSecretFacts + `', EXCLUDED.metadata->'` + vulnerability.FindingMetaSecretFacts + `')
+				ELSE '{}'::jsonb END,
 			updated_at = EXCLUDED.updated_at,
 			last_seen_branch = EXCLUDED.last_seen_branch,
 			last_seen_commit = EXCLUDED.last_seen_commit,
@@ -978,6 +988,27 @@ func findingUpsertConflictSQL() string {
 // finding's primary source, its first reporting tool
 // (vulnerability.IsPrimaryTool).
 const primaryToolSQL = `(btrim(findings.tool_name) <> '' AND lower(btrim(findings.tool_name)) = lower(btrim(EXCLUDED.tool_name)))`
+
+// The rule of Finding.EnrichFrom for a secret's picture (secretPictureAfter):
+// a sighting that says how it read the lines replaces it when it comes from
+// the finding's own tool, or when the finding has none.
+const (
+	newSecretPictureSQL    = `(COALESCE(EXCLUDED.metadata->'` + vulnerability.FindingMetaSecretFacts + `'->>'lines', '') <> '')`
+	storedSecretPictureSQL = `(COALESCE(findings.metadata->'` + vulnerability.FindingMetaSecretFacts + `'->>'lines', '') <> '')`
+	takesSecretPictureSQL  = `(` + newSecretPictureSQL + ` AND (` + primaryToolSQL + ` OR (NOT ` + storedSecretPictureSQL + ` AND COALESCE(findings.context_snippet, '') = '')))`
+)
+
+// secretPictureSQL is a column of a secret's picture: the new value, the
+// stored one, or what the column's usual rule gives when there is no picture.
+func secretPictureSQL(incoming, stored, otherwise string) string {
+	return `CASE WHEN ` + takesSecretPictureSQL + ` THEN ` + incoming + `
+				WHEN ` + storedSecretPictureSQL + ` THEN ` + stored + ` ELSE ` + otherwise + ` END`
+}
+
+// secretPositionSQL moves a position column with a new picture only.
+func secretPositionSQL(col string) string {
+	return `CASE WHEN ` + takesSecretPictureSQL + ` AND EXCLUDED.start_line > 0 THEN EXCLUDED.` + col + ` ELSE findings.` + col + ` END`
+}
 
 // primaryTextSQL merges a text column of a re-sighting: the primary tool
 // replaces it with a non-empty value, another tool only fills an empty one.

@@ -53,6 +53,63 @@ func TestFindingAnswers_MaskStoredCode(t *testing.T) {
 	}
 }
 
+// The lines around a secret reach the reader when its match was replaced as a whole.
+func TestFindingAnswer_SecretLinesBesideAHiddenMatch(t *testing.T) {
+	f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), vulnerability.FindingSourceSecret, "betterleaks", vulnerability.SeverityHigh, "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.SetFindingType(vulnerability.FindingTypeSecret)
+	f.SetLocation("deploy/app.env", 3, 3, 0, 0)
+	f.SetSnippet("[redacted secret]")
+	f.SetContextSnippet("MODE=fast\nDB_PASSWORD=********")
+	f.SetContextStartLine(2)
+	f.SetSecretFacts(vulnerability.SecretFacts{Lines: "around"})
+	if got := toFindingResponse(f); got.ContextSnippet != "MODE=fast\nDB_PASSWORD=********" || got.ContextStartLine != 2 {
+		t.Errorf("lines %q from %d", got.ContextSnippet, got.ContextStartLine)
+	}
+}
+
+// SECURITY: the other code of a secret finding is hidden like its lines when it
+// is read, whatever is stored.
+func TestFindingAnswer_OtherCodeOfASecret(t *testing.T) {
+	const body = "Q0ZHSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAx" // made up
+	code := body + "\n-----END RSA PRIVATE KEY-----\nMODE=fast"
+	loc := func() *vulnerability.FindingLocation {
+		return &vulnerability.FindingLocation{Path: "deploy/app.env", StartLine: 3, Snippet: code, ContextSnippet: code, ContextStartLine: 3}
+	}
+	for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSecret, vulnerability.FindingSourceSAST} {
+		f, err := vulnerability.NewFinding(shared.NewID(), shared.NewID(), source, "tool", vulnerability.SeverityHigh, "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if source != vulnerability.FindingSourceSecret {
+			f.SetFindingType(vulnerability.FindingTypeSecret) // either one makes it a secret
+		}
+		f.SetRelatedLocations([]vulnerability.FindingLocation{*loc()})
+		f.SetStacks([]vulnerability.StackTrace{{Frames: []vulnerability.StackFrame{{Location: loc()}}}})
+		f.SetAttachments([]vulnerability.Attachment{{Regions: []vulnerability.FindingLocation{*loc()}}})
+		var steps []vulnerability.DataFlowStep
+		for _, typ := range []string{vulnerability.LocationTypeSource, vulnerability.LocationTypeIntermediate, vulnerability.LocationTypeSanitizer, vulnerability.LocationTypeSink} {
+			steps = append(steps, vulnerability.DataFlowStep{LocationType: typ, Location: loc(), Label: code, Message: code})
+		}
+		f.SetDataFlows([]vulnerability.DataFlow{{Message: code, Steps: steps}})
+		resp := toFindingResponse(f)
+		for part, v := range map[string]any{"related": resp.RelatedLocations, "stacks": resp.Stacks, "attachments": resp.Attachments, "data flow": resp.DataFlow} {
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), body) || !strings.Contains(string(b), "MODE=fast") {
+				t.Errorf("%s, %s: %s", source, part, b)
+			}
+		}
+		if f.DataFlows()[0].Steps[0].Location.Snippet != code || f.Stacks()[0].Frames[0].Location.Snippet != code {
+			t.Fatal("reading changed the stored finding")
+		}
+	}
+}
+
 // Every place that takes a finding's code out of the platform masks it. A new
 // use of one of these getters masks on the same line, or is listed here with
 // the reason it does not leave.
