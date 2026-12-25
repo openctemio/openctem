@@ -58,6 +58,12 @@ export interface AIMaskingConnection {
   mark?: string
   /** Real data was on for the platform's model and ended then. */
   ended_at?: string
+  /** What scanners recorded can be sent to this connection (absent on an older server). */
+  may_have_evidence?: boolean
+  /** It is sent, without login data. */
+  evidence?: boolean
+  evidence_updated_at?: string
+  evidence_updated_by?: string
 }
 
 /** Replaces the policy: `off` lists the classes left readable. */
@@ -140,3 +146,17 @@ export const allowRealData = (choice: AIRealChoice, c: AIMaskingConnection) =>
   })
 
 export const stopRealData = (choice: AIRealChoice) => del<AIMaskingPolicy>(realDataUrl(choice))
+
+const EVIDENCE_URL = `${AI_MASKING_URL}/evidence`
+
+/** Lets the connection shown get what scanners recorded; the API refuses it when it changed. */
+export const allowEvidence = (c: AIMaskingConnection) =>
+  post<AIMaskingPolicy>(EVIDENCE_URL, {
+    connection: c.id,
+    provider: c.provider,
+    base_url: c.base_url,
+    mark: c.mark,
+    version: c.version,
+  })
+
+export const stopEvidence = () => del<AIMaskingPolicy>(EVIDENCE_URL)

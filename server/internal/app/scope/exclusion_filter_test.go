@@ -36,8 +36,15 @@ func newExclusion(t *testing.T, tenantID shared.ID, pattern string) *scopedom.Ex
 }
 
 func newFilterService(repo scopedom.ExclusionRepository) *Service {
-	return NewService(nil, repo, nil, logger.NewNop())
+	svc := NewService(nil, repo, nil, logger.NewNop())
+	svc.SetCoverage(nil, everyAsset{})
+	return svc
 }
+
+// everyAsset resolves every caller to the whole inventory.
+type everyAsset struct{}
+
+func (everyAsset) Resolve(context.Context, shared.ID) (*shared.DataScope, error) { return nil, nil }
 
 // TestFilterExcludedTargets_RemovesMatches proves an asset matching an active
 // exclusion is reported as excluded, while a non-matching asset is retained.

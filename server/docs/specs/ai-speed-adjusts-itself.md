@@ -21,7 +21,9 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
 - **R3.** More is kept only when it brings more: 20 answers with work waiting are timed before and after. When the time
   gained is less than half of what the extra requests could bring, the number goes back, and is tried again after 10
   minutes. A server that queues questions inside itself is so not asked for more than it does at once.
-- **R4.** An answer that is too late, or a refusal for overload, halves the number at once, as before. The next try for
+- **R4.** An answer that is too late, or a refusal for overload, halves the number at once, as before. One late answer
+  does not count while the requests beside it were answered in half of that time on average: then it is this one
+  question, and a model with too much to do is slow for all. The next try for
   more comes 10 minutes later. When that try ends with a late answer or a refusal too, the wait doubles, up to 2 hours; a
   try that helps begins anew with 10 minutes. Up to the starting number it grows back one by one, as before. While a
   connection is held after a failure, one call at a time tries it. When that call fails too, nothing is halved, also for
@@ -45,6 +47,8 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
 5. **Too late** (R4). At 10 an answer comes too late: 5, and no try for 10 minutes. Each try that ends the same way
    doubles that: 20, 40, 80 minutes, then 2 hours each time. After a try that helped it is 10 minutes again. A second
    late answer before any try does not make the wait longer.
+   **One question the model never answers in time**: 1 of 100 is always late, the others take a tenth of that time. The
+   number still grows. When all are late, it is halved.
 6. **A minute of refusals** (R4). At 16 a refusal, then four calls alone that fail, then an answer: 8, not 1. A refusal
    after that: 4.
 7. **People** (R5). At 4 with work waiting: three calls of the queue, the fourth place for a person.

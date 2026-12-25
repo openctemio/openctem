@@ -60,6 +60,12 @@ type BulkTargetOutcome struct {
 	Item   BulkTargetItem
 	Target *scopedom.Target
 	Err    error
+	// NeedsFullAccess: the entry waits, and only somebody with access to all
+	// assets can approve it.
+	NeedsFullAccess bool
+	// DiscoveryLeftOff: added without discovery, because the author's data
+	// scope is limited.
+	DiscoveryLeftOff bool
 }
 
 // ErrBulkTargetsEmpty and ErrBulkTargetsTooMany bound a bulk add.
@@ -104,11 +110,16 @@ func (s *Service) CreateTargets(ctx context.Context, in BulkTargetsInput) ([]Bul
 		}
 	}
 
+	ctx, tellWaiting := s.GatherWaitingNotices(ctx)
+	defer tellWaiting()
 	out := make([]BulkTargetOutcome, 0, len(in.Items))
 	var added []*scopedom.Target
 	for _, item := range in.Items {
 		o := BulkTargetOutcome{Item: item}
 		o.Target, o.Err = s.CreateTarget(ctx, bulkItemInput(in, item, origin))
+		// A list has no discovery switch: an exact name without discovery
+		// was left without it for this author.
+		o.DiscoveryLeftOff = o.Err == nil && FindsNoFurtherNames(o.Target)
 		if o.Err == nil && o.Target.IsActive() {
 			added = append(added, o.Target)
 		}
@@ -119,10 +130,25 @@ func (s *Service) CreateTargets(ctx context.Context, in BulkTargetsInput) ([]Bul
 		}
 		out = append(out, o)
 	}
+	s.markNeedsFullAccess(ctx, tenantID, out)
 	if len(added) > 0 && (!in.Actor.system() || in.Actor.Automatic) {
 		s.NotifyAdminsMsg(ctx, tenantID, bulkTitle(len(added)), bulkBody(added), bulkMessage(added))
 	}
 	return out, nil
+}
+
+// markNeedsFullAccess says for the waiting targets of a batch whether only
+// somebody with access to all assets can approve them.
+func (s *Service) markNeedsFullAccess(ctx context.Context, tenantID shared.ID, out []BulkTargetOutcome) {
+	waiting, at := make([]*scopedom.Target, 0, len(out)), make([]int, 0, len(out))
+	for i, o := range out {
+		if o.Err == nil && o.Target != nil && o.Target.IsPending() {
+			waiting, at = append(waiting, o.Target), append(at, i)
+		}
+	}
+	for k, full := range s.approversNeedFullAccess(ctx, tenantID, waiting) {
+		out[at[k]].NeedsFullAccess = full
+	}
 }
 
 // bulkItemInput is the single-entry input one item of a bulk add stands for.

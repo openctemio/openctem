@@ -308,11 +308,20 @@ SyncService.SyncFindingStatus(tenantID, findingID)
    │      (no Jira integration → no-op)
    └─ SyncFindingStatusToTicket(…, mapping)
         ├─ mapping.SyncEnabled == false           → no-op (opt-in gate)
+        ├─ finding closed or claimed fixed, another finding still needs the issue
+        │                                         → no move, one comment (sharedTicket)
         ├─ status_outbound[findingStatus] unset   → no-op (don't move the card)
         ├─ GetIssueStatus == target               → skip (echo-guard / idempotent)
         ├─ TransitionToStatus(issueKey, target)   → move the Jira card
         └─ no workflow transition to target       → AddComment (never hard-fail)
 ```
+
+**A shared issue closes with its last finding** ([spec](../specs/shared-ticket.md)).
+`sharedTicket` (`internal/app/jira/shared_ticket.go`) reads every finding on the issue: by its
+address, by link record, and the open members of the task it belongs to. While one still asks for
+work, the end of another moves nothing. The comment left instead does not name or count the
+others. When the last one ends, the issue shows a claimed fix first, then a fix, then the last
+verdict. A read that fails moves nothing and the job tries again.
 
 **Echo-safe by construction:** the inbound webhook applies its change through
 the finding service (`VulnerabilityService.ApplyTicketStatus`) with the context
@@ -333,6 +342,30 @@ action, so it is a durable job (`durable_jobs`, see
 [durable jobs](durable-jobs.md)) written in the status write's transaction and run
 with retry/backoff. A status change can no longer lose its push to a Redis outage,
 and a Jira failure never fails the originating status change.
+
+### The data flow of a code finding
+
+A ticket of a finding with a data flow has a "Data flow" section right after
+the location ([spec](../specs/ticket-data-flow.md)): one line per step with its
+number, role (source, passes through, cleaned, sink), file, line and message.
+
+- `ticketing.DataFlows` reads the flow and `ticketing.NewDataFlowSection` lays
+  it out, for every writer: `ticketDescription` (Jira without a mapping),
+  `buildIssueBody` (GitHub, in a closed code block) and the mapping attribute
+  `finding.data_flow`. `finding.data_flow_code` (code of the same steps) has the
+  Full data level and is in no preset.
+- Limits: 8 steps (first, last, cleaning steps, then by the scanner's
+  importance), 200 characters a message, 3,000 characters in all. What is left
+  out is counted in the last line, with the link to the finding, which is
+  never cut.
+- Steps are scanner text: paths go through `DisplayPath`, everything through
+  secret removal and the encoder of the ticket system. A secret or data
+  exposure finding has neither value.
+- The template filter `prefix:"text"` writes its text only before a value, so
+  the preset leaves no empty line for a finding without a flow.
+- Ingest stores the flow of a new finding before it announces the finding, so
+  a ticket opened by a rule has the section. A flow that cannot be read leaves
+  the section out; the ticket is still created.
 
 ## Outbound gate
 
@@ -504,6 +537,10 @@ a good connection test, a ticket the platform created and an answer to reading c
 behind a login that does not work say so instead of showing an old result. The answer holds
 codes and times, never an account, a credential or the tracker's own error text.
 
+In the console, `/settings/integrations/ticketing/{id}` shows these lines, each with at most one
+button, its fix, and the projects tickets go to. **Check now** runs the connection test. A login that
+is not proven any more is tested once when a person who may manage opens the page.
+
 ### What is written to existing tickets
 
 Stored per connection in `ticketing_sync_settings` ([spec](../specs/ticket-sync-switches.md)),
@@ -513,7 +550,7 @@ read and changed with `GET`/`PUT /api/v1/integrations/{id}/ticket-sync`. No row 
 |---|---|---|
 | `ticket_follows_finding` | no move of a finding's ticket and no comment about one | the published field mapping of the project and issue type decides |
 | `ticket_follows_unmapped` | tickets of projects without a published finding mapping stay | they move by `status_outbound`; counts only with the switch above |
-| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope needs both |
+| `check_result_comments` | no comment about a retest or scan result | they are posted; the note on a finding closed because its asset left the scope, and the note that a shared issue stays open, need both |
 
 A request that names only `ticket_follows_finding` and changes it takes
 `ticket_follows_unmapped` with it. Switches that cannot be read stop the write and the job

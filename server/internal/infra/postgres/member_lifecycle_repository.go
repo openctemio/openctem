@@ -752,6 +752,12 @@ func ErasedEmail(userID shared.ID) string {
 
 // ErasePersonalData anonymises the account. The row and every foreign key
 // to it stay; history then shows the label instead of the person.
+//
+// The account is one row for every organization and erasing cannot be
+// undone, so it is refused while any other organization has the person, had
+// them before, or waits for them (open invitation, join request or owner
+// invitation). The locked account row keeps a membership or a request from
+// being added between the check and the erase.
 func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenantID, userID shared.ID, label string) (err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -762,12 +768,23 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 			_ = tx.Rollback()
 		}
 	}()
+	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID.String()); err != nil {
+		return fmt.Errorf("lock account: %w", err)
+	}
 	var allowed bool
 	if err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM tenant_members
 		               WHERE tenant_id = $1 AND user_id = $2 AND status = 'offboarded')
 		   AND NOT EXISTS (SELECT 1 FROM tenant_members
-		                   WHERE user_id = $2 AND status <> 'offboarded')
+		                   WHERE user_id = $2 AND tenant_id <> $1)
+		   AND NOT EXISTS (SELECT 1 FROM tenant_invitations i
+		                   JOIN users u ON lower(u.email) = lower(i.email)
+		                   WHERE u.id = $2 AND i.tenant_id <> $1 AND i.accepted_at IS NULL
+		                     AND i.revoked_at IS NULL AND i.expires_at > NOW())
+		   AND NOT EXISTS (SELECT 1 FROM organization_join_requests
+		                   WHERE user_id = $2 AND tenant_id <> $1 AND status = 'pending' AND expires_at > NOW())
+		   AND NOT EXISTS (SELECT 1 FROM organization_owner_invitations
+		                   WHERE invitee_user_id = $2 AND tenant_id <> $1 AND status = 'pending' AND expires_at > NOW())
 		   AND NOT EXISTS (SELECT 1 FROM admin_users WHERE user_id = $2)`,
 		tenantID.String(), userID.String()).Scan(&allowed); err != nil {
 		return fmt.Errorf("check erase: %w", err)

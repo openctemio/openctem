@@ -25,9 +25,9 @@ ARG CRANE_SHA256=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda
 ARG TRIVY_VERSION=0.77.0
 ARG TRIVY_SHA256=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
 RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s|https\?://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR}|" /etc/apk/repositories; fi \
- && apk add --no-cache bash curl jq git tar coreutils ca-certificates \
- && cd /tmp \
- && curl -fsSLo oras.tgz "${GITHUB}/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" \
+ && apk add --no-cache bash curl jq git tar coreutils ca-certificates
+WORKDIR /tmp
+RUN curl -fsSLo oras.tgz "${GITHUB}/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" \
  && echo "${ORAS_SHA256}  oras.tgz" | sha256sum -c - && tar -xzf oras.tgz oras && mv oras /usr/local/bin/ \
  && curl -fsSLo /usr/local/bin/cosign "${GITHUB}/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64" \
  && echo "${COSIGN_SHA256}  /usr/local/bin/cosign" | sha256sum -c - && chmod 0755 /usr/local/bin/cosign \
@@ -37,4 +37,5 @@ RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s|https\?://dl-cdn.alpinelinux.or
  && echo "${TRIVY_SHA256}  trivy.tgz" | sha256sum -c - && tar -xzf trivy.tgz trivy && mv trivy /usr/local/bin/ \
  && rm -f /tmp/*.tgz \
  && adduser -D -u 10001 ci
+WORKDIR /
 USER 10001

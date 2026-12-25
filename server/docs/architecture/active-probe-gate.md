@@ -202,6 +202,27 @@ For each target, in order:
    its attempt, and a coverage or enrichment batch waits for the next pass. The signer's ledger holds
    approved exclusions only.
 
+   **The other names of an asset** (`scope.Service.ExcludedTargets`,
+   `other_names.go`). A Domain, Subdomain or Repository exclusion also matches
+   an asset by a former name (state history `renamed`), by the name of an asset
+   merged into it (`asset_aliases`, with the `hostname` and `fqdn` that asset
+   recorded) and by the `hostname` or `fqdn` it records. The names are read from
+   the targets no exclusion matched, in one query, so every caller gets the same
+   answer; nothing is read without such an exclusion, and a failed read
+   dispatches nothing. The addresses of such an asset, and an address asset that
+   records an excluded host name, are part of the addresses above. One step only:
+   a name found this way leads to no further asset. The rule carries
+   `other_name` (`former`, `merged`, `recorded`) and `known_as`, the name. The
+   run (`dispatch.excluded`), the preview and `GET /assets/{id}/attribution`
+   (`excluded_by`) give the names to a reader with `attack_surface:scope:read`
+   who may see the asset, and `other_name` alone to anyone else; refusals and
+   task texts never name them. A rename and its history row are one statement
+   (`AssetRepository.Update`, `UpsertBatch`), so a rename without its former
+   name is not stored. Addresses are the ones the inventory lists for the asset
+   now, not earlier ones. Ingest, certificate discovery
+   and the direct questions to name servers compare the present name only.
+   Indexes: `idx_asset_state_history_renamed`, `idx_assets_recorded_name`.
+
    **Range targets are cut, not dropped** (`SplitRanges`, set by the scan
    trigger and `POST /scan-workflows/runs`; design: RFC-088). Before the
    exclusion match, a CIDR or `a-b` range target is reduced by exact address
@@ -484,6 +505,50 @@ organization. A scope entry covering the repository does not change this.
 | Validation and retest | `validation/gate.go` `CheckTarget` | A probe of a repository (by asset type or by form) is refused before the gate is asked; the retest service also refuses assets that are not network addressable. |
 | Re-check at claim | `scan/path_target_gate.go` `refusePathTargets` | A job whose tool or capability the catalog places on a network stage loses every path target (`invalid_target`). A job the catalog cannot place was decided when it was built. |
 
+## One value per target
+
+A target is always one value: an address, a range, a name, a service or a
+URL. `pkg/onetarget` holds the rule and its test table
+(`testdata/cases.json`), which every program that builds or takes a job
+shares, so all of them give the same answer. `onetarget.Of`:
+
+- trims the text; refuses an empty one and any control character;
+- in the path, query and fragment of a URL, writes a comma or a space in its
+  percent form (`%2C`, `%20`), which a web server reads the same;
+- anywhere else (the host, port and user info of a URL, and any text that is
+  no URL) refuses them, as they are, percent-encoded or as another script's
+  comma or space.
+
+Everything that builds a target list writes each target so **before** the
+checks, so exclusions, ownership, the act scope, scan zones and the approval
+rules read exactly the text the sensor gets:
+
+| Way in | Where |
+|---|---|
+| Typed, imported and API scan targets | `validator.ValidateTargets`: saved in this form, refused with the reason otherwise |
+| Group members, tag and filter matches, dynamic targets | `scan/targets.go` `resolveScanTargets`; the stored name still counts for exclusions (`AlsoMatch`) |
+| `POST /scan-workflows/runs`, `POST /commands`, `POST /scope/check` | `runContextTargets`, `commandTargets`, `dryRunResults` |
+| What an earlier step found | `scanrun/hop_router.go` `hopTargetKey` |
+| Probes and retests | `validation/gate.go` `CheckTarget`; the command names the checked address |
+| Coverage, enrichment and web verification | `scan/one_target.go` `asSent`; results keep the caller's spelling |
+
+`ResolveDispatchTargets` refuses text that is not in this form
+(`not_one_target`). A repository, an image or a cloud account may have any
+name: such text goes only to a tool that takes no network target
+(`filterNotOne`, `stage.KindNotOne`). The catalog decides that for the tools it
+knows; a tool of an organization by the target types it declares, and one that
+declares none the platform knows counts as a network tool. A
+run lists what it left out as `not_one_target` with the names, and a run
+left with nothing is refused with `TARGET_NOT_ONE_VALUE`. The guard every
+command passes before it is stored (`scope.WebJobGuard`) checks once more. It
+also refuses a command whose `targets`, `target` or `context` is present in a
+form that cannot be read (`command.ReadTargetNames`), and the claim fails such
+a queued job the same way.
+
+A job queued before an update is checked at claim: such targets are taken
+out (event code `narrowed.one_target`), and a job left with none fails with
+`TARGET_NOT_ONE_VALUE`. The run page says why and to run the scan again.
+
 ## Where ownership confirmation applies
 
 Confirmation of discovered assets and the wildcard-only restriction apply
@@ -577,7 +642,8 @@ the pending command, so a second or concurrent claim records nothing), or,
 when every refusal is `unresolved` (the names stopped resolving while the
 job was queued, nothing about the scope changed), with
 `NO_RESOLVING_TARGETS: ...` (failure class `target`, a fact about the
-targets, not retried), and
+targets, not retried), or, when every refusal is `not_one_target`, with
+`TARGET_NOT_ONE_VALUE: ...` (the same class), and
 what waits on it is settled as on a sensor's failure
 (`CommandHandler.OnCommandFailed`, the `command.FailureObserver`): its scan
 step fails with `SCOPE_CHANGED` (failure class `scope`, not retried), a

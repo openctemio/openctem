@@ -29,6 +29,7 @@ type Explainer struct {
 	exclusions []*scopedom.Exclusion
 	now        time.Time
 	oneOffDays int
+	hidden     map[string]bool
 }
 
 // NewExplainer loads the tenant's scope entries (every status) and
@@ -74,6 +75,24 @@ func (s *Service) explainTargets(ctx context.Context, tenantID string) ([]*scope
 	}
 	return out, nil
 }
+
+// HidePrograms leaves the entries of these programs, which the caller may not
+// see, out of every explanation.
+func (e *Explainer) HidePrograms(programs []string) {
+	if len(programs) == 0 {
+		return
+	}
+	e.hidden = map[string]bool{}
+	for _, t := range e.targets {
+		if t != nil && inPrograms(t, programs) {
+			e.hidden[t.ID().String()] = true
+		}
+	}
+	e.targets = listedTargets(e.targets, programs)
+}
+
+// Hidden reports whether the entry was left out by HidePrograms.
+func (e *Explainer) Hidden(entryID string) bool { return e.hidden[entryID] }
 
 // OneOffDays is the organization's default one-off duration.
 func (e *Explainer) OneOffDays() int { return e.oneOffDays }

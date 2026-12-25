@@ -32,6 +32,7 @@ var jobInfrastructure = map[string]string{
 // core module instead, and needs no entry.
 var jobSkipProof = map[string]struct{ dir, test string }{
 	"AIAgentSweepController":          {"internal/app/aianalysis", "TestSweep_SkipsTenantWithAITriageOff"},
+	"AICheckEmailController":          {"internal/app/aicheck", "TestMails_SkipsTenantWithAITriageOff"},
 	"CertMonitorController":           {"internal/infra/controller", "TestCertMonitor_SkipsTenantWithAttackSurfaceOff"},
 	"DomainExpiryController":          {"internal/infra/controller", "TestDomainExpiryController_Reconcile"},
 	"EASMDNSController":               {"internal/infra/controller", "TestEASMDNSController_Reconcile"},

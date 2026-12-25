@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,10 @@ func TestMembershipGates_AdmitActiveOnly(t *testing.T) {
 		RequireActiveMembershipFromJWT(reader)(ok).ServeHTTP(rec, req.WithContext(ctx))
 		if rec.Code != c.want {
 			t.Errorf("RequireActiveMembershipFromJWT(%s) = %d, want %d", c.status, rec.Code, c.want)
+		}
+		// Its own code: the console offers the other organizations on it.
+		if denied := strings.Contains(rec.Body.String(), tenantdom.CodeOrganizationAccessDenied); denied != (c.want == http.StatusForbidden) {
+			t.Errorf("RequireActiveMembershipFromJWT(%s) body = %s", c.status, rec.Body.String())
 		}
 	}
 }

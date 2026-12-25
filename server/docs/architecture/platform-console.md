@@ -70,14 +70,16 @@ The Overview's "Needs attention" list includes the installation's own state
 from the Health page: a service that does not answer, a volume below 20%
 (warning) or 10% (critical) free, a failed, stale or unreported backup, a
 certificate close to expiry, and a newer release (a warning when it fixes
-security advisories).
+security advisories). It also lists background jobs that stopped or reported
+errors since the server started, out-of-date vulnerability data and the sign-up
+burst alerts of the last 24 hours (`security.signup_bursts_24h`).
 The Overview opens with an Installation strip built from the same two reads
 (`/overview`, `/system`; `lib/installation-health.ts`): services, storage
 (the lowest volume), backups, platform sensors (linked to their page) and the
 database schema, each a state in words with a link. "Needs attention" follows
 as one compact list (volumes of one filesystem are one item; "No sensor is
-online" when every connected sensor stopped reporting), then the customer and
-administrator numbers. A page whose read needs a permission the session does
+online" when every connected sensor stopped reporting), then the customer
+numbers. A page whose read needs a permission the session does
 not act with does not send it and shows the elevation notice instead.
 Suspending an organization and blocking an account (the console's kill
 switches): [organization-suspension.md](organization-suspension.md).
@@ -111,7 +113,9 @@ whose viewing is audited. Every list view writes an admin audit row
 When it is false the sign-in pages say so instead of promising an email, and
 the console offers these super admin actions on a user's page, each with a
 reason, a fresh step-up (a new code or a security-key confirmation spent by
-that action, never the five-minute step-up window) and an admin audit row:
+that action, never the five-minute step-up window; the refusal carries
+`details.every_time`, and the dialog then does not promise five minutes) and an
+admin audit row:
 
 | Action | Route | Rules |
 |---|---|---|
@@ -216,7 +220,15 @@ How each applies without a restart:
 - CAPTCHA: one verifier (`platformcaptcha.Service`) serves registration,
   request access and the tenant and console sign-ins; it is asked only while
   keys are configured. A stored secret that no longer decrypts keeps the
-  CAPTCHA on and refuses every token (fail closed). In production with
+  CAPTCHA on and refuses every token (fail closed). A new secret is checked
+  with the CAPTCHA service (over the guarded outbound client) before it is
+  saved: a secret the service does not know is refused; when the service
+  cannot be reached the administrator has to save it on purpose
+  (`save_unchecked`), and the audit entry keeps `secret_check:
+  unreachable`. The site key cannot be checked by the server. When the check
+  does not load in the browser, the sign-in keeps refusing and says so; the
+  failures that ask for it are forgotten after 15 minutes. An administrator
+  who is still signed in can remove both keys at any time. In production with
   `SIGNUP_MODE=open` and no `SIGNUP_CAPTCHA` waiver, open sign-up is closed
   at runtime until a CAPTCHA is configured (it used to refuse to start).
 - Region: new organizations read it at creation; the insert also reads the
@@ -426,7 +438,20 @@ How it works for the administrators:
 
 1. Super admin A tries the action. The console answers that another super
    admin must approve and opens a dialog: A gives a reason and asks
-   (step-up). The other administrators are e-mailed.
+   (step-up). The form that started the action closes without an error, and
+   the reason typed there is carried over. After asking, the dialog says the
+   request was sent, names the owners who can approve, and mentions e-mail
+   only where a mail server is set up. The other administrators are e-mailed.
+   What waits for an owner is an item in the Overview's "Needs attention" and a
+   number next to Approvals in the menu. The first comes from
+   `requests.approvals_waiting` of `GET /api/v1/admin/overview`, the second from
+   `approvals_waiting` of the session check (`GET /api/v1/admin/auth/validate`),
+   which the console reads on every load anyway, so the menu sends no request of
+   its own. The number is read again when the window gets the focus and after a
+   decision. Both leave out the caller's own requests and count nothing for
+   everybody who can never approve.
+   An owner in a read-only session sees the number and elevates to read and
+   decide the request.
 2. Super admin B opens Security > Approvals and approves with a fresh code or
    security-key confirmation (or rejects). B can never be A, and a
    break-glass account never approves.

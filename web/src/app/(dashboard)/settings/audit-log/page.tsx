@@ -52,6 +52,8 @@ import {
 } from '@/features/organization'
 import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
+import { AuditChangesList } from '@/features/organization/components/audit-changes-list'
+import { auditFieldChanges } from '@/features/organization/lib/audit-changes'
 import { canonicalAuditMetadataKey, canonicalAuditResourceType } from '@/lib/api/audit-types'
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
 import { Permission, useHasPermission } from '@/lib/permissions'
@@ -146,6 +148,7 @@ export default function AuditLogPage() {
   const list = useListParams({ pageSizes: PAGE_SIZES })
   const { pagination, setPagination, setPage } = list
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null)
+  const fieldChanges = auditFieldChanges(selectedLog?.changes)
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   // The end of a period: fixed until the reader refreshes or picks another
   // period, so the request key does not change on every render.
@@ -741,35 +744,14 @@ export default function AuditLogPage() {
               </DetailFieldGrid>
             </DetailSection>
 
-            {selectedLog.changes?.field_changes &&
-              Object.keys(selectedLog.changes.field_changes).length > 0 && (
-                <DetailSection
-                  title={t('auditLog.detail.changes', 'Changes')}
-                  count={Object.keys(selectedLog.changes.field_changes).length}
-                >
-                  <ul className="divide-y rounded-lg border">
-                    {Object.entries(selectedLog.changes.field_changes).map(([field, change]) => (
-                      <li
-                        key={field}
-                        className="grid gap-2 px-3 py-2.5 text-sm sm:grid-cols-[1fr_2fr] sm:items-center sm:gap-4"
-                      >
-                        <span className="font-medium break-words text-muted-foreground">
-                          {field}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs break-words text-muted-foreground line-through">
-                            {String(change.old)}
-                          </span>
-                          <span className="text-muted-foreground">→</span>
-                          <span className="inline-flex items-center rounded-md bg-accent px-2 py-1 text-xs font-medium break-words text-accent-foreground">
-                            {String(change.new)}
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </DetailSection>
-              )}
+            {fieldChanges.length > 0 && (
+              <DetailSection
+                title={t('auditLog.detail.changes', 'Changes')}
+                count={fieldChanges.length}
+              >
+                <AuditChangesList changes={fieldChanges} />
+              </DetailSection>
+            )}
 
             {selectedLog.metadata && Object.keys(selectedLog.metadata).length > 0 && (
               <DetailSection

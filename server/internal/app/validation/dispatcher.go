@@ -166,7 +166,7 @@ func (d *CommandDispatcher) Dispatch(ctx context.Context, job ValidationJob) (sh
 		Target: ValidateTargetPayload{
 			AssetID: job.Target.AssetID.String(),
 			Type:    job.Target.Type,
-			Address: job.Target.Address,
+			Address: job.Target.oneAddress(),
 		},
 		TimeoutSeconds:       job.TimeoutSeconds,
 		TemplateID:           job.TemplateID,

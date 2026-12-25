@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 
 	"github.com/openctemio/openctem/server/pkg/httpsec"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // TargetType represents the type of scan target.
@@ -145,8 +146,8 @@ func (v *TargetValidator) ValidateTargets(targets []string) *TargetValidationRes
 	seen := make(map[string]bool)
 
 	for _, target := range targets {
-		// Trim and normalize
-		target = strings.TrimSpace(target)
+		// The form a job carries, so two spellings of one target are one.
+		target = onetarget.OrSame(target)
 		if target == "" {
 			continue
 		}
@@ -178,7 +179,8 @@ func (v *TargetValidator) ValidateTargets(targets []string) *TargetValidationRes
 	return result
 }
 
-// ValidateSingleTarget validates and classifies a single target.
+// ValidateSingleTarget validates and classifies a single target. A valid
+// one is returned in the form a job carries (onetarget.Of).
 func (v *TargetValidator) ValidateSingleTarget(target string) ValidatedTarget {
 	result := ValidatedTarget{
 		Original: target,
@@ -194,6 +196,13 @@ func (v *TargetValidator) ValidateSingleTarget(target string) ValidatedTarget {
 		result.Error = "contains invalid characters"
 		return result
 	}
+	one, err := onetarget.Of(target)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	target = one
+	result.Original, result.Value = one, one
 
 	// 1. Check if it's a URL
 	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {

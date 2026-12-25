@@ -58,8 +58,14 @@ const (
 var (
 	ErrLockedByEnvironment = errors.New("the CAPTCHA keys are set by the server configuration (CAPTCHA_TURNSTILE_SECRET)")
 	ErrInvalid             = fmt.Errorf("%w: invalid CAPTCHA keys", shared.ErrValidation)
-	ErrNoActor             = errors.New("a CAPTCHA change needs an administrator")
-	ErrNoSecret            = errors.New("no CAPTCHA secret key to check")
+	// ErrSecretRefused: Turnstile does not know the secret. It is never
+	// saved: every sign-in that needs the CAPTCHA would then be refused.
+	ErrSecretRefused = fmt.Errorf("%w: the CAPTCHA service does not know this secret key", ErrInvalid)
+	// ErrSecretUnchecked: Turnstile could not be asked. The administrator may
+	// save the secret on purpose (Input.SaveUnchecked).
+	ErrSecretUnchecked = errors.New("the CAPTCHA service could not be reached, so the secret key was not checked; nothing was saved")
+	ErrNoActor         = errors.New("a CAPTCHA change needs an administrator")
+	ErrNoSecret        = errors.New("no CAPTCHA secret key to check")
 )
 
 // keyRE is the shape of a Turnstile site key or secret key.
@@ -89,6 +95,9 @@ type Input struct {
 	SiteKey string
 	Secret  *string
 	Reason  string
+	// SaveUnchecked saves a new secret although Turnstile could not be asked
+	// about it. It never saves a secret Turnstile refused.
+	SaveUnchecked bool
 }
 
 // Service reads and changes the CAPTCHA keys and verifies tokens with the
@@ -100,7 +109,15 @@ type Service struct {
 	envSite   string
 	envSecret string
 	check     *siteverify
-	log       *logger.Logger
+	// checkKey asks about a secret key; nil asks Turnstile.
+	checkKey func(ctx context.Context, secret string) SecretCheck
+	log      *logger.Logger
+}
+
+// SetSecretChecker replaces the question to Turnstile about a secret key
+// (tests; no request may leave them).
+func (s *Service) SetSecretChecker(f func(ctx context.Context, secret string) SecretCheck) {
+	s.checkKey = f
 }
 
 // NewService creates the service. envSiteKey and envSecret are the
@@ -196,7 +213,8 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 }
 
 // Update replaces the keys. The caller checked the actor's role and a fresh
-// confirmation. expectedVersion is the version read (0: nothing stored).
+// confirmation. A new secret is checked with Turnstile first (ErrSecretRefused,
+// ErrSecretUnchecked); removing the keys asks nobody. expectedVersion is the version read (0: nothing stored).
 func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, expectedVersion int, ip, userAgent string) (Settings, error) {
 	if actor == nil {
 		return Settings{}, ErrNoActor
@@ -239,21 +257,55 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, in Input, 
 	if (next.SiteKey == "") != (next.SecretEncrypted == "") {
 		return Settings{}, fmt.Errorf("%w: set both keys, or remove both", ErrInvalid)
 	}
+	secretCheck, err := s.checkNewSecret(ctx, in)
+	if err != nil {
+		return Settings{}, err
+	}
 	if _, err := s.store.Put(ctx, next, expectedVersion, actor.ID()); err != nil {
 		return Settings{}, err
+	}
+	details := map[string]any{
+		"previous_site_key": prev.SiteKey, "site_key": next.SiteKey,
+		"previous_enabled": prev.SecretEncrypted != "", "enabled": next.SecretEncrypted != "",
+		// Never the value: only that it changed.
+		"secret_changed": secretChanged,
+	}
+	if secretCheck != "" {
+		details["secret_check"] = string(secretCheck)
 	}
 	s.recorder.Record(ctx, actor, consolesetting.Change{
 		Action: ActionChanged, Key: SettingKey, Title: "CAPTCHA keys",
 		Method: "PUT", Path: "/api/v1/admin/settings/captcha", Reason: reason,
-		Details: map[string]any{
-			"previous_site_key": prev.SiteKey, "site_key": next.SiteKey,
-			"previous_enabled": prev.SecretEncrypted != "", "enabled": next.SecretEncrypted != "",
-			// Never the value: only that it changed.
-			"secret_changed": secretChanged,
-		},
+		Details:  details,
 		Critical: true, Notify: true,
 	}, ip, userAgent)
 	return s.Get(ctx)
+}
+
+// checkNewSecret asks Turnstile about a secret that is to be saved ("" when
+// the change brings none).
+func (s *Service) checkNewSecret(ctx context.Context, in Input) (SecretCheck, error) {
+	if in.Secret == nil || *in.Secret == "" {
+		return "", nil
+	}
+	res := s.askAbout(ctx, *in.Secret)
+	switch {
+	case res == SecretInvalid:
+		return "", ErrSecretRefused
+	case res != SecretValid && !in.SaveUnchecked:
+		return "", ErrSecretUnchecked
+	}
+	return res, nil
+}
+
+// askAbout asks Turnstile whether it knows the secret.
+func (s *Service) askAbout(ctx context.Context, secret string) SecretCheck {
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if s.checkKey != nil {
+		return s.checkKey(cctx, secret)
+	}
+	return s.check.checkSecret(cctx, secret)
 }
 
 // CheckSecret asks Turnstile whether it knows a secret key: candidate when
@@ -273,7 +325,5 @@ func (s *Service) CheckSecret(ctx context.Context, candidate string) (SecretChec
 	if secret == "" {
 		return "", ErrNoSecret
 	}
-	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	return s.check.checkSecret(cctx, secret), nil
+	return s.askAbout(ctx, secret), nil
 }

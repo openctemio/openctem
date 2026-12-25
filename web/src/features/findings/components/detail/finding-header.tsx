@@ -54,6 +54,8 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { usePermissions } from '@/context/permission-provider'
 import { AITriageButton } from '@/features/ai-triage/components'
 import { isNoValidationSensorError, useRequestValidationApi } from '../../api/use-findings-api'
+import { planMethod, useFindingVerificationPlan } from '../../api/use-finding-verification'
+import { methodReason } from './verification-plan-text'
 import type { FindingDetail, FindingStatus } from '../../types'
 import type { TransitionDecision } from '../../api/use-finding-transitions'
 import { FindingMainAction, useFindingMainActionKind } from './finding-main-action'
@@ -113,6 +115,15 @@ export function FindingHeader({
   const duplicateOfHref = finding.duplicateOf
     ? safeHref(`/findings/${encodeURIComponent(finding.duplicateOf)}`)
     : undefined
+
+  // The server says whether a safe check can run (the page reads the same plan).
+  // Where it cannot, Re-verify stands in More with the reason instead of asking
+  // a question whose answer is known. Until the plan is read it is offered: the
+  // server decides then.
+  const offersReverify = !isHuman && canVerify
+  const { data: plan } = useFindingVerificationPlan(offersReverify ? finding.id : null)
+  const safeCheck = planMethod(plan, 'safe_check')
+  const reverifyOff = !!safeCheck && !safeCheck.available
 
   const { trigger: requestValidation, isMutating: reverifying } = useRequestValidationApi(
     finding.id
@@ -174,6 +185,18 @@ export function FindingHeader({
       onSelect: () => void copy(finding.id, t('findings.header.idCopied', 'Finding ID copied')),
     },
   ]
+  if (offersReverify && reverifyOff) {
+    menu.push({
+      id: 'reverify',
+      label: t('findings.header.reverify', 'Re-verify'),
+      icon: ShieldCheck,
+      section: 'track',
+      disabledReason:
+        methodReason(t, safeCheck?.reason) ||
+        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding'),
+      onSelect: () => {},
+    })
+  }
   if (taskInMenu) {
     menu.push({
       id: 'add-to-task',
@@ -251,7 +274,7 @@ export function FindingHeader({
         }
         secondary={
           <>
-            {!isHuman && canVerify && (
+            {offersReverify && !reverifyOff && (
               <Button
                 variant="outline"
                 onClick={() => setReverifyOpen(true)}

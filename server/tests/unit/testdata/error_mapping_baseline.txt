@@ -30,8 +30,6 @@ echo internal/infra/http/handler/ai_settings_handler.go:AISettingsHandler.fail 1
 echo internal/infra/http/handler/ai_triage_handler.go:AITriageHandler.RequestBulkTriage 1
 echo internal/infra/http/handler/apikey_handler.go:APIKeyHandler.handleServiceError 1
 echo internal/infra/http/handler/asset_change_handler.go:parseChangeQuery 1
-echo internal/infra/http/handler/asset_handler.go:AssetHandler.BulkSync 2
-echo internal/infra/http/handler/asset_import_handler.go:AssetImportHandler.ImportCSV 1
 echo internal/infra/http/handler/asset_owner_handler.go:AssetOwnerHandler.AddOwner 2
 echo internal/infra/http/handler/asset_owner_handler.go:AssetOwnerHandler.UpdateOwner 1
 echo internal/infra/http/handler/asset_relationship_handler.go:AssetRelationshipHandler.BatchCreate 1

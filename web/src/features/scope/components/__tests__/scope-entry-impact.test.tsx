@@ -83,6 +83,31 @@ describe('ScopeEntryDialog impact', () => {
     expect(previews.at(-1)?.[1]).toMatchObject({ target_type: 'domain' })
   })
 
+  it('says before saving that the entry waits for approval', async () => {
+    api.post.mockResolvedValue({ would_confirm: 0, needs_full_access: true })
+    const user = userEvent.setup()
+    wrap(<ScopeEntryDialog open onOpenChange={vi.fn()} />)
+    await user.type(await screen.findByLabelText('What'), '*.example.com')
+    expect(
+      await screen.findByText(
+        /Waits for approval by someone with access to all assets/,
+        undefined,
+        { timeout: 3000 }
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('says before saving that the entry finds no further names', async () => {
+    api.post.mockResolvedValue({ would_confirm: 0, discovery_left_off: true })
+    const user = userEvent.setup()
+    wrap(<ScopeEntryDialog open onOpenChange={vi.fn()} />)
+    await user.type(await screen.findByLabelText('What'), 'app.example.com')
+    expect(
+      await screen.findByTestId('entry-discovery-off', {}, { timeout: 3000 })
+    ).toHaveTextContent('Finds no further names. Ask an administrator to turn it on.')
+    expect(screen.queryByText(/Waits for approval by someone/)).not.toBeInTheDocument()
+  })
+
   it('says nothing when the count is absent (never a guessed zero)', async () => {
     api.post.mockResolvedValue({ would_confirm: 0 })
     const user = userEvent.setup()

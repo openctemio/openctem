@@ -31,9 +31,7 @@
   "features/ticket-mapping/components/workflow-mapper.tsx": 2,
   "features/tools/components/tool-availability.tsx": 1,
   "features/vulnerabilities/components/list/vuln-list-cells.tsx": 1,
-  "features/vulnerabilities/components/list/vuln-phone-card.tsx": 1,
   "features/vulnerabilities/components/page/where-card.tsx": 1,
-  "features/vulnerabilities/components/page/why-who.tsx": 1,
   "features/vulnerabilities/components/vulnerability-catalog-table.tsx": 1,
   "features/web-surface/components/web-surface-view.tsx": 1
 }

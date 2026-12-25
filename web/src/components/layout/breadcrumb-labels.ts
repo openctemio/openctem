@@ -224,6 +224,7 @@ export function breadcrumbLabelKey(path: string, segment: string): string | unde
  * the crumb for an id until its page names the record. Never the id itself.
  */
 const RECORD_LABELS: Record<string, string> = {
+  'ai-work': 'AI work',
   assets: 'Asset',
   campaigns: 'Campaign',
   cycles: 'Cycle',

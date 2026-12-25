@@ -94,7 +94,13 @@ type GitHubTicketService struct {
 	// assetNames names a finding's asset for the issue title's target;
 	// nil leaves the asset out of the title.
 	assetNames AssetNameReader
+
+	// dataFlows gives the issue the data flow of a code finding.
+	dataFlows *DataFlows
 }
+
+// SetDataFlows adds the data flow of a code finding to its issue (optional).
+func (s *GitHubTicketService) SetDataFlows(d *DataFlows) { s.dataFlows = d }
 
 // AssetNameReader names an asset, read in the given tenant.
 type AssetNameReader interface {
@@ -216,7 +222,8 @@ func (s *GitHubTicketService) CreateTicketFromFinding(ctx context.Context, in Gi
 	}
 	if number == 0 {
 		title := issueTitle(finding, s.findingAssetName(ctx, tenantID, finding))
-		body := buildIssueBody(finding) + "\n\n" + bodyMarker + "\n"
+		flow, _ := s.dataFlows.Section(ctx, finding)
+		body := buildIssueBody(finding, flow) + "\n\n" + bodyMarker + "\n"
 		labels := []string{"openctem", "security", string(finding.Severity())}
 		number, htmlURL, err = client.CreateIssue(ctx, owner, repo, title, body, labels)
 		if err != nil {
@@ -311,10 +318,25 @@ func (s *GitHubTicketService) SyncFindingStatus(ctx context.Context, tenantID, f
 		return err
 	}
 
+	// Other findings may still need the issue (docs/specs/shared-ticket.md).
+	lead := finding
+	if finding.Status().IsClosed() {
+		ticket, err := s.sharedIssue(ctx, tenantID, finding, issueURL)
+		if err != nil {
+			return err
+		}
+		if ticket.Held || !ticket.Lead.Status().IsClosed() {
+			s.logger.Info("github outbound: other findings still need the issue, left as it is",
+				"finding_id", findingID.String())
+			return nil
+		}
+		lead = ticket.Lead
+	}
+
 	// A finding closed because its asset is out of scope was not fixed:
 	// its issue is left as it is, never closed by the platform.
-	if finding.Status() == vulnerability.FindingStatusResolved &&
-		finding.ClosureReason() == vulnerability.ClosureReasonOutOfScope {
+	if lead.Status() == vulnerability.FindingStatusResolved &&
+		lead.ClosureReason() == vulnerability.ClosureReasonOutOfScope {
 		s.logger.Info("github outbound: finding closed as out of scope, issue left open",
 			"finding_id", findingID.String())
 		return nil
@@ -338,6 +360,21 @@ func (s *GitHubTicketService) SyncFindingStatus(ctx context.Context, tenantID, f
 	s.logger.Info("github outbound: synced finding status to issue",
 		"finding_id", findingID.String(), "issue_url", issueURL, "state", desired)
 	return nil
+}
+
+// sharedIssue judges a closed finding with the others on its issue.
+func (s *GitHubTicketService) sharedIssue(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, issueURL string) (SharedTicket, error) {
+	lister, ok := s.workItems.(TicketFindingLister)
+	if !ok {
+		if lister, ok = s.findingRepo.(TicketFindingLister); !ok {
+			return SharedTicket{}, errors.New("the lookup of an issue's findings is not wired")
+		}
+	}
+	ids, err := lister.ListIDsByWorkItemURI(ctx, tenantID, issueURL, MaxTicketFindings)
+	if err != nil {
+		return SharedTicket{}, fmt.Errorf("list the issue's findings: %w", err)
+	}
+	return JudgeTicket(ctx, s.findingRepo, tenantID, f, ids)
 }
 
 // firstGitHubIssue returns the owner/repo/number of the first GitHub issue URL
@@ -429,7 +466,7 @@ func issueTitle(finding *vulnerability.Finding, assetName string) string {
 // path, a sensor report). One-line values go into code spans and the
 // description into a fenced code block, inside which GitHub renders no links,
 // images, HTML, @mentions or #references (RFC-040 §5.4).
-func buildIssueBody(finding *vulnerability.Finding) string {
+func buildIssueBody(finding *vulnerability.Finding, flow DataFlowSection) string {
 	var b strings.Builder
 
 	// Severity and status are domain enums, not scanner text.
@@ -438,6 +475,14 @@ func buildIssueBody(finding *vulnerability.Finding) string {
 
 	if loc := findingLocation(finding); loc != "" {
 		fmt.Fprintf(&b, "**Location:** %s\n", safetext.MarkdownInline(safetext.RedactSecrets(loc), safetext.MaxInlineRunes))
+	}
+	if !flow.Empty() {
+		// One closed code block: the numbers stay as written and no step can
+		// add markup. The link is the platform's own, outside the block.
+		fmt.Fprintf(&b, "\n**%s:**\n%s\n", flow.Heading, safetext.MarkdownBlock(safetext.RedactSecrets(strings.Join(flow.Lines, "\n")), safetext.MaxDescriptionRunes))
+		if e := flow.end(); e != "" {
+			b.WriteString(e + "\n")
+		}
 	}
 	b.WriteString("\n")
 

@@ -202,6 +202,13 @@ type SensorActivity struct {
 	Bytes           int64
 }
 
+// ClockCorrection says how far the rounds of one feed were moved back.
+type ClockCorrection struct {
+	Feed   string
+	Rounds int
+	Back   time.Duration
+}
+
 // Repository stores rounds.
 type Repository interface {
 	Create(ctx context.Context, r *Round) error
@@ -225,6 +232,10 @@ type Repository interface {
 	Fail(ctx context.Context, id shared.ID, code, detail string, at time.Time) error
 	// ExpireOpen marks open rounds past their expiry expired.
 	ExpireOpen(ctx context.Context, now time.Time) (int, error)
+	// CorrectFuture moves the rounds created in the future (written while the
+	// server clock ran ahead) back, so that the newest of a feed is created
+	// now; their order and durations stay. It returns what moved, per feed.
+	CorrectFuture(ctx context.Context, now time.Time) ([]ClockCorrection, error)
 	// DeleteBefore removes rounds created before t (retention).
 	DeleteBefore(ctx context.Context, t time.Time) (int, error)
 	// Activity returns, per sensor, the last round it delivered and the
