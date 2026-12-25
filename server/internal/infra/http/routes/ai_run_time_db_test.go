@@ -96,7 +96,7 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 	ended := func(finding string) (status string, used int64) {
 		t.Helper()
 		for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-			if err := h.db.QueryRow(`SELECT status, COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) FROM ai_runs WHERE subject_id = $1`, finding).Scan(&status, &used); err != nil {
+			if err := h.db.QueryRowContext(context.Background(), `SELECT status, COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0) FROM ai_runs WHERE subject_id = $1`, finding).Scan(&status, &used); err != nil {
 				t.Fatal(err)
 			}
 			if !aidom.RunStatus(status).IsLive() || time.Now().After(end) {
@@ -142,7 +142,7 @@ func TestAIRun_OutlivesTheRequestLimit_DB(t *testing.T) {
 			t.Errorf("%d tokens counted, want 120", n)
 		}
 		var comments int
-		if err := h.db.QueryRow(`SELECT count(*) FROM finding_comments WHERE finding_id = $1`, f).Scan(&comments); err != nil || comments != 1 {
+		if err := h.db.QueryRowContext(context.Background(), `SELECT count(*) FROM finding_comments WHERE finding_id = $1`, f).Scan(&comments); err != nil || comments != 1 {
 			t.Errorf("%d comments of the AI agent (%v), want the one that was paid for", comments, err)
 		}
 	})
