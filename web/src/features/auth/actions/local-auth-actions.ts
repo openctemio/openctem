@@ -20,6 +20,7 @@ import { LOCALE_COOKIE } from '@/lib/middleware/i18n'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { setServerCookie, removeServerCookie } from '@/lib/cookies-server'
 import { devLog } from '@/lib/logger'
+import { clearSessionCookies, endApiSession } from '@/features/auth/lib/end-session'
 import { authEndpoints } from '@/lib/api/endpoints'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import {
@@ -1022,18 +1023,15 @@ export async function selectTenantAction(tenantId: string): Promise<LoginResult>
 // ============================================
 
 /**
- * Logout user and clean up session
- *
- * IMPORTANT: This clears ALL auth-related cookies including:
- * - access_token (auth_token)
- * - refresh_token (set by both backend and frontend)
- * - tenant cookie (current tenant info)
- * - user_info cookie (user info for Create Team page)
- * - pending_tenants cookie (for tenant selection)
+ * Clears a session that is over already (expired, revoked) and opens the
+ * sign-in page. A person who presses "Sign out" goes through
+ * src/lib/sign-out.ts, which says so when the session was not ended.
  */
 export async function localLogoutAction(redirectTo?: string): Promise<never> {
   try {
-    await endCurrentSessionAction()
+    // The session is over already: one attempt is enough.
+    await endApiSession(1)
+    await clearSessionCookies()
 
     // A Server Action's argument comes from the client: only a same-origin
     // path is followed after sign-out, anything else goes to /login.
@@ -1051,38 +1049,15 @@ export async function localLogoutAction(redirectTo?: string): Promise<never> {
   }
 }
 
-/** End this browser's session: on the API, then its cookies. No redirect. */
-export async function endCurrentSessionAction(): Promise<void> {
-  const cookieStore = await cookies()
-  const accessToken = cookieStore.get(env.auth.cookieName)?.value
-  const refreshToken = cookieStore.get(env.auth.refreshCookieName)?.value
-
-  // End the session on the API. The refresh token goes in the body: it
-  // outlives the 15-minute access token, so a user who idled past that
-  // still has their server session ended (with only the access token the
-  // call was skipped and the session stayed valid for days).
-  if (accessToken || refreshToken) {
-    try {
-      await backendFetch(authEndpoints.logout(), {
-        method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-        body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
-      })
-      devLog.log('[Logout] Backend logout successful')
-    } catch (error) {
-      devLog.error('[Logout] Backend logout error (continuing with local cleanup):', error)
-    }
-  }
-
-  // Clear all auth cookies (frontend-set)
-  // Using env.auth.refreshCookieName which should be 'refresh_token' to match backend
-  await removeServerCookie(env.auth.cookieName) // Access token
-  await removeServerCookie(env.auth.refreshCookieName) // Refresh token (matches backend)
-  await removeServerCookie(env.cookies.tenant) // Current tenant info
-  await removeServerCookie(env.cookies.userInfo) // User info for Create Team
-  await removeServerCookie(env.cookies.pendingTenants) // Pending tenant selection
-  await clearAccountOnlyMarker() // Account-only routing hint
-  await removeServerCookie('app_permissions') // Legacy permissions cookie (cleanup)
+/**
+ * Ends the live session of this browser on the API and clears its cookies,
+ * without leaving the page. False when the API did not confirm the end: the
+ * session may still be alive there, so a caller must not call it ended.
+ */
+export async function endCurrentSessionAction(): Promise<boolean> {
+  const confirmed = await endApiSession()
+  await clearSessionCookies()
+  return confirmed
 }
 
 // ============================================

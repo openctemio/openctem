@@ -19,9 +19,9 @@
 import { cookies } from 'next/headers'
 
 import { env } from '@/lib/env'
-import { authEndpoints } from '@/lib/api/endpoints'
 import { browserContextHeaders } from '@/lib/api/browser-context-headers'
 import { bindingCookieName, bindingCookieOptions } from '@/features/auth/lib/browser-binding'
+import { endApiSession } from '@/features/auth/lib/end-session'
 import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { setServerCookie } from '@/lib/cookies-server'
 import { validateRedirectUrl } from '@/lib/redirect'
@@ -183,7 +183,6 @@ export async function handleSSOCallback(
     cookieStore.delete('sso_redirect')
     const reauth = cookieStore.get(SSO_REAUTH_COOKIE)?.value === '1'
     cookieStore.delete(SSO_REAUTH_COOKIE)
-    const formerRefresh = reauth ? cookieStore.get(env.auth.refreshCookieName)?.value : undefined
 
     // Verify state to prevent CSRF attacks
     if (!storedState || storedState !== state) {
@@ -215,12 +214,8 @@ export async function handleSSOCallback(
     })
 
     // Signed in again: the new session replaces the one that asked for it.
-    if (formerRefresh) {
-      await backendFetch(authEndpoints.logout(), {
-        method: 'POST',
-        body: JSON.stringify({ refresh_token: formerRefresh }),
-      }).catch((error) => console.error('End the former session:', error))
-    }
+    // Its cookies are still in place here; the new ones overwrite them below.
+    if (reauth) await endApiSession()
 
     // Store tokens in HttpOnly cookies
     await setServerCookie(env.auth.cookieName, data.access_token, {

@@ -50,18 +50,18 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/components/dashboard-kit/source-view.tsx': 'not-org-data',
   'src/components/layout/shell-banner-slot.tsx': 'not-org-data',
   'src/components/layout/tenant-gate.tsx': 'not-org-data',
-  'src/components/sign-out-dialog.tsx': 'not-org-data',
   'src/components/ui/image-upload.tsx': 'not-org-data',
   'src/features/account/api/use-preferences.ts': 'not-org-data',
   // The language this tab last reloaded into, so applying the saved language never loops.
   'src/features/account/hooks/use-apply-saved-preferences.ts': 'not-org-data',
-  'src/features/account/components/account-sign-out.tsx': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',
   'src/features/auth/components/login-form.tsx': 'not-org-data',
   // The ids of the ownership invitations the person put off (account level, no organization data).
   'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',
   'src/features/auth/lib/invitation-token.ts': 'not-org-data',
+  // The address typed on the sign-in page, over one reload after an upgrade.
+  'src/features/auth/lib/old-tab-note.ts': 'not-org-data',
   'src/features/account/lib/admin-promotion-token.ts': 'not-org-data',
   'src/features/dashboards/layout-hint.ts': 'not-org-data',
   // Whether the Compliance benchmarks block is folded (a UI preference).
@@ -85,6 +85,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/lib/deployment-skew.ts': 'not-org-data',
   // A one-time message shown on the next page (its text, no ids).
   'src/lib/session-navigation.ts': 'not-org-data',
+  // Removes the signed-in account's entry of an older version at sign-out.
+  'src/lib/sign-out.ts': 'not-org-data',
   'src/test/setup.ts': 'not-org-data',
 }
 

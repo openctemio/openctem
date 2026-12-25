@@ -28,11 +28,11 @@ const mocks = vi.hoisted(() => ({
   ownership: vi.fn(),
 }))
 
+vi.mock('@/lib/sign-out', () => ({ signOutOrSay: mocks.logout }))
 vi.mock('@/features/auth/actions/local-auth-actions', () => ({
   onboardingOptionsAction: mocks.options,
   onboardingAcceptAction: mocks.accept,
   selectTenantAction: mocks.select,
-  localLogoutAction: mocks.logout,
   cancelOrganizationDeletionAction: mocks.cancelDeletion,
 }))
 vi.mock('@/lib/api/user-tenant-hooks', () => ({

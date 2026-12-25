@@ -166,6 +166,7 @@ const (
 	ActionAssetCreated           Action = "asset.created"
 	ActionAssetUpdated           Action = "asset.updated"
 	ActionAssetDeleted           Action = "asset.deleted"
+	ActionAssetRestored          Action = "asset.restored"
 	ActionAssetStatusChanged     Action = "asset.status_changed"
 	ActionAssetBulkStatusChanged Action = "asset.bulk_status_changed"
 	// ActionAssetBulkTagsChanged: tags added to or removed from many assets
@@ -699,6 +700,13 @@ const (
 	ActionAssetOutOfScope  Action = "asset.out_of_scope"
 	ActionAssetBackInScope Action = "asset.back_in_scope"
 
+	// A person asked for a suppression rule, changed one that waited, or
+	// refused one; expired: the platform ended a rule at its end date.
+	ActionSuppressionRuleCreated  Action = "suppression_rule.created"
+	ActionSuppressionRuleUpdated  Action = "suppression_rule.updated"
+	ActionSuppressionRuleRejected Action = "suppression_rule.rejected"
+	ActionSuppressionRuleExpired  Action = "suppression_rule.expired"
+
 	// Suppression rule approvals. A self-approval (the owner approving their
 	// own rule because nobody else can, owner decision B16) is Critical.
 	ActionSuppressionRuleApproved     Action = "suppression_rule.approved"
@@ -1009,7 +1017,7 @@ func (a Action) IsValid() bool {
 		ActionScopeTargetSelfApproved, ActionScopeTargetApproversReminded,
 		ActionScopeTargetAttested, ActionScopeTargetAttestationRequested, ActionScopeTargetT2Downgraded,
 		ActionAssetCreateMerged, ActionAssetGovernedTagsChanged,
-		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetStatusChanged,
+		ActionAssetCreated, ActionAssetUpdated, ActionAssetDeleted, ActionAssetRestored, ActionAssetStatusChanged,
 		ActionAssetBulkStatusChanged, ActionAssetBulkTagsChanged, ActionAssetCrownJewelChanged, ActionAssetImported, ActionAssetRenamed,
 		ActionMemberAdded, ActionMemberRemoved, ActionMemberRoleChanged, ActionOwnerRoleDriftRemoved,
 		ActionMemberSuspended, ActionMemberReactivated, ActionMemberOffboarded, ActionMemberDataErased,
@@ -1090,6 +1098,7 @@ func (a Action) IsValid() bool {
 		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
 		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged,
+		ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
 		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused,
 		ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted,
 		ActionReportScheduleCreated, ActionReportScheduleActivated, ActionReportScheduleDeleted, ActionReportScheduleDeactivated,
@@ -1246,7 +1255,8 @@ func (a Action) Category() string {
 		ActionScopeEffectsApplied, ActionAssetOutOfScope, ActionAssetBackInScope,
 		ActionEASMSeedCreated, ActionEASMSeedUpdated, ActionEASMSeedDeleted:
 		return "scope"
-	case ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
+	case ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
+		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused:
 		return "suppression"
 	case ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted:
 		return "suppression"
@@ -1554,6 +1564,7 @@ func SeverityForAction(a Action) Severity {
 		ActionScopeTargetUpdated, ActionScopeTargetDeleted, ActionScopeTargetDeactivated,
 		ActionScopeExclusionCreated, ActionScopeExclusionUpdated, ActionScopeExclusionActivated,
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
+		ActionSuppressionRuleCreated, ActionSuppressionRuleUpdated, ActionSuppressionRuleRejected, ActionSuppressionRuleExpired,
 		ActionSuppressionRuleApproved,
 		ActionExposureDispositionApproved, ActionExposureDispositionRejected, ActionExposureSeverityChanged,
 		ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted,

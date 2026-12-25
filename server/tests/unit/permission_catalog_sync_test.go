@@ -55,6 +55,7 @@ var permSeedMigrations = []string{
 	"source_retirements",                      // findings:sources:retire
 	"attack_paths_read_permission",            // attack_surface:paths:read
 	"fixer_roles",                             // findings:request
+	"ci_runs_read_permission",                 // scans:ci:runs:read
 }
 
 // permRenameMigrations rename permission ids in place (old id → new id) with

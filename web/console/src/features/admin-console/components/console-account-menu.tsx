@@ -10,7 +10,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
+import type { ActionMenuEntry } from '@/components/ui/action-menu-model'
+import { ActionSheetMenu } from '@/components/ui/action-sheet-menu'
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar'
 import { NAV_BUTTON_CLASS } from '@/components/layout/nav-group'
 import { LanguageSwitcher, LOCALE_LABELS, selectLocale } from '@/components/language-switcher'
@@ -30,8 +31,9 @@ interface ConsoleAccountMenuProps {
  * has the height to scroll at 1440x900 and is never covered.
  *
  * As the tenant app's user menu: a dropdown beside the sidebar on a desktop;
- * in the phone drawer the shared action menu, a bottom sheet whose Language
- * is a step inside it, never a side submenu past the screen edge.
+ * in the phone drawer the shared bottom sheet, whose Language is a step
+ * inside it, never a side submenu past the screen edge. The sheet comes with
+ * the page, so Sign out is there also when the server cannot be reached.
  */
 export function ConsoleAccountMenu({ admin, onSignOut }: ConsoleAccountMenuProps) {
   const { t, locale } = useTranslation()
@@ -65,7 +67,7 @@ export function ConsoleAccountMenu({ admin, onSignOut }: ConsoleAccountMenuProps
       },
       { id: 'sign-out', label: signOutLabel, icon: LogOut, destructive: true, onSelect: onSignOut },
     ]
-    return <ActionMenu items={items} trigger={trigger} title={name} label={label} />
+    return <ActionSheetMenu items={items} trigger={trigger} title={name} label={label} />
   }
 
   return (

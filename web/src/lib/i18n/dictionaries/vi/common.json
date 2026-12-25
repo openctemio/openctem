@@ -319,6 +319,7 @@
   "common.permission.thing.reports": "báo cáo",
   "common.permission.thing.scans": "lượt quét",
   "common.permission.thing.scans.ci": "quét trong CI",
+  "common.permission.thing.scans.ci.runs": "lần chạy CI",
   "common.permission.thing.scans.content": "nội dung quét",
   "common.permission.thing.scans.profiles": "hồ sơ quét",
   "common.permission.thing.scans.secret_store": "bí mật quét đã lưu",

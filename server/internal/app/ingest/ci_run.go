@@ -65,6 +65,7 @@ func (s *Service) IngestForCIRun(ctx context.Context, tenantID, runID shared.ID,
 type ciRunOrderRepo interface {
 	CIRunPlace(ctx context.Context, tenantID, runID shared.ID, tool string) (ingestreport.CIRunPlace, error)
 	AutoReopenForCIRun(ctx context.Context, tenantID, runID shared.ID, fingerprints []string, observedAt time.Time) (map[string]vulnerability.ReopenedFinding, error)
+	NoteSeenInOlderCommit(ctx context.Context, tenantID, runID shared.ID, fingerprints []string) error
 }
 
 func (s *Service) ciRunPlace(ctx context.Context, tenantID, runID shared.ID, report *ctis.Report) (ingestreport.CIRunPlace, error) {

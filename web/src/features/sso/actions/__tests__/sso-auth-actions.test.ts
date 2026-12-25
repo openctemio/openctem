@@ -50,6 +50,17 @@ describe('handleSSOCallback after signing in again', () => {
     })
   })
 
+  it('keeps the new session when the end of the former one is not confirmed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    jar.set('sso_reauth', '1')
+    fetchMock
+      .mockResolvedValueOnce(signedIn())
+      .mockImplementation(async () => new Response('{}', { status: 503 }))
+    expect((await handleSSOCallback('google_workspace', 'code', 's')).success).toBe(true)
+    // Asked again before giving up, as for a sign-out.
+    expect(calls().filter((path) => path === '/api/v1/auth/logout')).toHaveLength(3)
+  })
+
   it('keeps the session when the provider confirmed nothing', async () => {
     jar.set('sso_reauth', '1')
     fetchMock.mockResolvedValueOnce(

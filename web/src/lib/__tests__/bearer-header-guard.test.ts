@@ -20,6 +20,8 @@ const ROOTS = ['src', 'console/src'].map((r) => path.join(WEB_ROOT, r))
 const SERVER_ONLY: Record<string, string> = {
   // Called from the /auth/continue route handler only, with the cookie's token.
   'src/features/auth/lib/sign-in-landing.ts': 'server only (route handler helper)',
+  // Called from the sign-out route handler and the sign-out action.
+  'src/features/auth/lib/end-session.ts': 'server only (reads the HttpOnly cookies)',
 }
 
 /**

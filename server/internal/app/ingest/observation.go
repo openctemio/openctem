@@ -133,7 +133,16 @@ func (p *FindingProcessor) autoReopen(ctx context.Context, tenantID shared.ID, r
 	fallback := reportObservedAt(report, time.Now())
 	if repo, ok := p.repo.(ciRunOrderRepo); ok {
 		if run, ok := ciRunOf(ctx); ok {
-			return repo.AutoReopenForCIRun(ctx, tenantID, run.id, fingerprints, fallback)
+			reopened, err := repo.AutoReopenForCIRun(ctx, tenantID, run.id, fingerprints, fallback)
+			if err != nil {
+				return nil, err
+			}
+			// The reopening is stored: a note that fails must not stop what
+			// follows it (count, due date, announcement).
+			if err := repo.NoteSeenInOlderCommit(ctx, tenantID, run.id, fingerprints); err != nil {
+				p.logger.Warn("failed to note findings seen in an older commit", "error", err)
+			}
+			return reopened, nil
 		}
 	}
 	if len(at) == 0 {

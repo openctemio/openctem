@@ -99,6 +99,24 @@ describe('CAPTCHA settings', () => {
     await userEvent.type(screen.getByLabelText('Secret key'), '0x4AAAAAAAsecret')
   }
 
+  it('says at the field that one key alone is not enough and keeps Save off', async () => {
+    render(
+      <CaptchaSettingsForm
+        settings={{ ...captcha, site_key: '', secret_set: false }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    await userEvent.type(screen.getByLabelText('Site key (public)'), '0x4AAAAAAAnew')
+    expect(screen.getByText(/Enter the secret key too/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await userEvent.clear(screen.getByLabelText('Site key (public)'))
+    await userEvent.type(screen.getByLabelText('Secret key'), '0x4AAAAAAAsecret')
+    expect(screen.getByText(/Enter the site key too/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    expect(verifyCaptchaSecret).not.toHaveBeenCalled()
+  })
+
   it('checks a new secret before it asks for the reason and keeps a wrong one at its field', async () => {
     vi.mocked(verifyCaptchaSecret).mockResolvedValue({ result: 'invalid' })
     await typeKeys()

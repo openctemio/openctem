@@ -21,6 +21,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { env } from '@/lib/env'
 import { applyClientIpHeaders } from '@/lib/api/client-ip-headers'
 import { proxyBackendPath } from '@/lib/api/proxy-path'
+import { confirmSessionEnd } from '@/lib/confirm-session-end'
 import { csrfRejection } from '@/lib/server-auth-cookies'
 import { CONSOLE_CSRF_COOKIE } from '@console/lib/csrf-cookie'
 
@@ -71,7 +72,33 @@ const PASS_RESPONSE_HEADERS = [
 const RETRY_AFTER =
   /^(\d{1,10}|(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT)$/
 
+/** Where the API sets each console cookie: deleting one needs the same path. */
+const SESSION_COOKIE_PATHS = [
+  ['admin_session', '/api/v1/admin'],
+  ['admin_csrf', '/api/v1/admin'],
+  ['admin_csrf', '/'],
+  ['admin_mfa', '/api/v1/admin/auth'],
+] as const
+
+/** Signed out on this browser although the API did not confirm it. */
+function signedOutUnconfirmed(): NextResponse {
+  const response = NextResponse.json({ confirmed: false })
+  for (const [name, path] of SESSION_COOKIE_PATHS) {
+    response.headers.append(
+      'Set-Cookie',
+      `${name}=; Path=${path}; Max-Age=0; HttpOnly; SameSite=Strict`
+    )
+  }
+  response.headers.set('Cache-Control', 'no-store')
+  return response
+}
+
 async function proxy(request: NextRequest, path: string[]): Promise<NextResponse> {
+  const signOut = request.method === 'POST' && path.join('/') === 'auth/logout'
+  // No session cookie: nothing to end or to protect, whatever the page's token.
+  if (signOut && !request.cookies.has('admin_session') && !request.cookies.has('admin_mfa')) {
+    return new NextResponse(null, { status: 204 })
+  }
   // Same origin and a double-submit pair on every write, the console's sign-in
   // steps included. The header matches `admin_csrf` once the console session
   // exists (the API checks that pair again), the page's `console_csrf` before.
@@ -124,15 +151,24 @@ async function proxy(request: NextRequest, path: string[]): Promise<NextResponse
     body = bytes
   }
 
-  let upstream: Response
-  try {
-    upstream = await fetch(backendUrl, {
+  const send = (signal?: AbortSignal) =>
+    fetch(backendUrl, {
       method: request.method,
       headers,
       body,
       redirect: 'manual',
       cache: 'no-store',
+      signal,
     })
+  let upstream: Response
+  try {
+    if (signOut) {
+      const confirmed = await confirmSessionEnd(send)
+      if (!confirmed) return signedOutUnconfirmed()
+      upstream = confirmed
+    } else {
+      upstream = await send()
+    }
   } catch (error) {
     // The cause (an address, a resolver or TLS error) stays in the server log:
     // the browser only learns that the API could not be reached.

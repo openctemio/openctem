@@ -35,7 +35,7 @@ describe('LoginForm SAML sign-in', () => {
   beforeEach(() => {
     assign.mockReset()
     endCurrentSession.mockReset()
-    endCurrentSession.mockResolvedValue(undefined)
+    endCurrentSession.mockResolvedValue(true)
     initiateSSOLogin.mockReset()
     Object.defineProperty(window, 'location', {
       configurable: true,

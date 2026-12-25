@@ -1776,10 +1776,10 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	switch findingType {
 	case vulnerability.FindingTypeSecret:
 		p.setSecretFields(f, ctisFinding)
-		// SECURITY: a secret finding's snippet is the producer's source line
-		// with the secret masked, and the report was masked again on arrival
-		// (redactReportSecrets). Keep it unless it still holds something that
-		// looks like a secret; then store a placeholder.
+		// SECURITY: the report was hidden on arrival (redactReportSecrets), the
+		// match and the lines around it by ctis.SecretLines. The match is the
+		// one text a producer may send without a name around it, so it also
+		// has to pass redactSecretSnippet.
 		p.redactSecretSnippet(f)
 	case vulnerability.FindingTypeCompliance:
 		p.setComplianceFields(f, ctisFinding)
@@ -1790,20 +1790,21 @@ func (p *FindingProcessor) setFindingTypeAndSpecializedFields(f *vulnerability.F
 	}
 }
 
-// secretSnippetPlaceholder is what a secret finding shows when its snippet
+// secretSnippetPlaceholder is what a secret finding shows when its match
 // could not be kept.
 const secretSnippetPlaceholder = "[redacted secret]"
 
-// redactSecretSnippet keeps a secret finding's snippet when it holds no
-// secret-looking word, and replaces it with a placeholder when it does. The
-// context lines are dropped in that case. Nothing is logged: only the stored
-// text changes.
+// redactSecretSnippet keeps the match of a secret finding when a value in it
+// is hidden or when it holds no secret-looking word, and replaces it with a
+// placeholder otherwise. The lines around it are hidden once more, which
+// changes nothing in a report that came through redactReportSecrets. Nothing
+// is logged: only the stored text changes.
 func (p *FindingProcessor) redactSecretSnippet(f *vulnerability.Finding) {
 	if s := f.Snippet(); s != "" && vulnerability.SnippetHoldsSecret(s) {
 		f.SetSnippet(secretSnippetPlaceholder)
 	}
-	if c := f.ContextSnippet(); c != "" && vulnerability.SnippetHoldsSecret(c) {
-		f.SetContextSnippet("")
+	if c := f.ContextSnippet(); c != "" {
+		f.SetContextSnippet(hideSecretLines(c))
 	}
 }
 
@@ -1921,8 +1922,17 @@ func (p *FindingProcessor) setSecretFields(f *vulnerability.Finding, ctisFinding
 	if ctisFinding.Secret.RevokedAt != nil {
 		f.SetMetadata("secret_revoked_at", ctisFinding.Secret.RevokedAt.Format(time.RFC3339))
 	}
-	if ctisFinding.Secret.Length > 0 {
-		f.SetMetadata("secret_length", ctisFinding.Secret.Length)
+	facts := vulnerability.SecretFacts{Length: ctisFinding.Secret.Length}
+	if s, err := ctisFinding.SecretFacts(); err == nil && s != nil {
+		facts.ShortLength, facts.KeyLines, facts.Lines = s.ShortLength, s.KeyLines, s.Lines
+		facts.Passphrase, facts.Placeholder = s.Passphrase, s.Placeholder
+		if f.ContextSnippet() != "" {
+			facts.Commit = f.LastSeenCommit()
+		}
+	}
+	f.SetSecretFacts(facts)
+	if n := f.SecretFacts().Length; n > 0 { // not the exact length of a short secret
+		f.SetMetadata("secret_length", n)
 	}
 }
 

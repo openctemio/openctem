@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { adminIdPInfo, adminSignIn } from '@console/features/admin-console/api/use-admin-session'
+import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { adminErrorMessage } from '@console/features/admin-console/components/totp-step-form'
 import { SecondFactorStep } from '@console/features/admin-console/components/second-factor-step'
@@ -54,6 +55,8 @@ export default function AdminSignInPage() {
     () => true,
     () => false
   )
+  const signOutUnconfirmed =
+    live && new URLSearchParams(window.location.search).get('reason') === SIGN_OUT_UNCONFIRMED
   const [captchaToken, setCaptchaToken] = useState('')
   const [captchaReset, setCaptchaReset] = useState(0)
   const { data: authProviders } = useAuthProviders(undefined, captchaRequired)
@@ -159,6 +162,16 @@ export default function AdminSignInPage() {
           />
         ) : (
           <div className="space-y-4">
+            {signOutUnconfirmed && !error && (
+              <Alert data-testid="sign-out-unconfirmed">
+                <AlertDescription>
+                  {t(
+                    'admin.login.signOutUnconfirmed',
+                    'Signed out on this browser. The server could not confirm it. The session ends after 15 minutes without use. A platform owner can end it sooner under Sessions.'
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
             {idp && (
               <>
                 <IdPSignInButton displayName={idp.display_name} next={nextFromLocation()} />
