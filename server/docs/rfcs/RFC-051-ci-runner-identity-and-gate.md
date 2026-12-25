@@ -475,7 +475,7 @@ on (amendment 2026-12-17; RFC-077 section 10).
 - `fixable_only`: a dependency or image vulnerability (sca, container) fails
   on severity or EPSS only when a fixed version exists
   (`findings.remediation.fix_available`); one without a fix is listed as a
-  comment-mode reason marked "no fixed version yet". KEV still fails, fixed
+  comment-mode reason marked "fixed version not known". KEV still fails, fixed
   or not, and code, secret and IaC findings are not affected. Off by
   default; the strictest of several policies keeps it off.
 - A change that **loosens** what applies to the scope (the policy, or what the

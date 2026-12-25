@@ -65,6 +65,9 @@ What a check is about often stands beside a secret or looks like an address. For
   comment, markup, patterns, here documents) are masked like any text.
 - **Cookies.** The name stays, and of a cookie that is set `Path`, `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite`,
   `Priority` and `Partitioned` in their standard form. The value and anything unknown is a secret, `Domain` a host.
+- **Links.** A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
+  fragment of a link is a secret there too. `pkg/safetext/linksample` holds the samples every place that masks text is
+  tested with.
 - **Versions.** In the version lines of a package (`Masker.MaskPackage`) `2.2.8.1` is no address.
 - **Protocols.** `SSH-2.0` and other banners with a version are no tickets.
 - **Marks of the cleaner** of recorded evidence stay as they are.
@@ -80,9 +83,24 @@ missing from the registry is tenant-only and never sent.
 | Class | Fields |
 |---|---|
 | public | CVE, CWE, OWASP, KEV, EPSS |
-| internal | title, description, severity, CVSS, source, tool, file and line, exposure, data exposure, compliance, priority class and reason, asset name, type, criticality, environment, exposure |
-| restricted | code snippet |
+| internal | title, description, advice on the fix, severity, CVSS, source, tool, file and line, exposure, data exposure, compliance, priority class and reason, asset name, type, criticality, environment, exposure, package versions (only with the evidence switch) |
+| restricted | code snippet; the scanner's message about a line of code; request, answer and scanner output (only with the evidence switch) |
 | tenant_only | anything not registered |
+
+The message and the advice are the scanner's words. Known forms of keys and
+tokens are taken out of them, they stand in a fence like every other text, and
+they are no evidence: a quote from them cannot carry "likely false positive". Of
+other sources than code no message is sent, because it can hold output of the
+tool. A leaked secret sends neither. Code: `aievidence.ScannerWords`.
+
+What a scanner recorded (request and answer, output of the tool, package
+versions) goes only to a connection for which an administrator turned it on;
+the switch is off by default and ends when the provider, the address, the model,
+the sign-in, the extra headers, the certificate authority or the mark changes. Before masking, login data is taken out for every model, also for one
+that gets real data: cookies, tokens, passwords, the bodies of a sign-in. What
+cannot be cleaned with certainty is left out, a long text is cut around the
+place the check matched, and the prompt says what is missing. Code:
+`internal/app/aievidence`; rules: [ai-evidence.md](../specs/ai-evidence.md).
 
 The use case's ceiling decides which fields go; the others are listed as
 withheld. Internal fields are masked under the organization's policy;
@@ -155,7 +173,12 @@ that connection's masker policy (`tenant.AIMaskingPolicy.MaskerPolicyFor`).
   cookie, with `[REDACTED]` in the output. The stored run map never holds a
   secret, so output of such a run must go through the live unmasker. It is about
   the title, the description and other names of a finding: credentials in lines of
-  code (`pkg/codesecret`) are taken out for every model. The code of
+  code (`pkg/codesecret`), in recorded evidence and in a scanner's message or
+  advice are taken out for every model, whatever is chosen. In recorded evidence a
+  value taken out in one place is taken out of all recorded texts of the finding
+  (`internal/app/aievidence/hidden.go`). A long code that nothing names is taken out
+  when it has small and capital letters and digits; a code in hexadecimal or base32
+  stays, because a checksum looks the same. The code of
   a leaked-secret finding is still never sent.
 - The permission is stored in `tenant_ai_settings.masking` under
   `connections.own` with the provider and address it was given for, and counts for
@@ -189,6 +212,8 @@ Settings > AI > Data masking (API):
 | `PUT /api/v1/organization/settings/ai/masking` | owner or admin, `settings:write`, recent sign-in | replace the policy; audited `ai_settings.masking_updated` (high), `loosened` flags a change that masks less; term values are counted, never logged |
 | `POST /api/v1/organization/settings/ai/masking/real-data`, `.../real-data/secrets` | owner or admin, `settings:write`, step-up whatever the policy | names the confirmed provider and address and sends `connection.version` as shown (409 `AI_CONNECTION_CHANGED` when they changed, or without a version); audited `ai_settings.real_data_allowed` or `real_secrets_allowed` (critical), owners and administrators are told |
 | `DELETE` of the same | owner or admin, `settings:write` | masks again from the next model call; audited `ai_settings.real_data_stopped` |
+| `POST /api/v1/organization/settings/ai/masking/evidence` | owner or admin, `settings:write`, step-up whatever the policy | names the connection, provider, address and mark shown (409 when they changed); audited `ai_settings.evidence_allowed`, critical |
+| `DELETE` of the same | owner or admin, `settings:write` | counts from the next model call; audited `ai_settings.evidence_stopped` |
 | `POST /api/v1/organization/settings/ai/masking/preview` | owner or admin, `settings:read` | the masked bundle of one finding the caller can read (data scope and pentest campaign rules), placeholders with their class only, fields sent and withheld; nothing goes to a model and the map is discarded; audited `ai_settings.masking_previewed` |
 
 Classes an administrator may leave readable in internal data: `hosts`, `ips`,

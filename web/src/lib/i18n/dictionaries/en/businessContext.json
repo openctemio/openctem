@@ -1,4 +1,5 @@
 {
+  "businessContext.criticalNote": "When findings are ranked, its assets count as crown jewels: a known exploited vulnerability on them is P0, even when it cannot be reached.",
   "businessContext.keyNumbers": "Key numbers",
   "businessContext.lower.help": "Lowering it can lower the priority of its findings; say why.",
   "businessContext.lower.locked": "Only an owner, an admin or a program lead can change criticality, parent or assets.",

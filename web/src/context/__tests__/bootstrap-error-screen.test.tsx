@@ -159,3 +159,41 @@ describe('a suspended organization', () => {
     expect(screen.getByRole('link', { name: 'Account settings' })).toBeInTheDocument()
   })
 })
+
+describe('an organization the person is no longer in', () => {
+  it('says so and offers the ways on, never "can\'t reach the server"', () => {
+    const error = Object.assign(new Error('x'), {
+      code: 'ORGANIZATION_ACCESS_DENIED',
+      statusCode: 403,
+    })
+    render(
+      <BootstrapContext.Provider
+        value={
+          {
+            data: null,
+            isLoading: false,
+            error,
+            isBootstrapped: true,
+            refresh: vi.fn(),
+            refreshModules: vi.fn(),
+          } as unknown as React.ContextType<typeof BootstrapContext>
+        }
+      >
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'You lost access to this organization'
+    )
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Open another organization' })).toHaveAttribute(
+      'href',
+      '/auth/continue'
+    )
+    expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute(
+      'href',
+      '/auth/continue?next=%2Faccount'
+    )
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+})

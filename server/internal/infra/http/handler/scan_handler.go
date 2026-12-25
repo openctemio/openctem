@@ -600,7 +600,7 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		ConfirmLargeRange:      req.ConfirmLargeRange,
 	}
 
-	s, err := h.service.CreateScan(r.Context(), input)
+	s, err := h.service.CreateScan(h.auditCtx(r), input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -1172,18 +1172,20 @@ func (h *ScanHandler) handleBulkAction(w http.ResponseWriter, r *http.Request, a
 
 	tenantID := middleware.GetTenantID(r.Context())
 
+	// Each scan of a bulk action has its own audit entry, with the person.
+	ctx := h.auditCtx(r)
 	var result *scansvc.BulkActionResult
 	var err error
 
 	switch action {
 	case "activate":
-		result, err = h.service.BulkActivate(r.Context(), tenantID, req.ScanIDs)
+		result, err = h.service.BulkActivate(ctx, tenantID, req.ScanIDs)
 	case "pause":
-		result, err = h.service.BulkPause(r.Context(), tenantID, req.ScanIDs)
+		result, err = h.service.BulkPause(ctx, tenantID, req.ScanIDs)
 	case "disable":
-		result, err = h.service.BulkDisable(r.Context(), tenantID, req.ScanIDs)
+		result, err = h.service.BulkDisable(ctx, tenantID, req.ScanIDs)
 	case "delete":
-		result, err = h.service.BulkDelete(r.Context(), tenantID, req.ScanIDs)
+		result, err = h.service.BulkDelete(ctx, tenantID, req.ScanIDs)
 	default:
 		apierror.BadRequest("Invalid bulk action").WriteJSON(w)
 		return
@@ -1274,7 +1276,7 @@ func (h *ScanHandler) TriggerScan(w http.ResponseWriter, r *http.Request) {
 	// scan's run.
 	idemBody := append([]byte(scanID+"\n"), body...)
 	idempotentStart(w, r, h.idem, h.logger, triggerScanRoute, idemBody, func() (int, any, error) {
-		run, err := h.service.TriggerScan(r.Context(), input)
+		run, err := h.service.TriggerScan(h.auditCtx(r), input)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -1419,7 +1421,7 @@ func (h *ScanHandler) CloneScan(w http.ResponseWriter, r *http.Request) {
 	if src, err := h.service.GetScan(r.Context(), tenantID, scanID); err == nil && src.AssetSelection != nil && !requireAssetsRead(w, r) {
 		return
 	}
-	s, err := h.service.CloneScan(r.Context(), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()),
+	s, err := h.service.CloneScan(h.auditCtx(r), tenantID, scanID, req.Name, middleware.GetUserID(r.Context()),
 		h.readerNames.admitClone(r.Context(), tenantID))
 	if err != nil {
 		h.handleStoredScanError(w, r, scanID, err)
@@ -1487,7 +1489,7 @@ func (h *ScanHandler) SaveScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s, err := h.service.SaveQuickScan(r.Context(), tenantID, scanID, req.Name)
+	s, err := h.service.SaveQuickScan(h.auditCtx(r), tenantID, scanID, req.Name)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -2188,7 +2190,7 @@ func (h *ScanHandler) QuickScan(w http.ResponseWriter, r *http.Request) {
 
 // quickScan starts the quick scan of req.
 func (h *ScanHandler) quickScan(r *http.Request, tenantID, userID string, req QuickScanRequest) (int, any, error) {
-	result, err := h.service.QuickScan(r.Context(), scansvc.QuickScanInput{
+	result, err := h.service.QuickScan(h.auditCtx(r), scansvc.QuickScanInput{
 		TenantID:         tenantID,
 		Targets:          req.Targets,
 		AssetIDs:         req.AssetIDs,

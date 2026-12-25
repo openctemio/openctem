@@ -1,4 +1,6 @@
 {
+  "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
+  "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE": "Bạn không thể phê duyệt yêu cầu này.",
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "Bạn đã phê duyệt yêu cầu này. Cần thêm một người khác phê duyệt.",
@@ -56,6 +58,7 @@
   "errors.INVALID_INCLUDE": "Tham số include không hợp lệ.",
   "errors.INVALID_QUERY": "Truy vấn không hợp lệ.",
   "errors.LEAVE_NEEDS_REASSIGNMENT": "Bạn vẫn đang phụ trách công việc trong tổ chức này. Hãy nhờ quản trị viên cho bạn rời đi và giao lại công việc đó.",
+  "errors.MEMBER_ERASE_NOT_ALLOWED": "Tổ chức của bạn không thể xóa tài khoản này. Cần cho người đó thôi việc trước, và tài khoản không thuộc, chưa từng thuộc và không được mời vào tổ chức nào khác. Người đó có thể tự xóa tài khoản trong phần cài đặt tài khoản.",
   "errors.MFA_ENROLLMENT_REQUIRED": "Tổ chức của bạn yêu cầu xác thực hai lớp. Đăng nhập lại để thiết lập.",
   "errors.MFA_REQUIRED_BY_POLICY": "Tài khoản của bạn bắt buộc phải dùng xác thực hai lớp nên không thể tắt. Hãy thay ứng dụng xác thực để chuyển sang thiết bị mới.",
   "errors.MODULE_NOT_ENABLED": "Mô-đun này chưa được bật cho tổ chức của bạn.",
@@ -80,6 +83,7 @@
   "errors.SAML_PUBLIC_URL_UNSET": "Chưa đặt địa chỉ công khai của ứng dụng. Hãy đặt APP_URL cho API để lấy metadata của nhà cung cấp dịch vụ.",
   "errors.SCAN_APPROVAL_PENDING": "Lượt quét này đang chờ phê duyệt. Nó chạy khi người duyệt chấp thuận.",
   "errors.SCAN_APPROVAL_REQUIRED": "Lượt quét này cần được phê duyệt trước khi chạy. Hãy gửi lượt quét đi phê duyệt từ trang Quét, hoặc chạy khẩn cấp.",
+  "errors.SCAN_APPROVAL_TARGETS_HIDDEN": "Lượt quét này có đích quét bạn không xem được. Cần người có toàn quyền truy cập phê duyệt.",
   "errors.SCAN_DEPENDENCY_MISSING": "Không tìm thấy một thành phần mà lượt quét này sử dụng, ví dụ công cụ của một bước trong quy trình. Hãy kiểm tra lượt quét và quy trình của nó, rồi chạy lại.",
   "errors.SCAN_PROFILE_IN_USE": "Có lượt quét đang dùng hồ sơ quét này. Hãy chọn hồ sơ khác cho các lượt quét đó, hoặc xóa các lượt quét, rồi xóa hồ sơ.",
   "errors.SCAN_WORKFLOW_IN_USE": "Có lượt quét đang dùng quy trình quét này. Hãy chọn quy trình khác cho các lượt quét đó, hoặc xóa các lượt quét, rồi xóa quy trình.",

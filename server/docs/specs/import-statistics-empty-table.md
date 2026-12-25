@@ -91,17 +91,24 @@ instead of 0.7 s (median of 18, 9,000 assets in the queue).
   only `VACUUM`, another `ANALYZE`, an index build and a table change on that table. The lock is kept to the end of the
   small transaction, at most 3 s.
 - Existing data: unchanged. The down migration restores the function's present text.
-- Size: one `ANALYZE` of `findings` with 100,000 pages (781 MB), one series, everything in memory. When the pages have to
-  be read from disk it takes longer: the usual sample is about 240 MB, a tenth 24 MB.
+- Size: measured on `findings` with 100,000 pages (781 MB) recorded as 0 rows, on a machine with other work (load 4 to
+  8). Median of 9 to 10 rounds, fastest and slowest in brackets; the refresh of the emptied table is split by what the
+  tenth saw, 14 and 5 rounds. The usual sample reads 30,000 pages, a tenth 3,000.
 
-| State of the table | Usual sample | A tenth |
-|---|---|---|
-| 1,000,000 rows | 2.8 and 3.4 s | 0.13 s |
-| Emptied, 500 new rows | 0.07 to 0.10 s, saw rows in 10 of 10 | 0.01 to 0.03 s, saw rows in 5 of 10 |
+| State of the table | Pages | One usual `ANALYZE` | The refresh (R4) |
+|---|---|---|---|
+| 1,000,000 rows | in memory | 3.0 s (2.9 to 3.1) | 0.22 s (0.21 to 0.24) |
+| 1,000,000 rows | on disk | 3.8 s (3.7 to 3.9) | 0.31 s (0.29 to 0.36) |
+| Emptied, 500 new rows, the tenth saw some | in memory | 0.13 s (0.12 to 0.15) | 0.07 s (0.06 to 0.10) |
+| Emptied, 500 new rows, the tenth saw some | on disk | 0.78 s (0.75 to 0.87) | 0.16 s (0.15 to 0.17) |
+| Emptied, 500 new rows, the tenth saw none | in memory | as above | 0.16 s (0.14 to 0.17) |
+| Emptied, 500 new rows, the tenth saw none | on disk | as above | 0.88 s (0.87 and 0.88) |
 
-With R4 the refresh should therefore take about 0.13 s in both states (added up, not measured yet), and it stops as soon
-as it has seen rows. In a table ten times as large the usual sample would miss 500 new rows about every second time; the
-next try comes a minute later, when the import has added more.
+A full table on disk takes longer than the 3 s limit with the usual sample, so without R4 its refresh would be given up.
+The refresh is not faster than one usual `ANALYZE` in one case: the table is nearly empty and the tenth sees none of its
+rows, here in 5 of 19 rounds. The usual sample then follows, and the first one was for nothing: 0.03 to 0.1 s more. In a
+table ten times as large the usual sample would miss 500 new rows about every second time; the next try comes a minute
+later, when the import has added more.
 
 ## Interface
 

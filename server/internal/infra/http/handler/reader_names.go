@@ -7,6 +7,7 @@ package handler
 // answers for a whole page.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/assetselection"
+	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -626,6 +628,140 @@ func (n *ReaderNames) forApprovals(ctx context.Context, tenant string, status *S
 		status.NamesHidden = hidden[len(requests)]
 	}
 	return nil
+}
+
+// targetlessCommands are the kinds of command that work on no target: their
+// payload, result and error are about the sensor.
+var targetlessCommands = map[string]bool{
+	string(commanddom.CommandTypeHealthCheck):    true,
+	string(commanddom.CommandTypeRefreshContent): true,
+	string(commanddom.CommandTypeCancel):         true,
+}
+
+// commandNames are the targets a command's payload lists, the same ones
+// RunTargets reads for a run's tasks.
+type commandNames struct {
+	fields map[string]json.RawMessage
+	names  []string
+	// unknown: the payload has targets that cannot be read.
+	unknown bool
+}
+
+func namesOfCommand(payload json.RawMessage) *commandNames {
+	c := &commandNames{}
+	if len(payload) == 0 || bytes.Equal(payload, jsonNullLiteral) {
+		return c
+	}
+	if json.Unmarshal(payload, &c.fields) != nil {
+		c.unknown = true
+		return c
+	}
+	var one string
+	if raw, ok := c.fields["targets"]; ok && json.Unmarshal(raw, &c.names) != nil {
+		c.names, c.unknown = nil, true
+	}
+	if raw, ok := c.fields["target"]; ok {
+		if json.Unmarshal(raw, &one) != nil {
+			c.unknown = true
+		} else if one != "" {
+			c.names = append(c.names, one)
+		}
+	}
+	if len(c.names) > maxTextTargets {
+		c.names, c.unknown = nil, true
+	}
+	return c
+}
+
+func (c *commandNames) walkNames(keep func(string) bool) { c.names = keepIf(c.names, asIs, keep) }
+
+// open reports whether the command may be shown whole, once hidden of its
+// targets were left out: every target is in the reader's scope, or the command
+// works on none.
+func (c *commandNames) open(kind string, hidden int) bool {
+	return !c.unknown && hidden == 0 && (len(c.names) > 0 || targetlessCommands[kind])
+}
+
+// shownPayload is the payload for a reader with a limited scope: whole when
+// the command is open, else the tool and the targets in sight. The run's
+// context can name targets of other tasks; the run's page shows it.
+func (c *commandNames) shownPayload(open bool) (json.RawMessage, error) {
+	out := map[string]any{}
+	if open {
+		for k, v := range c.fields {
+			if k != "context" {
+				out[k] = v
+			}
+		}
+	} else {
+		for _, k := range []string{"scanner", mcpAuditTool, "capability"} {
+			var s string
+			if json.Unmarshal(c.fields[k], &s) == nil && s != "" {
+				out[k] = s
+			}
+		}
+		if len(c.names) > 0 {
+			out["targets"] = c.names
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(out)
+}
+
+// forCommands limits a page of commands, with one query. byFinding[i] says
+// that command i is about a finding: the finding's own rule decided it.
+func (n *ReaderNames) forCommands(ctx context.Context, tenant string, cmds []CommandResponse, byFinding []bool) error {
+	r, err := n.limited(ctx, tenant)
+	if err != nil || r == nil {
+		return err
+	}
+	var (
+		names  []*commandNames
+		slots  []nameSlots
+		limits []*CommandResponse
+	)
+	for i := range cmds {
+		if !byFinding[i] {
+			c := namesOfCommand(cmds[i].Payload)
+			names, slots, limits = append(names, c), append(slots, c), append(limits, &cmds[i])
+		}
+	}
+	hidden, err := r.filterNames(ctx, slots...)
+	if err != nil {
+		return err
+	}
+	for i, cmd := range limits {
+		open := names[i].open(cmd.Type, hidden[i])
+		if cmd.Payload, err = names[i].shownPayload(open); err != nil {
+			return fmt.Errorf("limit a command's payload: %w", err)
+		}
+		if !open {
+			cmd.NamesHidden, cmd.TextHidden = hidden[i], true
+			cmd.Result, cmd.ErrorMessage = nil, ""
+		}
+	}
+	return nil
+}
+
+// commandOpen reports whether the log of a command that is about no finding
+// may be shown. get reads the command; only a limited reader needs it.
+func (n *ReaderNames) commandOpen(ctx context.Context, tenant string, get func() (*commanddom.Command, error)) (bool, error) {
+	r, err := n.limited(ctx, tenant)
+	if err != nil || r == nil {
+		return err == nil, err
+	}
+	cmd, err := get()
+	if err != nil {
+		return false, err
+	}
+	c := namesOfCommand(cmd.Payload)
+	hidden, err := r.filterNames(ctx, c)
+	if err != nil {
+		return false, err
+	}
+	return c.open(string(cmd.Type), hidden[0]), nil
 }
 
 // guardedScan is a stored scan a reader with a limited scope changes or
