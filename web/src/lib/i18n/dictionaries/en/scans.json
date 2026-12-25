@@ -1134,7 +1134,7 @@
   "scans.ci.trust.defaultBranchHint": "The baseline when the platform does not know the repository's default branch yet.",
   "scans.ci.trust.deleteLabel": "Delete {name}",
   "scans.ci.trust.deleted": "CI trust deleted",
-  "scans.ci.trust.dialogDescription": "A job is let in when it matches every rule you fill in. Separate several values with commas; * stands for one part of a path and ** for any number of parts.",
+  "scans.ci.trust.dialogDescription": "A job is accepted when it matches every rule you fill in. Separate several values with commas; * stands for one part of a path and ** for any number of parts.",
   "scans.ci.trust.editTitle": "Edit CI trust",
   "scans.ci.trust.environmentUuidPlaceholder": "{environment uuid}, {environment uuid}",
   "scans.ci.trust.environments": "Environments",

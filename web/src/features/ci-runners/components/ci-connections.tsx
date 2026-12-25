@@ -455,7 +455,7 @@ function ConnectionRow({
               {t('scans.ci.health.refusedCount', '{count} refused', { count: refused })}
             </span>
           )}
-          <ChevronRight className="size-4" aria-hidden />
+          <ChevronRight className="ml-auto size-4 shrink-0" aria-hidden />
         </span>
       </button>
     </li>

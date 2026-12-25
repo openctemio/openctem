@@ -7,6 +7,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CIConnections } from '../components/ci-connections'
 import { CIRefusalNotice } from '../components/ci-refusals'
+import viScans from '@/lib/i18n/dictionaries/vi/scans.json'
 
 let trust: unknown[] = []
 let records: unknown[] = []
@@ -83,6 +84,20 @@ describe('a job with the wrong audience', () => {
     // The accepted job stays in sight.
     expect(screen.getByTestId('ci-trust-health')).toHaveTextContent('Last accepted job')
     expect(screen.queryByTestId('ci-connections-refused-before')).not.toBeInTheDocument()
+  })
+
+  it('has the arrow of every row at the right edge, whatever the row says', () => {
+    trust = [gitlab(), gitlab({ id: 'c2', name: 'GitLab beta', last_used_at: undefined })]
+    render(<CIConnections />)
+    for (const health of screen.getAllByTestId('ci-trust-health')) {
+      expect(health.lastElementChild?.tagName).toBe('svg')
+      expect(health.lastElementChild).toHaveClass('ml-auto', 'shrink-0')
+    }
+  })
+
+  it('has one Vietnamese word for an accepted job', () => {
+    const job = Object.entries(viScans).filter(([k]) => k.startsWith('scans.ci.'))
+    expect(job.filter(([, text]) => /job được nhận/i.test(text))).toEqual([])
   })
 
   it('says it works, with the refusals before that, once a job was accepted again', () => {
