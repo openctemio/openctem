@@ -64,6 +64,9 @@ func seedRandomRunLogs(t *testing.T, f *runTasksFixture, repo *RunLogRepository,
 	// Two proxy endpoints: one with a verified exit address, one without.
 	pool, endpoints := shared.NewID(), []uuid.UUID{uuid.New(), uuid.New()}
 	proxied := r.IntN(2) == 0
+	// Half of the organizations record every job in full, so that a question can be
+	// answered no although jobs ran in its window.
+	full := r.IntN(2) == 0
 	if proxied {
 		exec(`INSERT INTO proxy_pools (id, tenant_id, name) VALUES ($1, $2, 'pool')`, pool.String(), f.tenant.String())
 		for i, e := range endpoints {
@@ -83,17 +86,20 @@ func seedRandomRunLogs(t *testing.T, f *runTasksFixture, repo *RunLogRepository,
 		}
 		payload, _ := json.Marshal(map[string]any{"scanner": pickOne(r, "naabu", "nuclei", "nuclei", "subfinder"), "targets": targets})
 		id, status, epoch := shared.NewID(), pickOne(r, "completed", "completed", "completed", "completed", "failed", "running", "pending"), r.IntN(20)/18+1
+		if full {
+			status, epoch = "completed", 1
+		}
 		var ack, done any = took, ended
 		switch {
 		case status == "pending":
 			ack, done, epoch = nil, nil, epoch-1
-		case status == "running", r.IntN(10) == 0:
+		case status == "running", !full && r.IntN(10) == 0:
 			done = nil
 		}
 		exec(`INSERT INTO commands (id, tenant_id, sensor_id, type, status, payload, created_at, expires_at, acknowledged_at, started_at, completed_at, lease_epoch)
 			VALUES ($1, $2, $3, 'scan', $4, $5, $6, $6::timestamptz + interval '30 days', $7, $7, $8, $9)`,
 			id.String(), f.tenant.String(), edge.String(), status, payload, created, ack, done, epoch)
-		if status != "completed" || done == nil || r.IntN(8) == 0 {
+		if status != "completed" || done == nil || !full && r.IntN(8) == 0 {
 			continue
 		}
 		e := runlog.Entry{TenantID: f.tenant, CommandID: id, SensorID: &edge, StartedAt: &took, CompletedAt: ended, AboutFinding: r.IntN(10) == 0,
@@ -104,6 +110,9 @@ func seedRandomRunLogs(t *testing.T, f *runTasksFixture, repo *RunLogRepository,
 				VALUES ($1, 1, $2, $3, $4, 1, 'all', ARRAY[$5, $6]::uuid[])`, id.String(), f.tenant.String(), edge.String(), pool.String(),
 				endpoints[0].String(), endpoints[1].String())
 		}
+		if full {
+			e.Log.Via, e.Log.Endpoints = runlog.ViaDirect, nil
+		}
 		if e.Log.Via == runlog.ViaDirect {
 			e.SeenIP = netip.MustParseAddr(pickOne(r, "198.51.100.7", "198.51.100.8", randomAddr(r)))
 		}
@@ -112,6 +121,16 @@ func seedRandomRunLogs(t *testing.T, f *runTasksFixture, repo *RunLogRepository,
 			h.Addrs = []netip.Addr{netip.MustParseAddr(randomAddr(r))}
 		}
 		e.Log.Hosts = []runlog.Host{h}
+		if full {
+			seen := map[string]bool{h.Host: true}
+			for _, t := range targets {
+				if h.Host = runlog.NormalizeHost(t); h.Host != "" && !seen[h.Host] {
+					seen[h.Host], h.Addrs = true, []netip.Addr{netip.MustParseAddr(randomAddr(r))}
+					e.Log.Hosts = append(e.Log.Hosts, h)
+				}
+			}
+			e.Log.HostsTotal = len(e.Log.Hosts)
+		}
 		if ok, err := repo.Save(f.ctx, e); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
@@ -131,7 +150,7 @@ func randomQuestions(r *rand.Rand, end time.Time, n int, findings bool) []apprun
 }
 
 func TestRunLog_ManyQuestionsEqualSingleOnes_DB(t *testing.T) {
-	answers, throughProxy := map[string]int{}, 0
+	answers, throughProxy, noWithTasks := map[string]int{}, 0, 0
 	for seed := range uint64(6) {
 		f := newRunTasksFixture(t)
 		repo := NewRunLogRepository(&DB{DB: f.db})
@@ -149,6 +168,9 @@ func TestRunLog_ManyQuestionsEqualSingleOnes_DB(t *testing.T) {
 				t.Fatal(err)
 			}
 			answers[one.Answer]++
+			if one.Answer == apprunlog.AnswerNo && one.Tasks > 0 {
+				noWithTasks++
+			}
 			if len(one.Matches) > 0 && one.Matches[0].Kind == runlog.MatchSource && one.Matches[0].Task.Via == runlog.ViaProxy {
 				throughProxy++
 			}
@@ -173,8 +195,11 @@ func TestRunLog_ManyQuestionsEqualSingleOnes_DB(t *testing.T) {
 			t.Errorf("only %d questions were answered %s: %v", answers[a], a, answers)
 		}
 	}
+	if noWithTasks < 5 {
+		t.Errorf("only %d questions were answered no although jobs ran", noWithTasks)
+	}
 	if throughProxy == 0 {
 		t.Error("no question found a scan by the address of its proxy")
 	}
-	t.Log(answers, throughProxy)
+	t.Log(answers, throughProxy, noWithTasks)
 }
