@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/assetresolution"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	branchdom "github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -2167,7 +2168,7 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	// The repository may be stored already: CI or a sensor reported it, or it
 	// was added before.
 	key := keyOf(input)
-	input.RepoID = key.repoID
+	input.RepoID = key.RepoID()
 	existingAsset, same, err := s.findStoredRepository(ctx, tenantID, key)
 	if err != nil {
 		return nil, nil, none, err
@@ -2196,16 +2197,16 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 		}
 		return nil, nil, none, conflict
 	}
-	exists, err := s.repo.ExistsByName(ctx, tenantID, key.name())
+	exists, err := s.repo.ExistsByName(ctx, tenantID, key.Name())
 	if err != nil {
 		return nil, nil, none, fmt.Errorf("failed to check asset existence: %w", err)
 	}
 	if exists {
-		return taken(assetdom.AlreadyExistsError(key.name()))
+		return taken(assetdom.AlreadyExistsError(key.Name()))
 	}
 
 	// Create the base asset with Repository type
-	a, err := assetdom.NewAsset(key.name(), assetdom.AssetTypeRepository, criticality)
+	a, err := assetdom.NewAsset(key.Name(), assetdom.AssetTypeRepository, criticality)
 	if err != nil {
 		return nil, nil, none, err
 	}
@@ -2683,7 +2684,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 	ctx context.Context,
 	existingAsset *assetdom.Asset,
 	input CreateRepositoryAssetInput,
-	key repositoryKey,
+	key cirun.RepositoryKey,
 	same bool,
 ) (*assetdom.Asset, *assetdom.RepositoryExtension, *DefaultBranchChange, error) {
 	repoExt, err := s.repoExtRepo.GetByAssetID(ctx, existingAsset.ID())
@@ -2770,7 +2771,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 	}
 	if !created {
 		// Update existing repository extension
-		if stored := repoExt.FullName(); stored == "" || !same || strings.EqualFold(stored, key.name()) {
+		if stored := repoExt.FullName(); stored == "" || !same || strings.EqualFold(stored, key.Name()) {
 			repoExt.SetFullName(input.FullName)
 		}
 		if input.Visibility != "" {
@@ -2783,10 +2784,10 @@ func (s *AssetService) updateExistingRepositoryAsset(
 			return nil, nil, nil, fmt.Errorf("failed to update repository extension: %w", err)
 		}
 	}
-	if s.repoIdentity != nil && key.server.portKnown {
+	if s.repoIdentity != nil && key.Server.PortKnown {
 		// Another id at the host goes to the history. An SSH address is no web
 		// address to fill in.
-		if err := s.repoIdentity.StampRepositoryIdentity(ctx, existingAsset.TenantID(), existingAsset.ID(), key.server.String(), key.path, key.repoID); err != nil {
+		if err := s.repoIdentity.StampRepositoryIdentity(ctx, existingAsset.TenantID(), existingAsset.ID(), key.Server.String(), key.Path, key.RepoID()); err != nil {
 			return nil, nil, nil, err
 		}
 	}

@@ -27,7 +27,7 @@ func TestSameRepository_AnIDCountsOnlyAtItsHost(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			stored := assetdom.RepositoryCandidate{AssetID: shared.NewID(), Name: "shop", FullName: acme, RepoID: "42", Address: c.storedURL, Provider: assetdom.ProviderGitLab}
 			k := keyOf(CreateRepositoryAssetInput{Provider: "gitlab", RepoID: "42", FullName: c.path, WebURL: c.url})
-			if found, same := k.match([]assetdom.RepositoryCandidate{stored}); (found != nil) != c.want || same != c.want {
+			if found, same := k.Match([]assetdom.RepositoryCandidate{stored}); (found != nil) != c.want || same != c.want {
 				t.Errorf("found %v, the same repository: %v, want %v", found != nil, same, c.want)
 			}
 		})
@@ -72,12 +72,12 @@ func TestRepositoryMatch_TwoServersOnOneMachine(t *testing.T) {
 		{"no address given, one in the stored name", stored(imported), CreateRepositoryAssetInput{Provider: "gitlab", FullName: "acme/shop"}, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if found, same := keyOf(c.in).match([]assetdom.RepositoryCandidate{c.stored}); (found != nil) != c.found || same != c.same {
+			if found, same := keyOf(c.in).Match([]assetdom.RepositoryCandidate{c.stored}); (found != nil) != c.found || same != c.same {
 				t.Errorf("found %v, the same %v; want %v, %v", found != nil, same, c.found, c.same)
 			}
 		})
 	}
-	if got := keyOf(CreateRepositoryAssetInput{FullName: "acme/shop", WebURL: gitlab}).name(); got != "git.example.com:8443/acme/shop" {
+	if got := keyOf(CreateRepositoryAssetInput{FullName: "acme/shop", WebURL: gitlab}).Name(); got != "git.example.com:8443/acme/shop" {
 		t.Errorf("named %q, want the name CI gives it", got)
 	}
 }

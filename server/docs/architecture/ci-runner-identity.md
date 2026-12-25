@@ -888,7 +888,7 @@ choice afterwards).
   Repository import uses the same id first and names new assets `host/path`,
   so import and CI share one asset. Every lookup is tenant-scoped.
   Adding a repository (`POST /assets/repository`, the sync dialog) follows the
-  same order (`internal/app/asset/repository_match.go`): the id at the same
+  same order (`pkg/domain/cirun/repository_match.go`): the id at the same
   host, the full path at the same host, a row without a host that has the
   full path when it is the only one, and last a row that is nothing but the
   short name when it is the only one. A server is its host and port: two
@@ -897,7 +897,17 @@ choice afterwards).
   the path must match. New assets are named with the port, as CI names them
   (`gitlab.example.com:8443/acme/shop`). A request without an address finds the
   only repository of that path, but never moves its default branch: it does not
-  say which server it means. An equal short name or path end is
+  say which server it means. Repository
+  import and CI use the same lookup (`cirun.RepositoryKey`); CI does not take a
+  row that names no server. A stored name that only leaves out the port of the
+  server stays as it is. Azure Pipelines, CircleCI and Jenkins name the
+  repository by its checkout address, often an internal port, and sign no id of
+  the code host. Their pipeline keys and trust rules leave the port out, a
+  pipeline stays on the asset it reports to, and a new one takes the only row
+  with that path on the host whatever its port. With two such rows the port
+  decides, and one that fits neither gets a new asset. Limit: two real servers
+  on one host that have the same path share one asset for these jobs until
+  both are stored. An equal short name or path end is
   never enough. Adding does not rename the stored asset and only fills in an
   empty id, path or address.
   A path that comes back with another id (a repository deleted and made again

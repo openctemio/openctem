@@ -291,7 +291,8 @@ func ParseAzureDevOpsClaims(m map[string]any) Claims {
 		RunID:        str(m, "run_id"),
 	}
 	c.CommitVerified = c.SHA != ""
-	c.RepositoryHost, c.Repository = RepositoryFromURL(str(m, "rpo_uri"))
+	c.RepositoryAddress = str(m, "rpo_uri")
+	c.RepositoryHost, c.Repository = RepositoryFromURL(c.RepositoryAddress)
 	if org, project, pipeline, ok := azureSubject(c.Subject); ok {
 		c.WorkflowName = pipeline
 		c.azureOrg, c.azureProject = org, project
@@ -358,7 +359,8 @@ func ParseCircleCIClaims(m map[string]any) Claims {
 		Ref:          str(m, ns+"vcs-ref"),
 		SSHRerun:     str(m, ns+"ssh-rerun") == "true",
 	}
-	c.RepositoryHost, c.Repository = RepositoryFromURL(str(m, ns+"vcs-origin"))
+	c.RepositoryAddress = str(m, ns+"vcs-origin")
+	c.RepositoryHost, c.Repository = RepositoryFromURL(c.RepositoryAddress)
 	c.setBranchFromRef()
 	return c
 }
@@ -393,7 +395,8 @@ func ParseJenkinsClaims(m map[string]any) Claims {
 		c.SHA = ""
 	}
 	c.CommitVerified = c.SHA != ""
-	c.RepositoryHost, c.Repository = RepositoryFromURL(str(m, JenkinsClaimRepository))
+	c.RepositoryAddress = str(m, JenkinsClaimRepository)
+	c.RepositoryHost, c.Repository = RepositoryFromURL(c.RepositoryAddress)
 	branch := strings.TrimPrefix(strings.TrimPrefix(str(m, JenkinsClaimBranch), "refs/heads/"), "origin/")
 	switch {
 	case jenkinsPRRE.MatchString(branch):
