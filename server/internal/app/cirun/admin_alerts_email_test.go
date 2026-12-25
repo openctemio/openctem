@@ -45,7 +45,7 @@ func TestAdminAlertEmailsAdministratorsOnlyWhenAsked(t *testing.T) {
 			if got[1] != "Renamed <x>" {
 				t.Fatalf("subject = %q", got[1])
 			}
-			if !strings.Contains(got[2], "body &amp; more") || !strings.Contains(got[2], `href="https://app.example.com/ci-cd?tab=setup"`) {
+			if !strings.Contains(got[2], "body &amp; more") || !strings.Contains(got[2], `href="https://app.example.com/ci-cd?tab=connections"`) {
 				t.Fatalf("body must be escaped and carry the link: %q", got[2])
 			}
 		case <-time.After(2 * time.Second):
