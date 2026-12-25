@@ -186,7 +186,7 @@ Proof of fix                                         Found by   SCA, npm-audit
     Imported from a scan report: import a newer report of the same scan to re-check it, ...
   Evidence review    o Not started                                   [Open checklist]
   Reachability check o Not available
-    The asset has no network address
+    The asset has no network address.
   ```
 
   - The first line is the risk tier's requirement in plain words and the overall state (Proven,

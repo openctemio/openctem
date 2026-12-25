@@ -103,8 +103,9 @@ verified, locked, blocked, no MFA, platform admins) and their counts, an
 optional search (email, name or id) and pagination. The list is the least
 personal data that tells accounts apart: email, state flags, sign-in method,
 number of organizations, last sign-in and creation date; the name, failed
-sign-ins, block reason, memberships and sessions are on the account's page,
-whose viewing is audited. Every list view writes an admin audit row
+sign-ins (the ones that still count, and when and why the last counted one
+happened), block reason, memberships and sessions are on the account's page,
+whose viewing is audited ([a person cannot sign in](../how-to/a-person-cannot-sign-in.md)). Every list view writes an admin audit row
 (`platform_user.list`, with the state, search and page).
 
 ### Accounts on a server that cannot send email

@@ -12,9 +12,10 @@
 #    It then warns about other open pull requests that touch the same files.
 # 2. Checks: what CI's lint and static gates check, for the components the
 #    branch changes. API: gofmt, go vet, staticcheck, golangci-lint on new
-#    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
-#    tsc, the separator gate, sorted message catalogs and the static gate
-#    tests (repo-wide ratchet/guard vitest files that scan source and
+#    code and the guards that read the source (`make -C server
+#    lint-ci`). Web: prettier, eslint on changed files, tsc, the separator
+#    gate, sorted message catalogs and the static gate tests (repo-wide
+#    ratchet/guard vitest files that scan source and
 #    dictionaries, e.g. a new audit action without a label; they ran only in
 #    CI's "Web tests" before). A server change runs the audit-action-labels
 #    test too, since a new audit action there needs its label in the web.
@@ -174,9 +175,12 @@ if grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?\.json$|tsconfig[^/]*\.json
   # shellcheck disable=SC2086
   [ -n "$gate_tests" ] && step "gate tests" npx --no-install vitest run $gate_tests
   # Repo-wide ratchets and guards (kit-restyle, silent-disabled-submit,
-  # select-trigger-width, a11y, ...): they count the whole tree, so any web
+  # select-trigger-width, a11y, vocabulary, ...): they count the whole tree, so any web
   # change can trip one, even in a file the test does not import. Seconds each.
-  ratchets=$(cd web && find src console \( -name '*-ratchet.test.ts' -o -name '*-guard.test.ts' -o -name 'silent-disabled-submit.test.ts' \) 2>/dev/null | sort || true)
+  # The *-vocabulary.test.ts files in src/lib are left out: they read the
+  # dictionaries, so the gate tests above have run them.
+  ratchets=$(cd web && find src console \( -name '*-ratchet.test.ts' -o -name '*-guard.test.ts' -o -name 'silent-disabled-submit.test.ts' \
+    -o -name '*-vocabulary-guard.test.tsx' -o \( -name '*-vocabulary.test.ts' ! -path 'src/lib/*' \) \) 2>/dev/null | sort || true)
   # shellcheck disable=SC2086
   [ -n "$ratchets" ] && step "ratchet tests" npx --no-install vitest run $ratchets
 elif grep -q '^server/' <<<"$changed" && [ -d web/node_modules ]; then

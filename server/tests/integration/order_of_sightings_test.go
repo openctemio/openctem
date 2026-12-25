@@ -232,7 +232,7 @@ func TestOrder_CrossedPipelines(t *testing.T) {
 // A finding only an old pipeline reports was never known: it is stored open.
 func TestOrder_OldPipelineAddsWhatNobodyKnew(t *testing.T) {
 	r, k, x := closedRig(t)
-	r.whole(t, "develop", 2001, "", k, x, odFinding("go.unknown", 30))
+	r.whole(t, "develop", 2000, "", k, x, odFinding("go.unknown", 30))
 	r.want(t, "first seen by an old pipeline", "go.unknown", true)
 	r.whole(t, "develop", 2003, "", k)
 	r.want(t, "a newer pipeline does not report it", "go.unknown", false)
@@ -342,7 +342,9 @@ func TestOrder_NextAttemptOfARun(t *testing.T) {
 	r.want(t, "the second attempt of an old run does not know it", "go.new", true)
 	again(2003, k, x)
 	r.want(t, "the second attempt of the newest run reports it", "go.back", true)
-	r.want(t, "the second attempt of the newest run no longer reports it", "go.new", false)
+	r.want(t, "the second attempt scans the same commit, whose first one reported it", "go.new", true)
+	r.whole(t, "develop", 2004, "", k)
+	r.want(t, "the next pipeline no longer reports it", "go.new", false)
 }
 
 // The next run brings a finding whose status does not match the newest commit

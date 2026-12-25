@@ -17,6 +17,7 @@ package ingest
 
 import (
 	"context"
+	"slices"
 
 	"github.com/openctemio/ctis/v2"
 
@@ -29,9 +30,11 @@ import (
 )
 
 // TemplateMatchProjector files template matches as exposures
-// (*exposurebridge.Bridge).
+// (*exposurebridge.Bridge). It returns the ones it could not file, by
+// position in ascending order; an error means the store failed and nothing
+// is known about the rest.
 type TemplateMatchProjector interface {
-	ProjectTemplateMatches(ctx context.Context, tenantID shared.ID, matches []exposure.TemplateMatch) (int, error)
+	ProjectTemplateMatches(ctx context.Context, tenantID shared.ID, matches []exposure.TemplateMatch) ([]exposure.UnstoredMatch, error)
 }
 
 // StepInfoRecorder adds to the info_observations count of a step run
@@ -81,36 +84,55 @@ func templateScanner(tool string) bool {
 	return false
 }
 
-// splitInfoMatches splits the report's findings into those that stay
-// findings, the info matches of a template scanner that become exposures,
-// and the number of info matches the template facts mapping stored as
-// asset facts. Pure: the report is not changed.
-func splitInfoMatches(report *ctis.Report, assetMap map[string]shared.ID, output *Output, stepRunID *shared.ID, facts *templatefact.Map, scope *alterScope) ([]ctis.Finding, []exposure.TemplateMatch, int) {
-	if report == nil || report.Tool == nil || !templateScanner(report.Tool.Name) {
-		return report.Findings, nil, 0
+// infoSplit is what splitInfoMatches decided about a report's findings.
+type infoSplit struct {
+	// leaves are the positions of the findings that leave the report: the
+	// matches below and the ones stored as asset facts.
+	leaves map[int]bool
+	// matches become exposures; at is the position of each one's finding.
+	matches []exposure.TemplateMatch
+	at      []int
+	// unmapped are the matches (by position in matches) the template facts
+	// mapping does not name.
+	unmapped map[int]bool
+	// facts counts the matches the mapping stored as asset facts.
+	facts int
+}
+
+// keep puts the finding of match m back into the report.
+func (sp *infoSplit) keep(m int) {
+	delete(sp.leaves, sp.at[m])
+	delete(sp.unmapped, m)
+}
+
+// splitInfoMatches decides which of the report's findings are info matches
+// of a template scanner that become exposures, and which the template facts
+// mapping stored as asset facts. Pure: neither the report nor the output is
+// changed.
+func splitInfoMatches(report *ctis.Report, assetMap map[string]shared.ID, output *Output, stepRunID *shared.ID, facts *templatefact.Map, scope *alterScope) *infoSplit {
+	sp := &infoSplit{leaves: map[int]bool{}, unmapped: map[int]bool{}}
+	if report.Tool == nil || !templateScanner(report.Tool.Name) {
+		return sp
 	}
-	var matches []exposure.TemplateMatch
-	consumed := 0
-	keep := make([]ctis.Finding, 0, len(report.Findings))
 	for i := range report.Findings {
 		f := &report.Findings[i]
 		assetID, ok := assetMap[f.AssetRef]
 		if f.Severity != ctis.SeverityInfo || !ok || assetID.IsZero() ||
 			output.ExcludedAssetRefs[f.AssetRef] || output.OverCapAssetRefs[f.AssetRef] || output.OutOfScopeAssetRefs[f.AssetRef] {
-			keep = append(keep, *f)
 			continue
 		}
+		sp.leaves[i] = true
 		fact, mapped := infoFactClass(facts, f)
 		if mapped && fact.Class.IsFact() && scope.factWasStored(i) {
 			// Stored as a fact of its asset before the findings (info_facts.go).
-			consumed++
+			sp.facts++
 			continue
 		}
 		if !mapped || fact.Class.IsFact() {
 			// No mapping, or a mapping that left nothing on the asset
 			// (unknown matcher, no web origin, no clean path, over a cap):
 			// nothing is dropped, it is filed as an exposure and counted.
-			output.InfoUnmapped++
+			sp.unmapped[len(sp.matches)] = true
 		}
 		m := exposure.TemplateMatch{AssetID: assetID, Tool: report.Tool.Name, RuleID: f.RuleID, Title: f.Title,
 			Matcher: f.SourceExtra["matcher_name"], Tags: f.Tags, StepRunID: stepRunID,
@@ -118,51 +140,96 @@ func splitInfoMatches(report *ctis.Report, assetMap map[string]shared.ID, output
 		if f.Web != nil {
 			m.URL = f.Web.URL
 		}
-		matches = append(matches, m)
+		sp.matches = append(sp.matches, m)
+		sp.at = append(sp.at, i)
 	}
-	return keep, matches, consumed
+	return sp
 }
 
 // routeInfoMatches moves the report's template info matches to exposures
 // or, for those the template facts mapping stored as asset facts, out of
-// the findings (see the file comment), and counts them on output and on
-// the step run. When the organization files them as findings, or nothing
-// is wired, the report is left as it is.
-func (s *Service) routeInfoMatches(ctx context.Context, tenantID shared.ID, report *ctis.Report, assetMap map[string]shared.ID, output *Output, binding Binding, facts *templatefact.Map, scope *alterScope) {
+// the findings (see the file comment), and counts them on output. A match
+// that cannot be filed stays a finding. When the organization files them as
+// findings, or nothing is wired, the report is left as it is.
+//
+// The error is a transient store error: the report is not changed and has
+// to run again. Filing the matches again creates no second exposure.
+func (s *Service) routeInfoMatches(ctx context.Context, tenantID shared.ID, report *ctis.Report, assetMap map[string]shared.ID, output *Output, binding Binding, facts *templatefact.Map, scope *alterScope) error {
 	if s.templateMatches == nil || report == nil || len(report.Findings) == 0 {
-		return
+		return nil
 	}
-	keep, matches, consumed := splitInfoMatches(report, assetMap, output, binding.StepRunID, facts, scope)
-	if len(matches)+consumed == 0 || s.infoMatchesAsFindings(ctx, tenantID) {
-		output.InfoUnmapped = 0
-		return
+	sp := splitInfoMatches(report, assetMap, output, binding.StepRunID, facts, scope)
+	if len(sp.leaves) == 0 || s.infoMatchesAsFindings(ctx, tenantID) {
+		return nil
 	}
-	n := 0
-	if len(matches) > 0 {
-		var err error
-		n, err = s.templateMatches.ProjectTemplateMatches(ctx, tenantID, matches)
+	if len(sp.matches) > 0 {
+		unstored, err := s.templateMatches.ProjectTemplateMatches(ctx, tenantID, sp.matches)
+		if err != nil && noteRetryable(output, err) {
+			return err
+		}
 		if err != nil {
 			// Not filed: they stay findings rather than vanish.
 			s.logger.Warn("ingest: info matches not filed as exposures; kept as findings",
 				"tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
-			output.InfoUnmapped = 0
-			return
+			return nil
+		}
+		s.logUnstoredMatches(ctx, tenantID, sp.matches, unstored)
+		for _, u := range unstored {
+			sp.keep(u.Index)
 		}
 	}
-	output.addOutcome(ingestreceipt.OutcomeExposure, len(report.Findings)-len(keep))
-	report.Findings = keep
-	n += consumed
-	output.InfoObservations += n
-	output.InfoFacts += consumed
-	if s.stepInfo != nil && binding.Kind == BindingCommand && binding.StepRunID != nil && n > 0 {
-		if err := s.stepInfo.AddStepInfoObservations(ctx, tenantID, *binding.StepRunID, n); err != nil {
-			s.logger.Warn("ingest: step run info observations not counted",
-				"tenant_id", tenantID.String(), "scan_run_step_id", binding.StepRunID.String(), "error", logger.SanitizeError(err))
+	if len(sp.leaves) == 0 {
+		return nil
+	}
+	left := make([]ctis.Finding, 0, len(report.Findings)-len(sp.leaves))
+	for i := range report.Findings {
+		if !sp.leaves[i] {
+			left = append(left, report.Findings[i])
 		}
 	}
+	report.Findings = left
+	output.addOutcome(ingestreceipt.OutcomeExposure, len(sp.leaves))
+	output.InfoObservations += len(sp.leaves)
+	output.InfoFacts += sp.facts
+	output.InfoUnmapped += len(sp.unmapped)
 	if output.InfoUnmapped > 0 && report.Tool != nil {
 		s.logger.Info("ingest: template info matches the template facts mapping does not name; filed as generic exposures",
 			"tenant_id", tenantID.String(), "tool", report.Tool.Name, "count", output.InfoUnmapped)
+	}
+	return nil
+}
+
+// maxLoggedRules bounds the rule ids named in one log line.
+const maxLoggedRules = 5
+
+// logUnstoredMatches writes one line per report about the matches that stay
+// findings: how many, the first cause and a few of their rules.
+func (s *Service) logUnstoredMatches(ctx context.Context, tenantID shared.ID, matches []exposure.TemplateMatch, unstored []exposure.UnstoredMatch) {
+	if len(unstored) == 0 {
+		return
+	}
+	rules := make([]string, 0, maxLoggedRules)
+	for _, u := range unstored {
+		r := sanitizeIngestLogField(matches[u.Index].RuleID)
+		if len(rules) < maxLoggedRules && !slices.Contains(rules, r) {
+			rules = append(rules, r)
+		}
+	}
+	s.logger.Warn("ingest: info matches not filed as exposures; kept as findings",
+		"tenant_id", tenantID.String(), "report_id", reportIDOf(ctx), "count", len(unstored),
+		"rules", rules, "first_error", logger.SanitizeError(unstored[0].Err))
+}
+
+// recordStepInfo adds the report's info observations to its step run. It
+// runs after everything that can make the report run again, so a report
+// counts once.
+func (s *Service) recordStepInfo(ctx context.Context, tenantID shared.ID, binding Binding, output *Output) {
+	if s.stepInfo == nil || binding.Kind != BindingCommand || binding.StepRunID == nil || output.InfoObservations == 0 || output.ReceiptFailed {
+		return
+	}
+	if err := s.stepInfo.AddStepInfoObservations(ctx, tenantID, *binding.StepRunID, output.InfoObservations); err != nil {
+		s.logger.Warn("ingest: step run info observations not counted",
+			"tenant_id", tenantID.String(), "scan_run_step_id", binding.StepRunID.String(), "error", logger.SanitizeError(err))
 	}
 }
 
