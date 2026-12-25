@@ -64,6 +64,15 @@ const (
 // aiCheckJudged tells whether a person has judged the finding of the trial.
 const aiCheckJudged = `EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id)`
 
+// aiCheckShown tells whether the answer for finding c of check $2 may be seen.
+// SECURITY: not one of the trial that nobody has judged, and until the check has
+// ended not that of an equal finding outside the trial either, for it is the same
+// answer.
+const aiCheckShown = `CASE WHEN c.in_trial THEN ` + aiCheckJudged + ` ELSE c.question_id IS NULL OR c.question_id NOT IN (
+	SELECT t.question_id FROM ai_check_findings t JOIN ai_checks k ON k.tenant_id = t.tenant_id AND k.id = t.check_id AND k.state NOT IN ('done', 'stopped')
+	WHERE t.tenant_id = $1 AND t.check_id = $2 AND t.in_trial AND t.left_out IS NULL AND t.question_id IS NOT NULL
+	  AND NOT EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = t.tenant_id AND j.check_id = t.check_id AND j.finding_id = t.finding_id)) END`
+
 // aiCheckFailure is the code of the last run of question q.
 const aiCheckFailure = `COALESCE((SELECT t.error_message FROM ai_triage_results t WHERE t.tenant_id = q.tenant_id AND t.id = q.run_id AND t.error_message ~ '^[a-z_]{1,64}$'), 'no_answer')`
 
@@ -74,7 +83,7 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
-		SELECT COALESCE(c.left_out, ''), CASE WHEN c.in_trial AND NOT `+aiCheckJudged+` THEN '' ELSE COALESCE(c.verdict, '') END,
+		SELECT COALESCE(c.left_out, ''), CASE WHEN `+aiCheckShown+` THEN COALESCE(c.verdict, '') ELSE '' END,
 		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false),
 		       CASE WHEN q.state = 'failed' THEN `+aiCheckFailure+` ELSE '' END, count(*)
 		FROM ai_check_findings c
@@ -105,6 +114,8 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 			c.Answered += n
 			if verdict != "" {
 				c.Verdicts[aicheck.Verdict(verdict)] += n
+			} else {
+				c.HeldBack += n
 			}
 		case why != "":
 			c.LeftOut += n
@@ -471,10 +482,10 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 	}
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	columns := `c.finding_id::text, ` + aiCheckTitle + `, ` + aiCheckLocation + `, f.severity, f.status, COALESCE(c.kind, ''), COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter`
 	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
 	rows, err := tx.QueryContext(ctx, `
-		SELECT c.finding_id::text, `+aiCheckTitle+`, `+aiCheckLocation+`, f.severity, f.status, COALESCE(c.kind, ''), COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter,
-		       c.verdict, COALESCE(c.why, ''), COALESCE((SELECT string_agg(x.r->>'text', E'\n' ORDER BY x.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY x(r, n)
+		SELECT `+columns+`, c.verdict, COALESCE(c.why, ''), COALESCE((SELECT string_agg(x.r->>'text', E'\n' ORDER BY x.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY x(r, n)
 		                 WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       COALESCE((SELECT t.llm_model FROM ai_triage_results t WHERE t.tenant_id = c.tenant_id AND t.id = c.run_id), ''), COALESCE(d.choice, ''), c.answered_at
 		`+aiCheckAnswers+` AND `+visible+` ORDER BY c.verdict, c.tool, c.check_name, c.finding_id`, args...)
@@ -502,5 +513,30 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 		}
 		n++
 	}
-	return n, rows.Err()
+	if err := rows.Err(); err != nil {
+		return n, err
+	}
+	// SECURITY: these say that there is an answer and nothing of it, by their order
+	// neither.
+	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
+	held, err := tx.QueryContext(ctx, `SELECT `+columns+` `+aiCheckAnswered+` AND NOT (`+aiCheckShown+`) AND `+visible+` ORDER BY c.finding_id`, args...)
+	if err != nil {
+		return n, fmt.Errorf("AI check: %w", err)
+	}
+	defer held.Close()
+	for held.Next() {
+		e := aicheck.Exported{HeldBack: true}
+		var id string
+		if err := held.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter); err != nil {
+			return n, err
+		}
+		if e.Finding, err = shared.IDFromString(id); err != nil {
+			return n, err
+		}
+		if err := emit(e); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, held.Err()
 }

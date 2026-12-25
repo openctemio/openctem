@@ -102,6 +102,86 @@ func TestAICheck_Speed(t *testing.T) {
 	require.ErrorIs(t, err, shared.ErrNotFound)
 }
 
+// Equal findings have one answer. While the one of the trial is not judged, the
+// answer is held back at the others too: it is counted, but not told, and nobody
+// decides about it. That ends with the judgement, or with the check.
+func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
+	for name, end := range map[string]func(g *groupRig, check, finding shared.ID){
+		"judged": func(g *groupRig, check, finding shared.ID) {
+			_, err := g.checks.Judge(g.ctx, g.tenant, check, finding, g.who, aicheck.Real)
+			require.NoError(g.t, err)
+		},
+		"stopped": func(g *groupRig, check, _ shared.ID) {
+			g.exec(`UPDATE ai_checks SET state = 'stopped' WHERE id = $1`, check.String())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGroupRig(t)
+			f := g.lows(4) // 0 is in the trial, 1 and 2 are equal to it, 3 is not
+			check := g.answered(aicheck.LikelyFalsePositive, same, f...)
+			g.exec(`UPDATE ai_checks SET state = 'review' WHERE id = $1`, check.String())
+			g.oneQuestion(check, f[:3]...)
+			g.exec(`UPDATE ai_check_findings SET in_trial = true WHERE check_id = $1 AND finding_id = $2`, check.String(), f[0].String())
+			nobody := &shared.DataScope{TenantID: g.tenant, UserID: shared.NewID()}
+			state := func(scope *shared.DataScope) (answered, told, held int) {
+				c, err := g.checks.CountsFor(g.ctx, g.tenant, check, scope)
+				require.NoError(t, err)
+				require.Zero(t, c.Failed+c.Waiting+c.InQueue+c.LeftOut)
+				return c.Answered, c.Verdicts[aicheck.LikelyFalsePositive], c.HeldBack
+			}
+			is := func(answered, told, held int) {
+				t.Helper()
+				a, b, c := state(nil)
+				require.Equal(t, []int{answered, told, held}, []int{a, b, c})
+				a, b, c = state(nobody)
+				require.Equal(t, []int{0, 0, 0}, []int{a, b, c}, "a reader without the findings")
+			}
+			export := func() (told, held int) {
+				_, err := g.checks.Export(g.ctx, g.tenant, check, g.who, nil, func(e aicheck.Exported) error {
+					if e.HeldBack {
+						held++
+						require.Equal(t, aicheck.Exported{Finding: e.Finding, Title: e.Title, Location: e.Location, Severity: e.Severity, Status: e.Status,
+							Kind: e.Kind, Tool: e.Tool, Name: e.Name, Parameter: e.Parameter, HeldBack: true}, e)
+						return nil
+					}
+					told++
+					return nil
+				})
+				require.NoError(t, err)
+				return told, held
+			}
+			is(4, 1, 3)
+			groups := g.groups(check, g.who)
+			require.Len(t, groups, 1)
+			require.Equal(t, 1, groups[0].Findings)
+			told, held := export()
+			require.Equal(t, []int{1, 3}, []int{told, held})
+			_, err := g.results.Open(g.ctx, g.caller(g.who), check, f[1])
+			require.ErrorIs(t, err, shared.ErrNotFound)
+			_, total, err := g.checks.OneByOne(g.ctx, g.tenant, check, g.who, nil, 0, 0)
+			require.NoError(t, err)
+			require.Zero(t, total)
+
+			// A decision about a set that names one that is held back is refused as a whole.
+			set := aicheck.Decision{ID: shared.NewID(), Check: check, Group: groups[0], Token: "t", Choice: aicheck.ChoiceReal, Person: g.who, Findings: []shared.ID{f[1], f[3]}}
+			require.ErrorIs(t, g.checks.Claim(g.ctx, g.tenant, set), aicheck.ErrSetChanged)
+			require.Equal(t, "0 0", g.one(`SELECT concat_ws(' ', count(decision_id), (SELECT count(*) FROM ai_check_decisions WHERE check_id = $1)) FROM ai_check_findings WHERE check_id = $1`, check.String()))
+			set.Findings = f[3:]
+			require.NoError(t, g.checks.Claim(g.ctx, g.tenant, set))
+
+			end(g, check, f[0])
+			judged := 1
+			if name == "stopped" { // the finding of the trial itself still waits for its judgement
+				judged = 0
+			}
+			is(4, 3+judged, 1-judged)
+			told, held = export()
+			require.Equal(t, []int{3 + judged, 1 - judged}, []int{told, held})
+			g.open(check, g.who, f[1])
+		})
+	}
+}
+
 // A judgement says whether its person can have seen an answer of the AI about the
 // finding before.
 func TestAICheck_JudgedBlind(t *testing.T) {

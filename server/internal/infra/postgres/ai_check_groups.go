@@ -24,13 +24,15 @@ const (
 	aiCheckDecisionHolds = `(d.finished_at IS NOT NULL OR d.decided_at > now() - interval '10 minutes')
 		AND NOT EXISTS (SELECT 1 FROM finding_bulk_dismissals b WHERE b.tenant_id = d.tenant_id AND b.id = d.bulk_id AND b.status = 'undone')`
 
-	// aiCheckAnswers are the findings of check $2 with an answer. SECURITY: not
-	// one of the trial that nobody has judged, and none on a hidden asset.
-	aiCheckAnswers = `FROM ai_check_findings c
+	// aiCheckAnswered are the findings of check $2 with an answer, seen or not.
+	// SECURITY: none on a hidden asset.
+	aiCheckAnswered = `FROM ai_check_findings c
 		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
 		LEFT JOIN ai_check_decisions d ON d.tenant_id = c.tenant_id AND d.id = c.decision_id AND ` + aiCheckDecisionHolds + `
-		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NOT NULL
-		  AND (NOT c.in_trial OR EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id))`
+		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NOT NULL`
+
+	// aiCheckAnswers are those whose answer may be seen, and so decided about.
+	aiCheckAnswers = aiCheckAnswered + ` AND ` + aiCheckShown
 
 	// aiCheckWaits: a person can decide it from here.
 	aiCheckWaits = `(d.id IS NULL AND (c.verdict = 'real' AND f.status = 'new' OR c.verdict = 'likely_false_positive' AND f.status NOT IN ` + closedStatusesSQL + `))`
