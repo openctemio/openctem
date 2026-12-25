@@ -28,6 +28,7 @@ import (
 type WebScopeBuilder interface {
 	BuildWebScope(ctx context.Context, tenantID shared.ID, targets []string) (*WebScope, error)
 	BuildDiscoveryWebScope(ctx context.Context, tenantID shared.ID, targets []string, maxRequestsPerHost int) (*WebScope, error)
+	CheckSiteJob(ctx context.Context, tenantID shared.ID, tool string, targets []string) (pathExcluded bool, err error)
 }
 
 // DefaultDiscoveryRequestsPerHost is a path discovery job's per-host cap
@@ -103,7 +104,7 @@ func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) 
 	}
 	job, ok := commanddom.WebJobOf(cmd)
 	if !ok {
-		return nil
+		return g.guardSiteJob(ctx, cmd)
 	}
 	if g == nil || g.scope == nil {
 		return commanddom.GuardUnwired(cmd)
@@ -130,6 +131,9 @@ func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) 
 		}
 		requested = commanddom.PayloadDiscoveryMaxRequests(cmd.Payload)
 		ws, err = g.scope.BuildDiscoveryWebScope(ctx, cmd.TenantID, job.Targets, discoveryLimit(requested))
+		if err == nil && !stage.KeepsToSite(job.Tool) {
+			_, err = g.scope.CheckSiteJob(ctx, cmd.TenantID, job.Tool, job.Targets)
+		}
 	} else {
 		ws, err = g.scope.BuildWebScope(ctx, cmd.TenantID, job.Targets)
 	}
@@ -217,6 +221,56 @@ func guardOneTarget(cmd *commanddom.Command) error {
 		}
 	}
 	return nil
+}
+
+// guardSiteJob checks a job of a tool that opens sites and takes no web scope
+// (HTTP probe, screenshot): it is refused when it names a site the tool must not
+// be given, and it follows no redirect when a target's host has an excluded
+// path and the tool has a setting for it.
+func (g *WebJobGuard) guardSiteJob(ctx context.Context, cmd *commanddom.Command) error {
+	if g == nil || g.scope == nil || cmd == nil || len(cmd.Payload) == 0 ||
+		(cmd.Type != commanddom.CommandTypeScan && cmd.Type != commanddom.CommandTypeRetest) {
+		return nil
+	}
+	tool := strings.ToLower(strings.TrimSpace(commanddom.PayloadTool(cmd.Payload)))
+	if !stage.SiteTool(tool) {
+		return nil
+	}
+	pathExcluded, err := g.scope.CheckSiteJob(ctx, cmd.TenantID, tool, commanddom.PayloadTargets(cmd.Payload))
+	if err != nil {
+		return fmt.Errorf("web scope: %w", err)
+	}
+	key := stage.RedirectSetting(tool)
+	if !pathExcluded || key == "" {
+		return nil
+	}
+	var fields map[string]any
+	dec := json.NewDecoder(bytes.NewReader(cmd.Payload))
+	dec.UseNumber()
+	if err := dec.Decode(&fields); err != nil || fields == nil {
+		return fmt.Errorf("%w: job payload is not an object", shared.ErrValidation)
+	}
+	// "config" is what the sensor reads, "scanner_config" its older name.
+	for _, name := range []string{"config", "scanner_config"} {
+		raw, there := fields[name]
+		if !there && name != "config" {
+			continue
+		}
+		cfg, ok := raw.(map[string]any)
+		if raw != nil && !ok {
+			return fmt.Errorf("%w: %s is not an object", shared.ErrValidation, name)
+		}
+		if cfg == nil {
+			cfg = map[string]any{}
+		}
+		cfg[key] = false
+		fields[name] = cfg
+	}
+	// A standard param would win over the setting.
+	if params, ok := fields["params"].(map[string]any); ok {
+		delete(params, key)
+	}
+	return setPayload(cmd, fields)
 }
 
 // ReleaseCreate gives back the ledger claim GuardCreate made for the command

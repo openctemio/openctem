@@ -160,6 +160,9 @@ type StepTargets struct {
 	// Refused counts the targets left out; Reason names them.
 	Refused int
 	Reason  string
+	// NoRedirect are the Targets whose host has an excluded path, for a tool
+	// that can be told to follow no redirect: they get jobs of their own.
+	NoRedirect []string
 }
 
 // FilterStepTargets gates a run's targets for one workflow step's tool. A

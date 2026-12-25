@@ -7,11 +7,16 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"github.com/lib/pq"
+
+	"github.com/openctemio/contract/addrscope"
 
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -134,7 +139,7 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	if len(in) == 0 {
 		return nil, nil, nil
 	}
-	earlier := map[string][]string{}
+	earlier, zones := map[string][]string{}, map[string]string{}
 	for _, c := range in {
 		earlier[c.scan] = nil
 	}
@@ -143,7 +148,7 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 		scans = append(scans, s)
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ON (jr.report_id) jr.report_id::text, jc.payload->'targets', jc.payload->>'target'
+		SELECT DISTINCT ON (jr.report_id) jr.report_id::text, jc.payload->'targets', jc.payload->>'target', `+jobZonesSQL("jc")+`
 		FROM ingest_reports jr JOIN commands jc ON jc.tenant_id = jr.tenant_id AND jc.id = jr.command_id
 		WHERE jr.tenant_id = $1 AND jr.report_id::text = ANY($2)
 		ORDER BY jr.report_id, jr.received_at DESC`, tenantID.String(), pq.Array(scans))
@@ -156,11 +161,13 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 			scan   string
 			raw    []byte
 			target *string
+			zone   string
 			list   []string
 		)
-		if err := rows.Scan(&scan, &raw, &target); err != nil {
+		if err := rows.Scan(&scan, &raw, &target, &zone); err != nil {
 			return nil, nil, fmt.Errorf("scan targets of a last sighting: %w", err)
 		}
+		zones[scan] = zone
 		// An unreadable list leaves the job without targets: not covered.
 		if len(raw) > 0 && json.Unmarshal(raw, &list) != nil {
 			continue
@@ -173,12 +180,22 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	excluded, err := r.commandExclusions(ctx, tenantID, q.CommandID)
+	excluded, zone, err := r.commandPlace(ctx, tenantID, q.CommandID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var moved []coverageCandidate
+	for _, c := range in {
+		if zones[c.scan] != zone {
+			moved = append(moved, c)
+		}
+	}
+	apart, err := r.internalPlaces(ctx, tenantID, moved)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, c := range in {
-		if ingestreport.PlaceCovered(c.place, earlier[c.scan], q.CoveredTargets, excluded) {
+		if !apart[c.id] && ingestreport.PlaceCovered(c.place, earlier[c.scan], q.CoveredTargets, excluded) {
 			same = append(same, c.id)
 		} else {
 			other = append(other, c.id)
@@ -187,17 +204,75 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	return same, other, nil
 }
 
-// commandExclusions are the addresses the command was told to leave out.
-func (r *FindingRepository) commandExclusions(ctx context.Context, tenantID, commandID shared.ID) ([]string, error) {
-	var out []string
-	err := r.db.QueryRowContext(ctx, `
-		SELECT COALESCE((SELECT array_agg(e) FROM commands c,
-			jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.payload->'exclusions') = 'array' THEN c.payload->'exclusions' ELSE '[]' END) e
-			WHERE c.tenant_id = $1 AND c.id = $2), '{}')`, tenantID.String(), commandID.String()).Scan(pq.Array(&out))
-	if err != nil {
-		return nil, fmt.Errorf("exclusions of the run: %w", err)
+// jobZonesSQL is the scan zones command row c ran in (the organization's and
+// the installation's), empty for none. The ids stay when a zone is deleted.
+func jobZonesSQL(c string) string {
+	return `COALESCE(` + c + `.scan_zone_id::text, '') || COALESCE('/' || ` + c + `.instance_scan_zone_id::text, '')`
+}
+
+// commandPlace is where the command looked: the addresses it was told to
+// leave out, and its scan zones (jobZonesSQL).
+func (r *FindingRepository) commandPlace(ctx context.Context, tenantID, commandID shared.ID) (excluded []string, zone string, err error) {
+	err = r.db.QueryRowContext(ctx, `
+		SELECT ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.payload->'exclusions') = 'array' THEN c.payload->'exclusions' ELSE '[]' END)),
+			`+jobZonesSQL("c")+`
+		FROM commands c WHERE c.tenant_id = $1 AND c.id = $2`, tenantID.String(), commandID.String()).Scan(pq.Array(&excluded), &zone)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fmt.Errorf("where the run looked: %w", err)
 	}
-	return out, nil
+	return excluded, zone, nil
+}
+
+// internalPlaces returns the candidates at an internal address: seen from
+// another scan zone it is another machine. A name is internal when any
+// address known for it is, or when none is known.
+func (r *FindingRepository) internalPlaces(ctx context.Context, tenantID shared.ID, in []coverageCandidate) (map[shared.ID]bool, error) {
+	out := map[shared.ID]bool{}
+	var names []string
+	for _, c := range in {
+		a, err := netip.ParseAddr(c.place.Host())
+		if err != nil {
+			names = append(names, c.id.String())
+		}
+		out[c.id] = addrscope.IsInternal(a)
+	}
+	if len(names) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT f.id::text, ARRAY(
+			SELECT x.name FROM asset_relationships e JOIN assets x ON x.tenant_id = e.tenant_id AND x.id = e.target_asset_id
+			WHERE e.tenant_id = a.tenant_id AND e.source_asset_id = a.id AND e.relationship_type = 'resolves_to'
+			UNION SELECT jsonb_path_query(a.properties, '$.dns_records[*] ? (@.type == "A" || @.type == "AAAA").value') #>> '{}'
+			UNION SELECT jsonb_path_query(a.properties, '$.ip_addresses[*]') #>> '{}'
+			UNION SELECT a.name WHERE a.asset_type = 'ip_address')
+		FROM findings f JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])`, tenantID.String(), pq.Array(names))
+	if err != nil {
+		return nil, fmt.Errorf("addresses of the names: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id    string
+			addrs []sql.NullString
+		)
+		if err := rows.Scan(&id, pq.Array(&addrs)); err != nil {
+			return nil, fmt.Errorf("scan addresses of a name: %w", err)
+		}
+		fid, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, fmt.Errorf("read a finding id: %w", err)
+		}
+		internal := len(addrs) == 0
+		for _, s := range addrs {
+			// An unreadable address counts as internal.
+			a, _ := netip.ParseAddr(s.String)
+			internal = internal || addrscope.IsInternal(a)
+		}
+		out[fid] = internal
+	}
+	return out, rows.Err()
 }
 
 // NoteNotRechecked writes on the timeline of the findings a run kept open why

@@ -339,12 +339,6 @@ type pendingReview struct {
 	assetType   asset.AssetType
 }
 
-type pendingRename struct {
-	a        *asset.Asset
-	old, new string
-	via      string
-}
-
 // prepareIdentity loads what the batch's identifiers point at, in a fixed
 // number of queries. It returns nil (identifier matching off for this batch)
 // when no store is wired or a lookup fails; ingest then matches by name and
@@ -582,24 +576,6 @@ func (b *batchIdentity) review(x, y *asset.Asset, reason string, evidence map[st
 		return
 	}
 	b.reviews = append(b.reviews, pendingReview{keep: x, other: y, reason: reason, evidence: evidence, name: name, assetType: t})
-}
-
-// recordRenames writes a `renamed` state-history row per rename once the
-// assets are persisted. Best-effort.
-func (p *AssetProcessor) recordRenames(ctx context.Context, tenantID shared.ID, renames []pendingRename, finalID func(*asset.Asset) shared.ID) {
-	if p.stateHistory == nil || len(renames) == 0 {
-		return
-	}
-	changes := make([]*asset.AssetStateChange, 0, len(renames))
-	for _, r := range renames {
-		c := asset.RecordFieldChange(tenantID, finalID(r.a), asset.StateChangeRenamed,
-			"name", r.old, r.new, asset.ChangeSourceScan, nil)
-		c.SetReason("matched by " + r.via)
-		changes = append(changes, c)
-	}
-	if err := p.stateHistory.CreateBatch(ctx, changes); err != nil {
-		p.logger.Warn("failed to record asset renames in state history", "count", len(changes), "error", err)
-	}
 }
 
 // flushIdentity writes the batch's identifiers and reviews once the assets

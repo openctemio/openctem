@@ -429,9 +429,7 @@ func (r *RepositoryMergeRepository) mergeGroup(ctx context.Context, tenantID sha
 // renameKept gives the kept asset the group's name when no other asset of the
 // tenant holds it (the merged ones are gone by now), logging the rename.
 func renameKept(ctx context.Context, tx *sql.Tx, tenantID, keepID, name string) error {
-	res, err := tx.ExecContext(ctx, `UPDATE assets SET name = $3
-		WHERE tenant_id = $1 AND id = $2 AND name <> $3
-		  AND NOT EXISTS (SELECT 1 FROM assets o WHERE o.tenant_id = $1 AND o.name = $3)`, tenantID, keepID, name)
+	res, err := tx.ExecContext(ctx, renameRepositorySQL, tenantID, keepID, name)
 	if err != nil {
 		return fmt.Errorf("rename kept asset: %w", err)
 	}

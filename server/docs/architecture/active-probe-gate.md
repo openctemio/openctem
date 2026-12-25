@@ -202,6 +202,27 @@ For each target, in order:
    its attempt, and a coverage or enrichment batch waits for the next pass. The signer's ledger holds
    approved exclusions only.
 
+   **The other names of an asset** (`scope.Service.ExcludedTargets`,
+   `other_names.go`). A Domain, Subdomain or Repository exclusion also matches
+   an asset by a former name (state history `renamed`), by the name of an asset
+   merged into it (`asset_aliases`, with the `hostname` and `fqdn` that asset
+   recorded) and by the `hostname` or `fqdn` it records. The names are read from
+   the targets no exclusion matched, in one query, so every caller gets the same
+   answer; nothing is read without such an exclusion, and a failed read
+   dispatches nothing. The addresses of such an asset, and an address asset that
+   records an excluded host name, are part of the addresses above. One step only:
+   a name found this way leads to no further asset. The rule carries
+   `other_name` (`former`, `merged`, `recorded`) and `known_as`, the name. The
+   run (`dispatch.excluded`), the preview and `GET /assets/{id}/attribution`
+   (`excluded_by`) give the names to a reader with `attack_surface:scope:read`
+   who may see the asset, and `other_name` alone to anyone else; refusals and
+   task texts never name them. A rename and its history row are one statement
+   (`AssetRepository.Update`, `UpsertBatch`), so a rename without its former
+   name is not stored. Addresses are the ones the inventory lists for the asset
+   now, not earlier ones. Ingest, certificate discovery
+   and the direct questions to name servers compare the present name only.
+   Indexes: `idx_asset_state_history_renamed`, `idx_assets_recorded_name`.
+
    **Range targets are cut, not dropped** (`SplitRanges`, set by the scan
    trigger and `POST /scan-workflows/runs`; design: RFC-088). Before the
    exclusion match, a CIDR or `a-b` range target is reduced by exact address
