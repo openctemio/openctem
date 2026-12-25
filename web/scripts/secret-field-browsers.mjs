@@ -147,7 +147,6 @@ async function runChromium(exe) {
           await manager.goto('chrome://password-manager/passwords')
           await manager.evaluate(
             (url) =>
-              // eslint-disable-next-line no-undef
               chrome.passwordsPrivate.addPassword({
                 url,
                 username: 'old@example.com',
