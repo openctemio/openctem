@@ -406,6 +406,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CountAutoResolveCandidates":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountByAssetID":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountBySeverityForScan":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRepository.CountByTechnique":                       "rule: the filter of the pentest findings list, campaign membership and published-only in SQL (campaignaccess.FindingVisibleSQL); TestPentestFindingListFilter_DB compares it with the list per viewer",
 	"FindingRepository.CountClosureProposals":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CountDuplicatesOfWhere":                 "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.CountFacetsWhere":                       "rule: compiled findings registry (data scope and MemberVisibility)",
