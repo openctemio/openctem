@@ -12,9 +12,10 @@
 #    It then warns about other open pull requests that touch the same files.
 # 2. Checks: what CI's lint and static gates check, for the components the
 #    branch changes. API: gofmt, go vet, staticcheck, golangci-lint on new
-#    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
-#    tsc, the separator gate, sorted message catalogs and the static gate
-#    tests (repo-wide ratchet/guard vitest files that scan source and
+#    code and the source guards of server/tools/lint (`make -C server
+#    lint-ci`). Web: prettier, eslint on changed files, tsc, the separator
+#    gate, sorted message catalogs and the static gate tests (repo-wide
+#    ratchet/guard vitest files that scan source and
 #    dictionaries, e.g. a new audit action without a label; they ran only in
 #    CI's "Web tests" before). A server change runs the audit-action-labels
 #    test too, since a new audit action there needs its label in the web.

@@ -1855,6 +1855,11 @@ the base branch's tip: a pushed branch that is behind but merges cleanly is
 checked as it is, and the base's tip would count lines the base changed since as
 the branch's new code.
 
+`lint-ci` also runs the source guards of `server/tools/lint` (`make lint-guards`), the
+same tests `API static checks` runs one by one, so a guard fails before the push and not
+first in CI. `openapicontract` is left out, because it reads the generated spec; the
+output says so. Run it with `bash scripts/check-openapi.sh` in `server/`.
+
 The checks can run on a build host instead of the machine that pushes: set
 `PRECHECK_REMOTE` to the build host's ssh alias. The sync with the base stays local;
 [`scripts/precheck-remote.sh`](../../../scripts/precheck-remote.sh) sends the git
