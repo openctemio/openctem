@@ -186,7 +186,7 @@ func TestEveryTargetIsOneValue_OnlyForNetworkTools(t *testing.T) {
 			want = []string{c.name}
 		}
 		repo := &typedMembersRepo{members: []*assetgroup.ScanMember{member(c.name, c.typ, "")}}
-		svc := allowAllChecks(&Service{assetGroupRepo: repo, toolRepo: tools, zones: &gateZones{}, logger: logger.NewNop()})
+		svc := allowAllChecks(&Service{assetGroupRepo: repo, toolRepo: tools, zones: &gateZones{}, attributionGate: &constraintGate{}, logger: logger.NewNop()})
 		sc := testScan(c.tool)
 		sc.AssetGroupID = shared.NewID()
 		run, err := svc.resolveScanTargets(context.Background(), sc)
