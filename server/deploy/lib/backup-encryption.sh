@@ -68,7 +68,9 @@ be_enable() {
 
 # be_passphrase_from_file <file>: its first line.
 be_passphrase_from_file() {
-	[ -f "$1" ] && [ -r "$1" ] || die "the passphrase file $1 is not a readable file"
+	if [ ! -f "$1" ] || [ ! -r "$1" ]; then
+		die "the passphrase file $1 is not a readable file"
+	fi
 	IFS= read -r be_pass <"$1" || [ -n "$be_pass" ] || die "the passphrase file $1 is empty"
 	be_pass="${be_pass%$'\r'}"
 }
