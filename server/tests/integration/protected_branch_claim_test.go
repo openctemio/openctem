@@ -65,7 +65,7 @@ func (r *refClaimRig) scan(t *testing.T, ref string, protected bool, f ...ctis.F
 		t.Fatalf("evaluate: %d %v", resp.StatusCode, v)
 	}
 	if r.repo.IsZero() {
-		if err := r.db.QueryRow(`SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), r.name).Scan(&r.repo); err != nil {
+		if err := r.db.QueryRowContext(t.Context(), `SELECT id FROM assets WHERE tenant_id = $1 AND name = $2`, r.tenant.String(), r.name).Scan(&r.repo); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,7 +84,7 @@ func (r *refClaimRig) scan(t *testing.T, ref string, protected bool, f ...ctis.F
 
 func (r *refClaimRig) state(t *testing.T, rule string) (status string, only bool) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT status, branch_only FROM findings WHERE tenant_id = $1 AND rule_id = $2`, r.tenant.String(), rule).Scan(&status, &only); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT status, branch_only FROM findings WHERE tenant_id = $1 AND rule_id = $2`, r.tenant.String(), rule).Scan(&status, &only); err != nil {
 		t.Fatal(err)
 	}
 	return status, only
