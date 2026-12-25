@@ -93,8 +93,9 @@ func adminChannels(cfg *config.Config, repos *Repositories, svc *Services, log *
 // newAdminNotifier builds the notifier of console setting changes and other
 // notices: it returns at once and delivers in the background.
 func newAdminNotifier(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) consolesetting.Notifier {
-	var out adminNotifier
-	for _, c := range adminChannels(cfg, repos, svc, log) {
+	channels := adminChannels(cfg, repos, svc, log)
+	out := make(adminNotifier, 0, len(channels))
+	for _, c := range channels {
 		out = append(out, c)
 	}
 	if len(out) == 0 {
@@ -106,8 +107,9 @@ func newAdminNotifier(cfg *config.Config, repos *Repositories, svc *Services, lo
 // newAdminDeliverer reaches the administrators the same way and waits for the
 // outcome, for the watches that must know whether an alert got through.
 func newAdminDeliverer(cfg *config.Config, repos *Repositories, svc *Services, log *logger.Logger) adminnotice.Deliverer {
-	out := adminnotice.Channels{}
-	for _, c := range adminChannels(cfg, repos, svc, log) {
+	channels := adminChannels(cfg, repos, svc, log)
+	out := make(adminnotice.Channels, 0, len(channels))
+	for _, c := range channels {
 		out = append(out, c)
 	}
 	return out
