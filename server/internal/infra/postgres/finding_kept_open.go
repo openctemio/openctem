@@ -89,7 +89,7 @@ func (r *FindingRepository) KeptOpen(ctx context.Context, tenantID, findingID sh
 // stays open; the next run judges it as usual. False when none holds.
 func (r *FindingRepository) EndKeptOpen(ctx context.Context, tenantID, findingID, actorID shared.ID, actorName string) (bool, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `
+	err := r.db.WriteRow(ctx, `
 		WITH ended AS (
 			UPDATE findings f SET kept_open_evidence_at = NULL
 			WHERE f.tenant_id = $1 AND f.id = $2 AND f.status IN `+stillOpenSQL+` AND `+keptOpenSQL("f")+`

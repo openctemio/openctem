@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/softwarematch"
 	"github.com/openctemio/openctem/server/pkg/domain/vaevidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vex"
+	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -282,7 +283,8 @@ func TestKeepOpen_ChoiceAndTakeBack_DB(t *testing.T) {
 	if ok, err := repo.EndKeptOpen(ctx, other.tenant, id, person, "Reviewer"); err != nil || ok {
 		t.Fatalf("another organization took it back: %v, %v", ok, err)
 	}
-	if ok, err := repo.EndKeptOpen(ctx, f.tenant, id, person, "Reviewer"); err != nil || !ok {
+	key := vialabel.With(ctx, vialabel.APIKey(f.tenant, nil, shared.NewID().String(), "review script"))
+	if ok, err := repo.EndKeptOpen(key, f.tenant, id, person, "Reviewer"); err != nil || !ok {
 		t.Fatalf("take back: %v, %v", ok, err)
 	}
 	if ok, err := repo.EndKeptOpen(ctx, f.tenant, id, person, "Reviewer"); err != nil || ok {

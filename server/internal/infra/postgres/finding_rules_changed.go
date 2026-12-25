@@ -162,7 +162,7 @@ func (r *FindingRepository) reopenKeptOccurrences(ctx context.Context, tenantID,
 	if len(fixed) == 0 {
 		return fixed, nil
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.db.WriteRows(ctx, `
 		UPDATE finding_branch_occurrences o
 		SET status = 'open', resolved_at = NULL, resolved_reason = NULL, updated_at = NOW()
 		FROM findings f
@@ -172,7 +172,11 @@ func (r *FindingRepository) reopenKeptOccurrences(ctx context.Context, tenantID,
 	if err != nil {
 		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
 	}
-	kept, err := scanIDs(rows)
+	defer func() { _ = rows.Close() }()
+	kept, err := scanIDs(rows.Rows)
+	if err == nil {
+		err = rows.Err()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
 	}
