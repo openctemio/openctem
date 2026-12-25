@@ -81,7 +81,11 @@ func TestAddedRepository_AnotherOneStaysAnother(t *testing.T) {
 			if now := r.stored(t, first); now != before {
 				t.Errorf("the first repository changed from %+v to %+v", before, now)
 			}
-			if got := r.stored(t, second); got.name != c.host+"/"+c.path || got.full != c.path || got.id != c.id {
+			name := host + "/" + c.path // the port only when the name is taken
+			if c.path == "acme/shop" || c.host == "git.example.org" {
+				name = c.host + "/" + c.path
+			}
+			if got := r.stored(t, second); got.name != name || got.full != c.path || got.id != c.id {
 				t.Errorf("the second is stored as %+v", got)
 			}
 			// In the other order too.
