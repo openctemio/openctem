@@ -11,6 +11,7 @@ import {
   type MetricStripItem,
   DataTable,
   DataTableColumnHeader,
+  CappedNotice,
   StackedCell,
   EmptyState,
 } from '@/features/shared'
@@ -366,6 +367,7 @@ export default function AttackSimulationPage() {
             onRowClick={setHistoryOf}
           />
         )}
+        <CappedNotice loaded={simulations.length} total={data?.total ?? 0} />
         <SimulationRunsSheet simulation={historyOf} onClose={() => setHistoryOf(null)} />
       </PageStack>
     </Main>

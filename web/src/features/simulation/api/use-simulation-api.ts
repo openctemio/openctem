@@ -3,6 +3,7 @@
 import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del, patch } from '@/lib/api/client'
+import { useRegisterPages } from '@/lib/api/use-register-pages'
 
 // ============================================
 // Types
@@ -75,6 +76,7 @@ interface PaginatedResponse<T> {
 // Simulation Hooks
 // ============================================
 
+/** Every simulation (up to REGISTER_ROW_CAP): the pages count, filter and average them in the browser. */
 export function useSimulations(filters?: {
   type?: string
   status?: string
@@ -86,12 +88,12 @@ export function useSimulations(filters?: {
   if (filters?.type) params.set('type', filters.type)
   if (filters?.status) params.set('status', filters.status)
   if (filters?.search) params.set('search', filters.search)
-  params.set('per_page', '50')
+  params.set('per_page', '100')
   const url = `/api/v1/simulations?${params.toString()}`
   // A null key tells SWR not to fetch — avoids a guaranteed 403 (and its console
   // noise) on tenants without the attack_simulation module.
   const key = filters?.enabled === false ? null : url
-  return useSWR<PaginatedResponse<Simulation>>(key, get, { revalidateOnFocus: false })
+  return useRegisterPages<Simulation>(key)
 }
 
 /** How many simulations test an ATT&CK technique and ended with one result. */
@@ -168,6 +170,7 @@ export function useRunSimulation() {
 // Control Test Hooks
 // ============================================
 
+/** Every control test (up to REGISTER_ROW_CAP), for the same reason. */
 export function useControlTests(filters?: {
   framework?: string
   status?: string
@@ -181,9 +184,7 @@ export function useControlTests(filters?: {
   if (filters?.search) params.set('search', filters.search)
   params.set('per_page', '100')
   const url = `/api/v1/control-tests?${params.toString()}`
-  return useSWR<PaginatedResponse<ControlTest>>(filters?.enabled === false ? null : url, get, {
-    revalidateOnFocus: false,
-  })
+  return useRegisterPages<ControlTest>(filters?.enabled === false ? null : url)
 }
 
 export function useControlTestStats() {

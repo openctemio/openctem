@@ -232,7 +232,7 @@ func (r *SimulationRepository) List(ctx context.Context, filter simulation.Simul
 
 	// Data
 	query := "SELECT " + simSelectCols + " FROM attack_simulations " + where +
-		" ORDER BY created_at DESC" +
+		" ORDER BY created_at DESC, id" +
 		fmt.Sprintf(" LIMIT %d OFFSET %d", page.PerPage, (page.Page-1)*page.PerPage)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
