@@ -56,8 +56,10 @@ export function ComponentPhoneCard({
         {vulns.length > 0 ? (
           <VulnChips item={item} />
         ) : (
-          <p className="text-meta text-muted-foreground">
-            {t('components.cell.noVulns', 'No open vulnerabilities')}
+          <p className="text-meta">
+            <span className="text-muted-foreground">
+              {t('components.cell.noVulns', 'No open vulnerabilities')}
+            </span>
           </p>
         )}
         <MetaLine
