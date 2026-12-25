@@ -199,6 +199,39 @@ func TestWorkflowSimulate_NoChangeIsSkippedWithReason(t *testing.T) {
 	}
 }
 
+// A preview says of a message about a pentest finding what a run does with it:
+// refused. Another finding, and an event without one, would be sent.
+func TestWorkflowSimulate_PentestMessageIsRefused(t *testing.T) {
+	tenantID := shared.NewID()
+	ordinary, _ := vulnerability.NewFinding(tenantID, shared.NewID(), vulnerability.FindingSourceManual, "manual", vulnerability.SeverityHigh, "x")
+	pentest, _ := vulnerability.NewFinding(tenantID, shared.NewID(), vulnerability.FindingSourcePentest, "manual", vulnerability.SeverityHigh, "x")
+	ev := automationsvc.NewSimulateEvaluator(memFindings{ordinary.ID(): ordinary, pentest.ID(): pentest})
+	for name, c := range map[string]struct {
+		trigger map[string]any
+		skipped string
+	}{
+		"pentest finding":        {map[string]any{"finding": map[string]any{"id": pentest.ID().String()}}, automation.SkipPentestMessage},
+		"pentest finding triage": {map[string]any{"finding_id": pentest.ID().String()}, automation.SkipPentestMessage},
+		"unreadable finding":     {map[string]any{"finding_id": shared.NewID().String()}, automation.SkipNoSubject},
+		"ordinary finding":       {map[string]any{"finding": map[string]any{"id": ordinary.ID().String()}}, ""},
+		"finished scan":          {map[string]any{"scan": map[string]any{"total_findings": 3}}, ""},
+	} {
+		eff, err := ev.Evaluate(context.Background(), &automationsvc.EvalInput{TenantID: tenantID, TriggerData: c.trigger,
+			Config: automation.NodeConfig{NotificationType: automation.NotificationTypeSlack,
+				NotificationConfig: map[string]any{"title": "{{.trigger.finding.title}}"}}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if c.skipped == "" {
+			if eff.Delivery == nil || eff.Trace.Out != 1 {
+				t.Errorf("%s: effect = %+v, want a delivery", name, eff)
+			}
+		} else if eff.Delivery != nil || eff.Trace.Out != 0 || eff.Trace.Skipped[c.skipped] != 1 {
+			t.Errorf("%s: effect = %+v, want skipped %s and no delivery", name, eff, c.skipped)
+		}
+	}
+}
+
 // The evaluator a simulate run uses holds no outbound client and no service
 // that writes: only read-only interfaces. Adding a field of another kind
 // fails this test.
