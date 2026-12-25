@@ -56,7 +56,7 @@ func (f *evidenceFixture) run(ctx context.Context, t *testing.T, r evidenceRun) 
 		VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/x', $3, $4, 'main', 'push', $5, $6, $7, $7, $8, 'abc1234',
 			$9::jsonb, $10, $11, 'running', 1, NOW() - make_interval(secs => $12))`,
 		id.String(), f.tenant.String(), f.branchOnlyFixture.repo.String(), r.pipeline.String(), r.fork, r.branch == "", r.shared, r.number, r.tools,
-		pq.Array(slices.Concat([]string{}, r.failed)), pq.Array(slices.Concat([]string{}, r.carried)), r.ago.Seconds())
+		pq.Array(append([]string{}, r.failed...)), pq.Array(append([]string{}, r.carried...)), r.ago.Seconds())
 	return id
 }
 
