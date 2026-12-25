@@ -1,30 +1,29 @@
 package scope
 
-// An entry or exclusion is read, changed and written back in full. ReadAt is
-// the updated_at the row had when it was read: the store saves only over that
+// An entry or exclusion is read, changed and written back in full. RowVersion
+// is the version the row had when it was read: the store saves only over that
 // row and answers ErrEntryChanged otherwise, so a change never writes an older
-// state over what somebody else saved in between.
+// state over what somebody else saved in between. What the platform notes for
+// itself on the row (a reminder, a confirmation asked) does not raise it.
 
-import (
-	"time"
+import "github.com/openctemio/openctem/server/pkg/domain/shared"
 
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
-)
-
-// ErrEntryChanged: somebody else changed the entry or exclusion since it was
-// read. Nothing was saved.
+// ErrEntryChanged: the entry or exclusion changed since it was read. Nothing
+// was saved.
 var ErrEntryChanged = shared.NewDomainError("SCOPE_ENTRY_CHANGED",
 	"somebody else changed this in the meantime; load it again and repeat your change", shared.ErrConflict)
 
-// ReadAt is the updated_at of the stored row this entry was read from.
-func (t *Target) ReadAt() time.Time { return t.readAt }
+// NewRowVersion is the version of a row that was just created.
+const NewRowVersion int64 = 1
 
-// MarkStored records that the row now holds this entry. at is the row's
-// updated_at after the save, which the database sets itself.
-func (t *Target) MarkStored(at time.Time) { t.readAt = at }
+// RowVersion is the version of the stored row this entry was read from.
+func (t *Target) RowVersion() int64 { return t.rowVersion }
 
-// ReadAt is the updated_at of the stored row this exclusion was read from.
-func (e *Exclusion) ReadAt() time.Time { return e.readAt }
+// MarkStored records that the row holds this entry, at this version.
+func (t *Target) MarkStored(version int64) { t.rowVersion = version }
 
-// MarkStored records that the row now holds this exclusion, as for an entry.
-func (e *Exclusion) MarkStored(at time.Time) { e.readAt = at }
+// RowVersion is the version of the stored row this exclusion was read from.
+func (e *Exclusion) RowVersion() int64 { return e.rowVersion }
+
+// MarkStored records that the row holds this exclusion, at this version.
+func (e *Exclusion) MarkStored(version int64) { e.rowVersion = version }
