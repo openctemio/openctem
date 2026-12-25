@@ -4,15 +4,16 @@ import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-in
 import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
 import { initials } from '@/lib/initials'
-import { MetricStrip } from '@/features/shared/components/metric-strip'
+import { BranchStatusBadge } from './branch-status-badge'
 import { BranchVsDefault } from './branch-vs-default'
 import { BreakText } from '@/features/shared/components/break-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { RepositoryOverview } from './repository-overview'
+import { FINDING_ROW, FINDING_ROW_BADGES, FINDING_ROW_TEXT } from '../lib/finding-row'
+import { commitReported, formatTimeAgo } from '../lib/time-ago'
 import { slaStateClass } from '@/lib/sla-colors'
-import { HealthStatus } from '@/components/ui/health-status'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { DashedCircleGlyph, RingDotGlyph, type StatusGlyph } from '@/components/ui/status-glyphs'
-import type { HealthState } from '@/lib/health-colors'
 import type { StatusTone } from '@/lib/status-colors'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
@@ -26,7 +27,6 @@ import type { ApiFinding } from '@/features/findings/api/finding-api.types'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Main } from '@/components/layout'
 import {
-  RiskScoreBadge,
   DataTableRowActions,
   EmptyState,
   DangerZone,
@@ -54,11 +54,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Tabs, TabsContent, TabsList, TabsTrigger, TabsCount } from '@/components/ui/tabs'
-import { EntityActivity } from '@/features/activity/components/entity-activity'
 import { AssetSlaPolicyCard } from '@/features/sla/components/sla-windows'
-import type { ActivityItem } from '@/features/activity/types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
@@ -70,7 +67,6 @@ import {
   Trash2,
   Shield,
   AlertTriangle,
-  CheckCircle,
   Copy,
   RefreshCw,
   Lock,
@@ -82,11 +78,9 @@ import {
   Clock,
   FileCode,
   Settings,
-  Play,
   GitMerge,
   MessageSquare,
   ChevronRight,
-  History,
   Layers,
   Timer,
   Loader2,
@@ -94,6 +88,8 @@ import {
 import {
   useRepository,
   useRepositoryBranches,
+  LATEST_BRANCH,
+  useRepositoryBranchPage,
   type RepositoryView,
   type SCMProvider,
   type Severity,
@@ -101,7 +97,6 @@ import {
   type SLAStatus,
   type ScannerType,
   SCM_PROVIDER_LABELS,
-  BRANCH_STATUS_LABELS,
   SLA_STATUS_LABELS,
   SCANNER_TYPE_LABELS,
 } from '@/features/repositories'
@@ -114,28 +109,6 @@ import { FindingStatusBadge } from '@/features/findings/components/finding-statu
 // Additional types for detail page
 type Repository = RepositoryView
 type TriageStatus = 'needs_triage' | 'triaged' | 'escalated'
-type ActivityAction =
-  | 'scan_started'
-  | 'scan_completed'
-  | 'scan_failed'
-  | 'finding_created'
-  | 'finding_resolved'
-  | 'finding_regressed'
-  | 'finding_status_changed'
-  | 'finding_assigned'
-  | 'finding_triaged'
-  | 'finding_commented'
-  | 'branch_created'
-  | 'branch_added'
-  | 'branch_deleted'
-  | 'pr_opened'
-  | 'pr_merged'
-  | 'pr_closed'
-  | 'repository_synced'
-  | 'settings_changed'
-  | 'config_updated'
-  | 'notification_sent'
-  | 'issue_created'
 type DetailTab = 'overview' | 'branches' | 'findings' | 'components' | 'activity' | 'settings'
 
 // Labels
@@ -206,37 +179,6 @@ interface FindingDetail {
   cwe_ids?: string[]
 }
 
-interface ActivityLog {
-  id: string
-  action: ActivityAction
-  actor_type: 'user' | 'system'
-  actor_name: string
-  actor_avatar?: string
-  entity_name?: string
-  comment?: string
-  timestamp: string
-  changes?: Array<{
-    field: string
-    old_value?: string | number | boolean
-    new_value: string | number | boolean
-  }>
-  scan_summary?: {
-    branch: string
-    findings_total: number
-    findings_new: number
-    findings_resolved: number
-    duration_seconds: number
-    quality_gate_passed: boolean
-  }
-  pr_info?: {
-    number: number
-    title: string
-    url: string
-    source_branch: string
-    target_branch: string
-  }
-}
-
 /** Map API Branch to local BranchDetail shape */
 function mapBranchToDetail(b: import('@/features/repositories').Branch): BranchDetail {
   return {
@@ -299,48 +241,6 @@ function mapApiFindingToDetail(f: ApiFinding): FindingDetail {
   }
 }
 
-/** Derive activity logs from findings (real data, no mock) */
-function deriveActivitiesFromFindings(findingsList: FindingDetail[], t: TFn): ActivityLog[] {
-  return findingsList.slice(0, 20).map((f) => ({
-    id: `finding-${f.id}`,
-    action:
-      f.status === 'resolved'
-        ? ('finding_resolved' as ActivityAction)
-        : ('finding_created' as ActivityAction),
-    actor_type: 'system' as const,
-    actor_name: f.assigned_to_name || t('assets.repository.activity.scanner', 'Scanner'),
-    entity_name: f.title,
-    timestamp: f.first_detected_at,
-  }))
-}
-
-/** The derived activity as the shared ActivityPanel's events (text only). */
-function repositoryActivityItems(logs: ActivityLog[], t: TFn): ActivityItem[] {
-  return logs.map((a) => {
-    const resolved = a.action === 'finding_resolved'
-    return {
-      kind: 'event',
-      id: a.id,
-      at: a.timestamp,
-      actor: { name: a.actor_name, kind: a.actor_type === 'user' ? 'user' : 'system' },
-      icon: resolved ? CheckCircle : AlertTriangle,
-      tone: resolved ? 'success' : 'warning',
-      summary: resolved
-        ? t('assets.repository.activity.resolved', 'resolved “{title}”', {
-            title: a.entity_name ?? '',
-          })
-        : t('assets.repository.activity.found', 'found “{title}”', { title: a.entity_name ?? '' }),
-      detail: a.comment,
-    }
-  })
-}
-
-const getOverdueFindingsCount = (findings: FindingDetail[]) =>
-  findings.filter((f) => f.sla_status === 'overdue' || f.sla_status === 'exceeded').length
-
-const getSLAWarningsCount = (findings: FindingDetail[]) =>
-  findings.filter((f) => f.sla_status === 'warning').length
-
 // ============================================
 // API Response Types & Transformation
 // ============================================
@@ -373,7 +273,7 @@ interface ApiAssetResponse {
     visibility?: string
     default_branch?: string
     host_default_branch?: string
-    primary_language?: string
+    language?: string
     languages?: string[]
     topics?: string[]
     description?: string
@@ -524,7 +424,7 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
     default_branch: repo?.default_branch || undefined,
     host_default_branch: repo?.host_default_branch,
     visibility: (repo?.visibility || undefined) as RepositoryView['visibility'],
-    primary_language: repo?.primary_language,
+    primary_language: repo?.language,
     risk_score: asset.risk_score,
     sync_status: (repo?.sync_status || 'synced') as 'synced' | 'syncing' | 'pending' | 'error',
     compliance_status: (repo?.compliance_status || 'not_assessed') as
@@ -546,7 +446,7 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
           webUrl: repo.web_url,
           defaultBranch: repo.default_branch,
           visibility: (repo.visibility || undefined) as RepositoryView['visibility'],
-          language: repo.primary_language,
+          language: repo.language,
           languages: repo.languages as Record<string, number> | undefined,
           topics: repo.topics,
           // Required stats with defaults
@@ -572,7 +472,6 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
 
 import { cn, sanitizeExternalUrl } from '@/lib/utils'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
-import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -580,7 +479,6 @@ import { safeAvatarSrc } from '@/lib/safe-href'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import type { CriticalityLevel } from '@/lib/criticality'
-import { formatDate } from '@/lib/app-locale'
 
 // ============================================
 // Helper Components
@@ -611,26 +509,7 @@ function ProviderIcon({
   }
 }
 
-const BRANCH_HEALTH: Record<BranchStatus, HealthState> = {
-  passed: 'ok',
-  failed: 'down',
-  warning: 'warn',
-  scanning: 'run',
-  scanned: 'ok',
-  not_scanned: 'off',
-}
-
-/** The scan result of a branch: a machine state, so a HealthStatus (nothing spins). */
-export function BranchStatusBadge({ status }: { status: BranchStatus }) {
-  const { t } = useTranslation()
-  return (
-    <HealthStatus
-      state={BRANCH_HEALTH[status]}
-      value={status}
-      label={t(`repositories.branchStatus.${status}`, BRANCH_STATUS_LABELS[status])}
-    />
-  )
-}
+export { BranchStatusBadge }
 
 function SeverityCountBadge({ severity, count }: { severity: Severity; count?: number }) {
   const severityLabel = useSeverityLabel()
@@ -683,432 +562,9 @@ function SLAStatusBadge({ status, daysRemaining }: { status: SLAStatus; daysRema
   )
 }
 
-type TFn = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
-
-function formatTimeAgo(dateString: string | undefined | null, t: TFn): string {
-  if (!dateString) return t('assets.repository.time.never', 'Never')
-  const date = new Date(dateString)
-  if (isNaN(date.getTime())) return t('assets.repository.time.never', 'Never')
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffMins = Math.floor(diffMs / 60000)
-  const diffHours = Math.floor(diffMins / 60)
-  const diffDays = Math.floor(diffHours / 24)
-
-  if (diffMins < 1) return t('assets.repository.time.justNow', 'just now')
-  if (diffMins < 60)
-    return t('assets.repository.time.minutesAgo', '{count}m ago', { count: diffMins })
-  if (diffHours < 24)
-    return t('assets.repository.time.hoursAgo', '{count}h ago', { count: diffHours })
-  if (diffDays < 7) return t('assets.repository.time.daysAgo', '{count}d ago', { count: diffDays })
-  return formatDate(date)
-}
-
-/** When the commit was reported (its own time is not sent), or ''. */
-function commitReported(at: string | undefined, t: TFn): string {
-  return at
-    ? t('assets.repository.branches.reported', 'reported {time}', { time: formatTimeAgo(at, t) })
-    : ''
-}
-
 // ============================================
 // Tab Components
 // ============================================
-
-// A finding in a list of this page. On a phone the text has a line of its own
-// and every badge stands under it; from sm on, all are side by side.
-const FINDING_ROW = 'flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-4'
-const FINDING_ROW_TEXT = 'order-first w-full min-w-0 sm:order-none sm:w-auto sm:flex-1'
-const FINDING_ROW_BADGES = 'contents sm:flex sm:gap-2'
-
-// Overview Tab
-function OverviewTab({
-  repository,
-  branches,
-  findings,
-  activities,
-  error,
-  onOpenTab,
-}: {
-  repository: Repository
-  branches: BranchDetail[]
-  findings: FindingDetail[]
-  activities: ActivityLog[]
-  /** The failed read behind the figures (findings or branches), if any. */
-  error?: unknown
-  /** Opens another tab of the workspace (a figure's list). */
-  onOpenTab?: (tab: 'findings' | 'branches') => void
-}) {
-  const { t } = useTranslation()
-  const severityLabel = useSeverityLabel()
-  const router = useRouter()
-  const overdueFindingsCount = getOverdueFindingsCount(findings)
-  const slaWarningsCount = getSLAWarningsCount(findings)
-  const defaultBranch = branches.find((b) => b.is_default)
-
-  // Compute severity from actual findings data (not from repo extension which may be stale)
-  const sevCounts: Record<Severity, number> = {
-    critical: findings.filter((f) => f.severity === 'critical').length,
-    high: findings.filter((f) => f.severity === 'high').length,
-    medium: findings.filter((f) => f.severity === 'medium').length,
-    low: findings.filter((f) => f.severity === 'low').length,
-    info: findings.filter((f) => f.severity === 'info').length,
-  }
-  const criticalCount = sevCounts.critical
-  const highCount = sevCounts.high
-  // The repo carries ingested findings but OpenCTEM hasn't mapped its branches yet.
-  const neverScanned = !repository.last_scanned_at && branches.length === 0
-
-  return (
-    <div className="space-y-6">
-      {neverScanned && (
-        // On a phone the button goes under the text instead of squeezing it.
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-          <div className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
-            <Play className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1 basis-56">
-            <p className="text-sm font-medium">
-              {t(
-                'assets.repository.notScannedYet',
-                'This repo has findings from ingest, but {product} hasn’t scanned it yet.'
-              )}
-            </p>
-            <p className="text-muted-foreground text-xs">
-              {t(
-                'assets.repository.runFirstScanHint',
-                'Run a scan to map its branches, build the SBOM (components), and enable per-branch drift and SLA tracking.'
-              )}
-            </p>
-          </div>
-        </div>
-      )}
-      {/* Key figures: the shared metric strip, each number opening the tab it counts. */}
-      <MetricStrip
-        error={error}
-        items={[
-          {
-            key: 'critical-high',
-            label: t('assets.repository.overview.criticalHighShort', 'Critical and high'),
-            value: criticalCount + highCount,
-            tone: 'danger',
-            hint: t(
-              'assets.repository.overview.totalFindings',
-              '{count, plural, one {# total finding} other {# total findings}}',
-              { count: findings.length }
-            ),
-            onClick: onOpenTab ? () => onOpenTab('findings') : undefined,
-          },
-          {
-            key: 'sla-overdue',
-            label: t('assets.repository.overview.slaOverdue', 'SLA overdue'),
-            value: overdueFindingsCount,
-            tone: 'danger',
-            hint: t(
-              'assets.repository.overview.warnings',
-              '{count, plural, one {# warning} other {# warnings}}',
-              { count: slaWarningsCount }
-            ),
-            onClick: onOpenTab ? () => onOpenTab('findings') : undefined,
-          },
-          {
-            key: 'branches',
-            label: t('assets.repository.overview.branches', 'Branches'),
-            value: neverScanned ? <EmptyCell /> : branches.length,
-            hint: neverScanned
-              ? t('assets.repository.overview.scanToMapBranches', 'scan to map branches')
-              : t('assets.repository.overview.passing', '{count} passing', {
-                  count: branches.filter((b) => b.scan_status === 'passed').length,
-                }),
-            onClick: onOpenTab && !neverScanned ? () => onOpenTab('branches') : undefined,
-          },
-          {
-            key: 'components',
-            label: t('assets.repository.overview.components', 'Components'),
-            value: repository.components_summary?.total ? (
-              repository.components_summary.total
-            ) : (
-              <EmptyCell />
-            ),
-            hint: repository.components_summary?.total
-              ? t('assets.repository.overview.vulnerable', '{count} vulnerable', {
-                  count: repository.components_summary?.vulnerable || 0,
-                })
-              : t('assets.repository.overview.scanToBuildSbom', 'scan to build SBOM'),
-          },
-          {
-            key: 'risk',
-            label: t('assets.overview2.riskScore', 'Risk score'),
-            value: <RiskScoreBadge score={repository.risk_score} size="lg" />,
-          },
-        ]}
-      />
-
-      {/* Two column layout */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Default Branch Status — falls back to overall security posture when
-            no branch has been scanned yet, so the card is never empty. */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4" />
-              {defaultBranch
-                ? t('assets.repository.overview.defaultBranch', 'Default branch')
-                : t('assets.repository.overview.securityPosture', 'Security posture')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {defaultBranch ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <div className="flex items-center gap-2">
-                    <code className="text-sm bg-muted px-2 py-1 rounded">{defaultBranch.name}</code>
-                    <BranchStatusBadge status={defaultBranch.scan_status} />
-                  </div>
-                  <span className="text-sm text-muted-foreground">
-                    {t('assets.repository.lastScan', 'Last scan: {time}', {
-                      time: formatTimeAgo(defaultBranch.last_scanned_at || '', t),
-                    })}
-                  </span>
-                </div>
-
-                {/* Findings bar */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span>
-                      {t('assets.repository.overview.findingsBySeverity', 'Findings by severity')}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {t('assets.repository.overview.total', '{count} total', {
-                        count: defaultBranch.findings_summary.total,
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex h-3 rounded-full overflow-hidden bg-muted">
-                    {SEVERITY_LEVELS.map((severity) => {
-                      const count = defaultBranch.findings_summary.by_severity[severity]
-                      const total = defaultBranch.findings_summary.total || 1
-                      const width = (count / total) * 100
-                      const colors: Record<Severity, string> = SEVERITY_DOT_COLORS
-                      if (count === 0) return null
-                      return (
-                        <TooltipProvider key={severity}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div
-                                className={cn(colors[severity])}
-                                style={{ width: `${width}%` }}
-                              />
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {severityLabel(severity)}: {count}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )
-                    })}
-                  </div>
-                  <div className="flex gap-4 text-xs">
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.critical)} />
-                      {severityLabel('critical')}:{' '}
-                      {defaultBranch.findings_summary.by_severity.critical}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.high)} />
-                      {severityLabel('high')}: {defaultBranch.findings_summary.by_severity.high}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.medium)} />
-                      {severityLabel('medium')}: {defaultBranch.findings_summary.by_severity.medium}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Last commit */}
-                {defaultBranch.last_commit_sha && (
-                  <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-                    {defaultBranch.last_commit_author && (
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={safeAvatarSrc(defaultBranch.last_commit_author_avatar)} />
-                        <AvatarFallback>
-                          {initials(defaultBranch.last_commit_author)}
-                        </AvatarFallback>
-                      </Avatar>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm truncate">
-                        {defaultBranch.last_commit_message ||
-                          t('assets.repository.branches.col.lastCommit', 'Last commit')}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {[
-                          defaultBranch.last_commit_author,
-                          commitReported(defaultBranch.last_commit_at, t),
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </p>
-                    </div>
-                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                      {defaultBranch.last_commit_sha.slice(0, 7)}
-                    </code>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Severity breakdown from real findings — available even before a scan */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span>
-                      {t('assets.repository.overview.findingsBySeverity', 'Findings by severity')}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {t('assets.repository.overview.total', '{count} total', {
-                        count: findings.length,
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-                    {SEVERITY_LEVELS.map((severity) => {
-                      const count = sevCounts[severity]
-                      if (count === 0) return null
-                      const colors: Record<Severity, string> = SEVERITY_DOT_COLORS
-                      return (
-                        <div
-                          key={severity}
-                          className={cn(colors[severity])}
-                          style={{ width: `${(count / (findings.length || 1)) * 100}%` }}
-                        />
-                      )
-                    })}
-                  </div>
-                  <div className="flex flex-wrap gap-4 text-xs">
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.critical)} />
-                      {severityLabel('critical')}: {sevCounts.critical}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.high)} />
-                      {severityLabel('high')}: {sevCounts.high}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.medium)} />
-                      {severityLabel('medium')}: {sevCounts.medium}
-                    </span>
-                  </div>
-                </div>
-
-                <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  <GitBranch className="h-3.5 w-3.5" />
-                  {branches.length > 0 && !repository.default_branch
-                    ? t('assets.repository.defaultBranch.notKnown', 'Default branch not known')
-                    : t(
-                        'assets.repository.overview.noBranchesScanned',
-                        'No branches scanned yet. Run a scan to see per-branch drift and SLA.'
-                      )}
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Activity: the shared trigger + panel (?activity=open; old ?tab=activity links open it). */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <History className="h-4 w-4" />
-              {t('assets.repository.overview.activity', 'Activity')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EntityActivity
-              entityKey={`repository:${repository.id}`}
-              subject={repository.name}
-              items={repositoryActivityItems(activities, t)}
-              triggerVariant="plain"
-              emptyTitle={t('activity.empty.title', 'No activity yet')}
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Critical Findings */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-destructive" />
-            {t('assets.repository.overview.criticalHigh', 'Critical and high severity findings')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'assets.repository.overview.criticalHighHint',
-              'Findings requiring immediate attention'
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {findings
-              .filter(
-                (f) =>
-                  (f.severity === 'critical' || f.severity === 'high') && f.status !== 'resolved'
-              )
-              .slice(0, 5)
-              .map((finding) => (
-                <div
-                  key={finding.id}
-                  className={cn(
-                    FINDING_ROW,
-                    'p-3 rounded-lg border hover:bg-muted/50 cursor-pointer'
-                  )}
-                  onClick={() => router.push(`/findings/${finding.id}`)}
-                >
-                  <SeverityCountBadge severity={finding.severity} />
-                  <div className={FINDING_ROW_TEXT}>
-                    <span className="block truncate text-sm font-medium">{finding.title}</span>
-                    {finding.file_path && (
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {finding.file_path}
-                        {finding.line_start ? `:${finding.line_start}` : ''}
-                      </p>
-                    )}
-                  </div>
-                  <div className={cn(FINDING_ROW_BADGES, 'sm:items-center')}>
-                    <FindingStatusBadge status={finding.status} />
-                    <SLAStatusBadge
-                      status={finding.sla_status}
-                      daysRemaining={finding.sla_days_remaining}
-                    />
-                  </div>
-                  {finding.assigned_to_name && (
-                    <Avatar className="h-6 w-6">
-                      <AvatarImage src={safeAvatarSrc(finding.assigned_to_avatar)} />
-                      <AvatarFallback>{initials(finding.assigned_to_name)}</AvatarFallback>
-                    </Avatar>
-                  )}
-                </div>
-              ))}
-            {findings.filter(
-              (f) => (f.severity === 'critical' || f.severity === 'high') && f.status !== 'resolved'
-            ).length === 0 && (
-              <div className="text-center py-8 text-muted-foreground">
-                <CheckCircle className="h-8 w-8 mx-auto mb-2 text-success" />
-                <p>
-                  {t(
-                    'assets.repository.overview.noCriticalHigh',
-                    'No critical or high severity findings'
-                  )}
-                </p>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
 
 // Branches Tab
 interface ComparisonResult {
@@ -1129,6 +585,7 @@ interface ComparisonResult {
 
 function BranchesTab({
   branches,
+  total,
   repositoryName,
   repositoryId,
   onViewBranchFindings,
@@ -1136,6 +593,8 @@ function BranchesTab({
   onSetDefaultBranch,
 }: {
   branches: BranchDetail[]
+  /** How many branches the repository has; the list holds up to 100. */
+  total: number
   repositoryName: string
   repositoryId: string
   /** The repository's default branch, also when it is not in the list. */
@@ -1305,10 +764,14 @@ function BranchesTab({
               'assets.repository.branches.countIn',
               '{count, plural, one {# branch} other {# branches}} in {name}',
               {
-                count: branches.length,
+                count: total,
                 name: repositoryName,
               }
             )}
+            {branches.length < total &&
+              `. ${t('assets.repository.branches.firstShown', 'Showing the first {count}.', {
+                count: branches.length,
+              })}`}
           </CardDescription>
           {branches.length > 0 && !defaultBranchName && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -1363,25 +826,35 @@ function BranchesTab({
                     <BranchStatusBadge status={branch.scan_status} />
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1">
-                      {branch.findings_summary.by_severity.critical > 0 && (
-                        <SeverityBadge severity="critical" variant="soft">
-                          {branch.findings_summary.by_severity.critical}C
-                        </SeverityBadge>
-                      )}
-                      {branch.findings_summary.by_severity.high > 0 && (
-                        <SeverityBadge severity="high" variant="soft">
-                          {branch.findings_summary.by_severity.high}H
-                        </SeverityBadge>
-                      )}
-                      <span className="text-sm text-muted-foreground ms-1">
-                        (
-                        {t('assets.repository.overview.total', '{count} total', {
-                          count: branch.findings_summary.total,
-                        })}
-                        )
-                      </span>
-                    </div>
+                    {branch.scan_status === 'not_scanned' ? (
+                      <EmptyCell
+                        title={t(
+                          'assets.repository.defaultBranch.notScannedYet',
+                          '{name} has not been scanned yet.',
+                          { name: branch.name }
+                        )}
+                      />
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        {branch.findings_summary.by_severity.critical > 0 && (
+                          <SeverityBadge severity="critical" variant="soft">
+                            {branch.findings_summary.by_severity.critical}C
+                          </SeverityBadge>
+                        )}
+                        {branch.findings_summary.by_severity.high > 0 && (
+                          <SeverityBadge severity="high" variant="soft">
+                            {branch.findings_summary.by_severity.high}H
+                          </SeverityBadge>
+                        )}
+                        <span className="text-sm text-muted-foreground ms-1">
+                          (
+                          {t('assets.repository.overview.total', '{count} total', {
+                            count: branch.findings_summary.total,
+                          })}
+                          )
+                        </span>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     {branch.is_default ? (
@@ -1518,10 +991,22 @@ function FindingsTab({
     [router]
   )
 
+  // The chosen branch: from the list, else asked by name (the list holds up to
+  // 100). Until it is known nothing is listed: never the whole repository
+  // under the name of one branch.
+  const listed = branches.find((b) => b.name === branchFilter)
+  const { data: byName } = useRepositoryBranchPage(
+    repositoryId,
+    { exact_name: branchFilter, per_page: '1' },
+    branchFilter !== 'all' && !listed
+  )
+  const branchId = listed?.id ?? byName?.branches.find((b) => b.name === branchFilter)?.id
+
   // Fetch findings from API with server-side filters
   const apiFilters = useMemo(() => {
     const f: Parameters<typeof useFindingsApi>[0] = {
       asset_id: repositoryId,
+      out_of_scope: 'include',
       page,
       per_page: pageSize,
     }
@@ -1529,9 +1014,8 @@ function FindingsTab({
     // branch name (shareable URL); map it to the branch's id for the API so the
     // results AND the total/pagination reflect the selected branch.
     if (branchFilter !== 'all') {
-      const selected = branches.find((b) => b.name === branchFilter)
-      if (selected) {
-        f.branch_id = selected.id
+      if (branchId) {
+        f.branch_id = branchId
         if (branchStatusFilter === 'open' || branchStatusFilter === 'fixed') {
           f.branch_status = branchStatusFilter
         }
@@ -1550,14 +1034,16 @@ function FindingsTab({
     pageSize,
     branchFilter,
     branchStatusFilter,
-    branches,
+    branchId,
     severityFilter,
     statusFilter,
     scannerFilter,
     debouncedSearch,
   ])
 
-  const { data: findingsData, isLoading: findingsLoading } = useFindingsApi(apiFilters)
+  const { data: findingsData, isLoading: findingsLoading } = useFindingsApi(apiFilters, {
+    enabled: branchFilter === 'all' || !!branchId,
+  })
 
   const findings: FindingDetail[] = useMemo(() => {
     if (!findingsData?.data) return []
@@ -2069,7 +1555,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
   const {
     data: branchesData,
     isLoading: _branchesLoading,
-    error: branchesError,
     mutate: mutateBranches,
   } = useRepositoryBranches(repositoryData && branchesEnabled ? repositoryId : null)
 
@@ -2079,17 +1564,20 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
     return transformToRepositoryView(repositoryData as unknown as ApiAssetResponse)
   }, [repositoryData])
 
-  // This repository's findings, once the repository has loaded. (Passing no
-  // filters instead would fetch the tenant's unfiltered first page.)
-  const { data: findingsData, error: findingsError } = useFindingsApi(
-    { asset_id: repositoryId, per_page: 20 },
+  // How many findings and branches the repository has: the server's totals.
+  const { data: findingsData } = useFindingsApi(
+    { asset_id: repositoryId, out_of_scope: 'include', per_page: 1 },
     { enabled: !!repositoryData }
   )
-
-  const findings: FindingDetail[] = useMemo(() => {
-    if (!findingsData?.data) return []
-    return findingsData.data.map(mapApiFindingToDetail)
-  }, [findingsData])
+  const { data: branchPage, mutate: mutateBranchPage } = useRepositoryBranchPage(
+    repositoryId,
+    LATEST_BRANCH,
+    !!repositoryData && branchesEnabled
+  )
+  // A repository without details of its own has the date on its branches only.
+  const lastScan = [repository?.last_scanned_at, branchPage?.branches[0]?.lastScannedAt]
+    .filter((at): at is string => !!at)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
 
   // The findings tab count is the list's total (not the loaded page): the
   // open Findings tab reports its own total (filters and branch included);
@@ -2106,11 +1594,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
       is_default: b.name === repository?.default_branch,
     }))
   }, [branchesData, repository?.default_branch])
-
-  // Derive activity from findings (real data)
-  const activities: ActivityLog[] = useMemo(() => {
-    return deriveActivitiesFromFindings(findings, t)
-  }, [findings, t])
 
   // Action handlers
   const handleSync = useCallback(async () => {
@@ -2256,14 +1739,16 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                       {repository.primary_language}
                     </Badge>
                   )}
-                  <span className="flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" />
-                    {t('assets.repository.lastScan', 'Last scan: {time}', {
-                      time: repository.last_scanned_at
-                        ? formatTimeAgo(repository.last_scanned_at, t)
-                        : t('assets.repository.time.never', 'Never'),
-                    })}
-                  </span>
+                  {(lastScan || branchPage || !branchesEnabled) && (
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      {t('assets.repository.lastScan', 'Last scan: {time}', {
+                        time: lastScan
+                          ? formatTimeAgo(lastScan, t)
+                          : t('assets.repository.time.never', 'Never'),
+                      })}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -2370,6 +1855,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 initialName={defaultBranchFor}
                 onDone={() => {
                   void mutateBranches()
+                  void mutateBranchPage()
                   void mutateRepo()
                 }}
               />
@@ -2385,6 +1871,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           onAsk={askDefaultBranch}
           onDone={() => {
             void mutateBranches()
+            void mutateBranchPage()
             void mutateRepo()
           }}
         />
@@ -2405,7 +1892,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               <TabsTrigger value="branches" className="gap-2">
                 <GitBranch className="h-4 w-4" />
                 {t('assets.repository.overview.branches', 'Branches')}
-                <TabsCount value={branches.length} />
+                <TabsCount value={branchPage?.total ?? branches.length} />
               </TabsTrigger>
             )}
             <TabsTrigger value="findings" className="gap-2">
@@ -2420,18 +1907,14 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           </TabsList>
 
           <TabsContent value="overview">
-            <OverviewTab
-              repository={repository}
-              branches={branches}
-              findings={findings}
-              activities={activities}
-              error={
-                (findingsError && !findingsData ? findingsError : undefined) ??
-                (branchesError && !branchesData ? branchesError : undefined)
-              }
-              onOpenTab={(tab) => {
-                if (tab !== 'branches' || branchesEnabled) setActiveTab(tab)
-              }}
+            <RepositoryOverview
+              id={repository.id}
+              name={repository.name}
+              riskScore={repository.risk_score}
+              defaultBranch={repository.default_branch}
+              lastScannedAt={lastScan}
+              branchesEnabled={branchesEnabled}
+              onOpenBranches={() => setActiveTab('branches')}
             />
           </TabsContent>
 
@@ -2439,6 +1922,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
             {branchesEnabled && (
               <BranchesTab
                 branches={branches}
+                total={branchPage?.total ?? branches.length}
                 repositoryName={repository.name}
                 repositoryId={repositoryId}
                 defaultBranchName={repository.default_branch}

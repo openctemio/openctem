@@ -8,8 +8,12 @@ const state = vi.hoisted(() => ({
   repository: {} as Record<string, unknown>,
   status: 'active',
   branches: [] as Record<string, unknown>[],
+  /** Branches the server has beyond the ones it listed. */
+  unlisted: [] as Record<string, unknown>[],
+  search: '',
   denied: [] as string[],
 }))
+const findingsApi = vi.hoisted(() => vi.fn())
 const api = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
@@ -33,7 +37,7 @@ vi.mock('@/features/assets/api/triage-api', async (orig) => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(state.search),
   usePathname: () => '/assets/r1',
 }))
 
@@ -76,12 +80,13 @@ vi.mock('@/features/repositories', async (orig) => {
   }
 })
 
-// One page of 20 loaded, 203 in total.
+// One finding loaded, 203 in total.
 vi.mock('@/features/findings/api/use-findings-api', () => ({
-  useFindingsApi: () => ({
-    data: { data: Array.from({ length: 20 }, () => ({})), total: 203, total_pages: 11 },
-    isLoading: false,
-  }),
+  useFindingsApi: (filters: unknown, config?: unknown) => {
+    findingsApi(filters, config)
+    return { data: { data: [], total: 203, total_pages: 11 }, isLoading: false }
+  },
+  useFindingStatsApi: () => ({ data: undefined }),
 }))
 
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
@@ -125,14 +130,16 @@ const branch = (over: Record<string, unknown> = {}) => ({
 /** The branch list of the server: exact name, branches only, last scan first. */
 const NOT_A_BRANCH = /^(pull|merge-requests|fork)\/|^tag:/
 const listBranches = async (url: string) => {
-  const q = new URL(url, 'http://localhost').searchParams
+  const { pathname, searchParams: q } = new URL(url, 'http://localhost')
+  if (!pathname.endsWith('/branches')) return { data: [], items: [], total: 0 }
   const exact = q.get('exact_name')
-  const rows = state.branches
+  const rows = [...state.branches, ...state.unlisted]
     .map((b) => ({
       id: b.id,
       name: b.name as string,
       is_default: b.isDefault,
       last_scanned_at: b.lastScannedAt as string | undefined,
+      scan_status: b.scanStatus,
     }))
     .filter((b) => !exact || b.name === exact)
     .filter((b) => q.get('can_be_default') !== 'true' || !NOT_A_BRANCH.test(b.name))
@@ -164,6 +171,9 @@ beforeEach(() => {
   state.repository = {}
   state.status = 'active'
   state.branches = []
+  state.unlisted = []
+  state.search = ''
+  findingsApi.mockClear()
   state.denied = []
   Object.values(api).forEach((f) => f.mockReset())
   api.get.mockImplementation(listBranches)
@@ -569,6 +579,71 @@ describe('RepositoryWorkspace', () => {
     expect(strip!.querySelectorAll('[data-slot="metric-tile"]').length).toBe(5)
     expect(screen.getByText('Critical and high')).toBeInTheDocument()
     expect(screen.queryByText('Critical/High')).toBeNull()
+  })
+
+  it('takes the last scan from a branch when the repository has no date (R11)', async () => {
+    state.branches = [branch()]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(await screen.findByText('Last scan: 9h ago')).toBeInTheDocument()
+    expect(screen.queryByText(/Last scan: Never/)).toBeNull()
+  })
+
+  it('counts every branch, not the ones it listed', async () => {
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b2', name: 'x1' }), branch({ id: 'b3', name: 'x2' })]
+    await openTab(/Branches/)
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toContain('3')
+    )
+    expect(screen.getByText(/Showing the first 1\./)).toBeInTheDocument()
+  })
+
+  it('shows no count for a branch that was never scanned', async () => {
+    state.branches = [
+      branch({
+        scanStatus: 'not_scanned',
+        findingsSummary: {
+          total: 0,
+          bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+        },
+      }),
+    ]
+    await openTab(/Branches/)
+    const row = screen.getByText('uat').closest('tr')!
+    expect(within(row).getByTitle('uat has not been scanned yet.')).toBeInTheDocument()
+    expect(row.textContent).not.toContain('0 total')
+  })
+
+  it('lists the findings of a branch outside the list, never all of them', async () => {
+    state.search = 'tab=findings&branch=late'
+    state.branches = [branch()]
+    state.unlisted = [branch({ id: 'b9', name: 'late' })]
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await waitFor(() =>
+      expect(findingsApi).toHaveBeenCalledWith(
+        expect.objectContaining({ asset_id: 'r1', branch_id: 'b9', out_of_scope: 'include' }),
+        { enabled: true }
+      )
+    )
+    // Until the branch is known the list is not asked for at all.
+    const whole = findingsApi.mock.calls.filter(
+      ([f, c]) => f.page === 1 && !f.branch_id && c.enabled
+    )
+    expect(whole).toEqual([])
+  })
+
+  it('lists nothing for a branch the repository does not have', () => {
+    state.search = 'tab=findings&branch=gone'
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    const list = findingsApi.mock.calls.filter(([f]) => f.page === 1)
+    expect(list.length).toBeGreaterThan(0)
+    for (const [, config] of list) expect(config).toEqual({ enabled: false })
+  })
+
+  it('names the language the server sends', () => {
+    state.repository = { language: 'Go' }
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByText('Go')).toBeInTheDocument()
   })
 
   it('says nothing for a missing description', () => {
