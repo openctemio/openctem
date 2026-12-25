@@ -100,7 +100,9 @@ func ciJudgedCTE(from, runs string) string {
 				FROM (
 					SELECT g.id, g.source, g.fingerprint, COALESCE(` + ciRecentSightingSQL("g.fingerprint", "recent.id", "") + `, ` + ciLastSightingSQL("g.fingerprint", "seen.id", "") + `) AS last_id
 					FROM ` + from + ` g
-					WHERE NOT EXISTS (SELECT 1 FROM ci_run_findings crs WHERE crs.run_id = ANY(` + runs + `) AND crs.tenant_id = $1 AND crs.fingerprint = g.fingerprint OFFSET 0)
+					-- Only the other runs are asked: from leaves out what run $4 reported.
+					WHERE cardinality(` + runs + `) = 1 OR NOT EXISTS (SELECT 1 FROM ci_run_findings crs
+						WHERE crs.run_id = ANY(array_remove(` + runs + `, $4::uuid)) AND crs.tenant_id = $1 AND crs.fingerprint = g.fingerprint OFFSET 0)
 					OFFSET 0
 				) l OFFSET 0
 			) h
