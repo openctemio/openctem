@@ -1,5 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../fixtures/authenticated-page'
+import { openFindingsPhoneSelect } from '../helpers/table'
 
 /**
  * The assistant's window (docs: server/docs/architecture/ai-assistant.md). The
@@ -57,6 +58,21 @@ const sideways = (page: Page) =>
 
 const askButton = (page: Page) => page.getByRole('button', { name: 'Ask', exact: true })
 
+/** Waits until the two boxes do not overlap. */
+const expectApart = (one: Locator, other: Locator) =>
+  expect
+    .poll(async () => {
+      const [a, b] = [await one.boundingBox(), await other.boundingBox()]
+      if (!a || !b) return 'not on the screen'
+      const apart =
+        a.y + a.height <= b.y ||
+        b.y + b.height <= a.y ||
+        a.x + a.width <= b.x ||
+        b.x + b.width <= a.x
+      return apart ? 'apart' : 'overlapping'
+    })
+    .toBe('apart')
+
 for (const width of [1440, 1280, 768, 390]) {
   test(`ask and read an answer at ${width}`, { tag: ['@shell'] }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -107,7 +123,7 @@ test('nothing of it is asked for before it is opened', { tag: ['@shell'] }, asyn
 })
 
 for (const width of [1440, 390]) {
-  test(`the button covers no bar or pager at ${width}`, { tag: ['@shell'] }, async ({ page }) => {
+  test(`the button covers no save bar at ${width}`, { tag: ['@shell'] }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await withAssistant(page)
     await page.goto('/settings/general')
@@ -116,12 +132,61 @@ for (const width of [1440, 390]) {
     await name.fill(`${await name.inputValue()} x`)
     const bar = page.locator('[data-slot="settings-save-bar"]')
     await expect(bar).toBeVisible()
-    await expect
-      .poll(async () => {
-        const a = (await askButton(page).boundingBox())!
-        const b = (await bar.boundingBox())!
-        return a.y + a.height <= b.y || a.x >= b.x + b.width || a.y >= b.y + b.height
-      })
-      .toBe(true)
+    await expectApart(askButton(page), bar)
+  })
+
+  test(
+    `selected rows keep their bar clear at ${width}`,
+    { tag: ['@findings'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await withAssistant(page)
+      await page.goto('/findings')
+      await page.waitForLoadState('networkidle')
+      const phone = width < 768
+      if (phone) await openFindingsPhoneSelect(page)
+      await page
+        .getByRole('checkbox', { name: /^select finding/i })
+        .first()
+        .check()
+      const bar = page.locator('[data-slot="bulk-action-bar"]')
+      await expect(bar).toBeVisible()
+      await expectApart(askButton(page), bar)
+      if (phone) return // the window is a sheet over the whole page there
+
+      await askButton(page).click()
+      const panel = page.getByRole('region', { name: 'Ask' })
+      await expect(panel).toBeVisible()
+      await expectApart(panel, bar)
+      expect((await panel.boundingBox())!.y, 'it stays under the top bar').toBeGreaterThanOrEqual(
+        48
+      )
+      await bar.getByRole('button', { name: 'Clear selection' }).click()
+      await expect(bar).toBeHidden()
+      await expect
+        .poll(async () => {
+          const b = (await panel.boundingBox())!
+          return Math.round(b.y + b.height)
+        }, 'it comes down again')
+        .toBe(900 - 16)
+    }
+  )
+
+  test(`the end of a long list is free at ${width}`, { tag: ['@findings'] }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await withAssistant(page)
+    await page.goto('/findings')
+    await page.waitForLoadState('networkidle')
+    await expect(askButton(page)).toBeVisible()
+    const pager = page.locator('main [data-slot="data-table-pager"]')
+    await expect(pager).toBeAttached()
+    const content = page.locator('#content')
+    expect(
+      await content.evaluate((m) => m.scrollHeight - m.clientHeight),
+      'the list is longer than the screen'
+    ).toBeGreaterThan(0)
+    await content.evaluate((m) => m.scrollTo(0, m.scrollHeight))
+    await expect(pager).toBeInViewport({ ratio: 1 })
+    await expectApart(askButton(page), pager)
   })
 }
