@@ -333,7 +333,7 @@ func (r *FindingRepository) NoteNotRechecked(ctx context.Context, tenantID share
 				jsonb_build_object('reason', $3::text), $3::text, $4
 			FROM findings f
 			WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[])
-				AND f.status IN `+autoResolveFromSQL+`
+				AND f.status IN `+stillOpenSQL+`
 				AND NOT EXISTS (SELECT 1 FROM finding_activities a
 					WHERE a.tenant_id = f.tenant_id AND a.finding_id = f.id AND a.source = $3::text
 						AND a.created_at > NOW() - INTERVAL '30 days')`,

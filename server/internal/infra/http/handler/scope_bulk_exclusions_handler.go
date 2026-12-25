@@ -169,6 +169,9 @@ type ScopeExclusionPreviewItem struct {
 	// CriticalFindings is how many of them are critical, P0 or KEV: closing
 	// those needs confirm_critical.
 	CriticalFindings int `json:"critical_findings"`
+	// KeptOpenFindings is how many of the open findings a person decided to
+	// keep open.
+	KeptOpenFindings int `json:"kept_open_findings"`
 	// ClosingNeedsFullAccess is true when the caller has limited data access
 	// and this is not an exact hostname or IP: as a not_ours or retired rule
 	// it needs full data access.
@@ -250,6 +253,7 @@ func previewItem(p scope.ExclusionPreview) ScopeExclusionPreviewItem {
 	item := ScopeExclusionPreviewItem{ExclusionType: p.Item.ExclusionType, Pattern: p.Item.Pattern,
 		Matched: p.Match.Matched, Sample: p.Match.Sample, OpenFindings: p.Match.OpenFindings,
 		CriticalFindings:       p.Match.CriticalFindings,
+		KeptOpenFindings:       p.Match.KeptOpenFindings,
 		ClosingNeedsFullAccess: p.ClosingNeedsFullAccess, ClosingWaits: p.ClosingWaits}
 	if item.Sample == nil {
 		item.Sample = []string{}

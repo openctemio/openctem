@@ -10,6 +10,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -136,6 +137,11 @@ func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, bran
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	_ = rows.Close()
+	var err error
+	if swept[""], err = r.reopenKeptOccurrences(ctx, tenantID, branchID, swept[""]); err != nil {
+		return nil, err
+	}
 	for _, why := range []string{keptRulesChanged, keptRulesUnknown, keptFewerScans} {
 		if err := r.markRulesKept(ctx, tenantID, branchID, swept[why], why); err != nil {
 			return swept[""], err
@@ -147,6 +153,30 @@ func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, bran
 		return swept[""], err
 	}
 	return swept[""], nil
+}
+
+// reopenKeptOccurrences returns fixed without the findings a person started to
+// keep open while the sweep ran, whose occurrence on the branch it opens
+// again: the sweep read them before the decision was there.
+func (r *FindingRepository) reopenKeptOccurrences(ctx context.Context, tenantID, branchID shared.ID, fixed []shared.ID) ([]shared.ID, error) {
+	if len(fixed) == 0 {
+		return fixed, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		UPDATE finding_branch_occurrences o
+		SET status = 'open', resolved_at = NULL, resolved_reason = NULL, updated_at = NOW()
+		FROM findings f
+		WHERE o.tenant_id = $1 AND o.branch_id = $2 AND o.finding_id = ANY($3::uuid[]) AND o.status = 'auto_fixed'
+			AND f.tenant_id = $1 AND f.id = o.finding_id AND `+keptOpenSQL("f")+`
+		RETURNING o.finding_id::text`, tenantID.String(), branchID.String(), pq.Array(proposalIDStrings(fixed)))
+	if err != nil {
+		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
+	}
+	kept, err := scanIDs(rows)
+	if err != nil {
+		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
+	}
+	return slices.DeleteFunc(fixed, func(id shared.ID) bool { return slices.Contains(kept, id) }), nil
 }
 
 // markRulesKept marks the findings no longer reported, once each, with the

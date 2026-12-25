@@ -129,9 +129,10 @@ SELECT count(*),
 	count(*) FILTER (WHERE cls = 'secret'),
 	count(*) FILTER (WHERE cls = 'severity'),
 	count(*) FILTER (WHERE cls = 'closed'),
+	(SELECT count(*) FROM c ko JOIN findings kf ON kf.id = ko.id WHERE ko.cls = 'archive' AND `+keptOpenSQL("kf")+`),
 	COALESCE((SELECT jsonb_object_agg(severity, n) FROM (SELECT severity, count(*) AS n FROM c WHERE cls = 'archive' GROUP BY severity) x), '{}'::jsonb)
 FROM c`, sourceArgs(tenantID, sel, opts)...).Scan(&p.Total, &p.Archive, &p.CriticalOrKEV, &p.WithSLA, &p.Corroborated,
-		&p.KeptEngaged, &p.KeptInProgress, &p.KeptSecret, &p.KeptSeveritySkipped, &p.AlreadyClosed, &bySev)
+		&p.KeptEngaged, &p.KeptInProgress, &p.KeptSecret, &p.KeptSeveritySkipped, &p.AlreadyClosed, &p.KeptOpen, &bySev)
 	if err != nil {
 		return nil, fmt.Errorf("preview source retirement: %w", err)
 	}
@@ -141,7 +142,7 @@ FROM c`, sourceArgs(tenantID, sel, opts)...).Scan(&p.Total, &p.Archive, &p.Criti
 	}
 	if opts.Mode == sourceretire.ModeKeepOpen {
 		// Nothing is archived: what would have been is kept open.
-		p.Archive, p.CriticalOrKEV, p.WithSLA, p.ArchiveBySeverity = 0, 0, 0, map[string]int{}
+		p.Archive, p.CriticalOrKEV, p.WithSLA, p.KeptOpen, p.ArchiveBySeverity = 0, 0, 0, 0, map[string]int{}
 	}
 	return &p, nil
 }

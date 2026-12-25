@@ -274,6 +274,9 @@ func (r *ScopeEffectsRepository) CloseOutOfScope(ctx context.Context, tenantID s
 		if moves, err = scanScopeMoves(rows); err != nil {
 			return err
 		}
+		if err := noteKeptOpenOutOfScope(ctx, tx, tenantID, moves); err != nil {
+			return err
+		}
 		if err := auditScopeMoves(ctx, tx, tenantID, "out_of_scope", moves); err != nil {
 			return err
 		}
@@ -283,6 +286,50 @@ func (r *ScopeEffectsRepository) CloseOutOfScope(ctx context.Context, tenantID s
 		return nil, fmt.Errorf("close out-of-scope findings: %w", err)
 	}
 	return moveIDs(moves), nil
+}
+
+// noteKeptOpenOutOfScope names, on the timeline of every moved finding a
+// person kept open, who took its asset out of scope: the pass closes it for
+// that person, not on its own. The choice stays on the finding and holds again
+// when the asset comes back (trigger trg_findings_clear_kept_open).
+func noteKeptOpenOutOfScope(ctx context.Context, tx *sql.Tx, tenantID shared.ID, moves []scopeMove) error {
+	if len(moves) == 0 {
+		return nil
+	}
+	ids := make([]string, len(moves))
+	for i, m := range moves {
+		ids[i] = m.id.String()
+	}
+	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, actor_name, changes, source, message)
+		SELECT f.tenant_id, f.id, '`+string(vulnerability.ActivityDecisionReview)+`',
+			CASE WHEN u.id IS NULL THEN 'system' ELSE 'user' END, u.id, COALESCE(u.name, '`+scopeEffectsActor+`'),
+			jsonb_build_object('event', 'kept_open_out_of_scope'), '`+scopeEffectsSource+`',
+			'Closed although it was kept open: its asset was taken out of scope'
+		FROM findings f
+		JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
+		LEFT JOIN LATERAL (
+			SELECT w.who FROM (
+				SELECT rj.decided_by::text AS who, rj.decided_at AS at FROM asset_attributions rj
+				WHERE rj.tenant_id = a.tenant_id AND rj.asset_id = a.id AND rj.state = 'rejected'
+				UNION ALL
+				SELECT * FROM `+assetScopeExcluderSQL("a")+`
+			) w WHERE w.who IS NOT NULL ORDER BY w.at DESC NULLS LAST LIMIT 1) by_person ON true
+		LEFT JOIN users u ON u.id::text = by_person.who
+		WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND `+keptOpenSQL("f"), tenantID.String(), pq.Array(ids))
+	if err != nil {
+		return fmt.Errorf("note kept open findings out of scope: %w", err)
+	}
+	return nil
+}
+
+// assetScopeExcluderSQL lists who set the closing exclusions that match the
+// asset (alias a), and when.
+func assetScopeExcluderSQL(a string) string {
+	return `(SELECT se.created_by AS who, se.updated_at AS at
+		FROM (SELECT hh.host, CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip
+			FROM (SELECT ` + assetHostSQL(a) + ` AS host) hh) sh, ` + scopeClosingExclusionsSQL(a) + `) ex`
 }
 
 // moveIDs is the finding ids of moves.
