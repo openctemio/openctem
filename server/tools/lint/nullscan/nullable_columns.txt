@@ -283,6 +283,7 @@ asset_relationships.tags
 asset_repositories.clone_url
 asset_repositories.default_branch
 asset_repositories.full_name
+asset_repositories.host_default_branch
 asset_repositories.language
 asset_repositories.languages
 asset_repositories.last_scanned_at

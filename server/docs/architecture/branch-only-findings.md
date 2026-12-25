@@ -81,15 +81,23 @@ code host's (`provider`) when the request says so with
 other value is refused. Adding a repository that exists is no edit: a default
 a person chose stays, and the answer names the one in use.
 
-A default a person chose stays. When the code host names the branch that is
-already marked, but by nobody or only by a report, the mark becomes the code
-host's; no default changed, so there is no entry in the log or the history.
+A default a person chose stays. What the code host names is kept beside it
+(`asset_repositories.host_default_branch`), and the repository page asks: "The
+code host says trunk is the default branch. Here it is main." When the code host
+names the branch that is already marked, but by nobody or only by a report, the
+mark becomes the code host's; no default changed, so there is no entry in the
+log or the history.
 
-A default branch that was never scanned is no comparison: the verdict says so
-and names the branch that was scanned last, with the date. Only what a scan
-leaves counts as one (a CI run of the branch with a report, a finding seen
-there, a recorded scan), not the last commit an import or a webhook stores
-(`branchScannedSQL`).
+A default branch that was never scanned is no comparison: the verdict and the
+page say so and name the branch that was scanned last, with the date. Only what
+a scan leaves counts as one (a CI run of the branch with a report, a finding
+seen there, a recorded scan), not the last commit an import or a webhook stores
+(`branchScannedSQL`). One click makes the named branch the default (needs write
+access to assets); nothing changes by itself.
+
+The author of a commit is personal data. No signed CI token and no runner
+report carries it, and the push events of the code host are not read for it, so
+the page shows the commit and when it was reported, and no name.
 
 Without any of these nobody tells the platform. A GitLab token still signs that
 the pushed branch is protected (`ref_protected`), and the new default usually

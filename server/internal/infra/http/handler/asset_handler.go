@@ -1264,11 +1264,16 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 			h.logger.Error("failed to batch fetch repository extensions", "error", err)
 			extensions = make(map[shared.ID]*asset.RepositoryExtension)
 		}
+		facts, err := h.service.RepositoryFacts(ctx, tenantID, ids...)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
 		repos := make([]AssetWithRepositoryResponse, len(data))
 		for i, a := range result.Data {
 			repos[i] = AssetWithRepositoryResponse{AssetResponse: data[i]}
 			if ext, ok := extensions[a.ID()]; ok {
-				repos[i].Repository = toRepositoryExtensionResponse(ext)
+				repos[i].Repository = toKnownRepositoryResponse(ext, facts[a.ID()])
 			}
 		}
 		writeJSON(w, http.StatusOK, struct {
@@ -1569,14 +1574,19 @@ func (h *AssetHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // RepositoryExtensionResponse represents a repository extension in API responses.
 type RepositoryExtensionResponse struct {
-	AssetID              string           `json:"asset_id"`
-	RepoID               string           `json:"repo_id,omitempty"`
-	FullName             string           `json:"full_name"`
-	SCMOrganization      string           `json:"scm_organization,omitempty"`
-	CloneURL             string           `json:"clone_url,omitempty"`
-	WebURL               string           `json:"web_url,omitempty"`
-	SSHURL               string           `json:"ssh_url,omitempty"`
-	DefaultBranch        string           `json:"default_branch,omitempty"`
+	AssetID         string `json:"asset_id"`
+	RepoID          string `json:"repo_id,omitempty"`
+	FullName        string `json:"full_name"`
+	SCMOrganization string `json:"scm_organization,omitempty"`
+	CloneURL        string `json:"clone_url,omitempty"`
+	WebURL          string `json:"web_url,omitempty"`
+	SSHURL          string `json:"ssh_url,omitempty"`
+	// DefaultBranch and Visibility are absent and empty while they are not
+	// known: nothing is assumed.
+	DefaultBranch string `json:"default_branch,omitempty"`
+	// HostDefaultBranch is the default branch the code host names, present
+	// when it is another one than default_branch (a person chose that).
+	HostDefaultBranch    string           `json:"host_default_branch,omitempty"`
 	Visibility           string           `json:"visibility"`
 	Language             string           `json:"language,omitempty"`
 	Languages            map[string]int64 `json:"languages,omitempty"`
@@ -1673,6 +1683,20 @@ type UpdateRepositoryExtensionRequest struct {
 	BranchCount          *int             `json:"branch_count" validate:"omitempty,min=0"`
 	ProtectedBranchCount *int             `json:"protected_branch_count" validate:"omitempty,min=0"`
 	ComponentCount       *int             `json:"component_count" validate:"omitempty,min=0"`
+}
+
+// toKnownRepositoryResponse is toRepositoryExtensionResponse with only what
+// is known: the stored row says "main" and "private" when nobody said them.
+func toKnownRepositoryResponse(ext *asset.RepositoryExtension, known asset.RepositoryFacts) *RepositoryExtensionResponse {
+	resp := toRepositoryExtensionResponse(ext)
+	if resp == nil {
+		return nil
+	}
+	resp.DefaultBranch, resp.Visibility, resp.LastScannedAt = known.DefaultBranch, known.Visibility, known.LastScannedAt
+	if known.HostDefaultBranch != known.DefaultBranch {
+		resp.HostDefaultBranch = known.HostDefaultBranch
+	}
+	return resp
 }
 
 // toRepositoryExtensionResponse converts a domain repository extension to API response.
@@ -1841,9 +1865,15 @@ func (h *AssetHandler) GetRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	facts, err := h.service.RepositoryFacts(r.Context(), tenantID, a.ID())
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(toRepositoryExtensionResponse(ext))
+	_ = json.NewEncoder(w).Encode(toKnownRepositoryResponse(ext, facts[a.ID()]))
 }
 
 // GetWithRepository handles GET /api/v1/assets/{id}/full
@@ -1875,9 +1905,15 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	facts, err := h.service.RepositoryFacts(r.Context(), tenantID, a.ID())
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+
 	response := AssetWithRepositoryResponse{
 		AssetResponse: toAssetResponse(a),
-		Repository:    toRepositoryExtensionResponse(ext),
+		Repository:    toKnownRepositoryResponse(ext, facts[a.ID()]),
 	}
 	h.addTechnologies(r, tenantID, getTechnologiesPerAsset, []*AssetResponse{&response.AssetResponse})
 

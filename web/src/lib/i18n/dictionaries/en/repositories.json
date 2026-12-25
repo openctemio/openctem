@@ -2,6 +2,7 @@
   "repositories.branchStatus.failed": "Failed",
   "repositories.branchStatus.not_scanned": "Not scanned",
   "repositories.branchStatus.passed": "Passed",
+  "repositories.branchStatus.scanned": "Scanned",
   "repositories.branchStatus.scanning": "Scanning",
   "repositories.branchStatus.warning": "Warning",
   "repositories.triage.escalated": "Escalated",

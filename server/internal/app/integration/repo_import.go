@@ -533,6 +533,9 @@ func (s *IntegrationService) recordHostDefault(ctx context.Context, tenantID, re
 	if name == "" || s.branchRepo == nil {
 		return
 	}
+	if err := s.branchRepo.RecordHostDefault(ctx, repositoryID, name); err != nil {
+		s.logger.Warn("default branch of the code host not kept", "repository_id", repositoryID.String(), "error", err)
+	}
 	previous := ""
 	if cur, err := s.branchRepo.GetDefaultBranch(ctx, repositoryID); err == nil && cur != nil {
 		previous = cur.Name()
