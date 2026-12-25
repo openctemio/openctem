@@ -120,7 +120,7 @@ function WaitingDialog({
               : t('admin.approvals.prompt.waitingTitle', 'Waiting for another platform owner')}
           </DialogTitle>
           <DialogDescription asChild>
-            <div className="space-y-2 text-sm text-muted-foreground">
+            <div className="space-y-2 text-body text-muted-foreground">
               <p className="break-words">
                 {t('admin.approvals.prompt.request', '{action}: {target}.', {
                   action: approvalActionLabel(needed.action, t),

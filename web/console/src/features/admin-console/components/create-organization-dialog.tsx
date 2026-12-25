@@ -252,7 +252,7 @@ export function CreateOrganizationDialog({
                         setSlug(e.target.value.toLowerCase())
                       }}
                     />
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-cap text-muted-foreground">
                       {t(
                         'admin.createOrganizationDialog.usedInUrlsIncludingThe',
                         'Used in URLs, including the SAML sign-in addresses.'
@@ -270,7 +270,7 @@ export function CreateOrganizationDialog({
                       value={owner}
                       onChange={(e) => setOwner(e.target.value)}
                     />
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-cap text-muted-foreground">
                       {t(
                         'admin.createOrganizationDialog.existingInvitedOrNew',
                         'An existing account (they are invited to accept), or a new person (an account is created for them).'
@@ -290,7 +290,7 @@ export function CreateOrganizationDialog({
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
                     />
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-cap text-muted-foreground">
                       {t(
                         'admin.createOrganizationDialog.usedOnlyWhenANew',
                         'Used only when a new account is created for the owner.'
@@ -311,7 +311,7 @@ export function CreateOrganizationDialog({
                       onChange={(e) => setDescription(e.target.value)}
                     />
                   </div>
-                  {error && <p className="text-sm text-destructive">{error}</p>}
+                  {error && <p className="text-body text-destructive">{error}</p>}
                 </div>
               </DialogBody>
               <DialogFooter>
