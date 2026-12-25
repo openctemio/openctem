@@ -89,6 +89,31 @@ func (r *SensorResultRepository) Create(ctx context.Context, item *sensorresult.
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('sensor_result_quarantine:' || $1))`, item.TenantID.String()); err != nil {
 		return fmt.Errorf("failed to lock quarantine: %w", err)
 	}
+	var segment sql.NullInt32
+	if item.Segment != nil {
+		segment = sql.NullInt32{Int32: int32(*item.Segment), Valid: true} //nolint:gosec // a v2 segment number is bounded by the protocol limits
+	}
+	// A report that ran again after a store error holds the same content
+	// again: it is the item already waiting, not a second one.
+	if item.ReportID != "" {
+		var id string
+		err := tx.QueryRowContext(ctx, `
+			SELECT id, created_at FROM sensor_result_quarantine
+			WHERE tenant_id = $1 AND sensor_id = $2 AND status = 'pending' AND report_id = $3 AND reason = $4
+			  AND tool_name = $5 AND segment IS NOT DISTINCT FROM $6 AND payload_size = $7 AND payload = $8
+			ORDER BY created_at LIMIT 1`, item.TenantID.String(), item.SensorID.String(), item.ReportID, string(item.Reason),
+			item.ToolName, segment, len(item.Payload), item.Payload).Scan(&id, &item.CreatedAt)
+		if err == nil {
+			if item.ID, err = shared.IDFromString(id); err != nil {
+				return fmt.Errorf("quarantined result id: %w", err)
+			}
+			item.Status, item.PayloadSize, item.Again = sensorresult.StatusPending, len(item.Payload), true
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("failed to look for the quarantined result: %w", err)
+		}
+	}
 	var perTenant, perSensor int
 	var tenantBytes int64
 	if err := tx.QueryRowContext(ctx, `
@@ -109,10 +134,6 @@ func (r *SensorResultRepository) Create(ctx context.Context, item *sensorresult.
 	}
 	item.Status = sensorresult.StatusPending
 	item.PayloadSize = len(item.Payload)
-	var segment sql.NullInt32
-	if item.Segment != nil {
-		segment = sql.NullInt32{Int32: int32(*item.Segment), Valid: true} //nolint:gosec // a v2 segment number is bounded by the protocol limits
-	}
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO sensor_result_quarantine (id, tenant_id, sensor_id, sensor_type, protocol, route, report_id,
 			segment, tool_name, reason, assets_count, findings_count, payload, payload_size, status)

@@ -143,7 +143,7 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 	if !sp.anyHeld() {
 		return report, 0, 0, nil, nil
 	}
-	quarantineID := ""
+	quarantineID, again := "", false
 	if s.results != nil {
 		payload, err := json.Marshal(sp.held)
 		if err == nil {
@@ -154,7 +154,7 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 				AssetsCount: len(sp.held.Assets), FindingsCount: len(sp.held.Findings), ToolName: tool,
 			}
 			if err = s.results.Create(ctx, item, s.resultLimits); err == nil {
-				quarantineID = item.ID.String()
+				quarantineID, again = item.ID.String(), item.Again
 			}
 		}
 		if err != nil {
@@ -180,7 +180,9 @@ func (s *Service) holdLate(ctx context.Context, agt *sensor.Sensor, tenantID sha
 	if binding.LateCommandID != nil {
 		event = event.WithMetadata("command_id", binding.LateCommandID.String())
 	}
-	s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
+	if !again { // a report that ran again: its hold is in the audit log
+		s.auditAsync(auditapp.AuditContext{TenantID: tenantID.String()}, event)
+	}
 	holds = &contractHolds{assetRefs: sp.heldAssetRefs, findings: sp.heldFindingIdx, lost: quarantineID == ""}
 	if quarantineID == "" {
 		return sp.kept, 0, sp.heldFindings, holds, nil

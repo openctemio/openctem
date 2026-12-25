@@ -217,7 +217,7 @@ func TestEmailExtractorKeptMaskedOnEveryPath(t *testing.T) {
 		proj := &fakeTemplateMatches{}
 		s := &Service{logger: logger.NewNop(), templateMatches: proj}
 		out := &Output{}
-		s.routeInfoMatches(context.Background(), shared.NewID(), report, assetMap, out, Binding{}, facts, nil)
+		routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, facts, nil)
 		if len(proj.got) == 0 || hasExtractor(report) {
 			t.Fatalf("the extractor match is not an exposure: %d filed, findings %d", len(proj.got), len(report.Findings))
 		}
@@ -234,7 +234,7 @@ func TestEmailExtractorKeptMaskedOnEveryPath(t *testing.T) {
 		total := len(report.Findings)
 		out := &Output{}
 		mutate(out)
-		s.routeInfoMatches(context.Background(), shared.NewID(), report, assetMap, out, Binding{}, facts, nil)
+		routeInfo(t, s, context.Background(), shared.NewID(), report, assetMap, out, Binding{}, facts, nil)
 		if len(report.Findings) != total || !hasExtractor(report) {
 			t.Fatalf("the extractor finding was dropped: %d of %d", len(report.Findings), total)
 		}
