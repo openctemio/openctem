@@ -16,7 +16,7 @@ vi.mock('@/lib/cookies-server', () => ({
 }))
 
 import { env } from '@/lib/env'
-import { selectTenantAction } from './local-auth-actions'
+import { loginAction, selectTenantAction } from './local-auth-actions'
 
 // The invitation page tells a refusal "for now" (too many requests, a server
 // failure, no answer) from a refusal about the membership, so the action
@@ -46,6 +46,21 @@ describe('selectTenantAction refusals', () => {
       status: 429,
       retryAfter: '17',
     })
+  })
+
+  it('hands the Retry-After of a refused password step on to the form', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ code: 'RATE_LIMIT_EXCEEDED', message: 'slow down' }), {
+            status: 429,
+            headers: { 'Retry-After': '17' },
+          })
+      )
+    )
+    const r = await loginAction({ email: 'a@acme.test', password: 'Secret-pass-1' })
+    expect(r).toMatchObject({ success: false, code: 'RATE_LIMIT_EXCEEDED', retryAfter: '17' })
   })
 
   it('reports no answer from the API as status 0', async () => {

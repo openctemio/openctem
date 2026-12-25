@@ -208,8 +208,8 @@ func (s *Service) CreateTarget(ctx context.Context, input CreateTargetInput) (*s
 	if err := target.SetAuthorization(source, ref); err != nil {
 		return nil, err
 	}
-	if input.Discovery != nil {
-		target.SetDiscovery(*input.Discovery)
+	if d.discovery != nil {
+		target.SetDiscovery(*d.discovery)
 	}
 	if input.inactive && target.IsActive() {
 		target.Deactivate()
@@ -313,16 +313,7 @@ func (in UpdateTargetInput) changesEntry() bool {
 
 // UpdateTarget updates an existing scope target.
 func (s *Service) UpdateTarget(ctx context.Context, targetID string, tenantID string, input UpdateTargetInput) (*scopedom.Target, error) {
-	parsedTenantID, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	parsedID, err := shared.IDFromString(targetID)
-	if err != nil {
-		return nil, shared.ErrNotFound
-	}
-
-	target, err := s.targetRepo.GetByID(ctx, parsedTenantID, parsedID)
+	target, access, err := s.correctableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
 	}
@@ -339,6 +330,7 @@ func (s *Service) UpdateTarget(ctx context.Context, targetID string, tenantID st
 		}
 	}
 	before := ledgerEntryOf(target, time.Now())
+	discovered := target.Discovery()
 
 	if input.Description != nil {
 		target.UpdateDescription(*input.Description)
@@ -357,6 +349,9 @@ func (s *Service) UpdateTarget(ctx context.Context, targetID string, tenantID st
 	}
 	widened, err := s.applyEntryUpdate(ctx, target, input)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkUpdatedReach(ctx, target, access, discovered); err != nil {
 		return nil, err
 	}
 
@@ -486,7 +481,10 @@ func (s *Service) applyEntryUpdate(ctx context.Context, t *scopedom.Target, in U
 	}
 	approvals := 0
 	if !in.Actor.system() {
-		approvals = p.approvals(t.MaxTier(), false)
+		approvals, _, err = s.approvalsFor(ctx, t.TenantID(), in.Actor, targetReach(t), p.approvals(t.MaxTier(), false))
+		if err != nil {
+			return false, err
+		}
 	}
 	t.Widen(in.Actor.UserID, approvals, now)
 	return true, nil
@@ -504,7 +502,7 @@ func (s *Service) DeleteTarget(ctx context.Context, targetID string, tenantID st
 		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 
-	target, err := s.targetRepo.GetByID(ctx, parsedTenantID, parsedID)
+	target, _, err := s.correctableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return err
 	}
@@ -641,12 +639,8 @@ func (s *Service) ActivateTarget(ctx context.Context, targetID string, tenantID 
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
-	parsedID, err := shared.IDFromString(targetID)
-	if err != nil {
-		return nil, shared.ErrNotFound
-	}
 
-	target, err := s.targetRepo.GetByID(ctx, parsedTenantID, parsedID)
+	target, err := s.changeableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
 	}
@@ -710,18 +704,14 @@ func (s *Service) ActivateTarget(ctx context.Context, targetID string, tenantID 
 
 // DeactivateTarget deactivates a scope target.
 func (s *Service) DeactivateTarget(ctx context.Context, targetID string, tenantID string) (*scopedom.Target, error) {
-	parsedTenantID, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	parsedID, err := shared.IDFromString(targetID)
-	if err != nil {
-		return nil, shared.ErrNotFound
-	}
-
-	target, err := s.targetRepo.GetByID(ctx, parsedTenantID, parsedID)
+	target, access, err := s.correctableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
+	}
+	// Turned off it would no longer be their request: they could neither turn
+	// it on nor delete it, and could not ask for it again.
+	if access == ChangeOwnPending {
+		return nil, ErrRequestIsDeleted
 	}
 
 	if target.IsSuperseded() {
@@ -822,7 +812,8 @@ func (s *Service) CreateExclusion(ctx context.Context, input CreateExclusionInpu
 		return nil, err
 	}
 	exclusion.SetKind(kind)
-	if err := s.checkClosingReach(ctx, tenantID, kind, exclusionType, exclusion.Pattern(), input.ExpiresAt == nil); err != nil {
+	waits, err := s.checkClosingReach(ctx, tenantID, kind, exclusionType, exclusion.Pattern(), input.ExpiresAt == nil)
+	if err != nil {
 		return nil, err
 	}
 	if kind.ClosesFindings() && input.ExpiresAt == nil {
@@ -839,8 +830,10 @@ func (s *Service) CreateExclusion(ctx context.Context, input CreateExclusionInpu
 	exclusion.SetOrigin(input.Origin)
 	// In Off and On (RFC-073 §6) the creator's scope:write is enough: the
 	// exclusion is in effect at once, recorded as approved by its creator.
-	// In Strict it waits for an exclusion approver other than the creator.
-	if !s.entriesNeedApproval(ctx, tenantID) {
+	// In Strict it waits for an exclusion approver other than the creator, and
+	// in every mode one that closes findings where its creator does not see
+	// every asset it matches.
+	if !waits && !s.entriesNeedApproval(ctx, tenantID) {
 		if err := exclusion.TakeEffect(input.CreatedBy); err != nil {
 			return nil, err
 		}
@@ -861,6 +854,9 @@ func (s *Service) CreateExclusion(ctx context.Context, input CreateExclusionInpu
 		return nil, err
 	}
 
+	if exclusion.IsPending() {
+		s.notifyExclusionWaits(ctx, exclusion)
+	}
 	s.logger.Info("scope exclusion created", "id", exclusion.ID().String(), "pattern", logSafe(input.Pattern))
 	return exclusion, nil
 }
@@ -904,7 +900,7 @@ func (s *Service) UpdateExclusion(ctx context.Context, exclusionID string, tenan
 		return nil, shared.ErrNotFound
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
@@ -947,8 +943,7 @@ func (s *Service) UpdateExclusion(ctx context.Context, exclusionID string, tenan
 		exclusion.UpdateExpiresAt(input.ExpiresAt)
 	}
 	if input.Kind != nil || input.ExpiresAt != nil {
-		if err := s.checkClosingReach(ctx, parsedTenantID, exclusion.Kind(), exclusion.ExclusionType(),
-			exclusion.Pattern(), exclusion.ExpiresAt() == nil); err != nil {
+		if err := s.checkClosingChange(ctx, exclusion); err != nil {
 			return nil, err
 		}
 		// Turned into a rule that closes findings (a closing kind, no end
@@ -990,7 +985,7 @@ func (s *Service) DeleteExclusion(ctx context.Context, exclusionID string, tenan
 		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return err
 	}
@@ -1080,7 +1075,7 @@ func (s *Service) ApproveExclusion(ctx context.Context, exclusionID string, tena
 		return nil, shared.ErrNotFound
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
@@ -1115,7 +1110,7 @@ func (s *Service) RejectExclusion(ctx context.Context, exclusionID string, tenan
 		return nil, shared.ErrNotFound
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
@@ -1146,7 +1141,7 @@ func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, ten
 		return nil, shared.ErrNotFound
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
@@ -1161,8 +1156,7 @@ func (s *Service) ActivateExclusion(ctx context.Context, exclusionID string, ten
 	}
 	// Back in effect, a closing exclusion closes the findings of what it
 	// matches now: the caller's data scope must reach all of it (D9).
-	if err := s.checkClosingReach(ctx, parsedTenantID, exclusion.Kind(), exclusion.ExclusionType(),
-		exclusion.Pattern(), exclusion.ExpiresAt() == nil); err != nil {
+	if err := s.checkClosingChange(ctx, exclusion); err != nil {
 		return nil, err
 	}
 
@@ -1192,7 +1186,7 @@ func (s *Service) DeactivateExclusion(ctx context.Context, exclusionID string, t
 		return nil, shared.ErrNotFound
 	}
 
-	exclusion, err := s.exclusionRepo.GetByID(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, err
 	}
@@ -1601,7 +1595,8 @@ func (s *Service) CheckScope(ctx context.Context, tenantID string, assetType str
 
 // CheckPatternOverlaps checks if a new target pattern overlaps with existing patterns.
 // Returns a list of warning messages describing the overlaps (non-blocking).
-func (s *Service) CheckPatternOverlaps(ctx context.Context, tenantID string, targetType string, pattern string) ([]string, error) {
+// Entries of hiddenPrograms, which the caller's list does not show, are left out.
+func (s *Service) CheckPatternOverlaps(ctx context.Context, tenantID string, targetType string, pattern string, hiddenPrograms ...string) ([]string, error) {
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
@@ -1622,6 +1617,9 @@ func (s *Service) CheckPatternOverlaps(ctx context.Context, tenantID string, tar
 
 	for _, existing := range activeTargets {
 		if existing.TargetType() != parsedTargetType {
+			continue
+		}
+		if inPrograms(existing, hiddenPrograms) {
 			continue
 		}
 

@@ -485,7 +485,8 @@ func TestAICheck_KeepsTheAnswer(t *testing.T) {
 		return aitriagedom.WithClaim(g.ctx, aitriagedom.ClaimedRun{Run: run, Tenant: g.tenant, Finding: f[0], Claim: claim, Check: true})
 	}
 	answer := aicheck.Kept{Decided: aicheck.Decided{Verdict: aicheck.LikelyFalsePositive}, Second: aicheck.LikelyFalsePositive,
-		Reasons: []aicheck.Reason{{Text: "not there", Quote: "HTTP/1.1 404 Not Found", Field: "response", From: 0, To: 22}}, Cut: []string{"response"}}
+		Reasons: []aicheck.Reason{{Text: "not there", Quote: "HTTP/1.1 404 Not Found", Field: "response", From: 0, To: 22}}, Cut: []string{"response"},
+		First: aicheck.LikelyFalsePositive, Question: "1", Model: "m-a", SecondModel: "m-b"}
 	require.ErrorIs(t, g.checks.KeepVerdict(claimed(1), g.tenant, run, answer), shared.ErrConflict, "it still waits")
 	g.exec(`UPDATE ai_triage_results SET status = 'processing', claims = 2 WHERE id = $1`, run.String())
 	require.ErrorIs(t, g.checks.KeepVerdict(claimed(1), g.tenant, run, answer), shared.ErrConflict, "another worker has it")
@@ -495,6 +496,11 @@ func TestAICheck_KeepsTheAnswer(t *testing.T) {
 	require.NoError(t, g.checks.KeepVerdict(claimed(2), g.tenant, run, answer))
 	require.Equal(t, "1 cannot_tell two_answers HTTP/1.1 404 Not Found [] likely_false_positive [\"response\"]",
 		g.one(`SELECT concat_ws(' ', count(*) OVER (), verdict, why, reasons->0->>'quote', missing, second, cut) FROM ai_triage_verdicts WHERE tenant_id = $1`, g.tenant.String()))
+	source := `SELECT concat_ws(' ', COALESCE(first_verdict, '-'), COALESCE(question_version, '-'), COALESCE(answered_by, '-'), COALESCE(second_answered_by, '-')) FROM ai_triage_verdicts WHERE tenant_id = $1`
+	require.Equal(t, "likely_false_positive 1 m-a m-b", g.one(source, g.tenant.String()))
+	answer.First, answer.Question, answer.Model, answer.SecondModel = "", "", "", ""
+	require.NoError(t, g.checks.KeepVerdict(claimed(2), g.tenant, run, answer))
+	require.Equal(t, "- - - -", g.one(source, g.tenant.String()), "not known is not an empty name")
 }
 
 // The finding's page shows what a person or the automatic triage asked for. A

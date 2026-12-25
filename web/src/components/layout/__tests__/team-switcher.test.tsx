@@ -267,7 +267,9 @@ describe('TeamSwitcher', () => {
       expect.stringContaining('Paused org'),
     ])
     const paused = items[2]
-    expect(paused).toHaveTextContent('Suspended. Contact support.')
+    expect(paused).toHaveTextContent(
+      'Suspended. Ask one of its owners; if you own it, contact support.'
+    )
     expect(paused).toBeDisabled()
     expect(paused).toHaveAttribute('data-suspended', 'true')
     await user.click(paused)

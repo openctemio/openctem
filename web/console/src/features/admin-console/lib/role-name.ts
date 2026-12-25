@@ -43,6 +43,15 @@ export function roleName(t: Translate, role: string): string {
   return t(key, fallback)
 }
 
+/**
+ * Every role a person holds, the base role first. `held` comes from the role
+ * assignments and may not be read yet; the base role is always known.
+ */
+export function roleNames(t: Translate, base: string, held: string[] = []): string {
+  const keys = new Set([base, ...held].map(platformRoleKey))
+  return [...keys].map((k) => roleName(t, k)).join(', ')
+}
+
 /** `roleName` bound to the active language. */
 export function useRoleName(): (role: string) => string {
   const { t } = useTranslation()

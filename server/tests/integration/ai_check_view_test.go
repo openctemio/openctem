@@ -101,3 +101,133 @@ func TestAICheck_Speed(t *testing.T) {
 	_, err = g.checks.Speed(g.ctx, shared.NewID(), check, "one")
 	require.ErrorIs(t, err, shared.ErrNotFound)
 }
+
+// Equal findings have one answer. While the one of the trial is not judged, the
+// answer is held back at the others too: it is counted, but not told, and nobody
+// decides about it. That ends with the judgement, or with the check.
+func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
+	for name, end := range map[string]func(g *groupRig, check, finding shared.ID){
+		"judged": func(g *groupRig, check, finding shared.ID) {
+			_, err := g.checks.Judge(g.ctx, g.tenant, check, finding, g.who, aicheck.Real)
+			require.NoError(g.t, err)
+		},
+		"stopped": func(g *groupRig, check, _ shared.ID) {
+			g.exec(`UPDATE ai_checks SET state = 'stopped' WHERE id = $1`, check.String())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGroupRig(t)
+			f := g.lows(4) // 0 is in the trial, 1 and 2 are equal to it, 3 is not
+			check := g.answered(aicheck.LikelyFalsePositive, same, f...)
+			g.exec(`UPDATE ai_checks SET state = 'review' WHERE id = $1`, check.String())
+			g.oneQuestion(check, f[:3]...)
+			g.exec(`UPDATE ai_check_findings SET in_trial = true WHERE check_id = $1 AND finding_id = $2`, check.String(), f[0].String())
+			for _, asked := range [][]shared.ID{f[:3], f[3:]} {
+				run := g.answeredRun(asked[0])
+				g.exec(`UPDATE ai_triage_results SET llm_model = 'model-a' WHERE id = $1`, run)
+				g.exec(`INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, reasons) VALUES ($1, $2, 'likely_false_positive', '[{"text":"one"},{"text":"two"}]')`, run, g.tenant.String())
+				for _, finding := range asked {
+					g.exec(`UPDATE ai_check_findings SET run_id = $3 WHERE check_id = $1 AND finding_id = $2`, check.String(), finding.String(), run)
+				}
+			}
+			nobody := &shared.DataScope{TenantID: g.tenant, UserID: shared.NewID()}
+			state := func(scope *shared.DataScope) (answered, told, held int) {
+				c, err := g.checks.CountsFor(g.ctx, g.tenant, check, scope)
+				require.NoError(t, err)
+				require.Zero(t, c.Failed+c.Waiting+c.InQueue+c.LeftOut)
+				return c.Answered, c.Verdicts[aicheck.LikelyFalsePositive], c.HeldBack
+			}
+			is := func(answered, told, held int) {
+				t.Helper()
+				a, b, c := state(nil)
+				require.Equal(t, []int{answered, told, held}, []int{a, b, c})
+				a, b, c = state(nobody)
+				require.Equal(t, []int{0, 0, 0}, []int{a, b, c}, "a reader without the findings")
+			}
+			export := func() (told, held int) {
+				n, err := g.checks.Export(g.ctx, g.tenant, check, g.who, nobody, func(e aicheck.Exported) error {
+					require.Fail(t, "told a reader without the findings", e.Finding.String())
+					return nil
+				})
+				require.NoError(t, err)
+				require.Zero(t, n)
+				_, err = g.checks.Export(g.ctx, g.tenant, check, g.who, nil, func(e aicheck.Exported) error {
+					if e.HeldBack {
+						held++
+						require.Equal(t, aicheck.Exported{Finding: e.Finding, Title: e.Title, Location: e.Location, Severity: e.Severity, Status: e.Status,
+							Kind: e.Kind, Tool: e.Tool, Name: e.Name, Parameter: e.Parameter, HeldBack: true}, e)
+						return nil
+					}
+					require.Zero(t, held, "those that are held back come last")
+					require.Equal(t, []string{"one\ntwo", "model-a"}, []string{e.Reasons, e.Model})
+					told++
+					return nil
+				})
+				require.NoError(t, err)
+				return told, held
+			}
+			is(4, 1, 3)
+			groups := g.groups(check, g.who)
+			require.Len(t, groups, 1)
+			require.Equal(t, 1, groups[0].Findings)
+			told, held := export()
+			require.Equal(t, []int{1, 3}, []int{told, held})
+			_, err := g.results.Open(g.ctx, g.caller(g.who), check, f[1])
+			require.ErrorIs(t, err, shared.ErrNotFound)
+			_, total, err := g.checks.OneByOne(g.ctx, g.tenant, check, g.who, nil, 0, 0)
+			require.NoError(t, err)
+			require.Zero(t, total)
+
+			// A decision about a set that names one that is held back is refused as a whole.
+			set := aicheck.Decision{ID: shared.NewID(), Check: check, Group: groups[0], Token: "t", Choice: aicheck.ChoiceReal, Person: g.who, Findings: []shared.ID{f[1], f[3]}}
+			require.ErrorIs(t, g.checks.Claim(g.ctx, g.tenant, set), aicheck.ErrSetChanged)
+			require.Equal(t, "0 0", g.one(`SELECT concat_ws(' ', count(decision_id), (SELECT count(*) FROM ai_check_decisions WHERE check_id = $1)) FROM ai_check_findings WHERE check_id = $1`, check.String()))
+			set.Findings = f[3:]
+			require.NoError(t, g.checks.Claim(g.ctx, g.tenant, set))
+
+			end(g, check, f[0])
+			judged := 1
+			if name == "stopped" { // the finding of the trial itself still waits for its judgement
+				judged = 0
+			}
+			is(4, 3+judged, 1-judged)
+			told, held = export()
+			require.Equal(t, []int{3 + judged, 1 - judged}, []int{told, held})
+			g.open(check, g.who, f[1])
+		})
+	}
+}
+
+// A judgement says whether its person can have seen an answer of the AI about the
+// finding before.
+func TestAICheck_JudgedBlind(t *testing.T) {
+	g := newGroupRig(t)
+	f := g.lows(8)
+	earlier := g.answered(aicheck.Real, same, f[2], f[3])
+	g.exec(`UPDATE ai_check_findings SET in_trial = true WHERE check_id = $1 AND finding_id = $2`, earlier.String(), f[3].String()) // not judged there
+	check := g.answered(aicheck.LikelyFalsePositive, same, f...)
+	g.exec(`UPDATE ai_check_findings SET in_trial = (finding_id <> $2) WHERE check_id = $1`, check.String(), f[7].String())
+	g.oneQuestion(check, f[4], f[5])
+	g.oneQuestion(check, f[6], f[7]) // 7 is outside the trial, and shown because the check has ended
+	run := func(finding shared.ID, status string, lane int) {
+		g.exec(`INSERT INTO ai_triage_results (tenant_id, finding_id, triage_type, status, lane) VALUES ($1, $2, 'manual', $3, $4)`, g.tenant.String(), finding.String(), status, lane)
+	}
+	run(f[0], "completed", 4) // the check's own run is not on the finding's page
+	run(f[0], "failed", 1)
+	run(f[1], "completed", 1)
+	for i, want := range []string{"true", "false", "false", "true", "true", "false", "false"} {
+		_, err := g.checks.Judge(g.ctx, g.tenant, check, f[i], g.who, aicheck.Real)
+		require.NoError(t, err)
+		require.Equal(t, want, g.one(`SELECT COALESCE(blind::text, 'null') FROM ai_check_judgements WHERE check_id = $1 AND finding_id = $2`, check.String(), f[i].String()), "finding %d", i)
+	}
+}
+
+// oneQuestion makes these findings of a check equal for the model.
+func (g *groupRig) oneQuestion(check shared.ID, findings ...shared.ID) {
+	g.t.Helper()
+	q := shared.NewID().String()
+	g.exec(`INSERT INTO ai_check_questions (id, check_id, tenant_id, key, place, state) VALUES ($1, $2, $3, $4, 1, 'answered')`, q, check.String(), g.tenant.String(), q)
+	for _, f := range findings {
+		g.exec(`UPDATE ai_check_findings SET question_id = $3 WHERE check_id = $1 AND finding_id = $2`, check.String(), f.String(), q)
+	}
+}

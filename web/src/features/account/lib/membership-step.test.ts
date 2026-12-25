@@ -7,6 +7,7 @@ describe('membershipStep', () => {
     expect(membershipStep('MFA_ENROLLMENT_REQUIRED')).toBe('two_factor_setup')
     expect(membershipStep('MFA_REQUIRED_BY_POLICY')).toBe('two_factor_sign_in')
     expect(membershipStep('SSO_REQUIRED')).toBe('single_sign_on')
+    expect(membershipStep('REAUTH_REQUIRED')).toBe('sign_in_again')
   })
 
   it('offers no step for any other answer', () => {

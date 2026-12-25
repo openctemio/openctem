@@ -44,6 +44,7 @@ import {
   useScopeTargetsApi,
 } from '../api/use-scope-api'
 import type { ApiScopeExclusion, ApiScopeTarget } from '../api/scope-api.types'
+import { changeBlocked } from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { canApproveEntry, coversText, expiryText, TIER_LABEL } from '../lib/scope-entry'
 import { scopeTargetTypeLabel } from './scope-target-type'
@@ -61,10 +62,13 @@ export function approversText(entry: ApiScopeTarget, t: Translate = english): st
   const a = entry.approval
   if (!a) return null
   const left = a.remaining ?? 0
-  const needs =
+  const missing =
     left === 1
       ? t('scope.approvers.needs1', 'Needs 1 more approval')
       : t('scope.approvers.needsN', 'Needs {n} more approvals', { n: left })
+  const needs = a.needs_full_access
+    ? `${missing}. ${t('scope.approvers.fullAccess', 'The approver needs access to all assets')}`
+    : missing
   const count = a.eligible_approver_count ?? 0
   if (count === 0) {
     return `${needs}. ${t('scope.approvers.nobody', 'Nobody else in your organization can approve it.')}`
@@ -132,6 +136,9 @@ export function approveBlocker(
   perms: { entries: boolean; exclusions: boolean },
   t: Translate = english
 ): string | null {
+  const reach = changeBlocked(t, c.item)
+  const mayDecide = c.kind === 'entry' ? perms.entries : perms.exclusions
+  if (mayDecide && reach && c.item.created_by?.id !== userId) return reach
   const own = () =>
     t('scope.approvals.blocker.own', 'You requested this; another approver must approve it.')
   if (c.kind === 'entry') {
@@ -289,7 +296,7 @@ export function ScopeApprovals() {
       const menu: ActionMenuEntry[] = []
       // Already approved by this viewer: the approve waits for someone else,
       // and a rejection stays possible.
-      if (mayDecide && blocker && !mine)
+      if (mayDecide && blocker && !mine && !changeBlocked(t, c.item))
         menu.push({
           id: 'reject',
           label: t('scope.approvals.reject', 'Reject'),

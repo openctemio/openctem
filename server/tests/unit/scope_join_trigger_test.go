@@ -55,6 +55,10 @@ type fixedScope struct{ ds *shared.DataScope }
 
 func (f fixedScope) Resolve(context.Context, shared.ID) (*shared.DataScope, error) { return f.ds, nil }
 
+func (f fixedScope) ForUser(context.Context, shared.ID, shared.ID) (*shared.DataScope, error) {
+	return f.ds, nil
+}
+
 func TestScopeJoinTrigger_EntryChanges(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := entryService(t, 2, tenant.ScopeSettings{})
@@ -192,6 +196,7 @@ func TestScopeJoinNow_CountsOverTheDataScope(t *testing.T) {
 	if _, err := svc.JoinNow(ctx, tenantID.String(), e); err == nil {
 		t.Fatal("a count without the data scope")
 	}
+	svc.SetCoverage(nil, fixedScope{nil})
 	// A one-off entry confirms nothing: no run, no count.
 	one, err := create(svc, tenantID, approverA, "promo.count.example", func(in *scope.CreateTargetInput) {
 		in.ExpiresInDays, in.Reason = days(3), "campaign"

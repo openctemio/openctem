@@ -61,6 +61,7 @@ func dupService(t *testing.T, modes modeByTenant) (*scope.Service, *mockTargetRe
 	t.Helper()
 	tr, er := newMockTargetRepo(), newMockExclusionRepo()
 	svc := scope.NewService(pendingTargetRepo{tr, er}, er, newMockAssetRepo(), logger.NewDevelopment())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetEntryPolicy(fixedSettings{tenant.ScopeSettings{}}, adminDir{3}, &noticeLog{})
 	svc.SetGovernance(modes)
@@ -153,8 +154,9 @@ func TestScopeDuplicate_ActivateLeftoverPending(t *testing.T) {
 	modes := modeByTenant{}
 	svc, tr, er := dupService(t, modes)
 	ctx := context.Background()
+	author := scope.Actor{UserID: shared.NewID().String(), CanApprove: true}
 	mk := func(tid shared.ID, pattern string) (*scopedom.Target, *scopedom.Exclusion) {
-		e, err := create(svc, tid, approverA, pattern, nil)
+		e, err := create(svc, tid, author, pattern, nil)
 		if err != nil || !e.IsPending() {
 			t.Fatalf("pending entry: %v", err)
 		}
@@ -173,7 +175,7 @@ func TestScopeDuplicate_ActivateLeftoverPending(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("settled %d (%v), want 2", n, err)
 	}
-	if got := tr.targets[oe.ID().String()]; !got.InEffect(time.Now()) || got.ApprovalsRequired() != 0 || got.CreatedBy() != approverA.UserID {
+	if got := tr.targets[oe.ID().String()]; !got.InEffect(time.Now()) || got.ApprovalsRequired() != 0 || got.CreatedBy() != author.UserID {
 		t.Fatalf("off entry status %s approvals %d created by %q", got.Status(), got.ApprovalsRequired(), got.CreatedBy())
 	}
 	if got := er.exclusions[ox.ID().String()]; !got.InEffect() || got.ApprovedBy() != scopedom.SystemReviewer {

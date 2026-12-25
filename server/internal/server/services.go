@@ -1554,6 +1554,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	}
 	s.BountyProgram.SetGuardrails(scopeGuardrails)
 	s.BountyProgram.SetNotifier(s.Scope)
+	// A program entry over the organization's own scope waits for approval
+	// when the importer's data scope is limited.
+	s.BountyProgram.SetAssetAccess(s.Scope)
 	// Program rules (RFC-065 §12) are matched against the scope entries.
 	s.BountyProgram.SetRuleScope(s.Scope)
 	// RFC-040 §11.5: program entries reach the job signer's ledger through
@@ -3268,6 +3271,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		}
 		s.TenableSC.SetScopeAdder(easmapp.NewConnectorScope(s.Scope, s.Scope, repos.Asset, s.ActiveGate,
 			repos.IngestReport, audit, log))
+		s.TenableSC.SetScopeHold(repos.Integration)
 	}
 
 	// Initialize scan service with adapters for its interfaces

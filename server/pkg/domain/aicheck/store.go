@@ -164,6 +164,9 @@ type Counts struct {
 	// Answered are findings with an answer, Failed those a person has to look at
 	// without one.
 	Answered, Failed int
+	// HeldBack are those of the Answered whose answer is not shown before the
+	// finding of the trial with the same question is judged.
+	HeldBack int
 	// InQueue are questions that wait or run now, Waiting those not asked yet.
 	InQueue, Waiting         int
 	TrialWaiting, TrialAsked int

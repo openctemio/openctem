@@ -24,6 +24,7 @@ import { AdminApiError } from '@console/lib/admin-api/client'
 import type { ScanApprovalMode, ScanApprovalPolicy } from '../api/use-scan-policy'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
+import { MailText } from './mail-text'
 
 const POLICIES: ScanApprovalPolicy[] = ['tenant_controlled', 'off', 'on', 'strict']
 
@@ -197,15 +198,14 @@ export function ScanPolicyForm({
         title={t('admin.scanPolicy.confirmTitle', 'Change the scan approval policy?')}
         desc={
           <p>
-            {t(
-              'admin.scanPolicy.confirmDesc',
-              'New policy: {policy}. The change is recorded in the admin audit log; the other administrators are emailed.',
-              {
+            <MailText
+              k="admin.scanPolicy.confirmDesc"
+              vars={{
                 policy: next
                   ? text.policy(next).label
                   : t('admin.scanPolicy.inherit', 'Follow the platform default'),
-              }
-            )}
+              }}
+            />
           </p>
         }
         disabled={!rc.codeOk || !rc.reasonOk}
