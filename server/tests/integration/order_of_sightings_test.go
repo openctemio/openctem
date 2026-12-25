@@ -99,7 +99,7 @@ func (r *defaultRig) want(t *testing.T, when, rule string, open bool) {
 func (r *defaultRig) wantCommit(t *testing.T, number int) {
 	t.Helper()
 	var sha string
-	if err := r.db.QueryRow(`SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
 		t.Fatal(err)
 	}
 	if sha != fmt.Sprintf("%040d", number) {
@@ -109,7 +109,7 @@ func (r *defaultRig) wantCommit(t *testing.T, number int) {
 
 func (r *defaultRig) branchRow(t *testing.T, branch, rule string) (s string) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT o.status FROM finding_branch_occurrences o JOIN repository_branches b ON b.id = o.branch_id
+	if err := r.db.QueryRowContext(t.Context(), `SELECT o.status FROM finding_branch_occurrences o JOIN repository_branches b ON b.id = o.branch_id
 		JOIN findings f ON f.id = o.finding_id WHERE f.tenant_id = $1 AND b.name = $2 AND f.rule_id = $3`,
 		r.tenant.String(), branch, rule).Scan(&s); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func (r *defaultRig) branchRow(t *testing.T, branch, rule string) (s string) {
 
 func (r *defaultRig) lines(t *testing.T, rule, reason string) (n int) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT count(*) FROM finding_activities a JOIN findings f ON f.id = a.finding_id
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM finding_activities a JOIN findings f ON f.id = a.finding_id
 		WHERE f.tenant_id = $1 AND f.rule_id = $2 AND a.changes->>'reason' = $3`, r.tenant.String(), rule, reason).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
