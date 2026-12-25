@@ -21,7 +21,8 @@ func TestScopeExclusionSearch_CoveringEntry(t *testing.T) {
 	x.exclusion(tenant, "domain", "app.search.example.org", "retired")
 	x.exclusion(tenant, "domain", "unrelated.example.net", "retired")
 	x.exclusion(tenant, "cidr", "192.0.2.0/24", "retired")
-	x.exclusion(tenant, "path", "/app", "retired")
+	mustExec(t, db, `INSERT INTO scope_exclusions (tenant_id, exclusion_type, pattern, path_prefix, reason, status, created_by, kind)
+		VALUES ($1, 'path', '*.other.example.org/app', '/app', 'test', 'active', 'r', 'do_not_scan')`, tenant.String())
 	x.exclusion(other, "domain", "*.example.org", "retired")
 
 	for search, want := range map[string][]string{
@@ -29,6 +30,7 @@ func TestScopeExclusionSearch_CoveringEntry(t *testing.T) {
 		"https://app.search.example.org/in": {"*.search.example.org", "app.search.example.org"},
 		"192.0.2.9":                         {"192.0.2.0/24"},
 		"search.example":                    {"*.search.example.org", "app.search.example.org"},
+		"x.other.example.org":               nil,
 		"100%_nothing":                      nil,
 	} {
 		tid, s := tenant.String(), search
