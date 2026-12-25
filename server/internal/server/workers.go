@@ -127,6 +127,8 @@ type WorkerDeps struct {
 	DB       *sql.DB
 	Repos    *Repositories
 	Services *Services
+	// PingRedis is the system watch's Redis check; nil: not checked.
+	PingRedis func(ctx context.Context) error
 }
 
 // adminAuditRetentionConfig maps the operator-facing ADMIN_AUDIT_RETENTION_*
@@ -907,11 +909,13 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 		log.With("controller", "version-check"),
 	))
 
-	// System watch (RFC-114): low disk, stale backup and expiring certificates
-	// set metrics and email the platform administrators. Read-only.
+	// System watch (RFC-114): stopped services, low disk, failed or stale
+	// backups and expiring certificates set metrics and are told to the
+	// platform administrators. It changes nothing.
 	if deps.DB != nil {
-		sys := newSystemCollector(cfg, deps.DB, nil, svc.VersionCheck)
-		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminNotifier(cfg, repos, svc, log), cfg.System.WatchInterval, log))
+		sys := newSystemCollector(cfg, deps.DB, deps.PingRedis, svc.VersionCheck)
+		w.ControllerManager.Register(systemstatus.NewWatcher(sys, newAdminDeliverer(cfg, repos, svc, log), settingsRepo(repos),
+			cfg.System.WatchInterval, log))
 	}
 
 	// Certificate-Transparency discovery — daily, fail-open, PUBLIC-data
@@ -1459,8 +1463,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	// GET /api/v1/audit-logs/verify is pull-based; this controller
 	// runs the same VerifyChain on every active tenant once an hour
 	// and emits an ERROR-level log (SIEM alert keyword
-	// "audit_chain_break") for every break. Closes the MTTD gap for
-	// tamper events where the endpoint is never called.
+	// "audit_chain_break") for every break and tells the platform
+	// administrators. Closes the MTTD gap for tamper events where the
+	// endpoint is never called.
 	w.ControllerManager.Register(controller.NewAuditChainVerifyController(
 		svc.Audit,
 		repos.Tenant,
@@ -1468,6 +1473,9 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			Interval: time.Hour,
 			// PerTenantLimit unset: walk every chain in full. A cap here
 			// left everything past the first 10,000 entries unverified.
+			Notifier:   newAdminDeliverer(cfg, repos, svc, log),
+			Settings:   settingsRepo(repos),
+			AdminChain: adminChain(repos),
 			// Logger: the controller adds its own "controller" attribute.
 			Logger: log,
 		},
