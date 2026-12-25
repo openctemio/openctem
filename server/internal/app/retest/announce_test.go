@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 type oneFinding struct{ f *vulnerability.Finding }
@@ -107,5 +108,45 @@ func TestCleanDetail_FlattensAndBounds(t *testing.T) {
 	}
 	if n := len([]rune(cleanDetail(strings.Repeat("é", 1000)))); n != maxDetail+1 {
 		t.Fatalf("length = %d, want %d (cap + ellipsis)", n, maxDetail+1)
+	}
+}
+
+type peopleCapture struct{ details []string }
+
+func (p *peopleCapture) NotifyRegression(_ context.Context, _, _ shared.ID, _ bool, detail string) {
+	p.details = append(p.details, detail)
+}
+
+// The reason of a retest reaches the ticket, the notification and the notice in
+// the app without the secret in it, also where the text is cut.
+func TestChangeAnnouncer_ReasonWithoutSecret(t *testing.T) {
+	const value = "Kettle7Quarry"
+	at := func(n int, s string) string { return strings.Repeat("a ", n/2) + s }
+	for name, reason := range map[string]string{
+		"assigned":            "still answers with password=" + value,
+		"link":                "https://admin:" + value + "@app.example.test still answers",
+		"link at the cut":     at(maxDetail-24, "https://admin:"+value+"@app.example.test"),
+		"key block":           "-----BEGIN PRIVATE KEY-----\n" + value + "\n-----END PRIVATE KEY-----",
+		"key block, new line": at(maxDetail-60, "-----BEGIN PRIVATE KEY-----\n"+value+"\n"+value+"\n-----END PRIVATE KEY-----"),
+		"control character":   "still answers with password=Kettle7\x00Quarry",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFinding(t)
+			tickets, notes, people := &commentCapture{}, &outboxCapture{}, &peopleCapture{}
+			a := NewChangeAnnouncer(oneFinding{f}, tickets, notes, logger.NewNop())
+			a.SetPeopleNotifier(people)
+			a.Announce(context.Background(), Change{TenantID: f.TenantID(), FindingID: f.ID(), Kind: ChangeRegression, Source: "retest", Detail: reason})
+			if len(tickets.bodies) != 1 || len(notes.params) != 1 || len(people.details) != 1 {
+				t.Fatalf("told: ticket %d, notification %d, people %d", len(tickets.bodies), len(notes.params), len(people.details))
+			}
+			for where, text := range map[string]string{"ticket": tickets.bodies[0], "notification": notes.params[0].Body, "people": people.details[0]} {
+				if strings.Contains(text, "Kettle7") || strings.Contains(text, "Quarry") {
+					t.Errorf("%s: the value is in %q", where, text)
+				}
+			}
+			if !strings.Contains(people.details[0], safetext.RedactionPlaceholder[:5]) {
+				t.Errorf("nothing says that a value was hidden: %q", people.details[0])
+			}
+		})
 	}
 }

@@ -83,6 +83,9 @@ func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Findi
 	}
 	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: e.Texts, Notes: e.Notes,
 		Suspicious: e.Suspicious, Parameter: e.Parameter, Enough: e.Enough})
+	if err == nil {
+		q.Until(ctx)
+	}
 	return q, e, err
 }
 
@@ -114,6 +117,9 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 		}
 	}
 	a := q.Read(first.Content)
+	if ctx.Err() != nil { // the time ended during the search: nothing is kept
+		return ctx.Err()
+	}
 	if a.Why == aicheck.WhyNoAnswer {
 		// Nobody has checked it: asked once more, and then a person looks.
 		return s.failTriage(ctx, run, FailInvalidResponse)

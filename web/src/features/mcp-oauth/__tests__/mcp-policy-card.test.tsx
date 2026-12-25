@@ -137,4 +137,14 @@ describe('MCP policy card', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/each comment waits/)).toBeNull()
   })
+
+  it('says that proof of possession leaves API keys out, and turns them off right there', () => {
+    renderCard()
+    expect(screen.queryByText('API keys are not covered.')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: /Require proof of possession/ }))
+    expect(screen.getByText('API keys are not covered.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off API keys' }))
+    expect(screen.getByRole('switch', { name: 'API keys on the MCP server' })).not.toBeChecked()
+    expect(screen.queryByText('API keys are not covered.')).toBeNull()
+  })
 })

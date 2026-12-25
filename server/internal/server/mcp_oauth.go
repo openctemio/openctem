@@ -98,15 +98,16 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 		// Codes and tokens are stored as HMAC-SHA256 with the application
 		// key; tokens hashed under a previous key keep working during a
 		// rotation.
-		Pepper:      cfg.Encryption.Key,
-		OldPeppers:  cfg.Encryption.PreviousKeys,
-		Fetcher:     mcpoauthapp.NewHTTPMetadataFetcher(),
-		Members:     apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
-		Permissions: apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
-		FullData:    fullData,
-		Audit:       audit,
-		Logger:      log,
-		Policies:    policies,
+		Pepper:       cfg.Encryption.Key,
+		OldPeppers:   cfg.Encryption.PreviousKeys,
+		Fetcher:      mcpoauthapp.NewHTTPMetadataFetcher(),
+		Members:      apikey.NewMembershipChecker(repos.Tenant, repos.User, svc.OrganizationGate),
+		Permissions:  apikey.NewHolderPermissions(repos.Tenant, svc.PermCache),
+		FullData:     fullData,
+		Audit:        audit,
+		Logger:       log,
+		Policies:     policies,
+		SecondFactor: svc.Auth,
 		// Platform-wide verified client hosts (operator list).
 		TrustedClientHosts: cfg.MCP.TrustedClientHosts,
 	})
@@ -119,8 +120,9 @@ func newMCPOAuthService(d *routes.MCPDiscovery, deps *HandlerDeps, log *logger.L
 	// approved with a stolen session must not outlive the credential. The
 	// hook gets one user id and touches only that user.
 	if svc.Auth != nil {
-		svc.Auth.AddSessionsRevokedHook(func(ctx context.Context, userID shared.ID) {
-			_, _ = s.RevokeUserGrants(ctx, userID) // logs its own failure
+		svc.Auth.SessionsRevoked().AddReporting(func(ctx context.Context, userID shared.ID) error {
+			_, err := s.RevokeUserGrants(ctx, userID)
+			return err
 		})
 	}
 	return s

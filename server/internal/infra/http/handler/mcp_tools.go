@@ -226,7 +226,7 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			Name: "list_finding_transitions",
 			Description: "The status moves of a finding this key may make, from the one transition engine every " +
 				"status change uses: each move with allowed, how (direct, an approval request, the duplicate picker), " +
-				"the inputs it needs, or the reason codes why not. Read-only.",
+				"the inputs it needs, or the reason codes why not. Read-only." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolListFindingTransitions,
@@ -406,10 +406,7 @@ func (a findingListArgs) values() (url.Values, error) {
 
 // pageOf normalizes a tool's page and limit.
 func pageOf(page, limit int) (int, int) {
-	if page < 1 {
-		page = 1
-	}
-	return page, clampLimit(limit)
+	return min(max(page, 1), pagination.MaxPage), clampLimit(limit)
 }
 
 // filterInputError turns a findings filter refusal into a tool input error
@@ -487,10 +484,12 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	return untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{"finding_id": id}), nil
 }
 
-// findingAssetName names f's asset for its display title. The finding was
-// read through the key owner's data scope, which admits its asset; the asset
-// is read in the same tenant. cache (may be nil) saves repeat lookups on a
-// page; a failed read leaves the name out.
+// findingAssetName names f's asset for its display title. The person may read
+// the finding without the asset being in their data scope (it is assigned to
+// them, or the asset was moved since): they see its name then, as on the
+// finding's page, and nothing else of it. The read is bound to the tenant
+// only, so call it for a finding the caller already read. cache (may be nil)
+// saves repeat lookups on a page; a failed read leaves the name out.
 func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *vulnerability.Finding, cache map[string]string) string {
 	if h.assets == nil || f.AssetID().IsZero() {
 		return ""
@@ -703,7 +702,8 @@ func (h *MCPHandler) toolListFindingTransitions(ctx context.Context, tenantID st
 	if err != nil {
 		return nil, err
 	}
-	return FindingTransitionsResponse{Status: status.String(), Transitions: transitions}, nil
+	// The names of the moves can be the organization's own words.
+	return untrustedResult(map[string]any{"transitions": transitions}, map[string]any{"finding_id": id, argStatus: status.String()}), nil
 }
 
 // toolExposureChains returns exposure chains narrowed to the key owner's data

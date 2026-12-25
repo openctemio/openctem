@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -32,26 +34,45 @@ type APIKeyRevoker interface {
 // revoker. The zero value is ready to use; wire it at start-up, before
 // requests are served.
 type SessionsRevokedHooks struct {
-	hooks []SessionsRevokedHook
+	hooks []func(ctx context.Context, userID shared.ID) error
 	keys  APIKeyRevoker
 }
 
 // Add appends a hook (nil is ignored).
 func (h *SessionsRevokedHooks) Add(fn SessionsRevokedHook) {
 	if fn != nil {
-		h.hooks = append(h.hooks, fn)
+		h.AddReporting(func(ctx context.Context, userID shared.ID) error { fn(ctx, userID); return nil })
 	}
+}
+
+// AddReporting appends a hook that says when it failed.
+func (h *SessionsRevokedHooks) AddReporting(fn func(ctx context.Context, userID shared.ID) error) {
+	h.hooks = append(h.hooks, fn)
 }
 
 // SetAPIKeyRevoker wires the API key revoker (nil: none).
 func (h *SessionsRevokedHooks) SetAPIKeyRevoker(k APIKeyRevoker) { h.keys = k }
 
-// Run calls every hook in order. A hook has no error to return: each one
-// logs its own failure, and one failing must not stop the others.
-func (h *SessionsRevokedHooks) Run(ctx context.Context, userID shared.ID) {
+// endAccessTimeout bounds what ends a person's other access.
+const endAccessTimeout = 10 * time.Second
+
+// endAccessContext is ctx without its cancellation: ending a person's other
+// access must not stop because the browser that asked for it went away.
+func endAccessContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), endAccessTimeout)
+}
+
+// Run calls every hook in order; one failing does not stop the others. Each
+// logs its own failure. The failures are returned for a caller whose own
+// answer says the access has ended.
+func (h *SessionsRevokedHooks) Run(ctx context.Context, userID shared.ID) error {
+	ctx, cancel := endAccessContext(ctx)
+	defer cancel()
+	errs := make([]error, 0, len(h.hooks))
 	for _, fn := range h.hooks {
-		fn(ctx, userID)
+		errs = append(errs, fn(ctx, userID))
 	}
+	return errors.Join(errs...)
 }
 
 // RevokeAPIKeysIf revokes the user's API keys when asked and returns how many
@@ -92,5 +113,8 @@ func (s *AuthService) AddSessionsRevokedHook(h SessionsRevokedHook) { s.sessions
 func (s *AuthService) SetAPIKeyRevoker(k APIKeyRevoker) { s.sessionsRevoked.SetAPIKeyRevoker(k) }
 
 func (s *AuthService) runSessionsRevokedHook(ctx context.Context, userID shared.ID) {
-	s.sessionsRevoked.Run(ctx, userID)
+	// The credential change itself already refuses what was approved before
+	// it (users.credentials_changed_at), so a failed clean-up is not the
+	// person's problem: the hook logs and audits it.
+	_ = s.sessionsRevoked.Run(ctx, userID)
 }

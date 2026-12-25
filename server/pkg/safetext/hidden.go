@@ -129,7 +129,8 @@ func edges(text string, gaps hiddenGaps) map[int]bool {
 	if len(at) == 0 {
 		return nil
 	}
-	found := joinSpans(find(text))
+	spans, _ := find(text)
+	found := joinSpans(spans)
 	out := map[int]bool{}
 	for _, g := range at {
 		i := sort.Search(len(found), func(i int) bool { return found[i].End > g })

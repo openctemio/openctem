@@ -1,14 +1,16 @@
 package mcpoauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
-	"strings"
 	"time"
+	"unicode/utf8"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -31,7 +33,9 @@ const ConfirmPagePath = "/mcp/confirm/"
 // ErrConfirmationsUnavailable means the service was built without the store.
 var ErrConfirmationsUnavailable = errors.New("write confirmations are not available")
 
-const maxSummaryLen = 12000
+// maxSummaryChars bounds the text shown to the person, in characters, as the
+// table counts them.
+const maxSummaryChars = 12000
 
 // ArgsDigest is the SHA-256 of the canonical JSON of a tool's arguments
 // without confirmation_id (map keys are sorted by encoding/json).
@@ -68,23 +72,38 @@ type SummaryMessage struct {
 	Params map[string]any
 }
 
-// maxSummaryParamsBytes bounds the stored values (the table allows 16 KiB).
-const maxSummaryParamsBytes = 12 * 1024
+// maxSummaryParamsBytes bounds the stored values. The longest text a write
+// tool takes (4000 characters) fits in every script; the table allows 32 KiB.
+const maxSummaryParamsBytes = 28 * 1024
 
 var summaryCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$`)
 
-// valid reports whether the message can be stored; one that cannot is
-// dropped and the English summary alone is kept.
-func (m *SummaryMessage) valid() bool {
-	if m == nil || len(m.Code) > 96 || !summaryCodePattern.MatchString(m.Code) {
-		return false
+// check refuses a message that cannot be stored whole.
+func (m *SummaryMessage) check() error {
+	if len(m.Code) > 96 || !summaryCodePattern.MatchString(m.Code) || len(m.Params) == 0 {
+		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
 	}
-	b, err := json.Marshal(m.Params)
-	return err == nil && len(b) <= maxSummaryParamsBytes
+	// Measured without the HTML escapes of json.Marshal, which the column
+	// does not keep: "<" would count six times.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m.Params); err != nil {
+		return fmt.Errorf("%w: the change cannot be described to the person who confirms it", shared.ErrValidation)
+	}
+	if b.Len() > maxSummaryParamsBytes {
+		return errSummaryTooLong
+	}
+	return nil
 }
 
+// errSummaryTooLong refuses an action the confirmation page could not show
+// whole. Nothing is ever cut: the person would approve what they cannot read.
+var errSummaryTooLong = fmt.Errorf("%w: the text is too long to be shown whole to the person who confirms it; send a shorter one", shared.ErrValidation)
+
 // RequestConfirmationWith is RequestConfirmation with the summary also as a
-// message code and values.
+// message code and values, which the page needs to offer Confirm. An action
+// whose text or values do not fit is refused with shared.ErrValidation.
 func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, tool, digest, summary string, msg *SummaryMessage, actor Actor) (*PendingConfirmation, error) {
 	if s.confirmations == nil {
 		return nil, ErrConfirmationsUnavailable
@@ -95,8 +114,13 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 	// What the person approves must be what is stored: no bidi, zero-width or
 	// tag characters can make the page read differently from the text.
 	summary = safetext.Clean(summary)
-	if len(summary) > maxSummaryLen {
-		summary = strings.ToValidUTF8(summary[:maxSummaryLen], "")
+	if utf8.RuneCountInString(summary) > maxSummaryChars {
+		return nil, errSummaryTooLong
+	}
+	if msg != nil {
+		if err := msg.check(); err != nil {
+			return nil, err
+		}
 	}
 	now := s.now()
 	c := &mcpoauth.Confirmation{
@@ -110,10 +134,8 @@ func (s *Service) RequestConfirmationWith(ctx context.Context, p *Principal, too
 		CreatedAt:  now,
 		ExpiresAt:  now.Add(mcpoauth.ConfirmationTTL),
 	}
-	if msg.valid() {
+	if msg != nil {
 		c.SummaryCode, c.SummaryParams = msg.Code, msg.Params
-	} else if msg != nil {
-		s.log.Warn("mcp confirmation summary message dropped, English summary kept", "tool", tool)
 	}
 	if err := s.confirmations.CreateConfirmation(ctx, c); err != nil {
 		return nil, err

@@ -1758,12 +1758,16 @@ func (s *AssetService) callerIsOwner(ctx context.Context, actingUserID string) b
 
 // listAccessScope is the Layer-2 data scope the asset list applies, shared by
 // the list, the stats and the property facets so the counts a user sees match
-// what they can list. Admins and callers with no user (API keys) are not
-// narrowed. An acting user id that does not parse is refused (fail closed)
-// instead of silently dropping the scope.
+// what they can list. An administrator is not narrowed to scope rows; without
+// a person that is the platform's own work, which says isAdmin. Anybody else
+// who names no person (a key without a user) sees no asset. An acting user id
+// that does not parse is refused.
 func (s *AssetService) listAccessScope(ctx context.Context, tenantID, actingUserID string, isAdmin bool) (assetdom.AccessScope, error) {
 	if actingUserID == "" {
-		return assetdom.AccessScope{}, nil
+		if isAdmin {
+			return assetdom.AccessScope{}, nil
+		}
+		return assetdom.AccessScope{DataScopeUserID: &shared.ID{}}, nil
 	}
 	userID, err := shared.IDFromString(actingUserID)
 	if err != nil {

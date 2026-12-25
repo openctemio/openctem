@@ -136,14 +136,16 @@ func (s *SortOption) SQLWithDefaultAndTieBreaker(defaultSort, idExpr string) str
 	return defaultSort
 }
 
+// MaxPage is the last page a list answers; a larger number is read as it, so
+// Offset never overflows.
+const MaxPage = 100000
+
 // New creates a new Pagination with defaults applied.
 func New(page, perPage int) Pagination {
 	if page < 1 {
 		page = 1
 	}
-	if page > 100000 {
-		page = 100000 // Prevent integer overflow in Offset() calculation
-	}
+	page = min(page, MaxPage)
 	if perPage < 1 {
 		perPage = 20
 	}
