@@ -44,7 +44,7 @@ export function InvitationMailStatus({
       data-state={mail.state}
     >
       {mail.state === 'sending' ? (
-        <Loader2 className="size-4 animate-spin" />
+        <Loader2 className="size-4 animate-spin" /> // label-ok: progress of the send, not a label
       ) : needsLink ? (
         <MailWarning className="size-4 text-warning" />
       ) : (
