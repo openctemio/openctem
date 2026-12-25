@@ -103,6 +103,21 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	if prov.scope == nil {
 		t.Error("the narrow permission lists only the runs in the data scope")
 	}
+
+	// Without a data scope to check against, the narrow permission gets no
+	// run; an unlimited reader (a nil scope from the enforcer) gets them all.
+	narrow := []string{permission.FindingsRead.String(), permission.CIRunsRead.String()}
+	calls := prov.runCalls
+	h.SetProvenanceLister(prov, nil)
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), narrow)
+	if len(resp.Provenance.Runs) != 0 || resp.Provenance.FirstRun != nil || prov.runCalls != calls {
+		t.Errorf("runs without a data scope to check: %+v", resp.Provenance)
+	}
+	h.SetProvenanceLister(prov, allowScope{})
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), narrow)
+	if len(resp.Provenance.Runs) != 2 || prov.scope != nil {
+		t.Errorf("a reader with the whole organization: %+v scope %v", resp.Provenance, prov.scope)
+	}
 }
 
 // fixedStaleAfter is an organization's branch state setting.

@@ -33,6 +33,9 @@ func (h *VulnerabilityHandler) SetProvenanceLister(l FindingProvenanceLister, ds
 func (h *VulnerabilityHandler) findingRuns(ctx context.Context, tenantID shared.ID, fingerprint string) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
 	var scope *shared.DataScope
 	if !middleware.HasPermission(ctx, permission.CIRead.String()) {
+		if h.provenanceScope == nil {
+			return nil, nil, nil // no scope to check against: nothing, not everything
+		}
 		var err error
 		if scope, err = resolveDataScope(ctx, h.provenanceScope, tenantID); err != nil {
 			return nil, nil, err
