@@ -28,18 +28,18 @@ func proposalsOf(t *testing.T, db *postgres.DB, finding string) (pending, withdr
 // the last word: once a person names the branch, the next CI run or scan that
 // does not find it proposes the closing again.
 func TestClosureProposal_ReturnsOnceADefaultBranchIsNamed(t *testing.T) {
-	check := func(t *testing.T, db *postgres.DB, tenant shared.ID, rule string, again func()) {
+	check := func(t *testing.T, db *postgres.DB, org shared.ID, rule string, again func()) {
 		t.Helper()
 		ctx := t.Context()
 		var finding, repoID, branchID string
-		if err := db.QueryRowContext(ctx, `SELECT id, asset_id, branch_id FROM findings WHERE tenant_id = $1 AND rule_id = $2`, tenant.String(), rule).
+		if err := db.QueryRowContext(ctx, `SELECT id, asset_id, branch_id FROM findings WHERE tenant_id = $1 AND rule_id = $2`, org.String(), rule).
 			Scan(&finding, &repoID, &branchID); err != nil {
 			t.Fatal(err)
 		}
 		findings := postgres.NewFindingRepository(db)
 		listed := func(when string, want int) {
 			t.Helper()
-			if n, err := findings.CountClosureProposals(ctx, tenant, nil); err != nil || n != want {
+			if n, err := findings.CountClosureProposals(ctx, org, nil); err != nil || n != want {
 				t.Fatalf("%s: Ready to close lists %d, %v; want %d", when, n, err, want)
 			}
 			var status string
@@ -52,7 +52,7 @@ func TestClosureProposal_ReturnsOnceADefaultBranchIsNamed(t *testing.T) {
 		if _, err := db.ExecContext(ctx, `UPDATE repository_branches SET is_default = false, default_source = NULL WHERE repository_id = $1`, repoID); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := findings.CancelStaleClosureProposals(ctx, tenant); err != nil || n != 1 {
+		if n, err := findings.CancelStaleClosureProposals(ctx, org); err != nil || n != 1 {
 			t.Fatalf("withdrawn %d, %v; want 1", n, err)
 		}
 		if p, w := proposalsOf(t, db, finding); p != 0 || w != 1 {
@@ -72,8 +72,9 @@ func TestClosureProposal_ReturnsOnceADefaultBranchIsNamed(t *testing.T) {
 
 	t.Run("CI run", func(t *testing.T) {
 		r := newCIRuleRig(t)
+		r.ing.SetClosureSettings(reviewClosing{})
 		tool := toolWith("1.0.0", rulesA)
-		gone := ciFinding("Gone", "go.gone", "critical", ctis.FindingTypeVulnerability, "gone.go", 3)
+		gone := ciFinding("Gone", "go.gone", "medium", ctis.FindingTypeVulnerability, "gone.go", 3)
 		stays := ciFinding("Stays", "go.stays", "medium", ctis.FindingTypeVulnerability, "stays.go", 3)
 		r.scan(t, "main", tool, gone, stays)
 		r.scan(t, "main", tool, stays)
@@ -82,10 +83,8 @@ func TestClosureProposal_ReturnsOnceADefaultBranchIsNamed(t *testing.T) {
 
 	t.Run("scan", func(t *testing.T) {
 		rr := newRepoRun(t)
+		rr.r.svc.SetClosureSettings(reviewClosing{})
 		rr.baseline("")
-		if _, err := rr.r.db.ExecContext(t.Context(), `UPDATE findings SET severity = 'critical' WHERE tenant_id = $1 AND rule_id = 'gone'`, rr.tn.tenant.String()); err != nil {
-			t.Fatal(err)
-		}
 		next := func() {
 			cmd := rr.r.runCommand(rr.tn, "semgrep", "", "completed", 0)
 			rr.send(cmd, "a")
