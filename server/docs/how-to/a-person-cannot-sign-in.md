@@ -35,9 +35,9 @@ These are the usual reasons. Ask the person to use the eye button in the passwor
 - **The browser filled in another password.** It may have stored an old one, or one of another account. The person
   deletes the entry in the browser's password manager, types the password once and lets the browser save it.
 - **A typing method for another language was on.** It changes letters while they are typed. The form warns about such
-  letters when a password is chosen.
+  letters when a password is chosen, and at sign-in after a refusal.
 - **Caps Lock.** The password field says when it is on.
-- **A space** was copied with the password.
+- **A space** was copied with the password. The form says so in the same two places.
 
 ## How long a lock lasts
 

@@ -143,7 +143,7 @@ address.
 16. **Console** (R14): a locked account shows until when, the count, and the last failure with its reason. An
     administrator without access to users gets 403 as today.
 17. **Refused with a space** (R15): a password typed with a space at the end is refused, then the sign-in page says that it
-    ends with a space. A right password never shows it.
+    ends with a space. A password that is accepted never shows it.
 
 ## Permissions and isolation
 

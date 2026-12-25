@@ -4,6 +4,7 @@
   right one. The link pages show the address. A link made before the upgrade still works, without it.
 - Where a password is chosen, the form warns about accented or other non-English letters and about a space at the start
   or end. Password fields say when Caps Lock is on.
+- After a refused password the sign-in page and the console's say the same about the one that was typed.
 - A new password is stored in one Unicode form, so the same letters typed on another device match. Existing passwords
   keep working.
 - Every refused password on the sign-in page says that sign-in stops for a while after several failures, also with the

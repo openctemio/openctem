@@ -147,6 +147,9 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
+  // A password was refused in this tab: the field says what is unusual about
+  // the typed one (a space at an end, letters of a typing method).
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
@@ -339,6 +342,7 @@ export function LoginForm({
         t('auth.login.failed', 'Sign-in failed'),
         retryAfterVars(result.retryAfter)
       )
+      if (result.code === 'INVALID_CREDENTIALS') setPasswordRefused(true)
       // Every account's refusal says it, so it tells nobody whether this one is
       // locked, and the person with the right password learns why it may fail.
       setFailure(
@@ -544,6 +548,7 @@ export function LoginForm({
                 <PasswordInput
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
                   autoComplete="current-password"
+                  refused={passwordRefused}
                   disabled={isLoading}
                   {...field}
                 />

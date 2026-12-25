@@ -12,6 +12,11 @@ type PasswordInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'typ
    * may not have meant to type. The warning never refuses the password.
    */
   choosing?: boolean
+  /**
+   * The password was refused at sign-in: the same hints, about what is typed
+   * in the field. They are worked out here, never from the server's answer.
+   */
+  refused?: boolean
 }
 
 export function PasswordInput({
@@ -19,6 +24,7 @@ export function PasswordInput({
   disabled,
   ref,
   choosing = false,
+  refused = false,
   onKeyDown,
   onKeyUp,
   onBlur,
@@ -32,7 +38,7 @@ export function PasswordInput({
     // A key event a browser extension or autofill makes up has no modifier state.
     setCapsLock(e.getModifierState?.('CapsLock') === true)
 
-  const value = choosing && typeof props.value === 'string' ? props.value : ''
+  const value = (choosing || refused) && typeof props.value === 'string' ? props.value : ''
   const hints = [
     capsLock && t('auth.password.capsLock', 'Caps Lock is on.'),
     /[^ -~]/.test(value) &&
@@ -41,7 +47,10 @@ export function PasswordInput({
         'This password has accented or other non-English letters. If you did not mean to type them, turn off your typing method and type it again.'
       ),
     value !== value.trim() &&
-      t('auth.password.outerSpace', 'This password starts or ends with a space.'),
+      t(
+        'auth.password.outerSpace',
+        'This password starts or ends with a space. If you did not mean to type it, remove it.'
+      ),
   ].filter((hint): hint is string => Boolean(hint))
 
   return (

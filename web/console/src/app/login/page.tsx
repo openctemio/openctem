@@ -46,6 +46,8 @@ export default function AdminSignInPage() {
   // After repeated failed sign-ins the API asks for a security check
   // (CAPTCHA_REQUIRED); it is then shown and its token sent along.
   const [captchaRequired, setCaptchaRequired] = useState(false)
+  // A password was refused: the field says what is unusual about the next one.
+  const [passwordRefused, setPasswordRefused] = useState(false)
   // Continue was pressed with a field empty.
   const [missing, setMissing] = useState(false)
   // Continue is live only once React runs the form: before that a click would
@@ -92,6 +94,7 @@ export default function AdminSignInPage() {
         setCaptchaRequired(true)
         setError(t('admin.login.captchaRequired', 'Complete the security check and try again.'))
       } else if (err instanceof AdminApiError && err.status === 401) {
+        setPasswordRefused(true)
         // The API gives one answer for every failed password sign-in. When an
         // identity provider is offered, the page adds the hint itself.
         if (idp) {
@@ -193,6 +196,7 @@ export default function AdminSignInPage() {
                 <PasswordInput
                   id={passwordId}
                   autoComplete="current-password"
+                  refused={passwordRefused}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
