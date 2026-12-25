@@ -175,7 +175,7 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 	n := len(args)
 	args = append(args, reader.String(), limit, offset)
 	rows, err := r.q.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT c.finding_id::text, `+aiCheckGroupKey+`, c.verdict, COALESCE(c.reason_key, ''),
+		SELECT c.finding_id::text, `+aiCheckGroupKey+`, COALESCE(c.verdict, ''), COALESCE(c.reason_key, ''),
 		       COALESCE((SELECT v.reasons->0->>'quote' FROM ai_triage_verdicts v WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       f.severity, COALESCE(f.is_in_kev, false),
 		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = $%d::uuid),

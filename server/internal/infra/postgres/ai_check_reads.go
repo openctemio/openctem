@@ -482,13 +482,21 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 	}
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
-	columns := `c.finding_id::text, ` + aiCheckTitle + `, ` + aiCheckLocation + `, f.severity, f.status, COALESCE(c.kind, ''), COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter`
+	// SECURITY: a row that is held back says that there is an answer and nothing of
+	// it. These come last, in an order that does not tell it either.
 	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
 	rows, err := tx.QueryContext(ctx, `
-		SELECT `+columns+`, c.verdict, COALESCE(c.why, ''), COALESCE((SELECT string_agg(x.r->>'text', E'\n' ORDER BY x.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY x(r, n)
-		                 WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
-		       COALESCE((SELECT t.llm_model FROM ai_triage_results t WHERE t.tenant_id = c.tenant_id AND t.id = c.run_id), ''), COALESCE(d.choice, ''), c.answered_at
-		`+aiCheckAnswers+` AND `+visible+` ORDER BY c.verdict, c.tool, c.check_name, c.finding_id`, args...)
+		SELECT x.id::text, x.title, x.location, x.severity, x.status, x.kind, x.tool, x.name, x.parameter, NOT x.shown,
+		       CASE WHEN x.shown THEN x.verdict ELSE '' END, CASE WHEN x.shown THEN x.why ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT string_agg(e.r->>'text', E'\n' ORDER BY e.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY e(r, n)
+		                 WHERE v.tenant_id = $1 AND v.run_id = x.run_id), '') ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT t.llm_model FROM ai_triage_results t WHERE t.tenant_id = $1 AND t.id = x.run_id), '') ELSE '' END,
+		       CASE WHEN x.shown THEN x.choice ELSE '' END, CASE WHEN x.shown THEN x.answered_at END
+		FROM (SELECT c.finding_id AS id, `+aiCheckTitle+` AS title, `+aiCheckLocation+` AS location, f.severity, f.status, COALESCE(c.kind, '') AS kind,
+		             COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS name, c.parameter, `+aiCheckShown+` AS shown,
+		             c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at
+		      `+aiCheckAnswered+` AND `+visible+`) x
+		ORDER BY x.shown DESC, CASE WHEN x.shown THEN x.verdict END, CASE WHEN x.shown THEN x.tool END, CASE WHEN x.shown THEN x.name END, x.id`, args...)
 	if err != nil {
 		return 0, fmt.Errorf("AI check: %w", err)
 	}
@@ -499,7 +507,8 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 			id string
 			at sql.NullTime
 		)
-		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.Verdict, &e.Why, &e.Reasons, &e.Model, &e.Choice, &at); err != nil {
+		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.HeldBack,
+			&e.Verdict, &e.Why, &e.Reasons, &e.Model, &e.Choice, &at); err != nil {
 			return n, err
 		}
 		if e.Finding, err = shared.IDFromString(id); err != nil {
@@ -513,30 +522,5 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 		}
 		n++
 	}
-	if err := rows.Err(); err != nil {
-		return n, err
-	}
-	// SECURITY: these say that there is an answer and nothing of it, by their order
-	// neither.
-	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
-	held, err := tx.QueryContext(ctx, `SELECT `+columns+` `+aiCheckAnswered+` AND NOT (`+aiCheckShown+`) AND `+visible+` ORDER BY c.finding_id`, args...)
-	if err != nil {
-		return n, fmt.Errorf("AI check: %w", err)
-	}
-	defer held.Close()
-	for held.Next() {
-		e := aicheck.Exported{HeldBack: true}
-		var id string
-		if err := held.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter); err != nil {
-			return n, err
-		}
-		if e.Finding, err = shared.IDFromString(id); err != nil {
-			return n, err
-		}
-		if err := emit(e); err != nil {
-			return n, err
-		}
-		n++
-	}
-	return n, held.Err()
+	return n, rows.Err()
 }
