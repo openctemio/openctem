@@ -46,6 +46,7 @@ func findingReads(t *testing.T) map[string]bool {
 	}
 	parsed := make([]*ast.File, 0, len(files))
 	consts := map[string]string{} // package-level string consts and vars
+	values := map[string]ast.Expr{}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -71,11 +72,14 @@ func findingReads(t *testing.T) map[string]bool {
 				}
 				for i, n := range vs.Names {
 					if i < len(vs.Values) {
-						consts[n.Name] = litText(vs.Values[i])
+						values[n.Name] = vs.Values[i]
 					}
 				}
 			}
 		}
+	}
+	for name, v := range values {
+		consts[name] = sqlText(v, values, map[string]bool{name: true})
 	}
 	out := map[string]bool{}
 	for _, f := range parsed {
@@ -117,12 +121,22 @@ func findingReads(t *testing.T) map[string]bool {
 	return out
 }
 
-func litText(e ast.Expr) string {
+// sqlText is the text of a package-level value, with that of the ones it is made
+// of: a read behind two names is still a read.
+func sqlText(e ast.Expr, values map[string]ast.Expr, seen map[string]bool) string {
 	var b strings.Builder
 	ast.Inspect(e, func(n ast.Node) bool {
-		if x, ok := n.(*ast.BasicLit); ok && x.Kind == token.STRING {
-			s, _ := strconv.Unquote(x.Value)
-			b.WriteString(s + "\n")
+		switch x := n.(type) {
+		case *ast.BasicLit:
+			if x.Kind == token.STRING {
+				s, _ := strconv.Unquote(x.Value)
+				b.WriteString(s + "\n")
+			}
+		case *ast.Ident:
+			if v, ok := values[x.Name]; ok && !seen[x.Name] {
+				seen[x.Name] = true
+				b.WriteString(sqlText(v, values, seen))
+			}
 		}
 		return true
 	})
@@ -264,6 +278,8 @@ var findingReadsReviewed = map[string]string{
 	"AssetRepository.selectQuery":                              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AssetRiskQueueRepository.RefreshRollups":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AttachmentRepository.MarkOrphans":                         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"AttachmentRepository.ListPurgeable":                       "system: the retention sweep asks only whether the finding of an attachment still exists; nothing of the finding is returned",
+	"AttachmentRepository.DeletePurgeable":                     "system: the retention sweep asks once more whether the finding of an attachment still exists; writes only",
 	"BusinessUnitRepository.RecalculateCounts":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.FindingsByFingerprints":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"CIRunRepository.RejudgeCommits":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -344,6 +360,9 @@ var findingReadsReviewed = map[string]string{
 	"FindingEvidenceRepository.forAIFacts":                     "by-id read of what is recorded for findings the caller loaded; the AI services check the person's access to each one first",
 	"FindingEvidenceRepository.State":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.LinkAliasCollisions":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingIssueLinkRepository.DeriveByFingerprints":          "writer: links the findings of an ingest batch with each other; only counts are returned",
+	"FindingIssueLinkRepository.DeriveByIDs":                   "system: the link backfill command; only counts are returned",
+	"FindingIssueLinkRepository.planTenant":                    "system: the link backfill command counts what it would link; only counts are returned",
 	"FindingIssueLinkRepository.ListLinkableIDs":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.ReportedByOpenGroup":           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingIssueLinkRepository.TenantsWithLinkableFindings":   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
