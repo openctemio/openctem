@@ -23,7 +23,7 @@ import (
 //   - not stated: the sources are a guess from the tool's name. A tool of one
 //     kind did that kind; of a tool of several kinds nothing is known.
 
-// ciToolKindsCTE lists the kinds each catalogue tool can do, by lower-case
+// ciToolKindsCTE lists the kinds each catalog tool can do, by lower-case
 // name: the platform's tools and those of tenant $1. The container kind is
 // listed too: a tool of images and dependencies does more than one.
 const ciToolKindsCTE = `tool_kinds AS MATERIALIZED (
