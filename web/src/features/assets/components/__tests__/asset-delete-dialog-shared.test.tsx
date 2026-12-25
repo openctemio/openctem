@@ -21,10 +21,10 @@ function renderDialog(props: Partial<React.ComponentProps<typeof AssetDeleteDial
 }
 
 describe('AssetDeleteDialogShared', () => {
-  it('names the asset and says the delete cannot be undone', () => {
+  it('names the asset and says the delete can be undone right after', () => {
     renderDialog()
     expect(screen.getByText('Delete the asset "api.example.com"?')).toBeInTheDocument()
-    expect(screen.getByText(/This cannot be undone/)).toBeInTheDocument()
+    expect(screen.getByText(/You can undo this right after deleting/)).toBeInTheDocument()
   })
 
   it('deletes only after the exact asset name is typed', async () => {
