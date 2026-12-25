@@ -31,10 +31,10 @@ const maxProposalEvidenceBytes = 4096
 // proposalEligibleSQL is true for a pending proposal that a person may still
 // confirm: the finding is open (a status a platform close starts from), not
 // a secret or a protected source, and not seen after the proposal's
-// evidence.
+// evidence. Status and branch are compared in a form no index serves, for the
+// reason given at proposalFindingSQL.
 var proposalEligibleSQL = `p.state = 'pending'
-	AND f.status IN ` + autoResolveFromSQL + `
-	AND f.branch_id IS NULL
+	AND (f.status IN ` + autoResolveFromSQL + ` AND f.branch_id IS NULL) IS TRUE
 	AND f.source NOT IN ` + coverageProtectedSources + `
 	AND NOT ` + secretFindingSQL("f") + `
 	AND COALESCE(f.last_seen_at, f.created_at) <= p.evidence_at`
@@ -126,8 +126,8 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 }
 
 // proposalFindingSQL joins the finding f of proposal p. The organization is
-// compared in a form no index serves, so the finding is always looked up by
-// its id: with table statistics from before the data grew, the database would
+// compared in a form no index serves, which leaves the finding's id as the way
+// to it: with table statistics from before the data grew, the database would
 // otherwise compare every proposal with every open finding.
 const proposalFindingSQL = `f.id = p.finding_id AND (f.tenant_id = p.tenant_id) IS TRUE`
 
