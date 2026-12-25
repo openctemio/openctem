@@ -99,7 +99,7 @@ func (r *defaultRig) want(t *testing.T, when, rule string, open bool) {
 func (r *defaultRig) wantCommit(t *testing.T, number int) {
 	t.Helper()
 	var sha string
-	if err := r.db.QueryRow(`SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT last_commit_sha FROM repository_branches WHERE repository_id = $1 AND name = 'develop'`, r.repo.String()).Scan(&sha); err != nil {
 		t.Fatal(err)
 	}
 	if sha != fmt.Sprintf("%040d", number) {
@@ -109,7 +109,7 @@ func (r *defaultRig) wantCommit(t *testing.T, number int) {
 
 func (r *defaultRig) branchRow(t *testing.T, branch, rule string) (s string) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT o.status FROM finding_branch_occurrences o JOIN repository_branches b ON b.id = o.branch_id
+	if err := r.db.QueryRowContext(t.Context(), `SELECT o.status FROM finding_branch_occurrences o JOIN repository_branches b ON b.id = o.branch_id
 		JOIN findings f ON f.id = o.finding_id WHERE f.tenant_id = $1 AND b.name = $2 AND f.rule_id = $3`,
 		r.tenant.String(), branch, rule).Scan(&s); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func (r *defaultRig) branchRow(t *testing.T, branch, rule string) (s string) {
 
 func (r *defaultRig) lines(t *testing.T, rule, reason string) (n int) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT count(*) FROM finding_activities a JOIN findings f ON f.id = a.finding_id
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM finding_activities a JOIN findings f ON f.id = a.finding_id
 		WHERE f.tenant_id = $1 AND f.rule_id = $2 AND a.changes->>'reason' = $3`, r.tenant.String(), rule, reason).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestOrder_CrossedPipelines(t *testing.T) {
 // A finding only an old pipeline reports was never known: it is stored open.
 func TestOrder_OldPipelineAddsWhatNobodyKnew(t *testing.T) {
 	r, k, x := closedRig(t)
-	r.whole(t, "develop", 2001, "", k, x, odFinding("go.unknown", 30))
+	r.whole(t, "develop", 2000, "", k, x, odFinding("go.unknown", 30))
 	r.want(t, "first seen by an old pipeline", "go.unknown", true)
 	r.whole(t, "develop", 2003, "", k)
 	r.want(t, "a newer pipeline does not report it", "go.unknown", false)
@@ -316,7 +316,9 @@ func TestOrder_NextAttemptOfARun(t *testing.T) {
 	r.want(t, "the second attempt of an old run does not know it", "go.new", true)
 	again(2003, k, x)
 	r.want(t, "the second attempt of the newest run reports it", "go.back", true)
-	r.want(t, "the second attempt of the newest run no longer reports it", "go.new", false)
+	r.want(t, "the second attempt scans the same commit, whose first one reported it", "go.new", true)
+	r.whole(t, "develop", 2004, "", k)
+	r.want(t, "the next pipeline no longer reports it", "go.new", false)
 }
 
 // The next run brings a finding whose status does not match the newest commit
