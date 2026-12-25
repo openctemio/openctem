@@ -6,6 +6,7 @@ import { Counter } from '@/components/ui/counter'
 import { initials } from '@/lib/initials'
 import { MetricStrip } from '@/features/shared/components/metric-strip'
 import { BranchVsDefault } from './branch-vs-default'
+import { BreakText } from '@/features/shared/components/break-text'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { slaStateClass } from '@/lib/sla-colors'
 import { HealthStatus } from '@/components/ui/health-status'
@@ -2189,7 +2190,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               </div>
               <div className="min-w-0">
                 <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h1 className="min-w-0 text-page break-words">{repository.name}</h1>
+                  <h1 className="min-w-0 text-page break-words">
+                    <BreakText>{repository.name}</BreakText>
+                  </h1>
                   <Tag variant="plain" label={scmProviderLabel(repository.scm_provider)} />
                   <Badge variant={repository.status === 'active' ? 'outline' : 'secondary'}>
                     {STATUS_LABELS[repository.status]}
