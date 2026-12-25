@@ -161,7 +161,7 @@ describe('InviteUserDialog', () => {
       await fillAndSend()
       const status = await screen.findByTestId('invitation-mail')
       await waitFor(() => expect(status).toHaveTextContent(text))
-      expect(mockFollow).toHaveBeenCalledWith('acme', 'inv7', expect.any(AbortSignal))
+      expect(mockFollow).toHaveBeenCalledWith('inv7', expect.any(AbortSignal))
       expect(status.textContent?.includes(useLink)).toBe(needsLink)
       expect(screen.getByTestId('invitation-link')).toBeInTheDocument()
     })

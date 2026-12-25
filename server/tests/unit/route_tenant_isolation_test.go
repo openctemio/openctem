@@ -187,7 +187,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/findings/{id}/ticket-route":   "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	// What became of an invitation's e-mail: another organization's invitation
 	// answers like an unknown one.
-	"GET /api/v1/tenants/{tenant}/invitations/{invitationId}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
+	"GET /api/v1/organization/invitations/{invitation_id}/email": "test: TestGetInvitationEmail_OtherOrganizationLikeUnknown",
 	// The kind of a campaign id: each kind's service reads by tenant and id, and
 	// another organization's id answers the one 404 of every refusal.
 	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
