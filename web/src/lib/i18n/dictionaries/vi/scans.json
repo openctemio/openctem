@@ -614,6 +614,7 @@
   "scans.ci.gateField.mode": "Chế độ",
   "scans.ci.gateField.modes": "Chế độ theo phát hiện",
   "scans.ci.gateField.new_findings_only": "Chỉ phát hiện mới",
+  "scans.ci.gatePolicy.add": "Thêm chính sách",
   "scans.ci.gatePolicy.addScoped": "Thêm chính sách cho đơn vị kinh doanh hoặc kho mã",
   "scans.ci.gatePolicy.addTitle": "Thêm chính sách cổng",
   "scans.ci.gatePolicy.alwaysOnBody": "Bí mật bị commit luôn làm pipeline thất bại. Rủi ro được chấp nhận, dương tính giả và loại trừ luôn được tôn trọng khi còn hiệu lực. Trình quét không chạy được sẽ làm pipeline thất bại.",
