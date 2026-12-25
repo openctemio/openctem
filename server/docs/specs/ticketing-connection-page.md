@@ -121,6 +121,39 @@ Where each line comes from:
 | Last ticket | the newest link the platform created on the connection |
 | Last problem | the stored create refusal of each kind, and the creates held after a failure |
 
+## The page
+
+The header has the name, the site, the state, **Check now** and the same menu as the row in the list. The name in
+the list opens the page. Below: the lines (R1), then the projects (R8). The buttons on the lines:
+
+| Line | Button | When |
+|---|---|---|
+| Login | Update API token | the login was refused |
+| | Add API token | there is no token |
+| | Enter API token | the stored token cannot be read |
+| Rights | Choose project | there is no default project |
+| Finding moves, ticket follows | Change | it is off |
+| Ticket moves, finding follows | Turn on, after the same question as in the list | it is off |
+| | Set up webhook | the site cannot be read |
+| | Choose project | no project is set |
+| Last ticket | none; the ticket itself is a link | |
+| Last problem | Open mapping | a field was refused and one mapping made the ticket |
+
+- A line without a button says what to do and who can do it. A missing right is named, then: "Ask a Jira
+  administrator to give this account the right."
+- A question mark is only for what is not known. "None", "None yet", a solved problem and what is off have the
+  neutral sign.
+- Check now is in the header only, so that it is always at the same place. It is not shown for a connection
+  that is disconnected.
+- The check by itself (R10) is for a login that is old or was never checked, and only for a person who may press
+  Check now. A reader's page starts nothing and shows no error.
+- The stored result decides, not the opened page: every finished test ends the reason for another one, whoever
+  started it. The page reads the stored state before it decides. A test that ends without a stored result (the
+  request failed), or that still runs when the person comes back, is not started again within 24 hours.
+- When Jira did not answer the last test, the platform already tries again by itself and the page does not.
+- An issue type that is stored as a number is Jira's id, not its name. The row stays, without the number, and
+  says that the name of the issue type is not known.
+
 ## Out of scope
 
 - The end date of the token, and a mapping draft made from a connection's earlier settings: two following
@@ -130,4 +163,9 @@ Where each line comes from:
 
 ## Tests
 
-Filled in with the code.
+| Scenario | Test |
+|---|---|
+| 1 to 6, 9, 10 | `TestDescribeConnection`, `ticketing_status_db_test.go`, `ticketing_status_test.go` |
+| 1 to 7, 8, 11 on the page | `ticketing-connection-page.test.tsx` |
+| R6 | `ticketing-state.test.tsx` |
+| 12 | pictures at 390 px |

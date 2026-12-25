@@ -81,6 +81,16 @@ var ErrCoverageBusy = errors.New("coverage run of this capability still active")
 
 // StartCoverage starts one capability on the targets, as the system.
 func (s *Service) StartCoverage(ctx context.Context, in CoverageInput) (*CoverageResult, error) {
+	sent, names := asSent(in.Targets)
+	in.Targets = sent
+	res, err := s.startCoverage(ctx, in)
+	if res != nil {
+		res.Kept, res.Deferred, res.Refused = names.own(res.Kept), names.own(res.Deferred), names.ownRefused(res.Refused)
+	}
+	return res, err
+}
+
+func (s *Service) startCoverage(ctx context.Context, in CoverageInput) (*CoverageResult, error) {
 	if in.TenantID.IsZero() || len(in.Targets) == 0 {
 		return nil, fmt.Errorf("%w: tenant and targets are required", shared.ErrValidation)
 	}

@@ -3,6 +3,7 @@ package bountyprogram
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -66,17 +67,31 @@ func (f *fakeRepo) ReplaceScope(_ context.Context, w bp.ScopeWrite) error {
 	return nil
 }
 
-func (f *fakeRepo) SetStatus(_ context.Context, p *bp.Program, st scopedom.Status) error {
+func (f *fakeRepo) SetStatus(_ context.Context, p *bp.Program, st scopedom.Status, waiting []shared.ID) error {
 	for _, e := range f.entries {
 		if e.ProgramID() != nil && e.ProgramID().Equals(p.ID) {
-			if st == scopedom.StatusActive {
+			switch {
+			case slices.Contains(waiting, e.ID()):
+				e.Widen(p.AcceptedBy.String(), 1, time.Now())
+			case st == scopedom.StatusActive:
 				e.Activate()
-			} else {
+			default:
 				e.Deactivate()
 			}
 		}
 	}
 	return nil
+}
+
+func (f *fakeRepo) OwnScope(ctx context.Context, tenantID shared.ID) ([]scopedom.Pattern, error) {
+	entries, err := f.TenantEntries(ctx, tenantID)
+	var out []scopedom.Pattern
+	for _, e := range entries {
+		if !e.IsProgramEntry() && (e.IsActive() || e.IsPending()) {
+			out = append(out, scopedom.Pattern{Type: e.TargetType(), Pattern: e.Pattern()})
+		}
+	}
+	return out, err
 }
 
 func (f *fakeRepo) GetByID(_ context.Context, tenantID, id shared.ID) (*bp.Program, error) {
@@ -196,6 +211,45 @@ func input() Input {
 		ScopeText: paste, Rules: bp.Rules{RateLimitRPS: 5}, Visibility: "public"}
 }
 
+type allAssets bool
+
+func (a allAssets) SeesAllAssets(context.Context, string) (bool, error) { return bool(a), nil }
+
+// The entry that overlaps the organization's own scope waits when the importer
+// has a limited data scope; the others take effect.
+func TestImport_LimitedPersonWaitsOnOwnScope(t *testing.T) {
+	ctx, tenant := context.Background(), shared.NewID()
+	for name, access := range map[string]AssetAccess{"limited": allAssets(false), "not wired": nil} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFakeRepo()
+			own, _ := scopedom.NewEntry(tenant, scopedom.TargetTypeDomain, "*.admin.acme.example", "", "o", scopedom.EntryOptions{MaxTier: scopedom.TierActive})
+			repo.entries[own.ID()] = own
+			svc := NewService(repo, fullData(false), nil)
+			if access != nil {
+				svc.SetAssetAccess(access)
+			}
+			pv, err := svc.Preview(ctx, tenant, input(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := input()
+			in.AcceptTermsSHA256 = pv.TermsSHA256
+			p, _, err := svc.Import(ctx, tenant, shared.NewID(), in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries, _ := repo.Entries(ctx, tenant, p.ID)
+			got := map[string]bool{}
+			for _, e := range entries {
+				got[e.Pattern()] = e.IsActive()
+			}
+			if len(got) != 2 || got["*.acme.example"] || !got["shop.other.example"] {
+				t.Errorf("in effect: %v", got)
+			}
+		})
+	}
+}
+
 func TestPreviewAndImport(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
@@ -206,6 +260,7 @@ func TestPreviewAndImport(t *testing.T) {
 	n := &notes{}
 	svc := NewService(repo, fullData(false), nil)
 	svc.SetNotifier(n)
+	svc.SetAssetAccess(allAssets(true))
 
 	pv, err := svc.Preview(ctx, tenant, input(), nil)
 	if err != nil {

@@ -127,6 +127,11 @@ func newAuthzPolicyHarness(t *testing.T) *authzPolicyHarness {
 		scanapp.WithScopeExclusionFilter(scopeapp.NewService(nil, postgres.NewScopeExclusionRepository(db), nil, log)),
 		scanapp.WithScanZones(postgres.NewScanZoneRepository(db), nil)))
 
+	scopeSvc := scopeapp.NewService(postgres.NewScopeTargetRepository(db),
+		postgres.NewScopeExclusionRepository(db),
+		postgres.NewAssetRepository(db), log)
+	scopeSvc.SetCoverage(nil, unrestrictedScope{})
+
 	router := infrahttp.NewChiRouter()
 	Register(router, Handlers{
 		Sensor:    handler.NewSensorHandler(sensorapp.NewSensorService(postgres.NewSensorRepository(db), auditSvc, log), v, log),
@@ -138,10 +143,8 @@ func newAuthzPolicyHarness(t *testing.T) *authzPolicyHarness {
 			app.NewScannerTemplateService(postgres.NewScannerTemplateRepository(db), "authz-policy-template-signing-key-0123456789", log), v, log),
 		ContentSource: handler.NewContentSourceHandler(contentsourceapp.NewService(postgres.NewContentSourceRepository(db),
 			nil, nil, nil, auditSvc, log), log),
-		Command: commandHandler,
-		Scope: handler.NewScopeHandler(scopeapp.NewService(postgres.NewScopeTargetRepository(db),
-			postgres.NewScopeExclusionRepository(db),
-			postgres.NewAssetRepository(db), log), v, log),
+		Command:      commandHandler,
+		Scope:        handler.NewScopeHandler(scopeSvc, v, log),
 		BusinessUnit: buHandler,
 		// Not about step-up (step_up_db_test.go is): every session is fresh.
 		StepUp: alwaysSteppedUp{},

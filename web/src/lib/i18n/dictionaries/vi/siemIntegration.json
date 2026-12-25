@@ -6,7 +6,7 @@
   "siemIntegration.columns.endpoint": "Điểm cuối bộ thu thập",
   "siemIntegration.columns.name": "Tên",
   "siemIntegration.columns.status": "Trạng thái",
-  "siemIntegration.description": "Chuyển tiếp phát hiện, mức độ phơi nhiễm, lượt quét và vi phạm SLA tới Splunk qua HTTP Event Collector.",
+  "siemIntegration.description": "Chuyển tiếp phát hiện, điểm phơi nhiễm và vi phạm SLA tới Splunk qua HTTP Event Collector.",
   "siemIntegration.empty.description": "Thêm Splunk HTTP Event Collector để bắt đầu chuyển tiếp sự kiện bảo mật tới SIEM của bạn.",
   "siemIntegration.empty.title": "Chưa chuyển tiếp sự kiện nào",
   "siemIntegration.errorTitle": "chuyển tiếp sự kiện",

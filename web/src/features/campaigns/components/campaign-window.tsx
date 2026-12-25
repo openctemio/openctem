@@ -9,14 +9,16 @@
  */
 
 import { formatDate } from '@/lib/app-locale'
+import { parseDateOnly } from '@/lib/date-only'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { cn } from '@/lib/utils'
 import type { CampaignListItem } from '../api/campaigns-api'
+import { isAfterEndDay } from '../lib/past-end'
 
 /** The year is dropped only for a date in this year of a window inside one year. */
 function short(iso: string, withYear = false): string {
-  const d = new Date(iso)
+  const d = parseDateOnly(iso)
   const thisYear = d.getFullYear() === new Date().getFullYear()
   return formatDate(d, {
     day: 'numeric',
@@ -29,10 +31,7 @@ const OPEN_STAGES = new Set(['plan', 'work', 'report', 'verify', 'on_hold'])
 
 /** True when an open campaign's end or due date has passed. */
 export function isPastEnd(c: Pick<CampaignListItem, 'end_date' | 'stage'>, now = Date.now()) {
-  if (!c.end_date || !OPEN_STAGES.has(c.stage)) return false
-  const end = Date.parse(c.end_date)
-  // The end date is a whole day: late from the day after.
-  return Number.isFinite(end) && end + 86_400_000 <= now
+  return OPEN_STAGES.has(c.stage) && isAfterEndDay(c.end_date, now)
 }
 
 export function CampaignWindow({
@@ -51,7 +50,7 @@ export function CampaignWindow({
   const reversed = !!start && !!end && Date.parse(end) < Date.parse(start)
   if (start && end) {
     // A window across two years shows both, else "Dec 20 to Jan 10" reads backwards.
-    const years = new Date(start).getFullYear() !== new Date(end).getFullYear()
+    const years = parseDateOnly(start).getFullYear() !== parseDateOnly(end).getFullYear()
     text = t('campaigns.window.range', '{start} to {end}', {
       start: short(start, years),
       end: short(end, years),

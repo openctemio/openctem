@@ -3,11 +3,15 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -34,7 +38,22 @@ type AuditChainVerifyControllerConfig struct {
 	// leaves every entry past it unverified, so only set one deliberately.
 	PerTenantLimit int
 
+	// Notifier tells the platform administrators about new breaks; nil: only
+	// the log and the metric do.
+	Notifier adminnotice.Deliverer
+	// Settings keeps what they were told across restarts; nil: this process
+	// only.
+	Settings platformsetting.Repository
+	// AdminChain is the administrators' own audit log; nil: not walked.
+	AdminChain adminChainVerifier
+
 	Logger *logger.Logger
+}
+
+// adminChainVerifier is the verification of the administrators' audit log
+// (admin.AuditLogRepository).
+type adminChainVerifier interface {
+	VerifyChain(ctx context.Context) (*admin.AuditChainReport, error)
 }
 
 // AuditChainVerifyController periodically walks audit_log_chain for
@@ -53,6 +72,7 @@ type AuditChainVerifyControllerConfig struct {
 //     break".
 //  2. Exposes a metric via the Manager's metrics sink so alerting
 //     systems can threshold on sustained drift.
+//  3. Tells the platform administrators once (audit_chain_notice.go).
 //
 // The FK on audit_log_chain.audit_log_id → audit_logs.id is
 // ON DELETE RESTRICT (see 000154_audit_hash_chain.up.sql), so DB-
@@ -72,6 +92,8 @@ type AuditChainVerifyController struct {
 	// changed identity is always alerted immediately. Reconcile runs serially per
 	// controller (the Manager calls it one at a time), so no lock is needed.
 	alertedBreaks map[string]struct{}
+
+	told *adminnotice.Memory[toldBreaks]
 }
 
 // NewAuditChainVerifyController wires the controller.
@@ -92,21 +114,26 @@ func NewAuditChainVerifyController(
 	if cfg.Logger == nil {
 		cfg.Logger = logger.NewNop()
 	}
+	log := cfg.Logger.With("controller", "audit-chain-verify")
 	return &AuditChainVerifyController{
 		audit:         auditSvc,
 		tenants:       tenantRepo,
 		config:        cfg,
-		logger:        cfg.Logger.With("controller", "audit-chain-verify"),
+		logger:        log,
 		alertedBreaks: make(map[string]struct{}),
+		told:          adminnotice.NewMemory[toldBreaks](cfg.Settings, AuditChainStateKey, log),
 	}
 }
 
-// breakKey is the stable identity of a single break: same tenant + audit_log +
+// breakKey is the stable identity of a single break: same chain + audit_log +
 // position + reason is "the same break". A change to any part (or a brand-new
 // break) yields a new key and therefore a fresh alert.
-func breakKey(tid shared.ID, b audit.ChainBreak) string {
-	return fmt.Sprintf("%s|%s|%d|%s", tid.String(), b.AuditLogID, b.ChainPosition, b.Reason)
+func breakKey(chain string, b audit.ChainBreak) string {
+	return fmt.Sprintf("%s|%s|%d|%s", chain, b.AuditLogID, b.ChainPosition, b.Reason)
 }
+
+// Exclusive: one replica walks the chains, so a break is told once.
+func (c *AuditChainVerifyController) Exclusive() bool { return true }
 
 // Name returns the controller name.
 func (c *AuditChainVerifyController) Name() string {
@@ -138,13 +165,23 @@ func (c *AuditChainVerifyController) Reconcile(ctx context.Context) (int, error)
 	// could skip it.
 	tenantIDs = append([]shared.ID{auditdom.SystemChainTenantID}, tenantIDs...)
 
+	walk := chainWalk{breaks: map[string][]audit.ChainBreak{}, verified: map[string]bool{}}
+	if c.config.AdminChain != nil {
+		walk.listed = append(walk.listed, adminChainID)
+	}
+	for _, tid := range tenantIDs {
+		walk.listed = append(walk.listed, tid.String())
+	}
+	// Also after a partial run: what it found is not held back.
+	defer func() { c.tell(ctx, walk) }()
+
 	processed := 0
 	totalBreaks := 0
 	newBreaks := 0
 	// current holds every break seen this run, so next run can tell a persisting
 	// break (already alerted) from a fresh one.
 	current := make(map[string]struct{})
-	for _, tid := range tenantIDs {
+	for _, chain := range walk.listed {
 		if ctx.Err() != nil {
 			// Partial run: keep the previous alert-dedup state intact (do NOT
 			// commit `current`, which only covers the tenants walked so far) so
@@ -152,53 +189,27 @@ func (c *AuditChainVerifyController) Reconcile(ctx context.Context) (int, error)
 			return processed, ctx.Err()
 		}
 
-		res, err := c.audit.VerifyChain(ctx, tid, c.config.PerTenantLimit)
+		breaks, err := c.verify(ctx, chain)
 		if err != nil {
 			c.logger.Error("audit chain verify call failed",
-				"tenant_id", tid.String(),
+				"tenant_id", chain,
 				"error", err,
 			)
+			for key := range c.alertedBreaks {
+				if strings.HasPrefix(key, chain+"|") {
+					current[key] = struct{}{}
+				}
+			}
 			continue
 		}
 		processed++
-
-		if !res.OK {
-			totalBreaks += len(res.Breaks)
-			// Emit one structured log per break so SIEM alert rules can fire
-			// independently. We deliberately do NOT log the full payload of the
-			// broken row — that content itself may be attacker-controlled and we
-			// don't want to echo it into the SIEM verbatim.
-			for _, b := range res.Breaks {
-				key := breakKey(tid, b)
-				current[key] = struct{}{}
-				metrics.AuditChainBreaksTotal.WithLabelValues(b.Reason).Inc()
-
-				if _, alreadyAlerted := c.alertedBreaks[key]; alreadyAlerted {
-					// Known, still-unremediated break — log without the `alert`
-					// keyword so the SIEM does not re-page for a condition it has
-					// already been told about (avoids drowning a genuine new
-					// tamper alert in repeats of a benign migration-era break).
-					c.logger.Warn("audit chain break still present",
-						"tenant_id", tid.String(),
-						"audit_log_id", b.AuditLogID,
-						"chain_position", b.ChainPosition,
-						"reason", b.Reason,
-					)
-					continue
-				}
-
-				newBreaks++
-				c.logger.Error("audit chain break detected",
-					"tenant_id", tid.String(),
-					"audit_log_id", b.AuditLogID,
-					"chain_position", b.ChainPosition,
-					"reason", b.Reason,
-					// Alerting hint: SIEM rules should match on this keyword +
-					// ERROR level to page on-call.
-					"alert", "audit_chain_break",
-				)
-			}
+		walk.verified[chain] = true
+		if len(breaks) == 0 {
+			continue
 		}
+		walk.breaks[chain] = breaks
+		totalBreaks += len(breaks)
+		newBreaks += c.logBreaks(chain, breaks, current)
 	}
 	// Commit the dedup state only after a complete walk.
 	c.alertedBreaks = current
@@ -207,7 +218,7 @@ func (c *AuditChainVerifyController) Reconcile(ctx context.Context) (int, error)
 	case newBreaks > 0:
 		c.logger.Error("audit chain verification detected breaks this run",
 			"tenants_processed", processed,
-			"tenants_total", len(tenantIDs),
+			"tenants_total", len(walk.listed),
 			"total_breaks", totalBreaks,
 			"new_breaks", newBreaks,
 		)
@@ -216,14 +227,76 @@ func (c *AuditChainVerifyController) Reconcile(ctx context.Context) (int, error)
 		// (dashboards/audit) without paging.
 		c.logger.Warn("audit chain breaks still present (already alerted)",
 			"tenants_processed", processed,
-			"tenants_total", len(tenantIDs),
+			"tenants_total", len(walk.listed),
 			"total_breaks", totalBreaks,
 		)
 	default:
 		c.logger.Debug("audit chain verification clean",
 			"tenants_processed", processed,
-			"tenants_total", len(tenantIDs),
+			"tenants_total", len(walk.listed),
 		)
 	}
 	return processed, nil
+}
+
+// verify walks one chain and lists its breaks.
+func (c *AuditChainVerifyController) verify(ctx context.Context, chain string) ([]audit.ChainBreak, error) {
+	if chain == adminChainID {
+		rep, err := c.config.AdminChain.VerifyChain(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]audit.ChainBreak, 0, len(rep.Breaks))
+		for _, b := range rep.Breaks {
+			out = append(out, audit.ChainBreak{AuditLogID: b.ID, ChainPosition: b.Position, Reason: b.Reason})
+		}
+		return out, nil
+	}
+	id, err := shared.IDFromString(chain)
+	if err != nil {
+		return nil, err
+	}
+	res, err := c.audit.VerifyChain(ctx, id, c.config.PerTenantLimit)
+	if err != nil || res.OK {
+		return nil, err
+	}
+	return res.Breaks, nil
+}
+
+// logBreaks emits one structured log per break so SIEM alert rules can fire
+// independently, and returns how many are new. The payload of the broken row
+// is never logged: that content may be attacker-controlled.
+func (c *AuditChainVerifyController) logBreaks(chain string, breaks []audit.ChainBreak, current map[string]struct{}) int {
+	fresh := 0
+	for _, b := range breaks {
+		key := breakKey(chain, b)
+		current[key] = struct{}{}
+		metrics.AuditChainBreaksTotal.WithLabelValues(b.Reason).Inc()
+
+		if _, alreadyAlerted := c.alertedBreaks[key]; alreadyAlerted {
+			// Known, still-unremediated break: logged without the `alert`
+			// keyword so the SIEM does not page again for a condition it has
+			// already been told about (avoids drowning a genuine new tamper
+			// alert in repeats of a benign migration-era break).
+			c.logger.Warn("audit chain break still present",
+				"tenant_id", chain,
+				"audit_log_id", b.AuditLogID,
+				"chain_position", b.ChainPosition,
+				"reason", b.Reason,
+			)
+			continue
+		}
+
+		fresh++
+		c.logger.Error("audit chain break detected",
+			"tenant_id", chain,
+			"audit_log_id", b.AuditLogID,
+			"chain_position", b.ChainPosition,
+			"reason", b.Reason,
+			// Alerting hint: SIEM rules should match on this keyword +
+			// ERROR level to page on-call.
+			"alert", "audit_chain_break",
+		)
+	}
+	return fresh
 }

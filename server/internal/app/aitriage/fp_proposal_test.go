@@ -103,7 +103,7 @@ func TestAITriage_FalsePositiveNeedsEvidenceAndASecondLook(t *testing.T) {
 			h.svc.SetUseCases(fakeUseCases{set: autoApply()})
 			p := &fakeProposer{}
 			h.svc.SetFalsePositiveProposer(p)
-			h.llm.resp = `{"severity_assessment":"` + string(c.severity) + `","risk_score":50,"exploitability":"medium","false_positive_likelihood":0.99,
+			h.llm.resp = `{"severity_assessment":"` + string(c.severity) + `","severity_justification":"j","risk_score":50,"exploitability":"medium","false_positive_likelihood":0.99,
 "false_positive_reason":"r","false_positive_evidence":` + c.evidence + `,"priority_rank":50,"summary":"s"}`
 			h.llm.second = c.second
 			f := h.finding(t, vulnerability.FindingSourceSAST, nil)

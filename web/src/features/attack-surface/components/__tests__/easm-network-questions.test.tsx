@@ -311,6 +311,71 @@ describe('Is this network yours? table', () => {
   })
 })
 
+describe('without access to all assets', () => {
+  const reason = 'Saying whether a network is yours needs access to all assets.'
+
+  it('Ours and Not ours are off and say why; the addresses can still be marked', async () => {
+    api.get.mockImplementation(byUrl({ ...questions(), can_answer_networks: false }))
+    const user = userEvent.setup()
+    wrap(<EASMDecidePanel />)
+    await screen.findByRole('table', { name: 'Is this network yours?' })
+    const row = rowOf('AS64497')
+    for (const name of ['AS64497 Example Hosting is ours', 'AS64497 Example Hosting is not ours']) {
+      const button = within(row).getByRole('button', { name })
+      expect(button).toBeDisabled()
+      await user.hover(button.parentElement as HTMLElement)
+      expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0)
+      await user.unhover(button.parentElement as HTMLElement)
+    }
+    await user.click(
+      within(row).getByRole('button', { name: 'Actions for AS64497 Example Hosting' })
+    )
+    const only = await screen.findByRole('menuitem', { name: 'Mark only this address not ours' })
+    expect(only).not.toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('checkbox', { name: 'Select AS64497 Example Hosting' }))
+    expect(screen.getByRole('button', { name: 'Mark as ours' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Mark as not ours' })).toBeDisabled()
+  })
+
+  it.each([
+    [true, 'on with access'],
+    [false, 'off without it'],
+  ])('the question on a group in the own list follows it too (%s: %s)', async (may) => {
+    const body = questions()
+    const address = { asset_id: 'a5', address: '203.0.113.5', resolved_from: ['www.example.com'] }
+    const own = {
+      ...network('AS64498', 'Example Own Net', ['203.0.113.5'], ['www.example.com']),
+      kind: 'network',
+      shared: false,
+      ask_network: true,
+    }
+    const card = { ...body.cards[0]!, count: 1, addresses: [address], groups: [own] }
+    api.get.mockImplementation(byUrl({ ...body, cards: [card], can_answer_networks: may }))
+    wrap(<EASMDecidePanel />)
+    const question = await screen.findByTestId('decide-network-question')
+    for (const name of ['Ours', 'Not ours']) {
+      const button = within(question).getByRole('button', { name })
+      if (may) expect(button).toBeEnabled()
+      else expect(button).toBeDisabled()
+    }
+  })
+
+  it('without scope write, Not ours in More is off with the reason', async () => {
+    perms.scopeWrite = false
+    api.get.mockImplementation(byUrl({ ...questions(), can_answer_networks: false }))
+    const user = userEvent.setup()
+    wrap(<EASMDecidePanel />)
+    await screen.findByRole('table', { name: 'Is this network yours?' })
+    await user.click(
+      within(rowOf('AS64497')).getByRole('button', { name: 'Actions for AS64497 Example Hosting' })
+    )
+    const item = await screen.findByRole('menuitem', { name: /^Not ours/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent(reason)
+  })
+})
+
 describe('Review empty state', () => {
   it('never says "Nothing to decide" while a network question is open', async () => {
     // Even an older server whose total left the questions out.

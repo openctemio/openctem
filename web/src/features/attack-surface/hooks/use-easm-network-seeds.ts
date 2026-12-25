@@ -27,6 +27,7 @@ export function useEASMNetworkSeeds() {
   return {
     seeds: data?.items ?? [],
     max: data?.max ?? 50,
+    canAnswer: data?.can_answer_networks !== false,
     error,
     isLoading: isLoading || modulesLoading,
     mutate,

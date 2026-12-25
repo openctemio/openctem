@@ -66,7 +66,11 @@ type fakeMaskingInputs struct {
 	then func(*fakeMaskingInputs)
 }
 
-func (f *fakeMaskingInputs) BundleInput(_ context.Context, tenantID shared.ID, fd *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+func (f *fakeMaskingInputs) AssetNames(context.Context, shared.ID, *vulnerability.Finding) ([]string, error) {
+	return nil, f.err
+}
+
+func (f *fakeMaskingInputs) MaskerInput(_ context.Context, tenantID shared.ID, fd *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
 	f.conns = append(f.conns, conn)
 	f.tenants = append(f.tenants, tenantID)
 	if f.err != nil {

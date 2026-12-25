@@ -24,6 +24,7 @@ import {
   Inbox,
   KeyRound,
   Pencil,
+  Radar,
   Power,
   PowerOff,
   Trash2,
@@ -51,8 +52,15 @@ import {
   useScopeTargetProvidersApi,
   useScopeTargetsApi,
 } from '../api/use-scope-api'
+import { countsUnknown } from '../lib/status-counts'
 import type { ApiScopeTarget } from '../api/scope-api.types'
 import type { AssetEdge } from '@/features/assets/types/asset.types'
+import {
+  blockedBy,
+  changeBlocked,
+  correctionBlocked,
+  noFurtherNamesText,
+} from '../lib/change-access'
 import { scopeErrorMessage } from '../lib/scope-codes'
 import { noLongerOursPattern } from '../lib/exclusion-kind'
 import {
@@ -133,7 +141,7 @@ interface ScopeEntriesTableProps {
    */
   onNoLongerOurs?: (entry: ApiScopeTarget) => void
   /** Every entry counted per status, as the list's own answer carries them. */
-  onStatusCounts?: (counts: Record<string, number> | undefined) => void
+  onStatusCounts?: (counts: Record<string, number> | undefined, unknown: boolean) => void
 }
 
 export function ScopeEntriesTable({
@@ -171,7 +179,7 @@ export function ScopeEntriesTable({
     }),
     [query.search, kind, query.status, provider]
   )
-  const { data, isLoading } = useScopeTargetsApi({
+  const { data, error, isLoading } = useScopeTargetsApi({
     ...listFilters,
     page: query.page,
     per_page: query.perPage,
@@ -190,9 +198,10 @@ export function ScopeEntriesTable({
   }))
   const entries = data?.data ?? []
   const statusCounts = data?.status_counts
+  const noCounts = countsUnknown({ data, error })
   useEffect(() => {
-    onStatusCounts?.(statusCounts)
-  }, [statusCounts, onStatusCounts])
+    onStatusCounts?.(statusCounts, noCounts)
+  }, [statusCounts, noCounts, onStatusCounts])
 
   const [editEntry, setEditEntry] = useState<ApiScopeTarget | null>(null)
   const [deleteEntry, setDeleteEntry] = useState<ApiScopeTarget | null>(null)
@@ -226,20 +235,38 @@ export function ScopeEntriesTable({
         },
       ]
     }
+    const blocked = changeBlocked(t, e)
+    const correction = correctionBlocked(t, e)
     // A replaced entry keeps its history as it was: it is not edited.
     const out: RowAction[] =
       st === 'superseded'
         ? []
         : [
-            {
+            blockedBy(correction, {
               label: t('scope.entries.act.edit', 'Edit'),
               icon: Pencil,
               onClick: () => setEditEntry(e),
               permission: Permission.ScopeWrite,
-            },
+            }),
           ]
+    const add = (action: RowAction) => out.push(blockedBy(blocked, action))
+    if (e.discovery_off === 'can_turn_on') {
+      add({
+        label: t('scope.entries.act.discover', 'Find further names'),
+        icon: Radar,
+        onClick: () =>
+          void act(
+            () => updateScopeTarget(id, { discovery: true }),
+            t('scope.entries.toast.discovers', '{pattern} finds further names.', {
+              pattern: e.pattern ?? '',
+            }),
+            t('scope.existing.failed', 'The change was not saved.')
+          ),
+        permission: Permission.ScopeWrite,
+      })
+    }
     if (st === 'active') {
-      out.push({
+      add({
         label: t('scope.entries.act.deactivate', 'Deactivate'),
         icon: PowerOff,
         onClick: () =>
@@ -261,7 +288,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'pending' && !needsApproval) {
-      out.push({
+      add({
         label: t('scope.existing.putInEffect', 'Put in effect'),
         icon: Power,
         onClick: () =>
@@ -274,7 +301,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'inactive') {
-      out.push({
+      add({
         label: t('scope.entries.act.activate', 'Activate (may need approval)'),
         icon: Power,
         onClick: () =>
@@ -293,7 +320,7 @@ export function ScopeEntriesTable({
       })
     }
     if (st === 'expired' || (st === 'active' && e.expires_at)) {
-      out.push({
+      add({
         label: t('scope.entries.act.extend', 'Extend by {n} days (may need approval)', {
           n: renewDays,
         }),
@@ -312,7 +339,7 @@ export function ScopeEntriesTable({
       })
     }
     if (onNoLongerOurs && noLongerOursPattern(e)) {
-      out.push({
+      add({
         label: t('scope.entries.act.noLongerOurs', 'No longer ours'),
         icon: Ban,
         onClick: () => onNoLongerOurs(e),
@@ -327,14 +354,16 @@ export function ScopeEntriesTable({
         permission: Permission.CIWrite,
       })
     }
-    out.push({
-      label: t('confirm.remove', 'Remove'),
-      icon: Trash2,
-      onClick: () => setDeleteEntry(e),
-      destructive: true,
-      separatorBefore: true,
-      permission: Permission.ScopeDelete,
-    })
+    out.push(
+      blockedBy(correction, {
+        label: t('scope.entries.act.remove', 'Remove'),
+        icon: Trash2,
+        onClick: () => setDeleteEntry(e),
+        destructive: true,
+        separatorBefore: true,
+        permission: Permission.ScopeDelete,
+      })
+    )
     return out
   }
 
@@ -364,6 +393,11 @@ export function ScopeEntriesTable({
               </span>
             }
           />
+          {row.original.discovery_off && (
+            <p className="text-xs text-muted-foreground in-data-[slot=mobile-card-title]:hidden">
+              {noFurtherNamesText(t, row.original.discovery_off === 'can_turn_on')}
+            </p>
+          )}
           <ManagedByCITrust entry={row.original} />
         </div>
       ),
@@ -543,7 +577,11 @@ export function ScopeEntriesTable({
               <ScopeRowCard
                 pattern={e.pattern ?? ''}
                 status={entryStatusChip(e)}
-                summary={t('scope.col.covers', 'Covers {what}', { what: coversText(e, t) })}
+                summary={
+                  e.discovery_off
+                    ? noFurtherNamesText(t, e.discovery_off === 'can_turn_on')
+                    : t('scope.col.covers', 'Covers {what}', { what: coversText(e, t) })
+                }
                 facts={[
                   scopeTargetTypeLabel(e.target_type ?? '', t),
                   ...(e.expires_at ? [expiryText(e.expires_at, undefined, t)] : []),
@@ -614,7 +652,7 @@ export function ScopeEntriesTable({
           'confirm.scopeEntry.removeDesc',
           'Scans stop reaching what only this entry covers. Assets under it and their findings and history stay, flagged as out of scope. Adding it back needs approval.'
         )}
-        confirmText={t('confirm.remove', 'Remove')}
+        confirmText={t('scope.entries.act.remove', 'Remove')}
         destructive
         isLoading={removing}
         handleConfirm={async () => {

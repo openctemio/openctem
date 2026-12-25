@@ -679,16 +679,17 @@ func scanStatusCounts(rows *sql.Rows) (map[scope.Status]int64, error) {
 // FindByPattern returns the tenant's unlimited entry with this type and
 // pattern (an active entry past its expiry reads as expired), or nil.
 func (r *ScopeTargetRepository) FindByPattern(ctx context.Context, tenantID shared.ID, targetType scope.TargetType, pattern string) (*scope.Existing, error) {
-	query := `SELECT id, CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW() THEN 'expired' ELSE status END
+	query := `SELECT id, CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW() THEN 'expired' ELSE status END, program_id
 		FROM scope_targets
 		WHERE tenant_id = $1 AND target_type = $2 AND pattern = $3 AND ports = '' AND protocol = ''`
 	return findExisting(r.db.QueryRowContext(ctx, query, tenantID.String(), targetType.String(), pattern))
 }
 
-// findExisting scans an (id, status) row; no row is nil.
+// findExisting scans an (id, status, program_id) row; no row is nil.
 func findExisting(row *sql.Row) (*scope.Existing, error) {
 	var id, status string
-	if err := row.Scan(&id, &status); err != nil {
+	var program sql.NullString
+	if err := row.Scan(&id, &status, &program); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -698,7 +699,15 @@ func findExisting(row *sql.Row) (*scope.Existing, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse scope row id: %w", err)
 	}
-	return &scope.Existing{ID: parsed, Status: scope.Status(status)}, nil
+	out := &scope.Existing{ID: parsed, Status: scope.Status(status)}
+	if program.Valid {
+		pid, err := shared.IDFromString(program.String)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse scope row program id: %w", err)
+		}
+		out.ProgramID = &pid
+	}
+	return out, nil
 }
 
 // ListAddressPatterns returns the tenant's address, CIDR and range entries

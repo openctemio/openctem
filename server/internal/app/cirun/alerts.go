@@ -15,6 +15,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // Notifier is the slice of the notification outbox the alert job needs.
@@ -202,13 +203,13 @@ func (j *AlertJob) notify(ctx context.Context, tenantID shared.ID, a cirun.Alert
 	switch {
 	case a.Kind == cirun.AlertTokenRefusals:
 		aggregate = "tenant"
-		url = "/settings/scanning/ci"
+		url = weblink.CIRefusals
 	case a.PipelineID != nil:
 		aggregate = "ci_pipeline"
-		url = "/sensors?mode=runner&pipeline=" + a.PipelineID.String()
+		url = weblink.CIPipeline(a.PipelineID.String())
 	default:
 		aggregate = "repository"
-		url = "/sensors?mode=runner&view=coverage"
+		url = weblink.CICoverage
 	}
 	meta := map[string]any{"kind": string(a.Kind)}
 	if a.Repository != "" {

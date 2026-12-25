@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/openctemio/openctem/server/internal/infra/llm"
 	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
@@ -19,6 +20,85 @@ import (
 // for a person to look at, and files nothing whoever asked.
 func fpTriageAs(s vulnerability.Severity) string {
 	return strings.Replace(fpTriageJSON, `"severity_assessment":"high"`, `"severity_assessment":"`+s.String()+`"`, 1)
+}
+
+// pressModel answers the analysis and the question for a ground.
+type pressModel struct {
+	analysis, ground string
+	err              error
+	asked            int
+}
+
+func (*pressModel) Name() string    { return "small" }
+func (*pressModel) Model() string   { return "small-1" }
+func (*pressModel) Validate() error { return nil }
+func (m *pressModel) Complete(_ context.Context, r llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	out := &llm.CompletionResponse{Content: m.analysis, PromptTokens: 30, CompletionTokens: 10, TotalTokens: 40}
+	if asksAgain(r) {
+		return &llm.CompletionResponse{Content: agrees}, nil
+	}
+	if !asksForGround(r) {
+		return out, nil
+	}
+	m.asked++
+	out.Content = m.ground
+	return out, m.err
+}
+
+// A request rests on evidence: a likelihood alone files nothing. The result of
+// the press is kept either way.
+func TestAITriage_ARequestNeedsEvidence(t *testing.T) {
+	fp := says("likely_false_positive", notThere)
+	for name, tc := range map[string]struct {
+		evidence EvidenceReader
+		ground   string
+		err      error
+		mode     aidom.UseCaseMode
+		asked    int
+		filed    int
+		notFiled string
+	}{
+		"with evidence":           {evidence: webEvidence(true), ground: fp, asked: 1, filed: 1},
+		"no evidence of its kind": {evidence: webEvidence(false), ground: fp, asked: 1, notFiled: aitriagedom.NotFiledNoEvidence},
+		"real after all":          {evidence: webEvidence(true), ground: says("real", notThere), asked: 1, notFiled: aitriagedom.NotFiledNoEvidence},
+		"a quote nobody sent":     {evidence: webEvidence(true), ground: says("likely_false_positive", "made up"), asked: 1, notFiled: aitriagedom.NotFiledNoEvidence},
+		"no answer":               {evidence: webEvidence(true), err: errors.New("away"), asked: 1, notFiled: aitriagedom.NotFiledNoAnswer},
+		"evidence cannot be read": {evidence: fakeEvidence{err: errors.New("away")}, notFiled: aitriagedom.NotFiledNoAnswer},
+		"nothing reads evidence":  {notFiled: aitriagedom.NotFiledNoEvidence},
+		"suggestions ask no more": {evidence: webEvidence(true), ground: fp, mode: aidom.UseCaseSuggest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newEgressHarness(t)
+			model := &pressModel{analysis: fpTriageAs(vulnerability.SeverityMedium), ground: tc.ground, err: tc.err}
+			h.svc.llmFactory = fakeFactory{p: model}
+			h.svc.SetCheckQuestions(nil, tc.evidence)
+			set := autoApply()
+			set.Ceiling = "restricted"
+			if tc.mode != "" {
+				set.Mode = tc.mode
+			}
+			h.svc.SetUseCases(fakeUseCases{set: set})
+			proposer := &fakeProposer{}
+			h.svc.SetFalsePositiveProposer(proposer)
+			f, err := vulnerability.NewFinding(h.tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityMedium, "msg")
+			require.NoError(t, err)
+			f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
+			h.findings[f.ID()] = f
+			row, err := aitriagedom.NewTriageResult(h.tenantID, f.ID(), aitriagedom.TriageTypeManual, nil)
+			require.NoError(t, err)
+			require.NoError(t, h.triage.Create(context.Background(), row))
+			require.NoError(t, h.svc.ProcessTriage(context.Background(), row.ID(), h.tenantID, f.ID()))
+			require.Equal(t, aitriagedom.TriageStatusCompleted, row.Status())
+			require.Equal(t, "s", row.AnalysisSummary())
+			require.Equal(t, tc.asked, model.asked)
+			require.Equal(t, tc.filed, proposer.calls)
+			require.Equal(t, tc.notFiled, row.NotFiled())
+			require.Equal(t, 40*(1+tc.asked), row.TotalTokens(), "both questions are counted")
+			if tc.filed == 1 {
+				require.Contains(t, proposer.rationale, notThere, "who decides reads the quote")
+			}
+		})
+	}
 }
 
 type rightsNow struct {
@@ -70,6 +150,7 @@ func TestAITriage_TheRequestersRightsWhenTheResultIsUsed(t *testing.T) {
 			h := newEgressHarness(t)
 			useCase := autoApply()
 			useCase.Mode = tc.mode
+			useCase.Ceiling = "restricted"
 			h.svc.SetUseCases(fakeUseCases{set: useCase})
 			proposer := &countingProposer{}
 			h.svc.SetFalsePositiveProposer(proposer)

@@ -304,7 +304,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	// Four-eyes approvals of the console's catastrophic actions: every
 	// request and decision e-mails the administrators like a roster change.
-	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
+	// On the console pool: the app role may not read the approvals.
+	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
+	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
@@ -419,6 +421,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	runLogs := runlogapp.NewService(repos.RunLog, commandLogs)
 	commandHandler.SetRunLog(runLogs)
 	commandHandler.SetFindingScope(svc.DataScope)
+	commandHandler.SetReaderNames(readerNames(svc.DataScope, repos))
+	sensorHandler.SetReaderNames(readerNames(svc.DataScope, repos))
 	commandHandler.SetCoverageEvaluator(svc.Ingest)
 
 	// Sensor authentication and the services the protocol v2 control handler
@@ -981,6 +985,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
 		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),
 
@@ -1014,7 +1019,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Docs: handler.NewDocsHandler("api/openapi/swagger.yaml"),
 
 		// Admin Auth (API Key authentication for Admin UI)
-		AdminAuth: handler.NewAdminAuthHandler(log),
+		AdminAuth: handler.NewAdminAuthHandler(log).WithApprovals(adminApprovalRepo.Waiting),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
 			WithRosterNotifier(adminConsoleSvc).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
@@ -1026,7 +1031,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			func(ctx context.Context) (postgres.OpsSnapshot, error) {
 				return postgres.ReadOpsSnapshot(ctx, deps.DB.DB)
 			},
-			repos.Admin, shippedSchemaVersion(log), log),
+			repos.Admin, shippedSchemaVersion(log), log).
+			WithApprovals(adminApprovalRepo.Waiting),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
 			postgres.NewPlatformUserDirectory(deps.DB),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),
@@ -1266,6 +1272,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		handlers.Limits = handler.NewLimitsHandler(svc.Entitlement, adminConsoleSvc, log)
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
 	}
+	if svc.AIBudget != nil {
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
+	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.
 	{
@@ -1344,6 +1353,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
 			approvals.SetReaderNames(readerNames(svc.DataScope, repos))
 			approvals.SetViaLabels(repos.ViaLabel)
+			approvals.SetGroups(svc.Scan)
 			handlers.Scan.SetApprovals(approvals)
 		}
 	}
@@ -1587,6 +1597,10 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	}
 	if svc.SensorGrant != nil {
 		svc.SensorGrant.SetStepUpGate(gate)
+	}
+	if svc.Ingest != nil {
+		// Applying sensor results without a job instead of holding them.
+		svc.Ingest.SetStepUpGate(gate)
 	}
 	if svc.TenantAI != nil {
 		// Widening automatic AI triage.
@@ -1904,6 +1918,7 @@ func newEASMHandler(repos *Repositories, svc *Services, log *logger.Logger) *han
 		return t.Name(), nil
 	})
 	review.SetConfirmScope(newConfirmScope(repos, svc))
+	review.SetEntryNames(newEntryNames(svc))
 	review.SetAssets(repos.Asset) // decisions may name assets (the skipped targets of a scan)
 	h.SetReview(review, audit)
 	// Suggestion cards (research/117): addresses behind in-scope names and
@@ -1919,6 +1934,8 @@ func newEASMHandler(repos *Repositories, svc *Services, log *logger.Logger) *han
 			// "Retry" makes an address's network lookup due again; a
 			// sensor runs it (the platform looks nothing up).
 			decisions.SetLookupQueue(repos.Attribution)
+			decisions.SetEntryNames(newEntryNames(svc))
+			decisions.SetFullAccess(svc.Scope)
 			h.SetAddressDecisions(decisions)
 		}
 	}
@@ -2097,7 +2114,17 @@ func newAssetAttributionHandler(repos *Repositories, svc *Services, log *logger.
 	}
 	h.SetDecisionEffects(easmDecisionEffects(repos, svc, log))
 	h.SetConfirmScope(newConfirmScope(repos, svc))
+	h.SetEntryNames(newEntryNames(svc))
 	return h
+}
+
+// newEntryNames leaves the entries of a private program out of the answers to
+// people who may not see that program.
+func newEntryNames(svc *Services) easmapp.EntryNames {
+	if svc.BountyProgram == nil {
+		return easmapp.EntryNames{}
+	}
+	return easmapp.NewEntryNames(svc.BountyProgram)
 }
 
 // newConfirmScope makes a person's confirmation add the asset's exact scope
@@ -2107,7 +2134,9 @@ func newConfirmScope(repos *Repositories, svc *Services) *easmapp.ConfirmScope {
 	if svc.Scope == nil || svc.ActiveGate == nil || svc.Tenant == nil {
 		return nil
 	}
-	return easmapp.NewConfirmScope(svc.Scope, svc.Tenant, repos.Asset, svc.ActiveGate)
+	c := easmapp.NewConfirmScope(svc.Scope, svc.Tenant, repos.Asset, svc.ActiveGate)
+	c.SetEntryNames(newEntryNames(svc))
+	return c
 }
 
 // newAssetImportHandler builds the asset import handler with its audit trail.

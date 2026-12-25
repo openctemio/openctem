@@ -29,6 +29,13 @@ describe('gate of a pipeline without a default-branch result', () => {
     expect(screen.getByText('Failing on a merge request')).toBeInTheDocument()
   })
 
+  it('says that a tag’s result is on no branch, without an empty name', () => {
+    render(<GateLabel gate="none" other={{ gate: 'failing', branch: '', request: false, at }} />)
+    expect(screen.getByText('Failing on a run without a branch')).toHaveClass('text-destructive')
+    render(<GateLabel gate="none" other={{ gate: 'passing', request: false, at }} />)
+    expect(screen.getByText('Passing on a run without a branch')).toBeInTheDocument()
+  })
+
   it('keeps the default branch’s own result, and "No gate yet" without any', () => {
     render(
       <GateLabel gate="passing" other={{ gate: 'failing', branch: 'x', request: false, at }} />

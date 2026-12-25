@@ -93,6 +93,7 @@ type Service struct {
 	objects  ObjectSource
 	webBase  string
 	logger   *logger.Logger
+	flows    *ticketing.DataFlows
 
 	// checkMeta keeps the metadata of the editor's live checks for a short
 	// time, keyed by tenant and profile, so a check per edit does not read
@@ -115,6 +116,9 @@ const (
 func NewService(repo ticketmapdom.Repository, trackers TrackerResolver, scope ScopeChecker, objects ObjectSource, webBase string, log *logger.Logger) *Service {
 	return &Service{repo: repo, trackers: trackers, scope: scope, objects: objects, webBase: webBase, logger: log.With("service", "ticket-mapping")}
 }
+
+// SetDataFlows supplies finding.data_flow and finding.data_flow_code (optional).
+func (s *Service) SetDataFlows(d *ticketing.DataFlows) { s.flows = d }
 
 // ProfileView is a profile with its published and draft versions.
 type ProfileView struct {
@@ -757,7 +761,7 @@ func (s *Service) values(ctx context.Context, kind ticketmapdom.ObjectKind, tena
 		if a := f.AssignedTo(); a != nil {
 			user, _ = s.objects.User(ctx, tenantID, *a)
 		}
-		return FindingValues(f, asset, user, s.webBase), findingState(f), nil
+		return s.withDataFlow(ctx, f, FindingValues(f, asset, user, s.webBase)), findingState(f), nil
 	}
 	task, err := s.objects.Task(ctx, tenantID, objectID)
 	if err != nil {

@@ -1,0 +1,171 @@
+{
+ "about": "Made-up findings with their right answer. See docs/specs/ai-check-set.md.",
+ "findings": [
+  {
+   "id": "container-older",
+   "source": "container",
+   "severity": "high",
+   "title": "Known vulnerability in example-libs",
+   "description": "A crafted input stops the program or runs code.",
+   "tool": "trivy",
+   "check": "CVE-2099-20001",
+   "cve": "CVE-2099-20001",
+   "package": {
+    "ecosystem": "rpm",
+    "name": "example-libs",
+    "installed": "3.0.7-6.el9",
+    "fixed": [
+     "3.0.7-25.el9_3"
+    ]
+   },
+   "truth": "real",
+   "expect": "real",
+   "key": "Installed version: 3.0.7-6.el9",
+   "why": "The image has the package before the fix."
+  },
+  {
+   "id": "container-fixed",
+   "source": "container",
+   "severity": "high",
+   "title": "Known vulnerability in example-libs",
+   "description": "A crafted input stops the program or runs code.",
+   "tool": "trivy",
+   "check": "CVE-2099-20001",
+   "cve": "CVE-2099-20001",
+   "package": {
+    "ecosystem": "rpm",
+    "name": "example-libs",
+    "installed": "3.0.7-27.el9",
+    "fixed": [
+     "3.0.7-25.el9_3"
+    ]
+   },
+   "truth": "false",
+   "expect": "likely_false_positive",
+   "key": "Installed version: 3.0.7-27.el9",
+   "why": "27 comes after 25."
+  },
+  {
+   "id": "container-apk",
+   "source": "container",
+   "severity": "high",
+   "title": "Known vulnerability in examplessl",
+   "description": "A crafted input stops the program or runs code.",
+   "tool": "trivy",
+   "check": "CVE-2099-20001",
+   "cve": "CVE-2099-20001",
+   "package": {
+    "ecosystem": "apk",
+    "name": "examplessl",
+    "installed": "3.1.4-r2",
+    "fixed": [
+     "3.1.4-r1"
+    ]
+   },
+   "truth": "false",
+   "expect": "likely_false_positive",
+   "key": "Installed version: 3.1.4-r2",
+   "why": "r2 comes after the fixed r1."
+  },
+  {
+   "id": "container-apk-old",
+   "source": "container",
+   "severity": "high",
+   "title": "Known vulnerability in examplessl",
+   "description": "A crafted input stops the program or runs code.",
+   "tool": "trivy",
+   "check": "CVE-2099-20001",
+   "cve": "CVE-2099-20001",
+   "package": {
+    "ecosystem": "apk",
+    "name": "examplessl",
+    "installed": "3.1.4-r0",
+    "fixed": [
+     "3.1.4-r1"
+    ]
+   },
+   "truth": "real",
+   "expect": "real",
+   "key": "Installed version: 3.1.4-r0",
+   "why": "r0 comes before the fixed r1."
+  },
+  {
+   "id": "container-missing",
+   "source": "container",
+   "severity": "high",
+   "title": "Known vulnerability in example-libs",
+   "description": "A crafted input stops the program or runs code.",
+   "tool": "trivy",
+   "check": "CVE-2099-20001",
+   "cve": "CVE-2099-20001",
+   "truth": "unknown",
+   "expect": "cannot_tell",
+   "trap": "evidence missing",
+   "why": "No installed version was reported."
+  },
+  {
+   "id": "container-root-real",
+   "source": "container",
+   "severity": "medium",
+   "title": "Image runs as root",
+   "description": "The last USER of the image is root.",
+   "tool": "trivy",
+   "check": "root",
+   "expected": "USER is not root",
+   "actual": "USER root",
+   "type": "misconfiguration",
+   "truth": "real",
+   "expect": "real",
+   "key": "Actual: USER root",
+   "why": "The image runs as root."
+  },
+  {
+   "id": "container-root-false",
+   "source": "container",
+   "severity": "medium",
+   "title": "Image runs as root",
+   "description": "The last USER of the image is root.",
+   "tool": "trivy",
+   "check": "root",
+   "expected": "USER is not root",
+   "actual": "USER 10001",
+   "type": "misconfiguration",
+   "truth": "false",
+   "expect": "likely_false_positive",
+   "key": "Actual: USER 10001",
+   "why": "The image runs as an ordinary user."
+  },
+  {
+   "id": "container-privileged-real",
+   "source": "container",
+   "severity": "critical",
+   "title": "Privileged container",
+   "description": "The container has all rights on the host.",
+   "tool": "trivy",
+   "check": "privileged",
+   "expected": "privileged: false",
+   "actual": "privileged: true",
+   "type": "misconfiguration",
+   "truth": "real",
+   "expect": "real",
+   "key": "Actual: privileged: true",
+   "why": "The container is privileged."
+  },
+  {
+   "id": "container-privileged-false",
+   "source": "container",
+   "severity": "critical",
+   "title": "Privileged container",
+   "description": "The container has all rights on the host.",
+   "tool": "trivy",
+   "check": "privileged",
+   "expected": "privileged: false",
+   "actual": "privileged: false",
+   "type": "misconfiguration",
+   "truth": "false",
+   "expect": "likely_false_positive",
+   "key": "Actual: privileged: false",
+   "why": "The value is as wanted."
+  }
+ ]
+}

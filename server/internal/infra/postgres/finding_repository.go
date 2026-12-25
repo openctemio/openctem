@@ -1983,31 +1983,45 @@ func (r *FindingRepository) UpsertBranchOccurrences(ctx context.Context, tenantI
 	// gen_random_uuid() for the PK; the JOIN to findings resolves the canonical
 	// finding row by fingerprint, and the JOIN to repository_branches both
 	// validates the branch exists and supplies the denormalized repository_id.
-	const query = `
+	// A sighting of a CI run that a newer run of the branch follows
+	// (ci_run_order.go) comes in as auto_fixed: it opens nothing again and is
+	// not the last commit. Nothing is recorded for a closed finding that the
+	// newer run never saw on the branch.
+	ctes, status, skip := "", "'open'", ""
+	args := []any{tenantID.String(), pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits)}
+	if run := items[0].CIRunID; !run.IsZero() {
+		const known = `EXISTS (SELECT 1 FROM finding_branch_occurrences ko WHERE ko.finding_id = f.id AND ko.branch_id = b.id)`
+		ctes = "WITH " + newerScansCTE("$6")
+		status = "CASE WHEN " + known + " AND " + scannedNewerSQL("f") + " THEN 'auto_fixed' ELSE 'open' END"
+		skip = "WHERE NOT (f.status = 'resolved' AND " + scannedNewerSQL("f") + " AND NOT " + known + ")"
+		args = append(args, run.String())
+	}
+	query := ctes + `
 		INSERT INTO finding_branch_occurrences (
 			tenant_id, finding_id, branch_id, repository_id, status,
 			first_seen_scan_id, first_commit_sha, last_seen_scan_id, last_commit_sha
 		)
-		SELECT f.tenant_id, f.id, b.id, b.repository_id, 'open',
+		SELECT f.tenant_id, f.id, b.id, b.repository_id, ` + status + `,
 			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, ''),
 			NULLIF(inp.scan_id, ''), NULLIF(inp.commit_sha, '')
 		FROM unnest($2::text[], $3::uuid[], $4::text[], $5::text[])
 			AS inp(fingerprint, branch_id, scan_id, commit_sha)
 		JOIN findings f ON f.tenant_id = $1 AND f.fingerprint = inp.fingerprint
 		JOIN repository_branches b ON b.id = inp.branch_id
+		` + skip + `
 		ORDER BY inp.fingerprint COLLATE "C", inp.branch_id::text COLLATE "C"
 		ON CONFLICT (finding_id, branch_id) DO UPDATE SET
 			last_seen_at = NOW(),
 			last_seen_scan_id = EXCLUDED.last_seen_scan_id,
-			last_commit_sha = EXCLUDED.last_commit_sha,
-			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed'
+			last_commit_sha = CASE WHEN EXCLUDED.status = 'open' THEN EXCLUDED.last_commit_sha
+			                       ELSE finding_branch_occurrences.last_commit_sha END,
+			status = CASE WHEN finding_branch_occurrences.status = 'auto_fixed' AND EXCLUDED.status = 'open'
 			              THEN 'open' ELSE finding_branch_occurrences.status END,
 			updated_at = NOW()
 	`
 
 	err := retryWriteConflict(ctx, func() error {
-		_, execErr := r.db.ExecContext(ctx, query, tenantID.String(),
-			pq.Array(fingerprints), pq.Array(branchIDs), pq.Array(scanIDs), pq.Array(commits))
+		_, execErr := r.db.ExecContext(ctx, query, args...)
 		return execErr
 	})
 	if err != nil {
@@ -3911,17 +3925,15 @@ const everTriagedSQL = `(assigned_to IS NOT NULL OR EXISTS (
 			WHERE fa.tenant_id = findings.tenant_id AND fa.finding_id = findings.id
 				AND fa.changes->>'new_status' IN ('confirmed', 'in_progress', 'fix_applied')))`
 
-var (
-	// The reopen target "new" is a platform move only for a resolved finding;
-	// checked against the lifecycle when the package loads.
-	_ = platformFromSQL(vulnerability.FindingStatusNew, vulnerability.FindingStatusResolved)
+// seenAfterClosedSQL: a report observed before the finding was resolved is
+// stale: it shows what was there then, not whether the fix held.
+const seenAfterClosedSQL = `(resolved_at IS NULL OR resolved_at < $4)`
 
-	// $1 tenant, $2 fingerprints, $3 the flap window in seconds, $4 when the
-	// report's source observed the findings. A duplicate
-	// reported again reopens the finding it was folded into (same asset),
-	// never the duplicate itself (its status is not resolved).
-	autoReopenQuery = `
-		WITH prev AS (
+// autoReopenSQL is the reopen statement: ctes come before its own, and
+// sighted says when a report counts as seeing the finding after it was closed.
+func autoReopenSQL(ctes, sighted string) string {
+	return `
+		WITH ` + ctes + `prev AS (
 			SELECT id, status, resolution, closure_reason, verification, resolved_by, resolved_at,
 				finding_reopen_class(findings, $3::double precision) AS reopen_class,
 				CASE WHEN ` + everTriagedSQL + ` THEN 'confirmed' ELSE 'new' END AS reopen_to
@@ -3942,9 +3954,7 @@ var (
 				-- resolved while the statement stands (it is withdrawn on edit,
 				-- delete or expiry, which reopens it).
 				AND NOT (status = 'resolved' AND verification = 'vex_statement' AND vex_statement_id IS NOT NULL)
-				-- A report observed before the finding was resolved is stale: it
-				-- shows what was there then, not whether the fix held.
-				AND (resolved_at IS NULL OR resolved_at < $4)
+				AND ` + sighted + `
 			-- The global lock order of findings rows (finding_lock_order.go).
 			ORDER BY ` + findingLockOrderSQL + `
 			FOR NO KEY UPDATE
@@ -3960,7 +3970,19 @@ var (
 		FROM prev
 		WHERE f.id = prev.id
 		RETURNING f.id, f.fingerprint, prev.status, prev.resolution, prev.closure_reason, prev.verification, prev.resolved_by, prev.resolved_at, prev.reopen_to, prev.reopen_class
-	`
+`
+}
+
+var (
+	// The reopen target "new" is a platform move only for a resolved finding;
+	// checked against the lifecycle when the package loads.
+	_ = platformFromSQL(vulnerability.FindingStatusNew, vulnerability.FindingStatusResolved)
+
+	// $1 tenant, $2 fingerprints, $3 the flap window in seconds, $4 when the
+	// report's source observed the findings. A duplicate
+	// reported again reopens the finding it was folded into (same asset),
+	// never the duplicate itself (its status is not resolved).
+	autoReopenQuery = autoReopenSQL("", seenAfterClosedSQL)
 
 	// What the timeline says per class of reopen.
 	autoReopenTransition = findingTransition{
@@ -4011,9 +4033,16 @@ func (r *FindingRepository) MarkDuplicateTargetsSeen(ctx context.Context, tenant
 
 // autoReopenTx runs the reopen of AutoReopenByFingerprintsBatch in one
 // transaction and records each reopened finding in result.
-func (r *FindingRepository) autoReopenTx(ctx context.Context, query string, tenantID shared.ID, fingerprints []string, observedAt time.Time, result map[string]vulnerability.ReopenedFinding) error {
+func (r *FindingRepository) autoReopenTx(ctx context.Context, query string, tenantID shared.ID, fingerprints []string, observedAt time.Time, result map[string]vulnerability.ReopenedFinding, more ...any) error {
 	return r.db.withFindingTransition(ctx, autoReopenTransition, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, query, tenantID.String(), pq.Array(fingerprints), vulnerability.SeenAgainWindow.Seconds(), observedAt)
+		if len(more) > 0 {
+			// The statement for a CI run is large enough to be JIT-compiled:
+			// seconds of compiling for a few milliseconds of work.
+			if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+				return fmt.Errorf("set jit: %w", err)
+			}
+		}
+		rows, err := tx.QueryContext(ctx, query, append([]any{tenantID.String(), pq.Array(fingerprints), vulnerability.SeenAgainWindow.Seconds(), observedAt}, more...)...)
 		if err != nil {
 			return fmt.Errorf("failed to batch auto-reopen findings: %w", err)
 		}
@@ -4263,7 +4292,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 }
 
 // enrichColumnsPerRow is the number of columns per finding in the batch enrichment VALUES clause.
-const enrichColumnsPerRow = 66
+const enrichColumnsPerRow = 68
 
 // enrichWhereColumns is the number of leading enrichColumnDefs used in WHERE.
 const enrichWhereColumns = 3
@@ -4361,6 +4390,10 @@ var enrichColumnDefs = []enrichColumnDef{
 	// stored one lacks (EnrichFrom, enrichSecretFields). Other types send NULL
 	// and keep theirs.
 	{"type_details", "jsonb"},
+	// The lines around the reported ones, sent only when they change (up to
+	// 16 KiB each); NULL keeps the stored ones.
+	{"context_snippet", "text"},
+	{"context_start_line", "int"},
 }
 
 // EnrichBatchByFingerprints enriches existing findings with new scan data using domain EnrichFrom() rules.
@@ -4559,6 +4592,11 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 
 	remediationJSON := marshalRemediation(f.Remediation())
 
+	var contextText, contextStart any
+	if text, start, ok := f.TakenContext(); ok {
+		contextText, contextStart = text, start
+	}
+
 	return append([]interface{}{
 		// WHERE columns
 		f.ID().String(),
@@ -4623,7 +4661,7 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 	}, append(append(findingNetworkArgs(f), findingScannerArgs(f)...),
 		// Last sighting's branch and commit (EnrichFrom: latest non-empty).
 		nullString(f.LastSeenBranch()), nullString(f.LastSeenCommit()),
-		enrichTypeDetails(f))...), nil
+		enrichTypeDetails(f), contextText, contextStart)...), nil
 }
 
 // enrichTypeDetails is the type_details value a re-sighting writes: a secret
@@ -4670,6 +4708,14 @@ func buildBatchEnrichQuery(rowCount int) string {
 		sb.WriteString(col)
 		if col == "type_details" {
 			sb.WriteString(" = COALESCE(d.type_details, f.type_details)")
+			continue
+		}
+		if col == "context_snippet" {
+			sb.WriteString(" = COALESCE(d.context_snippet, f.context_snippet)")
+			continue
+		}
+		if col == "context_start_line" { // it goes with its text
+			sb.WriteString(" = CASE WHEN d.context_snippet IS NULL THEN f.context_start_line ELSE d.context_start_line END")
 			continue
 		}
 		if col == "last_seen_at" {

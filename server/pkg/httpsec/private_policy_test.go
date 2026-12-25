@@ -238,7 +238,7 @@ func TestInspectDestination_Verdicts(t *testing.T) {
 	want := []AddressVerdict{
 		{Address: "192.168.7.20", Verdict: VerdictPrivateOpen, OpenedBy: "192.168.7.0/24", Source: SourceConsole},
 		{Address: "10.20.3.4", Verdict: VerdictPrivateOpen, OpenedBy: "10.20.0.0/16", Source: SourceServer},
-		{Address: "10.30.1.9", Verdict: VerdictPrivateBlocked, Suggested: "10.30.1.0/24"},
+		{Address: "10.30.1.9", Verdict: VerdictPrivateBlocked, Suggested: "10.30.1.9/32"},
 		{Address: "203.0.113.5", Verdict: VerdictPublic},
 		{Address: "169.254.169.254", Verdict: VerdictHardBlocked, HardBlock: HardBlockLinkLocal},
 		{Address: "fd00:ec2::254", Verdict: VerdictHardBlocked, HardBlock: HardBlockMetadata},
@@ -267,7 +267,7 @@ func TestInspectDestination_Verdicts(t *testing.T) {
 	}
 	// IP literals are judged without a lookup.
 	if rep, err := inspectDestination(context.Background(), r, "[fd12:3456:789a::1]"); err != nil ||
-		rep.Addresses[0].Verdict != VerdictPrivateBlocked || rep.Addresses[0].Suggested != "fd12:3456:789a::/64" {
+		rep.Addresses[0].Verdict != VerdictPrivateBlocked || rep.Addresses[0].Suggested != "fd12:3456:789a::1/128" {
 		t.Fatalf("IPv6 literal: %+v %v", rep, err)
 	}
 	if r.calls != calls {
