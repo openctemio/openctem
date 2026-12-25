@@ -110,8 +110,11 @@ func seedRandomRunLogs(t *testing.T, f *runTasksFixture, repo *RunLogRepository,
 				VALUES ($1, 1, $2, $3, $4, 1, 'all', ARRAY[$5, $6]::uuid[])`, id.String(), f.tenant.String(), edge.String(), pool.String(),
 				endpoints[0].String(), endpoints[1].String())
 		}
-		if full {
-			e.Log.Via, e.Log.Endpoints = runlog.ViaDirect, nil
+		switch {
+		case full && e.Log.Via == runlog.ViaProxy:
+			e.Log.Endpoints = endpoints[:1] // the one with a known exit address
+		case full:
+			e.Log.Via = runlog.ViaDirect
 		}
 		if e.Log.Via == runlog.ViaDirect {
 			e.SeenIP = netip.MustParseAddr(pickOne(r, "198.51.100.7", "198.51.100.8", randomAddr(r)))
