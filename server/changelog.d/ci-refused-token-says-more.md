@@ -7,4 +7,5 @@
 - Saving a connection whose stored audience has a space or a line break no longer ends the old audience that its pipelines may still use.
 - **Upgrade:** migration `ci_unverified_refusals_token_text` adds two columns to a small table.
 - `GET /api/v1/ci/trust-refusals/unverified` returns `token_audience` and `token_repository`.
+- **Upgrade note:** Nothing to do. The texts in the log of a refused job changed: a script that looks for the old wording needs the new one.
 - Docs: server/docs/architecture/ci-runner-identity.md, server/docs/how-to/gitlab-ci.md, server/docs/specs/ci-wrong-audience.md

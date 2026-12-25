@@ -9,4 +9,5 @@
 - **To answer for many at once**, select the assets labeled "seen again" in the inventory (archived ones show with the status Archived) and choose Keep hidden or Bring back under More actions, at most 100 at a time. A retired asset is brought back by ending its exclusion on the Scope page.
 - API: `out_of_scope_kind` has two more values, `archived_seen` and `retired_seen`. New `POST /api/v1/assets/bulk/keep-hidden` (`assets:write`, at most 100 assets).
 - Migrations `20261224184500_asset_seen_again` and `20261224184501_asset_seen_again_validate`: two nullable columns on assets, one date in the one-row table `scope_effects_cutover`, a wider check constraint and one function. No rewrite; the API can keep running.
+- **Upgrade note:** Archived or retired assets that were in use in the meantime come back into lists and figures with their open findings, within a few minutes. Expect higher counts that day. No finding is reopened and no ticket moves. An installation without archived or retired assets sees no change.
 - Docs: server/docs/architecture/out-of-scope.md

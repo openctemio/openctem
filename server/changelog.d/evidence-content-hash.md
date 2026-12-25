@@ -4,4 +4,5 @@
 - The same proof reported again is still kept once, also for evidence stored before the update and after a change of the encryption key.
 - The length of a secret found on a page is shown from 16 characters on.
 - No setting, no change to stored data.
+- **Upgrade note:** A script that compares `content_sha256` of evidence items with its own hash gets another value.
 - Docs: server/docs/architecture/finding-evidence.md (ingest flow), server/docs/architecture/rule-packs.md (secrets)
