@@ -829,7 +829,8 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 		SELECT t.id, t.name, t.slug, t.description, t.logo_url, t.settings, t.created_by, t.created_at, t.updated_at,
 		       COALESCE(ver.role, 'member') as role, m.joined_at,
 		       m.status, m.kind, m.home_tenant_id, m.home_domain, m.expires_at, m.suspended_reason,
-		       t.status = 'suspended' AS organization_suspended
+		       t.status = 'suspended' AS organization_suspended,
+		       CASE WHEN t.status = 'pending_deletion' THEN t.deletion_due_at END AS deletion_due_at
 		FROM tenants t
 		INNER JOIN tenant_members m ON t.id = m.tenant_id
 		INNER JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
@@ -860,12 +861,14 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			expiresAt            sql.NullTime
 			suspendedReason      sql.NullString
 			orgSuspended         bool
+			deletionDueAt        sql.NullTime
 		)
 
 		err := rows.Scan(
 			&idStr, &name, &slug, &description, &logoURL, &settingsJSON, &createdBy, &createdAt, &updatedAt,
 			&roleStr, &joinedAt,
 			&memberStatus, &kind, &homeTenantID, &homeDomain, &expiresAt, &suspendedReason, &orgSuspended,
+			&deletionDueAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan tenant with role: %w", err)
@@ -902,6 +905,7 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			SuspendedReason: suspendedReason.String,
 
 			OrganizationSuspended: orgSuspended,
+			DeletionDueAt:         nullTimeValue(deletionDueAt),
 		})
 	}
 

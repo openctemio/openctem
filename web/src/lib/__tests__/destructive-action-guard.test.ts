@@ -119,6 +119,8 @@ const REVIEWED: Record<string, string> = {
     'The password reset form submit; the reset link is the confirmation.',
   'src/features/auth/components/pending-deletion-dialog.tsx':
     'Cancels a scheduled organization deletion: it keeps data, never removes any.',
+  'src/app/(auth)/select-tenant/page.tsx':
+    'cancelDeletion cancels a scheduled organization deletion: it keeps data, never removes any.',
   'src/features/business-services/components/business-service-assets.tsx':
     'Gap: unlinking an asset from a business service has no confirmation.',
   'src/features/business-units/components/business-unit-assets.tsx':
