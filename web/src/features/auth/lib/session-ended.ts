@@ -6,6 +6,8 @@
  * Design: server/docs/architecture/session-refresh.md
  */
 
+import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
+
 export type SessionEndReason =
   | 'session_reused'
   | 'session_expired'
@@ -66,6 +68,12 @@ export function sessionEndedMessage(
         key: 'auth.login.sessionEndedOrgSuspended',
         fallback:
           'The organization you were working in is suspended, so it cannot be opened. Sign in to reach your other organizations, or contact its administrator.',
+      }
+    case SIGN_OUT_UNCONFIRMED:
+      return {
+        key: 'auth.login.signOutUnconfirmed',
+        fallback:
+          'Signed out on this browser. The server could not confirm it. Sign in again later and choose "Sign out other devices" in your account.',
       }
     default:
       return undefined

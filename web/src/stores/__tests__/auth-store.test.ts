@@ -7,9 +7,15 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { loginPageUrl, useAuthStore, type AuthUser } from '../auth-store'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 
 // Mock external dependencies
+vi.mock('@/lib/sign-out', () => ({
+  signOutOrSay: vi.fn(async (_target: string, signedOut?: () => void) => {
+    signedOut?.()
+    return true
+  }),
+}))
 vi.mock('@/lib/permission-storage', () => ({
   clearAllStoredPermissions: vi.fn(),
 }))
@@ -236,13 +242,13 @@ describe('loginPageUrl', () => {
 })
 
 describe('logout', () => {
-  it('signs out through the server action instead of the missing /auth/logout route', () => {
+  it('signs out through the one sign-out of the app', () => {
     useAuthStore.getState().logout('/login')
-    expect(localLogoutAction).toHaveBeenCalledWith('/login')
+    expect(signOutOrSay).toHaveBeenCalledWith('/login', expect.any(Function))
   })
 
   it('does not pass an external post-logout target through', () => {
     useAuthStore.getState().logout('https://evil.example/')
-    expect(localLogoutAction).toHaveBeenLastCalledWith('/login')
+    expect(signOutOrSay).toHaveBeenLastCalledWith('/login', expect.any(Function))
   })
 })

@@ -3,6 +3,8 @@
 import { ReportProblem } from '@/features/shared/components/report-problem'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
+import { useTranslation } from '@/context/i18n-provider'
+import { isOldTabError, recoverFromError } from '@/lib/deployment-skew'
 import { reportRouteError } from '@/lib/error-reporting'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
@@ -12,9 +14,12 @@ interface ErrorProps {
 }
 
 export default function GlobalError({ error, reset }: ErrorProps) {
+  const { t } = useTranslation()
+  const oldTab = isOldTabError(error)
   useEffect(() => {
     console.error('Global error:', error)
     reportRouteError(error, '/')
+    void recoverFromError(error)
   }, [error])
 
   return (
@@ -22,14 +27,21 @@ export default function GlobalError({ error, reset }: ErrorProps) {
       <div className="text-center">
         <h2 className="text-page">Something went wrong</h2>
         <p className="text-muted-foreground mt-2">
-          An unexpected error occurred. Please try again.
+          {oldTab
+            ? t(
+                'errors.routeError.staleCode',
+                'This page was updated while it was open. Reload to get the new version.'
+              )
+            : 'An unexpected error occurred. Please try again.'}
         </p>
         {error.digest && (
           <p className="text-muted-foreground mt-1 text-sm">Error ID: {error.digest}</p>
         )}
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button onClick={reset}>Try again</Button>
+        <Button onClick={oldTab ? () => window.location.reload() : reset}>
+          {oldTab ? t('errors.routeError.reload', 'Reload') : 'Try again'}
+        </Button>
         <Button variant="outline" onClick={() => navigateAfterSessionChange('/')}>
           Go home
         </Button>

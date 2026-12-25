@@ -1845,6 +1845,9 @@ object's name (`title`) and the sheet's purpose (`label`).
   "c a" chord) passes `open` and `onOpenChange` to `ActionMenu`; the menu is
   then the anchored menu or the bottom sheet exactly as if it had been pressed.
   A menu is never a hand-built dropdown on a phone.
+- `ActionMenu` loads its code on demand. A phone menu that must open also when
+  the server cannot be reached (the console's account menu with Sign out) uses
+  `ActionSheetMenu`: the same items and sheet, loaded with the page.
 - The bottom sheet: the object's name as the title and a close button in a
   48 px header, rows 48 with 16 px text, no icons, groups split by a divider,
   the destructive group last in red, a submenu opened in place with a Back row,

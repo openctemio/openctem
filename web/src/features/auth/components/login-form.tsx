@@ -33,6 +33,8 @@ import { PasswordInput } from '@/components/password-input'
 import { SocialProviderButtons } from './social-provider-buttons'
 
 import { isHttpsUrl, validateRedirectUrl } from '@/lib/redirect'
+import { keepAcrossReload } from '@/lib/deployment-skew'
+import { keepSignInEmail, takeSignInEmail } from '@/features/auth/lib/old-tab-note'
 import { authErrorText, retryAfterVars } from '@/features/auth/lib/auth-error-codes'
 import { loginErrorMessage } from '@/features/auth/lib/login-error'
 import { ResendVerification } from './resend-verification'
@@ -222,18 +224,6 @@ export function LoginForm({
       ? t(sessionEnded.key, sessionEnded.fallback)
       : null
 
-  // One notice at a time: the last attempt's failure, else how the visitor
-  // arrived (a failed callback, then a session the platform ended).
-  const notice: { text: string; tone: 'danger' | 'info' } | null = failure
-    ? { text: failure, tone: 'danger' }
-    : attempted
-      ? null
-      : callbackError
-        ? { text: callbackError, tone: 'danger' }
-        : reasonNotice
-          ? { text: reasonNotice, tone: 'info' }
-          : null
-
   /** A new attempt starts: the previous answer leaves the card. */
   function startAttempt() {
     setAttempted(true)
@@ -248,6 +238,37 @@ export function LoginForm({
       password: '',
     },
   })
+
+  // A tab left open during an upgrade reloads by itself when it signs in: keep
+  // the address over that reload, never the password, and say what happened.
+  const [updated, setUpdated] = useState(false)
+  useEffect(() => {
+    const release = keepAcrossReload(() => keepSignInEmail(prefillEmail(form.getValues('email'))))
+    const kept = takeSignInEmail()
+    if (kept !== null) {
+      setUpdated(true)
+      if (kept && !form.getValues('email')) form.setValue('email', prefillEmail(kept))
+    }
+    return release
+  }, [form])
+
+  // One notice at a time: the last attempt's failure, else how the visitor
+  // arrived (after an upgrade, a failed callback, then a session the platform
+  // ended).
+  const notice: { text: string; tone: 'danger' | 'info' } | null = failure
+    ? { text: failure, tone: 'danger' }
+    : attempted
+      ? null
+      : updated
+        ? {
+            text: t('auth.login.appUpdated', '{product} was updated. Sign in again.'),
+            tone: 'info',
+          }
+        : callbackError
+          ? { text: callbackError, tone: 'danger' }
+          : reasonNotice
+            ? { text: reasonNotice, tone: 'info' }
+            : null
 
   // Email-first sign-in: when the typed email's domain signs in through an
   // organization's SSO, offer that organization's SSO like ?org= does.
