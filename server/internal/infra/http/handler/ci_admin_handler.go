@@ -907,7 +907,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]CIRunResponse, 0, len(runs))
 	for i := range runs {
-		data = append(data, toCIRunResponse(&runs[i], false))
+		data = append(data, ciRunFor(r.Context(), &runs[i], false))
 	}
 	pages := (total + f.PerPage - 1) / f.PerPage
 	ciWriteJSON(w, http.StatusOK, ListResponse[CIRunResponse]{Data: data, Total: int64(total), Page: f.Page,
@@ -916,7 +916,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 
 // GetRun handles GET /api/v1/ci/runs/{id}
 // @Summary      Get a CI run
-// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope.
+// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope. A caller with scans:ci:runs:read only gets no trust configuration, pipeline, gate policy, actor, environment, break-glass reason or code host state, and the findings in the reasons only with findings:read.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -942,7 +942,7 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("CI run").WriteJSON(w)
 		return
 	}
-	ciWriteJSON(w, http.StatusOK, toCIRunResponse(run, true))
+	ciWriteJSON(w, http.StatusOK, ciRunFor(r.Context(), run, true))
 }
 
 // ---------------------------------------------------------------- policies --

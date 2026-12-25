@@ -56,7 +56,8 @@ func provenanceDetail(t *testing.T, h *VulnerabilityHandler, tenant, id string, 
 	return resp
 }
 
-// Branches are finding data; CI runs are CI data and need scans:ci:read.
+// Branches are finding data; CI runs are CI data and need scans:ci:read or
+// scans:ci:runs:read.
 // A run's URL is kept only when it is http(s).
 func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	tenant := shared.NewID()
@@ -88,6 +89,11 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 	}
 	if p.Runs[0].PipelineURL != "" || p.Runs[1].PipelineURL != "https://gitlab.com/acme/app/-/pipelines/2101" {
 		t.Errorf("pipeline URLs must be http(s) only: %q, %q", p.Runs[0].PipelineURL, p.Runs[1].PipelineURL)
+	}
+
+	resp = provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String(), permission.CIRunsRead.String()})
+	if resp.Provenance == nil || len(resp.Provenance.Runs) != 2 {
+		t.Fatalf("the narrow permission lists the finding's runs: %+v", resp.Provenance)
 	}
 }
 

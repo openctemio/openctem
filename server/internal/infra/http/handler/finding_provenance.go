@@ -154,7 +154,7 @@ func (h *VulnerabilityHandler) enrichFindingWithProvenance(ctx context.Context, 
 		})
 	}
 	// CI runs are CI data: listed only for a caller who may read CI runs.
-	if f.Fingerprint() != "" && middleware.HasPermission(ctx, permission.CIRead.String()) {
+	if f.Fingerprint() != "" && mayReadCIRuns(ctx) {
 		runs, first, err := h.provenance.ListFindingRuns(ctx, tid, f.Fingerprint(), provenanceRunCap)
 		if err != nil {
 			h.logger.Debug("failed to list finding runs", "finding_id", f.ID().String(), "error", err)

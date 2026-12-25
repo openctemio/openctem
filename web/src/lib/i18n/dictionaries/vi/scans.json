@@ -965,6 +965,7 @@
   "scans.ci.runDetail.notes": "Ghi chú",
   "scans.ci.runDetail.open": "Mở",
   "scans.ci.runDetail.overrideBody": "{who}: {reason}",
+  "scans.ci.runDetail.overrideByAdmin": "Một quản trị viên đã cho commit này qua cổng.",
   "scans.ci.runDetail.overrideExpires": "Hết hạn",
   "scans.ci.runDetail.overrideTitle": "Đã qua cổng nhờ ngoại lệ khẩn cấp",
   "scans.ci.runDetail.repoFile": ".openctem.yml",

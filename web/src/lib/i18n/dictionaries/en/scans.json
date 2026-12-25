@@ -965,6 +965,7 @@
   "scans.ci.runDetail.notes": "Notes",
   "scans.ci.runDetail.open": "Open",
   "scans.ci.runDetail.overrideBody": "{who}: {reason}",
+  "scans.ci.runDetail.overrideByAdmin": "A break-glass by an administrator let this commit pass.",
   "scans.ci.runDetail.overrideExpires": "Expires",
   "scans.ci.runDetail.overrideTitle": "Passed through a break-glass override",
   "scans.ci.runDetail.repoFile": ".openctem.yml",

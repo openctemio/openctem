@@ -271,7 +271,7 @@ const coreSidebarData: SidebarData = {
           title: 'CI/CD',
           url: '/ci-cd',
           icon: Workflow,
-          permission: Permission.CIRead,
+          permission: [Permission.CIRead, Permission.CIRunsRead],
           module: 'scans',
         },
         // The next steps the platform plans to learn more about the surface
