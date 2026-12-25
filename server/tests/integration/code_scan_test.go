@@ -177,7 +177,7 @@ func TestCodeScanDefaultBranchNotKnown(t *testing.T) {
 	// Only the default branch is protected: refused with what to do.
 	protect("{default}")
 	_, _, err := svc.Rebaseline(ctx, tenant, unknown, actor)
-	if !errors.Is(err, codescan.ErrDefaultBranchNotKnown) || !errors.Is(err, shared.ErrConflict) || !strings.Contains(err.Error(), "Set it on the repository") {
+	if !errors.Is(err, codescan.ErrDefaultBranchNotKnown) || !errors.Is(err, shared.ErrConflict) || !strings.Contains(err.Error(), "set it on the repository") {
 		t.Errorf("nothing to scan: %v, want a refusal with what to do", err)
 	}
 	if n := made(unknown); n != 0 {

@@ -178,7 +178,7 @@ func TestProtectedClaim_KeepsAPersonsSetting(t *testing.T) {
 		}
 	}
 	// A mark from before sources were kept is nobody's claim: it stays.
-	if _, err := r.db.Exec(`UPDATE repository_branches SET is_protected = true, protected_source = NULL WHERE repository_id = $1 AND name = 'trunk'`, r.repo.String()); err != nil {
+	if _, err := r.db.ExecContext(t.Context(), `UPDATE repository_branches SET is_protected = true, protected_source = NULL WHERE repository_id = $1 AND name = 'trunk'`, r.repo.String()); err != nil {
 		t.Fatal(err)
 	}
 	r.scan(t, "trunk", false, k)
