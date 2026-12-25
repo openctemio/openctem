@@ -2118,7 +2118,7 @@ func (h *AssetHandler) BulkUpdateStatus(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.auditAsset(r, auditdom.ActionAssetBulkStatusChanged, "", "", "Bulk asset status change",
-		map[string]any{"status": req.Status, fieldAssetIDs: req.AssetIDs, "updated": result.Updated, "failed": result.Failed})
+		map[string]any{"status": req.Status, fieldAssetIDs: req.AssetIDs, "updated": result.Updated, bulkOutcomeFailed: result.Failed})
 
 	resp := AssetBulkStatusResponse{
 		Updated: result.Updated,
