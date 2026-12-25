@@ -1,5 +1,5 @@
 /** The shared campaign pieces: the stage bar per kind, the kind marker and the window. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { CampaignStageBar } from '../stage-bar'
 import { CampaignKindBadge } from '../campaign-kind-badge'
@@ -65,6 +65,28 @@ describe('CampaignStageChip', () => {
 describe('CampaignWindow', () => {
   const day = 86_400_000
   const iso = (d: number) => new Date(Date.now() + d * day).toISOString()
+
+  it('names the calendar days themselves to a reader west of UTC', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    try {
+      expect(new Date('2020-01-10T00:00:00Z').getDate()).toBe(9)
+      render(
+        <CampaignWindow
+          campaign={{
+            kind: 'test',
+            stage: 'closed',
+            start_date: '2020-01-01T00:00:00Z',
+            end_date: '2020-01-10T00:00:00Z',
+          }}
+        />
+      )
+      expect(document.querySelector('[data-slot="campaign-window"]')!.textContent).toBe(
+        'Jan 1, 2020 to Jan 10, 2020'
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 
   it('says "to" between two dates, never a separator', () => {
     render(
