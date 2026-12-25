@@ -272,3 +272,14 @@ func (k RepositoryKey) AtHost(stored string) bool {
 func (k RepositoryKey) NamesServer(c asset.RepositoryCandidate) bool {
 	return ServerOf(c.Address).Host != "" || serverOfName(c.Name, k.Path, k.Server.Host).Host != ""
 }
+
+// NameWithoutPort is a repository's name as a report writes it: a CTIS value
+// has no port. A name without one is returned as it is.
+func NameWithoutPort(name string) string {
+	server, path, ok := strings.Cut(name, "/")
+	host, port, has := strings.Cut(server, ":")
+	if !ok || !has || !isDigits(port) {
+		return name
+	}
+	return host + "/" + path
+}

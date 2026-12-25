@@ -1421,14 +1421,16 @@ func nonEmptyPrefix(prefix, s string) string {
 const repoAssetRef = "ci-repository"
 
 // ScopeReport limits a report to the run's repository: every asset must be
-// that repository, or the container image the run scanned (else
+// that repository (named with or without the port of its server), or the
+// container image the run scanned (else
 // ErrReportOutOfScope); every finding is attached to the repository, the
 // only asset left, and the branch information is the run's. A CTIS document
 // was validated before (DecodeReport), so a reference cleared here is one the
 // cut itself broke.
 func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	want := asset.NormalizeName(run.Repository, asset.AssetTypeRepository, "")
-	repoValue, err := ctis.CanonicalRepository(run.Repository)
+	reported := cirun.NameWithoutPort(want)
+	repoValue, err := ctis.CanonicalRepository(cirun.NameWithoutPort(run.Repository))
 	if err != nil {
 		return ErrReportOutOfScope
 	}
@@ -1443,7 +1445,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 			refs[a.ID] = true
 			continue
 		}
-		if a.Type != ctis.AssetTypeRepository || asset.NormalizeName(a.Value, asset.AssetTypeRepository, "") != want {
+		if got := asset.NormalizeName(a.Value, asset.AssetTypeRepository, ""); a.Type != ctis.AssetTypeRepository || (got != want && got != reported) {
 			return ErrReportOutOfScope
 		}
 		if a.ID != "" {

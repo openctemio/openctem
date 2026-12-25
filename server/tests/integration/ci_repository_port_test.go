@@ -187,3 +187,64 @@ func TestCIRepositoryPort_Jenkins(t *testing.T) {
 		}
 	})
 }
+
+// A report never names a port. The job's findings land on its repository on
+// the server with its own port, not on the one of the same path beside it, and
+// a report on that path elsewhere is refused.
+func TestCIRepositoryPort_ReportWithoutThePort(t *testing.T) {
+	const address, reported = "https://git.example.com:8443/acme/api", "git.example.com/acme/api"
+	sarif := map[string]any{"version": "2.1.0", "runs": []any{map[string]any{
+		"tool": map[string]any{"driver": map[string]any{"name": "semgrep"}},
+		"results": []any{map[string]any{"ruleId": "go.weak-hash", "level": "error", "message": map[string]any{"text": "Weak hash"},
+			"locations": []any{map[string]any{"physicalLocation": map[string]any{
+				"artifactLocation": map[string]any{"uri": "hash.go"}, "region": map[string]any{"startLine": 10}}}}}}}}}
+	finding := ciFinding("Weak hash", "go.weak-hash", "medium", ctis.FindingTypeVulnerability, "hash.go", 10)
+	for _, c := range []struct {
+		name   string
+		stored bool
+		body   any
+	}{
+		{"a stored repository", true, ciReport(reported, finding)},
+		{"a stored repository, tool file", true, sarif},
+		{"a new repository", false, ciReport(reported, finding)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newProviderRig(t)
+			r.svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(r.db))
+			want := 1
+			if c.stored {
+				r.storedAs("git.example.com:8443/acme/api", "acme/api", address)
+				r.storedAs(reported, "acme/api", "https://"+reported)
+				want = 2
+			}
+			issuer := r.idp.srv.URL + "/oidc"
+			cfg := r.trustFor(r.tenant, cirun.ProviderJenkins, issuer, cirun.Rules{Owners: []string{"acme"}, Refs: []string{"main"}})
+			code, ex := r.exchangeWith(r.tenant, r.idp.sign(t, map[string]any{
+				"iss": issuer, "sub": "https://jenkins.example.com/job/acme/job/api/job/main/", "aud": cfg.Audience,
+				"build_number": 42, "repository": address + ".git", "branch": "main", "sha": pSHA,
+			}, map[string]any{"jti": shared.NewID().String()}), nil)
+			if code != http.StatusCreated {
+				t.Fatalf("exchange: %d %v", code, ex)
+			}
+			run, _ := ex["run_id"].(string)
+			token, _ := ex["token"].(string)
+			if resp, out := r.upload(run, token, ciReport("git.example.com/acme/other", finding)); resp.StatusCode != http.StatusBadRequest {
+				t.Errorf("a report on another repository: %d %v", resp.StatusCode, out)
+			}
+			if resp, out := r.upload(run, token, c.body); resp.StatusCode != http.StatusAccepted {
+				t.Fatalf("upload: %d %v", resp.StatusCode, out)
+			}
+			var on string
+			if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(string_agg(a.name, ' '), '') FROM findings f
+				JOIN assets a ON a.id = f.asset_id WHERE f.tenant_id = $1`, r.tenant.String()).Scan(&on); err != nil {
+				t.Fatal(err)
+			}
+			if on != "git.example.com:8443/acme/api" {
+				t.Errorf("the finding is on %q", on)
+			}
+			if got := r.repositoryNames(); len(got) != want {
+				t.Errorf("stored %v, want %d", got, want)
+			}
+		})
+	}
+}
