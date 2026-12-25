@@ -482,10 +482,11 @@ type Output struct {
 	// report is not finished, so Ingest returns ErrRetryLater instead of
 	// recording what that error kept out as rejected.
 	retryErr error
-	// FingerprintsByIndex maps the index of a finding in the report to the
-	// stored fingerprints it became (one, or one per CVE of a split network
-	// finding). A CI job uses it to learn which of its own results carry a
-	// decision; findings that were skipped have no entry.
+	// FingerprintsByIndex maps the index of a finding in the report as it was
+	// sent (finding_index.go) to the stored fingerprints it became (one, or
+	// one per CVE of a split network finding). A CI job uses it to learn which
+	// of its own results carry a decision; findings that were skipped have no
+	// entry.
 	FingerprintsByIndex map[int][]string `json:"-"`
 
 	// ExcludedAssetRefs are the CTIS asset ids of the report that were not
