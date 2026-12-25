@@ -18,6 +18,12 @@ status or approval back. It is solved when the later write is refused instead.
   and says that somebody changed it in the meantime.
 - **R3.** One that no longer exists is still answered 404.
 - **R4.** Several entries saved together are saved all or none.
+- **R5.** Only a change that a person could be deciding about counts: status,
+  reason, dates, tier, approvals, testing mode and the like, also when the
+  platform makes it (an expiry, an unanswered confirmation). What the platform
+  notes for itself on the row does not count: that the approvers were reminded,
+  that a confirmation was asked. Nobody's save is refused because of it.
+- **R6.** A save does not take such a note away either.
 
 ## Acceptance scenarios
 
@@ -39,11 +45,38 @@ status or approval back. It is solved when the later write is refused instead.
 5. **Gone** (R3)
    - When it is removed while another person changes it
    - Then the change is answered 404.
-
-6. **In the console** (R2)
+6. **Reminded while approved** (R5, R6)
+   - Given an entry that waits for approval
+   - When the approvers are reminded while one of them approves it
+   - Then the approval is saved, and the reminder stays recorded.
+7. **Confirmation asked while changed** (R5, R6)
+   - Given an entry that allows intrusive tests
+   - When the platform asks for its confirmation while a person changes it
+   - Then the change is saved, and the confirmation is still asked.
+8. **Changed by the platform** (R5)
+   - When an exclusion expires, or an unanswered confirmation lowers an entry,
+     while a person changes it
+   - Then the person's change is refused.
+9. **Two approvals** (R1, R5)
+   - Given an entry that needs two approvals
+   - When two people approve it at the same time
+   - Then one is refused, the other is kept, and the refused one can be made
+     again.
+10. **In the console** (R2)
    - Then the lists show the current state, and the message says that somebody
      else changed it and that nothing was saved
    - And the edit form closes, because it shows the earlier state.
+
+## Design
+
+Both tables have a `row_version`, as findings do. Every save by a person raises
+it and is made only over the version that was read. A trigger raises it for every
+other write that changes a column, so a new column or a new writer counts
+unless it is named. The columns that do not count are named where the trigger is
+created: `updated_at`, `approval_reminded_at` and `attestation_requested_at`.
+
+`updated_at` is not used for this: the database sets it on every write, the
+platform's notes included.
 
 ## Out of scope
 
