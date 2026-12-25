@@ -85,7 +85,7 @@ die() { log "ERROR: $*" >&2; exit 1; }
 be_dir="$(env_get BACKUP_SECRETS_DIR)"
 be_dir="${be_dir:-./backup-secrets}"
 [[ "$be_dir" == /* ]] || be_dir="${here}/${be_dir#./}"
-# shellcheck source=lib/backup-encryption.sh
+# shellcheck source-path=SCRIPTDIR source=lib/backup-encryption.sh
 . "$here/lib/backup-encryption.sh"
 
 # How this run writes: own (BACKUP_AGE_RECIPIENT, with the age command of this

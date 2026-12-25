@@ -139,7 +139,7 @@ func TestBackupScript_WithTheRealCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bash, script) //nolint:gosec // the repository's own test script
+	cmd := exec.CommandContext(t.Context(), bash, script) //nolint:gosec // the repository's own test script
 	cmd.Env = append(os.Environ(), asCommand+"=1", "RECOVERY_KIT_CMD="+self)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
