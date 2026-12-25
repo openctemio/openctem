@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
@@ -88,6 +89,8 @@ type Backup struct {
 	AgeSeconds  int64      `json:"age_seconds,omitempty"`
 	LastFailed  bool       `json:"last_failed,omitempty"`
 	Level       int        `json:"level"`
+	// Configured is true when a status file is set (for the watcher).
+	Configured bool `json:"-"`
 }
 
 // Certificate is one certificate's expiry.
@@ -220,7 +223,7 @@ func (c *Collector) Collect(ctx context.Context) Snapshot {
 		c.probe(ctx, "redis", c.d.PingRedis),
 		c.httpProbe(ctx, "web", c.cfg.WebHealthURL),
 		c.httpProbe(ctx, "gateway", c.cfg.GatewayHealthURL))
-	sensors := Service{Name: "sensors", Configured: c.d.Sensors != nil, OK: true}
+	sensors := Service{Name: sensorsName, Configured: c.d.Sensors != nil, OK: true}
 	if c.d.Sensors != nil {
 		total, online, err := c.d.Sensors(ctx)
 		if err != nil {
@@ -271,6 +274,8 @@ func (c *Collector) probe(ctx context.Context, name string, f func(context.Conte
 	if f == nil {
 		return Service{Name: name}
 	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	start := time.Now()
 	err := f(ctx)
 	sv := Service{Name: name, Configured: true, OK: err == nil, LatencyMS: float64(time.Since(start).Microseconds()) / 1000}
@@ -346,6 +351,7 @@ func (c *Collector) backup(now time.Time) Backup {
 	if c.cfg.BackupStatusFile == "" {
 		return b
 	}
+	b.Configured = true
 	raw, ok := readBounded(c.cfg.BackupStatusFile)
 	if !ok {
 		return b
@@ -358,6 +364,9 @@ func (c *Collector) backup(now time.Time) Backup {
 		return b
 	}
 	t := time.Unix(ts, 0).UTC()
+	if shared.StampedInFuture(t, now) {
+		return b // written while the clock ran ahead: the age is not known
+	}
 	b.Reported, b.LastSuccess = true, &t
 	if age := now.Sub(t); age > 0 {
 		b.AgeSeconds = int64(age.Seconds())

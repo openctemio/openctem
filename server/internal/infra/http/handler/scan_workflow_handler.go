@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/scanprofile"
 	"github.com/openctemio/openctem/server/pkg/domain/scanwindow"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/domain/vialabel"
@@ -650,6 +651,9 @@ type RunExcludedTarget struct {
 	// (RemovedAddresses of them).
 	Cut              bool   `json:"cut,omitempty"`
 	RemovedAddresses uint64 `json:"removed_addresses,omitempty"`
+	// WebOnly: only the web tools of the workflow leave the target out; it is
+	// not in excluded_targets.
+	WebOnly bool `json:"web_only,omitempty"`
 }
 
 // RunExclusionRule is one matching exclusion.
@@ -657,6 +661,21 @@ type RunExclusionRule struct {
 	Kind    string `json:"kind"`
 	ID      string `json:"id"`
 	Pattern string `json:"pattern"`
+	// PathUnreadable: the path of the target, a URL, cannot be read.
+	PathUnreadable bool `json:"path_unreadable,omitempty"`
+	// ResolvedName: the target is an address, and this excluded name resolves
+	// to it (last seen at ResolvedAt).
+	ResolvedName string     `json:"resolved_name,omitempty"`
+	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	// OtherName: the exclusion holds another name of the asset (former,
+	// merged, recorded), KnownAs. A reader who may not see the exclusion or
+	// the asset gets OtherName alone, without id, pattern and names.
+	OtherName scopedom.OtherNameKind `json:"other_name,omitempty"`
+	KnownAs   string                 `json:"known_as,omitempty"`
+	// OtherSite: the exclusion covers another site of the target's host, which
+	// the tool cannot be kept out of. A reader who may not see exclusions gets
+	// it without id and pattern.
+	OtherSite bool `json:"other_site,omitempty"`
 }
 
 // RunUncoveredTarget is a target the run did not scan.

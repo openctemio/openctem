@@ -940,6 +940,18 @@ const (
 	ActionAIQueuePaused           Action = "ai_triage.queue_paused"     // an administrator stopped the AI work
 	ActionAIQueueContinued        Action = "ai_triage.queue_continued"
 
+	// An AI check of many findings, and what people do with it.
+	ActionAICheckCreated   Action = "ai_check.created"
+	ActionAICheckStarted   Action = "ai_check.started" // the trial
+	ActionAICheckRun       Action = "ai_check.run"     // the rest
+	ActionAICheckChanged   Action = "ai_check.changed" // level, limit or hours
+	ActionAICheckPaused    Action = "ai_check.paused"
+	ActionAICheckContinued Action = "ai_check.continued"
+	ActionAICheckStopped   Action = "ai_check.stopped"
+	ActionAICheckTakenOver Action = "ai_check.taken_over"
+	ActionAICheckFinished  Action = "ai_check.finished" // every question has ended
+	ActionAICheckDecided   Action = "ai_check.decided"
+
 	// MCP actions — read-only Model Context Protocol tool invocations by an
 	// `oct_` API key. Every tools/call is audited (success and error alike).
 	ActionMCPToolCalled Action = "mcp.tool_called"
@@ -1118,6 +1130,8 @@ func (a Action) IsValid() bool {
 		ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
 		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
+		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,
 		ActionCampaignGroupAdded, ActionCampaignGroupRemoved, ActionCampaignGroupRoleChanged,
@@ -1254,7 +1268,9 @@ func (a Action) Category() string {
 		return "ingest"
 	case ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued:
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
+		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided:
 		return "ai_triage"
 	case ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
 		ActionCampaignMemberAdded, ActionCampaignMemberRemoved, ActionCampaignMemberRoleChanged,

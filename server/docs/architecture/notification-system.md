@@ -1317,3 +1317,12 @@ notices, domain managed) renders in one language per message. Supported:
   locales or a template refers to a missing key.
 - **Adding a language.** Add `locales/<code>.json` with every key, register the
   code in `mustLoadCatalog`, and add it to the tests' locale lists.
+
+## Addresses in notices, e-mails and job logs
+
+An address the server sends must open a page of the console. Two tests keep it so:
+
+- `server/pkg/weblink/addresses_test.go` reads every console address in the server's code. The page must exist under `web/src/app`, and each query parameter with its value must be in `server/pkg/weblink/query_values.json`.
+- `web/src/config/__tests__/server-addresses.test.ts` checks that file against the pages: the page reads the parameter, and the tab or view exists.
+
+A page or tab that moves therefore needs three steps: the server's address (`pkg/weblink`), the list of known values, and a redirect in `web/src/config/legacy-routes.ts` for notices that are already stored.

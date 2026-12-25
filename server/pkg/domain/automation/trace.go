@@ -31,8 +31,11 @@ func RetainedUntil(mode Mode, createdAt time.Time) time.Time {
 
 // Skip reasons a step records.
 const (
-	SkipConditionFalse   = "condition_false"
-	SkipBranchNotTaken   = "branch_not_taken"
+	SkipConditionFalse = "condition_false"
+	SkipBranchNotTaken = "branch_not_taken"
+	// SkipBothAnswers: Yes and No of one condition both lead to the step, so
+	// one of them always says no and the step never runs.
+	SkipBothAnswers      = "both_answers"
 	SkipNoChange         = "no_change"
 	SkipNoSubject        = "no_subject"
 	SkipNotAuthorized    = "refused:not_authorized"

@@ -1874,7 +1874,7 @@ vars:
     group: "AI triage"
     type: bool
     default: "false"
-    description: "With the budget on: refuse triage when the budget store cannot be read (otherwise log and continue)."
+    description: "With the budget on: refuse a person's AI request too when the budget store cannot be read (otherwise it goes on and is logged). AI work that nobody asked for is always refused then."
   - name: AI_TRIAGE_RECOVERY_BATCH_SIZE
     component: api
     group: "AI triage"

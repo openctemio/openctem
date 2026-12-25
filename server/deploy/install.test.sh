@@ -219,6 +219,9 @@ check "credentials file written, mode 0600" bash -c "[ \$(stat -c %a '$d/first-a
 check "bootstrap-admin got both administrators" grep -q "bootstrap-admin -email=admin@example.com -backup-email=breakglass@example.com -print-secrets" "$d/log"
 check "summary names the app URL" grep -q "App:       https://ctem.example.com" "$d/out"
 check "summary reports the sensor enrolled" grep -q "Bundled sensor: enrolled" "$d/out"
+check "summary: the bundled sensor does not scan" grep -q "Bundled sensor: enrolled. It is there to fetch the vulnerability feed; it does not scan yet" "$d/out"
+check "summary: where to add a sensor that scans" grep -q "Discovery > Sensors > Add sensor" "$d/out"
+check "summary: no step that this release refuses" bash -c "! grep -qi 'shared sensors\|turns on' '$d/out'"
 leak=""
 for name in DB_SUPERUSER_PASSWORD DB_MIGRATE_PASSWORD DB_ADMIN_PASSWORD DB_PASSWORD REDIS_PASSWORD \
 	APP_ENCRYPTION_KEY FINGERPRINT_KEY METRICS_TOKEN SENSOR_INSTANCE_ENROLLMENT_TOKEN; do
@@ -241,6 +244,7 @@ check "rerun: says it reuses .env" grep -q "reusing .*/.env" "$d/out"
 # 6. Dropping the sensor changes COMPOSE_FILE, with a backup and the change printed.
 rc="$(run_install "$d" --yes --no-sensor)"
 check "--no-sensor: exit 0" [ "$rc" = 0 ] || cat "$d/out"
+check "--no-sensor: where to add a sensor that scans" grep -q "Discovery > Sensors > Add sensor" "$d/out"
 check "--no-sensor: COMPOSE_FILE without the sensor" grep -qx "COMPOSE_FILE=docker-compose.yml" "$d/deploy/.env"
 check "--no-sensor: backup of .env, mode 0600" bash -c "ls '$d'/deploy/.env.bak-* >/dev/null && [ \$(stat -c %a '$d'/deploy/.env.bak-*) = 600 ]"
 check "--no-sensor: change printed" grep -q "changed COMPOSE_FILE from docker-compose.yml:docker-compose.sensor.yml to docker-compose.yml" "$d/out"

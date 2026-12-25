@@ -117,22 +117,34 @@ func otherFormat(err error) bool {
 // findFormat asks the same address in the other formats and returns the first that
 // answers ("": none). SECURITY: everything but the format stays as in spec, also the
 // address rules; the caller made sure that no stored secret is in it (FindFormat).
+//
+// A slow server may load its model during the first question. A more usual format
+// that only ran out of time is therefore asked once more before a later one is named.
 func findFormat(ctx context.Context, build func(Spec) (Provider, error), spec Spec) string {
-	chosen := spec.Provider
+	ask := func(kind string) error {
+		spec.Provider = kind
+		p, err := build(spec)
+		if err != nil {
+			return err // the name of an extra header can be the key's in this format
+		}
+		one, cancel := context.WithTimeout(ctx, formatTime)
+		defer cancel()
+		_, err = p.Complete(one, TestRequest())
+		return err
+	}
+	chosen, slow := spec.Provider, ""
 	for _, kind := range ownKinds {
 		if kind == chosen || ctx.Err() != nil {
 			continue
 		}
-		spec.Provider = kind
-		p, err := build(spec)
-		if err != nil {
-			continue // the name of an extra header can be the key's in this format
-		}
-		one, cancel := context.WithTimeout(ctx, formatTime)
-		_, err = p.Complete(one, TestRequest())
-		cancel()
-		if err == nil {
+		switch err := ask(kind); {
+		case err == nil:
+			if slow != "" && ask(slow) == nil {
+				return slow
+			}
 			return kind
+		case slow == "" && errors.Is(err, ErrTimeout):
+			slow = kind
 		}
 	}
 	return ""

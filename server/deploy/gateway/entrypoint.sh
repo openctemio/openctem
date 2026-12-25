@@ -249,7 +249,7 @@ esac
 # The names the console answers: its own and, on a port of its own, localhost
 # (an SSH tunnel to a port published on loopback). Fixed here, never taken
 # from a request; every other name is refused (admin/*.names, modes/http.admin).
-admin_names="" admin_names_file=off admin_local=""
+admin_names="" admin_names_file=off.site admin_local=""
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 case "$admin_site" in
 port) admin_names="$(lower "${OPENCTEM_HOSTNAME:-}")" ;;
@@ -281,7 +281,7 @@ if [ "$admin_site" = port ]; then
 	esac
 	if [ "$mode" != http ]; then
 		admin_local="https://localhost:$admin_port"
-		if [ -n "$local_is_own" ]; then admin_names_file=others; else admin_names_file=localhost; fi
+		if [ -n "$local_is_own" ]; then admin_names_file=others.names; else admin_names_file=localhost.names; fi
 	fi
 fi
 export OPENCTEM_ADMIN_NAMES="$admin_names"

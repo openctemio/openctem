@@ -32,6 +32,8 @@ type ScopeApprovalStatusResponse struct {
 	// EligibleApprovers names them, only for a caller who may see the
 	// organization's members (team:members:read); otherwise omitted.
 	EligibleApprovers []ActorRef `json:"eligible_approvers,omitempty"`
+	// NeedsFullAccess: only somebody with access to all assets can approve it.
+	NeedsFullAccess bool `json:"needs_full_access"`
 	// SelfApprovalAvailable: the caller may approve their own entry (they
 	// requested it, are an owner, and no other approver can).
 	SelfApprovalAvailable bool `json:"self_approval_available"`
@@ -66,7 +68,7 @@ func (h *ScopeHandler) addApprovalStatus(r *http.Request, outs []*ScopeTargetRes
 		}
 		resp := &ScopeApprovalStatusResponse{
 			Remaining: st.Remaining, EligibleApproverCount: len(st.Eligible),
-			SelfApprovalAvailable: st.SelfApprovalAvailable, RemindedAt: t.RemindedAt(),
+			NeedsFullAccess: st.NeedsFullAccess, SelfApprovalAvailable: st.SelfApprovalAvailable, RemindedAt: t.RemindedAt(),
 		}
 		if at := t.RemindedAt(); at != nil {
 			next := at.Add(scopedom.ReminderInterval)
@@ -174,6 +176,9 @@ type RemindApproversResponse struct {
 func (h *ScopeHandler) RemindApprovers(w http.ResponseWriter, r *http.Request) {
 	targetID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
+	if _, ok := h.targetBefore(w, r, tenantID, targetID); !ok {
+		return
+	}
 	target, n, err := h.service.RemindApprovers(r.Context(), targetID, tenantID, scopeActor(r))
 	if err != nil {
 		h.handleServiceError(w, "Scope target", err)

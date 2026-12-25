@@ -491,8 +491,9 @@ type UploadRepository interface {
 	// or shared.ErrNotFound.
 	BySource(ctx context.Context, tenantID shared.ID, kind Kind, sourceRef string) (*Job, error)
 	// SourceState counts the tenant's jobs of kind for sourceRef that are
-	// not finished (pending or processing) and that failed for good.
-	SourceState(ctx context.Context, tenantID shared.ID, kind Kind, sourceRef string) (pending, dead int, err error)
+	// not finished (pending or processing) and returns the public error
+	// code of each that failed for good.
+	SourceState(ctx context.Context, tenantID shared.ID, kind Kind, sourceRef string) (pending int, dead []string, err error)
 }
 
 // V2Repository is the protocol v2 side of the ingest queue (RFC-026). It is

@@ -834,6 +834,9 @@ instead).
   scope is `skipped`/`not_found`, exactly like a missing one. A decided item
   answers `skipped`/`not_pending`, so a replay is safe by state and no
   idempotency record is kept (`internal/app/finding/approval_bulk.go`).
+- **A group without findings.** When all its findings were deleted, a member
+  whose data scope is limited no longer reads or decides the group (404, and
+  it is not listed); that needs access to all assets.
 - **Leaving one member out.** An approver rejects one pending member of a
   group with a reason
   (`POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject`,

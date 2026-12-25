@@ -235,6 +235,9 @@ func (r *SensorRepository) List(ctx context.Context, filter sensor.Filter, page 
 //
 // Disabling or revoking a sensor takes it offline: it can no longer sign in,
 // so no heartbeat can arrive.
+//
+// Revoked is final: a caller that read the sensor before it was revoked gets
+// ErrSensorRevokedMeanwhile and nothing is written.
 func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 	metadata, err := json.Marshal(a.Metadata)
 	if err != nil {
@@ -259,7 +262,7 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 		    health = CASE WHEN $10 THEN 'offline' ELSE health END,
 		    metadata = $11, labels = $12, config = $13,
 		    updated_at = $14
-		WHERE id = $1`,
+		WHERE id = $1 AND (status <> 'revoked' OR $8 = 'revoked')`,
 		a.ID.String(),
 		a.Name,
 		string(a.Type),
@@ -281,6 +284,13 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 
 	rowsAffected, _ := result.RowsAffected()
 	if rowsAffected == 0 {
+		var exists bool
+		if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sensors WHERE id = $1)`, a.ID.String()).Scan(&exists); err != nil {
+			return fmt.Errorf("failed to read sensor: %w", err)
+		}
+		if exists {
+			return sensor.ErrSensorRevokedMeanwhile
+		}
 		return shared.ErrNotFound
 	}
 

@@ -335,7 +335,7 @@ func TestEvaluate(t *testing.T) {
 	for i := range 80 {
 		many = append(many, RunFinding{Fingerprint: strings.Repeat("x", i+1), Severity: "critical", Status: "new"})
 	}
-	if v := eval(all, many, nil); len(v.Reasons) > maxReasons+1 || v.Summary.Blocking != 80 {
+	if v := eval(all, many, nil); len(v.Reasons) > MaxReasons+1 || v.Summary.Blocking != 80 {
 		t.Fatalf("cap: %d reasons, %d blocking", len(v.Reasons), v.Summary.Blocking)
 	}
 }
@@ -486,5 +486,21 @@ func TestDecision_AcceptanceWithoutEndIsNotHonored(t *testing.T) {
 		if got := Decision(c.f, now); got != c.want {
 			t.Errorf("%s: Decision = %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A note that the run closes nothing is no reason to fail: the verdict
+// passes and nothing blocks.
+func TestGate_ClosingOffOnlyInforms(t *testing.T) {
+	p := GatePolicy{Mode: ModeEnforce, FailOnSeverity: "high"}
+	if v := Evaluate(GateInput{Policy: p}); v.Verdict != VerdictPass {
+		t.Fatalf("control: %s %v", v.Verdict, v.Reasons)
+	}
+	v := Evaluate(GateInput{Policy: p, ClosingOff: "the default branch is not known"})
+	if v.Verdict != VerdictPass || v.WouldFail || v.Summary.Blocking != 0 || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonClosingOff {
+		t.Fatalf("%s would fail %v blocking %d reasons %v, want a pass with one note", v.Verdict, v.WouldFail, v.Summary.Blocking, v.Reasons)
+	}
+	if v.Reasons[0].Blocks() {
+		t.Fatal("the note counts as a blocking reason")
 	}
 }

@@ -1,2 +1,0 @@
-# No other name on the console's port: host mode (the port is the main site's)
-# and plain HTTP (modes/http.admin checks the name in the one site).

@@ -47,7 +47,7 @@ const (
 	codePasswordMismatch        apierror.Code = "PASSWORD_MISMATCH"
 	codeSessionLimitReached     apierror.Code = "SESSION_LIMIT_REACHED"
 	codeEmailNotAuthoritative   apierror.Code = "EMAIL_NOT_AUTHORITATIVE"
-	codeAccessDenied            apierror.Code = "ORGANIZATION_ACCESS_DENIED"
+	codeAccessDenied            apierror.Code = tenantdom.CodeOrganizationAccessDenied
 	codeTenantRequired          apierror.Code = "ORGANIZATION_REQUIRED"
 	codeMFAIDPEvidenceRequired  apierror.Code = "MFA_IDP_EVIDENCE_REQUIRED"
 	codeMFAChallengeInvalid     apierror.Code = "MFA_CHALLENGE_INVALID"

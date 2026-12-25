@@ -86,6 +86,7 @@ func allSamples(locale, name string) map[Template]any {
 		TemplateMemberReactivated: MemberStatusChangeData{UserName: name, TeamName: name + " Org", ActorName: name, AppURL: "https://x", AppName: "App", Branding: b, Lang: l},
 		TemplateWorkUpdate: WorkUpdateData{Organization: name + " Org", Total: 3, More: 1, MyWorkURL: "https://x/my-work", SettingsURL: "https://x/s", AppName: "App",
 			Groups: []WorkUpdateGroup{{Kind: "assigned", Count: 2, Links: []WorkUpdateLink{{Number: 1, URL: "https://x/f"}}}, {Kind: "overdue", Count: 1, Links: []WorkUpdateLink{{Task: true, Number: 2, URL: "https://x/t"}}}}, Branding: b, Lang: l},
+		TemplateAICheck:        AICheckData{Organization: name + " Org", Event: "stands_still", Reason: "limit", Answered: 900, Total: 13000, URL: "https://x/ai-work/1", SettingsURL: "https://x/s", AppName: "App", Branding: b, Lang: l},
 		TemplateSecurityNotice: SecurityNoticeData{UserName: name, Email: "a@b.c", Subject: "Subject", Message: "Message", OccurredAt: "now", IPAddress: "1.2.3.4", AppName: "App", Branding: b, Lang: l},
 	}
 }
@@ -170,6 +171,29 @@ func TestValuesAreNotReExpanded(t *testing.T) {
 	}
 }
 
+// The queue writes the mail a moment after the link was made: the period it
+// names is the one the link was given, not one unit less.
+func TestFormatDuration_AMomentLater(t *testing.T) {
+	const day = 24 * time.Hour
+	for d, want := range map[time.Duration]string{
+		7*day - time.Millisecond:     "7 days",
+		7*day - 20*time.Minute:       "7 days",
+		7*day - 2*time.Hour:          "6 days",
+		6*day + 12*time.Hour:         "6 days",
+		2*day - time.Second:          "2 days",
+		day - time.Second:            "24 hours",
+		20 * time.Hour:               "20 hours",
+		2*time.Hour - time.Second:    "2 hours",
+		90 * time.Minute:             "1 hour",
+		time.Hour - time.Second:      "1 hour",
+		15*time.Minute - time.Second: "15 minutes",
+	} {
+		if got := FormatDuration(LocaleEN, d); got != want {
+			t.Errorf("%s = %q, want %q", d, got, want)
+		}
+	}
+}
+
 func TestFormatHelpersPerLocale(t *testing.T) {
 	if got := FormatDuration(LocaleVI, 48*time.Hour); got != "2 ngày" {
 		t.Errorf("vi days = %q", got)
@@ -209,6 +233,28 @@ func TestAccountSetup_FirstOwnerWording(t *testing.T) {
 		}
 		if !strings.Contains(body, c.want) || strings.Contains(body, c.not) {
 			t.Errorf("%s first-owner body: want %q, not %q", c.locale, c.want, c.not)
+		}
+	}
+}
+
+// Every event and reason of an AI check has its own words in each language.
+func TestAICheckMailHasWords(t *testing.T) {
+	e := NewTemplateEngine()
+	for _, locale := range []string{LocaleEN, LocaleVI} {
+		seen := map[string]string{}
+		for _, x := range [][2]string{{"trial_waits", ""}, {"done", ""}, {"budget", "budget"}, {"model_away", "model_away"},
+			{"stands_still", "limit"}, {"stands_still", "answers_fail"}, {"stands_still", "provider"}, {"stands_still", "not_allowed"}, {"stands_still", "connection_changed"}, {"stands_still", "first_500"}, {"stands_still", "not_opened"}} {
+			subject, body, err := e.Render(TemplateAICheck, AICheckData{Organization: "Org", Event: x[0], Reason: x[1], Answered: 900, Total: 13000, URL: "https://x/ai-work/1", AppName: "App", Lang: Lang{Locale: locale}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(subject+body, "aiCheck.") || !strings.Contains(subject, "Org") || !strings.Contains(body, "https://x/ai-work/1") || !strings.Contains(body, "900") {
+				t.Errorf("%s %v: %s\n%s", locale, x, subject, body)
+			}
+			if was := seen[body]; was != "" {
+				t.Errorf("%s: %v says the same as %s", locale, x, was)
+			}
+			seen[body] = x[0] + "/" + x[1]
 		}
 	}
 }

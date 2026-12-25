@@ -273,9 +273,23 @@ func (r *OutboxRepository) FetchPendingBatch(ctx context.Context, workerID strin
 }
 
 // UnlockStale releases locks on entries that have been processing for too long.
+// Times stored while the server clock ran ahead are corrected first.
 func (r *OutboxRepository) UnlockStale(ctx context.Context, olderThanMinutes int) (int64, error) {
 	if olderThanMinutes <= 0 {
 		olderThanMinutes = 5 // Default 5 minutes
+	}
+
+	// A waiting entry written in the future is due now. One being sent keeps
+	// its worker, which may be alive: its lock starts again now.
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE notification_outbox SET scheduled_at = NOW(), updated_at = NOW()
+		WHERE status = 'pending' AND `+stampedInFutureSQL("scheduled_at")+` AND `+stampedInFutureSQL("updated_at")); err != nil {
+		return 0, fmt.Errorf("correct waiting outbox entries: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE notification_outbox SET locked_at = NOW(), updated_at = NOW()
+		WHERE status = 'processing' AND `+stampedInFutureSQL("locked_at")); err != nil {
+		return 0, fmt.Errorf("correct outbox locks: %w", err)
 	}
 
 	query := `

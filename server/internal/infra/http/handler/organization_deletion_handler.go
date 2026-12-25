@@ -10,6 +10,7 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/orgdeletion"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -77,7 +78,7 @@ type CancelOrganizationDeletionRequest struct {
 // @Param        request  body  CancelOrganizationDeletionRequest  true  "Organization"
 // @Success      200  {object}  OrganizationDeletionResponse
 // @Failure      401  {object}  apierror.Error
-// @Failure      403  {object}  apierror.Error "Not an owner"
+// @Failure      403  {object}  apierror.Error "Not an owner, or the sign-in does not meet the organization's rules"
 // @Failure      409  {object}  apierror.Error "Not scheduled for deletion"
 // @Router       /auth/organization-deletion/cancel [post]
 func (h *LocalAuthHandler) CancelOrganizationDeletion(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +113,24 @@ func (h *LocalAuthHandler) CancelOrganizationDeletion(w http.ResponseWriter, r *
 		ActorID: ident.User.ID().String(), ActorEmail: ident.User.Email(),
 		ActorIP: middleware.ClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
 	}
-	if err := h.deletions.Cancel(r.Context(), actx, tenantID, ident.User.ID()); err != nil {
+	// The same sign-in as opening the organization, except for a rule nobody
+	// can meet while it is closed: then an owner who just signed in is enough.
+	// Someone who is not a member gets the answer of a non-owner, whether or
+	// not the organization exists.
+	passed, err := h.authService.CheckEntryToStopDeletion(r.Context(), ident.SessionID.String(), ident.User.ID().String(), tenantID.String())
+	if err != nil {
+		var refusal *auth.EntryRefusal
+		switch {
+		case errors.As(err, &refusal):
+			apierror.New(refusal.Status, refusal.Code, refusal.Message).WriteJSON(w)
+		case errors.Is(err, shared.ErrNotFound): //errmap:ok no membership answers as a non-owner, so it does not tell that the organization exists
+			writeDeletionError(w, orgdeletion.ErrNotOwner, h.logger)
+		default:
+			writeDeletionError(w, err, h.logger)
+		}
+		return
+	}
+	if err := h.deletions.Cancel(r.Context(), actx, tenantID, ident.User.ID(), passed...); err != nil {
 		writeDeletionError(w, err, h.logger)
 		return
 	}

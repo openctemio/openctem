@@ -132,6 +132,18 @@ function validate(form: FormState, t: Translate): string | null {
       { min: MIN_GRACE_DAYS, max: MAX_GRACE_DAYS }
     )
   }
+  const reactivated = Number(form.manual_reactivation_grace_days)
+  if (
+    !Number.isInteger(reactivated) ||
+    reactivated < MIN_THRESHOLD_DAYS ||
+    reactivated > MAX_THRESHOLD_DAYS
+  ) {
+    return t(
+      'settings.assetLifecycle.reactivatedRange',
+      'Days for a reactivated asset must be between {min} and {max}.',
+      { min: MIN_THRESHOLD_DAYS, max: MAX_THRESHOLD_DAYS }
+    )
+  }
   for (const f of LIVENESS_FIELDS) {
     const v = Number(form.liveness[f])
     const [min, max] = LIVENESS_BOUNDS[f]
@@ -309,6 +321,30 @@ export function LifecycleSettingsForm({
                 {t(
                   'settings.assetLifecycle.graceHint',
                   'Newly discovered assets are immune for this many days.'
+                )}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="reactivated-days">
+                {t(
+                  'settings.assetLifecycle.reactivatedDays',
+                  'Keep a reactivated asset active (days)'
+                )}
+              </Label>
+              <Input
+                id="reactivated-days"
+                type="number"
+                min={MIN_THRESHOLD_DAYS}
+                max={MAX_THRESHOLD_DAYS}
+                value={form.manual_reactivation_grace_days}
+                onChange={(e) =>
+                  setForm((s) => ({ ...s, manual_reactivation_grace_days: e.target.value }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.assetLifecycle.reactivatedHint',
+                  'An asset a person sets active is not marked stale for this many days.'
                 )}
               </p>
             </div>

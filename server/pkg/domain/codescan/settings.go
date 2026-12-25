@@ -229,6 +229,10 @@ var ErrNotFound = fmt.Errorf("%w: repository not found", shared.ErrNotFound)
 // whose known branches is protected.
 var ErrNoProtectedBranch = fmt.Errorf("%w: no known branch of the repository is protected", shared.ErrConflict)
 
+// ErrDefaultBranchNotKnown: a full scan was asked for a repository of which
+// only the default branch is protected, and it is not known.
+var ErrDefaultBranchNotKnown = fmt.Errorf("%w: the default branch is not known yet: set it on the repository, or let a pipeline run on it once", shared.ErrConflict)
+
 // RepositoryRef is a repository asset with what code scanning needs.
 type RepositoryRef struct {
 	AssetID       shared.ID

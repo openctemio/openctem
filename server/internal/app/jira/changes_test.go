@@ -369,6 +369,8 @@ func (f *changesFixture) push(st vulnerability.FindingStatus) error {
 			f.t.Fatal(err)
 		}
 	}
+	delete(f.rules.status, f.finding)
+	f.finding = fi.ID() // the ticket's one finding
 	f.rules.status[f.finding] = st
 	f.s.findingRepo = &stubFindingRepo{finding: fi}
 	f.links.rows[0].FindingID = &f.finding

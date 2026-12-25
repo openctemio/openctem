@@ -176,7 +176,7 @@ func TestTicketDescription_ContentRules(t *testing.T) {
 	sec.SetSecretMaskedValue("AKIA****MPLE")
 	sec.SetSnippet("aws_key = AKIAIOSFODNN7EXAMPLE")
 	sec.SetFingerprint("fp-0123456789abcdef")
-	desc := ticketDescription(sec)
+	desc := ticketDescription(sec, ticketing.DataFlowSection{})
 	for _, leak := range []string{"AKIA****MPLE", "AKIAIOSFODNN7EXAMPLE", "fp-0123456789abcdef", "aws_key"} {
 		if strings.Contains(desc, leak) {
 			t.Fatalf("secret ticket carries %q:\n%s", leak, desc)
@@ -193,7 +193,7 @@ func TestTicketDescription_ContentRules(t *testing.T) {
 	if err := pii.SetDataExposureRisk(vulnerability.DataExposureRiskCritical); err != nil {
 		t.Fatal(err)
 	}
-	desc = ticketDescription(pii)
+	desc = ticketDescription(pii, ticketing.DataFlowSection{})
 	if strings.Contains(desc, "@example.com") || strings.Contains(ticketSummary(pii, ""), "@example.com") {
 		t.Fatalf("data exposure ticket carries free text:\n%s\n%s", ticketSummary(pii, ""), desc)
 	}

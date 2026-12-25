@@ -14,3 +14,6 @@
     - "/api/v1/scanner-templates"
     - "/api/v1/content-packs"
     - "/api/v1/platform-content-packs"
+    - "/api/v1/content"
+    - "/api/v1/content-rules"
+    - "/api/v1/wordlists"
