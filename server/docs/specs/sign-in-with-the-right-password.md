@@ -123,7 +123,7 @@ address.
    is refused.
 3. **Older link** (R4): without an address the form works and has no address field.
 4. **Change password** (R1): the dialog carries the signed-in person's address.
-5. **Unmeant letters** (R5): "Mật khẩu 2026" shows the warning and can be saved. Plain ASCII shows none.
+5. **Unmeant letters** (R5): a password with Vietnamese letters shows the warning and can be saved. Plain ASCII shows none.
 6. **Caps Lock** (R5, R6): the hint comes and goes with the key, at sign-in and where a password is chosen.
 7. **Two forms of one password** (R7): chosen in one Unicode form, it signs in from the other, and the reverse. A
    password stored before the change signs in as typed then. One that is over 72 bytes only in the longer form is
