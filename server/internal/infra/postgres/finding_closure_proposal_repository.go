@@ -33,6 +33,21 @@ const maxProposalEvidenceBytes = 4096
 const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
 	WHERE pb.id = f.branch_id AND pb.repository_id = f.asset_id AND pb.is_default)`
 
+// proposedOnOneDefaultBranchSQL is true when finding f is of the default
+// branch of its repository and that repository has exactly one. The branches
+// are worked out once for the repositories that have a pending proposal of the
+// organization ($1), not again for every finding: MATERIALIZED keeps it so
+// whatever the table statistics say. The proposal's finding is a lookup by id
+// for the same reason.
+var proposedOnOneDefaultBranchSQL = `(f.branch_id, f.asset_id) IN (
+	WITH dr AS MATERIALIZED (
+		SELECT DISTINCT (SELECT pf.asset_id FROM findings pf
+			WHERE pf.id = pp.finding_id AND pf.tenant_id = pp.tenant_id AND pf.branch_id IS NOT NULL) AS asset_id
+		FROM finding_closure_proposals pp WHERE pp.tenant_id = $1 AND pp.state = 'pending')
+	SELECT pb.id, pb.repository_id FROM dr
+	JOIN repository_branches pb ON pb.repository_id = dr.asset_id AND pb.is_default
+	WHERE ` + oneDefaultBranchSQL("dr.asset_id") + `)`
+
 // proposalBranchSQL is true when a person may close finding f from a proposal
 // as far as its branch goes: it has none (a host, an application), or it is of
 // the repository's default branch and no other counting branch has it open,
@@ -41,8 +56,7 @@ const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
 // them does not mean fixed. A finding that lives only on a side branch is not
 // one of the repository's findings yet.
 var proposalBranchSQL = `(f.branch_id IS NULL OR (
-	` + onDefaultBranchSQL + `
-	AND ` + oneDefaultBranchSQL("f.asset_id") + `
+	` + proposedOnOneDefaultBranchSQL + `
 	AND NOT ` + openOnOtherCountingBranchSQL("f") + `))`
 
 // proposalEligibleSQL is true for a pending proposal that a person may still

@@ -19,12 +19,14 @@ import (
 
 // openOnOtherCountingBranchSQL is true when the finding row alias (with id,
 // tenant_id and branch_id columns) has an open occurrence on a counting
-// branch other than its own. A feature branch never counts.
+// branch other than its own. A feature branch never counts. The organization is
+// compared in a form no index serves: the occurrences are those of the finding,
+// never every open one of the organization, also with old table statistics.
 func openOnOtherCountingBranchSQL(alias string) string {
 	return `EXISTS (SELECT 1 FROM finding_branch_occurrences cbo
 			JOIN repository_branches cbb ON cbb.id = cbo.branch_id
 			WHERE cbo.finding_id = ` + alias + `.id
-				AND cbo.tenant_id = ` + alias + `.tenant_id
+				AND (cbo.tenant_id = ` + alias + `.tenant_id) IS TRUE
 				AND cbo.status = 'open'
 				AND cbo.branch_id IS DISTINCT FROM ` + alias + `.branch_id
 				AND (cbb.is_default OR cbb.is_protected))`

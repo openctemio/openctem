@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -469,5 +470,55 @@ func TestClosureProposals_TwoDefaultBranches_DB(t *testing.T) {
 	res, err = repo.ConfirmClosureProposals(ctx, f.tenant, nil, repoProps, reviewer, "Lan", "")
 	if err != nil || len(res.Applied) != 1 || f.status(t, onMain) != "resolved" {
 		t.Errorf("with one default branch: confirmed %d, %v, finding %s", len(res.Applied), err, f.status(t, onMain))
+	}
+}
+
+// The default branch is worked out once for each repository, not for every
+// finding: read from the plan of the count, so a slow machine cannot fail it.
+func TestClosureProposals_DefaultBranchOncePerRepository_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	b := f.countingBranches(t)
+	const findings = 300
+	f.exec(t, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, branch_id, last_seen_at)
+		SELECT gen_random_uuid(), $1::uuid, $2::uuid, 'sast', 'semgrep', 'm', 'medium', 'fp-' || $1::text || i, 'new', $3::uuid, now() - interval '1 hour'
+		FROM generate_series(1, $4::int) i`, f.tenant, f.repoAsset, b.main, findings)
+	f.exec(t, `INSERT INTO finding_closure_proposals (tenant_id, finding_id, method)
+		SELECT tenant_id, id, 'ci_default_branch' FROM findings WHERE tenant_id = $1`, f.tenant)
+	var raw []byte
+	if err := f.db.QueryRowContext(context.Background(), `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalFromSQL+proposalEligibleSQL,
+		f.tenant.String()).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	type node struct {
+		Alias string  `json:"Alias"`
+		Loops float64 `json:"Actual Loops"`
+		Rows  float64 `json:"Actual Rows"`
+		Plans []node  `json:"Plans"`
+	}
+	var plan []struct {
+		Plan node `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil || len(plan) != 1 {
+		t.Fatalf("plan: %v", err)
+	}
+	seen := 0
+	var walk func(n node)
+	walk = func(n node) {
+		if n.Alias == "odb" { // the shared condition's read of the branches
+			seen++
+			if n.Loops > 1 {
+				t.Errorf("the default branch of one repository was worked out %.0f times for %d findings", n.Loops, findings)
+			}
+		}
+		for _, c := range n.Plans {
+			walk(c)
+		}
+	}
+	walk(plan[0].Plan)
+	if seen == 0 {
+		t.Fatalf("the plan does not read the shared condition: %s", raw)
+	}
+	if n, err := NewFindingRepository(&DB{DB: f.db}).CountClosureProposals(context.Background(), f.tenant, nil); err != nil || n != findings {
+		t.Errorf("count = %d, %v; want %d", n, err, findings)
 	}
 }
