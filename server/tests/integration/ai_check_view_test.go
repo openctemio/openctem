@@ -122,6 +122,14 @@ func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
 			g.exec(`UPDATE ai_checks SET state = 'review' WHERE id = $1`, check.String())
 			g.oneQuestion(check, f[:3]...)
 			g.exec(`UPDATE ai_check_findings SET in_trial = true WHERE check_id = $1 AND finding_id = $2`, check.String(), f[0].String())
+			for _, asked := range [][]shared.ID{f[:3], f[3:]} {
+				run := g.answeredRun(asked[0])
+				g.exec(`UPDATE ai_triage_results SET llm_model = 'model-a' WHERE id = $1`, run)
+				g.exec(`INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, reasons) VALUES ($1, $2, 'likely_false_positive', '[{"text":"one"},{"text":"two"}]')`, run, g.tenant.String())
+				for _, finding := range asked {
+					g.exec(`UPDATE ai_check_findings SET run_id = $3 WHERE check_id = $1 AND finding_id = $2`, check.String(), finding.String(), run)
+				}
+			}
 			nobody := &shared.DataScope{TenantID: g.tenant, UserID: shared.NewID()}
 			state := func(scope *shared.DataScope) (answered, told, held int) {
 				c, err := g.checks.CountsFor(g.ctx, g.tenant, check, scope)
@@ -144,6 +152,8 @@ func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
 							Kind: e.Kind, Tool: e.Tool, Name: e.Name, Parameter: e.Parameter, HeldBack: true}, e)
 						return nil
 					}
+					require.Zero(t, held, "those that are held back come last")
+					require.Equal(t, []string{"one\ntwo", "model-a"}, []string{e.Reasons, e.Model})
 					told++
 					return nil
 				})

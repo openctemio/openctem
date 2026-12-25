@@ -484,19 +484,25 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	// SECURITY: a row that is held back says that there is an answer and nothing of
 	// it. These come last, in an order that does not tell it either.
+	// OFFSET 0 makes the run be looked up by its key: without statistics the planner
+	// reads every run of the organization for each finding.
 	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
 	rows, err := tx.QueryContext(ctx, `
+		WITH x AS MATERIALIZED (
+			SELECT c.finding_id AS id, `+aiCheckTitle+` AS title, `+aiCheckLocation+` AS location, f.severity, f.status, COALESCE(c.kind, '') AS kind,
+			       COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS name, c.parameter, `+aiCheckShown+` AS shown,
+			       c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at
+			`+aiCheckAnswered+` AND `+visible+`)
 		SELECT x.id::text, x.title, x.location, x.severity, x.status, x.kind, x.tool, x.name, x.parameter, NOT x.shown,
 		       CASE WHEN x.shown THEN x.verdict ELSE '' END, CASE WHEN x.shown THEN x.why ELSE '' END,
-		       CASE WHEN x.shown THEN COALESCE((SELECT string_agg(e.r->>'text', E'\n' ORDER BY e.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY e(r, n)
-		                 WHERE v.tenant_id = $1 AND v.run_id = x.run_id), '') ELSE '' END,
-		       CASE WHEN x.shown THEN COALESCE((SELECT t.llm_model FROM ai_triage_results t WHERE t.tenant_id = $1 AND t.id = x.run_id), '') ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT string_agg(e.r->>'text', E'\n' ORDER BY e.n)
+		                 FROM (SELECT tenant_id, reasons FROM ai_triage_verdicts WHERE run_id = x.run_id OFFSET 0) v, jsonb_array_elements(v.reasons) WITH ORDINALITY e(r, n)
+		                 WHERE v.tenant_id = $1), '') ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT t.llm_model FROM (SELECT tenant_id, llm_model FROM ai_triage_results WHERE id = x.run_id OFFSET 0) t
+		                 WHERE t.tenant_id = $1), '') ELSE '' END,
 		       CASE WHEN x.shown THEN x.choice ELSE '' END, CASE WHEN x.shown THEN x.answered_at END
-		FROM (SELECT c.finding_id AS id, `+aiCheckTitle+` AS title, `+aiCheckLocation+` AS location, f.severity, f.status, COALESCE(c.kind, '') AS kind,
-		             COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS name, c.parameter, `+aiCheckShown+` AS shown,
-		             c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at
-		      `+aiCheckAnswered+` AND `+visible+`) x
-		ORDER BY x.shown DESC, CASE WHEN x.shown THEN x.verdict END, CASE WHEN x.shown THEN x.tool END, CASE WHEN x.shown THEN x.name END, x.id`, args...)
+		FROM x
+		ORDER BY CASE WHEN x.shown THEN x.verdict END NULLS LAST, x.tool, x.name, x.id`, args...)
 	if err != nil {
 		return 0, fmt.Errorf("AI check: %w", err)
 	}
