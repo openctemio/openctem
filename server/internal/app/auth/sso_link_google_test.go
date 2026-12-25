@@ -35,10 +35,10 @@ const (
 	googleWSRedirect = "https://app.example.com/auth/sso/callback/google_workspace"
 )
 
-// mockGoogle answers for Google's token, key and user information addresses
+// googleStub answers for Google's token, key and user information addresses
 // the way Google documents it: auth_time only when the request named it in
 // the claims parameter and the app has session age claims on.
-type mockGoogle struct {
+type googleStub struct {
 	key *rsa.PrivateKey
 
 	// The verified id_token.
@@ -57,16 +57,16 @@ type mockGoogle struct {
 	authTimeAsked bool
 }
 
-func newMockGoogle(t *testing.T, email string) *mockGoogle {
+func newGoogleStub(t *testing.T, email string) *googleStub {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &mockGoogle{key: key, email: email, emailVerified: true, hd: "corp.com", userInfoEmail: email}
+	return &googleStub{key: key, email: email, emailVerified: true, hd: "corp.com", userInfoEmail: email}
 }
 
-func (g *mockGoogle) client(t *testing.T) *http.Client {
+func (g *googleStub) client(t *testing.T) *http.Client {
 	t.Helper()
 	return &http.Client{Transport: googleTransport(func(r *http.Request) *http.Response {
 		w := httptest.NewRecorder()
@@ -110,7 +110,7 @@ type googleTransport func(*http.Request) *http.Response
 func (f googleTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
 
 // follow reads what the browser would carry to Google.
-func (g *mockGoogle) follow(t *testing.T, authorizationURL string) url.Values {
+func (g *googleStub) follow(t *testing.T, authorizationURL string) url.Values {
 	t.Helper()
 	u, err := url.Parse(authorizationURL)
 	if err != nil {
@@ -171,7 +171,7 @@ var _ sessiondom.Repository = (*stampedLinkSessions)(nil)
 
 type googleLinkFixture struct {
 	*ssoLinkFixture
-	google  *mockGoogle
+	google  *googleStub
 	audit   *linkAuditRows
 	stamped *stampedLinkSessions
 }
@@ -181,7 +181,7 @@ type googleLinkFixture struct {
 func newGoogleLinkFixture(t *testing.T, accountEmail, tokenEmail string) *googleLinkFixture {
 	t.Helper()
 	base := newSSOLinkFixture(t)
-	f := &googleLinkFixture{ssoLinkFixture: base, google: newMockGoogle(t, tokenEmail), audit: &linkAuditRows{}}
+	f := &googleLinkFixture{ssoLinkFixture: base, google: newGoogleStub(t, tokenEmail), audit: &linkAuditRows{}}
 	secret, _ := crypto.NewNoOpEncryptor().EncryptString("client-secret")
 	ip := identityproviderdom.New(shared.NewID().String(), base.acme.ID().String(),
 		identityproviderdom.ProviderGoogleWorkspace, "Acme Google", "client-id", secret)
@@ -305,21 +305,21 @@ func TestGoogleLink_WhichAddressCounts(t *testing.T) {
 	hourAgo := time.Now().Add(-time.Hour)
 	for name, tc := range map[string]struct {
 		account, token string
-		change         func(*mockGoogle)
+		change         func(*googleStub)
 		want           error
 	}{
 		"same, other case":           {"person@corp.com", " Person@Corp.com ", nil, nil},
-		"same, old sign-in":          {"person@corp.com", "person@corp.com", func(g *mockGoogle) { g.sessionAgeClaims, g.signedInAt = true, hourAgo }, nil},
+		"same, old sign-in":          {"person@corp.com", "person@corp.com", func(g *googleStub) { g.sessionAgeClaims, g.signedInAt = true, hourAgo }, nil},
 		"another person":             {"person@corp.com", "colleague@corp.com", nil, ErrSSOLinkOtherAddress},
-		"another person, old":        {"person@corp.com", "colleague@corp.com", func(g *mockGoogle) { g.sessionAgeClaims, g.signedInAt = true, hourAgo }, ErrSSOLinkOtherAddress},
+		"another person, old":        {"person@corp.com", "colleague@corp.com", func(g *googleStub) { g.sessionAgeClaims, g.signedInAt = true, hourAgo }, ErrSSOLinkOtherAddress},
 		"dots are not folded":        {"person@corp.com", "per.son@corp.com", nil, ErrSSOLinkOtherAddress},
 		"plus is not folded":         {"person@corp.com", "person+x@corp.com", nil, ErrSSOLinkOtherAddress},
-		"the token decides, refused": {"person@corp.com", "colleague@corp.com", func(g *mockGoogle) { g.userInfoEmail = "person@corp.com" }, ErrSSOLinkOtherAddress},
-		"the token decides, linked":  {"person@corp.com", "person@corp.com", func(g *mockGoogle) { g.userInfoEmail = "colleague@corp.com" }, nil},
-		"address not verified":       {"person@corp.com", "person@corp.com", func(g *mockGoogle) { g.emailVerified = false }, ErrSSOLinkOtherAddress},
-		"no address in the token":    {"person@corp.com", "", func(g *mockGoogle) { g.userInfoEmail = "person@corp.com" }, ErrSSOLinkOtherAddress},
-		"another Google domain":      {"person@corp.com", "person@corp.com", func(g *mockGoogle) { g.hd = "elsewhere.example" }, ErrSSODomainNotAllowed},
-		"issued before the start":    {"person@corp.com", "person@corp.com", func(g *mockGoogle) { g.issuedAt = time.Now().Add(-30 * time.Minute) }, ErrSSONotFresh},
+		"the token decides, refused": {"person@corp.com", "colleague@corp.com", func(g *googleStub) { g.userInfoEmail = "person@corp.com" }, ErrSSOLinkOtherAddress},
+		"the token decides, linked":  {"person@corp.com", "person@corp.com", func(g *googleStub) { g.userInfoEmail = "colleague@corp.com" }, nil},
+		"address not verified":       {"person@corp.com", "person@corp.com", func(g *googleStub) { g.emailVerified = false }, ErrSSOLinkOtherAddress},
+		"no address in the token":    {"person@corp.com", "", func(g *googleStub) { g.userInfoEmail = "person@corp.com" }, ErrSSOLinkOtherAddress},
+		"another Google domain":      {"person@corp.com", "person@corp.com", func(g *googleStub) { g.hd = "elsewhere.example" }, ErrSSODomainNotAllowed},
+		"issued before the start":    {"person@corp.com", "person@corp.com", func(g *googleStub) { g.issuedAt = time.Now().Add(-30 * time.Minute) }, ErrSSONotFresh},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newGoogleLinkFixture(t, tc.account, tc.token)

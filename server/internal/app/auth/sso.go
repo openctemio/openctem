@@ -823,7 +823,7 @@ func (s *SSOService) redeemWithProvider(ctx context.Context, t *tenantdom.Tenant
 		s.logger.Warn("SSO id_token validation failed",
 			"provider", providerName, "source", rp.source, "error", err)
 		if errors.Is(err, oidc.ErrNotFresh) {
-			return nil, &federatedRefusal{is: ErrSSONotFresh, cause: fmt.Errorf("%w: %w", ErrSSOInvalidIDToken, err)}
+			return nil, &federatedRefusal{is: ErrSSONotFresh, cause: &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}}
 		}
 		return nil, &federatedRefusal{is: ErrSSOInvalidIDToken, cause: err}
 	}
