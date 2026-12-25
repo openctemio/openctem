@@ -41,8 +41,8 @@ import (
 var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 	"exposures": {
 		expires: "2027-02-28",
-		reason: "replaced by exposure_events; released servers still update it when they merge assets, so the code stops first " +
-			"(asset_merge_plan.go) and the release after that drops it",
+		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.3 still update it " +
+			"when they merge assets, so it is dropped one release after this one",
 	},
 	"finding_decision_suspensions": {
 		expires: "2027-02-28",
@@ -53,24 +53,24 @@ var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 		reason:  "record of the links the technology conversion removed; goes together with that conversion's code",
 	},
 	"runtime_telemetry_events": {
-		expires: "2027-03-31",
-		reason:  "detection checks read it, but nothing has stored events since the inbound route was removed; give it a source or remove the checks",
+		expires: "2027-06-30",
+		reason:  "detection checks read it, but nothing has stored events since the inbound route was removed; decide it together with ioc_matches when inbound events return",
 	},
 	"platform_role_permissions": {
-		expires: "2027-03-31",
-		reason:  "the server takes a platform role's permissions from code, only a test compares them with these rows; read them or drop them",
+		expires: "2027-12-31",
+		reason:  "the server takes a built-in platform role's permissions from code and a test compares them with these rows; custom platform roles (RFC-134) will read them, drop it if those are given up",
 	},
 	"advisory_card_revisions": {
-		expires: "2027-03-31",
-		reason:  "earlier revisions of an advisory card, kept as history; show them on the card or decide how long they stay",
+		expires: "2027-06-30",
+		reason:  "the only lasting copy of the earlier revisions of an advisory card; show what changed on the card",
 	},
 	"software_product_merges": {
-		expires: "2027-03-31",
-		reason:  "journal for splitting a wrongly folded product; the split does not exist yet",
+		expires: "2027-12-31",
+		reason:  "the only record of what a product merge moved; an operator splits a wrong merge with it, never drop it before that has another way",
 	},
 	"audit_chain_rebaseline_entries": {
 		expires: "2027-12-31",
-		reason:  "evidence of rewritten audit entries, read by hand (docs/architecture/audit-hash-chain.md); look again once a year",
+		reason:  "evidence of rewritten audit entries, never dropped; read by hand (docs/architecture/audit-hash-chain.md) until the console can export it",
 	},
 }
 
