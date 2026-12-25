@@ -1,8 +1,8 @@
 /**
  * CI tokens refused before they verified (GET /api/v1/ci/trust-refusals/unverified,
  * api RFC-051): per issuer, reason and cause, why the job's token was refused and
- * what fixes it. The job log only says the token was not accepted; this is where
- * an administrator sees the reason. Unknown reasons and causes get a generic
+ * what fixes it. This is where an administrator sees the reason; the job's log
+ * names it only for the organization's own CI server. Unknown reasons and causes get a generic
  * explanation, so a cause the server adds later is never shown as a raw code.
  */
 
