@@ -216,7 +216,6 @@
   "common.moduleOffHint": "Ask an organization administrator to enable it.",
   "common.moreInfo": "More information",
   "common.moreTabs": "More",
-  "common.networkError": "The server could not be reached. Check your connection, then retry.",
   "common.no": "No",
   "common.noAccessHint": "Ask an organization administrator to grant access.",
   "common.noAccessTo": "You do not have access to {title}",
