@@ -86,9 +86,13 @@ export function GateLabel({
       ? g === 'failing'
         ? t('scans.ci.gate.failingRequest', 'Failing on a merge request')
         : t('scans.ci.gate.passingRequest', 'Passing on a merge request')
-      : g === 'failing'
-        ? t('scans.ci.gate.failingOn', 'Failing on {branch}', { branch })
-        : t('scans.ci.gate.passingOn', 'Passing on {branch}', { branch })
+      : !branch // a tag or a detached run
+        ? g === 'failing'
+          ? t('scans.ci.gate.failingNoBranch', 'Failing on a run without a branch')
+          : t('scans.ci.gate.passingNoBranch', 'Passing on a run without a branch')
+        : g === 'failing'
+          ? t('scans.ci.gate.failingOn', 'Failing on {branch}', { branch })
+          : t('scans.ci.gate.passingOn', 'Passing on {branch}', { branch })
   return (
     <span
       className={cn(
