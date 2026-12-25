@@ -37,7 +37,7 @@ func (r *defaultRig) hostSays(t *testing.T, svc *integrationapp.IntegrationServi
 
 func (r *defaultRig) branchOnly(t *testing.T, rule string) (only bool) {
 	t.Helper()
-	if err := r.db.QueryRow(`SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = $2`, r.tenant.String(), rule).Scan(&only); err != nil {
+	if err := r.db.QueryRowContext(t.Context(), `SELECT branch_only FROM findings WHERE tenant_id = $1 AND rule_id = $2`, r.tenant.String(), rule).Scan(&only); err != nil {
 		t.Fatal(err)
 	}
 	return only
@@ -96,7 +96,7 @@ func TestDefaultBranchRenamedAtTheCodeHost(t *testing.T) {
 // openOn lists the rules of the findings open on a branch.
 func (r *defaultRig) openOn(t *testing.T, name string) (rules []string) {
 	t.Helper()
-	rows, err := r.db.Query(`SELECT f.rule_id FROM finding_branch_occurrences o
+	rows, err := r.db.QueryContext(t.Context(), `SELECT f.rule_id FROM finding_branch_occurrences o
 		JOIN findings f ON f.id = o.finding_id JOIN repository_branches b ON b.id = o.branch_id
 		WHERE o.tenant_id = $1 AND b.repository_id = $2 AND b.name = $3 AND o.status = 'open' ORDER BY 1`,
 		r.tenant.String(), r.repo.String(), name)
