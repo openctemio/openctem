@@ -7,6 +7,7 @@ import (
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Ids belong to one connection of one organization: the same ids under
@@ -22,6 +23,58 @@ func TestCIBlock_StaysInItsConnectionAndOrganization(t *testing.T) {
 	}
 	if b, err := r.repo.NewRepositoryBlocked(context.Background(), r.other, cfg.ID, cirun.Sighting{Group: "shop", Project: "shop/demo", ProjectID: "42"}, false); err != nil || b.Blocked() {
 		t.Fatalf("read across organizations: %+v %v", b, err)
+	}
+}
+
+// What another organization or another connection learns or forgets changes no
+// block here, also when it names this very connection.
+func TestCIBlock_OthersCannotChangeIt(t *testing.T) {
+	r := newCIRig(t)
+	ctx := context.Background()
+	cfg := r.openTrust(t, r.tenant)
+	other := r.openTrust(t, r.other)
+	r.mustDecide(t, cfg, cirun.DecisionBlock, project("shop/demo"), project("shop/old"), group("tools"))
+	r.blocked(t, "learned", cfg, "shop/old", "41", "shop", "500")
+	rows := func() (s string) {
+		t.Helper()
+		if err := r.db.QueryRowContext(ctx, `SELECT jsonb_agg(to_jsonb(n) - 'last_seen' - 'count' ORDER BY kind, name)::text
+			FROM ci_trust_new_repositories n WHERE config_id = $1`, cfg.ID.String()).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	change := func(tenant, config shared.ID) {
+		t.Helper()
+		for b, sg := range map[cirun.RepositoryBlock]cirun.Sighting{
+			{Kind: cirun.NewRepoProject, Name: "shop/demo"}: {Group: "shop", Project: "shop/demo", ProjectID: "42", NamespaceID: "500", NamespacePath: "shop"},
+			{Kind: cirun.NewRepoGroup, Name: "tools"}:       {Group: "tools", Project: "tools/x", ProjectID: "50", NamespaceID: "900", NamespacePath: "tools"},
+		} {
+			if err := r.repo.LearnBlocked(ctx, tenant, config, b, sg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	before := rows()
+	for what, c := range map[string][2]shared.ID{"another organization": {r.other, cfg.ID}, "another connection": {r.other, other.ID}} {
+		change(c[0], c[1])
+		if err := r.repo.ForgetBlockedIDs(ctx, c[0], c[1]); err != nil {
+			t.Fatal(err)
+		}
+		if got := rows(); got != before {
+			t.Errorf("%s changed the blocks\nbefore %s\nafter  %s", what, before, got)
+		}
+	}
+	// The same calls by the organization itself do change them.
+	change(r.tenant, cfg.ID)
+	learned := rows()
+	if learned == before {
+		t.Error("the organization's own block learned nothing")
+	}
+	if err := r.repo.ForgetBlockedIDs(ctx, r.tenant, cfg.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(); got == learned || got == before {
+		t.Error("the organization's own blocks forgot nothing")
 	}
 }
 

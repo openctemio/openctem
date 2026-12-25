@@ -2,6 +2,12 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,7 +143,48 @@ func TestCIBlockIdentityMigration_DB(t *testing.T) {
 	}
 	testdb.Migrate(t, db, dir, v-1, v, false)
 	check("up")
+	// What the upgrade reports: six blocked projects, three without an id;
+	// two blocked groups, one of which nothing was seen in.
+	if got, want := blockNotice(t, db, filepath.Join(dir, "20261224175328_ci_block_identity.up.sql")),
+		"ci blocks: 6 projects (3 take their id from the next refused run), 2 groups (1 likewise)"; got != want {
+		t.Errorf("notice %q, want %q", got, want)
+	}
 	testdb.Migrate(t, db, dir, v-1, v, true)
 	testdb.Migrate(t, db, dir, v-1, v, false)
 	check("up again")
+}
+
+// blockNotice runs the counting block of the migration file and returns its
+// notice.
+func blockNotice(t *testing.T, db *sql.DB, file string) (notice string) {
+	t.Helper()
+	raw, err := os.ReadFile(file) //nolint:gosec // G304: a fixed migration file
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, count, ok := strings.Cut(string(raw), "DO $$")
+	if !ok {
+		t.Fatal("the migration counts nothing")
+	}
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.Raw(func(dc any) error {
+		c, ok := dc.(driver.Conn)
+		if !ok {
+			return fmt.Errorf("unexpected connection %T", dc)
+		}
+		pq.SetNoticeHandler(c, func(e *pq.Error) { notice = e.Message })
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, "DO $$"+count); err != nil {
+		t.Fatal(err)
+	}
+	t.Log(notice)
+	return notice
 }

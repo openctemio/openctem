@@ -756,8 +756,8 @@ func TestCITrustScope_NarrowingNeedsAccessToItsEntries(t *testing.T) {
 			t.Fatalf("%s: a refused change was saved: %+v %v", c.name, got, err)
 		}
 	}
-	if blocked, err := r.repo.NewRepositoryBlocked(ctx, r.tenant, every.ID, "alice", "alice/tool"); err != nil || blocked {
-		t.Fatalf("a refused block was saved: %v %v", blocked, err)
+	if b, err := r.repo.NewRepositoryBlocked(ctx, r.tenant, every.ID, cirun.Sighting{Group: "alice", Project: "alice/tool"}, false); err != nil || b.Blocked() {
+		t.Fatalf("a refused block was saved: %+v %v", b, err)
 	}
 	if err := update("renamed", owners.Rules, nil, nil); err != nil {
 		t.Fatalf("a new name takes nothing out of scope: %v", err)
