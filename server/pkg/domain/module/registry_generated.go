@@ -189,7 +189,7 @@ var Registry = []Definition{
 		Depends: []Dependency{
 			{ModuleID: ModuleScans, Type: DependencyHard, Reason: "templates are consumed by scans"},
 		},
-		Routes: []string{"/api/v1/scanner-templates", "/api/v1/content-packs", "/api/v1/platform-content-packs"},
+		Routes: []string{"/api/v1/scanner-templates", "/api/v1/content-packs", "/api/v1/platform-content-packs", "/api/v1/content", "/api/v1/content-rules", "/api/v1/wordlists"},
 	},
 	{
 		ID: ModuleBusinessUnits, Slug: "business-units", Name: "Business Units",

@@ -426,9 +426,12 @@ func (c *BitbucketClient) GetRepository(ctx context.Context, fullName string) (*
 }
 
 func (c *BitbucketClient) getCloudRepository(ctx context.Context, fullName string) (*Repository, error) {
-	path := fmt.Sprintf("/repositories/%s", fullName)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
 
-	resp, err := c.doRequest(ctx, "GET", path, nil)
+	resp, err := c.doRequest(ctx, "GET", "/repositories/"+repoRef, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -460,6 +463,10 @@ func (c *BitbucketClient) getServerRepository(ctx context.Context, fullName stri
 	parts := strings.SplitN(fullName, "/", 2)
 	if len(parts) != 2 {
 		return nil, fmt.Errorf("invalid repository name format, expected: PROJECT_KEY/repo-slug")
+	}
+
+	if _, err := repoRef(parts[0], parts[1]); err != nil {
+		return nil, err
 	}
 
 	path := fmt.Sprintf("/projects/%s/repos/%s", url.PathEscape(parts[0]), url.PathEscape(parts[1]))
@@ -746,7 +753,11 @@ func (c *BitbucketClient) ListBranches(ctx context.Context, fullName string, opt
 	if pagelen <= 0 || pagelen > 100 {
 		pagelen = 100
 	}
-	path := fmt.Sprintf("/repositories/%s/refs/branches?pagelen=%d", fullName, pagelen)
+	repoRef, err := repoPath(fullName)
+	if err != nil {
+		return nil, err
+	}
+	path := fmt.Sprintf("/repositories/%s/refs/branches?pagelen=%d", repoRef, pagelen)
 	resp, err := c.doRequest(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err

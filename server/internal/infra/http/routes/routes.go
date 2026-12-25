@@ -1235,13 +1235,13 @@ func Register(
 		registerContentPackRoutes(router, h.ContentPack, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.ContentCatalog != nil {
-		registerContentCatalogRoutes(router, h.ContentCatalog, authMiddleware, userSync)
+		registerContentCatalogRoutes(router, h.ContentCatalog, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.Wordlist != nil {
-		registerWordlistRoutes(router, h.Wordlist, authMiddleware, userSync)
+		registerWordlistRoutes(router, h.Wordlist, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.ContentRule != nil {
-		registerContentRuleRoutes(router, h.ContentRule, authMiddleware, userSync)
+		registerContentRuleRoutes(router, h.ContentRule, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
 	}
 	if h.PlatformContentPack != nil {
 		registerPlatformContentPackRoutes(router, h.PlatformContentPack, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleScannerTemplates))
