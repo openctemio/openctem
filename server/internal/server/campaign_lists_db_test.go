@@ -71,6 +71,11 @@ func TestCampaignLists_ShowWhatTheReaderMayOpen_DB(t *testing.T) {
 	}
 	member, tester := h.memberToken(perms...), h.memberToken(perms...)
 	h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'tester')`, tid, campaign, userOf(tester))
+	// Full data access does not reach a key: it reads the assets its holder
+	// was given.
+	for _, holder := range []string{h.userA.String(), userOf(member), userOf(tester)} {
+		h.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, holder, tid, asset)
+	}
 
 	for _, who := range []struct {
 		name, token string
