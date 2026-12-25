@@ -437,6 +437,12 @@ audited and reversible:
   subgroup never seen before (`acme/new`) is pinned on its first use and
   admitted if the top-level name has changed hands. Prefer approving single
   projects where the group's owners can change.
+- A scope entry a configuration keeps cannot be changed or removed in Scope:
+  `409 CI_TRUST_MANAGED` lists the configurations in `details.connections`
+  (`id`, `name`), and the row's action opens the configuration on New
+  repositories (`/ci-cd?tab=connections&connection=<id>&connection_tab=newRepos`;
+  its rules when it has no such tab). A block holds in one configuration
+  only; the confirmation says so when another one of the same provider is on.
 - A user allowed to create top-level groups (the self-managed default) can
   create many projects. Under `accept` they are accepted and listed (block
   the group in one decision); under `hold` they fill the pending list (500

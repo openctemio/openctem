@@ -53,6 +53,18 @@ describe('CINewRepositories', () => {
     state = { data: listed }
   })
 
+  it('says at Block that another connection may still let it in, only when there is one', async () => {
+    const user = userEvent.setup()
+    const text = /Another connection that accepts it still lets it in/
+    const first = render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Block' }))
+    expect(screen.queryByText(text)).toBeNull()
+    first.unmount()
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} otherConnections />)
+    await user.click(screen.getByRole('button', { name: 'Block' }))
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
   it('escapes the configuration id in the URL', () => {
     expect(newRepositoriesURL('a/b')).toBe('/api/v1/ci/trust-configs/a%2Fb/new-repositories')
   })

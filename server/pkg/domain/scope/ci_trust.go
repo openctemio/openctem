@@ -23,7 +23,7 @@ var ErrCITrustNoScopeWrite = shared.NewDomainError("CI_TRUST_NO_SCOPE_WRITE",
 
 // ErrCITrustManaged refuses a scope change to an entry a CI trust manages.
 var ErrCITrustManaged = shared.NewDomainError("CI_TRUST_MANAGED",
-	"a CI trust manages this entry; change the trust's owners or repositories, or add an exclusion to keep a repository out",
+	"a CI/CD connection keeps this entry in scope; open that connection to block the repository or change its rules, or add an exclusion to keep the repository out",
 	shared.ErrConflict)
 
 // CITrustLink is one repository pattern a trust claims and the scope entry

@@ -202,6 +202,8 @@ export const SCOPE_ERROR_TEXT = {
   ENTRY_NOT_PENDING: 'This entry is not waiting for approval any more.',
   ENTRY_EXPIRED: 'This entry expired. Renew it with a new expiry instead.',
   ENTRY_REJECTED: 'This entry was rejected. Create a new one if it is still needed.',
+  CI_TRUST_MANAGED:
+    'A CI/CD connection keeps this entry in scope. Open that connection to block the repository or change its rules, or add an exclusion.',
   ENTRY_SUPERSEDED: 'This entry was replaced by a new entry. Change the new entry instead.',
   ENTRY_NOT_REPLACEABLE:
     'Only an entry in effect can have its pattern replaced. Remove this one and add a new entry instead.',
