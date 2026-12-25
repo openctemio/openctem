@@ -61,7 +61,7 @@ stores it once the cause is gone. The API log names the CVE and the reason.
 - `Received` (what the producer sent), `Skipped` (not stored for a reason:
   scope, exclusion, invalid), `Failed` (storing failed), `Suppressed`,
   `Outcomes` (below), assets created and updated;
-- errors as `{index, code}` with the code `store_failed`; the index is the finding's place in the report as it was sent, whatever left the report before it.
+- errors as `{index, code}` with the code `store_failed`; the index is the finding's place in the report as it was sent, whatever left the report before it. They are in that order.
 
 `IngestReceiptRepository.Record` applies it in one transaction:
 

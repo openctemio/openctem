@@ -819,9 +819,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
 		}
-		for i := range output.FailedFindings {
-			output.FailedFindings[i].Index = output.sentIndex(output.FailedFindings[i].Index)
-		}
+		output.failedAsSent()
 		if output.retryErr != nil {
 			// A finding write failed for a transient reason: the findings
 			// it kept out are not rejected, the report runs again (the

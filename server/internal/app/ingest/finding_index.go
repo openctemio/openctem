@@ -1,5 +1,10 @@
 package ingest
 
+import (
+	"cmp"
+	"slices"
+)
+
 // Findings leave a report before the finding step: held for review, stored
 // as exposures or asset facts. What is said about a finding afterwards (an
 // item error, a receipt error) names its place in the report as it was sent.
@@ -25,4 +30,14 @@ func (o *Output) sentIndex(i int) int {
 		return i
 	}
 	return o.findingAt[i]
+}
+
+// failedAsSent names the findings that could not be stored by their place in
+// the report as it was sent, in that order: the store returns them in none,
+// and the same report has the same item errors every time.
+func (o *Output) failedAsSent() {
+	for i := range o.FailedFindings {
+		o.FailedFindings[i].Index = o.sentIndex(o.FailedFindings[i].Index)
+	}
+	slices.SortStableFunc(o.FailedFindings, func(a, b FailedFinding) int { return cmp.Compare(a.Index, b.Index) })
 }
