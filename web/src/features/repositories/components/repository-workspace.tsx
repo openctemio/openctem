@@ -1626,7 +1626,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
   // open Findings tab reports its own total (filters and branch included);
   // otherwise this page's unfiltered total is used.
   const [tabFindingsTotal, setTabFindingsTotal] = useState<number | null>(null)
-  const findingsTabCount = tabFindingsTotal ?? findingsData?.total ?? 0
+  const findingsTabCount = tabFindingsTotal ?? findingsData?.total
 
   // Map API branches to local BranchDetail shape
   const branches: BranchDetail[] = useMemo(() => {
@@ -1933,7 +1933,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               <TabsTrigger value="branches" className="gap-2">
                 <GitBranch className="h-4 w-4" />
                 {t('assets.repository.overview.branches', 'Branches')}
-                <TabsCount value={branchList.data?.total ?? 0} />
+                <TabsCount value={branchList.data?.total} />
               </TabsTrigger>
             )}
             <TabsTrigger value="findings" className="gap-2">
@@ -1960,7 +1960,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           </TabsContent>
 
           <TabsContent value="branches">
-            {branchList.error && !branchList.data ? (
+            {!branchList.data && !branchList.error ? (
+              <Skeleton className="h-64 w-full rounded-lg" data-testid="branches-loading" />
+            ) : !branchList.data ? (
               <ErrorState
                 title={t('assets.repository.overview.branches', 'Branches')}
                 error={branchList.error}
@@ -1970,7 +1972,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               branchesEnabled && (
                 <BranchesTab
                   branches={branches}
-                  total={branchList.data?.total ?? 0}
+                  total={branchList.data.total}
                   repositoryName={repository.name}
                   repositoryId={repositoryId}
                   defaultBranchName={repository.default_branch}

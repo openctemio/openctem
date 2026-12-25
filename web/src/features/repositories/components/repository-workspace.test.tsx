@@ -726,6 +726,22 @@ describe('RepositoryWorkspace', () => {
     await openTab(/Branches/)
     expect(screen.getByText("Couldn't load branches")).toBeInTheDocument()
     expect(screen.queryByText(/0 branches/)).toBeNull()
+    expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toBe('Branches')
+  })
+
+  it('names no number of branches before the server answered', async () => {
+    api.get.mockReturnValue(new Promise(() => {}))
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Branches/ }))
+    expect(screen.getByTestId('branches-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/0 branches/)).toBeNull()
+    expect(screen.getByRole('tab', { name: /Branches/ }).textContent).toBe('Branches')
+  })
+
+  it('names no number of findings when they could not be read', () => {
+    state.findingsError = new Error('The database is away')
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.getByRole('tab', { name: /Findings/ }).textContent).toBe('Findings')
   })
 
   it('asks for the branches once when the list holds them all', async () => {
