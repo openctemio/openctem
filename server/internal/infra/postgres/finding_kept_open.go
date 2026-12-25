@@ -63,7 +63,7 @@ func (r *FindingRepository) KeptOpen(ctx context.Context, tenantID, findingID sh
 		reason string
 	)
 	err := r.db.QueryRowContext(ctx, `
-		SELECT p.decided_by::text, COALESCE(u.name, ''), p.decided_at, p.reason, p.note
+		SELECT p.decided_by::text, COALESCE(u.name, ''), COALESCE(p.decided_at, p.evidence_at), p.reason, p.note
 		FROM findings f
 		JOIN finding_closure_proposals p ON p.tenant_id = f.tenant_id AND p.state = 'dismissed'
 			AND p.finding_id IN (SELECT f.id UNION ALL
