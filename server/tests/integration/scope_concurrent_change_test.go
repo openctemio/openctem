@@ -188,8 +188,8 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 		}
 	}
 	intrusive := func(pattern string) string {
-		return add(`INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, max_tier, approved_at)
-			VALUES ($1, 'domain', '` + pattern + `', 'active', 'manual', 2, now()) RETURNING id`)
+		return add(`INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, max_tier, approved_at, expires_at)
+			VALUES ($1, 'domain', '` + pattern + `', 'active', 'manual', 2, now(), now() + interval '1 day') RETURNING id`)
 	}
 
 	t.Run("an entry is approved while its approvers are reminded", func(t *testing.T) {
