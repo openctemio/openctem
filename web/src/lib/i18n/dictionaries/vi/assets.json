@@ -38,7 +38,7 @@
   "assets.attention.why.context": "Việc ưu tiên dùng trọng số mặc định cho chúng.",
   "assets.attention.why.decideMonitoring": "Các tên được khám phá đang chờ quyết định: giám sát, chỉ theo dõi, hoặc không phải của bạn.",
   "assets.attention.why.duplicates": "Tài sản có vẻ là một nhưng mang hai tên.",
-  "assets.attention.why.missingDetails": "Chủ sở hữu, môi trường hoặc thông tin khác mà loại tài sản cần có đang trống.",
+  "assets.attention.why.missingDetails": "Chủ sở hữu, mức độ quan trọng hoặc thông tin khác mà loại tài sản cần có đang trống.",
   "assets.attention.why.missingLink": "Chưa liên kết với nơi chúng chạy trên đó, ví dụ cổng chưa có địa chỉ.",
   "assets.attention.why.noOwner": "Phát hiện trên các tài sản này không có ai để giao.",
   "assets.attention.why.ownerNotConfirmed": "Chủ sở hữu của tài sản quan trọng chưa xác nhận gần đây, hoặc cho biết đó không phải của họ.",
