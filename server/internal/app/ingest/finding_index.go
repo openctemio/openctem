@@ -41,3 +41,12 @@ func (o *Output) failedAsSent() {
 	}
 	slices.SortStableFunc(o.FailedFindings, func(a, b FailedFinding) int { return cmp.Compare(a.Index, b.Index) })
 }
+
+// sentPlace is the place, in the segment the sensor sent, of the finding at i
+// of the report given to the ingest.
+func (o *Options) sentPlace(i int) int {
+	if i < 0 || i >= len(o.SentPlaces) {
+		return i
+	}
+	return o.SentPlaces[i]
+}

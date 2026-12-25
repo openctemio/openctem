@@ -173,7 +173,7 @@ func (s *Service) recordReceipt(ctx context.Context, agt *sensor.Sensor, tenantI
 		if len(d.Errors) >= ingestreceipt.MaxErrors {
 			break
 		}
-		d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: ff.Index, Code: ingestreceipt.ErrorStoreFailed})
+		d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: opts.sentPlace(ff.Index), Code: ingestreceipt.ErrorStoreFailed})
 	}
 	// A finding of a tool that reported a type it does not declare is
 	// ingested and flagged (contract_mismatch.go).
@@ -183,7 +183,7 @@ func (s *Service) recordReceipt(ctx context.Context, agt *sensor.Sensor, tenantI
 				break
 			}
 			if output.ContractMismatchRefs[report.Findings[i].AssetRef] {
-				d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: output.sentIndex(i), Code: ingestreceipt.ErrorContractMismatch})
+				d.Errors = append(d.Errors, ingestreceipt.ErrorEntry{Index: opts.sentPlace(output.sentIndex(i)), Code: ingestreceipt.ErrorContractMismatch})
 			}
 		}
 	}

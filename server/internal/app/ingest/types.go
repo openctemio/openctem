@@ -101,6 +101,10 @@ type Options struct {
 	// asset of its segment). They count as received, with the outcome
 	// unresolved_ref, so the receipt reconciles with what the producer sent.
 	FindingsRefusedBeforeIngest int
+	// SentPlaces is, for each finding of the report, its index in the segment
+	// as it was sent, when the caller refused some before; nil when it did
+	// not. The receipt names a finding by it.
+	SentPlaces []int
 	// RefusedItems are findings the caller refused before ingest (protocol
 	// v2: a finding that names no asset of its segment). They are booked on
 	// the receipt's item log with the rest of the report.
