@@ -86,6 +86,15 @@ func (m *mockAITriageRepo) GetByFindingID(_ context.Context, _, _ shared.ID) (*a
 	return nil, fmt.Errorf("no triage results found")
 }
 
+func (m *mockAITriageRepo) LastAnswer(_ context.Context, _, _ shared.ID) (*aitriage.TriageResult, error) {
+	for _, r := range m.results {
+		if r.Status() == aitriage.TriageStatusCompleted {
+			return r, nil
+		}
+	}
+	return nil, shared.ErrNotFound
+}
+
 func (m *mockAITriageRepo) ListByFindingID(_ context.Context, _, _ shared.ID, _, _ int) ([]*aitriage.TriageResult, int, error) {
 	if m.listErr != nil {
 		return nil, 0, m.listErr

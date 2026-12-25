@@ -5,6 +5,7 @@ import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { closeAutoFocus } from '@/components/ui/focus-return'
 import { useTranslation } from '@/context/i18n-provider'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
@@ -86,6 +87,7 @@ function SheetContent({
   showCloseButton = true,
   onInteractOutside,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   typingSurface,
   ref,
   ...props
@@ -145,6 +147,7 @@ function SheetContent({
         )}
         onInteractOutside={ignoreToasterInteractions(onInteractOutside)}
         onOpenAutoFocus={autoFocus}
+        onCloseAutoFocus={closeAutoFocus(onCloseAutoFocus)}
         {...props}
       >
         <ModalLayoutContext.Provider value={layout}>

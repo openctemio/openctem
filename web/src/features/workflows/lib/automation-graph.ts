@@ -99,6 +99,37 @@ export function automationConnectionRule(
   }
 }
 
+/**
+ * The edge that joins a new step to the last step with an open end, so a
+ * step added from the list is never left on its own (connecting by dragging
+ * a dot is a mouse-only act). A condition's open end is its Yes branch, then
+ * its No branch. A trigger joins nothing: nothing may lead into it, and with
+ * no node to start from there is nothing to join.
+ */
+export function edgeToLastStep(
+  nodes: Pick<AutomationNode, 'id' | 'type'>[],
+  edges: Pick<Edge, 'source' | 'target' | 'sourceHandle'>[],
+  newId: string,
+  newType: string
+): { source: string; target: string; sourceHandle?: string } | null {
+  if (newType === 'trigger') return null
+  for (const node of [...nodes].reverse()) {
+    if (node.id === newId) continue
+    const out = edges.filter((e) => e.source === node.id)
+    if (node.type === 'condition') {
+      if (!out.some((e) => e.sourceHandle === 'yes')) {
+        return { source: node.id, sourceHandle: 'yes', target: newId }
+      }
+      if (!out.some((e) => e.sourceHandle === 'no')) {
+        return { source: node.id, sourceHandle: 'no', target: newId }
+      }
+      continue
+    }
+    if (out.length === 0) return { source: node.id, target: newId }
+  }
+  return null
+}
+
 /** Ids of the nodes no trigger leads to (they would never run). */
 export function unreachableNodes(
   nodes: Pick<AutomationNode, 'id' | 'type'>[],

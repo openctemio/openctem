@@ -60,7 +60,7 @@ func TestPlaces_TheHoldGrowsAndEnds(t *testing.T) {
 		_ = s.Leave(ctx, "x", "probe")
 	}
 	c.pass(time.Second)
-	_ = s.Up(ctx, "x", 0)
+	_ = s.Up(ctx, "x", "", 0)
 	for _, tk := range []string{"a", "b", "c"} {
 		if after, _, _ := s.Enter(ctx, "x", tk, 5, true, llm.PlaceTTL); after > 0 {
 			t.Error("still held after an answer")
@@ -311,4 +311,59 @@ func TestPlaced_OneMinuteOfRefusals(t *testing.T) {
 			t.Errorf("%s: %d places after %d calls, want 8 after 6", kind, n, model.calls.Load())
 		}
 	}
+}
+
+// oneSlow answers in 6 seconds, and one question of 50 never within the time limit
+// of a minute; or, when all is set, none.
+type oneSlow struct {
+	llm.Provider
+	calls atomic.Int64
+	all   atomic.Bool
+}
+
+func (p *oneSlow) Complete(context.Context, llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	if p.calls.Add(1)%50 == 0 || p.all.Load() {
+		time.Sleep(time.Minute)
+		return nil, llm.ErrTimeout
+	}
+	time.Sleep(6 * time.Second)
+	return &llm.CompletionResponse{}, nil
+}
+
+// A question the model never answers in time does not keep the connection slow; a
+// model that is late for all is asked less.
+func TestPlaced_OneLateQuestionIsNotOverload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		model, store := &oneSlow{}, llm.NewMemoryPlaces()
+		p := llm.WithPlaces(model, store, "c", llm.Found(2))
+		ctx, stop := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		for range 20 { // work that always waits
+			wg.Go(func() {
+				for ctx.Err() == nil {
+					if _, err := p.Complete(llm.Background(ctx, 0), llm.CompletionRequest{}); err != nil {
+						time.Sleep(time.Second)
+					}
+				}
+			})
+		}
+		places := func() int {
+			_, n, err := store.Used(ctx, "c", llm.Found(2))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		time.Sleep(30 * time.Minute)
+		if n := places(); n != llm.MaxFoundPlaces {
+			t.Errorf("%d places after half an hour, want %d", n, llm.MaxFoundPlaces)
+		}
+		model.all.Store(true)
+		time.Sleep(4 * time.Minute)
+		if n := places(); n > 4 {
+			t.Errorf("%d places at a model that is late for all", n)
+		}
+		stop()
+		wg.Wait()
+	})
 }
