@@ -127,14 +127,9 @@ lint-new:
 platform-authz-docs:
 	@UPDATE_PLATFORM_AUTHZ_DOC=1 GOWORK=off go test ./internal/infra/http/routes/ -run TestPlatformPermissionReferenceUpToDate -count=1
 
-## lint-guards: Run the source guards of tools/lint that need no generated file.
-# CI's "API static checks" runs them one by one. A new guard is picked up without
-# a change here. openapicontract reads the generated spec, so it stays with
-# scripts/check-openapi.sh, which generates it first.
+## lint-guards: Run the guards that read the source and need no generated file (tools/lint, tests/unit).
 lint-guards:
-	@echo "Running the source guards (tools/lint)..."
-	@echo "  left out: openapicontract, it reads the generated api/openapi/swagger.yaml (run: bash scripts/check-openapi.sh)"
-	@GOWORK=off go test -count=1 $$(GOWORK=off go list ./tools/lint/... | grep -v '/openapicontract$$')
+	@bash scripts/lint-guards.sh
 
 ## lint-ci: Run the Go lint and source guards CI gates on (lint-new + go vet + staticcheck + lint-guards).
 ## The whole point of this target is that it IS what CI runs — nothing else uses
