@@ -847,7 +847,8 @@ the billing page in the UI.
 
 | Endpoint | Permission Required |
 |----------|---------------------|
-| `GET /api/v1/ci/runs` · `/runs/{id}` · `/pipelines` · `/pipelines/{id}` · `/trust-configs` · `/trust-configs/{id}` · `/gate-policies` · `/gate-overrides` | `scans:ci:read` |
+| `GET /api/v1/ci/runs` · `/runs/{id}` | `scans:ci:read` or `scans:ci:runs:read` (fewer fields, below) |
+| `GET /api/v1/ci/pipelines` · `/pipelines/{id}` · `/trust-configs` · `/trust-configs/{id}` · `/gate-policies` · `/gate-overrides` | `scans:ci:read` |
 | `POST /api/v1/ci/trust-configs` · `PUT /{id}` · `DELETE /{id}` · `PUT /api/v1/ci/settings` · `/api/v1/ci/scm-apps/*` writes · `POST /api/v1/ci/pipelines/{id}/retire` | `scans:ci:write` |
 | `POST /api/v1/ci/gate-policies` · `PATCH /{id}` · `DELETE /{id}` · `PUT`/`DELETE /api/v1/ci/coverage/expectations/{id}` | `scans:ci:policy` |
 | `POST /api/v1/ci/gate-overrides` · `POST /{id}/revoke` | `scans:ci:override` |
@@ -864,6 +865,15 @@ the billing page in the UI.
 > scope). Every change, every token exchange (issued or refused after
 > verification) and every verdict is audited; no token is ever written.
 > Pipelines follow the repository data scope like runs.
+>
+> `scans:ci:runs:read` is for the person who fixes: the runs of the
+> repositories in their data scope, and the runs on a finding, nothing else of
+> CI. Its answer leaves out the trust configuration, pipeline, environment,
+> gate policy, the person who started the run, the reason and author of a
+> break-glass and what was posted at the code host; findings in the reasons
+> need `findings:read` (`handler/ci_run_narrow.go`). No built-in role carries
+> it (they have `scans:ci:read`); the Security analyst and Remediation owner
+> templates do. Whoever holds `scans:ci:read` may give it (`permission.Covers`).
 
 #### Rule sources and the secret store (`/api/v1/content-sources`, `/api/v1/secret-store`)
 

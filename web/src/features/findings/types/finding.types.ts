@@ -292,7 +292,7 @@ export interface FindingBranchSighting {
   lastCommit?: string
 }
 
-/** A CI run that reported a finding (detail only, scans:ci:read). */
+/** A CI run that reported a finding (detail only, for people who may see CI runs). */
 export interface FindingRunSighting {
   id: string
   provider: string
@@ -881,6 +881,7 @@ export interface Finding {
 
   // Type-specific details (based on findingType)
   secretDetails?: SecretDetails
+  secretFacts?: SecretFacts
   complianceDetails?: ComplianceDetails
   web3Details?: Web3Details
   misconfigDetails?: MisconfigurationDetails
@@ -1037,6 +1038,18 @@ export type SecretType =
   | 'generic_secret'
   | 'database_credential'
   | 'encryption_key'
+
+/** What is known about a secret without giving any of it away. */
+export interface SecretFacts {
+  length?: number // 16 or more
+  shortLength?: boolean // under 16 characters
+  keyLines?: number
+  passphrase?: boolean
+  placeholder?: boolean
+  /** How the lines around it were read: around, whole_file, off, not_in_files, unreadable. */
+  lines?: string
+  linesCommit?: string
+}
 
 export interface SecretDetails {
   secretType?: SecretType

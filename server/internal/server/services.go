@@ -3544,6 +3544,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		repos.WorkflowNodeRun,
 		log, automation.WithExecutorDB(deps.DB), automation.WithExecutorOutboxService(s.Outbox), automation.WithExecutorIntegrationService(s.Integration), automation.WithExecutorAuditService(s.Audit),
 		automation.WithExecutorStepAuthorizer(workflowAuthorizer),
+		automation.WithExecutorFindings(repos.Finding),
 		automation.WithExecutorVersions(repos.WorkflowVersion),
 		// Simulate runs reach only this read-only evaluator; egress steps
 		// record what they sent or would have sent.

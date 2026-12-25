@@ -506,6 +506,8 @@ export const REASON_LABEL: Record<string, string> = {
   scan_failure: 'Scan failure',
   upload_not_applied: 'Results not stored',
   missing_capability: 'Expected scan missing',
+  capability_not_stated: 'Expected scan not seen',
+  capability_not_seen_yet: 'Expected scan not seen',
   capability_failed: 'Scan did not reach the platform',
   override: 'Break-glass',
   no_baseline: 'No baseline',
@@ -522,6 +524,8 @@ export const REASON_LABEL: Record<string, string> = {
 export const INFO_REASON_CODES = [
   'no_baseline',
   'closing_off',
+  'capability_not_stated',
+  'capability_not_seen_yet',
   'baseline_established',
   'no_results',
   'secret_pre_existing',

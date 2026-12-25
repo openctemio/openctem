@@ -54,7 +54,6 @@ export interface RepositoryView extends AssetWithRepository {
     scan_on_pr?: boolean
     branch_patterns?: string[]
   }
-  security_features?: Record<string, boolean>
   last_scanned_at?: string
 }
 

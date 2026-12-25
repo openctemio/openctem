@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -23,7 +24,7 @@ func TestCIRunResponseCarriesOutcomeAndDecoration(t *testing.T) {
 		VerdictDetail: json.RawMessage(`{"verdict":"pass","would_fail":true,"reasons":[],
 			"override":{"id":"o1","reason":"release hotfix","created_by":"admin@acme.test","expires_at":"2026-10-20T00:00:00Z"}}`)}
 	h := NewCIAdminHandler(&fakeCIService{run: run}, nil, logger.NewNop())
-	r := tenantRequest(http.MethodGet, "/", "", tenant)
+	r := ciReader(tenantRequest(http.MethodGet, "/", "", tenant), permission.CIRead)
 	r.SetPathValue("id", run.ID.String())
 	w := httptest.NewRecorder()
 	h.GetRun(w, r)

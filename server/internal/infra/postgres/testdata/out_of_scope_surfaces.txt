@@ -87,7 +87,7 @@ internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsI
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingIDsOwnedViaTask	the scope effects and previews themselves
 internal/infra/postgres/data_scope_repository.go:DataScopeRepository.FindingPentestAccess	the scope effects and previews themselves
 internal/infra/postgres/default_branch.go:assumedDefaultSQL	whether a branch was ever reported on, to pick the default branch; shows and counts none
-internal/infra/postgres/default_branch.go:branchScannedSQL	whether a branch was ever scanned, so that a run can be compared with it; shows and counts none
+internal/infra/postgres/default_branch.go:branchScanTraceSQL	whether a branch was ever scanned, so that a run can be compared with it; shows and counts none
 internal/infra/postgres/definition_repository.go:FindingDefinitionRepository.ReplaceForFinding	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.OpenExposures	the open records of domains a check is about, so it can close them
 internal/infra/postgres/domain_expiry_repository.go:DomainExpiryRepository.Registrations	the open records of domains a check is about, so it can close them

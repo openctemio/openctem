@@ -455,12 +455,12 @@ func TestForkEventsAreNeverDefaultBranchRuns(t *testing.T) {
 // silence. In warn mode it would fail; an override lets the commit through.
 func TestEvaluateMissingCapability(t *testing.T) {
 	p := DefaultGatePolicy()
-	v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true})
+	v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true})
 	if v.Verdict != VerdictFail || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonMissingCapability {
 		t.Fatalf("verdict = %+v", v)
 	}
 	p.Mode = ModeWarn
-	if v := Evaluate(GateInput{Policy: p, MissingCapabilities: []string{"sast"}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
+	if v := Evaluate(GateInput{Policy: p, ScanGaps: []ScanGap{{Capability: "sast", State: ScanGapMissing}}, BaselineKnown: true}); v.Verdict != VerdictPass || !v.WouldFail {
 		t.Fatalf("warn mode = %+v", v)
 	}
 	if v := Evaluate(GateInput{Policy: DefaultGatePolicy(), BaselineKnown: true}); v.Verdict != VerdictPass {
