@@ -218,7 +218,7 @@ func (h *AssetHandler) auditDefaultBranch(r *http.Request, id, repository string
 		as, source = " as the code host reports it", assetapp.DefaultBranchFromCodeHost
 	}
 	if was == "" {
-		was = "unknown"
+		was = "not set"
 	}
 	event := auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, id).
 		WithResourceName(repository).

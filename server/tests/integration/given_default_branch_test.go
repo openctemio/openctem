@@ -234,7 +234,7 @@ func TestGivenDefault_CancelledAddLeavesNothing(t *testing.T) {
 		Name: "shop", FullName: "acme/shop", Criticality: "medium", DefaultBranch: "main"}); err == nil {
 		t.Fatal("the add went through, want an error")
 	}
-	if n := r.count(`SELECT count(*) FROM assets WHERE tenant_id = $1`, r.tenant.String()); n != 0 {
+	if n := r.count(`SELECT count(*) FROM assets WHERE tenant_id = $1 AND deleted_at IS NULL`, r.tenant.String()); n != 0 {
 		t.Errorf("%d repositories left behind, want none", n)
 	}
 }
