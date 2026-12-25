@@ -50,7 +50,12 @@ type CIUnverifiedRefusalResponse struct {
 	// issuer_mismatch, discovery_invalid, http_status, key_not_found,
 	// unreachable. Cause (not_verified): audience, expired, not_yet_valid,
 	// lifetime, claims, signature, unknown. Never an address.
-	Cause     string    `json:"cause,omitempty"`
+	Cause string `json:"cause,omitempty"`
+	// Signed: the signature of the token was right, so a job of this CI
+	// server really sent it. False for a token anybody could have made up.
+	Signed bool `json:"signed"`
+	// FirstSeen and Count describe the current period: a refusal after 7
+	// days without one starts a new period.
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
 	Count     int       `json:"count"`
@@ -70,7 +75,7 @@ type CIUnverifiedRefusalsResponse struct {
 
 // ListUnverifiedRefusals handles GET /api/v1/ci/trust-refusals/unverified
 // @Summary      List CI tokens refused before verification
-// @Description  Per issuer and reason, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. No token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
+// @Description  Per issuer, reason and cause, the CI token exchanges refused before the token verified (no enabled trust configuration for its issuer, the issuer's keys unavailable with the cause class, a token that did not verify): issuer, reason, cause, first and last time, count. No token contents. At most 20, newest first, with the organization's configured issuers and, for an unknown issuer, the nearest configured one and how they differ.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -100,7 +105,8 @@ func (h *CIAdminHandler) ListUnverifiedRefusals(w http.ResponseWriter, r *http.R
 	}
 	for _, u := range list {
 		item := CIUnverifiedRefusalResponse{Issuer: u.Issuer, Reason: u.Reason, Cause: u.Cause, FirstSeen: u.FirstSeen,
-			LastSeen: u.LastSeen, Count: u.Count}
+			LastSeen: u.LastSeen, Count: u.Count,
+			Signed: u.Reason == cirunapp.UnverifiedNotVerified && cirunapp.VerifyCauseSigned(u.Cause)}
 		if u.Issuer != "" {
 			item.NearestIssuer, item.Difference = cirunapp.NearestIssuer(u.Issuer, issuers)
 		}

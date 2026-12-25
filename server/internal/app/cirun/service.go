@@ -397,8 +397,8 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 		// job gets the generic refusal.
 		cause := VerifyCause(err)
 		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
-		if verifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
-			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, s.now())}
+		if VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, tenantID, s.now())}
 		}
 		return nil, ErrExchangeRefused
 	}
@@ -678,7 +678,8 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 			}
 			tried[key] = true
 			tok, err := s.verifier.VerifyWorkloadToken(ctx, raw, oidc.WorkloadExpectations{Issuer: c.Issuer, Audience: aud,
-				JTIOptional: cirun.JTIOptional(c.Provider), Keys: keys})
+				NormalizeAudience: cirun.NormalizeAudience,
+				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys})
 			if err != nil {
 				lastErr = err
 				switch {

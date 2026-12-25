@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { useTrustRefusals } from '../api/use-ci'
+import { useTrustConfigs, useTrustRefusals, useUnverifiedRefusals } from '../api/use-ci'
 import { PROVIDER_LABEL, isKnownRefusal } from '../lib/ci'
 import { refusalFixes, type FixRules, type RefusalFix } from '../lib/connect'
 import {
@@ -27,6 +27,8 @@ import {
   REFUSAL_GROUPS_PAGE,
   type RefusalGroup,
 } from '../lib/refusal-groups'
+import { signedRefusals } from '../lib/unverified-refusals'
+import { useRefusedSince } from '../lib/use-refused-since'
 import type { CITokenRefusal } from '../types'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
@@ -432,26 +434,33 @@ export function recentRefusals(
 export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation()
   const { data } = useTrustRefusals({ enabled: canWrite })
+  const { data: unverified } = useUnverifiedRefusals({ enabled: canWrite })
+  const { data: configs } = useTrustConfigs()
+  const sinceText = useRefusedSince()
   // The clock is read once per mount; a render must not change the answer.
   const [now] = useState(() => Date.now())
   if (!canWrite) return null
   const n = recentRefusals(data?.data ?? [], now).length
-  if (n === 0) return null
+  const signed = sinceText(signedRefusals(unverified?.data ?? [], configs?.data ?? [], now).now)
+  if (n === 0 && !signed) return null
   return (
     <p
       className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
       data-testid="ci-refusal-notice"
     >
       <ShieldX className="size-4 shrink-0 text-warning" aria-hidden />
-      <span>
-        {t(
-          n === 1 ? 'scans.ci.refusals.notice.one' : 'scans.ci.refusals.notice.other',
-          n === 1
-            ? '1 pipeline was refused in the last {days} days.'
-            : '{count} pipelines were refused in the last {days} days.',
-          { count: n, days: REFUSAL_NOTICE_DAYS }
-        )}
-      </span>
+      {signed && <span>{signed}.</span>}
+      {n > 0 && (
+        <span>
+          {t(
+            n === 1 ? 'scans.ci.refusals.notice.one' : 'scans.ci.refusals.notice.other',
+            n === 1
+              ? '1 pipeline was refused in the last {days} days.'
+              : '{count} pipelines were refused in the last {days} days.',
+            { count: n, days: REFUSAL_NOTICE_DAYS }
+          )}
+        </span>
+      )}
       <Link
         href="/ci-cd?tab=connections&refused=1"
         className="inline-flex items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

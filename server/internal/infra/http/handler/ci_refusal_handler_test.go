@@ -23,7 +23,8 @@ type fakeRefusalActions struct {
 
 func (f *fakeRefusalActions) UnverifiedRefusals(_ context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error) {
 	f.tenant = tenantID
-	return []cirun.UnverifiedRefusal{{Issuer: "https://gitlab.example.com/", Reason: cirunapp.UnverifiedNotVerified, LastSeen: time.Now(), Count: 3},
+	return []cirun.UnverifiedRefusal{{Issuer: "https://gitlab.example.com/", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseAudience, LastSeen: time.Now(), Count: 3},
+		{Issuer: "https://gitlab.example.com", Reason: cirunapp.UnverifiedNotVerified, Cause: cirunapp.VerifyCauseSignature, Count: 9},
 		{Issuer: "", Reason: cirunapp.UnverifiedKeysUnavailable, Cause: cirunapp.IssuerCauseBlockedAddress, Count: 1}}, f.configs, nil
 }
 
@@ -47,7 +48,8 @@ func TestCIListUnverifiedRefusals(t *testing.T) {
 		t.Fatalf("unwired: %d", w.Code)
 	}
 	cfgID := shared.NewID()
-	f := &fakeRefusalActions{configs: []cirun.TrustConfig{{ID: cfgID, Name: "gl", Provider: cirun.ProviderGitLab, Issuer: "https://gitlab.example.com", Enabled: true}}}
+	f := &fakeRefusalActions{configs: []cirun.TrustConfig{{ID: cfgID, Name: "gl", Provider: cirun.ProviderGitLab, Issuer: "https://gitlab.example.com",
+		Audience: cirun.DefaultAudience(tenant), Enabled: true}}}
 	h.SetRefusalActions(f)
 	w = httptest.NewRecorder()
 	h.ListUnverifiedRefusals(w, tenantRequest(http.MethodGet, "/", "", tenant))
@@ -55,7 +57,12 @@ func TestCIListUnverifiedRefusals(t *testing.T) {
 	if w.Code != http.StatusOK || f.tenant != tenant {
 		t.Fatalf("list: %d %s", w.Code, body)
 	}
-	for _, want := range []string{`"nearest_issuer":"https://gitlab.example.com"`, `"difference":"trailing_slash"`,
+	// The page takes the audience from the connection: this list, which needs
+	// another permission, never holds one.
+	if strings.Contains(body, "openctem:tenant:") {
+		t.Errorf("the list shows an audience: %s", body)
+	}
+	for _, want := range []string{`"cause":"audience","signed":true`, `"cause":"signature","signed":false`, `"nearest_issuer":"https://gitlab.example.com"`, `"difference":"trailing_slash"`,
 		`"cause":"blocked_address"`, `"configured_issuers":[{"config_id":"` + cfgID.String()} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %s: %s", want, body)

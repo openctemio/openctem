@@ -145,7 +145,7 @@ const (
 	UnverifiedNotVerified = "not_verified"
 )
 
-// unverifiedThrottle bounds how often one (tenant, issuer, reason) is
+// unverifiedThrottle bounds how often one (tenant, issuer, reason, cause) is
 // written: an anonymous caller can repeat a refused exchange, and each
 // repeat must not be a database write.
 const unverifiedThrottle = 30 * time.Second
@@ -172,6 +172,7 @@ type unverifiedKey struct {
 	tenant shared.ID
 	issuer string
 	reason string
+	cause  string
 }
 
 type unverifiedPending struct {
@@ -212,7 +213,8 @@ func (u *unverifiedRecorder) takeNew(tenant shared.ID, now time.Time) bool {
 // worth showing); any other issuer is recorded as "" (another issuer), so
 // made-up issuers share one record. The row is written only for a tenant
 // that has a trust configuration (the store checks), at most once per
-// unverifiedThrottle per (tenant, issuer, reason), at most
+// unverifiedThrottle per (tenant, issuer, reason, cause) unless the refusal is
+// signed by the organization's own CI server, at most
 // unverifiedNewPerHour new keys per tenant and hour, and the store keeps a
 // bounded number per tenant without pushing recent ones out.
 func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issuer, reason, cause string) {
@@ -233,7 +235,7 @@ func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issu
 	if issuer != "" && reason == UnverifiedNoConfiguration && !s.nearConfiguredIssuer(ctx, tenantID, issuer) {
 		issuer = ""
 	}
-	key := unverifiedKey{tenant: tenantID, issuer: issuer, reason: reason}
+	key := unverifiedKey{tenant: tenantID, issuer: issuer, reason: reason, cause: cause}
 	now := s.now()
 	s.unverified.mu.Lock()
 	if s.unverified.pending == nil || len(s.unverified.pending) >= unverifiedKeysMax {
@@ -245,7 +247,11 @@ func (s *Service) recordUnverified(ctx context.Context, tenantID shared.ID, issu
 		s.unverified.pending[key] = p
 	}
 	p.count++
-	if !p.written.IsZero() && now.Sub(p.written) < unverifiedThrottle {
+	// A signed refusal of the organization's own CI server is written at once,
+	// so its count is exact and an alert is not late: only that server's jobs
+	// can cause one, and the exchange limit bounds them.
+	exact := reason == UnverifiedNotVerified && VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer)
+	if !exact && !p.written.IsZero() && now.Sub(p.written) < unverifiedThrottle {
 		s.unverified.mu.Unlock()
 		return
 	}
