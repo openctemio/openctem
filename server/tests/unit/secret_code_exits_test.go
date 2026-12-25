@@ -47,6 +47,7 @@ var secretFactReaders = map[string]string{
 	"internal/infra/http/handler/vulnerability_handler.go": "shows them",
 	"pkg/domain/vulnerability/secret_facts.go":             "holds them",
 	"pkg/domain/vulnerability/finding.go":                  "merges them",
+	"pkg/domain/vulnerability/finding_context_fits.go":     "shows the hidden lines beside their match",
 }
 
 // SECURITY (secret-finding-lines R10): facts never decide.
