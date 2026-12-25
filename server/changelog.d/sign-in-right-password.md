@@ -20,6 +20,8 @@
   sign-in no longer has `actor_email`; the audit entry keeps it. Change a log search that reads it.
 - `POST /api/v1/auth/reset-password` accepts an optional `email`. A script that reads the token out of a printed or
   copied link must stop at `&`: the address follows it.
+- **Upgrade note:** change a log search that reads `actor_email` from the `audit event` line of a refused sign-in, and a
+  script that reads the token out of a copied password link: the link now has `&` and the address after the token.
 - **Upgrade note:** migration `20261225105900` adds two empty columns to `users`. No data changes, and the API does not
   have to stop. Failures counted before the upgrade on an account that is not locked start again from zero.
 - Docs: server/docs/how-to/a-person-cannot-sign-in.md

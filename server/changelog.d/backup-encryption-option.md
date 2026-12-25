@@ -10,5 +10,6 @@
   stops.
 - Each run and the installer's summary say in one line whether backups are encrypted, in place of
   the warning on every run. `BACKUP_AGE_RECIPIENT` and `BACKUP_AGE_IDENTITY` work as before.
+- **Upgrade note:** no action. Backups stay unencrypted until you turn it on.
 - Docs: server/docs/deployment/backup-and-restore.md, server/docs/deployment/recovery-kit.md,
   server/docs/deployment/docker.md, server/README.md

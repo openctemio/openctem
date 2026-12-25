@@ -10,4 +10,7 @@
   placeholder, when the scanner knows. The API returns them as `secret_facts`.
 - Other code in the finding, such as data flow steps and stack frames, has its secrets hidden the same way.
 - The match and the lines never go to an AI model, the assistant, a ticket, an export, a notification or a log.
+- **Upgrade note:** no action for the upgrade itself. The lines around a leaked secret are sent as soon as a CI job or a sensor runs a version that
+  reads them. If they must not leave the machine, set `OPENCTEM_CODE_SNIPPETS=false` in the CI job and
+  `SENSOR_CODE_SNIPPETS=false` on the sensor before you update those. The CI setting leaves out the lines of other code findings too.
 - Docs: server/docs/architecture/secret-scanning.md (specification: server/docs/specs/secret-finding-lines.md)
