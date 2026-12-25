@@ -143,6 +143,8 @@ type Service struct {
 	now func() time.Time
 	// runTimeout is RunTimeout; tests shorten it.
 	runTimeout time.Duration
+	// callTimeout bounds one model call; tests shorten it too.
+	callTimeout time.Duration
 
 	mu    sync.Mutex
 	open  map[string]int
@@ -155,7 +157,7 @@ func NewService(d Deps) *Service {
 		d.Log = logger.NewNop()
 	}
 	d.Log = d.Log.With("service", "assistant")
-	return &Service{d: d, now: time.Now, runTimeout: RunTimeout, open: map[string]int{}}
+	return &Service{d: d, now: time.Now, runTimeout: RunTimeout, callTimeout: callTimeout, open: map[string]int{}}
 }
 
 // Status says whether the person can ask, and why not.
@@ -163,6 +165,8 @@ type Status struct {
 	Enabled bool
 	// Reason is empty when enabled: assistant_off, ai_off, no_model, budget.
 	Reason string
+	// ResetsAt is when the used up budget starts again (reason budget).
+	ResetsAt *time.Time
 }
 
 // Reasons of a status.
@@ -186,7 +190,11 @@ func (s *Service) Status(ctx context.Context, tenantID string) (Status, error) {
 	case errors.Is(err, ErrNoModel):
 		return Status{Reason: ReasonNoModel}, nil
 	case errors.Is(err, ErrBudget):
-		return Status{Reason: ReasonBudget}, nil
+		st := Status{Reason: ReasonBudget}
+		if cfg, cerr := s.d.Config.GetAIConfig(ctx, tenantID); cerr == nil {
+			st.ResetsAt = cfg.BudgetResetsAt
+		}
+		return st, nil
 	}
 	return Status{}, err
 }
@@ -235,6 +243,9 @@ func ceiling(set assistantdom.Settings, own bool) aipolicy.Class {
 type Page struct {
 	Type string
 	ID   string
+	// Filter is the open findings list's filter, checked by the list's parser and
+	// without any text the person typed ("severity=critical,high; state=open").
+	Filter string
 }
 
 // pageTypes are the pages that hold one record.
@@ -244,9 +255,12 @@ var pageTypes = map[string]bool{
 
 func (p Page) text() (string, error) {
 	if p.Type == "" {
+		if p.Filter != "" {
+			return "the findings list, filtered by " + p.Filter, nil
+		}
 		return "", nil
 	}
-	if !pageTypes[p.Type] || !validRef(Ref(p)) {
+	if !pageTypes[p.Type] || !validRef(Ref{Type: p.Type, ID: p.ID}) {
 		return "", fmt.Errorf("%w: unknown page", shared.ErrValidation)
 	}
 	return p.Type + " " + p.ID, nil
@@ -263,20 +277,23 @@ func (s *Service) StartConversation(ctx context.Context, c Caller, question stri
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.ready(ctx, c.TenantID)
-	if err != nil {
+	if _, err := s.ready(ctx, c.TenantID); err != nil {
 		return nil, err
 	}
 	now := s.now().UTC()
 	conv := &assistantdom.Conversation{
 		ID: shared.NewID(), TenantID: tid, UserID: uid, Title: assistantdom.CleanTitle(question),
-		CreatedAt: now, UpdatedAt: now, ExpiresAt: expiry(now, set),
+		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(emptyRetention),
 	}
 	if err := s.d.Repo.CreateConversation(ctx, conv); err != nil {
 		return nil, err
 	}
 	return conv, nil
 }
+
+// emptyRetention is how long a conversation without a question is kept; the
+// first question gives it the organization's retention.
+const emptyRetention = time.Hour
 
 func expiry(now time.Time, set assistantdom.Settings) time.Time {
 	return now.AddDate(0, 0, set.RetentionDays)

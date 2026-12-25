@@ -31,11 +31,10 @@ var restrictedFields = map[string]bool{
 
 // noiseFields never help an answer: links are built by the server, and the
 // notice addresses external clients.
-var noiseFields = map[string]bool{"console_url": true, "notice": true, "tenant_id": true}
+var noiseFields = map[string]bool{"console_url": true, "console_list": true, "notice": true, "tenant_id": true}
 
 // hostFields and userFields hold names the pattern detectors cannot
-// recognize; they are masked wherever they appear. "name" is a host only
-// inside an asset.
+// recognize; they are masked wherever they appear. For "name" see seedName.
 var (
 	hostFields = map[string]bool{"asset_name": true, "hostname": true, "host": true}
 	userFields = map[string]bool{
@@ -157,6 +156,12 @@ type prepared struct {
 	// part: more rows match than the result holds. leftOut: the lists' default
 	// left findings out of it.
 	part, leftOut bool
+	// read rows are in it, of total that match (0: the tool did not say);
+	// capped: at least total match.
+	read, total int
+	capped      bool
+	// empty: the tool looked and found nothing.
+	empty bool
 }
 
 // visible is what a person sees of a text; it is what the model reads, what
@@ -197,7 +202,14 @@ func prepareResult(tool Tool, text string, ceiling aipolicy.Class, m *aimask.Mas
 	if err != nil {
 		return prepared{}, err
 	}
-	return prepared{text: string(masked), rows: rows, part: part, leftOut: leftOut}, nil
+	p := prepared{text: string(masked), rows: rows, part: part, leftOut: leftOut}
+	if root, ok := v.(map[string]any); ok && hasList(root["untrusted_data"]) {
+		if total, ok := asNumber(root["total"]); ok {
+			p.read, p.total, p.capped = rows, int(total), root["total_capped"] == true
+			p.empty = total == 0 && rows == 0
+		}
+	}
+	return p, nil
 }
 
 func marshal(v any) ([]byte, error) {
@@ -243,8 +255,8 @@ func collect(v any, typ, key string, s *seen, m *aimask.Masker) {
 			if id, ok := t["id"].(string); ok {
 				s.add(Ref{Type: typ, ID: id}, recordNames(t)...)
 			}
-			if name, ok := t["name"].(string); ok && typ == RefAsset {
-				m.Seed(aimask.ClassHost, name)
+			if name, ok := t["name"].(string); ok {
+				seedName(m, typ, name)
 			}
 		}
 		for k, val := range t {
@@ -269,6 +281,17 @@ func collect(v any, typ, key string, s *seen, m *aimask.Masker) {
 			}
 			collect(val, child, k, s, m)
 		}
+	}
+}
+
+// seedName masks the name of a record: an asset or a sensor is called after a
+// host, a scan often after a customer.
+func seedName(m *aimask.Masker, typ, name string) {
+	switch typ {
+	case RefAsset, RefSensor:
+		m.Seed(aimask.ClassHost, name)
+	case RefScan:
+		m.Seed(aimask.ClassOrg, name)
 	}
 }
 

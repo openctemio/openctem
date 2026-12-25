@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 )
@@ -23,6 +24,9 @@ type Session interface {
 	Refresh(ctx context.Context) (context.Context, error)
 	// Tools are the read tools the person may run now.
 	Tools(ctx context.Context) []Tool
+	// Closed are the areas the person has no permission to read now. They come
+	// from the permissions alone, never from what the organization has.
+	Closed(ctx context.Context) []Area
 	// Call runs one read tool as the person.
 	Call(ctx context.Context, name string, args json.RawMessage) ToolResult
 	// Records returns the records of refs the person may open now, by ref.
@@ -42,9 +46,20 @@ type Tool struct {
 	Class aipolicy.Class
 }
 
+// Area is what a read permission opens.
+type Area struct {
+	// Name is how the model calls it; Needs is the permission; Tools are the
+	// tools it would open.
+	Name  string
+	Needs string
+	Tools []string
+}
+
 // ToolResult is one call's outcome: guarded JSON, or a typed refusal.
 type ToolResult struct {
-	Text         string
+	Text string
+	// List is the console list that shows exactly the rows counted ("" = none).
+	List         string
 	ErrorCode    string
 	ErrorMessage string
 }
@@ -74,4 +89,9 @@ const (
 type Record struct {
 	Label string
 	Href  string
+	// Severity and Asset are a finding's own, as the record has them now.
+	Severity string
+	Asset    string
+	// Due is when the finding must be fixed (zero: no deadline).
+	Due time.Time
 }

@@ -32,7 +32,7 @@ func TestRun_AnUnfinishedAnswerIsNotShown(t *testing.T) {
 		reason string
 	}{
 		"cut":      {stop: "max_tokens", calls: maxBadTurns, reason: EndUnreadable},
-		"declined": {stop: "refusal", err: llm.ErrRefused, calls: 1, reason: EndProvider},
+		"declined": {stop: "refusal", err: llm.ErrRefused, calls: 1, reason: EndRefused},
 	} {
 		r := newRig(t, answer("x"))
 		m := &unfinished{replay: r.model, err: tc.err,
