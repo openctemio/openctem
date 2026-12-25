@@ -17,9 +17,10 @@ import { RelativeTime } from '@/features/shared/components/relative-time'
 import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { useListParams } from '@/hooks/use-list-params'
 import { formatDateTime } from '@/lib/app-locale'
-import { Permission, usePermissions } from '@/lib/permissions'
+import { Permission, useCanMutate, usePermissions } from '@/lib/permissions'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useAIChecks } from '../api/use-ai-checks'
+import { useAINotSetUp } from '../api/use-ai-usable'
 import type { CheckListItem } from '../types'
 
 const STATE: Record<CheckListItem['state'], { tone: PillTone; text: string }> = {
@@ -41,6 +42,60 @@ function StatePill({ row }: { row: CheckListItem }) {
   }
   const known = Object.hasOwn(STATE, row.state) ? row.state : 'running'
   return <TonePill tone={STATE[known].tone} label={t(`aiWork.state.${known}`, STATE[known].text)} />
+}
+
+/** Nothing given yet: the one next step this person can take. */
+function NoWork() {
+  const { t } = useTranslation()
+  const { can } = usePermissions()
+  const notSetUp = useAINotSetUp()
+  const mayChange = useCanMutate('PUT /api/v1/organization/settings/ai')
+  // What the findings page asks for before it offers "Give to AI".
+  const mayGive =
+    can(Permission.AITriageTrigger) &&
+    can(Permission.FindingsWrite) &&
+    can(Permission.FindingsBulkUpdate)
+
+  if (notSetUp) {
+    return (
+      <QueueEmpty
+        kind="first-run"
+        title={t('aiWork.list.notSetUp', 'AI is not set up yet')}
+        hint={
+          mayChange
+            ? t('aiWork.list.setUpHint', 'Connect a model and turn AI on, then give it findings.')
+            : t('aiWork.list.askAdmin', 'Ask an administrator of your organization to set it up.')
+        }
+        action={
+          mayChange ? (
+            <Button asChild>
+              <Link href="/settings/ai">
+                {t('aiWork.action.connection', 'Open the AI settings')}
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
+    )
+  }
+  return (
+    <QueueEmpty
+      kind="first-run"
+      title={t('aiWork.list.empty', 'No work given yet')}
+      hint={
+        mayGive
+          ? t('aiWork.list.emptyHint', 'Filter the findings list, then choose Give to AI.')
+          : t('aiWork.list.emptyReader', 'Findings that people give to the AI show here.')
+      }
+      action={
+        mayGive ? (
+          <Button asChild>
+            <Link href="/findings">{t('aiWork.list.toFindings', 'Open findings')}</Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  )
 }
 
 export function AIWorkListPage() {
@@ -129,21 +184,7 @@ export function AIWorkListPage() {
             pagination={list.pagination}
             onPaginationChange={list.setPagination}
             getRowId={(r) => r.id}
-            emptyState={
-              <QueueEmpty
-                kind="first-run"
-                title={t('aiWork.list.empty', 'No work given yet')}
-                hint={t(
-                  'aiWork.list.emptyHint',
-                  'Filter the findings list, then choose Give to AI.'
-                )}
-                action={
-                  <Button asChild>
-                    <Link href="/findings">{t('aiWork.list.toFindings', 'Open findings')}</Link>
-                  </Button>
-                }
-              />
-            }
+            emptyState={<NoWork />}
             mobileRow={(row) => (
               <QueueCard
                 href={`/ai-work/${encodeURIComponent(row.id)}`}
