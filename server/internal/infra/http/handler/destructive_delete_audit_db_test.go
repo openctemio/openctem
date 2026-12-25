@@ -17,9 +17,11 @@ import (
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/compliance"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
+	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/pentest"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -287,6 +289,84 @@ func TestAssetGroupDelete_IsAudited(t *testing.T) {
 	if f.total(t, auditdom.ActionAssetGroupDeleted) != 2 {
 		t.Errorf("entries leaked into the other tenant")
 	}
+}
+
+// failingCounts is the real repository whose counts cannot be written.
+type failingCounts struct{ assetgroupdom.Repository }
+
+func (failingCounts) RecalculateCounts(context.Context, shared.ID, shared.ID) error {
+	return errors.New("counts are not written")
+}
+
+// failingScope cannot say what a person sees.
+type failingScope struct{ datascope.Repository }
+
+func (failingScope) HasFullDataRole(context.Context, shared.ID, shared.ID) (bool, error) {
+	return false, errors.New("the scope is not read")
+}
+
+// A change of a group that is stored is on record, also when a later step of
+// the same request fails.
+func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
+	f := newDeleteAuditFixture(t)
+	repo := postgres.NewAssetGroupRepository(f.pg)
+	handler := func(r assetgroupdom.Repository) (*AssetGroupHandler, *assetapp.AssetGroupService) {
+		svc := assetapp.NewAssetGroupService(r, logger.NewNop())
+		h := NewAssetGroupHandler(svc, validator.New(), logger.NewNop())
+		h.SetAuditService(f.auditSvc)
+		return h, svc
+	}
+
+	t.Run("a new group that cannot be read back", func(t *testing.T) {
+		h, svc := handler(repo)
+		svc.SetDataScope(datascope.New(failingScope{}, func(context.Context) datascope.Caller {
+			return datascope.Caller{UserID: f.userID}
+		}, logger.NewNop()))
+		body := `{"name":"Prod web","environment":"production","criticality":"high","owner_email":"owner@example.com"}`
+		rec := httptest.NewRecorder()
+		h.Create(rec, f.req(http.MethodPost, "/x", f.tenantA, []byte(body)))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "owner@example.com") {
+			t.Errorf("the answer shows the owner email: %s", rec.Body.String())
+		}
+		var id string
+		if err := f.db.QueryRow(`SELECT id FROM asset_groups WHERE tenant_id = $1 AND name = 'Prod web'`, f.tenantA).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		f.wantOne(t, auditdom.ActionAssetGroupCreated, auditdom.ResourceTypeAssetGroup, id, "Prod web")
+	})
+
+	t.Run("members whose counts fail", func(t *testing.T) {
+		h, _ := handler(failingCounts{repo})
+		id, member := shared.NewID().String(), f.seedAsset(t, f.tenantA, "web.example.com")
+		if _, err := f.db.Exec(`INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod db')`, id, f.tenantA); err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(map[string]any{"asset_ids": []string{member}})
+		for i, step := range []struct {
+			name    string
+			call    http.HandlerFunc
+			members int
+		}{{"add", h.AddAssets, 1}, {"remove", h.RemoveAssets, 0}} {
+			rec := httptest.NewRecorder()
+			step.call(rec, f.req(http.MethodPost, "/x", f.tenantA, body, "id", id))
+			var members int
+			if err := f.db.QueryRow(`SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil {
+				t.Fatal(err)
+			}
+			if members != step.members {
+				t.Fatalf("%s: %d members stored, want %d", step.name, members, step.members)
+			}
+			if got := f.entries(t, f.tenantA, auditdom.ActionAssetGroupUpdated); len(got) != i+1 {
+				t.Errorf("%s: %d entries, want %d", step.name, len(got), i+1)
+			}
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s: %d %s", step.name, rec.Code, rec.Body.String())
+			}
+		}
+	})
 }
 
 func TestAssetGroupBulkDelete_CappedAt100(t *testing.T) {
