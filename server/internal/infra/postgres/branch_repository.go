@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -709,6 +711,16 @@ func (r *BranchRepository) buildWhereClause(filter branch.Filter) (string, []any
 	if filter.Name != "" {
 		args = append(args, wrapLikePattern(filter.Name))
 		conditions = append(conditions, fmt.Sprintf("name ILIKE $%d", len(args)))
+	}
+
+	if filter.ExactName != "" {
+		args = append(args, filter.ExactName)
+		conditions = append(conditions, fmt.Sprintf("name = $%d", len(args)))
+	}
+
+	if filter.CanBeDefault {
+		args = append(args, pq.Array(branch.NotABranch))
+		conditions = append(conditions, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM unnest($%d::text[]) p WHERE starts_with(name, p))", len(args)))
 	}
 
 	if len(filter.Types) > 0 {

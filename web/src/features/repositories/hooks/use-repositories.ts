@@ -357,7 +357,9 @@ export function useRepositoryStats(config?: SWRConfiguration) {
 }
 
 /**
- * Fetch branches for a repository
+ * Fetch the branches of a repository: up to 100, the default branch first, then
+ * by name (the server takes one sort field and adds the name).
+ * Counts come from useRepositoryBranchPage, never from the length of this list.
  * Only fetches if user has assets:read permission
  */
 export function useRepositoryBranches(assetId: string | null, config?: SWRConfiguration) {
@@ -368,12 +370,45 @@ export function useRepositoryBranches(assetId: string | null, config?: SWRConfig
   // Only fetch if user has permission
   const shouldFetch = currentTenant && assetId && canReadAssets
 
-  const key = shouldFetch ? `/api/v1/repositories/${assetId}/branches` : null
+  const key = shouldFetch
+    ? `/api/v1/repositories/${assetId}/branches?sort=-is_default&per_page=100`
+    : null
 
   return useSWR<Branch[]>(key, fetchRepositoryBranches, {
     ...defaultConfig,
     ...config,
   })
+}
+
+/** The branch scanned last; the answer's total counts every branch. */
+export const LATEST_BRANCH = { sort: '-last_scanned_at', per_page: '1' }
+
+/** One page of a repository's branches with the server's total, for a filter of the branch list. */
+export function useRepositoryBranchPage(
+  assetId: string,
+  params: Record<string, string>,
+  enabled = true
+) {
+  const { currentTenant } = useTenant()
+  const { can } = usePermissions()
+  const url = `/api/v1/repositories/${encodeURIComponent(assetId)}/branches?${new URLSearchParams(params)}`
+  return useSWR<{ branches: Branch[]; total: number }>(
+    enabled && currentTenant && can(Permission.AssetsRead) ? url : null,
+    async (u: string) => {
+      const page = await get<{ data: Record<string, unknown>[]; total: number }>(u)
+      return { branches: (page.data ?? []).map(transformBranchResponse), total: page.total }
+    },
+    defaultConfig
+  )
+}
+
+/** The branch of exactly this name, or undefined when the repository has none. */
+export async function findBranch(assetId: string, name: string): Promise<Branch | undefined> {
+  const params = new URLSearchParams({ exact_name: name, per_page: '1' })
+  const page = await get<{ data: Record<string, unknown>[] }>(
+    `/api/v1/repositories/${encodeURIComponent(assetId)}/branches?${params}`
+  )
+  return page.data.map(transformBranchResponse).find((b) => b.name === name)
 }
 
 // ============================================

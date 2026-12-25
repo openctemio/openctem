@@ -2334,7 +2334,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                 onOpenChange={setShowDefaultBranch}
                 repositoryId={repositoryId}
                 defaultBranch={repository.default_branch}
-                branches={branches}
                 initialName={defaultBranchFor}
                 onDone={() => {
                   void mutateBranches()
@@ -2349,7 +2348,6 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           repositoryId={repositoryId}
           defaultBranch={repository.default_branch}
           hostDefaultBranch={repository.host_default_branch}
-          branches={branches}
           canChange={can(Permission.AssetsWrite)}
           onAsk={askDefaultBranch}
           onDone={() => {

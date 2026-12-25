@@ -8,6 +8,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 type lastScanRig struct {
@@ -111,5 +112,49 @@ func TestEnsureDefaultBranch_NeverASecondDefault(t *testing.T) {
 	all, err := r.repo.ListByRepository(ctx, r.repY)
 	if err != nil || len(all) != 1 || all[0].Name() != "trunk" {
 		t.Fatalf("branches after the request: %d (%v)", len(all), err)
+	}
+}
+
+// The whole name finds one branch, however many contain it, and no pattern
+// character counts. What cannot be a default branch can be left out.
+func TestBranchList_ExactNameAndCanBeDefault(t *testing.T) {
+	r := newLastScanRig(t)
+	ctx := context.Background()
+	for i := range 25 {
+		r.branch(fmt.Sprintf("a%02d/release_1", i))
+	}
+	for _, n := range []string{"release_1", "Release_1", "releasex1", "pull/7", "merge-requests/7", "fork/push", "tag:v1"} {
+		r.branch(n)
+	}
+	list := func(f branch.Filter) []string {
+		t.Helper()
+		f.RepositoryID = &r.repY
+		res, err := r.repo.List(ctx, f, branch.ListOptions{}, pagination.New(1, 100))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int(res.Total) != len(res.Data) {
+			t.Fatalf("total %d, listed %d", res.Total, len(res.Data))
+		}
+		names := make([]string, 0, len(res.Data))
+		for _, b := range res.Data {
+			names = append(names, b.Name())
+		}
+		return names
+	}
+	if got := list(branch.Filter{ExactName: "release_1"}); len(got) != 1 || got[0] != "release_1" {
+		t.Fatalf("exact name = %v", got)
+	}
+	if got := list(branch.Filter{ExactName: "release"}); len(got) != 0 {
+		t.Fatalf("a part of a name = %v", got)
+	}
+	got := list(branch.Filter{CanBeDefault: true})
+	if len(got) != 28 {
+		t.Fatalf("can be default: %d of 28: %v", len(got), got)
+	}
+	for _, n := range got {
+		if branch.NeverDefault(n) {
+			t.Errorf("%s cannot be a default branch", n)
+		}
 	}
 }

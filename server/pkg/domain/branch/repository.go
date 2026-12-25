@@ -2,6 +2,8 @@ package branch
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -10,10 +12,21 @@ import (
 // Filter defines criteria for filtering branches.
 type Filter struct {
 	RepositoryID *shared.ID // Repository ID (asset_repositories.asset_id)
-	Name         string
+	Name         string     // part of the name, any case
+	ExactName    string     // the whole name, as git compares it
 	Types        []Type
 	IsDefault    *bool
 	ScanStatus   *ScanStatus
+	CanBeDefault bool // leaves out what NeverDefault names
+}
+
+// NotABranch are the prefixes under which results of a pull or merge request,
+// a fork or a tag are recorded.
+var NotABranch = []string{"pull/", "merge-requests/", "fork/", "tag:"}
+
+// NeverDefault reports whether the name cannot be a repository's default branch.
+func NeverDefault(name string) bool {
+	return slices.ContainsFunc(NotABranch, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
 // ListOptions defines sorting options.

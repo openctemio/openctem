@@ -3095,15 +3095,7 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 // cannot be a repository's default branch: a pull or merge request, a fork
 // or a tag (cirun.Run.ReportBranch).
 func neverDefaultBranch(b *ctis.BranchInfo) bool {
-	if b.PullRequestNumber > 0 {
-		return true
-	}
-	for _, scope := range []string{"pull/", "merge-requests/", "fork/", "tag:"} {
-		if strings.HasPrefix(b.Name, scope) {
-			return true
-		}
-	}
-	return false
+	return b.PullRequestNumber > 0 || branch.NeverDefault(b.Name)
 }
 
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only

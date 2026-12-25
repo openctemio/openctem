@@ -234,8 +234,10 @@ func (s *BranchService) DeleteBranch(ctx context.Context, branchID, repositoryID
 
 // ListBranchesInput represents the input for listing branches.
 type ListBranchesInput struct {
-	RepositoryID string   `validate:"required,uuid"`
-	Name         string   `validate:"max=255"`
+	RepositoryID string `validate:"required,uuid"`
+	Name         string `validate:"max=255"`
+	ExactName    string `validate:"max=255"`
+	CanBeDefault bool
 	BranchTypes  []string `validate:"max=10,dive,branch_type"`
 	IsDefault    *bool
 	ScanStatus   string `validate:"omitempty,scan_status"`
@@ -253,6 +255,8 @@ func (s *BranchService) ListBranches(ctx context.Context, input ListBranchesInpu
 
 	filter := branchdom.Filter{
 		RepositoryID: &repositoryID,
+		ExactName:    input.ExactName,
+		CanBeDefault: input.CanBeDefault,
 	}
 
 	if input.Name != "" {

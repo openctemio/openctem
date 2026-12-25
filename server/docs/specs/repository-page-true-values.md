@@ -66,6 +66,11 @@ signed token or a person, and a missing value says so.
 16. **Mistyped name** (R15): `devlop` was never scanned: the dialog says so and names the branch that was. Corrected to a
     scanned name, it asks nothing more.
 17. **Change back** (R12, R15): after a wrong name the notice offers the scanned branch with one click.
+18. **More branches than the page lists** (R12, R15): of 25 branches the 25th is the default and was scanned: no notice. A
+    typed name is looked up on the server, whole and case-sensitive: the 25th branch is set by its id without a question
+    when it was scanned, `develop` is asked about when only `develop-old` exists.
+19. **Not read is not "never scanned"** (R12, R15): while the default branch is not read, or could not be, there is no
+    notice about it. A name that could not be looked up says so, and nothing is set.
 
 ## Personal data
 

@@ -8,6 +8,7 @@
 
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
+import { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,31 +22,49 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { post, put } from '@/lib/api/client'
 import { formatDate } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { findBranch, useRepositoryBranchPage } from '../hooks/use-repositories'
+import type { Branch } from '../types/repository.types'
 
-/** Requests, forks and tags have results of their own; none is a branch. */
-const NOT_A_BRANCH = /^(pull|merge-requests|fork)\/|^tag:/
+/**
+ * The scanned branches that can be the default, the last scanned one first.
+ * The server picks them: the page lists only the first branches.
+ */
+const SCANNED = { can_be_default: 'true', sort: '-last_scanned_at', per_page: '20' }
 
-interface NamedBranch {
-  id: string
-  name: string
-  last_scanned_at?: string
+/**
+ * The default branch as the server knows it and the scanned others. `current`
+ * is undefined while it is not known, null when no such branch is recorded.
+ */
+function useDefaultBranchFacts(repositoryId: string, name?: string) {
+  const own = useRepositoryBranchPage(
+    repositoryId,
+    { exact_name: name ?? '', per_page: '1' },
+    !!name
+  )
+  const others = useRepositoryBranchPage(repositoryId, SCANNED)
+  return {
+    current: own.data ? (own.data.branches.find((b) => b.name === name) ?? null) : undefined,
+    scanned: others.data?.branches.filter((b) => b.lastScannedAt && b.name !== name),
+    failed: !!others.error,
+  }
 }
 
-/** Makes the branch the default; one that is not in the list is added. */
-export async function setDefaultBranch(
-  repositoryId: string,
-  branches: NamedBranch[],
-  name: string
-): Promise<void> {
+/** Makes the branch the default; a name the repository does not have is added. */
+function useSetDefaultBranch(repositoryId: string) {
+  const { mutate } = useSWRConfig()
   const url = `/api/v1/repositories/${encodeURIComponent(repositoryId)}/branches`
-  const existing = branches.find((b) => b.name === name)
-  if (existing) await put(`${url}/${encodeURIComponent(existing.id)}/default`, {})
-  else await post(url, { name, type: 'other', is_default: true })
+  return async (name: string, existing?: Branch) => {
+    if (existing) await put(`${url}/${encodeURIComponent(existing.id)}/default`, {})
+    else await post(url, { name, type: 'other', is_default: true })
+    // Every list of the repository's branches is read again.
+    void mutate((key) => typeof key === 'string' && key.startsWith(`${url}?`))
+  }
 }
 
 /**
@@ -57,7 +76,6 @@ export function DefaultBranchNotice({
   repositoryId,
   defaultBranch,
   hostDefaultBranch,
-  branches,
   canChange,
   onAsk,
   onDone,
@@ -65,31 +83,40 @@ export function DefaultBranchNotice({
   repositoryId: string
   defaultBranch?: string
   hostDefaultBranch?: string
-  branches: NamedBranch[]
   canChange: boolean
   /** Opens the dialog for a branch that was never scanned. */
   onAsk: (name: string) => void
   onDone: () => void
 }) {
   const { t } = useTranslation()
+  const { current, scanned: others } = useDefaultBranchFacts(repositoryId, defaultBranch)
+  const setDefaultBranch = useSetDefaultBranch(repositoryId)
   const [busy, setBusy] = useState(false)
   if (!defaultBranch) return null
 
-  const current = branches.find((b) => b.name === defaultBranch)
-  const scanned = scannedBranches(branches, defaultBranch)[0]
+  const scanned = others?.[0]
   const byHost = hostDefaultBranch && hostDefaultBranch !== defaultBranch
-  const neverScanned = branches.length > 0 && !current?.last_scanned_at && scanned
-  const target = byHost ? hostDefaultBranch : neverScanned ? scanned.name : undefined
+  // Said only when the server answered: a branch that is not known yet, or
+  // could not be read, is not "never scanned".
+  const neverScanned = current !== undefined && !current?.lastScannedAt
+  const target = byHost ? hostDefaultBranch : neverScanned ? scanned?.name : undefined
   if (!target) return null
 
   const change = async () => {
-    if (!branches.find((b) => b.name === target)?.last_scanned_at) {
-      onAsk(target)
-      return
-    }
     setBusy(true)
     try {
-      await setDefaultBranch(repositoryId, branches, target)
+      let branch
+      try {
+        branch = await findBranch(repositoryId, target)
+      } catch {
+        toast.error(notChecked(t, target))
+        return
+      }
+      if (!branch?.lastScannedAt) {
+        onAsk(target)
+        return
+      }
+      await setDefaultBranch(target, branch)
       toast.success(
         t('assets.repository.defaultBranch.saved', '{name} is the default branch', { name: target })
       )
@@ -107,7 +134,7 @@ export function DefaultBranchNotice({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="mb-6 flex flex-wrap items-center gap-2 text-sm">
       <span>
         {byHost
           ? t(
@@ -118,7 +145,7 @@ export function DefaultBranchNotice({
           : t(
               'assets.repository.defaultBranch.neverScanned',
               'The default branch {name} was never scanned. {other} was scanned on {date}.',
-              { name: defaultBranch, other: target, date: formatDate(scanned!.last_scanned_at!) }
+              { name: defaultBranch, other: target, date: formatDate(scanned!.lastScannedAt!) }
             )}{' '}
         {t(
           'assets.repository.defaultBranch.runOnce',
@@ -134,12 +161,12 @@ export function DefaultBranchNotice({
   )
 }
 
-/** The scanned branches a person can choose, the last scanned one first. */
-function scannedBranches<T extends NamedBranch>(branches: T[], current?: string): T[] {
-  return branches
-    .filter((b) => b.name !== current && b.last_scanned_at && !NOT_A_BRANCH.test(b.name))
-    .sort((a, b) => Date.parse(b.last_scanned_at!) - Date.parse(a.last_scanned_at!))
-}
+const notChecked = (t: ReturnType<typeof useTranslation>['t'], name: string) =>
+  t(
+    'assets.repository.defaultBranch.notChecked',
+    'Could not check whether {name} was scanned. Try again.',
+    { name }
+  )
 
 const OTHER = '\u0000other'
 
@@ -153,7 +180,6 @@ export function SetDefaultBranchDialog({
   onOpenChange,
   repositoryId,
   defaultBranch,
-  branches,
   initialName,
   onDone,
 }: {
@@ -161,14 +187,15 @@ export function SetDefaultBranchDialog({
   onOpenChange: (open: boolean) => void
   repositoryId: string
   defaultBranch?: string
-  branches: NamedBranch[]
   /** The branch the dialog was opened for. */
   initialName?: string
   onDone: () => void
 }) {
   const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // Nothing closes it while the change is on its way.
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>
@@ -191,8 +218,9 @@ export function SetDefaultBranchDialog({
         <DefaultBranchForm
           repositoryId={repositoryId}
           defaultBranch={defaultBranch}
-          branches={branches}
           initialName={initialName}
+          busy={busy}
+          setBusy={setBusy}
           onClose={() => onOpenChange(false)}
           onDone={onDone}
         />
@@ -204,43 +232,62 @@ export function SetDefaultBranchDialog({
 function DefaultBranchForm({
   repositoryId,
   defaultBranch,
-  branches,
   initialName,
+  busy,
+  setBusy,
   onClose,
   onDone,
 }: {
   repositoryId: string
   defaultBranch?: string
-  branches: NamedBranch[]
   initialName?: string
+  busy: boolean
+  setBusy: (busy: boolean) => void
   onClose: () => void
   onDone: () => void
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const known = branches.filter((b) => b.name !== defaultBranch && !NOT_A_BRANCH.test(b.name))
-  const scanned = scannedBranches(branches, defaultBranch)
-  const first = initialName ?? scanned[0]?.name
-  const [choice, setChoice] = useState(
-    first && scanned.some((b) => b.name === first) ? first : OTHER
-  )
-  const [typed, setTyped] = useState(choice === OTHER ? (initialName ?? '') : '')
+  const { current, scanned, failed } = useDefaultBranchFacts(repositoryId, defaultBranch)
+  const setDefaultBranch = useSetDefaultBranch(repositoryId)
+  // Until a person chooses: the branch the dialog was opened for, else the
+  // last scanned one, once the scanned ones are read.
+  const [chosen, setChosen] = useState<string>()
+  const offered = scanned ?? []
+  const first = initialName ?? offered[0]?.name
+  const choice = chosen ?? (first && offered.some((b) => b.name === first) ? first : OTHER)
+  const [typed, setTyped] = useState(initialName ?? '')
   const [asked, setAsked] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [unchecked, setUnchecked] = useState(false)
+  const loading = !scanned && !failed
   const name = choice === OTHER ? typed.trim() : choice
-  const wasScanned = !!branches.find((b) => b.name === name)?.last_scanned_at
   // The branch whose new findings stop counting until the new one is scanned.
-  const counted = scannedBranches(branches.filter((b) => b.name === defaultBranch))[0]
-  const lastScanned = counted ?? scanned[0]
+  const lastScanned = current?.lastScannedAt ? current : offered[0]
+
+  const forget = () => {
+    setAsked(false)
+    setUnchecked(false)
+  }
 
   const submit = async () => {
-    if (!wasScanned && !asked) {
-      setAsked(true)
-      return
-    }
     setBusy(true)
+    setUnchecked(false)
     try {
-      await setDefaultBranch(repositoryId, branches, name)
+      let branch = offered.find((b) => b.name === name)
+      if (!branch) {
+        try {
+          branch = await findBranch(repositoryId, name)
+        } catch {
+          setAsked(false)
+          setUnchecked(true)
+          return
+        }
+      }
+      if (!branch?.lastScannedAt && !asked) {
+        setAsked(true)
+        return
+      }
+      await setDefaultBranch(name, branch)
       toast.success(
         t('assets.repository.defaultBranch.saved', '{name} is the default branch', { name })
       )
@@ -266,20 +313,30 @@ function DefaultBranchForm({
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            if (name && name !== defaultBranch && !busy) void submit()
+            if (name && name !== defaultBranch && !busy && !loading) void submit()
           }}
         >
-          {scanned.length > 0 && (
+          {loading && <Skeleton className="h-24 w-full" />}
+          {failed && (
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'assets.repository.defaultBranch.notLoaded',
+                'Could not load the scanned branches.'
+              )}
+            </p>
+          )}
+          {offered.length > 0 && (
             <RadioGroup
               value={choice}
               onValueChange={(v) => {
-                setChoice(v)
-                setAsked(false)
+                setChosen(v)
+                forget()
               }}
+              disabled={busy}
               aria-label={t('assets.repository.branches.col.branch', 'Branch')}
               className="max-h-60 overflow-y-auto"
             >
-              {scanned.map((b) => (
+              {offered.map((b) => (
                 <Label key={b.id} className="flex items-start gap-2 font-normal">
                   <RadioGroupItem value={b.name} className="mt-0.5" />
                   <span className="min-w-0">
@@ -288,7 +345,7 @@ function DefaultBranchForm({
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {t('assets.repository.defaultBranch.lastScan', 'Last scan {date}', {
-                        date: formatDate(b.last_scanned_at!),
+                        date: formatDate(b.lastScannedAt!),
                       })}
                     </span>
                   </span>
@@ -300,27 +357,22 @@ function DefaultBranchForm({
               </Label>
             </RadioGroup>
           )}
-          {choice === OTHER && (
+          {!loading && choice === OTHER && (
             <div className="space-y-2">
               <Label htmlFor={`${id}-name`}>
                 {t('assets.repository.defaultBranch.name', 'Branch name')}
               </Label>
               <Input
                 id={`${id}-name`}
-                list={`${id}-known`}
                 value={typed}
                 maxLength={255}
                 autoComplete="off"
                 onChange={(e) => {
                   setTyped(e.target.value)
-                  setAsked(false)
+                  forget()
                 }}
+                disabled={busy}
               />
-              <datalist id={`${id}-known`}>
-                {known.map((b) => (
-                  <option key={b.id} value={b.name} />
-                ))}
-              </datalist>
             </div>
           )}
           {asked && (
@@ -333,9 +385,14 @@ function DefaultBranchForm({
               {lastScanned &&
                 t(
                   'assets.repository.defaultBranch.untilScanned',
-                  '{other} was last scanned on {date}. New findings on it do not count as findings of the default branch until {name} is scanned.',
-                  { other: lastScanned.name, date: formatDate(lastScanned.last_scanned_at!), name }
+                  '{other} was last scanned on {date}. New findings on {other} do not count as findings of the default branch until {name} is scanned.',
+                  { other: lastScanned.name, date: formatDate(lastScanned.lastScannedAt!), name }
                 )}
+            </p>
+          )}
+          {unchecked && (
+            <p role="alert" className="text-sm">
+              {notChecked(t, name)}
             </p>
           )}
         </form>
@@ -347,7 +404,7 @@ function DefaultBranchForm({
         <Button
           type="submit"
           form={`${id}-form`}
-          disabled={busy || !name || name === defaultBranch}
+          disabled={busy || loading || !name || name === defaultBranch}
         >
           {asked
             ? t('assets.repository.defaultBranch.saveAnyway', 'Set anyway')
