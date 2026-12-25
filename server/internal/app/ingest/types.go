@@ -101,6 +101,10 @@ type Options struct {
 	// asset of its segment). They count as received, with the outcome
 	// unresolved_ref, so the receipt reconciles with what the producer sent.
 	FindingsRefusedBeforeIngest int
+	// SentPlaces is, for each finding of the report, its index in the segment
+	// as it was sent, when the caller refused some before; nil when it did
+	// not. The receipt names a finding by it.
+	SentPlaces []int
 	// RefusedItems are findings the caller refused before ingest (protocol
 	// v2: a finding that names no asset of its segment). They are booked on
 	// the receipt's item log with the rest of the report.
@@ -448,6 +452,9 @@ type Output struct {
 	// FailedFindings contains detailed info about findings that failed to save.
 	// This is used for audit logging and debugging purposes.
 	FailedFindings []FailedFinding `json:"-"` // Not exposed in API response
+	// findingAt is, for each finding still in the report, its index in the
+	// report as it was sent; nil while none has left it (finding_index.go).
+	findingAt []int
 
 	// AssetMap maps each CTIS asset id of the report to the persisted asset
 	// it was merged into. Not exposed; v2 derives per-item outcomes from it.
@@ -475,10 +482,11 @@ type Output struct {
 	// report is not finished, so Ingest returns ErrRetryLater instead of
 	// recording what that error kept out as rejected.
 	retryErr error
-	// FingerprintsByIndex maps the index of a finding in the report to the
-	// stored fingerprints it became (one, or one per CVE of a split network
-	// finding). A CI job uses it to learn which of its own results carry a
-	// decision; findings that were skipped have no entry.
+	// FingerprintsByIndex maps the index of a finding in the report as it was
+	// sent (finding_index.go) to the stored fingerprints it became (one, or
+	// one per CVE of a split network finding). A CI job uses it to learn which
+	// of its own results carry a decision; findings that were skipped have no
+	// entry.
 	FingerprintsByIndex map[int][]string `json:"-"`
 
 	// ExcludedAssetRefs are the CTIS asset ids of the report that were not
