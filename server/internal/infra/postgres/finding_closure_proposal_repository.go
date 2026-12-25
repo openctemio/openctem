@@ -115,7 +115,7 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 			reason = CASE WHEN f.status IN `+autoResolveFromSQL+` THEN 'seen_again' ELSE 'status_changed' END
 		FROM findings f
 		WHERE p.tenant_id = $1 AND p.state = 'pending'
-			AND f.tenant_id = p.tenant_id AND f.id = p.finding_id
+			AND `+proposalFindingSQL+`
 			AND (f.status NOT IN `+autoResolveFromSQL+` OR COALESCE(f.last_seen_at, f.created_at) > p.evidence_at)`,
 		tenantID.String())
 	if err != nil {
@@ -125,9 +125,15 @@ func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, ten
 	return int(n), nil
 }
 
+// proposalFindingSQL joins the finding f of proposal p. The organization is
+// compared in a form no index serves, so the finding is always looked up by
+// its id: with table statistics from before the data grew, the database would
+// otherwise compare every proposal with every open finding.
+const proposalFindingSQL = `f.id = p.finding_id AND (f.tenant_id = p.tenant_id) IS TRUE`
+
 const proposalFromSQL = `
 	FROM finding_closure_proposals p
-	JOIN findings f ON f.tenant_id = p.tenant_id AND f.id = p.finding_id
+	JOIN findings f ON ` + proposalFindingSQL + `
 	LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
 	WHERE p.tenant_id = $1 AND `
 
