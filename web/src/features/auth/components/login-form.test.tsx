@@ -393,20 +393,53 @@ describe('LoginForm two-factor step', () => {
     expect(alert).not.toHaveTextContent('SERVER SENTENCE')
   })
 
-  it('explains the temporary lock after repeated refused passwords', async () => {
+  // server/docs/specs/sign-in-with-the-right-password.md, R8.
+  it('says at every refused password that several failures stop sign-in for a while', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    await signIn()
+    const notice = await screen.findByTestId('login-notice')
+    expect(notice).toHaveTextContent('Invalid email or password.')
+    expect(notice).toHaveTextContent('Several failures pause sign-in, even with the right password')
+    loginAction.mockReset()
+  })
+
+  // R15: the hint is about what was typed, worked out in the browser; the
+  // answer of the server is the same for every account.
+  it('says after a refusal that the typed password ends with a space or has other letters', async () => {
     loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
     const user = await signIn()
-    expect(await screen.findByTestId('login-notice')).not.toHaveTextContent('lock')
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
-    await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(2))
-    await user.click(screen.getByRole('button', { name: /sign in/i }))
-    await waitFor(() =>
-      expect(screen.getByTestId('login-notice')).toHaveTextContent(
-        'Several failed attempts lock an account for a few minutes'
-      )
-    )
-    expect(screen.getByTestId('login-notice')).toHaveTextContent('Invalid email or password.')
+    await screen.findByTestId('login-notice')
+    const password = screen.getByLabelText('Password')
+    expect(screen.queryByText(/starts or ends with a space/)).not.toBeInTheDocument()
+    await user.type(password, ' ')
+    expect(screen.getByText(/starts or ends with a space/)).toBeInTheDocument()
+    await user.clear(password)
+    await user.type(password, 'mật khẩu')
+    expect(screen.getByText(/accented or other non-English letters/)).toBeInTheDocument()
     loginAction.mockReset()
+  })
+
+  it('says nothing about the typed password before a refusal', async () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    await userEvent.setup().type(screen.getByLabelText('Password'), ' mật khẩu ')
+    expect(screen.queryByText(/starts or ends with a space/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/other non-English letters/)).not.toBeInTheDocument()
+  })
+
+  it('says it also when the security check is asked for', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'CAPTCHA_REQUIRED', error: 'x' })
+    await signIn()
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'Several failures pause sign-in'
+    )
+    loginAction.mockReset()
+  })
+
+  it('marks the address as the account name for the password manager', () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
   })
 
   it('forced enrollment: QR, code, backup codes, then continue', async () => {

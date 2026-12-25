@@ -1228,6 +1228,9 @@ type ResetPasswordRequest struct {
 	// RevokeAPIKeys also revokes every API key the person owns. Connected
 	// applications are always revoked.
 	RevokeAPIKeys bool `json:"revoke_api_keys"`
+	// Email is the address the link named, when it named one. A pair that is
+	// not the token's account is refused like an invalid link.
+	Email string `json:"email,omitempty" validate:"omitempty,max=320"`
 }
 
 // ResetPassword handles password reset.
@@ -1257,6 +1260,7 @@ func (h *LocalAuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request)
 		Token:         req.Token,
 		NewPassword:   req.NewPassword,
 		RevokeAPIKeys: req.RevokeAPIKeys,
+		Email:         req.Email,
 		IPAddress:     getClientIP(r),
 		UserAgent:     r.UserAgent(),
 	}); err != nil {

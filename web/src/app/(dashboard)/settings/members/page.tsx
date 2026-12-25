@@ -1616,7 +1616,10 @@ export default function UsersPage() {
               {canManageRequests && (
                 <TabsTrigger value="requests">
                   {t('org.membersPage.tabs.requests', 'Requests to join')}
-                  <TabsCount value={joinRequests.length} />
+                  <TabsCount
+                    // The server lists at most 200 waiting requests.
+                    value={joinRequests.length >= 200 ? '200+' : joinRequests.length}
+                  />
                 </TabsTrigger>
               )}
             </TabsList>

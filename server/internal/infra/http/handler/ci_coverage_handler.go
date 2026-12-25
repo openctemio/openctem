@@ -434,14 +434,23 @@ func refusalNow(j *cirun.Rejudgement) *CIRefusalNowResponse {
 		ConfigName: j.ConfigName, Rule: j.Rule, Value: j.Value}
 }
 
+// CITokenRefusalsResponse is the latest refused exchanges.
+type CITokenRefusalsResponse struct {
+	Data []CITokenRefusalResponse `json:"data"`
+	// Unverified is what GET /ci/trust-refusals/unverified answers, so a
+	// page that warns about refused jobs reads both at once. Its
+	// configured_issuers are empty when nothing was refused.
+	Unverified *CIUnverifiedRefusalsResponse `json:"unverified,omitempty"`
+}
+
 // ListTokenRefusals handles GET /api/v1/ci/trust-refusals
 // @Summary      List refused CI pipelines
-// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. Each one is judged again with the current configurations (now): admitted, still refused, or unknown. Display only. At most 50.
+// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. Each one is judged again with the current configurations (now): admitted, still refused, or unknown. Display only. At most 50. unverified holds the exchanges refused before the token verified, as GET /ci/trust-refusals/unverified lists them.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
 // @Param        limit query int false "At most 50 (default 20)"
-// @Success      200  {object}  object{data=[]CITokenRefusalResponse}
+// @Success      200  {object}  CITokenRefusalsResponse
 // @Router       /ci/trust-refusals [get]
 func (h *CIAdminHandler) ListTokenRefusals(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.tenant(w, r)
@@ -476,5 +485,15 @@ func (h *CIAdminHandler) ListTokenRefusals(w http.ResponseWriter, r *http.Reques
 			Environment: t.Environment, WorkflowDefinition: t.WorkflowDefinition, Configs: configs, ID: t.ID,
 			Now: refusalNow(t.Now)})
 	}
-	ciWriteJSON(w, http.StatusOK, map[string]any{"data": data})
+	resp := CITokenRefusalsResponse{Data: data}
+	if h.refusalActions != nil {
+		unverified, configs, err := h.refusalActions.UnverifiedRefusalsIfAny(r.Context(), tenantID)
+		if err != nil {
+			h.writeErr(w, err, "list unverified CI refusals", "CI refusals")
+			return
+		}
+		u := unverifiedRefusals(r.Context(), unverified, configs)
+		resp.Unverified = &u
+	}
+	ciWriteJSON(w, http.StatusOK, resp)
 }

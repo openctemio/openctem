@@ -13,6 +13,7 @@ import {
   type MetricStripItem,
   DataTable,
   DataTableColumnHeader,
+  CappedNotice,
   EmptyState,
 } from '@/features/shared'
 import { ValidationCoverageCard } from '@/features/validation/components/validation-coverage-card'
@@ -1055,6 +1056,10 @@ export default function ControlTestingPage() {
                 'Search techniques…'
               )}
             />
+            <CappedNotice
+              loaded={simulationsData?.data.length ?? 0}
+              total={simulationsData?.total ?? 0}
+            />
           </section>
         )}
 
@@ -1081,6 +1086,7 @@ export default function ControlTestingPage() {
               searchPlaceholder={t('validation.controlTesting.searchControls', 'Search controls…')}
             />
           )}
+          <CappedNotice loaded={controlTests.length} total={testsData?.total ?? 0} />
         </section>
 
         <CreateControlTestDialog

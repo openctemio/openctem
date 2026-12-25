@@ -994,7 +994,7 @@ func (s *Service) DeleteExclusion(ctx context.Context, exclusionID string, tenan
 	}
 
 	if err := s.commitExclusion(ctx, ledgerExclusionOf(exclusion, time.Now()), exclusion, true, reviewer.UserID, func() error {
-		return s.exclusionRepo.Delete(ctx, parsedTenantID, parsedID)
+		return s.exclusionRepo.Delete(ctx, exclusion)
 	}); err != nil {
 		return err
 	}

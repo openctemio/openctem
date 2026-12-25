@@ -374,6 +374,7 @@
   "scope.error.REQUEST_MUST_BE_SINGLE": "Mỗi yêu cầu chỉ cho một tên hoặc một địa chỉ. Wildcard và dải địa chỉ cần người phê duyệt.",
   "scope.error.REQUEST_NOT_ALLOWED": "Tổ chức của bạn không nhận yêu cầu phạm vi từ thành viên.",
   "scope.error.REQUEST_TIER": "Yêu cầu không thể xin quét xâm nhập (T2).",
+  "scope.error.SCOPE_ENTRY_CHANGED": "Có người khác vừa thay đổi mục này nên thay đổi của bạn chưa được lưu. Bạn đang thấy trạng thái hiện tại. Hãy kiểm tra rồi thực hiện lại nếu vẫn cần.",
   "scope.error.SCOPE_ENTRY_EXISTS": "Tổ chức của bạn đã có mục phạm vi này. Hãy tìm nó trong danh sách phạm vi thay vì thêm lại.",
   "scope.error.SCOPE_ENTRY_NEEDS_FULL_ACCESS": "Muốn thay đổi mục này cần quyền xem mọi tài sản.",
   "scope.error.SCOPE_EXCLUSION_EXISTS": "Tổ chức của bạn đã có loại trừ này. Hãy tìm nó trong danh sách Ngoài phạm vi thay vì thêm lại.",

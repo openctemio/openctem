@@ -101,6 +101,15 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     expect(nav.href).not.toHaveBeenCalled()
   })
 
+  it('says after a refusal that the password typed again ends with a space', async () => {
+    stubLocation('')
+    signIn.mockRejectedValueOnce(new AdminApiError('Wrong email or password', 401))
+    const user = await signInWith('ops@acme.io', 'nope ')
+    expect(await screen.findByText('Wrong email or password.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Password'), 'nope ')
+    expect(screen.getByText(/starts or ends with a space/)).toBeInTheDocument()
+  })
+
   it('shows the security check when the API asks for it and sends its token', async () => {
     stubLocation('')
     signIn.mockRejectedValueOnce(new AdminApiError('check', 403, 'CAPTCHA_REQUIRED'))

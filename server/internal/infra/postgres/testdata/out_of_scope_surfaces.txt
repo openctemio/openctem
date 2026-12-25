@@ -402,6 +402,7 @@ internal/infra/postgres/suppression_apply.go:suppressionCandidatePage	keeps reco
 internal/infra/postgres/suppression_policy.go:SuppressionRepository.RulePolicyInputs	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/suppression_policy.go:SuppressionRepository.findingFacts	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/suppression_repository.go:loadSuppressedCandidates	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/technique_counts.go:FindingRepository.CountByTechnique	a pentest campaign's own findings: they stay visible inside the campaign
 internal/infra/postgres/threat_alert_read.go:ThreatAlertRepository.Get	pending: notifications and alerts
 internal/infra/postgres/threat_alert_repository.go:ThreatAlertRepository.ActiveWindowVulns	pending: notifications and alerts
 internal/infra/postgres/threat_alert_repository.go:ThreatAlertRepository.CoveredByAlert	pending: notifications and alerts

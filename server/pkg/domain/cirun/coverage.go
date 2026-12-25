@@ -386,7 +386,8 @@ const (
 	AlertGateFailing        AlertKind = "gate_failing"
 	AlertRunnerOutdated     AlertKind = "runner_outdated"
 	// AlertTokenRefusals: a burst of refused CI token exchanges in the
-	// tenant (verified tokens only; the subject is the tenant).
+	// tenant (verified tokens only; the subject is the tenant), or signed
+	// refusals of one CI address (the subject is the address).
 	AlertTokenRefusals AlertKind = "token_refusals"
 )
 

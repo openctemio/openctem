@@ -58,6 +58,8 @@ type Target struct {
 	// Pattern replacement links (replace.go).
 	supersedes   *shared.ID
 	supersededBy *shared.ID
+
+	rowVersion int64 // stored_version.go
 }
 
 // NewTarget creates a new scope target: active, permanent, t1.
@@ -247,6 +249,8 @@ type Exclusion struct {
 	kind ExclusionKind
 	// url is the parsed pattern of a URL exclusion (exclusion_url.go).
 	url *urlRule
+
+	rowVersion int64 // stored_version.go
 }
 
 // NewExclusion creates a new scope exclusion awaiting approval (TakeEffect

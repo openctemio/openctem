@@ -813,7 +813,7 @@ func (s *Service) Provision(ctx context.Context, actor *admin.AdminUser, in Prov
 			out.Emailed = true
 		}
 	case s.invites != nil:
-		out.SetupLink = s.invites.SetupURL(inv.Token)
+		out.SetupLink = s.invites.SetupURL(inv.Token, a.Email())
 	}
 
 	if s.audit != nil && actor != nil {

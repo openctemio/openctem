@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/safego"
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 )
 
 // TenantSMTPResolver resolves per-tenant SMTP configuration from integrations.
@@ -196,7 +197,7 @@ func (s *EmailService) SendPasswordResetEmail(ctx context.Context, userEmail, us
 	// The token goes in the URL fragment, as for verification and invitation
 	// links: the browser never sends it to a server, so it stays out of access
 	// logs and Referer headers.
-	resetURL := fmt.Sprintf("%s/reset-password#token=%s", strings.TrimSuffix(s.config.BaseURL, "/"), url.QueryEscape(token))
+	resetURL := passwordlink.Reset(s.config.BaseURL, token, userEmail)
 
 	loc := s.localeForEmail(ctx, userEmail, "")
 	data := emaildom.PasswordResetData{
@@ -387,9 +388,10 @@ func (s *EmailService) CanDeliverTo(_ context.Context, _ string) bool {
 	return sender != nil && sender.IsConfigured()
 }
 
-// AccountSetupURL is the UI page that consumes a one-time set-password token.
-func (s *EmailService) AccountSetupURL(token string) string {
-	return fmt.Sprintf("%s/set-password#token=%s", strings.TrimSuffix(s.config.BaseURL, "/"), url.QueryEscape(token))
+// AccountSetupURL is the UI page that consumes the one-time set-password token
+// of the account with this address.
+func (s *EmailService) AccountSetupURL(token, email string) string {
+	return passwordlink.Setup(s.config.BaseURL, token, email)
 }
 
 // SendAccountSetupEmail sends the one-time set-password link for an account an
@@ -420,7 +422,7 @@ func (s *EmailService) sendAccountSetup(ctx context.Context, tenantID, recipient
 		Lang:      emaildom.Lang{Locale: loc},
 		UserName:  recipientName,
 		TeamName:  teamName,
-		SetupURL:  s.AccountSetupURL(token),
+		SetupURL:  s.AccountSetupURL(token, recipientEmail),
 		ExpiresIn: emaildom.FormatDuration(loc, expiresIn),
 		AppName:   s.appName,
 		Branding:  s.branding,
@@ -453,7 +455,7 @@ func (s *EmailService) SendAdminInvitationEmail(ctx context.Context, recipientEm
 		Lang:      emaildom.Lang{Locale: loc},
 		UserName:  recipientName,
 		TeamName:  emaildom.Text(loc, "setup.scopePlatformAdmin"),
-		SetupURL:  s.AccountSetupURL(token),
+		SetupURL:  s.AccountSetupURL(token, recipientEmail),
 		ExpiresIn: emaildom.FormatDuration(loc, expiresIn),
 		AppName:   s.appName,
 		Branding:  s.branding,

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -556,7 +556,7 @@ func (h *AdminOrganizationHandler) Create(w http.ResponseWriter, r *http.Request
 		if setup.SetupToken != "" {
 			exp := setup.SetupExpiresAt
 			resp.OwnerSetup.SetupExpiresAt = &exp
-			resp.OwnerSetup.SetupURL = h.setupURL(setup.SetupToken)
+			resp.OwnerSetup.SetupURL = h.setupURL(setup.SetupToken, setup.User.Email())
 		}
 	}
 	o, err := h.orgs.GetOrganization(r.Context(), t.ID())
@@ -872,20 +872,20 @@ func (h *AdminOrganizationHandler) WithRosterNotifier(n adminRosterNotifier) *Ad
 	return h
 }
 
-// setupURL is the web app's set-password address for token ("" without a
-// configured app address). The token is a bearer secret: never logged.
-func (h *AdminOrganizationHandler) setupURL(token string) string {
+// setupURL is the web app's set-password address for the token of the account
+// with this email ("" without a configured app address). The token is a bearer secret: never logged.
+func (h *AdminOrganizationHandler) setupURL(token, email string) string {
 	if token == "" || h.appBaseURL == "" {
 		return ""
 	}
-	return h.appBaseURL + "/set-password#token=" + url.QueryEscape(token)
+	return passwordlink.Setup(h.appBaseURL, token, email)
 }
 
 // writeOwnerProvisioned is writeProvisionedUser plus the full set-password
 // address for the console (another site than the web app). no-store.
 func (h *AdminOrganizationHandler) writeOwnerProvisioned(w http.ResponseWriter, status int, p *tenantapp.ProvisionedUser) {
 	resp := toProvisionedUserResponse(p)
-	resp.SetupURL = h.setupURL(resp.SetupToken)
+	resp.SetupURL = h.setupURL(resp.SetupToken, resp.User.Email)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, status, resp)
 }

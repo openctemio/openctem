@@ -1855,6 +1855,16 @@ the base branch's tip: a pushed branch that is behind but merges cleanly is
 checked as it is, and the base's tip would count lines the base changed since as
 the branch's new code.
 
+`lint-ci` also runs the guards that read the source (`make lint-guards`,
+`server/scripts/lint-guards.sh`): the packages of `server/tools/lint` and the tests of
+`server/tests/unit` that read files, so they fail before the push and not first in CI.
+They take about two minutes. `go vet` runs first and alone, so the tree is compiled
+once; staticcheck and the guards then run side by side. Each of the three prints its
+output in one piece, and any failure fails `lint-ci`.
+A guard that reads a generated file is left out; the output names it and how to run it.
+A web change runs the vocabulary guards (`*-vocabulary.test.ts`,
+`*-vocabulary-guard.test.tsx`) with the other repo-wide web guards.
+
 The checks can run on a build host instead of the machine that pushes: set
 `PRECHECK_REMOTE` to the build host's ssh alias. The sync with the base stays local;
 [`scripts/precheck-remote.sh`](../../../scripts/precheck-remote.sh) sends the git

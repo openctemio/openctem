@@ -84,6 +84,8 @@ export interface TaskMember {
   priority_class?: string
   asset_id?: string
   asset_name?: string
+  /** The task's findings on this asset, on every page (absent on an older server). */
+  asset_findings?: number
   sla_deadline?: string
   verified: boolean
 }

@@ -1417,6 +1417,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Initialize asset services
 	s.Asset = asset.NewAssetService(repos.Asset, log)
 	s.Asset.SetRepositoryExtensionRepository(repos.RepoExt)
+	s.Asset.SetBranchRepository(repos.Branch)
 	// Wire owner_ref→user auto-resolution (was dead: SetUserMatcher never called,
 	// so an email owner_ref never resolved to a real user_id). Membership-checked.
 	s.Asset.SetUserMatcher(assetOwnerMatcher{users: repos.User, tenants: repos.Tenant})

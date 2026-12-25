@@ -344,7 +344,7 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purpose m
 
 // recordSecondFactorFailure applies the account lockout and audits the miss.
 func (s *AuthService) recordSecondFactorFailure(ctx context.Context, c *mfa.Challenge, u *userdom.User, ip, ua string) {
-	s.recordPasswordFailure(ctx, u)
+	s.recordCodeFailure(ctx, u)
 	if u.IsLocked() {
 		// Locked accounts get no further tries on this challenge.
 		_, _ = s.mfaRepo.ConsumeChallenge(ctx, c.ID)
@@ -361,7 +361,7 @@ func (s *AuthService) recordSecondFactorFailure(ctx context.Context, c *mfa.Chal
 // code at sign-in is. Without it these routes were bounded only by the per-IP
 // limit, so a session could keep guessing codes from many addresses.
 func (s *AuthService) recordAccountCodeFailure(ctx context.Context, actx auditapp.AuditContext, u *userdom.User, purpose string) {
-	s.recordPasswordFailure(ctx, u)
+	s.recordCodeFailure(ctx, u)
 	s.audit(ctx, actx, auditapp.NewFailureEvent(auditdom.ActionAuthMFAFailed, auditdom.ResourceTypeUser, u.ID().String(), nil).
 		WithResourceName(u.Email()).
 		WithMessage("Two-factor code refused on an account security change").

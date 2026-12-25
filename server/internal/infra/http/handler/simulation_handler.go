@@ -66,6 +66,32 @@ func (h *SimulationHandler) ListSimulations(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, pagination.NewResult(resp, result.Total, page))
 }
 
+// SimulationTechniqueCountsResponse counts simulations by ATT&CK technique.
+type SimulationTechniqueCountsResponse struct {
+	Data []simulation.TechniqueCount `json:"data"`
+}
+
+// CountSimulationTechniques counts the simulations per ATT&CK technique and
+// last result.
+//
+//	@Summary		Count simulations by ATT&CK technique
+//	@Description	Every simulation of the organization that names an ATT&CK technique, counted by tactic, technique and last result (empty: not run yet).
+//	@Tags			Simulations
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	SimulationTechniqueCountsResponse
+//	@Failure		401	{object}	apierror.Error
+//	@Failure		403	{object}	apierror.Error
+//	@Router			/simulations/techniques [get]
+func (h *SimulationHandler) CountSimulationTechniques(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.CountSimulationTechniques(r.Context(), middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, SimulationTechniqueCountsResponse{Data: counts})
+}
+
 // CreateSimulation creates a new simulation.
 func (h *SimulationHandler) CreateSimulation(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())

@@ -893,7 +893,7 @@ describe('CIConnections (Connections tab)', () => {
     expect(rows[0]).toHaveTextContent('differ in a trailing slash')
     expect(rows[0]).toHaveTextContent('3 times')
     expect(rows[1]).toHaveTextContent('does not trust the TLS certificate')
-    expect(rows[2]).toHaveTextContent('openctem:tenant:t-123')
+    expect(rows[2]).toHaveTextContent('Wrong audience')
     // An unknown cause falls back to the reason's own fix, never a raw code.
     expect(rows[3]).toHaveTextContent('could not use the signing keys')
     expect(rows[3]).not.toHaveTextContent('a_cause_added_later')
@@ -1380,7 +1380,7 @@ describe('CIGateSettings (Gate tab)', () => {
     mockSavePolicy.mockResolvedValue(undefined)
     render(<CIGateSettings />)
     await userEvent.click(
-      screen.getByRole('button', { name: 'Add a business unit or repository policy' })
+      screen.getByRole('button', { name: 'Add a policy for a business unit or a repository' })
     )
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText(/asset id/i)).not.toBeInTheDocument()

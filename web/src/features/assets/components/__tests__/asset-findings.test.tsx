@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   error: undefined as Error | undefined,
   mutate: vi.fn(),
   filters: undefined as unknown,
+  stats: undefined as unknown,
 }))
 
 vi.mock('@/features/findings/api/use-findings-api', () => ({
@@ -13,6 +14,9 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
     state.filters = filters
     return { data: state.data, error: state.error, isLoading: false, mutate: state.mutate }
   },
+  useFindingStatsApi: (_: unknown, config: { enabled: boolean }) => ({
+    data: config.enabled ? state.stats : undefined,
+  }),
 }))
 
 import { AssetFindings } from '../asset-findings'
@@ -63,6 +67,14 @@ describe('AssetFindings', () => {
     )
     expect(screen.getByText(/7 Critical/)).toBeInTheDocument()
     expect(screen.getByText(/113 High/)).toBeInTheDocument()
+  })
+
+  it('counts severities on the server when the asset carries no counts', () => {
+    state.data = { data: [finding('1', 'new', 'low')], total: 90 }
+    state.stats = { open_by_severity: { high: 60, low: 30 } }
+    render(<AssetFindings assetId="a1" findingCount={90} />)
+    expect(screen.getByText(/60 High/)).toBeInTheDocument()
+    expect(screen.getByText(/30 Low/)).toBeInTheDocument()
   })
 
   it('shows the real status: a duplicate is not Resolved', () => {

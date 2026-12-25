@@ -37,7 +37,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 import { invalidateScopeCache, updateScopeTarget, useScopeSettingsApi } from '../api/use-scope-api'
 import type { ApiScopeTarget, ScopeTier, UpdateScopeTargetInput } from '../api/scope-api.types'
 import { changeBlocked } from '../lib/change-access'
-import { scopeErrorMessage } from '../lib/scope-codes'
+import { isScopeEntryChanged, scopeErrorMessage } from '../lib/scope-codes'
 import {
   coversText,
   daysUntil,
@@ -143,6 +143,12 @@ export function ScopeEntryEditDialog({ entry, onOpenChange }: ScopeEntryEditDial
       )
       onOpenChange(false)
     } catch (err) {
+      if (isScopeEntryChanged(err)) {
+        // The form shows what the entry was before: it opens again on the new state.
+        toast.error(scopeErrorMessage(t, err, ''))
+        onOpenChange(false)
+        return
+      }
       setError(
         scopeErrorMessage(t, err, t('scope.entry.errSave', 'Could not save the scope entry.'))
       )

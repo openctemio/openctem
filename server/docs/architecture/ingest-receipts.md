@@ -61,7 +61,7 @@ stores it once the cause is gone. The API log names the CVE and the reason.
 - `Received` (what the producer sent), `Skipped` (not stored for a reason:
   scope, exclusion, invalid), `Failed` (storing failed), `Suppressed`,
   `Outcomes` (below), assets created and updated;
-- errors as `{index, code}` with the code `store_failed`.
+- errors as `{index, code}` with the code `store_failed`; the index is the finding's place in the report as it was sent, whatever left the report before it. They are in that order.
 
 `IngestReceiptRepository.Record` applies it in one transaction:
 
@@ -124,7 +124,7 @@ where a received finding went when it is none of the action counts:
 | Outcome | Meaning |
 |---|---|
 | `merged` | a repeat of a finding the same report named, or one an earlier report of the receipt already acted on (another segment, another task of the run): one observation |
-| `exposure` | a template scanner's info match, filed as an exposure |
+| `exposure` | a template scanner's info match, stored as an exposure or an asset fact ([when it cannot be stored](exposure-taxonomy.md#when-a-match-cannot-be-stored) it stays a finding and counts there) |
 | `source_mitigated` | the source said it is mitigated: it resolves a finding instead of sighting one |
 | `unresolved_ref` | it named no asset of its segment (refused before ingest) |
 | `out_of_contract` | held for review with its asset by the tool's output contract |

@@ -6,5 +6,8 @@
   "repositories.branchStatus.warning": "Warning",
   "repositories.triage.escalated": "Escalated",
   "repositories.triage.needs_triage": "Needs triage",
-  "repositories.triage.triaged": "Triaged"
+  "repositories.triage.triaged": "Triaged",
+  "repositories.visibility.internal": "Internal",
+  "repositories.visibility.private": "Private",
+  "repositories.visibility.public": "Public"
 }

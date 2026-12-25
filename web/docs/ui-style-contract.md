@@ -421,7 +421,9 @@ Every page, top to bottom:
      2.5rem fade counts as hidden and is scrolled to the middle (at the ends,
      the strip stops at its edge), on load, when the strip gets its width, and
      after any scroll the user did not make (the browser restoring or
-     re-snapping the strip). The user's own swipe is left where it is.
+     re-snapping the strip). A tab that grows (its
+     count arrives) does not push the active tab out of view either. The user's
+     own swipe is left where it is.
 5. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.

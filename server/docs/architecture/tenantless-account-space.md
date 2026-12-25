@@ -43,12 +43,33 @@ sequenceDiagram
 Lockout (`user.LockoutAfter`, `user_repository.go`): the Nth consecutive
 failure (`AUTH_MAX_LOGIN_ATTEMPTS`, 5) locks for `AUTH_LOCKOUT_DURATION`
 (15 min); each further run of N failures doubles the lock, capped at 24 h.
-Wrong TOTP, step-up and password-change attempts share the counter, which is
-reset only by a complete sign-in. A locked account still answers
+Wrong TOTP, step-up and password-change attempts share the counter. A complete
+sign-in, a new password or an unlock clears it. Failures also age
+(`user.AgedFailures`): each 24 hours without a counted failure and without a
+lock take away one run of N, so four old mistakes and one new one do not lock,
+while waiting earns a guesser no more guesses than the longest lock allows. A
+try during a lock is refused whatever was typed; it counts nothing, moves no
+lock and delays no ageing. Ageing, counting and locking are one UPDATE on the
+database's clock, and a try during a lock runs the same one
+([spec](../specs/sign-in-with-the-right-password.md)). A locked account still answers
 `INVALID_CREDENTIALS` on `/login`, the right password included: that answer
 must not tell a guesser which guess was right or that the address has an
-account. After three refused passwords in one tab the sign-in page adds, for
-every account alike, that repeated failures lock an account for a few minutes.
+account. At every refused password the sign-in page adds, for every address
+alike, that sign-in stops for a while after several failures, also with the
+right password.
+
+The service log has one `sign-in refused` line for each refusal, with a fixed
+`reason` (`wrong_password`, `account_locked`, `unknown_account`,
+`no_password`) and the account's id when there is one, never the address. No
+answer and no metric carries the reason. The audit entry `auth.failed` of an
+existing account keeps the address.
+
+A password is stored in Unicode form NFC and checked as typed and, when its NFC
+form differs, also in that form (`pkg/password`), so the same letters typed on
+two devices are the same password. Every password link carries the account's
+address after the token (`pkg/passwordlink`): the form shows it to the password
+manager and sends it back, and a pair that does not match is refused like an
+invalid link. After the address of an account changes, a new link is needed.
 
 Where the lock is already known to the person asking, `403 ACCOUNT_LOCKED`
 carries its end in `details.params.until` (RFC 3339, UTC) and the console

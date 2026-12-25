@@ -106,6 +106,8 @@ matching", and offers "Save filter as group" which creates a group with the filt
 ## Access and impact
 
 - Rules, previews, pastes and history are tenant-scoped in every statement; another tenant's group answers 404.
+- A rule that was saved but could not be applied is audited as such (`applied: false`). The request answers with the
+  error, and the hourly recompute applies the rule.
 - A change that brings assets into a group that team scope rules or scans use (`widens`) is audited as
   `asset_group.rule_widened` (severity high) and returned as an impact summary: `would_join`, the teams and the
   scans that use the group.

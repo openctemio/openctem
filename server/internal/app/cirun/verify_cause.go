@@ -14,6 +14,9 @@ import (
 
 	jwtv5 "github.com/golang-jwt/jwt/v5"
 
+	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/oidc"
 )
 
@@ -68,9 +71,9 @@ func VerifyCause(err error) string {
 	return VerifyCauseUnknown
 }
 
-// verifyCauseSigned reports whether the cause was decided after the token's
+// VerifyCauseSigned reports whether the cause was decided after the token's
 // signature verified (so telling the job is telling the issuer's own job).
-func verifyCauseSigned(cause string) bool {
+func VerifyCauseSigned(cause string) bool {
 	switch cause {
 	case VerifyCauseAudience, VerifyCauseExpired, VerifyCauseNotYetValid, VerifyCauseLifetime, VerifyCauseClaims:
 		return true
@@ -99,7 +102,7 @@ func VerifyCauseCode(cause string) string {
 // VerifyCauseMessage tells the job what to change. It names only values the
 // job's own token carries and the platform's clock, never the
 // configuration's audience.
-func VerifyCauseMessage(cause, raw string, now time.Time) string {
+func VerifyCauseMessage(cause, raw string, tenantID shared.ID, now time.Time) string {
 	c, _ := oidc.UnverifiedClaims(raw)
 	at := func(key string) string {
 		if c == nil {
@@ -128,7 +131,22 @@ func VerifyCauseMessage(cause, raw string, now time.Time) string {
 				aud = strings.Join(parts, ", ")
 			}
 		}
-		return "the token's audience (aud " + quoteClaim(aud) + ") is not the audience the organization's CI trust " +
+		if namesOtherOrganization(aud, tenantID) {
+			return "the token was made for another organization id than the one in OPENCTEM_TENANT_ID. " +
+				"Set the job's id_tokens aud to openctem:tenant:<OPENCTEM_TENANT_ID>."
+		}
+		quoted := "aud " + quoteClaim(aud)
+		switch {
+		case strings.TrimSpace(aud) == "":
+			quoted = "the token names none"
+		case strings.TrimSpace(aud) == cirun.DefaultAudiencePrefix:
+			quoted += ", with no organization id after it"
+		case apierror.ContainsUUID(aud) || apierror.ContainsUUID(quoted):
+			// Ids are cut out of every error text: quoted, the value would
+			// look empty.
+			quoted = "its value is left out here because it contains an id"
+		}
+		return "the token's audience (" + quoted + ") is not the audience the organization's CI trust " +
 			"configuration expects. Set the job's id_tokens aud to openctem:tenant:<OPENCTEM_TENANT_ID>, or to the " +
 			"audience shown on the trust configuration under Settings > CI/CD if an administrator chose another."
 	case VerifyCauseExpired:
@@ -147,6 +165,28 @@ func VerifyCauseMessage(cause, raw string, now time.Time) string {
 			"token (GitLab: id_tokens in the job), not another token."
 	}
 	return ""
+}
+
+// namesOtherOrganization reports whether an audience in the default form
+// names an organization id, and none names tenantID, the one the job sent.
+// auds is the token's aud, several joined with ", ".
+func namesOtherOrganization(auds string, tenantID shared.ID) bool {
+	other := false
+	for _, aud := range strings.Split(auds, ", ") {
+		s, ok := strings.CutPrefix(cirun.NormalizeAudience(aud), cirun.DefaultAudiencePrefix)
+		if !ok {
+			continue
+		}
+		id, err := shared.IDFromString(s)
+		if err != nil {
+			continue
+		}
+		if id == tenantID {
+			return false
+		}
+		other = true
+	}
+	return other
 }
 
 // quoteClaim quotes a token's own value for a message: bounded on a rune

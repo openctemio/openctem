@@ -745,6 +745,8 @@ export interface CreateRepositoryAssetInput {
   webUrl?: string
   sshUrl?: string
   defaultBranch?: string
+  /** Set when the code host named defaultBranch; left out, it is a person's choice */
+  defaultBranchSource?: 'code_host'
   visibility?: RepoVisibility
   language?: string
   languages?: Record<string, number>

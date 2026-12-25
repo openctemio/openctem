@@ -311,7 +311,8 @@ func (r *BranchRepository) SetProtectedByClaim(ctx context.Context, repositoryID
 	return n > 0, err
 }
 
-// SetDefaultBranch sets a branch as the default for a repository.
+// SetDefaultBranch sets a branch as the default for a repository. A move is
+// written to the repository's history.
 func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source branch.DefaultSource) error {
 	if !source.Valid() {
 		return fmt.Errorf("%w: unknown default branch source %q", shared.ErrValidation, source)
@@ -323,6 +324,20 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 	defer func() { _ = tx.Rollback() }()
 	if err := lockDefaultBranch(ctx, tx, repositoryID); err != nil {
 		return err
+	}
+
+	locked, err := lockDefaultCandidates(ctx, tx, repositoryID, branchID)
+	if err != nil {
+		return err
+	}
+	was, now := "", ""
+	for _, l := range locked {
+		if l.id == branchID.String() {
+			now = l.name
+		}
+		if l.isDefault && (was == "" || l.id == branchID.String()) {
+			was = l.name
+		}
 	}
 
 	// Unset current default
@@ -350,6 +365,16 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 
 	if rowsAffected == 0 {
 		return branch.ErrNotFound
+	}
+
+	if was != now {
+		kind, name := asset.SourceKindManual, "person"
+		if source != branch.DefaultSourceAdmin {
+			kind, name = asset.SourceKindIntegration, "code host"
+		}
+		if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit()

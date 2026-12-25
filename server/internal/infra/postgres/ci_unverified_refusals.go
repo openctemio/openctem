@@ -32,9 +32,12 @@ func (r *CIRunRepository) RecordUnverifiedRefusal(ctx context.Context, u cirun.U
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `
-		UPDATE ci_unverified_refusals SET count = count + $4, last_seen = GREATEST(last_seen, $5), cause = $6
-		WHERE tenant_id = $1 AND issuer = $2 AND reason = $3`,
-		tid, u.Issuer, u.Reason, u.Count, u.LastSeen.UTC(), u.Cause)
+		UPDATE ci_unverified_refusals SET
+			count = CASE WHEN last_seen < $6 THEN 0 ELSE count END + $4,
+			first_seen = CASE WHEN last_seen < $6 THEN $5 ELSE first_seen END,
+			last_seen = GREATEST(last_seen, $5)
+		WHERE tenant_id = $1 AND issuer = $2 AND reason = $3 AND cause = $7`,
+		tid, u.Issuer, u.Reason, u.Count, u.LastSeen.UTC(), u.LastSeen.UTC().Add(-cirun.UnverifiedRefusalRetention), u.Cause)
 	if err != nil {
 		return fmt.Errorf("record unverified ci refusal: %w", err)
 	}
@@ -51,8 +54,8 @@ func (r *CIRunRepository) RecordUnverifiedRefusal(ctx context.Context, u cirun.U
 		if held >= cirun.MaxUnverifiedRefusals {
 			res, err := tx.ExecContext(ctx, `
 				DELETE FROM ci_unverified_refusals
-				WHERE tenant_id = $1 AND (issuer, reason) IN (
-					SELECT issuer, reason FROM ci_unverified_refusals
+				WHERE tenant_id = $1 AND (issuer, reason, cause) IN (
+					SELECT issuer, reason, cause FROM ci_unverified_refusals
 					WHERE tenant_id = $1 AND reason = $3 AND last_seen < $2 ORDER BY last_seen LIMIT 1)`,
 				tid, u.LastSeen.UTC().Add(-cirun.UnverifiedRefusalRetention), cirun.UnverifiedReasonNoConfiguration)
 			if err != nil {
@@ -66,7 +69,7 @@ func (r *CIRunRepository) RecordUnverifiedRefusal(ctx context.Context, u cirun.U
 			INSERT INTO ci_unverified_refusals (tenant_id, issuer, reason, cause, first_seen, last_seen, count)
 			SELECT $1, $2, $3, $4, $5, $5, $6
 			WHERE EXISTS (SELECT 1 FROM ci_trust_configs WHERE tenant_id = $1)
-			ON CONFLICT (tenant_id, issuer, reason) DO NOTHING`,
+			ON CONFLICT (tenant_id, issuer, reason, cause) DO NOTHING`,
 			tid, u.Issuer, u.Reason, u.Cause, u.LastSeen.UTC(), u.Count); err != nil {
 			return fmt.Errorf("record unverified ci refusal: %w", err)
 		}
@@ -79,7 +82,7 @@ func (r *CIRunRepository) ListUnverifiedRefusals(ctx context.Context, tenantID s
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT issuer, reason, cause, first_seen, last_seen, count
 		FROM ci_unverified_refusals WHERE tenant_id = $1
-		ORDER BY last_seen DESC, issuer, reason LIMIT $2`, tenantID.String(), cirun.MaxUnverifiedListed)
+		ORDER BY last_seen DESC, issuer, reason, cause LIMIT $2`, tenantID.String(), cirun.MaxUnverifiedListed)
 	if err != nil {
 		return nil, fmt.Errorf("list unverified ci refusals: %w", err)
 	}

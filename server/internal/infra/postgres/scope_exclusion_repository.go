@@ -29,7 +29,7 @@ const scopeExclusionSelectQuery = `
 	SELECT id, tenant_id, exclusion_type, pattern, reason, COALESCE(status, 'active') AS status, expires_at,
 	       approved_by, approved_at, created_by, created_at, updated_at,
 	       rejected_by, rejected_at, origin,
-	       path_prefix, methods, testing, testing_until, testing_changed_by, testing_changed_at, kind
+	       path_prefix, methods, testing, testing_until, testing_changed_by, testing_changed_at, kind, row_version
 	FROM scope_exclusions
 `
 
@@ -57,13 +57,14 @@ func (r *ScopeExclusionRepository) scanExclusion(row interface{ Scan(...any) err
 		testingAt     sql.NullTime
 		origin        string
 		kind          string
+		rowVersion    int64
 	)
 
 	err := scanNullAsZero(row,
 		&id, &tenantID, &exclusionType, &pattern, &reason, &status, &expiresAt,
 		&approvedBy, &approvedAt, &createdBy, &createdAt, &updatedAt,
 		&rejectedBy, &rejectedAt, &origin,
-		&pathPrefix, &methods, &testing, &testingUntil, &testingBy, &testingAt, &kind,
+		&pathPrefix, &methods, &testing, &testingUntil, &testingBy, &testingAt, &kind, &rowVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -118,6 +119,7 @@ func (r *ScopeExclusionRepository) scanExclusion(row interface{ Scan(...any) err
 	}
 	e.SetOrigin(scope.Origin(origin))
 	e.SetKind(scope.ExclusionKind(kind))
+	e.MarkStored(rowVersion)
 	return e, nil
 }
 
@@ -191,6 +193,7 @@ func insertScopeExclusion(ctx context.Context, exec sqlExecer, exclusion *scope.
 		return fmt.Errorf("failed to create scope exclusion: %w", err)
 	}
 
+	exclusion.MarkStored(scope.NewRowVersion)
 	return nil
 }
 
@@ -222,11 +225,14 @@ func (r *ScopeExclusionRepository) Update(ctx context.Context, exclusion *scope.
 			updated_at = $7,
 			rejected_by = $9,
 			rejected_at = $10,
-			kind = $11
-		WHERE id = $1 AND tenant_id = $8
+			kind = $11,
+			row_version = row_version + 1
+		WHERE id = $1 AND tenant_id = $8 AND row_version = $12
+		RETURNING row_version
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	var version int64
+	err := r.db.QueryRowContext(ctx, query,
 		exclusion.ID().String(),
 		exclusion.Reason(),
 		exclusion.Status().String(),
@@ -238,26 +244,22 @@ func (r *ScopeExclusionRepository) Update(ctx context.Context, exclusion *scope.
 		nullString(exclusion.RejectedBy()),
 		nullTime(exclusion.RejectedAt()),
 		exclusion.Kind().String(),
-	)
+		exclusion.RowVersion(),
+	).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r.changedOrGone(ctx, exclusion)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to update scope exclusion: %w", err)
 	}
-
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
-	}
-	if rows == 0 {
-		return scope.ErrExclusionNotFound
-	}
-
+	exclusion.MarkStored(version)
 	return nil
 }
 
 // Delete removes a scope exclusion by its tenant ID and ID.
-func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	query := "DELETE FROM scope_exclusions WHERE tenant_id = $1 AND id = $2"
-	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String())
+func (r *ScopeExclusionRepository) Delete(ctx context.Context, exclusion *scope.Exclusion) error {
+	query := "DELETE FROM scope_exclusions WHERE tenant_id = $1 AND id = $2 AND row_version = $3"
+	result, err := r.db.ExecContext(ctx, query, exclusion.TenantID().String(), exclusion.ID().String(), exclusion.RowVersion())
 	if err != nil {
 		return fmt.Errorf("failed to delete scope exclusion: %w", err)
 	}
@@ -267,7 +269,7 @@ func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shar
 		return fmt.Errorf("rows affected: %w", rowErr)
 	}
 	if rows == 0 {
-		return scope.ErrExclusionNotFound
+		return r.changedOrGone(ctx, exclusion)
 	}
 
 	return nil
@@ -463,4 +465,24 @@ func (r *ScopeExclusionRepository) FindByPattern(ctx context.Context, tenantID s
 		FROM scope_exclusions
 		WHERE tenant_id = $1 AND exclusion_type = $2 AND pattern = $3`
 	return findExisting(r.db.QueryRowContext(ctx, query, tenantID.String(), exclusionType.String(), pattern))
+}
+
+func (r *ScopeExclusionRepository) changedOrGone(ctx context.Context, e *scope.Exclusion) error {
+	return changedOrGone(ctx, r.db, `SELECT EXISTS (SELECT 1 FROM scope_exclusions WHERE tenant_id = $1 AND id = $2)`,
+		e.TenantID(), e.ID(), scope.ErrExclusionNotFound)
+}
+
+// changedOrGone tells a scope row somebody else changed from one that is not
+// there. exists asks for the row by organization and id.
+func changedOrGone(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, exists string, tenantID, id shared.ID, gone error) error {
+	var there bool
+	if err := q.QueryRowContext(ctx, exists, tenantID.String(), id.String()).Scan(&there); err != nil {
+		return fmt.Errorf("read scope row: %w", err)
+	}
+	if !there {
+		return gone
+	}
+	return scope.ErrEntryChanged
 }

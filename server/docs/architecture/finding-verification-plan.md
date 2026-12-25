@@ -153,7 +153,8 @@ caller's scope, another tenant's or no longer pending is `not_found`. Each evalu
 
 **Counts** ride the bootstrap: `badges.ready_to_close` (only with `findings:verify` and
 the findings module, counted in the caller's data scope), so no page sends a request
-for it. Decisions are audited (`finding.closure_confirmed` high,
+for it. The list, the count and the decisions fetch each proposal's finding by its id, so
+they stay quick right after a large import. Decisions are audited (`finding.closure_confirmed` high,
 `finding.closure_dismissed`, `finding.auto_close_reopened`).
 
 **Who may change it.** Owner or administrator (`RequireAdmin`). A change that loosens

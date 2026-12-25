@@ -220,14 +220,19 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	}
 
 	// Log to structured logger as well for immediate visibility
-	s.logger.Info("audit event",
+	fields := []any{
 		"action", event.Action.String(),
 		"resource_type", event.ResourceType.String(),
 		"resource_id", event.ResourceID,
 		"result", event.Result.String(),
-		"actor_email", actx.ActorEmail,
 		"tenant_id", actx.TenantID,
-	)
+	}
+	// A refused sign-in is typed by anybody: its address stays in the audit
+	// entry. The auth service logs the account's id and the reason.
+	if event.Action != auditdom.ActionAuthFailed {
+		fields = append(fields, "actor_email", actx.ActorEmail)
+	}
+	s.logger.Info("audit event", fields...)
 
 	return nil
 }

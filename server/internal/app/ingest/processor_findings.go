@@ -575,7 +575,8 @@ func (p *FindingProcessor) processBatch(
 		if output.FingerprintsByIndex == nil {
 			output.FingerprintsByIndex = make(map[int][]string, len(candidates))
 		}
-		output.FingerprintsByIndex[fm.index] = append(output.FingerprintsByIndex[fm.index], fm.fingerprint)
+		at := output.sentIndex(fm.index)
+		output.FingerprintsByIndex[at] = append(output.FingerprintsByIndex[at], fm.fingerprint)
 		if vaIdx != nil {
 			if k, ok := vaIdx.key(fm.fingerprint, &fm.finding); ok {
 				vaKeys = append(vaKeys, k)
