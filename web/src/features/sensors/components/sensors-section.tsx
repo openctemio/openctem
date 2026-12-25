@@ -84,6 +84,7 @@ import { CIPipelinesHint } from '@/features/ci-runners/components/ci-pipelines-h
 import { EnrollmentTokensPanel } from './enrollment-tokens-panel'
 import { SensorsEmptyState } from './sensors-empty-state'
 import { SensorCleanupHint } from './sensor-cleanup-hint'
+import { RemoveSensorProgram, useSensorDeleteConsequences } from './sensor-delete-details'
 import { SensorStateLegend } from './sensor-state-legend'
 
 import {
@@ -188,6 +189,8 @@ export function SensorsSection({
   // The sensor waiting for a disable confirmation.
   const [pendingDisable, setPendingDisable] = useState<Sensor | null>(null)
   const { t } = useTranslation()
+  const deleteConsequences = useSensorDeleteConsequences()
+  const bulkDeleteConsequences = useSensorDeleteConsequences(true)
   const title = titleProp ?? t('sensors.list.title')
   const description = descriptionProp ?? t('sensors.list.description')
   const [detailSheetOpen, setDetailSheetOpen] = useState(false)
@@ -1312,10 +1315,8 @@ export function SensorsSection({
         title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', {
           name: selectedSensor?.name ?? '',
         })}
-        desc={t(
-          'confirm.sensor.deleteDesc',
-          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone. The program keeps running on its host until you remove it there; after the one-line install: docker rm -f openctem-sensor'
-        )}
+        desc={t('confirm.sensor.deleteDesc', 'This cannot be undone.')}
+        consequences={deleteConsequences}
         confirmText={
           isDeleting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')
         }
@@ -1323,7 +1324,9 @@ export function SensorsSection({
         isLoading={isDeleting}
         typeToConfirm={selectedSensor?.name}
         handleConfirm={handleDeleteConfirm}
-      />
+      >
+        <RemoveSensorProgram />
+      </ConfirmDialog>
 
       {/* Bulk Delete Confirmation: type the count. */}
       <ConfirmDialog
@@ -1336,10 +1339,8 @@ export function SensorsSection({
                 count: selectedIds.length,
               })
         }
-        desc={t(
-          'confirm.sensor.bulkDeleteDesc',
-          'Their API keys stop working at once and they can no longer claim jobs or send results. Findings they reported stay. This cannot be undone. The programs keep running on their hosts until you remove them there; after the one-line install: docker rm -f openctem-sensor'
-        )}
+        desc={t('confirm.sensor.bulkDeleteDesc', 'This cannot be undone.')}
+        consequences={bulkDeleteConsequences}
         confirmText={
           isBulkDeleting
             ? t('confirm.deleting', 'Deleting…')
@@ -1353,6 +1354,7 @@ export function SensorsSection({
         handleConfirm={handleBulkDeleteConfirm}
       >
         <ConfirmSample names={selectedNames} total={selectedIds.length} />
+        <RemoveSensorProgram many />
       </ConfirmDialog>
 
       {/* Bulk disable: reversible, applies to the selected active sensors. */}
