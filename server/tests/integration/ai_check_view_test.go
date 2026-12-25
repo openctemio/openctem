@@ -145,7 +145,13 @@ func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
 				require.Equal(t, []int{0, 0, 0}, []int{a, b, c}, "a reader without the findings")
 			}
 			export := func() (told, held int) {
-				_, err := g.checks.Export(g.ctx, g.tenant, check, g.who, nil, func(e aicheck.Exported) error {
+				n, err := g.checks.Export(g.ctx, g.tenant, check, g.who, nobody, func(e aicheck.Exported) error {
+					require.Fail(t, "told a reader without the findings", e.Finding.String())
+					return nil
+				})
+				require.NoError(t, err)
+				require.Zero(t, n)
+				_, err = g.checks.Export(g.ctx, g.tenant, check, g.who, nil, func(e aicheck.Exported) error {
 					if e.HeldBack {
 						held++
 						require.Equal(t, aicheck.Exported{Finding: e.Finding, Title: e.Title, Location: e.Location, Severity: e.Severity, Status: e.Status,

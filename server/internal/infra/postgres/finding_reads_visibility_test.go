@@ -46,6 +46,7 @@ func findingReads(t *testing.T) map[string]bool {
 	}
 	parsed := make([]*ast.File, 0, len(files))
 	consts := map[string]string{} // package-level string consts and vars
+	values := map[string]ast.Expr{}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -71,11 +72,14 @@ func findingReads(t *testing.T) map[string]bool {
 				}
 				for i, n := range vs.Names {
 					if i < len(vs.Values) {
-						consts[n.Name] = litText(vs.Values[i])
+						values[n.Name] = vs.Values[i]
 					}
 				}
 			}
 		}
+	}
+	for name, v := range values {
+		consts[name] = sqlText(v, values, map[string]bool{name: true})
 	}
 	out := map[string]bool{}
 	for _, f := range parsed {
@@ -117,12 +121,22 @@ func findingReads(t *testing.T) map[string]bool {
 	return out
 }
 
-func litText(e ast.Expr) string {
+// sqlText is the text of a package-level value, with that of the ones it is made
+// of: a read behind two names is still a read.
+func sqlText(e ast.Expr, values map[string]ast.Expr, seen map[string]bool) string {
 	var b strings.Builder
 	ast.Inspect(e, func(n ast.Node) bool {
-		if x, ok := n.(*ast.BasicLit); ok && x.Kind == token.STRING {
-			s, _ := strconv.Unquote(x.Value)
-			b.WriteString(s + "\n")
+		switch x := n.(type) {
+		case *ast.BasicLit:
+			if x.Kind == token.STRING {
+				s, _ := strconv.Unquote(x.Value)
+				b.WriteString(s + "\n")
+			}
+		case *ast.Ident:
+			if v, ok := values[x.Name]; ok && !seen[x.Name] {
+				seen[x.Name] = true
+				b.WriteString(sqlText(v, values, seen))
+			}
 		}
 		return true
 	})
@@ -238,6 +252,11 @@ var findingReadsReviewed = map[string]string{
 	"clientRowSQL":                                             "rule: only takes agent labels away, from records the viewer reads as a campaign's client; the record itself was read under the rule",
 	"clientTaskSQL":                                            "rule: only takes agent labels away, from tasks the viewer reads as a campaign's client; the task itself was read under the rule",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
+	"AttachmentRepository.ListPurgeable":                       "system: the retention sweep asks only whether the finding of an attachment still exists; nothing of the finding is returned",
+	"AttachmentRepository.DeletePurgeable":                     "system: the retention sweep asks once more whether the finding of an attachment still exists; writes only",
+	"FindingIssueLinkRepository.DeriveByFingerprints":          "writer: links the findings of an ingest batch with each other; only counts are returned",
+	"FindingIssueLinkRepository.DeriveByIDs":                   "system: the link backfill command; only counts are returned",
+	"FindingIssueLinkRepository.planTenant":                    "system: the link backfill command counts what it would link; only counts are returned",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",
