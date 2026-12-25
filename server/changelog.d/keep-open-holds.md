@@ -10,4 +10,6 @@
   from now on. Findings that were closed in spite of it are not changed. Not covered yet: a
   finding reopened with "Reopen: not fixed" can still be closed again by a later scan, and
   approving a suppression rule can close findings a person kept open without saying how many.
+  A script using an API key that may verify findings can still close one, like the person it
+  acts for.
 - Docs: server/docs/architecture/finding-verification-plan.md
