@@ -445,7 +445,7 @@ var lookupJobSQL = `c.type IN ('scan', 'validate', 'retest', 'connector_scan')
 func (r *RunLogRepository) pickJobs(ctx context.Context, tenantID shared.ID, q runlog.Query) (ids pq.StringArray, sizes pq.Int64Array, err error) {
 	args, visible := []any{tenantID.String(), q.From, q.To}, ""
 	if q.CampaignReader != nil {
-		visible = ` AND c.id NOT IN (` + hiddenFindingCommandsSQL("$1::uuid", "$4::uuid") + `)`
+		visible = ` AND ` + visibleFindingCommandSQL("c", "$1::uuid", "$4::uuid")
 		args = append(args, q.CampaignReader.String())
 	}
 	if err = r.db.QueryRowContext(ctx, `

@@ -141,8 +141,9 @@ func (r *SensorEventRepository) DeleteOlderThan(ctx context.Context, before time
 // first page), $5 cursor key, $6 limit, $7 include jobs, $8 include audit,
 // $9 audit people rows, $10 audit status rows, $11 connect/disconnect
 // actions (with their historical spelling), $12 audit resource types,
-// $13 connected actions.
-const activityQuery = `
+// $13 connected actions. visibleJobs is a condition on job c ("" for none).
+func activityQuery(visibleJobs string) string {
+	return `
 	WITH ev AS (
 		SELECT e.at, ('e:' || e.id::text) COLLATE "C" AS key, 'sensor'::text AS source, e.type::text AS type,
 		       e.summary::text AS summary, e.details, e.repeat_count, e.last_at,
@@ -162,7 +163,7 @@ const activityQuery = `
 			       1 AS repeat_count, NULL::timestamptz AS last_at,
 			       NULL::text AS action, NULL::text AS actor, NULL::text AS result
 			FROM commands c
-			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.acknowledged_at IS NOT NULL
+			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.acknowledged_at IS NOT NULL` + visibleJobs + `
 			UNION ALL
 			SELECT c.completed_at, ('j:' || c.id::text || ':done') COLLATE "C",  'job',
 			       CASE c.status WHEN 'failed' THEN 'job_failed' WHEN 'canceled' THEN 'job_canceled'
@@ -176,7 +177,7 @@ const activityQuery = `
 			                              THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM c.completed_at - COALESCE(c.started_at, c.acknowledged_at))))::bigint END)),
 			       1, NULL::timestamptz, NULL::text, NULL::text, NULL::text
 			FROM commands c
-			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.completed_at IS NOT NULL
+			WHERE c.tenant_id = $1 AND c.sensor_id = $2 AND c.completed_at IS NOT NULL` + visibleJobs + `
 		) j
 		WHERE $7::boolean
 		  AND ($4::timestamptz IS NULL OR j.at < $4 OR (j.at = $4 AND j.key < $5::text COLLATE "C"))
@@ -211,6 +212,7 @@ const activityQuery = `
 	FROM (SELECT * FROM ev UNION ALL SELECT * FROM jb UNION ALL SELECT * FROM au) t
 	ORDER BY at DESC, key DESC
 	LIMIT $6`
+}
 
 // ListActivity returns up to q.Limit+1 timeline items after q.After.
 func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.ActivityQuery) ([]sensor.ActivityItem, error) {
@@ -241,13 +243,19 @@ func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.Activ
 		cursorKey = q.After.Key
 	}
 
-	rows, err := r.db.QueryContext(ctx, activityQuery,
+	args := []any{
 		q.TenantID.String(), q.SensorID.String(), pq.Array(typeNames),
-		cursorAt, cursorKey, limit+1,
+		cursorAt, cursorKey, limit + 1,
 		q.Has(sensor.CategoryJobs), q.IncludeAudit,
 		q.Has(sensor.CategoryPeople), q.Has(sensor.CategoryStatus),
 		pq.Array(connDisc), pq.Array(resourceTypes), pq.Array(connected),
-	)
+	}
+	visibleJobs := ""
+	if q.CampaignReader != nil {
+		visibleJobs = " AND " + visibleFindingCommandSQL("c", "$1::uuid", "$14::uuid")
+		args = append(args, q.CampaignReader.String())
+	}
+	rows, err := r.db.QueryContext(ctx, activityQuery(visibleJobs), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sensor activity: %w", err)
 	}

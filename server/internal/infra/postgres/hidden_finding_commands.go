@@ -22,3 +22,9 @@ func hiddenFindingCommandsSQL(tenantExpr, userExpr string) string {
 		SELECT vc.id FROM commands vc JOIN hidden ON hidden.id::text = lower(vc.payload->>'finding_id')
 		 WHERE vc.tenant_id = ` + tenantExpr + ` AND vc.type = 'validate'`
 }
+
+// visibleFindingCommandSQL is the condition that the command under alias is
+// not about a pentest finding the user may not see.
+func visibleFindingCommandSQL(alias, tenantExpr, userExpr string) string {
+	return alias + ".id NOT IN (" + hiddenFindingCommandsSQL(tenantExpr, userExpr) + ")"
+}

@@ -803,7 +803,7 @@ func (r *CommandRepository) buildWhereClause(filter command.Filter) (string, []a
 
 	if filter.CampaignReader != nil && filter.TenantID != nil {
 		args = append(args, filter.CampaignReader.String()) // the tenant is $1
-		conditions = append(conditions, "commands.id NOT IN ("+hiddenFindingCommandsSQL("$1::uuid", fmt.Sprintf("$%d::uuid", len(args)))+")")
+		conditions = append(conditions, visibleFindingCommandSQL("commands", "$1::uuid", fmt.Sprintf("$%d::uuid", len(args))))
 	}
 
 	if len(conditions) == 0 {

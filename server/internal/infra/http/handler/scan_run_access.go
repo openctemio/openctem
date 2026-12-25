@@ -99,10 +99,14 @@ func (h *ScanWorkflowHandler) listHidesFindingRuns(ctx context.Context, tenantID
 // tasks about findings a list shows; nil when none do.
 func (h *ScanWorkflowHandler) runCampaignReader(ctx context.Context) *shared.ID {
 	if h.findingScope == nil {
-		return nil
+		return onNoCampaign()
 	}
 	return h.findingScope.CampaignReader(ctx)
 }
+
+// onNoCampaign is the reader of a handler that cannot tell who asks: somebody
+// on no pentest campaign's team, so its lists leave out every pentest finding.
+func onNoCampaign() *shared.ID { return &shared.ID{} }
 
 // isFindingRun reports whether runs of kind are about a finding (and so
 // follow the finding's access rules).
