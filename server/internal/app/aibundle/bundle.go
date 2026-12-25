@@ -19,11 +19,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/aievidence"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	"github.com/openctemio/openctem/server/pkg/aimask"
 	"github.com/openctemio/openctem/server/pkg/codesecret"
-	aidom "github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -59,10 +59,16 @@ type Input struct {
 	// assignee) are seeded as ORG and USER.
 	OrgNames  []string
 	UserNames []string
+	// CheckedNames are the names in the lines of code that were looked up,
+	// OwnNames those of them that are the organization's (aimask.CodeNames).
+	CheckedNames, OwnNames []string
 	// Knowledge is what the run retrieved from the organization's knowledge
 	// (already limited to the AI agent's scope and ceiling). Each excerpt is
 	// masked with the run's key, fenced, and labeled kb:<ordinal>.
 	Knowledge []Excerpt
+	// Evidence is what a scanner recorded, already cleaned and limited to the
+	// connection and the ceiling (aievidence). nil: none.
+	Evidence *aievidence.Evidence
 }
 
 // Excerpt is one retrieved knowledge excerpt.
@@ -131,23 +137,18 @@ func (bd *Bundle) FindQuote(ref, quote string) (string, bool) {
 			}
 		}
 	}
-	start, end, ok := aidom.FindQuote(value, quote)
-	if !ok {
-		return "", false
-	}
-	return value[start:end], true
+	return quoteIn(value, quote)
 }
 
 // Builder builds bundles under the organization's AI egress policy.
 type Builder struct {
-	egress    *aipolicy.Egress
-	sanitizer *aiprompt.Sanitizer
+	egress *aipolicy.Egress
 }
 
 // NewBuilder returns a builder. egress may be nil only in tests: a nil
 // policy refuses every pentest finding (aipolicy.CheckFinding).
 func NewBuilder(egress *aipolicy.Egress) *Builder {
-	return &Builder{egress: egress, sanitizer: aiprompt.NewSanitizer()}
+	return &Builder{egress: egress}
 }
 
 type candidate struct {
@@ -176,7 +177,8 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 		return nil, err
 	}
 
-	cands := candidates(in)
+	words := aievidence.ScannerWords(in.Finding)
+	cands := candidates(in, words)
 	names := make([]aipolicy.Field, 0, len(cands))
 	for _, c := range cands {
 		names = append(names, c.field)
@@ -198,14 +200,14 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 	// still come from scanners and imports: one that carries a secret is
 	// withheld, since secrets never reach a model.
 	for _, c := range cands {
-		if ok[c.field] && c.untrusted && !c.mask && len(safetext.FindSecrets(c.value)) > 0 {
+		if ok[c.field] && c.untrusted && !c.mask && holdsSecret(c.value) {
 			delete(ok, c.field)
 			withheld = append(withheld, c.field)
 		}
 	}
 	sort.Slice(withheld, func(i, j int) bool { return withheld[i] < withheld[j] })
 
-	out := &Bundle{FieldsWithheld: withheld, DataClass: aipolicy.ClassPublic, Masker: m}
+	out := &Bundle{FieldsWithheld: withheld, DataClass: aipolicy.ClassPublic, Masker: m, InjectionSuspected: words.Hidden}
 	for _, c := range cands {
 		if !ok[c.field] {
 			continue
@@ -213,20 +215,20 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 		fc := aipolicy.ClassOf(c.field)
 		v := c.value
 		if c.untrusted {
-			clean := b.sanitizer.SanitizeForPrompt(v)
+			clean := aiprompt.Clean
 			if c.field == aipolicy.FieldFindingSnippet {
-				// Before the cleaning and after it: both forms are masked.
-				clean = codesecret.Mask(b.sanitizer.SanitizeCodeSnippet(v), in.Finding.FilePath())
+				clean = func(code string) aiprompt.Cleaned { return aiprompt.CleanStored(code, in.Finding.FilePath()) }
 			}
-			if strings.Contains(clean, aiprompt.FilteredMarker) && !strings.Contains(v, aiprompt.FilteredMarker) {
-				out.InjectionSuspected = true
-			}
-			v = clean
+			cleaned := clean(v)
+			v, out.InjectionSuspected = cleaned.Text, out.InjectionSuspected || cleaned.Suspicious
 		}
 		if c.mask {
-			if fc == aipolicy.ClassRestricted {
+			switch {
+			case c.field == aipolicy.FieldFindingSnippet:
+				v = m.MaskCode(v, in.Finding.FilePath())
+			case fc == aipolicy.ClassRestricted:
 				v = m.MaskStrict(v)
-			} else {
+			default:
 				v = m.MaskText(v)
 			}
 		}
@@ -236,6 +238,7 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 			out.DataClass = fc
 		}
 	}
+	evidenceFacts := out.addEvidence(in, m)
 	if len(out.Fields) == 0 {
 		return nil, ErrEmpty
 	}
@@ -249,13 +252,13 @@ func (b *Builder) Build(ctx context.Context, in Input) (*Bundle, error) {
 			out.DataClass = aipolicy.ClassInternal
 		}
 	}
-	out.Facts = m.Facts()
+	out.Facts = append(m.Facts(), evidenceFacts...)
 	out.Text, out.InjectionSuspected = render(out, out.InjectionSuspected)
 	out.Digest = digest(out.Fields, out.Facts, out.Knowledge)
 	return out, nil
 }
 
-// knowledge masks and sanitizes the excerpts, within the prompt budget. An
+// knowledge masks and cleans the excerpts, within the prompt budget. An
 // excerpt that carries a secret is dropped (secrets never reach a model);
 // one that matches an injection pattern marks the bundle.
 func (b *Builder) knowledge(m *aimask.Masker, in []Excerpt, ceiling aipolicy.Class, suspected bool) ([]Excerpt, bool) {
@@ -270,14 +273,12 @@ func (b *Builder) knowledge(m *aimask.Masker, in []Excerpt, ceiling aipolicy.Cla
 		if k.Restricted && !aipolicy.ClassRestricted.AtMost(ceiling) {
 			continue
 		}
-		if k.Ordinal < 1 || k.Ordinal > 99 || strings.TrimSpace(k.Body) == "" || len(safetext.FindSecrets(k.Body)) > 0 {
+		if k.Ordinal < 1 || k.Ordinal > 99 || strings.TrimSpace(k.Body) == "" || holdsSecret(k.Body) {
 			continue
 		}
-		body, title := b.sanitizer.SanitizeForPrompt(k.Body), b.sanitizer.SanitizeForPrompt(k.Title)
-		if (strings.Contains(body, aiprompt.FilteredMarker) && !strings.Contains(k.Body, aiprompt.FilteredMarker)) ||
-			(strings.Contains(title, aiprompt.FilteredMarker) && !strings.Contains(k.Title, aiprompt.FilteredMarker)) {
-			suspected = true
-		}
+		cleanBody, cleanTitle := aiprompt.Clean(k.Body), aiprompt.Clean(k.Title)
+		body, title := cleanBody.Text, cleanTitle.Text
+		suspected = suspected || cleanBody.Suspicious || cleanTitle.Suspicious
 		if k.Restricted {
 			body, title = m.MaskStrict(body), m.MaskStrict(title)
 		} else {
@@ -299,6 +300,14 @@ func (b *Builder) knowledge(m *aimask.Masker, in []Excerpt, ceiling aipolicy.Cla
 	return out, suspected
 }
 
+// holdsSecret looks at the whole text without its invisible characters, and
+// at the text as it is sent: ordinary letters can complete a secret that was
+// written in full-width ones.
+func holdsSecret(text string) bool {
+	seen, _ := safetext.CleanForModel(text)
+	return len(safetext.FindSecrets(seen)) > 0 || len(safetext.FindSecrets(aiprompt.Clean(text).Text)) > 0
+}
+
 func carriesSecret(f *vulnerability.Finding) bool {
 	return f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
 }
@@ -313,24 +322,35 @@ func NewMasker(in Input) (*aimask.Masker, error) {
 		return nil, err
 	}
 	seed(m, in)
+	m.CheckedNames(in.CheckedNames, in.OwnNames)
 	return m, nil
 }
 
 func seed(m *aimask.Masker, in Input) {
+	// A name is masked by its exact spelling, and the text it is looked for in
+	// has gone through the cleaner: code without hidden characters, prose also
+	// with ordinary letters.
+	add := func(c aimask.Class, name string) {
+		seen, _ := safetext.CleanForModel(name)
+		m.Seed(c, seen)
+		if plain := aiprompt.Clean(name).Text; plain != seen {
+			m.Seed(c, plain)
+		}
+	}
 	if in.Asset != nil {
 		for _, id := range append([]string{in.Asset.Name}, in.Asset.Identifiers...) {
-			m.Seed(aimask.ClassHost, id)
+			add(aimask.ClassHost, id)
 		}
 	}
 	for _, n := range in.OrgNames {
-		m.Seed(aimask.ClassOrg, n)
+		add(aimask.ClassOrg, n)
 	}
 	for _, n := range in.UserNames {
-		m.Seed(aimask.ClassUser, n)
+		add(aimask.ClassUser, n)
 	}
 }
 
-func candidates(in Input) []candidate {
+func candidates(in Input, words aievidence.Words) []candidate {
 	f := in.Finding
 	var c []candidate
 	add := func(field aipolicy.Field, v string, untrusted, mask bool) {
@@ -354,6 +374,8 @@ func candidates(in Input) []candidate {
 	}
 	// Masked where it is read too, whatever wrote it.
 	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
+	add(aipolicy.FieldFindingMessage, words.Message, true, true)
+	add(aipolicy.FieldFindingAdvice, words.Advice, true, true)
 	add(aipolicy.FieldFindingExposure, strconv.FormatBool(f.IsInternetAccessible()), false, false)
 	add(aipolicy.FieldFindingDataExposure, string(f.DataExposureRisk()), false, false)
 	add(aipolicy.FieldFindingCompliance, strings.Join(f.ComplianceImpact(), ", "), true, false)
@@ -380,7 +402,7 @@ func candidates(in Input) []candidate {
 	return c
 }
 
-// render writes the prompt section. Platform facts first (trusted), then the
+// render writes the prompt section; QuotesIn reads it back. Platform facts first (trusted), then the
 // fields; every untrusted value inside a fence with a fresh nonce.
 func render(bd *Bundle, suspected bool) (string, bool) {
 	fence := aiprompt.NewFence()

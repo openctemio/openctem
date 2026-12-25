@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // =============================================================================
@@ -51,6 +52,9 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 
 	analysis := &aitriagedom.TriageAnalysis{
 		RawResponse: raw,
+	}
+	if aiprompt.SuspiciousAnswer(raw) {
+		analysis.ValidationWarnings = append(analysis.ValidationWarnings, suspiciousAnswerWarning)
 	}
 
 	// Validate and extract severity_assessment.
@@ -168,9 +172,13 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 	return analysis, nil
 }
 
+// suspiciousAnswerWarning keeps an answer that itself gives orders advisory.
+const suspiciousAnswerWarning = "the AI's answer contained prompt-injection markers or hidden text; analysis is advisory only"
+
 // sanitizeText sanitizes and truncates text.
 func (v *TriageOutputValidator) sanitizeText(text string, maxLen int) string {
 	// Remove potential script injection
+	text, _ = safetext.CleanForModel(text)
 	text = strings.TrimSpace(text)
 
 	// Remove HTML/script tags (basic protection)
@@ -178,7 +186,7 @@ func (v *TriageOutputValidator) sanitizeText(text string, maxLen int) string {
 
 	// Truncate if too long
 	if len(text) > maxLen {
-		text = text[:maxLen] + "..."
+		text = safetext.TruncateBytes(text, maxLen) + "..."
 	}
 
 	return text
@@ -290,22 +298,6 @@ func stripHTMLTags(s string) string {
 
 	return s
 }
-
-// =============================================================================
-// Prompt Injection Protection (shared with the AI context bundle: aiprompt)
-// =============================================================================
-
-// PromptSanitizer sanitizes user-provided data before including in prompts.
-type PromptSanitizer = aiprompt.Sanitizer
-
-// NewPromptSanitizer creates a new prompt sanitizer.
-func NewPromptSanitizer() *PromptSanitizer { return aiprompt.NewSanitizer() }
-
-// filteredMarker replaces text that matched a known prompt-injection pattern.
-const filteredMarker = aiprompt.FilteredMarker
-
-// newPromptFence returns a fence with a fresh 128-bit nonce.
-func newPromptFence() aiprompt.Fence { return aiprompt.NewFence() }
 
 // =============================================================================
 // Token Limit Checker

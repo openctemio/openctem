@@ -74,7 +74,11 @@ platform administrator sets up a provider in the console) or
 - Monthly budget per organization for platform AI (`ai_triage_budgets`), on
   by default: 2,000,000 tokens per month (`AI_TRIAGE_BUDGET_ENABLED`,
   `AI_TRIAGE_BUDGET_DEFAULT_TOKENS`, set on the month's row when it is
-  created). A triage that would pass it fails with `budget_exhausted`. The
+  created). A triage that would pass it fails with `budget_exhausted`. When
+  the counter cannot be read, work nobody waits for is refused, also when a rule
+  started it in a person's name
+  (`budget_unavailable`; a queued triage is tried again) and a person's request
+  goes on, unless `AI_TRIAGE_BUDGET_STRICT` is on. The
   cap counts every organization's tokens, with the platform key or its own.
   This is deliberate: an organization on its own provider is also stopped at
   the cap, so an administrator can use it as a spend limit on the organization's
@@ -568,7 +572,8 @@ it).
   `ai_settings.updated` with before and after of everything except the key and the values of extra headers.
 - `GET/PUT .../auto-triage` is the automatic triage policy: `{enabled,
   severities, delay_seconds}` (severities `critical` to `info`, delay 0 to
-  3600 seconds). New findings of those severities are queued for triage
+  3600 seconds). New findings of those severities that
+  are added one by one, by hand or over the API, are queued for triage
   without a person asking, while AI triage is on. Until an administrator
   saves it, the platform defaults apply (`AI_AUTO_TRIAGE_DEFAULT_ENABLED`,
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes

@@ -9,7 +9,8 @@
  */
 
 import { SEVERITY_LEVELS } from '@/lib/severity'
-import type { CIGatePolicy, CIGatePolicyRequest } from '../types'
+import type { CIGatePolicy, CIGatePolicyRequest, CIVerdict } from '../types'
+import { INFO_REASON_CODES } from './ci'
 
 /** Gate policy fields, in the API's display order. */
 export const GATE_FIELDS = [
@@ -371,6 +372,23 @@ export function runAttempts<
     sorted.forEach((r, i) => out.set(r.id ?? '', { attempt: i + 1, of: sorted.length }))
   }
   return out
+}
+
+/** How many findings a verdict's reason stands for: a library's line stands for all of its. */
+export function reasonFindings(r: { count?: number }): number {
+  return Math.max(r.count ?? 1, 1)
+}
+
+/**
+ * The findings no reason of the verdict shows, and how many of them block. A
+ * verdict stored before the server counted them says it by its blocking count.
+ */
+export function notShownCounts(v: CIVerdict | undefined): { total: number; blocking: number } {
+  const listed = (v?.reasons ?? [])
+    .filter((r) => !r.mode && !INFO_REASON_CODES.includes(r.code ?? ''))
+    .reduce((n, r) => n + reasonFindings(r), 0)
+  const blocking = Math.max((v?.summary?.blocking ?? 0) - listed, 0)
+  return { total: Math.max(v?.summary?.not_shown ?? 0, blocking), blocking }
 }
 
 /**

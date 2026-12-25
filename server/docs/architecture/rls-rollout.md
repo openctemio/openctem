@@ -20,6 +20,16 @@ API connects as `openctem_app` (no superuser, no `BYPASSRLS`, owns nothing) and
 migrations run as `openctem_migrator`. See
 [`../deployment/database-roles.md`](../deployment/database-roles.md) (D-6).
 
+## Checks that must see every organization
+
+A few checks ask about other organizations on purpose. With row-level security
+on and only `app.current_tenant_id` set they would see no other organization
+and answer "none", so the action they guard would be allowed. Before enabling
+it on one of their tables, run them with `app.is_platform_admin`:
+
+- erasing a member's account (`MemberLifecycleRepository.ErasePersonalData`):
+  `tenant_members`, `tenant_invitations`.
+
 ## Why shadow-first
 
 Turning on RLS without auditing every read path is the fastest way

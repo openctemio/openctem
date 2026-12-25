@@ -4263,7 +4263,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 }
 
 // enrichColumnsPerRow is the number of columns per finding in the batch enrichment VALUES clause.
-const enrichColumnsPerRow = 66
+const enrichColumnsPerRow = 68
 
 // enrichWhereColumns is the number of leading enrichColumnDefs used in WHERE.
 const enrichWhereColumns = 3
@@ -4361,6 +4361,10 @@ var enrichColumnDefs = []enrichColumnDef{
 	// stored one lacks (EnrichFrom, enrichSecretFields). Other types send NULL
 	// and keep theirs.
 	{"type_details", "jsonb"},
+	// The lines around the reported ones, sent only when they change (up to
+	// 16 KiB each); NULL keeps the stored ones.
+	{"context_snippet", "text"},
+	{"context_start_line", "int"},
 }
 
 // EnrichBatchByFingerprints enriches existing findings with new scan data using domain EnrichFrom() rules.
@@ -4559,6 +4563,11 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 
 	remediationJSON := marshalRemediation(f.Remediation())
 
+	var contextText, contextStart any
+	if text, start, ok := f.TakenContext(); ok {
+		contextText, contextStart = text, start
+	}
+
 	return append([]interface{}{
 		// WHERE columns
 		f.ID().String(),
@@ -4623,7 +4632,7 @@ func collectEnrichArgs(f *vulnerability.Finding) ([]interface{}, error) {
 	}, append(append(findingNetworkArgs(f), findingScannerArgs(f)...),
 		// Last sighting's branch and commit (EnrichFrom: latest non-empty).
 		nullString(f.LastSeenBranch()), nullString(f.LastSeenCommit()),
-		enrichTypeDetails(f))...), nil
+		enrichTypeDetails(f), contextText, contextStart)...), nil
 }
 
 // enrichTypeDetails is the type_details value a re-sighting writes: a secret
@@ -4670,6 +4679,14 @@ func buildBatchEnrichQuery(rowCount int) string {
 		sb.WriteString(col)
 		if col == "type_details" {
 			sb.WriteString(" = COALESCE(d.type_details, f.type_details)")
+			continue
+		}
+		if col == "context_snippet" {
+			sb.WriteString(" = COALESCE(d.context_snippet, f.context_snippet)")
+			continue
+		}
+		if col == "context_start_line" { // it goes with its text
+			sb.WriteString(" = CASE WHEN d.context_snippet IS NULL THEN f.context_start_line ELSE d.context_start_line END")
 			continue
 		}
 		if col == "last_seen_at" {
