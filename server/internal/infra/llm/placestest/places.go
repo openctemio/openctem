@@ -339,8 +339,11 @@ func (b Busy) Round(d time.Duration) int {
 	return b.Now()
 }
 
+// each is how long one call takes. More at once make answers come faster, which
+// must show on a busy machine too: in pauses of 2 ms it does not.
+const each = 240 * time.Millisecond
+
 func (r rig) finds() {
-	const each = 240 * time.Millisecond // of one call; more at once make answers come faster
 	start := func(t *testing.T) Busy { t.Helper(); return Busy{T: t, S: r.s, Pass: r.pass, Conn: name()} }
 	grown := func(t *testing.T, steps ...int) Busy {
 		t.Helper()
@@ -476,7 +479,7 @@ func ComesBack(t *testing.T, s llm.PlaceStore, pass func(time.Duration), later f
 	b := Busy{T: t, S: s, Pass: pass, Conn: name()}
 	n := 2
 	for _, want := range []int{4, 6, 10, 16, 16} {
-		if got := b.Round(24 * time.Millisecond / time.Duration(llm.BackgroundPlaces(n))); got != want {
+		if got := b.Round(each / time.Duration(llm.BackgroundPlaces(n))); got != want {
 			t.Fatalf("%d after %d, want %d", got, n, want)
 		}
 		n = want
