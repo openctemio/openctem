@@ -12,7 +12,7 @@ import (
 // (RFC-054 §6.5).
 func TestScopeRefusal_CodesAndFixes(t *testing.T) {
 	codes := []string{
-		scopedom.RefusalInvalidTarget, scopedom.RefusalDenyList, scopedom.RefusalExcluded, scopedom.RefusalRejected,
+		scopedom.RefusalInvalidTarget, scopedom.RefusalNotOneTarget, scopedom.RefusalDenyList, scopedom.RefusalExcluded, scopedom.RefusalRejected,
 		scopedom.RefusalNeedsReview, scopedom.RefusalCandidate, scopedom.RefusalDependency, scopedom.RefusalMonitorOnly,
 		scopedom.RefusalNoEntry, scopedom.RefusalEntryPending, scopedom.RefusalEntryExpired, scopedom.RefusalEntryInactive,
 		scopedom.RefusalTierExceeds, scopedom.RefusalProofRequired, scopedom.RefusalOutOfDataScope, scopedom.RefusalNotAnAsset,

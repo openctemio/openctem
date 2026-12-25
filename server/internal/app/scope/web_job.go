@@ -20,6 +20,8 @@ import (
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // WebScopeBuilder builds a web job's scope (*Service).
@@ -96,6 +98,9 @@ var webScopeNeedsConfinement = map[string]bool{"nuclei": true}
 // would drop the scope, so it is never offered the job. Without such a
 // sensor in the organization the job is refused (NO_CONFINED_SENSOR).
 func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) error {
+	if err := guardOneTarget(cmd); err != nil {
+		return err
+	}
 	job, ok := commanddom.WebJobOf(cmd)
 	if !ok {
 		return nil
@@ -177,6 +182,35 @@ func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) 
 		return nil
 	}
 	return setPayload(cmd, fields)
+}
+
+// guardOneTarget refuses a command whose target is not one value
+// (pkg/onetarget). The gates before it leave such a target out or refuse
+// it; this holds for every command, whoever built it. A tool that scans
+// code reads a repository under any name; for a tool the catalog does not
+// know, the gates decided by the types it declares, and only a URL is
+// checked here.
+func guardOneTarget(cmd *commanddom.Command) error {
+	if cmd == nil || !commanddom.NamesTargets(cmd.Type) {
+		return nil
+	}
+	tool := commanddom.PayloadTool(cmd.Payload)
+	var caps []string
+	if c := commanddom.PayloadCapability(cmd.Payload); c != "" {
+		caps = []string{c}
+	}
+	code, known := stage.TakesPathTargets(tool, caps)
+	unknown := !known && cmd.Type == commanddom.CommandTypeScan && tool != ""
+	for _, t := range commanddom.PayloadTargetNames(cmd.Payload) {
+		if (code || unknown) && !strings.Contains(t, "://") {
+			continue
+		}
+		if one, err := onetarget.Of(t); err != nil || one != t {
+			return shared.NewDomainError(scanrundom.FailureNotOneTarget,
+				fmt.Sprintf("%q cannot be sent to a sensor: %s.", t, onetarget.ErrNotOne), shared.ErrValidation)
+		}
+	}
+	return nil
 }
 
 // ReleaseCreate gives back the ledger claim GuardCreate made for the command

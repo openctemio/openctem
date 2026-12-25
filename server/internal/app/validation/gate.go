@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // TargetGate is the one fail-closed gate every path that sends traffic at a
@@ -35,6 +36,10 @@ var ErrProbeGateUnavailable = errors.New("active-probe gate is not configured; n
 // is not confirmed. It is a validation error (HTTP 400 with the reason).
 var ErrTargetRefused = fmt.Errorf("%w: the target may not be probed", shared.ErrValidation)
 
+// oneAddress is the address in the form a command carries. CheckTarget
+// checks it, and the command names it.
+func (t Target) oneAddress() string { return onetarget.OrSame(t.Address) }
+
 // CheckTarget runs one probe target through gate. It returns the scan zone
 // the probe must stay in (nil when the target is unzoned), ErrTargetRefused
 // with the reason when the gate refuses it, or another error when the gate
@@ -46,9 +51,12 @@ func CheckTarget(ctx context.Context, gate TargetGate, tenantID shared.ID, t Tar
 	if tenantID.IsZero() {
 		return nil, fmt.Errorf("%w: a probe needs a tenant", shared.ErrValidation)
 	}
-	address := strings.TrimSpace(t.Address)
+	address := t.oneAddress()
 	if address == "" {
 		return nil, fmt.Errorf("%w: the target has no address", ErrTargetRefused)
+	}
+	if _, err := onetarget.Of(address); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrTargetRefused, err)
 	}
 	// A probe is network traffic: a repository, by its type or its form,
 	// would send it to the code host (stage.ReasonPathTarget).
@@ -59,7 +67,11 @@ func CheckTarget(ctx context.Context, gate TargetGate, tenantID shared.ID, t Tar
 	// sensors only.
 	in := scanapp.DispatchTargetsInput{TenantID: tenantID, Targets: []string{address}, Placement: attribution.PlacementTenant}
 	if !t.AssetID.IsZero() {
-		in.Assets = map[string]scanapp.DispatchAsset{address: {IDs: []string{t.AssetID.String()}, AlsoMatch: []string{t.AssetName}}}
+		a := scanapp.DispatchAsset{IDs: []string{t.AssetID.String()}, AlsoMatch: []string{t.AssetName}}
+		if own := strings.TrimSpace(t.Address); own != address {
+			a.AlsoMatch = append(a.AlsoMatch, own)
+		}
+		in.Assets = map[string]scanapp.DispatchAsset{address: a}
 	}
 	gated, err := gate.ResolveDispatchTargets(ctx, in)
 	if err != nil {

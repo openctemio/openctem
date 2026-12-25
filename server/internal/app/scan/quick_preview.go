@@ -46,6 +46,7 @@ const (
 	SkipInternalNoZone   = "internal_outside_zones"
 	SkipIncompatibleType = "incompatible_type"
 	SkipArchived         = "archived"
+	SkipNotOneTarget     = "not_one_target" // the text is not one target
 )
 
 // Kinds of a typed target, and the codes of a refused one.
@@ -218,6 +219,7 @@ func (s *Service) previewQuickTarget(ctx context.Context, tenantID shared.ID, in
 	skip(SkipInternalNoZone, resolved.InternalOutsideZones)
 	skip(SkipIncompatibleType, resolved.Incompatible)
 	skip(SkipArchived, resolved.Archived)
+	skip(SkipNotOneTarget, resolved.NotOne)
 	for _, d := range resolved.ExcludedDetail {
 		for _, r := range d.Rules {
 			if len(p.ExcludedRules) < maxQuickPreviewRules && !slices.Contains(p.ExcludedRules, r.Pattern) {

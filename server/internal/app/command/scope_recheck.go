@@ -9,8 +9,9 @@ package command
 // dispatch gate again with the inputs recorded when it was created
 // (commanddom.DispatchGate). Targets the gate now refuses are taken out of
 // the job; a job left with none is failed with SCOPE_CHANGED (or with
-// NO_RESOLVING_TARGETS when the only reason is that its names stopped
-// resolving in DNS, a fact about the targets), and what waits on it (step,
+// NO_RESOLVING_TARGETS or TARGET_NOT_ONE_VALUE when the only reason is a
+// fact about the targets: their names stopped resolving in DNS, or their
+// text is not one target), and what waits on it (step,
 // validation run, retest) hears about it. A gate that cannot decide withholds the job (fail closed):
 // it stays pending for a later claim, and the command TTL is the backstop.
 //
@@ -33,6 +34,7 @@ import (
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // FailureScopeChanged is the step failure code of a job whose every target
@@ -89,6 +91,12 @@ var ErrScopeChanged = fmt.Errorf("%w (%w): the scope of this job changed and non
 var ErrNoResolvingTargets = fmt.Errorf("%w (%w): none of this job's target names resolves in DNS now",
 	ErrCommandClaimed, shared.ErrConflict)
 
+// ErrNotOneTarget: no target of the command is one value. It reads as
+// "claimed", so the sensor drops it; the command is failed with
+// TARGET_NOT_ONE_VALUE.
+var ErrNotOneTarget = fmt.Errorf("%w (%w): none of this job's targets is one value",
+	ErrCommandClaimed, shared.ErrConflict)
+
 // ErrScopeRecheckUnavailable: the re-check could not decide. It reads as
 // "claimed"; the command stays pending for a later claim.
 var ErrScopeRecheckUnavailable = fmt.Errorf("%w (%w): the job's scope could not be checked; try later",
@@ -101,6 +109,7 @@ const (
 	recheckKeep     recheckOutcome = iota // hand out (maybe narrowed)
 	recheckFailed                         // failed (SCOPE_CHANGED, GATE_RECORD_MISSING)
 	recheckEnded                          // failed for a fact about the targets (NO_RESOLVING_TARGETS)
+	recheckNotOne                         // failed: no target is one value (TARGET_NOT_ONE_VALUE)
 	recheckWithheld                       // not decided, or changed meanwhile: stays pending
 )
 
@@ -204,6 +213,8 @@ func (s *Service) recheckOne(ctx context.Context, sensorID shared.ID, cmd *comma
 		return nil, ErrScopeChanged
 	case recheckEnded:
 		return nil, ErrNoResolvingTargets
+	case recheckNotOne:
+		return nil, ErrNotOneTarget
 	}
 	return nil, ErrScopeRecheckUnavailable
 }
@@ -492,6 +503,15 @@ func (s *Service) settle(ctx context.Context, j recheckJob, v targetVerdict,
 			}
 			return
 		}
+		if onlyCode(refused, scopedom.RefusalNotOneTarget) {
+			outcomes[j.cmd.ID] = s.failAtClaim(ctx, j.cmd, notOneTargetMessage(refused), scanrundom.FailureNotOneTarget)
+			if outcomes[j.cmd.ID] == recheckFailed {
+				outcomes[j.cmd.ID] = recheckNotOne
+				log.Info("job ended at claim: none of its targets is one value",
+					"type", string(j.cmd.Type), "refused", len(refused))
+			}
+			return
+		}
 		outcomes[j.cmd.ID] = s.failAtClaim(ctx, j.cmd, scopeChangedMessage(refused), FailureScopeChanged)
 		if outcomes[j.cmd.ID] == recheckFailed {
 			log.Warn("SECURITY: job failed at claim: its scope changed and no target may be scanned",
@@ -505,9 +525,12 @@ func (s *Service) settle(ctx context.Context, j recheckJob, v targetVerdict,
 		log.Warn("cannot narrow a job whose scope changed; withholding it", "error", err)
 		return
 	}
-	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload, commanddom.ChangeNote{
-		Code: commanddom.NarrowedScopeCode, Message: narrowedMessage(len(refused), len(kept)+len(refused), refused),
-	})
+	note := commanddom.ChangeNote{Code: commanddom.NarrowedScopeCode, Message: narrowedMessage(len(refused), len(kept)+len(refused), refused)}
+	if onlyCode(refused, scopedom.RefusalNotOneTarget) {
+		note = commanddom.ChangeNote{Code: commanddom.NarrowedOneTargetCode,
+			Message: fmt.Sprintf("%d of %d targets left out: %s", len(refused), len(kept)+len(refused), onetarget.ErrNotOne)}
+	}
+	won, err := store.NarrowPendingPayload(ctx, j.cmd, payload, note)
 	if err != nil || !won {
 		// Changed by another claim meanwhile: the next poll reads it anew.
 		outcomes[j.cmd.ID] = recheckWithheld
@@ -569,15 +592,24 @@ const FailureNoResolvingTargets = scanrundom.FailureNoResolvingTargets
 // (its name does not resolve) rather than about the scope: such a job ends
 // as NO_RESOLVING_TARGETS, never SCOPE_CHANGED.
 func onlyTargetSide(refused map[string]string) bool {
-	if len(refused) == 0 {
-		return false
-	}
+	return onlyCode(refused, scopedom.RefusalUnresolved)
+}
+
+// onlyCode reports whether every refusal has the code.
+func onlyCode(refused map[string]string, code string) bool {
 	for _, c := range refused {
-		if c != scopedom.RefusalUnresolved {
+		if c != code {
 			return false
 		}
 	}
-	return true
+	return len(refused) > 0
+}
+
+// notOneTargetMessage is the error recorded on a job none of whose targets
+// is one value: it was queued before every target was kept as one.
+func notOneTargetMessage(refused map[string]string) string {
+	return refusedListMessage(scanrundom.FailureNotOneTarget+
+		": none of this job's targets is one address, range, name or URL. Run the scan again: ", refused)
 }
 
 // noResolvingTargetsMessage is the error recorded on such a job.
@@ -645,56 +677,9 @@ func refusalCodes(refused map[string]string) map[string]int {
 	return out
 }
 
-// payloadTargets are the targets a command payload names: "targets" and
-// "target", the keys sensors read, trimmed and de-duplicated.
-func payloadTargets(payload json.RawMessage) []string {
-	if len(payload) == 0 {
-		return nil
-	}
-	// The targets at the top level and in "context" (the run context a
-	// step carries, which narrowPayload narrows too): a job that names its
-	// targets only in the context is checked like any other, never handed
-	// out unchecked.
-	type targetFields struct {
-		Targets []any `json:"targets"`
-		Target  any   `json:"target"`
-	}
-	var p struct {
-		targetFields
-		Context *targetFields `json:"context"`
-	}
-	if json.Unmarshal(payload, &p) != nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	var out []string
-	add := func(v any) {
-		if obj, ok := v.(map[string]any); ok {
-			// A validate command names its probe target as an object.
-			v = obj["address"]
-		}
-		str, ok := v.(string)
-		if !ok {
-			return
-		}
-		str = strings.TrimSpace(str)
-		if str != "" && !seen[strings.ToLower(str)] {
-			seen[strings.ToLower(str)] = true
-			out = append(out, str)
-		}
-	}
-	for _, t := range p.Targets {
-		add(t)
-	}
-	add(p.Target)
-	if p.Context != nil {
-		for _, t := range p.Context.Targets {
-			add(t)
-		}
-		add(p.Context.Target)
-	}
-	return out
-}
+// payloadTargets are the targets a command payload names, trimmed and
+// de-duplicated.
+func payloadTargets(payload json.RawMessage) []string { return commanddom.PayloadTargetNames(payload) }
 
 // narrowPayload keeps only the kept targets in a payload: in "targets" and
 // "target" at the top level, in "context" (the run context a step carries)
