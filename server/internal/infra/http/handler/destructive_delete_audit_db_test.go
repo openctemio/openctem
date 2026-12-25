@@ -369,6 +369,77 @@ func TestAssetGroupChange_StoredMeansAudited(t *testing.T) {
 	})
 }
 
+// failingApply stores rules and, while fail is set, cannot apply them.
+type failingApply struct {
+	assetgroupdom.RuleStore
+	fail bool
+}
+
+func (s *failingApply) ApplyRule(ctx context.Context, in assetgroupdom.ApplyInput) (assetgroupdom.ApplyResult, error) {
+	if s.fail {
+		return assetgroupdom.ApplyResult{}, errors.New("the rule is not applied")
+	}
+	return s.RuleStore.ApplyRule(ctx, in)
+}
+
+// A rule that is saved is on record when applying it fails, the request still
+// answers with the error, and the next recompute applies the rule.
+func TestAssetGroupRule_SavedNotAppliedIsAudited(t *testing.T) {
+	f := newDeleteAuditFixture(t)
+	if _, err := f.db.Exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'admin')`, f.userID, f.tenantA); err != nil {
+		t.Fatal(err)
+	}
+	f.seedAsset(t, f.tenantA, "www.example.com")
+	id := shared.NewID().String()
+	if _, err := f.db.Exec(`INSERT INTO asset_groups (id, tenant_id, name) VALUES ($1,$2,'Prod web')`, id, f.tenantA); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := postgres.NewAssetGroupRepository(f.pg)
+	store := &failingApply{RuleStore: repo, fail: true}
+	enforcer := datascope.New(postgres.NewDataScopeRepository(f.pg), func(context.Context) datascope.Caller {
+		return datascope.Caller{UserID: f.userID, IsAdmin: true}
+	}, logger.NewNop())
+	enforcer.SetAdminLookup(func(context.Context, shared.ID, shared.ID) (bool, error) { return true, nil })
+	svc := assetapp.NewAssetGroupService(repo, logger.NewNop())
+	svc.SetDataScope(enforcer)
+	svc.SetRuleStore(store, postgres.NewAssetRepository(f.pg))
+	h := NewAssetGroupHandler(svc, validator.New(), logger.NewNop())
+	h.SetAuditService(f.auditSvc)
+
+	rec := httptest.NewRecorder()
+	h.SetRule(rec, f.req(http.MethodPut, "/x", f.tenantA, []byte(`{"rule":{"v":1,"domains":[{"name":"*.example.com"}]}}`), "id", id))
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("answer = %d %s; want the error", rec.Code, rec.Body.String())
+	}
+	var saved bool
+	if err := f.db.QueryRow(`SELECT rule IS NOT NULL FROM asset_groups WHERE id = $1`, id).Scan(&saved); err != nil || !saved {
+		t.Fatalf("rule saved: %v %v", saved, err)
+	}
+	if got := f.entries(t, f.tenantA, auditdom.ActionAssetGroupRuleChanged); len(got) != 1 || got[0].resourceID != id || got[0].actor != f.userID {
+		t.Fatalf("entries = %+v; want one for the group with the person", got)
+	}
+	var message string
+	var applied bool
+	if err := f.db.QueryRow(`SELECT message, (metadata->>'applied')::boolean FROM audit_logs WHERE tenant_id = $1 AND action = $2`,
+		f.tenantA, string(auditdom.ActionAssetGroupRuleChanged)).Scan(&message, &applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied || !strings.Contains(message, "was saved") || !strings.Contains(message, "applying it failed") {
+		t.Errorf("the entry says %q, applied %v", message, applied)
+	}
+
+	store.fail = false
+	tid, _ := shared.IDFromString(f.tenantA)
+	if n, err := svc.EvaluateTenant(context.Background(), tid); err != nil || n != 1 {
+		t.Fatalf("the recompute changed %d groups: %v", n, err)
+	}
+	var members int
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM asset_group_members WHERE asset_group_id = $1`, id).Scan(&members); err != nil || members != 1 {
+		t.Errorf("members after the recompute: %d %v, want 1", members, err)
+	}
+}
+
 func TestAssetGroupBulkDelete_CappedAt100(t *testing.T) {
 	ids := make([]string, 101)
 	for i := range ids {
