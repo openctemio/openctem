@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 
 import { ApiClientError } from '@/lib/api/error-handler'
+import { SWRProvider } from '@/lib/swr-config'
 import { TrafficLookup } from '../traffic-lookup'
 import { RunLogTab } from '../run-log-tab'
 
@@ -139,6 +140,9 @@ describe('Was this us?', () => {
       reason: 'lookups_running',
       retry_after_seconds: 5,
     })
+    // The settings of the app: SWR's own would ask again by themselves for ever.
+    const inApp = (ui: React.ReactNode) =>
+      render(<SWRProvider config={{ provider: () => new Map() }}>{ui}</SWRProvider>)
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
@@ -146,7 +150,7 @@ describe('Was this us?', () => {
     it('keeps loading and asks again by itself when the server said to', async () => {
       openAt('?host=app.example.com')
       getMock.mockRejectedValueOnce(running).mockResolvedValue(answer({}))
-      const { container } = wrap(<TrafficLookup />)
+      const { container } = inApp(<TrafficLookup />)
       await pass(4900)
       expect(getMock).toHaveBeenCalledTimes(1)
       expect(container.querySelector('[data-slot="skeleton"]')).toBeInTheDocument()
@@ -159,7 +163,7 @@ describe('Was this us?', () => {
     it('says so after three more tries, and asks again only on Retry', async () => {
       openAt('?host=app.example.com')
       getMock.mockRejectedValue(running)
-      const { container } = wrap(<TrafficLookup />)
+      const { container } = inApp(<TrafficLookup />)
       await pass(14_900)
       expect(getMock).toHaveBeenCalledTimes(3)
       expect(screen.queryByText('Many lookups are running')).not.toBeInTheDocument()
@@ -167,7 +171,7 @@ describe('Was this us?', () => {
       expect(getMock).toHaveBeenCalledTimes(4)
       expect(screen.getByText('Many lookups are running')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-      await pass(120_000)
+      await pass(30 * 60_000)
       expect(getMock).toHaveBeenCalledTimes(4)
 
       getMock.mockRejectedValueOnce(running).mockResolvedValue(answer({}))
@@ -181,7 +185,7 @@ describe('Was this us?', () => {
     it('stops asking for a host that is no longer looked up', async () => {
       openAt('?host=app.example.com')
       getMock.mockRejectedValue(running)
-      const { unmount } = wrap(<TrafficLookup />)
+      const { unmount } = inApp(<TrafficLookup />)
       await pass(100)
       unmount()
       await pass(60_000)
@@ -191,7 +195,7 @@ describe('Was this us?', () => {
     it('shows any other refusal at once', async () => {
       openAt('?host=app.example.com')
       getMock.mockRejectedValue(new ApiClientError('Slow down', 'RATE_LIMIT_EXCEEDED', 429))
-      wrap(<TrafficLookup />)
+      inApp(<TrafficLookup />)
       await pass(100)
       expect(screen.getByRole('alert')).toBeInTheDocument()
     })
