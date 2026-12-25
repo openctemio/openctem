@@ -170,6 +170,8 @@ Parallel to Jira, intentionally:
   the organization's tracker TLP limit.
 - **Output encoding** (RFC-040 §5.4). Finding text is attacker-influenced, and
   the issue body is GitHub-flavored markdown. After redaction:
+  - The steps of a data flow go into one closed code block, the link to the
+    finding after it
   - One-line values (location) go into a code span
     (`safetext.MarkdownInline`).
   - The description goes into a fenced code block (`safetext.MarkdownBlock`).

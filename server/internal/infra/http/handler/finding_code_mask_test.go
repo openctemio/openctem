@@ -63,7 +63,7 @@ func TestFindingCode_LeavesOnlyMasked(t *testing.T) {
 	stays := map[string]string{
 		"internal/infra/postgres/finding_repository.go":     "writes it to the database",
 		"internal/app/ingest/processor_findings.go":         "checks it before it is stored",
-		"internal/app/finding/vulnerability_service.go":     "hands the flow to the handler, which masks it",
+		"pkg/domain/vulnerability/data_flow.go":             "joins the stored steps; the handler and the ticket section mask them",
 		"pkg/domain/vulnerability/finding_source_record.go": "copies it for storage",
 		"internal/app/aitriage/check_question.go":           "asks only whether there is some",
 	}
