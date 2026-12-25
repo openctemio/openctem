@@ -1067,6 +1067,7 @@
   "scans.ci.sheet.ownRuns": "lần chạy của chính nó; không tính lần chạy từ fork",
   "scans.ci.sheet.pullRequests": "pull request:",
   "scans.ci.sheet.retire": "Ngừng dùng",
+  "scans.ci.sheet.retireCount": "{count} phát hiện sẽ được đóng ngay.",
   "scans.ci.sheet.retireFailed": "Không ngừng dùng được pipeline",
   "scans.ci.sheet.retireLength": "10 đến 2.000 ký tự.",
   "scans.ci.sheet.retirePlaceholder": "Workflow đã bị xóa; việc quét chuyển sang …",

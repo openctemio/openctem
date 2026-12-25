@@ -367,6 +367,7 @@
   "auditLog.action.finding.evidence_revealed": "Finding evidence revealed",
   "auditLog.action.finding.evidence_updated": "Finding evidence updated",
   "auditLog.action.finding.issue_unlinked": "Finding taken out of a same-issue group",
+  "auditLog.action.finding.keep_open_ended": "Finding no longer kept open",
   "auditLog.action.finding.location_changed": "Finding service location changed",
   "auditLog.action.finding.proof_basis_overridden": "Finding proof basis overridden",
   "auditLog.action.finding.remediation_step_added": "Finding remediation step added",

@@ -1067,6 +1067,7 @@
   "scans.ci.sheet.ownRuns": "own runs; fork runs are not counted",
   "scans.ci.sheet.pullRequests": "pull requests:",
   "scans.ci.sheet.retire": "Retire",
+  "scans.ci.sheet.retireCount": "{count, plural, one {# finding closes} other {# findings close}} now.",
   "scans.ci.sheet.retireFailed": "Could not retire the pipeline",
   "scans.ci.sheet.retireLength": "10 to 2,000 characters.",
   "scans.ci.sheet.retirePlaceholder": "The workflow was removed; scanning moved to …",

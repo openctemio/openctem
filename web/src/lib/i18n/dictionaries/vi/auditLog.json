@@ -367,6 +367,7 @@
   "auditLog.action.finding.evidence_revealed": "Đã hiện bằng chứng của phát hiện",
   "auditLog.action.finding.evidence_updated": "Đã cập nhật bằng chứng của phát hiện",
   "auditLog.action.finding.issue_unlinked": "Đã đưa phát hiện ra khỏi nhóm cùng vấn đề",
+  "auditLog.action.finding.keep_open_ended": "Đã thôi giữ mở phát hiện",
   "auditLog.action.finding.location_changed": "Đã đổi vị trí dịch vụ của phát hiện",
   "auditLog.action.finding.proof_basis_overridden": "Đã đổi cơ sở chứng minh của phát hiện",
   "auditLog.action.finding.remediation_step_added": "Đã thêm bước khắc phục cho phát hiện",

@@ -79,6 +79,7 @@ import {
   EvidenceTab,
   FindingApprovalBand,
   FindingDecisionReviewBand,
+  FindingKeptOpenBand,
   FindingOutOfScopeBand,
   FindingFixCard,
   FindingHeader,
@@ -370,6 +371,7 @@ export default function FindingDetailPage() {
                 <FindingOutOfScopeBand finding={finding} />
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
+                <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
                 {slaLate && (
                   <DetailCallout
                     tone="destructive"
