@@ -131,56 +131,83 @@ func PayloadTargets(payload json.RawMessage) []string {
 	return out
 }
 
-// PayloadTargetNames are the targets a command payload names: "targets" and
-// "target", the keys sensors read, at the top level and in "context", and
-// the address of a validate command's target; trimmed and de-duplicated.
+// ErrTargetsUnreadable: a payload has a field that names targets, in a form
+// no reader knows.
+var ErrTargetsUnreadable = errors.New("the targets of the command cannot be read")
+
+// PayloadTargetNames are the targets a command payload names (ReadTargetNames);
+// nil when they cannot be read.
 func PayloadTargetNames(payload json.RawMessage) []string {
-	if len(payload) == 0 {
+	names, err := ReadTargetNames(payload)
+	if err != nil {
 		return nil
 	}
-	// The targets at the top level and in "context" (the run context a
-	// step carries, which narrowPayload narrows too): a job that names its
-	// targets only in the context is checked like any other, never handed
-	// out unchecked.
+	return names
+}
+
+// ReadTargetNames are the targets a command payload names: "targets" and
+// "target", the keys sensors read, at the top level and in "context" (the run
+// context a step carries, which narrowPayload narrows too), and the address of
+// a validate command's target; trimmed and de-duplicated. A field that is
+// absent, null or empty names none. One that is present in another form is
+// ErrTargetsUnreadable: a job whose targets nobody can check is not sent.
+func ReadTargetNames(payload json.RawMessage) ([]string, error) {
+	if len(payload) == 0 {
+		return nil, nil
+	}
 	type targetFields struct {
-		Targets []any `json:"targets"`
-		Target  any   `json:"target"`
+		Targets json.RawMessage `json:"targets"`
+		Target  json.RawMessage `json:"target"`
 	}
 	var p struct {
 		targetFields
 		Context *targetFields `json:"context"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
-		return nil
+		return nil, ErrTargetsUnreadable
 	}
 	seen := map[string]bool{}
 	var out []string
-	add := func(v any) {
-		if obj, ok := v.(map[string]any); ok {
+	add := func(raw json.RawMessage) error {
+		var name *string
+		if json.Unmarshal(raw, &name) != nil {
 			// A validate command names its probe target as an object.
-			v = obj["address"]
+			var obj struct {
+				Address *string `json:"address"`
+			}
+			if json.Unmarshal(raw, &obj) != nil || obj.Address == nil {
+				return ErrTargetsUnreadable
+			}
+			name = obj.Address
 		}
-		str, ok := v.(string)
-		if !ok {
-			return
+		if name == nil {
+			return nil
 		}
-		str = strings.TrimSpace(str)
-		if str != "" && !seen[strings.ToLower(str)] {
-			seen[strings.ToLower(str)] = true
-			out = append(out, str)
+		if n := strings.TrimSpace(*name); n != "" && !seen[strings.ToLower(n)] {
+			seen[strings.ToLower(n)] = true
+			out = append(out, n)
 		}
+		return nil
 	}
-	for _, t := range p.Targets {
-		add(t)
-	}
-	add(p.Target)
+	fields := []targetFields{p.targetFields}
 	if p.Context != nil {
-		for _, t := range p.Context.Targets {
-			add(t)
-		}
-		add(p.Context.Target)
+		fields = append(fields, *p.Context)
 	}
-	return out
+	for _, f := range fields {
+		var list []json.RawMessage
+		if len(f.Targets) > 0 && json.Unmarshal(f.Targets, &list) != nil {
+			return nil, ErrTargetsUnreadable
+		}
+		if len(f.Target) > 0 {
+			list = append(list, f.Target)
+		}
+		for _, raw := range list {
+			if err := add(raw); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
 }
 
 // NamesTargets reports whether a command of the type sends traffic to the

@@ -22,10 +22,12 @@ should all read the same text.
   asset names, what an earlier step found, probes and retests.
 - **R4.** Exclusions, ownership, data scope, zones and approval rules read
   exactly the text that is sent.
-- **R5.** A repository or image name may hold any text; only tools that scan
-  code get it.
+- **R5.** The name of a repository, an image or a cloud account may hold any
+  text; only tools that take no network target get it.
 - **R6.** A job queued before the update loses such targets when a sensor
   takes it. A job left with none fails and its run says why.
+- **R8.** A job whose targets cannot be read is not stored, and one already
+  queued is not handed out.
 - **R7.** One function and one test table hold the rule.
 
 ## Acceptance scenarios
@@ -50,6 +52,15 @@ should all read the same text.
    - Given a job queued before the update whose only target is refused
    - When a sensor takes it
    - Then the task fails with `TARGET_NOT_ONE_VALUE` and the run asks to run the scan again
+
+6. **A tool for cloud accounts** (R5)
+   - Given a tool of the organization that declares only `cloud_account`, and an account named `Prod account`
+   - When a scan runs it
+   - Then the account is sent; a tool that also takes hosts does not get it
+7. **Targets that cannot be read** (R8)
+   - Given a job whose `targets` is one text instead of a list
+   - When it is stored, or a sensor takes it
+   - Then it is refused with `TARGET_NOT_ONE_VALUE` and not handed out
 
 ## Permissions and isolation
 
@@ -81,5 +92,6 @@ run page. No setting.
 | R1, R2 | `TestValidateTargets_KeepsOneValue` |
 | R3 | `TestResolveScanTargets_EveryTargetIsOneValue`, `TestFilterStepTargets_EveryTargetIsOneValue`, `TestHopTargetKey_OneValue`, `TestDeriveCandidates_OneValue`, `TestCommandTargets_OneValue`, `TestCommandDispatcher_TargetIsOneValue`, `TestWebJobGuard_TargetIsOneValue`, `TestAsSent_GivesTheCallersSpellingBack` |
 | R4 | `TestGovernanceSubjectOf_SeesTheTextThatIsSent`, `TestResolveDispatchTargets_RefusesWhatIsNotOneValue` |
-| R5 | `TestResolveScanTargets_EveryTargetIsOneValue`, `TestFilterKinds_NotOneTarget` |
+| R8 | `TestWebJobGuard_UnreadableTargetsAreRefused`, `TestScopeRecheck_UnreadableTargetsAreNotHandedOut` |
+| R5 | `TestEveryTargetIsOneValue_OnlyForNetworkTools`, `TestResolveScanTargets_EveryTargetIsOneValue`, `TestFilterKinds_NotOneTarget` |
 | R6 | `TestScopeRecheck_NotOneTargetIsSaidInItsOwnWords`, `run-timeline.test.tsx` |

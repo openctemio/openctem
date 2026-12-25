@@ -186,23 +186,29 @@ func (g *WebJobGuard) GuardCreate(ctx context.Context, cmd *commanddom.Command) 
 
 // guardOneTarget refuses a command whose target is not one value
 // (pkg/onetarget). The gates before it leave such a target out or refuse
-// it; this holds for every command, whoever built it. A tool that scans
-// code reads a repository under any name; for a tool the catalog does not
+// it; this holds for every command, whoever built it. Targets that cannot be
+// read are refused too. A tool that takes no network target reads its asset
+// under any name; for a tool the catalog does not
 // know, the gates decided by the types it declares, and only a URL is
 // checked here.
 func guardOneTarget(cmd *commanddom.Command) error {
 	if cmd == nil || !commanddom.NamesTargets(cmd.Type) {
 		return nil
 	}
+	targets, err := commanddom.ReadTargetNames(cmd.Payload)
+	if err != nil {
+		return shared.NewDomainError(scanrundom.FailureNotOneTarget,
+			"The targets of this job cannot be read, so it is not sent to a sensor. Write them as a list, one target per entry.", shared.ErrValidation)
+	}
 	tool := commanddom.PayloadTool(cmd.Payload)
 	var caps []string
 	if c := commanddom.PayloadCapability(cmd.Payload); c != "" {
 		caps = []string{c}
 	}
-	code, known := stage.TakesPathTargets(tool, caps)
+	other, known := stage.TakesPathTargets(tool, caps)
 	unknown := !known && cmd.Type == commanddom.CommandTypeScan && tool != ""
-	for _, t := range commanddom.PayloadTargetNames(cmd.Payload) {
-		if (code || unknown) && !strings.Contains(t, "://") {
+	for _, t := range targets {
+		if (other || unknown) && !strings.Contains(t, "://") {
 			continue
 		}
 		if one, err := onetarget.Of(t); err != nil || one != t {

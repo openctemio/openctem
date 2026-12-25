@@ -137,6 +137,9 @@ var (
 		tHTTPService, tDiscoveredURL, tWebsite, tAPI}
 )
 
+// NetworkTypes are the stored pairs a network kind stands for.
+func NetworkTypes() []asset.TypeRef { return slices.Clone(networkInputs) }
+
 func takesAny(s Stage, refs []asset.TypeRef) bool {
 	for _, r := range refs {
 		if slices.Contains(s.Inputs, r) {

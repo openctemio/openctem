@@ -7,6 +7,7 @@ package onetarget
 import (
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -73,13 +74,31 @@ func separated(s string) bool {
 		if strings.ContainsFunc(s, func(r rune) bool { return Separates(r) || unicode.IsControl(r) }) {
 			return true
 		}
-		dec, err := url.PathUnescape(s)
-		if err != nil || dec == s {
-			return false // not encoded (an address zone, "fe80::1%eth0", is no encoding)
+		dec := decode(s)
+		if dec == s {
+			return false
 		}
 		s = dec
 	}
 	return true // encoded over and over: no host is written so
+}
+
+// decode decodes every percent escape of s that is one and keeps the rest as
+// it is (an address zone, "fe80::1%eth0", is no encoding): one broken escape
+// must not hide the others.
+func decode(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if v, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(v))
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // Separates reports whether r may be read as the end of one target and the

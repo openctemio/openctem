@@ -8,10 +8,12 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
@@ -43,7 +45,8 @@ func notOneTarget(t string) RefusedTarget {
 func isNotOne(t string) bool { return stage.ClassifyTarget(t) == stage.KindNotOne }
 
 // filterNotOne leaves out the targets that are not one value, unless the
-// tool scans code: it reads a repository, whatever its name.
+// tool takes no network target: it reads a repository or a cloud account,
+// whatever its name.
 func (s *Service) filterNotOne(ctx context.Context, tenantID shared.ID, toolName string, caps, targets []string) (kept, left []string, err error) {
 	n := 0
 	for _, t := range targets {
@@ -54,11 +57,11 @@ func (s *Service) filterNotOne(ctx context.Context, tenantID shared.ID, toolName
 	if n == 0 {
 		return targets, nil, nil
 	}
-	ok, err := s.toolTakesPathTargets(ctx, tenantID, toolName, caps)
+	network, err := s.toolTakesNetworkTargets(ctx, tenantID, toolName, caps)
 	if err != nil {
 		return nil, nil, err
 	}
-	if ok {
+	if !network {
 		return targets, nil, nil
 	}
 	kept = make([]string, 0, len(targets)-n)
@@ -70,6 +73,38 @@ func (s *Service) filterNotOne(ctx context.Context, tenantID shared.ID, toolName
 		kept = append(kept, t)
 	}
 	return kept, left, nil
+}
+
+// toolTakesNetworkTargets reports whether a run of the tool may be handed a
+// network target. The catalog decides for the tools and capabilities it knows
+// (stage.TakesNetworkKinds); a tenant tool by the target types it declares. A
+// tool that does not exist, or declares nothing the platform knows, counts as
+// one that does.
+func (s *Service) toolTakesNetworkTargets(ctx context.Context, tenantID shared.ID, toolName string, caps []string) (bool, error) {
+	if other, known := stage.TakesPathTargets(toolName, caps); known {
+		return !other, nil
+	}
+	if strings.TrimSpace(toolName) == "" || s.toolRepo == nil {
+		return true, nil
+	}
+	t, err := s.toolRepo.GetByName(ctx, tenantID, toolName)
+	if errors.Is(err, shared.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("network target check: get tool %q: %w", toolName, err)
+	}
+	if t == nil || len(t.SupportedTargets) == 0 {
+		return true, nil
+	}
+	compat, err := newTypeCompatibility(ctx, s.targetMappingRepo, t.SupportedTargets)
+	if err != nil {
+		return false, fmt.Errorf("network target check: %w", err)
+	}
+	return !compat.known || slices.ContainsFunc(stage.NetworkTypes(), func(ref asset.TypeRef) bool {
+		ok, _ := compat.decide(ref)
+		return ok
+	}), nil
 }
 
 // notOneReason says in one line why n targets were left out.

@@ -512,11 +512,17 @@ rules read exactly the text the sensor gets:
 | Coverage, enrichment and web verification | `scan/one_target.go` `asSent`; results keep the caller's spelling |
 
 `ResolveDispatchTargets` refuses text that is not in this form
-(`not_one_target`). A repository or an image may have any name: such text
-goes only to a tool that scans code (`filterNotOne`, `stage.KindNotOne`). A
+(`not_one_target`). A repository, an image or a cloud account may have any
+name: such text goes only to a tool that takes no network target
+(`filterNotOne`, `stage.KindNotOne`). The catalog decides that for the tools it
+knows; a tool of an organization by the target types it declares, and one that
+declares none the platform knows counts as a network tool. A
 run lists what it left out as `not_one_target` with the names, and a run
 left with nothing is refused with `TARGET_NOT_ONE_VALUE`. The guard every
-command passes before it is stored (`scope.WebJobGuard`) checks once more.
+command passes before it is stored (`scope.WebJobGuard`) checks once more. It
+also refuses a command whose `targets`, `target` or `context` is present in a
+form that cannot be read (`command.ReadTargetNames`), and the claim fails such
+a queued job the same way.
 
 A job queued before an update is checked at claim: such targets are taken
 out (event code `narrowed.one_target`), and a job left with none fails with

@@ -232,6 +232,15 @@ func (s *Service) recheck(ctx context.Context, tenantID shared.ID, sensorID *sha
 			outcomes[c.ID] = recheckWithheld
 			continue
 		}
+		targets, unread := commanddom.ReadTargetNames(c.Payload)
+		if unread != nil && commanddom.NamesTargets(c.Type) && (c.DispatchGate != nil || c.Type == commanddom.CommandTypeScan) {
+			// Nobody can check what such a job would scan: it ends here, as
+			// the guard at creation refuses it (scope.WebJobGuard).
+			if outcomes[c.ID] = s.failAtClaim(ctx, c, targetsUnreadableMessage, scanrundom.FailureNotOneTarget); outcomes[c.ID] == recheckFailed {
+				outcomes[c.ID] = recheckNotOne
+			}
+			continue
+		}
 		// Passive only: a probe of an organization without active scanning
 		// is never handed out (active_scanning.go). Before the scope gate,
 		// which may be unwired; the tier is the server's own.
@@ -258,7 +267,6 @@ func (s *Service) recheck(ctx context.Context, tenantID shared.ID, sensorID *sha
 			outcomes[c.ID] = s.failAtClaim(ctx, c, intensityExceededMessage, FailureIntensityExceeded)
 			continue
 		}
-		targets := payloadTargets(c.Payload)
 		if len(targets) == 0 {
 			if c.DispatchGate == nil && c.Type != commanddom.CommandTypeScan {
 				// A probe queued before records existed whose targets
@@ -604,6 +612,11 @@ func onlyCode(refused map[string]string, code string) bool {
 	}
 	return len(refused) > 0
 }
+
+// targetsUnreadableMessage is the error recorded on a job whose targets are in
+// a form that cannot be read.
+const targetsUnreadableMessage = scanrundom.FailureNotOneTarget +
+	": the targets of this job cannot be read, so it was not sent to a sensor. Run the scan again."
 
 // notOneTargetMessage is the error recorded on a job none of whose targets
 // is one value: it was queued before every target was kept as one.
