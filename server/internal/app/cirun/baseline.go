@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // GetGateBaseline returns a repository's gate baseline
@@ -70,7 +71,7 @@ func (s *Service) SetGateBaseline(ctx context.Context, tenantID, assetID shared.
 		Title:   "CI gate baseline recorded: " + name,
 		Body: fmt.Sprintf("%s recorded the CI gate baseline of %s: its %s no longer fail default-branch runs.",
 			nonEmpty(a.Email, "an administrator"), name, notifymsg.Counted(b.FindingsCount, "open finding", "open findings")),
-		URL: "/ci-cd", Aggregate: "ci_gate_baseline", AggregateID: &aid,
+		URL: weblink.CIGate, Aggregate: "ci_gate_baseline", AggregateID: &aid,
 		Metadata: map[string]any{"action": "baseline_set", "repository": name, "findings": b.FindingsCount},
 	}))
 	return b, nil

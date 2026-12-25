@@ -33,7 +33,7 @@ func TestAdminAlertEmailsAdministratorsOnlyWhenAsked(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 
-	n.AlertAdmins(context.Background(), tenant, AdminAlert{Title: "Renamed <x>", Body: "body & more", Email: true, EmailLink: "https://app.example.com/ci-cd?tab=setup"})
+	n.AlertAdmins(context.Background(), tenant, AdminAlert{Title: "Renamed <x>", Body: "body & more", Email: true, EmailLink: "https://app.example.com/ci-cd?tab=connections"})
 	seen := map[string]bool{}
 	for i := 0; i < 2; i++ {
 		select {
