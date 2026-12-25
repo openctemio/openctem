@@ -90,7 +90,7 @@ func TestAlertDestinationsHandler(t *testing.T) {
 	call("POST", "/old", nil, http.StatusConflict)
 
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/d/webhook/test", nil))
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/d/webhook/test", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("without an administrator: %d", rec.Code)
 	}
