@@ -72,6 +72,7 @@ run)
 	*xzf*) cat >/dev/null ;;
 	*tar*)
 		[ -z "${FAIL_VOLUME:-}" ] || { echo boom >&2; exit 1; }
+		[ -z "${KILL_RUN:-}" ] || { kill -TERM "$(cat "$KILL_RUN")"; sleep 1; }
 		echo "PLAINTEXT-TAR" | gzip ;;
 	esac ;;
 esac
@@ -240,6 +241,29 @@ yes_if "the key helper has no network, mount or container log" bash -c "grep 'en
 d="$(fixture)"
 (umask 000 && run_backup "$d" >/dev/null)
 yes_if "an unencrypted backup is 0700 and 0600 under a loose umask" bash -c "[ \$(stat -c %a '$d/backups') = 700 ] && [ -z \"\$(find '$d/backups' -type f ! -perm 600)\" ] && [ -z \"\$(find '$d/backups' -mindepth 1 -type d ! -perm 700)\" ]"
+
+# 9. Every way a run can end early is recorded, after a run that was good.
+failed_run() { # failed_run <text> <what the output says> <env assignments...>: a good run, then one that fails
+	local t="$1" says="$2" rc d last
+	shift 2
+	d="$(fixture)"
+	printf '#!/bin/sh\n[ -z "$FAIL_RMDIR" ] || { echo "rmdir failed" >&2; exit 1; }\nexec /usr/bin/env -i PATH=/usr/bin:/bin rmdir "$@"\n' >"$d/bin/rmdir"
+	chmod +x "$d/bin/rmdir"
+	: >"$d/file"
+	rc="$(run_backup "$d")"
+	last="$(grep '^openctem_backup_last_success' "$d/status/openctem_backup.prom")"
+	[ "$rc" = 0 ] && grep -q '^openctem_backup_last_exit_code 0$' "$d/status/openctem_backup.prom" || bad "$t: the good run before it"
+	tick "$d" 20260101T000000Z
+	(cd "$d/deploy" && env PATH="$d/bin:$PATH" BACKUP_DIR="$d/backups" BACKUP_STATUS_DIR="$d/status" "${@//@/$d}" \
+		bash -c 'echo $$ >"$1/pid"; exec bash ./backup.sh backup' _ "$d" >"$d/out" 2>&1) && rc=0 || rc=$?
+	[ "$rc" != 0 ] && grep -q "$says" "$d/out" && grep -q '^openctem_backup_last_exit_code 1$' "$d/status/openctem_backup.prom" &&
+		[ "$(grep '^openctem_backup_last_success' "$d/status/openctem_backup.prom")" = "$last" ] && ok "$t" || bad "$t: rc=$rc $(tail -2 "$d/out")"
+}
+failed_run "recorded: the dump is not readable" 'not a readable pg_dump archive' FAIL_DUMPCHECK=1
+failed_run "recorded: the backup directory cannot be made" 'FAILED' BACKUP_DIR=@/file/backups
+failed_run "recorded: an old backup cannot be removed" 'rmdir failed' KEEP=1 FAIL_RMDIR=1
+failed_run "recorded: the run is stopped from outside" 'FAILED' KILL_RUN=@/pid
+failed_run "recorded: a step fails" 'boom' FAIL_VOLUME=1
 
 echo "passed: $pass failed: $failed"
 [ "$failed" = 0 ]
