@@ -4,19 +4,24 @@
  * (web/e2e/specs/52-cicd-lists.spec.ts holds the budget in a browser).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import { CICDIntegration } from '../components/ci-cd-integration'
 
 const asked: string[] = []
 let refusals: unknown = {}
+let down = false
 let perms: string[] = []
 
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
   get: async (url: string) => {
     asked.push(url)
-    if (url.startsWith('/api/v1/ci/trust-refusals')) return refusals
+    if (url.startsWith('/api/v1/ci/trust-refusals')) {
+      if (down) throw new Error('503')
+      return refusals
+    }
     if (url.startsWith('/api/v1/ci/pipelines')) return { data: [], total: 0, page: 1, per_page: 20 }
     return { data: [] }
   },
@@ -74,6 +79,7 @@ describe('the reads of the Pipelines page', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/ci-cd')
     asked.length = 0
+    down = false
     refusals = { data: [], unverified: { data: [], configured_issuers: [] } }
     perms = ['scans:ci:read', 'scans:ci:write']
   })
@@ -99,9 +105,37 @@ describe('the reads of the Pipelines page', () => {
     expect(screen.queryByTestId('ci-refusal-notice')).not.toBeInTheDocument()
   })
 
+  it('say so when the refused jobs did not load, and Retry asks for them alone', async () => {
+    down = true
+    await open()
+    const notice = await screen.findByTestId('ci-refusal-notice')
+    expect(notice).toHaveTextContent('Refused jobs could not be checked.')
+    expect(within(notice).queryByRole('link')).not.toBeInTheDocument()
+    expect(paths()).toEqual(['/api/v1/ci/pipelines', '/api/v1/ci/trust-refusals'])
+    down = false
+    asked.length = 0
+    await userEvent.click(within(notice).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByTestId('ci-refusal-notice')).not.toBeInTheDocument())
+    expect(paths()).toEqual(['/api/v1/ci/trust-refusals'])
+  })
+
+  it('keeps the refused jobs it knows when a later read fails', async () => {
+    refusals = refused(ago(100))
+    await open()
+    await screen.findByText(/120 jobs refused since/)
+    down = true
+    asked.length = 0
+    window.dispatchEvent(new Event('online'))
+    await waitFor(() => expect(paths()).toContain('/api/v1/ci/trust-refusals'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('ci-refusal-notice')).toHaveTextContent(/120 jobs refused since/)
+  })
+
   it('are the pipelines alone for a member who may only read', async () => {
     perms = ['scans:ci:read']
+    down = true
     await open()
     expect(paths()).toEqual(['/api/v1/ci/pipelines'])
+    expect(screen.queryByTestId('ci-refusal-notice')).not.toBeInTheDocument()
   })
 })

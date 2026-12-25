@@ -37,7 +37,7 @@ Second change:
 
 - **R10.** For a signed refusal of a CI server of the organization's own, the page shows the project of the last refused job, and its audience when the audience is the reason. Nothing of any other token is kept: anybody can write those, also on a shared service.
 - **R11.** Both are text from outside: control characters removed, at most 255 bytes, shown as text and never as a link. They are in no alert and no log of a job.
-- **R12.** When the refusals cannot be loaded, the status sentence and the connection's panel say so, with Retry, and are not green.
+- **R12.** When the refusals cannot be loaded, the status sentence and the connection's panel say so, with Retry, and are not green. The Pipelines tab says it too, with the read it already makes.
 - **R13.** When a token has a wrong audience and has expired as well, the job's log names both. It counts as a wrong audience.
 - **R14.** Saving a connection whose stored audience differs only in white space (R8) changes nothing about the audience: the old audience that its pipelines may still use stays valid.
 - **R15.** The job's log arrives whole for every cause. An error text is cut at 300 characters, so each text says what is wrong, then what to do, then the value from the token, shortened.
@@ -63,7 +63,7 @@ Second change:
 17. **Other organization in the log** (R9): Given a job whose audience names another organization, when it is refused, then its log says so without an id. A token nobody signed gets the general text.
 18. **Text from outside** (R11): Given an audience with markup, a line break or 5,000 characters, then the page shows short plain text.
 19. **Made-up text** (R10): Given a token with a wrong signature, or a token of a shared service, when it is refused, then nothing of its text is kept.
-20. **Refusals not loaded** (R12): Given the list of refusals fails to load, when an administrator opens the page, then the sentence and the panel say that refused jobs could not be checked. A member who may only read sees no such line.
+20. **Refusals not loaded** (R12): Given the list of refusals fails to load, when an administrator opens the page, then the sentence, the panel and the Pipelines tab say that refused jobs could not be checked. A member who may only read sees no such line.
 21. **Two mistakes** (R13): Given a token with a wrong audience that expired an hour ago, when the job sends it, then the log names both and how to fix them. The same token without a right signature gets the general text.
 22. **Edit of an old connection** (R14): Given a connection saved with a space in its audience and an old audience still valid, when its name is changed, then the old audience stays valid. When the audience is changed, it ends.
 
@@ -108,7 +108,7 @@ Second change:
 | R8 | `TestAudienceWhiteSpace_*`, `TestCIWrongAudience_PastedWhiteSpaceIsAccepted`, `TestCIWrongAudience_ConnectionsThatDiffOnlyInWhiteSpace` |
 | R9 | `TestCIWrongAudience_TextOfTheJob` |
 | R10, R11 | `TestCIWrongAudience_TokenTextIsKeptPlain`, `TestRecordRefused_TokenTextOnlyOfTheOwnServer`, `TestCIListUnverifiedRefusals`, `wrong-audience.test.tsx` |
-| R12 | `wrong-audience.test.tsx` |
+| R12 | `wrong-audience.test.tsx`, `ci-cd-requests.test.tsx` |
 | R13 | `TestCIWrongAudience_ExpiredToo` |
 | R14 | `TestCILegacyAudience_DB` |
 | R15 | `TestCIRefusedTokenText_FitsWhole` |
