@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,13 +51,13 @@ func TestFindingProvenance_BranchesAndRunsTenantScoped(t *testing.T) {
 	db := openGroupsDB(t)
 	repo := NewFindingRepository(&DB{DB: db})
 	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
-	finding, asset, fp := provenanceFixture(ctx, t, db, tenant)
+	finding, _, fp := provenanceFixture(ctx, t, db, tenant)
 
 	branches, err := repo.ListFindingBranches(ctx, tenant, finding, 20)
 	if err != nil || len(branches) != 2 || branches[0].Name != "main" || !branches[0].IsDefault || branches[0].LastCommit != "bbb" {
 		t.Fatalf("branches = %+v (%v)", branches, err)
 	}
-	runs, first, err := repo.ListFindingRuns(ctx, tenant, asset, fp, 5)
+	runs, first, err := repo.ListFindingRuns(ctx, tenant, fp, nil, 5)
 	if err != nil || len(runs) != 2 || runs[0].ExternalRunID != "2" || first == nil || first.ExternalRunID != "1" || first.PullRequest != "7" {
 		t.Fatalf("runs = %+v first = %+v (%v)", runs, first, err)
 	}
@@ -65,34 +66,61 @@ func TestFindingProvenance_BranchesAndRunsTenantScoped(t *testing.T) {
 	if b, err := repo.ListFindingBranches(ctx, other, finding, 20); err != nil || len(b) != 0 {
 		t.Fatalf("cross-tenant branches = %v (%v)", b, err)
 	}
-	if r, f, err := repo.ListFindingRuns(ctx, other, asset, fp, 5); err != nil || len(r) != 0 || f != nil {
+	if r, f, err := repo.ListFindingRuns(ctx, other, fp, nil, 5); err != nil || len(r) != 0 || f != nil {
 		t.Fatalf("cross-tenant runs = %v %v (%v)", r, f, err)
 	}
 }
 
-// The runs of a finding are those of its own repository, also when a run of
-// another repository recorded the same key.
-func TestFindingProvenance_RunsOfTheFindingsRepositoryOnly(t *testing.T) {
+// A finding on another asset than the repository (a container image) that two
+// repositories' runs reported: without a scope every run is listed, with one
+// only the runs of the repositories in it.
+func TestFindingProvenance_RunsFollowTheScopeOfTheRunsRepository(t *testing.T) {
 	ctx := context.Background()
 	db := openGroupsDB(t)
 	repo := NewFindingRepository(&DB{DB: db})
 	tenant := seedTestTenant(ctx, t, db)
-	_, mine, fp := provenanceFixture(ctx, t, db, tenant)
+	finding, mine, fp := provenanceFixture(ctx, t, db, tenant)
 	_, other, _ := provenanceFixture(ctx, t, db, tenant)
+	image := shared.NewID()
+	provExec(ctx, t, db, `INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'container')`,
+		image.String(), tenant.String(), "registry.example.com/app-"+image.String())
+	provExec(ctx, t, db, `UPDATE findings SET asset_id = $1 WHERE id = $2 AND tenant_id = $3`, image.String(), finding.String(), tenant.String())
 	run := shared.NewID()
 	provExec(ctx, t, db, `INSERT INTO ci_runs (id, tenant_id, repository_asset_id, provider, issuer, repository, branch, commit_sha, pipeline_url, external_run_id, created_at)
 		VALUES ($1, $2, $3, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/other', 'main', 'ccc', 'https://gitlab.example.com/acme/other/-/pipelines/9', '9', NOW() - interval '9 days')`,
 		run.String(), tenant.String(), other.String())
 	provExec(ctx, t, db, `INSERT INTO ci_run_findings (tenant_id, run_id, fingerprint) VALUES ($1, $2, $3)`, tenant.String(), run.String(), fp)
 
-	runs, first, err := repo.ListFindingRuns(ctx, tenant, mine, fp, 5)
-	if err != nil || len(runs) != 2 || first == nil || first.ExternalRunID != "1" {
-		t.Fatalf("runs = %+v first = %+v (%v)", runs, first, err)
-	}
-	for _, r := range runs {
-		if r.ID == run.String() || r.ExternalRunID == "9" {
-			t.Errorf("a run of another repository is listed: %+v", r)
+	list := func(scope *shared.DataScope) (ids []string, first string) {
+		t.Helper()
+		runs, f, err := repo.ListFindingRuns(ctx, tenant, fp, scope, 5)
+		if err != nil {
+			t.Fatal(err)
 		}
+		for _, r := range runs {
+			ids = append(ids, r.ExternalRunID)
+		}
+		if f != nil {
+			first = f.ExternalRunID
+		}
+		return ids, first
+	}
+	if ids, first := list(nil); !slices.Equal(ids, []string{"2", "1", "9"}) || first != "9" {
+		t.Errorf("every run: %v, first %q", ids, first)
+	}
+	user := seedGroupsUser(ctx, t, db, "runs-reader-"+shared.NewID().String()+"@example.com")
+	scope := &shared.DataScope{TenantID: tenant, UserID: user}
+	give := func(asset shared.ID) {
+		provExec(ctx, t, db, `INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
+			user.String(), tenant.String(), asset.String())
+	}
+	give(image)
+	if ids, first := list(scope); len(ids) != 0 || first != "" {
+		t.Errorf("no repository in scope: %v, first %q", ids, first)
+	}
+	give(mine)
+	if ids, first := list(scope); !slices.Equal(ids, []string{"2", "1"}) || first != "1" {
+		t.Errorf("one repository in scope: %v, first %q", ids, first)
 	}
 }
 

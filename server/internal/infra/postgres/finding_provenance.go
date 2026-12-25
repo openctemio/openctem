@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -36,24 +37,25 @@ func (r *FindingRepository) ListFindingBranches(ctx context.Context, tenantID, f
 	return out, rows.Err()
 }
 
-// ListFindingRuns returns the CI runs of the finding's repository that
-// reported it (matched on its fingerprint), newest first, and the first one.
-// Tenant-scoped.
-func (r *FindingRepository) ListFindingRuns(ctx context.Context, tenantID, repositoryAssetID shared.ID, fingerprint string, limit int) (latest []vulnerability.RunSighting, first *vulnerability.RunSighting, err error) {
+// ListFindingRuns returns the CI runs that reported a finding (matched on
+// its fingerprint), newest first, and the first one. Tenant-scoped; with a
+// scope only the runs of the repositories in it, nil means every run.
+func (r *FindingRepository) ListFindingRuns(ctx context.Context, tenantID shared.ID, fingerprint string, scope *shared.DataScope, limit int) (latest []vulnerability.RunSighting, first *vulnerability.RunSighting, err error) {
 	const cols = `r.id, r.provider, COALESCE(r.external_run_id, ''), COALESCE(r.pipeline_url, ''),
 			COALESCE(r.branch, ''), COALESCE(r.commit_sha, ''), COALESCE(r.pull_request, ''),
 			r.is_default_branch, COALESCE(r.event, ''), r.created_at`
-	const from = `FROM ci_run_findings c
+	inScope, args := dataScopeCond("r.repository_asset_id", scope, []any{tenantID.String(), fingerprint})
+	from := `FROM ci_run_findings c
 		JOIN ci_runs r ON r.tenant_id = c.tenant_id AND r.id = c.run_id
-		WHERE c.tenant_id = $1 AND c.fingerprint = $2 AND r.repository_asset_id = $3`
+		WHERE c.tenant_id = $1 AND c.fingerprint = $2 AND ` + inScope
 	scan := func(sc interface{ Scan(...any) error }) (vulnerability.RunSighting, error) {
 		var s vulnerability.RunSighting
 		err := sc.Scan(&s.ID, &s.Provider, &s.ExternalRunID, &s.PipelineURL, &s.Branch, &s.CommitSHA,
 			&s.PullRequest, &s.IsDefaultBranch, &s.Event, &s.CreatedAt)
 		return s, err
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT `+cols+` `+from+` ORDER BY r.created_at DESC LIMIT $4`,
-		tenantID.String(), fingerprint, repositoryAssetID.String(), limit)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+cols+` `+from+` ORDER BY r.created_at DESC LIMIT `+fmt.Sprintf("$%d", len(args)+1),
+		append(slices.Clone(args), limit)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list finding runs: %w", err)
 	}
@@ -71,8 +73,7 @@ func (r *FindingRepository) ListFindingRuns(ctx context.Context, tenantID, repos
 	if len(latest) == 0 {
 		return nil, nil, nil
 	}
-	f, err := scan(r.db.QueryRowContext(ctx, `SELECT `+cols+` `+from+` ORDER BY r.created_at ASC LIMIT 1`,
-		tenantID.String(), fingerprint, repositoryAssetID.String()))
+	f, err := scan(r.db.QueryRowContext(ctx, `SELECT `+cols+` `+from+` ORDER BY r.created_at ASC LIMIT 1`, args...))
 	if err != nil {
 		return nil, nil, fmt.Errorf("first finding run: %w", err)
 	}

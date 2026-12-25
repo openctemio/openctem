@@ -540,7 +540,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		vulnHandler.SetPriorityExplainer(svc.PriorityClassification)
 	}
 	vulnHandler.SetFindingCorrelations(repos.FindingCorrelation)
-	vulnHandler.SetProvenanceLister(repos.Finding)
+	vulnHandler.SetProvenanceLister(repos.Finding, svc.DataScope)
 	vulnHandler.SetPackageFixLister(repos.Finding)
 	vulnHandler.SetIntelFeeds(repos.ThreatIntel.EPSS(), repos.ThreatIntel.KEV())
 	// The approvals inbox names each requester from this tenant's members.

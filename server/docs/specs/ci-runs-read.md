@@ -21,7 +21,7 @@ pipeline of their own repository failed and nothing about how CI is set up.
 - **R6.** The Security analyst and Remediation owner templates carry the permission in a new version.
 - **R7.** Whoever holds `scans:ci:read` may give the narrow permission.
 - **R8.** On the CI/CD page the person sees the runs only: no tabs, setup, break-glass or links they cannot open. An address of another tab shows the runs.
-- **R9.** The runs on a finding are the runs of the finding's own repository.
+- **R9.** The runs on a finding are the runs that reported it. The narrow permission gets only those of the repositories in the person's data scope, also when the person sees the finding through a task.
 - **R10.** `pipeline_id` in the list of runs needs `scans:ci:read`; the narrow permission gets 400.
 
 ## Acceptance scenarios
@@ -91,5 +91,5 @@ Permission "View CI Runs Only". CI/CD page as in R8. No new setting.
 | R6 | `permission.TestRoleTemplates_CIRunsForTheFixer`, `permission.TestRoleTemplates_VersionPinned`, `unit.TestRoleTemplate_CIRunsAreOfferedNotGiven` |
 | R7 | `permission.TestCovers`, `accesscontrol.TestMayCarry_WiderCoversNarrow` |
 | R8 | `ci-cd-integration.test.tsx`, `ci-runners.test.tsx` |
-| R9 | `postgres.TestFindingProvenance_RunsOfTheFindingsRepositoryOnly` |
+| R9 | `postgres.TestFindingProvenance_RunsFollowTheScopeOfTheRunsRepository`, `handler.TestGetFinding_ProvenanceBranchesAndRunsByPermission` |
 | R10 | `handler.TestCIRunNarrow_NoPipelineFilter` |
