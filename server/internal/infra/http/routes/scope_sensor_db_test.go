@@ -282,6 +282,23 @@ func TestScopeSensor_EmptyZone_DB(t *testing.T) {
 	}
 }
 
+// A zone whose only sensor is revoked reaches nothing: the entry says so and
+// the chosen sensor joins that zone.
+func TestScopeSensor_RevokedSensor_DB(t *testing.T) {
+	h := newReachHarness(t)
+	old, s := h.sensor(h.org), h.sensor(h.org)
+	e := h.add(h.owner, "10.1.0.0/16", old)
+	expectSensor(t, "reached", h.get(h.owner, e.ID), "active", scopereach.NotNeeded)
+	h.exec(`UPDATE sensors SET status = 'revoked' WHERE id = $1`, old)
+	expectSensor(t, "sensor revoked", h.get(h.owner, e.ID), "active", scopereach.Missing)
+	out := h.call(h.owner, http.MethodPost, scopeTargetsPath+"/"+e.ID+"/sensor", fmt.Sprintf(`{"sensor_id":%q}`, s), http.StatusOK)
+	expectSensor(t, "chosen again", out, "active", scopereach.Applied)
+	expectSensor(t, "read back", h.get(h.owner, e.ID), "active", scopereach.NotNeeded)
+	if got := h.zoneList(); len(got) != 1 || !strings.Contains(got[0], s) {
+		t.Fatalf("zones = %v", got)
+	}
+}
+
 // Scenario 6: the choice waits with the entry.
 func TestScopeSensor_Approval_DB(t *testing.T) {
 	h := newReachHarness(t)

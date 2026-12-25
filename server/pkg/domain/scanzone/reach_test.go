@@ -37,6 +37,34 @@ func TestPrivateRanges(t *testing.T) {
 	}
 }
 
+// A revoked sensor stays assigned to its zones but reaches nothing.
+func TestReach_RevokedSensorDoesNotCount(t *testing.T) {
+	tenant, old, a := shared.NewID(), shared.NewID(), shared.NewID()
+	ps, err := PrivateRanges("10.1.0.0/16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := reachZone(t, tenant, "office", "10.0.0.0/8", 0, old)
+	z.RevokedSensorIDs = []shared.ID{old}
+	if got := WithoutSensor([]*Zone{z}, ps); len(got) != 1 {
+		t.Fatalf("a zone with only a revoked sensor: without a sensor %v", got)
+	}
+	r, err := PlanReach([]*Zone{z}, ps, tenant, a, "this-server", nil)
+	if err != nil || len(r.Assign) != 1 || r.Assign[0] != z || r.Create != nil || r.Extend != nil {
+		t.Fatalf("%+v %v", r, err)
+	}
+	// Next to a sensor that works it changes nothing, and the zone is that
+	// sensor's own.
+	z.SensorIDs = []shared.ID{old, a}
+	if got := WithoutSensor([]*Zone{z}, ps); len(got) != 0 {
+		t.Fatalf("a zone with a working sensor: %v", got)
+	}
+	other, _ := PrivateRanges("192.168.0.0/16")
+	if r, err = PlanReach([]*Zone{z}, other, tenant, a, "this-server", nil); err != nil || r.Extend == nil || r.Create != nil {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
 func TestPlanReach(t *testing.T) {
 	tenant, a, b := shared.NewID(), shared.NewID(), shared.NewID()
 	plan := func(t *testing.T, zones []*Zone, pattern string) *Reach {
