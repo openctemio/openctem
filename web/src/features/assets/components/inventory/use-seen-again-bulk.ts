@@ -18,14 +18,13 @@ export function useSeenAgainBulk(selected: Asset[], onDone?: () => void): Action
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const idsOf = (reasons: string[]) =>
-    selected.filter((a) => reasons.includes(seenAgainReason(a.outOfScopeKind) ?? '')).map((a) => a.id)
+    selected
+      .filter((a) => reasons.includes(seenAgainReason(a.outOfScopeKind) ?? ''))
+      .map((a) => a.id)
   const seen = idsOf(['archived', 'retired'])
   const archived = idsOf(['archived'])
 
-  const run = async (
-    work: () => Promise<{ updated: number }>,
-    done: (count: number) => string
-  ) => {
+  const run = async (work: () => Promise<{ updated: number }>, done: (count: number) => string) => {
     setBusy(true)
     try {
       const { updated } = await work()
@@ -43,7 +42,9 @@ export function useSeenAgainBulk(selected: Asset[], onDone?: () => void): Action
   }
   const disabledReason = (ids: string[]) =>
     ids.length > MAX_BULK_STATUS
-      ? t('assets.triage.archive.tooMany', 'Select at most {max} at once.', { max: MAX_BULK_STATUS })
+      ? t('assets.triage.archive.tooMany', 'Select at most {max} at once.', {
+          max: MAX_BULK_STATUS,
+        })
       : busy
         ? t('assets.bulk.busy', 'Another change is running')
         : undefined

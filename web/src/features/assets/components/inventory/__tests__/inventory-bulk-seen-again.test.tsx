@@ -63,7 +63,12 @@ beforeEach(() => {
   api.setAssetsStatus.mockResolvedValue({ updated: 1, failed: 0 })
 })
 
-const mixed = [asset('a', 'archived_seen'), asset('r', 'retired_seen'), asset('n'), asset('h', 'archived')]
+const mixed = [
+  asset('a', 'archived_seen'),
+  asset('r', 'retired_seen'),
+  asset('n'),
+  asset('h', 'archived'),
+]
 
 describe('assets seen again, answered for a selection', () => {
   it('keeps hidden only those that were seen again', async () => {
