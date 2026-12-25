@@ -59,7 +59,9 @@ func fullCIRun(tenant shared.ID) *cirun.Run {
 				{"code":"severity","message":"FINDING lib","package":"FINDING-lib","package_version":"1","fixed_version":"2","severity":"high","count":2},
 				{"code":"secret","message":"FINDING key","secret_type":"FINDING-kind","severity":"critical"},
 				{"code":"scan_failure","message":"1 scanner failed"},
-				{"code":"override","message":"HIDDEN break-glass words"}],
+				{"code":"override","message":"HIDDEN break-glass words"},
+				{"code":"not_shown","message":"2 more: https://console.example.com/FINDINGS","url":"https://console.example.com/FINDINGS"},
+				{"code":"not_placed_yet","message":"FINDING of a new kind"}],
 			"summary":{"evaluated":3,"new":3,"pre_existing":0,"accepted":0,"blocking":3},
 			"policy":{"source":"HIDDEN-source","mode":"HIDDEN-mode","fail_on_severity":"HIDDEN-severity","new_findings_only":true,"fail_on_kev":true},
 			"baseline":{"branch":"main","known":true},
@@ -155,10 +157,10 @@ func TestCIRunNarrow_FindingsNeedTheirPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := got.VerdictDetail
-	if got.Verdict != cirun.VerdictFail || got.FindingsCount != 3 || v == nil || v.Summary.Blocking != 3 || len(v.Reasons) != 5 {
+	if got.Verdict != cirun.VerdictFail || got.FindingsCount != 3 || v == nil || v.Summary.Blocking != 3 || len(v.Reasons) != 7 {
 		t.Fatalf("the verdict and the counts stay: %s", body)
 	}
-	if v.Reasons[1].Severity != "high" || v.Reasons[1].Count != 2 || v.Reasons[3].Message != "1 scanner failed" {
+	if v.Reasons[1].Severity != "high" || v.Reasons[1].Count != 2 || v.Reasons[3].Message != "1 scanner failed" || v.Reasons[5].Message != "2 more" {
 		t.Errorf("reasons = %+v", v.Reasons)
 	}
 }

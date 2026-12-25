@@ -105,12 +105,13 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// missing returns the permissions a refusal names, nil when the
-	// permission gate let the call through.
-	missing := func(p permission.Permission, method, path string) (out []string) {
+	// allowed reports whether the permission gate let the call through. A
+	// refusal counts only when it names permissions: any other 401, 403 or
+	// 404 means the call never reached the gate.
+	allowed := func(p permission.Permission, method, path string) (ok bool) {
 		defer func() {
 			if recover() != nil {
-				out = nil // a zero handler panics on its nil service: past the gate
+				ok = true // a zero handler panics on its nil service: past the gate
 			}
 		}()
 		req := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader("{}"))
@@ -118,16 +119,17 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 		req.Header.Set("X-Test-Perms", p.String())
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
-		if rec.Code == http.StatusUnauthorized {
-			t.Fatalf("%s %s: 401, the test never reached the permission gate: %s", method, path, rec.Body.String())
-		}
 		var ref struct {
-			Details struct {
-				Missing []string `json:"missing_permissions"`
-			} `json:"details"`
+			Details middleware.PermissionDeniedDetails `json:"details"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &ref)
-		return ref.Details.Missing
+		if len(ref.Details.MissingPermissions)+len(ref.Details.AnyOf) > 0 {
+			return false
+		}
+		if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden || rec.Code == http.StatusNotFound {
+			t.Errorf("%s %s with %s never reached the permission gate: %d %s", method, path, p, rec.Code, rec.Body.String())
+		}
+		return true
 	}
 
 	seen := map[string]bool{}
@@ -149,9 +151,8 @@ func TestCIRoutes_EveryRouteHasItsPlace(t *testing.T) {
 			path += "/"
 		}
 		for _, p := range []permission.Permission{permission.CIRead, permission.CIRunsRead, permission.CIWrite, permission.CIPolicy, permission.CIOverride} {
-			got := missing(p, method, path)
-			if accepted := slices.Contains(want, p); accepted != (len(got) == 0) {
-				t.Errorf("%s with %s: accepted=%v, want %v (refusal names %v)", key, p, len(got) == 0, accepted, got)
+			if got, accepted := allowed(p, method, path), slices.Contains(want, p); got != accepted {
+				t.Errorf("%s with %s: accepted=%v, want %v", key, p, got, accepted)
 			}
 		}
 		return nil

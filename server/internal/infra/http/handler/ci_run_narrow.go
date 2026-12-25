@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"strings"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -81,14 +82,23 @@ func narrowVerdict(v *cirunapp.Verdict, findings bool) *cirunapp.Verdict {
 
 // narrowReason leaves out what the caller may not read: the words of a
 // break-glass, and without findings:read everything that tells which finding
-// a reason is about.
+// a reason is about. Without it only the codes that speak about the run keep
+// their words, so a new code is closed until it is placed here.
 func narrowReason(r cirun.GateReason, findings bool) cirun.GateReason {
-	switch {
-	case r.Code == cirun.ReasonOverride:
+	if r.Code == cirun.ReasonOverride {
 		return cirun.GateReason{Code: r.Code, Message: "a break-glass by an administrator lets this commit pass"}
-	case findings:
+	}
+	if findings {
 		return r
-	case r.FindingID == "" && r.Fingerprint == "" && r.Title == "" && r.File == "" && r.RuleID == "" && r.Package == "":
+	}
+	switch r.Code {
+	case cirun.ReasonScanFailure, cirun.ReasonUploadNotApplied, cirun.ReasonMissingCapability, cirun.ReasonCapabilityFailed,
+		cirun.ReasonNoResults, cirun.ReasonNotJudged, cirun.ReasonNoBaseline, cirun.ReasonBaselineEstablished,
+		cirun.ReasonTooManyFindings, cirun.ReasonNotShown:
+		// The link leads to the findings, and the text repeats it.
+		if r.URL != "" {
+			r.Message, r.URL = strings.TrimSuffix(r.Message, ": "+r.URL), ""
+		}
 		return r
 	}
 	return cirun.GateReason{Code: r.Code, Severity: r.Severity, Count: r.Count, Mode: r.Mode, PreExisting: r.PreExisting,
