@@ -240,6 +240,10 @@ export function handleApiError(
   // one slips through we swallow the toast (still logged above). Real RBAC
   // denials (FORBIDDEN) keep their toast.
   // IP allowlist blocks share one de-duplicated toast with the API client.
+  // The same words again replace the toast that already shows them: a page
+  // whose reads all fail for one reason says it once.
+  const say = (title: string, options: { description: string }) =>
+    toast.error(title, { id: `api-error:${title}:${options.description}`, ...options })
   if (showToast && apiError.code === IP_NOT_ALLOWED_CODE) {
     notifyIpNotAllowed()
   } else if (showToast && isOrganizationMismatch(apiError)) {
@@ -252,29 +256,29 @@ export function handleApiError(
   } else if (showToast && isReadOnlyModuleError(apiError)) {
     // Unlike a module that is off (its pages are hidden), a module in
     // read-only grace shows its pages, so a refused save must say why.
-    toast.error(t('errors.title.readOnly', 'Read-only'), { description: message })
+    say(t('errors.title.readOnly', 'Read-only'), { description: message })
   } else if (showToast && apiError.code !== 'MODULE_NOT_ENABLED') {
     // Different toast types based on error
     if (apiError.code === APPROVAL_REQUIRED_CODE) {
       // The server message says who can approve and what to do instead.
-      toast.error(t('errors.title.approvalRequired', 'Approval required'), {
+      say(t('errors.title.approvalRequired', 'Approval required'), {
         description: message,
       })
     } else if (apiError.code === 'FORBIDDEN' && describePermissionDenied(apiError.details)) {
       // The refusal named the missing permission or role.
-      toast.error(t('errors.title.permissionNeeded', 'Permission needed'), {
+      say(t('errors.title.permissionNeeded', 'Permission needed'), {
         description: message,
       })
     } else if (apiError.isAuthError()) {
-      toast.error(t('errors.title.signIn', 'Sign-in needed'), {
+      say(t('errors.title.signIn', 'Sign-in needed'), {
         description: message,
       })
     } else if (apiError.isValidationError()) {
-      toast.error(t('errors.title.validation', 'Check the entered values'), {
+      say(t('errors.title.validation', 'Check the entered values'), {
         description: message,
       })
     } else if (apiError.isNotFoundError()) {
-      toast.error(t('errors.title.notFound', 'Not found'), {
+      say(t('errors.title.notFound', 'Not found'), {
         description: message,
       })
     } else if (apiError.isServerError()) {
@@ -286,7 +290,7 @@ export function handleApiError(
         description: message,
       })
     } else {
-      toast.error(t('errors.title.generic', 'Error'), {
+      say(t('errors.title.generic', 'Error'), {
         description: message,
       })
     }

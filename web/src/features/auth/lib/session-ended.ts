@@ -22,6 +22,8 @@ export function sessionEndReason(code: string | undefined): SessionEndReason | u
       return 'session_reused'
     case 'REFRESH_TOKEN_EXPIRED':
     case 'SESSION_EXPIRED':
+    // The refresh cookie itself is gone: the browser dropped it after days away.
+    case 'NO_REFRESH_TOKEN':
       return 'session_expired'
     case 'REFRESH_TOKEN_REVOKED':
     case 'REFRESH_TOKEN_INVALID':
