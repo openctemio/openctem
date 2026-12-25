@@ -33,6 +33,8 @@ export interface ApiTriageResult {
   not_filed?: string
   /** Where a run stands that has not ended; the time is in seconds. */
   waiting?: { about_seconds?: number }
+  /** The last completed result while this one, the latest, is not completed. */
+  last_answer?: ApiTriageResult
 }
 
 /**

@@ -302,8 +302,8 @@ var Registry = []Definition{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "triage operates on findings"},
 			{ModuleID: ModuleThreatIntel, Type: DependencySoft, Reason: "triage uses KEV/EPSS context when scoring"},
 		},
-		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai"},
-		Jobs:   []string{"AIAgentSweepController"},
+		Routes: []string{"/api/v1/findings/{}/ai-triage", "/api/v1/findings/ai-triage", "/api/v1/findings/ai-checks", "/api/v1/findings/{}/ai-check", "/api/v1/findings/{}/ai", "/api/v1/organization/settings/ai/queue", "/api/v1/ai"},
+		Jobs:   []string{"AIAgentSweepController", "AICheckEmailController"},
 	},
 	{
 		ID: ModuleSLA, Slug: "sla", Name: "SLA Management",

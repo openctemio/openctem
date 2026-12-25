@@ -212,3 +212,30 @@ func TestEvidence_StopIsAuditedByWhatItRemoved(t *testing.T) {
 		t.Fatalf("%d audit entries", len(rows.rows))
 	}
 }
+
+type countedSource struct{ reads int }
+
+func (c *countedSource) ForFinding(context.Context, *vulnerability.Finding, tenant.AIConnection, aipolicy.Class, []string) (aievidence.Evidence, error) {
+	c.reads++
+	return aievidence.Evidence{}, nil
+}
+
+// The masker and the names of the asset need nothing of what was recorded.
+func TestMaskerInput_ReadsNoRecords(t *testing.T) {
+	s, repo, _, tid, f, _ := realDataFixture(t, ownModel())
+	c := &countedSource{}
+	s.SetEvidence(c, repo)
+	in, err := s.MaskerInput(t.Context(), tid, f, aipolicy.ClassRestricted, *repo.conn, make([]byte, aimask.KeySize))
+	if err != nil || in.Evidence != nil {
+		t.Fatalf("%+v %v", in.Evidence, err)
+	}
+	if _, err := s.AssetNames(t.Context(), tid, f); err != nil {
+		t.Fatal(err)
+	}
+	if c.reads != 0 {
+		t.Errorf("%d reads", c.reads)
+	}
+	if in, err = s.BundleInput(t.Context(), tid, f, aipolicy.ClassRestricted, *repo.conn, make([]byte, aimask.KeySize)); err != nil || in.Evidence == nil || c.reads != 1 {
+		t.Errorf("with evidence: %+v, %d reads, %v", in.Evidence, c.reads, err)
+	}
+}

@@ -983,6 +983,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 
 		// AI Triage (always initialized - handler returns 503 if service is nil)
 		AITriage:    handler.NewAITriageHandler(svc.AITriage, log),
+		AICheck:     aiCheckHandler(svc, vulnHandler, log),
 		AIAnalysis:  aiAnalysisHandler(svc.AIAnalysis, svc.AIExecutor, svc.AIKnowledge, log),
 		AIKnowledge: handler.NewAIKnowledgeHandler(svc.AIKnowledge, log),
 
@@ -1267,6 +1268,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.Entitlement != nil {
 		handlers.Limits = handler.NewLimitsHandler(svc.Entitlement, adminConsoleSvc, log)
 		handlers.Limits.SetAccountPortalURL(cfg.AccountPortalURL)
+	}
+	if svc.AIBudget != nil {
+		handlers.AdminAIBudget = handler.NewAdminAIBudgetHandler(svc.AIBudget, repos.AdminAuditLog, log)
 	}
 	// Security overview: posture checks for owners and administrators. A nil
 	// source omits the checks that need it.
