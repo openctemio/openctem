@@ -2262,10 +2262,7 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	// Create the repository extension
 	repoExt, err := assetdom.NewRepositoryExtension(a.ID(), input.FullName, visibility)
 	if err != nil {
-		// Rollback: delete the asset if extension creation fails
-		if deleteErr := s.repo.Delete(ctx, tenantID, a.ID(), nil); deleteErr != nil {
-			s.logger.Error("rollback delete failed after extension creation error", "assetID", a.ID(), "error", deleteErr)
-		}
+		s.dropNewRepository(ctx, a, "extension creation")
 		return nil, nil, none, fmt.Errorf("failed to create repository extension: %w", err)
 	}
 
@@ -2273,23 +2270,28 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	applyRepoExtensionFields(repoExt, input)
 
 	if err := s.repoExtRepo.Create(ctx, repoExt); err != nil {
-		// Rollback: delete the asset if extension creation fails
-		if deleteErr := s.repo.Delete(ctx, tenantID, a.ID(), nil); deleteErr != nil {
-			s.logger.Error("rollback delete failed after repo extension save error", "assetID", a.ID(), "error", deleteErr)
-		}
+		s.dropNewRepository(ctx, a, "repo extension save")
 		return nil, nil, none, fmt.Errorf("failed to create repository extension: %w", err)
 	}
 
 	moved, err := s.saveGivenDefault(ctx, repoExt, input, false)
 	if err != nil {
-		if deleteErr := s.repo.Delete(ctx, tenantID, a.ID(), nil); deleteErr != nil {
-			s.logger.Error("rollback delete failed after default branch error", "assetID", a.ID(), "error", deleteErr)
-		}
+		s.dropNewRepository(ctx, a, "default branch")
 		return nil, nil, none, err
 	}
 
 	s.logger.Info("repository asset created", "id", a.ID().String(), "name", logger.SanitizeValue(a.Name()), "fullName", logger.SanitizeValue(input.FullName))
 	return a, repoExt, CreateOutcome{DefaultBranch: moved}, nil
+}
+
+// dropNewRepository deletes the asset of an add that could not be finished.
+// It runs to its end when the request was cancelled.
+func (s *AssetService) dropNewRepository(ctx context.Context, a *assetdom.Asset, after string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := s.repo.Delete(ctx, a.TenantID(), a.ID(), nil); err != nil {
+		s.logger.Error("rollback delete failed", "after", after, "assetID", a.ID(), "error", err)
+	}
 }
 
 // applyRepoExtensionFields applies optional fields to a repository extension.

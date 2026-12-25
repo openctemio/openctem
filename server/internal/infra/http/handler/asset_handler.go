@@ -1656,7 +1656,8 @@ type UpdateRepositoryExtensionRequest struct {
 	CloneURL        *string `json:"clone_url" validate:"omitempty,url"`
 	WebURL          *string `json:"web_url" validate:"omitempty,url"`
 	SSHURL          *string `json:"ssh_url" validate:"omitempty,max=500"`
-	DefaultBranch   *string `json:"default_branch" validate:"omitempty,max=100"`
+	// The repository's default branch from now on. Empty: no change.
+	DefaultBranch *string `json:"default_branch" validate:"omitempty,max=100"`
 	// Who named default_branch, as in the create request.
 	DefaultBranchSource  string           `json:"default_branch_source" validate:"omitempty,oneof=code_host" enums:"code_host"`
 	Visibility           *string          `json:"visibility" validate:"omitempty"`
@@ -1887,7 +1888,7 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 
 // UpdateRepository handles PUT /api/v1/assets/{id}/repository
 // @Summary      Update repository extension
-// @Description  Updates the repository extension for an asset. A default_branch becomes the repository's default branch; one the code host names (default_branch_source) never replaces one a person chose.
+// @Description  Updates the repository extension for an asset. A default_branch becomes the repository's default branch (empty: no change); one the code host names (default_branch_source) never replaces one a person chose.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json

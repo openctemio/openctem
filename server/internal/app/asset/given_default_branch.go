@@ -137,8 +137,10 @@ func (s *AssetService) branchNamed(ctx context.Context, repositoryID shared.ID, 
 }
 
 // sameRepository says whether an add request names the stored repository
-// itself: the same id at the code host, or the same full path at the same
-// host. Only then does the request's default branch count for it.
+// itself: the same id at the same host, or the same full path unless the hosts
+// differ. An id alone says nothing: every kind of code host can be
+// self-hosted, and two servers number their repositories alike. Only then
+// does the request's default branch count for it.
 func sameRepository(a *assetdom.Asset, ext *assetdom.RepositoryExtension, input CreateRepositoryAssetInput) bool {
 	host := hostOf(input.CloneURL, input.WebURL)
 	stored, storedHost := []string{a.Name(), a.ExternalID()}, ""
@@ -148,7 +150,8 @@ func sameRepository(a *assetdom.Asset, ext *assetdom.RepositoryExtension, input 
 	if host != "" && storedHost != "" && !strings.EqualFold(host, storedHost) {
 		return false
 	}
-	if input.ExternalID != "" && a.ExternalID() == input.ExternalID && a.Provider() == assetdom.ParseProvider(input.Provider) {
+	sameHost := host != "" && storedHost != "" // equal, see above
+	if sameHost && input.ExternalID != "" && a.ExternalID() == input.ExternalID && a.Provider() == assetdom.ParseProvider(input.Provider) {
 		return true
 	}
 	for _, name := range stored {

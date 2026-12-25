@@ -27,6 +27,7 @@ import (
 
 type givenRig struct {
 	*defaultRig
+	svc    *assetapp.AssetService
 	assets *handler.AssetHandler
 	store  *postgres.BranchRepository
 }
@@ -42,7 +43,7 @@ func newGivenRig(t *testing.T) *givenRig {
 	}, log))
 	r.store = postgres.NewBranchRepository(r.db)
 	svc.SetBranchRepository(r.store)
-	r.assets = handler.NewAssetHandler(svc, validator.New(), log)
+	r.svc, r.assets = svc, handler.NewAssetHandler(svc, validator.New(), log)
 	return r
 }
 
@@ -206,6 +207,36 @@ func TestGivenDefault_Update(t *testing.T) {
 	r.wantDefault(t, "main", "admin")
 	put(map[string]any{"language": "Go"})
 	r.wantDefault(t, "main", "admin")
+	if out := put(map[string]any{"default_branch": ""}); shownDefault(out) != "main" {
+		t.Errorf("an empty name is no change, the answer names %q", shownDefault(out))
+	}
+	r.wantDefault(t, "main", "admin")
+}
+
+// gone is a store whose caller leaves while the default branch is set.
+type gone struct {
+	branch.Repository
+	leave func()
+}
+
+func (g gone) GetDefaultBranch(ctx context.Context, _ shared.ID) (*branch.Branch, error) {
+	g.leave()
+	return nil, ctx.Err()
+}
+
+// A request that ends halfway leaves no repository behind.
+func TestGivenDefault_CancelledAddLeavesNothing(t *testing.T) {
+	r := newGivenRig(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.svc.SetBranchRepository(gone{r.store, cancel})
+	if _, _, err := r.svc.CreateRepositoryAsset(ctx, assetapp.CreateRepositoryAssetInput{TenantID: r.tenant.String(),
+		Name: "shop", FullName: "acme/shop", Criticality: "medium", DefaultBranch: "main"}); err == nil {
+		t.Fatal("the add went through, want an error")
+	}
+	if n := r.count(`SELECT count(*) FROM assets WHERE tenant_id = $1`, r.tenant.String()); n != 0 {
+		t.Errorf("%d repositories left behind, want none", n)
+	}
 }
 
 // The field makes a name weaker, never stronger; anything else is refused and
