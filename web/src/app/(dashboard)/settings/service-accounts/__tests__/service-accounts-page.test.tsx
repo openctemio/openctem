@@ -10,6 +10,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
+const mockGet = vi.fn()
+vi.mock('@/lib/api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/client')>()),
+  get: (...a: unknown[]) => mockGet(...a),
+}))
 const mockCreateAccount = vi.fn()
 const mockDeleteAccount = vi.fn()
 const mockCreateKey = vi.fn()
@@ -96,6 +101,7 @@ describe('ServiceAccountsPage', () => {
     mayMutate = true
     listError = undefined
     window.history.replaceState(null, '', '/settings/service-accounts')
+    mockGet.mockImplementation(async () => ({}))
   })
 
   it('creates a service account from the empty state', async () => {
@@ -137,6 +143,22 @@ describe('ServiceAccountsPage', () => {
       expect.objectContaining({ name: 'connector', scopes: ['assets:read', 'findings:read'] })
     )
     expect(await screen.findByText('oct_secret_for_sa')).toBeInTheDocument()
+  })
+
+  it.each([
+    [0, 'sa-none', 'This key will see 0 assets'],
+    [12, 'sa-some', 'This key will see 12 assets'],
+  ])('says before the key is made that it will see %i assets', async (count, id, words) => {
+    accounts = [{ ...account, id }]
+    mockGet.mockImplementation(async (url: string) =>
+      url === `/api/v1/service-accounts/${id}/api-keys/reach` ? { visible_assets: count } : {}
+    )
+    render(<ServiceAccountsPage />)
+    await userEvent.click(screen.getByRole('link', { name: 'SIEM export' }))
+    await userEvent.click(await screen.findByRole('button', { name: /generate key/i }))
+    const note = await screen.findByTestId('key-reach')
+    expect(note).toHaveTextContent(words)
+    expect(note).toHaveTextContent("service account's teams")
   })
 
   it('deletes an account only after confirmation', async () => {

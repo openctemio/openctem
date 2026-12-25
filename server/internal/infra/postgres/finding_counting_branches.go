@@ -32,7 +32,8 @@ func openOnOtherCountingBranchSQL(alias string) string {
 
 // AutoFixStaleBranchOccurrences is AutoResolveStaleBranchOccurrences that
 // returns the findings whose occurrence on the branch it marked auto_fixed.
-// An occurrence last reported with other rules stays open (rulesKeptSQL).
+// An occurrence last reported with other rules or by a job with other checks stays
+// open (rulesKeptSQL, sameChecksSQL).
 func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, tenantID, branchID shared.ID, toolName, scanID string) ([]shared.ID, error) {
 	// Guard: with an empty scan id the `last_seen_scan_id IS DISTINCT FROM $4`
 	// test matches occurrences last seen under any non-empty scan (and the ones
@@ -59,9 +60,12 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 			  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 			  AND o.last_seen_scan_id IS DISTINCT FROM $4
 		), reports AS MATERIALIZED (
-			SELECT d.scan_id, d.source, `+rulesKeptSQL("d.source", "d.prev", "d.cur")+` AS kept
+			SELECT d.scan_id, d.source, COALESCE(NULLIF(`+rulesKeptSQL("d.source", "d.prev", "d.cur")+`, ''),
+				-- An upload has no job to compare; a scan job must repeat the checks.
+				CASE WHEN d.run IS NOT NULL THEN `+sameChecksSQL("d.scan_id", "d.run")+` END, '') AS kept
 			FROM (
-				SELECT g.scan_id, g.source, `+reportToolSQL("g.scan_id")+` AS prev, `+reportToolSQL("$4")+` AS cur
+				SELECT g.scan_id, g.source, `+reportToolSQL("g.scan_id")+` AS prev, `+reportToolSQL("$4")+` AS cur,
+					(SELECT rr.command_id::text FROM ingest_reports rr WHERE rr.tenant_id = $1 AND rr.report_id::text = $4 ORDER BY rr.received_at DESC LIMIT 1) AS run
 				FROM (SELECT DISTINCT last_seen_scan_id::text AS scan_id, source FROM gone) g
 				OFFSET 0
 			) d

@@ -398,6 +398,33 @@ describe('TriageMode', () => {
     })
   })
 
+  it('opened without a query it is the Needs triage queue of the button', async () => {
+    window.history.replaceState(null, '', '/findings/triage')
+    seed(1)
+    await ready()
+    expect(fetchTriageWindow).toHaveBeenCalledWith('status=new&informational=false', 1)
+  })
+
+  it('says why the finding has its priority and what fixes it', async () => {
+    seed(1)
+    findings.set(
+      id(1),
+      api(1, {
+        priority_class: 'P1',
+        priority_class_reason: 'high severity, reachable',
+        remediation: { recommendation: 'Use Argon2id for stored passwords.' },
+      } as Partial<ApiFinding>)
+    )
+    await ready()
+    const why = document.querySelector('[data-slot="finding-why"]')
+    expect(why).toHaveTextContent('High severity, reachable.')
+    // The due date is a fact of its own here; the window would cost a read.
+    expect(why?.querySelector('[data-slot="priority-class-sla"]')).toBeNull()
+    expect(document.querySelector('[data-slot="finding-fix"]')).toHaveTextContent(
+      'Use Argon2id for stored passwords.'
+    )
+  })
+
   it('moving on costs one read per finding', async () => {
     seed(6)
     await ready()
@@ -561,6 +588,34 @@ describe('TriageMode decisions, part 2', () => {
     // leaves the stack once that is read, before anyone presses u.
     await waitFor(() => expect(screen.getByRole('button', { name: /^Undo last/ })).toBeDisabled())
     expect(screen.getByRole('button', { name: /^Undo last/ })).toHaveTextContent('0 to undo')
+  })
+
+  it('u names the confirmed finding it cannot undo, and leaves the decision before it alone', async () => {
+    seed(3)
+    await ready()
+    press('o')
+    await screen.findByRole('heading', { name: 'Finding 2' })
+    press('c')
+    await screen.findByRole('heading', { name: 'Finding 3' })
+    const button = screen.getByRole('button', { name: /^Undo last/ })
+    await waitFor(() => expect(button).toHaveTextContent('1 to undo'))
+    writeFindingAssignee.mockClear()
+    const { toast } = await import('sonner')
+    vi.mocked(toast.info).mockClear()
+
+    press('u')
+    await waitFor(() =>
+      expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
+        'Not undone: "Finding 2" stays Confirmed. Open the finding to change it.'
+      )
+    )
+    expect(writeFindingAssignee).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 3' })).toBeInTheDocument()
+
+    // The next press undoes the one before it.
+    press('u')
+    await screen.findByRole('heading', { name: 'Finding 1' })
+    expect(writeFindingAssignee).toHaveBeenCalledTimes(1)
   })
 
   it('a confirm the lifecycle can reverse stays counted', async () => {

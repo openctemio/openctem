@@ -18,6 +18,7 @@
   "sla.list.openInFindings": "Open in Findings",
   "sla.list.title": "Past due findings",
   "sla.loadError": "SLA compliance",
+  "sla.noDeadline": "{count, plural, one {# more open finding has no SLA deadline.} other {# more open findings have no SLA deadline.}}",
   "sla.severity.description": "Open findings past their SLA deadline.",
   "sla.severity.empty": "Nothing is past due",
   "sla.severity.title": "Past due by severity",

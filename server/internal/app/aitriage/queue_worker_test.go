@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -52,6 +53,7 @@ func (q *memQueue) add(row *aitriagedom.TriageResult, lane aitriagedom.Lane, peo
 	defer q.mu.Unlock()
 	r := &memRun{row: row, lane: lane, people: people, due: time.Now(), asked: time.Now()}
 	r.Run, r.Tenant, r.Finding, r.Automatic = row.ID(), row.TenantID(), row.FindingID(), lane == aitriagedom.LaneAutomatic
+	r.Check = lane == aitriagedom.LaneCheck
 	if len(people) > 0 {
 		r.person = people[0]
 	}
@@ -469,15 +471,15 @@ func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
 		notFiled string
 		calls    int64
 	}{
-		"one of two":                       {leaves: 1, filed: 1, calls: 2},
+		"one of two":                       {leaves: 1, filed: 1, calls: 3},
 		"both":                             {leaves: 2, notFiled: aitriagedom.NotFiledRights, calls: 1},
 		"both, during the second question": {leaves: 2, during: 1, notFiled: aitriagedom.NotFiledRights, calls: 2},
+		"both, during the third question":  {leaves: 2, during: 2, notFiled: aitriagedom.NotFiledRights, calls: 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				people := []shared.ID{shared.NewID(), shared.NewID()}
-				model := &smallModel{size: 1, takes: time.Second, says: fpTriageAs(vulnerability.SeverityMedium),
-					second: `{"false_positive":true,"severity":"info"}`}
+				model := &smallModel{size: 1, takes: time.Second, says: fpTriageAs(vulnerability.SeverityMedium), ground: says("likely_false_positive", notThere)}
 				r := newWorkerRig(t, model)
 				model.fail = func(call int64) error {
 					if call != tc.during {
@@ -492,7 +494,10 @@ func TestQueueWorker_RightsWhenTheResultIsUsed(t *testing.T) {
 				}
 				proposer := &countingProposer{}
 				r.svc.SetFalsePositiveProposer(proposer)
-				r.svc.SetUseCases(fakeUseCases{set: autoApply()})
+				r.svc.SetCheckQuestions(nil, webEvidence(true))
+				set := autoApply()
+				set.Ceiling = "restricted"
+				r.svc.SetUseCases(fakeUseCases{set: set})
 				f, err := vulnerability.NewFinding(r.tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityMedium, "msg")
 				require.NoError(t, err)
 				f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
@@ -601,43 +606,92 @@ func TestQueueWorker_OneBadFindingHoldsNobodyUp(t *testing.T) {
 	})
 }
 
-// A finding whose call the provider answers with an error of its server, or as
-// overload, each time looks like a provider that is away. It is tried again
-// behind the others, or it would hold up everything else its person asked for, for
-// a day. Requests of other people have their own turns.
-func TestQueueWorker_AFindingTheProviderFailsOnLetsOthersGoFirst(t *testing.T) {
-	for name, fails := range map[string]error{"server error": llm.ErrUnavailable, "overloaded": llm.ErrRateLimited} {
-		t.Run(name, func(t *testing.T) {
+// A model that never answers does not hold a run for ever, although its worker
+// lives and renews the claim. Like any call that timed out it is tried once more.
+func TestQueueWorker_AModelThatNeverAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 1, hangs: true})
+		x := r.press(aitriagedom.LanePress, shared.NewID())
+		w := r.replica(t.Context())
+		r.until(aitriagedom.MaxClaims*(aitriagedom.MaxClaimTime+2*time.Minute), r.settled)
+		require.Equal(t, aitriagedom.TriageStatusFailed, x.row.Status())
+		require.Equal(t, FailTimeout, x.row.ErrorMessage())
+		require.EqualValues(t, 1+maxTimeoutRetries, r.model.calls.Load())
+		w.Stop()
+	})
+}
+
+// A finding whose call is refused for overload each time is tried again behind
+// the others, or it would hold up everything else its person asked for, for a day.
+// It loses no try: the provider said that it has too much to do.
+func TestQueueWorker_ARefusedCallLetsOthersGoFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
+		person := shared.NewID()
+		bad := r.press(aitriagedom.LaneChosen, person)
+		r.model.fail = func(int64) error {
+			r.q.mu.Lock()
+			defer r.q.mu.Unlock()
+			if bad.row.Status() == aitriagedom.TriageStatusProcessing {
+				return llm.ErrRateLimited
+			}
+			return nil
+		}
+		others := make([]*memRun, 0, 20) // more than run at the same time
+		for range cap(others) {
+			others = append(others, r.press(aitriagedom.LaneChosen, person))
+		}
+		w := r.replica(t.Context())
+		time.Sleep(5 * time.Minute)
+		synctest.Wait()
+		r.q.mu.Lock()
+		for i, x := range others {
+			assert.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), "request %d behind it", i)
+		}
+		assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status())
+		assert.Zero(t, bad.Failed)
+		r.q.mu.Unlock()
+		w.Stop()
+	})
+}
+
+// Findings the provider fails on each time, while it answers the others: each ends
+// with its reason after four calls, the first of which can be an outage and costs
+// no try, and the rest is hardly later for it.
+func TestQueueWorker_FindingsTheProviderFailsOnEnd(t *testing.T) {
+	const all, breaks = 500, "this one breaks the server"
+	took := map[int]time.Duration{}
+	for _, bad := range []int{0, 1, 10} {
+		t.Run(strconv.Itoa(bad), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second})
-				person := shared.NewID()
-				bad := r.press(aitriagedom.LaneChosen, person)
-				r.model.fail = func(int64) error {
-					r.q.mu.Lock()
-					defer r.q.mu.Unlock()
-					if bad.row.Status() == aitriagedom.TriageStatusProcessing {
-						return fails
+				r := newWorkerRig(t, &smallModel{size: 5, takes: 5 * time.Second, breaksOn: breaks})
+				var failing []*memRun
+				began := time.Now()
+				for i := range all {
+					x := r.press(aitriagedom.LanePress, shared.NewID())
+					if bad > 0 && i%(all/bad) == 0 {
+						r.findings[x.Finding].SetTitle(breaks)
+						failing = append(failing, x)
 					}
-					return nil
-				}
-				others := make([]*memRun, 0, 20) // more than run at the same time
-				for range cap(others) {
-					others = append(others, r.press(aitriagedom.LaneChosen, person))
 				}
 				w := r.replica(t.Context())
-				time.Sleep(5 * time.Minute)
-				synctest.Wait()
-				r.q.mu.Lock()
-				for i, x := range others {
-					assert.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), "request %d behind it", i)
+				r.until(2*time.Hour, r.settled)
+				took[bad] = time.Since(began)
+				t.Logf("%d of %d fail each time: all ended after %s, %d calls", bad, all, took[bad], r.model.calls.Load())
+				require.Len(t, failing, bad)
+				for _, x := range r.q.runs {
+					if slices.Contains(failing, x) {
+						require.Equal(t, FailUnavailable, x.row.ErrorMessage())
+						continue
+					}
+					require.Equal(t, aitriagedom.TriageStatusCompleted, x.row.Status(), x.row.ErrorMessage())
 				}
-				assert.Equal(t, aitriagedom.TriageStatusPending, bad.row.Status(), "the provider can be away: no try is lost")
-				assert.Zero(t, bad.Failed)
-				r.q.mu.Unlock()
+				require.LessOrEqual(t, r.model.calls.Load(), int64(all+aitriagedom.MaxClaims*bad))
 				w.Stop()
 			})
 		})
 	}
+	require.Less(t, took[10], 2*took[0])
 }
 
 // After half an hour without the provider nobody waits much longer than the
@@ -687,4 +741,40 @@ func TestQueueWorker_AReplicaStops(t *testing.T) {
 		}
 		second.Stop()
 	})
+}
+
+// A question of an AI check answers and starts nothing: no request for a false
+// positive, no workflow. The same answer to a press files one.
+func TestQueueWorker_ACheckChangesNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		lane aitriagedom.Lane
+		does int
+	}{
+		"a press":            {aitriagedom.LanePress, 1},
+		"a check's question": {aitriagedom.LaneCheck, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newWorkerRig(t, &smallModel{size: 1, takes: time.Second, says: fpTriageAs(vulnerability.SeverityMedium), ground: says("likely_false_positive", notThere)})
+				proposer, workflows := &countingProposer{}, &countingDispatcher{}
+				r.svc.SetFalsePositiveProposer(proposer)
+				r.svc.SetWorkflowDispatcher(workflows)
+				set := autoApply()
+				set.Ceiling = "restricted"
+				r.svc.SetUseCases(fakeUseCases{set: set})
+				r.svc.SetCheckQuestions(&keptVerdicts{all: map[shared.ID]aicheck.Kept{}}, webEvidence(true))
+				f, err := vulnerability.NewFinding(r.tenantID, shared.NewID(), vulnerability.FindingSourceDAST, "tool", vulnerability.SeverityMedium, "msg")
+				require.NoError(t, err)
+				f.SetLocation("tests/fixtures/app.py", 7, 7, 0, 0) // the evidence of the verdict
+				r.findings[f.ID()] = f
+				run := r.q.add(r.pendingRow(t, f), tc.lane, shared.NewID())
+				w := r.replica(t.Context())
+				r.until(time.Minute, r.settled)
+				w.Stop()
+				require.Equal(t, aitriagedom.TriageStatusCompleted, run.row.Status())
+				require.Equal(t, tc.does, proposer.n)
+				require.Equal(t, tc.does, workflows.completed)
+			})
+		})
+	}
 }

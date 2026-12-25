@@ -742,6 +742,7 @@ authenticator code, and is audited.
 | Endpoint | Permission Required |
 |----------|---------------------|
 | `GET /api/v1/api-keys` · `/{id}` | `integrations:api_keys:read` — owner/admin see every key of the organization; anyone else sees **only their own keys** (another user's key reads as 404) |
+| `GET /api/v1/api-keys/reach` | `integrations:api_keys:write`: how many assets a new key of the caller would read (their own count, never another person's) |
 | `POST /api/v1/api-keys` · `/{id}/revoke` | `integrations:api_keys:write` (owner/admin); create also needs **step-up** |
 | `DELETE /api/v1/api-keys/{id}` | `integrations:api_keys:delete` (owner/admin) + **re-verification when the organization requires it** (sensitive) |
 | `GET /api/v1/organization/settings/api-keys` | `integrations:api_keys:read` or `:write`, or `settings:read` (the organization's maximum key lifetime; organization from the token) |
@@ -1022,7 +1023,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `GET /api/v1/organization/settings/domains` | owner or admin (`RequireAdmin`) + `settings:read` (the organization's own domains only) |
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
-| `POST /api/v1/auth/organization-deletion/cancel` | refresh-token session (body, or cookie + CSRF pair); the service requires an **active owner** of the organization (same 403 otherwise, existing or not); token-exchange rate limit |
+| `POST /api/v1/auth/organization-deletion/cancel` | refresh-token session (body, or cookie + CSRF pair); the service requires an **active owner** of the organization (same 403 otherwise, existing or not) whose session meets the organization's entry rules (`CheckEntryToStopDeletion`: a rule nobody can meet while the organization is closed is replaced by a sign-in within the last 10 minutes); token-exchange rate limit |
 | `POST /api/v1/organization/leave` | any member (`team:read`) + **re-verification when the organization requires it** (sensitive), for themselves in the credential's organization; refused for the only owner (RFC-104) |
 | `DELETE /api/v1/me/account` | the caller's own account + **step-up**; refused while the caller is the only owner of an organization (RFC-104) |
 
@@ -1729,6 +1730,17 @@ from exactly three sources:
 | **Group assignment**: the assets assigned to the user's active groups | `team:groups:write` (Groups → Assets, scope rules, or a *group* owner on an asset's Owners tab) | `asset_owners` rows with `group_id` × `group_members` |
 | **Explicit grant**: one user, one asset | `team:groups:write` (`/api/v1/assets/{id}/access-grants`); a member without full data access who creates an asset gets one automatically (source `creator`) | `asset_access_grants` (migration `000372`) |
 | **Ownership**: a `primary` or `secondary` *user* owner set by a person | `team:groups:write` on top of `assets:write` / `assets:delete` (an asset's Owners tab) | `v_asset_owner_scope` (migration `003053`) |
+
+**Asset groups named by a scan**: creating, importing or changing a scan, and
+the routing, workflow and approval previews, accept only an asset group the
+caller can read (`scan.Service.RequireReadableGroup`). Any other id is answered
+like one that does not exist: 404, and the approval preview leaves it out. A
+group already on the scan stays when the scan is saved again. API keys follow
+their own data scope.
+
+**Approving a scan** needs sight of every target of the request at that moment
+([scan-approval.md](scan-approval.md)); rejecting does not. Which target names
+a reader is shown is in [scan-run-names.md](scan-run-names.md).
 
 **Private program assets** (RFC-065 §15.3): the program-only assets of
 private bug-bounty programs, and their findings, are seen only by the
@@ -3171,6 +3183,8 @@ Routes: `GET /api/v1/service-accounts` (`team:members:read`), `POST` and
 custom role may carry it, and team:members:write alone no longer creates or
 deletes an integration identity). Its keys:
 `GET /{id}/api-keys` (owner or administrator only, plus `team:members:read` and `integrations:api_keys:read`),
+`GET /{id}/api-keys/reach` (`service_accounts:manage` and `integrations:api_keys:write`: how
+many assets a new key of the account would read),
 `POST /{id}/api-keys` (`service_accounts:manage` and `integrations:api_keys:write`, recent
 sign-in) and `DELETE /{id}/api-keys/{key_id}` (`service_accounts:manage` and
 `integrations:api_keys:delete`, recent sign-in). Another organization's account, a person,

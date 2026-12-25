@@ -120,6 +120,35 @@ a rebaseline re-signs each row in its own version.
 | The same, within the two functions | Only what retention and rebaseline may do, and always with evidence: prune the oldest prefix of any chain whose rows are all over 365 days old, earlier than a longer `AUDIT_RETENTION_DAYS` would (an anchor row records it, with the archive path the caller gave); re-sign a chain whose entries already hash and link correctly (a rebaseline record archives every overwritten hash). It can also append new rows, with any `logged_at`, as the API does; appends never remove or reorder history. |
 | The schema owner or a superuser | Yes. Verification finds a removed or changed row (a broken link or hash), but no off-database copy of an organization chain's head is exported today (the head export and the forwarding sink exist for the administrators' log only, below), so a complete re-hash by the owner is not detected. |
 
+## Recorded changes
+
+An event can carry the values before and after (`changes`). The console, the list and the export show them to everyone
+with `audit:read` and full data access. `auditapp.MaskChanges` is the one rule for what they may show. It runs when an event is recorded and
+again when it is read, so a row from an earlier version is covered too. Reading never changes the stored row or its hash.
+
+It hides a value whose name marks it as a secret (`IsSecretField`), also inside objects, lists and pairs of name and
+value; credentials recognizable by their form; the user info and query of an address; and the path of an incoming webhook.
+A hidden value that changed reads `[changed]`, one that did not, or part of a larger value, `[hidden]`.
+A credential or address inside a text leaves `[hidden]` or `[REDACTED]` in its place.
+
+The check of the chain hashes the stored row, never what a reader gets, so an old row with a secret stays intact. An
+export carries no hashes and not every hashed column, so nobody can check the file against the chain, and a mark in it
+is no sign of tampering. The retention archive holds the rows as stored, with their hashes.
+
+| Writer | What it records |
+|---|---|
+| Settings, policies, rules, integrations, ticket mappings, evidence storage | the changed fields (`DiffChanges`) of the settings or of the API answer |
+| Scope entries and exclusions, tools and their configuration, scanner templates | a snapshot of the API answer (`auditSnapshot`), nested objects masked |
+| Sensors | name, description, capabilities, status, limits; tool settings by the tool's schema, sensitive and unknown keys masked |
+| CI trust and gate policies | the configuration; pasted keys by their ids only |
+| Members, roles, teams, SCIM group mappings, ownership | roles, permissions, ids of people; no e-mail address, no token |
+| Findings, remediation tasks and campaigns | state, title, assignee and deadline; a campaign's description, of a task's only that it changed |
+| Business units and services | their fields, with the name of the owner |
+| Proxy pools, scan zones, wordlists, own content rules, capabilities | names, switches, ranges, versions; no credentials, no content |
+
+No writer records an asset or a user profile. A new writer needs no masking of its own, but should record only the fields
+an auditor needs.
+
 ## Retention
 
 Tenant audit logs stay online for `AUDIT_RETENTION_DAYS` (default and minimum

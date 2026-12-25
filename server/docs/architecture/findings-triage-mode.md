@@ -15,6 +15,8 @@ Status: shipped (web). No API endpoint of its own.
 /findings/triage?<findings list query>       findings:read + findings:status (route guard)
 ```
 
+- Opened without a query the queue is the Needs triage view (`status=new`
+  without informational findings), the same one the Triage button starts.
 - The query is the findings list API query (`GET /api/v1/findings`) without
   paging. Param names that are not lower snake case are dropped, never
   forwarded.
@@ -38,8 +40,9 @@ Status: shipped (web). No API endpoint of its own.
 
 ## Finding view
 
-The centre column shows the finding's facts, its description, then its code
-location (file, lines, branch, commit, the snippet with the finding's line
+The centre column shows the finding's facts, its description, why it has its
+priority and what fixes it (the drawer's two blocks, filled from the same
+read), then its code location (file, lines, branch, commit, the snippet with the finding's line
 highlighted, a link to the file at the commit) through the same
 `FindingCodeLocation` component as the finding drawer and the Overview tab.
 Snippets are scanner text rendered as text; a secret's snippet arrives masked.
@@ -74,8 +77,9 @@ decision calls the endpoint the finding page calls, with the shown
   assignment goes back to the previous assignee, a skip is simply revisited,
   and a status moves back only where the lifecycle allows it. A decision
   with no inverse (a confirm: the lifecycle has no confirmed to new move, an
-  added task, a started retest) says so and leaves the Undo stack. Undo
-  writes on the finding's current version, read just before.
+  added task, a started retest) is not counted by Undo last; `u` names that
+  finding and what it stays as, and undoes nothing. The decision before it
+  needs another press. Undo writes on the finding's current version, read just before.
 - Exit after decisions shows the session's receipt (counts and the outcome
   of each finding) before going back to the list.
 - The finding's latest AI triage shows as an advisory card (only with the

@@ -862,8 +862,11 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
         </DetailSectionBlock>
       )}
 
-      {/* Manual evidence notes (operator-authored) */}
-      {finding?.id && <ManualEvidenceNotesSection findingId={finding.id} />}
+      {/* Manual evidence notes (operator-authored). A pentest finding has none
+          here: the API refuses them, its evidence is kept in its campaign. */}
+      {finding?.id && finding.source !== 'pentest' && (
+        <ManualEvidenceNotesSection findingId={finding.id} />
+      )}
     </DetailSectionList>
   )
 }

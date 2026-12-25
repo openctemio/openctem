@@ -1,4 +1,6 @@
 {
+  "errors.AI_CHECK_NOT_AVAILABLE": "AI triage is not set up or is turned off for this organization, so a check could not ask anything.",
+  "errors.AI_CHECK_SETTINGS_CHANGED": "The AI settings have changed. The estimate is made again, look at it before you start.",
   "errors.APPROVAL_REQUIRED": "This change needs an approver. Submit a request instead.",
   "errors.APPROVER_NOT_ELIGIBLE": "You cannot approve this request.",
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "You already approved this request. Another person must approve it too.",
@@ -81,6 +83,7 @@
   "errors.SAML_PUBLIC_URL_UNSET": "The public address of the app is not set. Set APP_URL on the API to get the service provider metadata.",
   "errors.SCAN_APPROVAL_PENDING": "This scan is waiting for approval. It runs once an approver approves it.",
   "errors.SCAN_APPROVAL_REQUIRED": "This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run.",
+  "errors.SCAN_APPROVAL_TARGETS_HIDDEN": "This scan has targets you cannot see. Somebody with full access has to approve it.",
   "errors.SCAN_DEPENDENCY_MISSING": "Something this scan uses was not found, for example the tool of a workflow step. Check the scan and its workflow, then run it again.",
   "errors.SCAN_PROFILE_IN_USE": "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile.",
   "errors.SCAN_WORKFLOW_IN_USE": "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow.",

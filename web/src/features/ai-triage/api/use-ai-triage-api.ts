@@ -83,6 +83,7 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     errorCode: api.error_code,
     notFiled: api.not_filed,
     waitSeconds: api.waiting?.about_seconds,
+    lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }
 
