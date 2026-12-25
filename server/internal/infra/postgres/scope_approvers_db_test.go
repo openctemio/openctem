@@ -159,6 +159,10 @@ func TestScopeApprovers_SelfApprovalRowAndReminder(t *testing.T) {
 		t.Fatal("another tenant recorded a reminder")
 	}
 
+	// The reminder changed the row: an approval starts from a new read.
+	if e, err = repo.GetByID(ctx, s.tenant, e.ID()); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.SelfApprove(owner, "only owner", now); err != nil {
 		t.Fatal(err)
 	}

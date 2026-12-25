@@ -58,6 +58,8 @@ type Target struct {
 	// Pattern replacement links (replace.go).
 	supersedes   *shared.ID
 	supersededBy *shared.ID
+
+	readAt time.Time // stored_version.go
 }
 
 // NewTarget creates a new scope target: active, permanent, t1.
@@ -124,6 +126,7 @@ func ReconstituteTarget(
 		createdBy:   createdBy,
 		createdAt:   createdAt,
 		updatedAt:   updatedAt,
+		readAt:      updatedAt,
 		maxTier:     TierActive,
 	}
 }
@@ -247,6 +250,8 @@ type Exclusion struct {
 	kind ExclusionKind
 	// url is the parsed pattern of a URL exclusion (exclusion_url.go).
 	url *urlRule
+
+	readAt time.Time // stored_version.go
 }
 
 // NewExclusion creates a new scope exclusion awaiting approval (TakeEffect
@@ -321,6 +326,7 @@ func ReconstituteExclusion(
 		createdBy:     createdBy,
 		createdAt:     createdAt,
 		updatedAt:     updatedAt,
+		readAt:        updatedAt,
 	}
 }
 

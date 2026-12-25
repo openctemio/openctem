@@ -65,7 +65,7 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 	add := func(query string) string {
 		t.Helper()
 		var id string
-		if err := db.QueryRow(query, tenant).Scan(&id); err != nil {
+		if err := db.QueryRowContext(ctx, query, tenant).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -77,7 +77,7 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 	status := func(table, id string) string {
 		t.Helper()
 		var s string
-		if err := db.QueryRow(`SELECT status FROM `+table+` WHERE id = $1`, id).Scan(&s); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT status FROM `+table+` WHERE id = $1`, id).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -153,5 +153,16 @@ func TestScopeChange_AtTheSameTime_DB(t *testing.T) {
 		must(nil, exclusions.Update(ctx, e))
 		must(nil, e.Deactivate())
 		must(nil, exclusions.Update(ctx, e))
+	})
+
+	t.Run("one entry saved twice", func(t *testing.T) {
+		tid, _ := shared.IDFromString(tenant)
+		e, err := scopedom.NewTarget(tid, scopedom.TargetTypeDomain, "six.example.com", "", "")
+		must(nil, err)
+		must(nil, targets.Create(ctx, e))
+		e.UpdateDescription("first")
+		must(nil, targets.Update(ctx, e))
+		e.UpdateDescription("second")
+		must(nil, targets.Update(ctx, e))
 	})
 }

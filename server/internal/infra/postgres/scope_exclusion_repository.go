@@ -191,6 +191,7 @@ func insertScopeExclusion(ctx context.Context, exec sqlExecer, exclusion *scope.
 		return fmt.Errorf("failed to create scope exclusion: %w", err)
 	}
 
+	exclusion.MarkStored(exclusion.UpdatedAt())
 	return nil
 }
 
@@ -223,10 +224,12 @@ func (r *ScopeExclusionRepository) Update(ctx context.Context, exclusion *scope.
 			rejected_by = $9,
 			rejected_at = $10,
 			kind = $11
-		WHERE id = $1 AND tenant_id = $8
+		WHERE id = $1 AND tenant_id = $8 AND updated_at IS NOT DISTINCT FROM $12::timestamptz
+		RETURNING updated_at
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	var storedAt time.Time
+	err := r.db.QueryRowContext(ctx, query,
 		exclusion.ID().String(),
 		exclusion.Reason(),
 		exclusion.Status().String(),
@@ -238,26 +241,22 @@ func (r *ScopeExclusionRepository) Update(ctx context.Context, exclusion *scope.
 		nullString(exclusion.RejectedBy()),
 		nullTime(exclusion.RejectedAt()),
 		exclusion.Kind().String(),
-	)
+		readAtArg(exclusion.ReadAt()),
+	).Scan(&storedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r.changedOrGone(ctx, exclusion)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to update scope exclusion: %w", err)
 	}
-
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
-	}
-	if rows == 0 {
-		return scope.ErrExclusionNotFound
-	}
-
+	exclusion.MarkStored(storedAt)
 	return nil
 }
 
 // Delete removes a scope exclusion by its tenant ID and ID.
-func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	query := "DELETE FROM scope_exclusions WHERE tenant_id = $1 AND id = $2"
-	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String())
+func (r *ScopeExclusionRepository) Delete(ctx context.Context, exclusion *scope.Exclusion) error {
+	query := "DELETE FROM scope_exclusions WHERE tenant_id = $1 AND id = $2 AND updated_at IS NOT DISTINCT FROM $3::timestamptz"
+	result, err := r.db.ExecContext(ctx, query, exclusion.TenantID().String(), exclusion.ID().String(), readAtArg(exclusion.ReadAt()))
 	if err != nil {
 		return fmt.Errorf("failed to delete scope exclusion: %w", err)
 	}
@@ -267,7 +266,7 @@ func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shar
 		return fmt.Errorf("rows affected: %w", rowErr)
 	}
 	if rows == 0 {
-		return scope.ErrExclusionNotFound
+		return r.changedOrGone(ctx, exclusion)
 	}
 
 	return nil
@@ -463,4 +462,33 @@ func (r *ScopeExclusionRepository) FindByPattern(ctx context.Context, tenantID s
 		FROM scope_exclusions
 		WHERE tenant_id = $1 AND exclusion_type = $2 AND pattern = $3`
 	return findExisting(r.db.QueryRowContext(ctx, query, tenantID.String(), exclusionType.String(), pattern))
+}
+
+func (r *ScopeExclusionRepository) changedOrGone(ctx context.Context, e *scope.Exclusion) error {
+	return changedOrGone(ctx, r.db, `SELECT EXISTS (SELECT 1 FROM scope_exclusions WHERE tenant_id = $1 AND id = $2)`,
+		e.TenantID(), e.ID(), scope.ErrExclusionNotFound)
+}
+
+// readAtArg is the updated_at a row must still have; a row without one was
+// read as the zero time.
+func readAtArg(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t
+}
+
+// changedOrGone tells a scope row somebody else changed from one that is not
+// there. exists asks for the row by organization and id.
+func changedOrGone(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, exists string, tenantID, id shared.ID, gone error) error {
+	var there bool
+	if err := q.QueryRowContext(ctx, exists, tenantID.String(), id.String()).Scan(&there); err != nil {
+		return fmt.Errorf("read scope row: %w", err)
+	}
+	if !there {
+		return gone
+	}
+	return scope.ErrEntryChanged
 }

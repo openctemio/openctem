@@ -276,6 +276,7 @@ func insertScopeTarget(ctx context.Context, exec sqlExecer, target *scope.Target
 		}
 		return fmt.Errorf("failed to create scope target: %w", err)
 	}
+	target.MarkStored(target.UpdatedAt())
 	return nil
 }
 
@@ -383,9 +384,11 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 			attested_by = $18,
 			attestation_requested_at = $19,
 			superseded_by_id = $20
-		WHERE id = $1 AND tenant_id = $7
+		WHERE id = $1 AND tenant_id = $7 AND updated_at IS NOT DISTINCT FROM $21::timestamptz
+		RETURNING updated_at
 	`
-	result, err := tx.ExecContext(ctx, query,
+	var storedAt time.Time
+	err := tx.QueryRowContext(ctx, query,
 		target.ID().String(),
 		nullString(target.Description()),
 		target.Priority(),
@@ -406,7 +409,12 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 		nullString(target.AttestedBy()),
 		target.AttestationRequestedAt(),
 		scopeIDArg(target.SupersededBy()),
-	)
+		readAtArg(target.ReadAt()),
+	).Scan(&storedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return changedOrGone(ctx, tx, `SELECT EXISTS (SELECT 1 FROM scope_targets WHERE tenant_id = $1 AND id = $2)`,
+			target.TenantID(), target.ID(), scope.ErrTargetNotFound)
+	}
 	if err != nil {
 		if isPendingReplacementViolation(err) {
 			return scope.ErrReplacementPending
@@ -414,14 +422,11 @@ func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, targ
 		return fmt.Errorf("failed to update scope target: %w", err)
 	}
 
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
+	if err := r.saveApprovals(ctx, tx, target); err != nil {
+		return err
 	}
-	if rows == 0 {
-		return scope.ErrTargetNotFound
-	}
-	return r.saveApprovals(ctx, tx, target)
+	target.MarkStored(storedAt)
+	return nil
 }
 
 // MarkReminded records a reminder of the approvers of a pending entry when
