@@ -110,7 +110,8 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 						FROM ci_run_findings lf
 						JOIN ci_runs cr ON cr.id = lf.run_id AND cr.tenant_id = lf.tenant_id
 						WHERE lf.tenant_id = $1 AND lf.fingerprint = o.fingerprint AND cr.id <> $4
-						ORDER BY cr.created_at DESC
+						-- The last one judged: runs of one branch can cross.
+						ORDER BY COALESCE(cr.evaluated_at, cr.created_at) DESC
 						LIMIT 1
 					) last_run
 					WHERE last_run.pipeline_id = $5

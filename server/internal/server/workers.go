@@ -1166,7 +1166,8 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 			handlers[durablejob.KindGitHubStatusSync] = jobs.StatusSyncHandler(svc.GitHubTicket)
 		}
 		if svc.Email != nil && svc.Encryptor != nil {
-			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor)
+			handlers[durablejob.KindInvitationEmail] = jobs.InvitationEmailHandler(svc.Email, svc.Encryptor,
+				postgres.NewTenantRepository(&postgres.DB{DB: deps.DB}), log)
 		}
 		// Re-judging blocked CI runs after a decision: the head check asks
 		// the code host the way the decoration does.

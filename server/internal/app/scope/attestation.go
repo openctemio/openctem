@@ -78,7 +78,7 @@ func (s *Service) AttestationInterval(ctx context.Context, tenantID string) (tim
 // attestation period. The route requires attack_surface:scope:approve; one
 // click, no step-up (it widens nothing).
 func (s *Service) AttestTarget(ctx context.Context, targetID, tenantID string, actor Actor) (*scopedom.Target, error) {
-	t, err := s.GetTarget(ctx, tenantID, targetID)
+	t, err := s.changeableTarget(ctx, tenantID, targetID)
 	if err != nil {
 		return nil, err
 	}

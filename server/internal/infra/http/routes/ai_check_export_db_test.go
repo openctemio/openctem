@@ -10,8 +10,8 @@ import (
 )
 
 // Scenario 35 of docs/specs/ai-check-findings.md: the export has the rows the
-// reader may open, nothing of the trial that nobody has judged, and no cell that
-// runs as a formula.
+// reader may open, of the trial that nobody has judged only that there is an answer,
+// and no cell that runs as a formula.
 func TestAICheckRoutes_Export_DB(t *testing.T) {
 	h := newAICheckHarness(t)
 	org := h.tenant()
@@ -38,12 +38,16 @@ func TestAICheckRoutes_Export_DB(t *testing.T) {
 	h.expect(h.member(h.tenant(), "admin"), http.MethodGet, path, "", http.StatusNotFound)
 	body := h.expect(starter, http.MethodGet, path, "", http.StatusOK)
 	rows, err := csv.NewReader(strings.NewReader(body)).ReadAll()
-	if err != nil || len(rows) != 2 {
+	if err != nil || len(rows) != 3 {
 		t.Fatalf("%v %s", err, body)
 	}
-	row := map[string]string{}
+	row, held := map[string]string{}, map[string]string{}
 	for i, name := range rows[0] {
-		row[name] = rows[1][i]
+		row[name], held[name] = rows[1][i], rows[2][i]
+	}
+	if held["finding_id"] != f3 || held["why"] != "held_back" || held["answer"]+held["reasons"]+held["model"]+held["answered_at"]+held["decision"] != "" || held["ai_generated"] != "false" ||
+		strings.Contains(body, "likely_false_positive") {
+		t.Fatalf("%v", held)
 	}
 	if row["finding_id"] != f1 || row["answer"] != "real" || row["ai_generated"] != "true" || !strings.HasPrefix(row["title"], "'=") {
 		t.Fatalf("%v", row)

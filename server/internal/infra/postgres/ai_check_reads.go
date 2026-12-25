@@ -64,6 +64,15 @@ const (
 // aiCheckJudged tells whether a person has judged the finding of the trial.
 const aiCheckJudged = `EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = c.tenant_id AND j.check_id = c.check_id AND j.finding_id = c.finding_id)`
 
+// aiCheckShown tells whether the answer for finding c of check $2 may be seen.
+// SECURITY: not one of the trial that nobody has judged, and until the check has
+// ended not that of an equal finding outside the trial either, for it is the same
+// answer.
+const aiCheckShown = `CASE WHEN c.in_trial THEN ` + aiCheckJudged + ` ELSE c.question_id IS NULL OR c.question_id NOT IN (
+	SELECT t.question_id FROM ai_check_findings t JOIN ai_checks k ON k.tenant_id = t.tenant_id AND k.id = t.check_id AND k.state NOT IN ('done', 'stopped')
+	WHERE t.tenant_id = $1 AND t.check_id = $2 AND t.in_trial AND t.left_out IS NULL AND t.question_id IS NOT NULL
+	  AND NOT EXISTS (SELECT 1 FROM ai_check_judgements j WHERE j.tenant_id = t.tenant_id AND j.check_id = t.check_id AND j.finding_id = t.finding_id)) END`
+
 // aiCheckFailure is the code of the last run of question q.
 const aiCheckFailure = `COALESCE((SELECT t.error_message FROM ai_triage_results t WHERE t.tenant_id = q.tenant_id AND t.id = q.run_id AND t.error_message ~ '^[a-z_]{1,64}$'), 'no_answer')`
 
@@ -74,7 +83,7 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	rows, err := r.q.db.QueryContext(ctx, `
-		SELECT COALESCE(c.left_out, ''), CASE WHEN c.in_trial AND NOT `+aiCheckJudged+` THEN '' ELSE COALESCE(c.verdict, '') END,
+		SELECT COALESCE(c.left_out, ''), CASE WHEN `+aiCheckShown+` THEN COALESCE(c.verdict, '') ELSE '' END,
 		       c.verdict IS NOT NULL, COALESCE(q.state, ''), c.in_trial, COALESCE(c.no_ground = 'value_hidden', false),
 		       CASE WHEN q.state = 'failed' THEN `+aiCheckFailure+` ELSE '' END, count(*)
 		FROM ai_check_findings c
@@ -105,6 +114,8 @@ func (r *AIChecks) CountsFor(ctx context.Context, tenant, check shared.ID, scope
 			c.Answered += n
 			if verdict != "" {
 				c.Verdicts[aicheck.Verdict(verdict)] += n
+			} else {
+				c.HeldBack += n
 			}
 		case why != "":
 			c.LeftOut += n
@@ -471,13 +482,27 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 	}
 	args := []any{tenant.String(), check.String()}
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
+	// SECURITY: a row that is held back says that there is an answer and nothing of
+	// it. These come last, in an order that does not tell it either.
+	// OFFSET 0 makes the run be looked up by its key: without statistics the planner
+	// reads every run of the organization for each finding.
 	//nolint:gosec // G202: fixed SQL fragments with numbered placeholders
 	rows, err := tx.QueryContext(ctx, `
-		SELECT c.finding_id::text, `+aiCheckTitle+`, `+aiCheckLocation+`, f.severity, f.status, COALESCE(c.kind, ''), COALESCE(c.tool, ''), COALESCE(c.check_name, ''), c.parameter,
-		       c.verdict, COALESCE(c.why, ''), COALESCE((SELECT string_agg(x.r->>'text', E'\n' ORDER BY x.n) FROM ai_triage_verdicts v, jsonb_array_elements(v.reasons) WITH ORDINALITY x(r, n)
-		                 WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
-		       COALESCE((SELECT t.llm_model FROM ai_triage_results t WHERE t.tenant_id = c.tenant_id AND t.id = c.run_id), ''), COALESCE(d.choice, ''), c.answered_at
-		`+aiCheckAnswers+` AND `+visible+` ORDER BY c.verdict, c.tool, c.check_name, c.finding_id`, args...)
+		WITH x AS MATERIALIZED (
+			SELECT c.finding_id AS id, `+aiCheckTitle+` AS title, `+aiCheckLocation+` AS location, f.severity, f.status, COALESCE(c.kind, '') AS kind,
+			       COALESCE(c.tool, '') AS tool, COALESCE(c.check_name, '') AS name, c.parameter, `+aiCheckShown+` AS shown,
+			       c.verdict, COALESCE(c.why, '') AS why, c.run_id, COALESCE(d.choice, '') AS choice, c.answered_at
+			`+aiCheckAnswered+` AND `+visible+`)
+		SELECT x.id::text, x.title, x.location, x.severity, x.status, x.kind, x.tool, x.name, x.parameter, NOT x.shown,
+		       CASE WHEN x.shown THEN x.verdict ELSE '' END, CASE WHEN x.shown THEN x.why ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT string_agg(e.r->>'text', E'\n' ORDER BY e.n)
+		                 FROM (SELECT tenant_id, reasons FROM ai_triage_verdicts WHERE run_id = x.run_id OFFSET 0) v, jsonb_array_elements(v.reasons) WITH ORDINALITY e(r, n)
+		                 WHERE v.tenant_id = $1), '') ELSE '' END,
+		       CASE WHEN x.shown THEN COALESCE((SELECT t.llm_model FROM (SELECT tenant_id, llm_model FROM ai_triage_results WHERE id = x.run_id OFFSET 0) t
+		                 WHERE t.tenant_id = $1), '') ELSE '' END,
+		       CASE WHEN x.shown THEN x.choice ELSE '' END, CASE WHEN x.shown THEN x.answered_at END
+		FROM x
+		ORDER BY CASE WHEN x.shown THEN x.verdict END NULLS LAST, x.tool, x.name, x.id`, args...)
 	if err != nil {
 		return 0, fmt.Errorf("AI check: %w", err)
 	}
@@ -488,7 +513,8 @@ func (r *AIChecks) Export(ctx context.Context, tenant, check, person shared.ID, 
 			id string
 			at sql.NullTime
 		)
-		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.Verdict, &e.Why, &e.Reasons, &e.Model, &e.Choice, &at); err != nil {
+		if err := rows.Scan(&id, &e.Title, &e.Location, &e.Severity, &e.Status, &e.Kind, &e.Tool, &e.Name, &e.Parameter, &e.HeldBack,
+			&e.Verdict, &e.Why, &e.Reasons, &e.Model, &e.Choice, &at); err != nil {
 			return n, err
 		}
 		if e.Finding, err = shared.IDFromString(id); err != nil {

@@ -1640,6 +1640,8 @@
   "assets.triage.exclude.skipped": "{count} selected need no exclusion (internal names, repositories, cloud accounts).",
   "assets.triage.exclude.undoNeedsAdmin": "Re-including needs the scope delete permission: ask an administrator.",
   "assets.triage.exclude.undone": "Exclusions removed",
+  "assets.triage.exclude.waiting": "{count, plural, one {# waits} other {# wait}} for approval by someone with access to all assets",
+  "assets.triage.exclude.willWait": "Someone with access to all assets has to approve {waiting} of {count}. Until then scans still reach them and their findings stay open.",
   "assets.triage.facets.discoveredBy": "Found by",
   "assets.triage.facets.group": "Scope",
   "assets.triage.facets.scopeStatus": "Scope status",

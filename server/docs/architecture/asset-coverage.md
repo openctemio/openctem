@@ -240,10 +240,18 @@ the next batch. Only the coverage run's own trigger can skip zone routing
 (an unexported context marker), and every other gate check still applies.
 Without zones, or for an active capability, nothing changes.
 
+The two rules that look for subdomains read the entry's stored `discovery`
+switch (`PUT /api/v1/scope/targets/{id}`; the console has no control for
+it). It is on for every entry added without saying otherwise, with or without
+an end date, and off for entries that had an end date when the switch was
+introduced. The certificate watch is stricter: it follows permanent entries
+only.
+
 **Subdomain enumeration (`enumerate.subdomains`).** A `domain` asset gets
 `enumerate.subdomains` every 7 days, next to the daily passive
 `discover.subdomains`. It is an active stage (T1): every candidate is a DNS
-query for `<label>.<root>`, so the rule requires a scope entry, the run goes
+query for `<label>.<root>`, so the rule, like the passive one, requires a
+scope entry with discovery switched on, the run goes
 through the full dispatch gate (exclusions, the system act scope, the
 active-scan ceiling and attribution) and the claim-time re-check, and it is
 not on the low-impact list (an unclassified asset never gets it). Its tool
@@ -273,7 +281,7 @@ once at deep depth, then the root returns to the weekly standard pass.
 
 - *A new root* is a `domain` asset whose `enumerate.subdomains` pair has
   never succeeded (no `last_success_at`). The pair exists only while an
-  active scope entry covers the root (the rule's `requires: [scope_entry]`),
+  active scope entry with discovery on covers the root (the rule's `requires: [scope_entry]`),
   so this is a root added by a new scope entry, a root newly brought under
   one, or a root (an acquired domain) added to the inventory under an
   existing entry. Roots enumerated before this change keep the steady pass;

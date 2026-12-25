@@ -120,7 +120,21 @@ type aiExecHarness struct {
 	aiAgents *aianalysis.Service
 	executor *aianalysis.BuiltinExecutor
 	model    *aiScriptedModel
+	// other answers instead of model when set.
+	other    llm.Provider
 	useCases *postgres.TenantAISettingsRepository
+}
+
+// useModel lets another model answer.
+func (h *aiExecHarness) useModel(p llm.Provider) { h.other = p }
+
+type aiModelOf struct{ h *aiExecHarness }
+
+func (f aiModelOf) CreateProviderForTenant(string, tenant.AISettings) (llm.Provider, error) {
+	if f.h.other != nil {
+		return f.h.other, nil
+	}
+	return f.h.model, nil
 }
 
 func newAIExecHarness(t *testing.T) *aiExecHarness {
@@ -163,7 +177,7 @@ func newAIExecHarness(t *testing.T) *aiExecHarness {
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
 	out.executor = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
-		aiExecSettings{}, aiScriptedFactory{p: out.model}, aiFixedInputs{host: aiExecHost},
+		aiExecSettings{}, aiModelOf{out}, aiFixedInputs{host: aiExecHost},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
 	out.executor.SetAIAgents(out.aiAgents)
 	// The organization's use case settings, read from the database at every

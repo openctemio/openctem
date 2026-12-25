@@ -73,6 +73,17 @@ type CoverageQuery struct {
 	KeepInformational bool
 }
 
+// CIRunPlace is the place of a CI run among the runs of its branch.
+type CIRunPlace struct {
+	// StartedAt is when the run's first job identified itself, by the
+	// platform's clock: its reports saw nothing earlier.
+	StartedAt time.Time
+	// Older: a newer pipeline of the branch reported already.
+	Older bool
+	// OlderForTool: one did with the report's tool.
+	OlderForTool bool
+}
+
 // CIRunCoverageQuery selects what one tool of a judged CI run did not
 // report on the run's repository. The pipeline stands in for the scan
 // profile: the finding's last sighting must be a run of the same pipeline.

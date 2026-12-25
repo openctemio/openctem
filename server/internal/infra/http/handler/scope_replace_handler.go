@@ -124,9 +124,12 @@ func (h *ScopeHandler) PreviewReplaceTarget(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	if _, ok := h.targetBefore(w, r, in.TenantID, in.TargetID); !ok {
+		return
+	}
 	res, err := h.service.PreviewReplaceTarget(r.Context(), in)
 	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+		h.handleServiceError(w, "Scope target", h.listedDuplicate(r, err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -153,9 +156,12 @@ func (h *ScopeHandler) ReplaceTarget(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if _, ok := h.targetBefore(w, r, in.TenantID, in.TargetID); !ok {
+		return
+	}
 	res, err := h.service.ReplaceTarget(r.Context(), in)
 	if err != nil {
-		h.handleServiceError(w, "Scope target", err)
+		h.handleServiceError(w, "Scope target", h.listedDuplicate(r, err))
 		return
 	}
 	h.auditReplace(r, res, in.Reason)
