@@ -24,6 +24,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslation } from '@/context/i18n-provider'
 import { post, put } from '@/lib/api/client'
 import { formatDate } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 /** Requests, forks and tags have results of their own; none is a branch. */
@@ -282,7 +283,9 @@ function DefaultBranchForm({
                 <Label key={b.id} className="flex items-start gap-2 font-normal">
                   <RadioGroupItem value={b.name} className="mt-0.5" />
                   <span className="min-w-0">
-                    <span className="block break-all">{b.name}</span>
+                    <span className="block [overflow-wrap:anywhere]">
+                      <BreakText>{b.name}</BreakText>
+                    </span>
                     <span className="block text-xs text-muted-foreground">
                       {t('assets.repository.defaultBranch.lastScan', 'Last scan {date}', {
                         date: formatDate(b.last_scanned_at!),
