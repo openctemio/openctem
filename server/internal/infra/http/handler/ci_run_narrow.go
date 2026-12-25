@@ -139,14 +139,13 @@ func knownTools(in []CIToolLabel) []CIToolLabel {
 // knownProblems keeps the fixed words of a scan problem and replaces the rest:
 // the job sends all four.
 func knownProblems(in []cirun.CapabilityState) []cirun.CapabilityState {
-	var out []cirun.CapabilityState
+	out := make([]cirun.CapabilityState, 0, len(in))
 	for _, p := range in {
-		c := cirun.CapabilityState{Name: "unknown", Tool: ingest.KnownToolName(p.Tool), State: "failed"}
+		c := cirun.CapabilityState{Name: "unknown", Tool: ingest.KnownToolName(p.Tool), State: problemFailed}
 		if cirun.Capability(p.Name).IsValid() {
 			c.Name = p.Name
 		}
-		switch p.State {
-		case "failed", "partial", "not_uploaded", "missing", cirunapp.CapabilityCarried:
+		if p.State == cirunapp.CapabilityCarried || scanProblemState.MatchString(p.State) {
 			c.State = p.State
 		}
 		if scanProblemReason.MatchString(p.Reason) {
@@ -156,6 +155,12 @@ func knownProblems(in []cirun.CapabilityState) []cirun.CapabilityState {
 	}
 	return out
 }
+
+// problemFailed is the state shown for a word the platform does not know.
+const problemFailed = "failed"
+
+// scanProblemState are the state words of the CI runner.
+var scanProblemState = regexp.MustCompile(`^(failed|partial|not_uploaded|missing)$`)
 
 // scanProblemReason are the reason words of the CI runner.
 var scanProblemReason = regexp.MustCompile(`^(scan_failed|timeout|redaction_failed|cache_in_checkout|tool_missing|` +
