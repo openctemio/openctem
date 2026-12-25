@@ -177,7 +177,8 @@ Requests a repository's own files make in CI are one entry per run
 (`suppression_rule_audit`) is written in the transaction of each step; the audit
 log entry follows it, and a failed write is logged as a warning (the step stays).
 The note and the rejection reason are free text and are never copied to the audit
-log; a secret in a name or pattern is masked there.
+log. In names, rule ids, tools and patterns, secrets in a known format are masked
+there; any other text is copied as it is.
 
 ## Security
 
