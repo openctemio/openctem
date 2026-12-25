@@ -1492,6 +1492,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	scopeGuardrails = scopeGuardrails.WithPublicCodeHosts(cfg.Scope.PublicCodeHostsExtra)
 	s.Scope.SetGuardrails(scopeGuardrails)
 	s.Scope.SetRecordedAddresses(repos.Attribution) // the addresses of excluded names
+	s.Scope.SetOtherNames(repos.Attribution)        // former, merged and recorded names
 	s.Scope.SetZones(repos.ScanZone)                // the scan zones a pattern replacement reports on
 	s.ScopeGuardrails = scopeGuardrails
 	scopeCoverage := postgres.NewScopeCoverageRepository(&postgres.DB{DB: deps.DB})
@@ -2553,6 +2554,18 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.GitHubTicket.SetInboundApplier(ticketbridge.GitHub{Vuln: s.Vulnerability})
 	s.GitHubTicket.SetWorkItemFindingLister(repos.Finding)
 	s.GitHubTicket.SetEgressGate(ticketEgress)
+
+	// The data flow of a code finding, in the organization's language, for
+	// every ticket writer.
+	orgLanguage := auth.NewRepoEmailLocaleResolver(nil, repos.Tenant, log)
+	ticketFlows := ticketing.NewDataFlows(repos.DataFlow, cfg.SMTP.BaseURL, func(ctx context.Context, tenantID shared.ID) string {
+		return orgLanguage.LocaleForUser(ctx, "", tenantID.String())
+	}, log)
+	s.JiraSync.SetDataFlows(ticketFlows)
+	s.GitHubTicket.SetDataFlows(ticketFlows)
+	if s.TicketMapping != nil {
+		s.TicketMapping.SetDataFlows(ticketFlows)
+	}
 
 	// Initialize integration & notification services
 	s.Integration = integration.NewIntegrationService(repos.Integration, repos.IntegrationSCMExt, s.Encryptor, log)

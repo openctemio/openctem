@@ -1654,6 +1654,7 @@
   "assets.triage.more": "and {count} more",
   "assets.triage.preview.loading": "Checking…",
   "assets.triage.preview.matches": "matches {count, plural, one {# asset} other {# assets}}",
+  "assets.triage.preview.otherNames": "Also leaves out {count} more known by this name: {sample}",
   "assets.triage.preview.refused": "Would be refused",
   "assets.triage.preview.total": "Together they match {count, plural, one {# asset} other {# assets}} you can see.",
   "assets.triage.reason.label": "Reason (optional)",

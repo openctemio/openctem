@@ -33,7 +33,7 @@ var (
 // summary data level, so they are also what a required Description is
 // filled with when the data level blocks the full description.
 const (
-	findingDescriptionTemplate = "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"
+	findingDescriptionTemplate = "Asset: {{ finding.asset_name | default:\"-\" }}\nLocation: {{ finding.location | default:\"-\" }}{{ finding.data_flow | prefix:\"\\n\" }}\nCVE: {{ finding.cve_ids | join:\", \" | default:\"-\" }}\nSLA due: {{ finding.sla_deadline | date | default:\"-\" }}\n\nFix: {{ finding.fix_guidance | default:\"see the finding\" }}\n\nOpen in OpenCTEM: {{ finding.url }}"
 	taskDescriptionTemplate    = "Remediation task with {{ task.finding_count }} findings: {{ task.url }}"
 )
 

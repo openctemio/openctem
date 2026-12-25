@@ -144,17 +144,53 @@ type RuleRef struct {
 	// is when the link was last seen.
 	ResolvedName string     `json:"resolved_name,omitempty"`
 	ResolvedAt   *time.Time `json:"resolved_at,omitempty"`
+	// OtherName: the exclusion holds another name of the asset. With
+	// ResolvedName, of an asset that has the address.
+	OtherName OtherNameKind `json:"other_name,omitempty"`
+	// KnownAs is that other name, only for a target that names the asset.
+	// Pattern, ID and KnownAs are for a reader who may see the exclusion and
+	// the asset; for anyone else, WithoutNames.
+	KnownAs string `json:"known_as,omitempty"`
+	// OtherSite: the exclusion covers another site (scheme and port) of the
+	// target's host, and the tool cannot be kept to the target's own site.
+	OtherSite bool `json:"other_site,omitempty"`
 }
 
-// ResolvedText says why an address is left out by an exclusion of a name
-// ("" for any other rule).
+// HidesNames reports whether the exclusion does not name the target itself, so
+// that its id and pattern are only for a reader who may see exclusions.
+func (r RuleRef) HidesNames() bool { return r.OtherName != "" || r.OtherSite }
+
+// WithoutNames is the rule for a reader who may not see the exclusion or the
+// asset it is about: that another name or another site is excluded, and no name.
+func (r RuleRef) WithoutNames() RuleRef {
+	return RuleRef{Kind: r.Kind, OtherName: r.OtherName, OtherSite: r.OtherSite}
+}
+
+// otherSiteText is why a target is left out by the exclusion of another site
+// of its host.
+const otherSiteText = "part of its host is excluded, and this tool cannot be kept out of that part"
+
+// ResolvedText says why a target is left out by an exclusion that does not
+// name it: an address by the exclusion of a name, an asset by the exclusion of
+// another name it has, or a site by the exclusion of another site of its host
+// ("" for any other rule). It goes into texts whose
+// reader is not known, so it does not say which other name.
 func (r RuleRef) ResolvedText() string {
+	if r.OtherSite {
+		return otherSiteText
+	}
 	if r.ResolvedName == "" {
-		return ""
+		if r.OtherName == "" {
+			return ""
+		}
+		return "another name of this asset is excluded"
 	}
 	seen := ""
 	if r.ResolvedAt != nil {
 		seen = " (last seen on " + r.ResolvedAt.UTC().Format(time.DateOnly) + ")"
+	}
+	if r.OtherName != "" {
+		return "another name of an asset with this address is excluded" + seen
 	}
 	name := r.ResolvedName
 	if strings.HasPrefix(name, "*") {
@@ -226,8 +262,13 @@ func NewRefusal(target, code string, rule *RuleRef, oneOffDays int) Refusal {
 	if code == RefusalExcluded && rule != nil && rule.PathUnreadable {
 		r.Message, r.Fixes = messageUnreadablePath, nil // removing the entry is not the fix
 	}
-	if code == RefusalExcluded && rule != nil && rule.ResolvedName != "" {
+	if code == RefusalExcluded && rule != nil && rule.ResolvedText() != "" {
 		r.Message = "Not scanned: " + rule.ResolvedText() + "."
+	}
+	if rule != nil && rule.HidesNames() {
+		// Who reads a refusal is not known here.
+		general := rule.WithoutNames()
+		r.Rule, r.Fixes = &general, FixesFor(code, target, &general, oneOffDays)
 	}
 	return r
 }

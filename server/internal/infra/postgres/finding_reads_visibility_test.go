@@ -431,6 +431,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.ListWhere":                              "rule: compiled findings registry (data scope and MemberVisibility)",
 	"FindingRepository.MarkDuplicateTargetsSeen":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.NoteNotRechecked":                       "system: writes the 'not rechecked' timeline note at ingest; tenant-scoped, no viewer, no finding is returned to a person",
+	"FindingRepository.internalPlaces":                         "system: closing at ingest asks which candidates sit at an internal address; tenant-scoped, returns yes or no per finding id to the ingest, nothing to a person",
 	"FindingRepository.MatchVEXDocument":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.MergeStaleKey":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.PromoteBranchOnlyByFingerprints":        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

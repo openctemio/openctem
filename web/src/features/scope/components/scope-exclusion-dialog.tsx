@@ -39,13 +39,14 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { useDebounce } from '@/hooks/use-debounce'
 import {
   createScopeExclusion,
   invalidateScopeCache,
   useScopeSettingsApi,
 } from '../api/use-scope-api'
 import { scopeDuplicateOf, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
-import { criticalClosuresOf } from '@/features/assets/api/triage-api'
+import { criticalClosuresOf, previewExclusions } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
 import { ScopeExistingNotice } from './scope-existing-notice'
@@ -148,6 +149,28 @@ export function ScopeExclusionDialog({
   const kind: ScopeKind = override ?? detected ?? 'domain'
   const pattern = what.trim()
   const n = days.trim() ? Math.round(Number(days)) : 0
+
+  // A URL of a whole site keeps web tools off the whole host: say how many
+  // more targets that is before it is saved.
+  const site = useDebounce(open && !pathOnly && kind === 'url' ? pattern : '', 400)
+  const [siteTargets, setSiteTargets] = useState<{ pattern: string; count: number } | null>(null)
+  useEffect(() => {
+    if (!site) return
+    let stale = false
+    previewExclusions([{ exclusion_type: 'url', pattern: site }])
+      .then((res) => {
+        const item = res?.items?.[0]
+        if (!stale)
+          setSiteTargets(item?.whole_site ? { pattern: site, count: item.site_targets ?? 0 } : null)
+      })
+      // Only a hint: saving works without it.
+      .catch(() => {
+        if (!stale) setSiteTargets(null)
+      })
+    return () => {
+      stale = true
+    }
+  }, [site])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -407,6 +430,19 @@ export function ScopeExclusionDialog({
                   </>
                 )}
               </div>
+              {!pathOnly && kind === 'url' && siteTargets?.pattern === pattern && (
+                <p className="text-xs text-muted-foreground" data-testid="exclusion-site-targets">
+                  {t('scope.exclusion.dialog.siteTargets', undefined, { count: siteTargets.count })}
+                </p>
+              )}
+              {!pathOnly && pattern && (kind === 'domain' || kind === 'repository') && (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'scope.exclusion.dialog.otherNames',
+                    'Assets that had this name before are left out too.'
+                  )}
+                </p>
+              )}
             </div>
             <div className="space-y-3 rounded-md border p-3">
               <div className="flex items-start gap-2">

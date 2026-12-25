@@ -3,7 +3,10 @@ package scope
 import (
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 )
 
 // What a URL exclusion means to a tool that opens a site by itself (a crawler,
@@ -31,7 +34,7 @@ func (s WebSite) String() string {
 // schemes on the port of a host:port, and the default port of both schemes for
 // a host or an address. A range, a wildcard or anything else has none.
 func WebSites(target string) []WebSite {
-	t := strings.TrimSpace(target)
+	t := SingleAddress(strings.TrimSpace(target))
 	if u, ok := splitWebURL(t); ok {
 		if u.scheme == "*" {
 			return nil
@@ -51,6 +54,23 @@ func WebSites(target string) []WebSite {
 	}
 	u := webURL{port: port}
 	return []WebSite{{schemeHTTP, host, u.portOn(schemeHTTP)}, {schemeHTTPS, host, u.portOn(schemeHTTPS)}}
+}
+
+// SingleAddress is the address of a range of one ("192.0.2.7/32"), and any other
+// target as it is.
+func SingleAddress(target string) string {
+	if strings.ContainsAny(target, "/-") {
+		if r, ok := ipset.Parse(target); ok && r.Lo == r.Hi {
+			return r.Lo.String()
+		}
+	}
+	return target
+}
+
+// TargetPath is the path of an http(s) URL as written, "" for any other target.
+func TargetPath(target string) string {
+	u, _ := splitWebURL(target)
+	return u.path
 }
 
 // RefFor names the exclusion as the rule that removed value.
@@ -134,6 +154,76 @@ func (e *Exclusion) coversSite(s WebSite, v siteValues) bool {
 	}
 	r := e.urlRule()
 	return r.deny == "/" && (r.url.scheme == "*" || r.url.scheme == s.Scheme) && r.url.portOn(s.Scheme) == s.Port && r.onHost(v.host)
+}
+
+// SiteExclusions are the URL exclusions that cover a whole site.
+func SiteExclusions(exclusions []*Exclusion) []*Exclusion {
+	var out []*Exclusion
+	for _, e := range exclusions {
+		if e != nil && e.exclusionType == ExclusionTypeURL && e.urlRule().deny == "/" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// WholeSiteHost is the host of a URL pattern that covers a whole site, as the
+// exclusion type and pattern that name it. ok is false for any other pattern
+// and for a host with a "*" inside.
+func WholeSiteHost(pattern string) (typ ExclusionType, host string, ok bool) {
+	r := newURLRule(pattern)
+	host = strings.TrimSuffix(r.url.host, ".")
+	if r.deny != "/" || host == "" {
+		return "", "", false
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ExclusionTypeIPAddress, host, true
+	}
+	if strings.Contains(strings.TrimPrefix(host, "*."), "*") {
+		return "", "", false
+	}
+	return ExclusionTypeDomain, host, true
+}
+
+// PartOfHost is the first of sites (SiteExclusions) that covers a site of host,
+// on any scheme and port, nil when none does.
+func PartOfHost(sites []*Exclusion, host WebHost) *Exclusion {
+	for _, e := range sites {
+		if e.urlRule().onHost(host) {
+			return e
+		}
+	}
+	return nil
+}
+
+// MayCoverPath reports whether a URL exclusion may cover one of paths on its
+// host, whatever the scheme, port and query. One that cannot be read may cover
+// any path.
+func (e *Exclusion) MayCoverPath(paths ...string) bool {
+	r := e.urlRule()
+	return !r.inParts || slices.ContainsFunc(paths, func(p string) bool {
+		covered, _ := r.coversPath(pathReadings(strings.ToLower(p)))
+		return covered
+	})
+}
+
+// WebHostIn reports whether the host of a URL or path exclusion is, or may be,
+// an address of r.
+func (e *Exclusion) WebHostIn(r ipset.Range) bool {
+	host := ""
+	switch e.exclusionType {
+	case ExclusionTypeURL:
+		host = e.urlRule().url.host
+	case ExclusionTypePath:
+		host = hostOfPattern(e.HostPattern())
+	default:
+		return false
+	}
+	if a, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		return ipset.Of(r).Contains(a)
+	}
+	// A "*" among digits, or in an IPv6 address, may stand for any of them.
+	return strings.Contains(host, "*") && (strings.Contains(host, ":") || strings.Trim(host, "0123456789.*") == "")
 }
 
 // NamesNoPath reports whether a URL exclusion covers the site only because
