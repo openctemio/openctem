@@ -1170,6 +1170,7 @@ findings.is_internet_accessible
 findings.is_network_accessible
 findings.is_reachable
 findings.is_regression
+findings.kept_open_evidence_at
 findings.kev_due_date
 findings.kind
 findings.last_reopened_at
