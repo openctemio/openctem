@@ -362,7 +362,26 @@ func isPendingReplacementViolation(err error) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "ux_scope_targets_pending_replacement"
 }
 
+// dropStaleSensorChoice removes the sensor chosen for a waiting entry
+// (scope_sensor_choices) unless target goes on waiting or is approved now. It
+// runs before the update and reads the stored status: a choice left on an
+// entry that no longer waited never joins a later round of approval.
+func dropStaleSensorChoice(ctx context.Context, tx *sql.Tx, target *scope.Target) error {
+	_, err := tx.ExecContext(ctx, `
+		DELETE FROM scope_sensor_choices c USING scope_targets t
+		WHERE c.tenant_id = $1 AND c.target_id = $2 AND t.tenant_id = c.tenant_id AND t.id = c.target_id
+		  AND (t.status IS DISTINCT FROM 'pending' OR $3::text NOT IN ('pending', 'active'))`,
+		target.TenantID().String(), target.ID().String(), target.Status().String())
+	if err != nil {
+		return fmt.Errorf("drop the sensor chosen for a scope entry: %w", err)
+	}
+	return nil
+}
+
 func (r *ScopeTargetRepository) updateInTx(ctx context.Context, tx *sql.Tx, target *scope.Target) error {
+	if err := dropStaleSensorChoice(ctx, tx, target); err != nil {
+		return err
+	}
 	query := `
 		UPDATE scope_targets SET
 			description = $2,

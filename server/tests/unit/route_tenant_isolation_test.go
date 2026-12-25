@@ -191,6 +191,9 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// The kind of a campaign id: each kind's service reads by tenant and id, and
 	// another organization's id answers the one 404 of every refusal.
 	"GET /api/v1/campaigns/{id}": "scope: the tenant comes from the token and each kind reads by tenant and id; every refusal is one identical 404 (TestResolveCampaign_EveryRefusalIsTheSame404)",
+	// The sensor of a private range: another organization's entry, and another
+	// organization's sensor on an own entry, answer 404.
+	"POST /api/v1/scope/targets/{id}/sensor": "test: TestCrossOrg_Matrix_Detail",
 	// A person's own assistant conversation: another organization (and another
 	// person of the same one) gets not found on every statement.
 	"DELETE /api/v1/assistant/conversations/{id}":          "test: TestAssistant_AnswerStreamsAndReopens",

@@ -36,6 +36,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   approveScopeTarget,
   decideScopeExclusion,
+  invalidateScopeAndZonesCache,
   invalidateScopeCache,
   rejectScopeTarget,
   remindScopeApprovers,
@@ -49,6 +50,7 @@ import { canApproveEntry, coversText, expiryText, TIER_LABEL } from '../lib/scop
 import { scopeTargetTypeLabel } from './scope-target-type'
 import { ScopeSelfApproveDialog } from './scope-self-approve-dialog'
 import { ScopeAttestations } from './scope-attestations'
+import { scopeSensorWaitingText } from './scope-sensor-field'
 
 type Translate = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
@@ -235,7 +237,9 @@ export function ScopeApprovals() {
         )
       }
     }
-    await invalidateScopeCache()
+    const sensorJoins =
+      approve && list.some((c) => c.kind === 'entry' && c.item.sensor === 'on_approval')
+    await (sensorJoins ? invalidateScopeAndZonesCache() : invalidateScopeCache())
     setDecided((n) => n + 1)
     setPendingReject(null)
     setPendingApprove(null)
@@ -663,6 +667,11 @@ function ChangeDetail({ c }: { c: PendingChange }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <p className="text-meta break-words">{line}</p>
+      {c.kind === 'entry' && c.item.sensor === 'on_approval' && (
+        <p className="text-meta break-words" data-testid="scope-sensor-waiting">
+          {scopeSensorWaitingText(c.item, t)}
+        </p>
+      )}
       {c.item.reason && <p className="break-words text-sm">&ldquo;{c.item.reason}&rdquo;</p>}
     </div>
   )

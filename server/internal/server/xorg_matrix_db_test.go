@@ -207,6 +207,26 @@ func TestCrossOrg_Matrix_Detail(t *testing.T) {
 		{name: "api key get", method: "GET", path: "/api/v1/api-keys/$1", setup: key},
 		{name: "api key revoke", method: "POST", path: "/api/v1/api-keys/$1/revoke", setup: key},
 		{name: "api key delete", method: "DELETE", path: "/api/v1/api-keys/$1", setup: key},
+		{name: "sensor of a private range", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.41.0.0/16"), h.seedSensor(h.tenantA)}
+			}},
+		// B's own sensor, A's entry.
+		{name: "own sensor for a private range of another organization", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.42.0.0/16"), h.seedSensor(h.tenantB)}
+			},
+			controlSetup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.43.0.0/16"), h.seedSensor(h.tenantA)}
+			}, foreign: []int{1}},
+		// B's own entry, A's sensor.
+		{name: "sensor of another organization for an own private range", method: "POST", path: "/api/v1/scope/targets/$1/sensor", body: `{"sensor_id":"$2"}`,
+			setup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantB, "10.44.0.0/16"), h.seedSensor(h.tenantA)}
+			},
+			controlSetup: func(h *xoStack) []string {
+				return []string{h.seedPrivateRange(h.tenantA, "10.45.0.0/16"), h.seedSensor(h.tenantA)}
+			}, foreign: []int{2}},
 	}
 	for i := range cases {
 		cases[i].area = "detail"

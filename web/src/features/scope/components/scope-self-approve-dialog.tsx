@@ -12,7 +12,7 @@
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { ReasonConfirmDialog } from '@/features/shared/components/reason-confirm-dialog'
-import { invalidateScopeCache, selfApproveScopeTarget } from '../api/use-scope-api'
+import { invalidateScopeAndZonesCache, selfApproveScopeTarget } from '../api/use-scope-api'
 import type { ApiScopeTarget } from '../api/scope-api.types'
 import { scopeErrorMessage } from '../lib/scope-codes'
 
@@ -40,7 +40,7 @@ export function ScopeSelfApproveDialog({ entry, onOpenChange }: ScopeSelfApprove
       submitLabel={t('scope.selfApprove.submit', 'Approve')}
       onSubmit={async (reason) => {
         await selfApproveScopeTarget(entry.id ?? '', { reason })
-        await invalidateScopeCache()
+        await invalidateScopeAndZonesCache()
         toast.success(
           t('scope.selfApprove.done', '{pattern} is in effect', { pattern: entry.pattern ?? '' })
         )

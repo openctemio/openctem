@@ -106,9 +106,12 @@ type Zone struct {
 	IsDefault   bool
 	Ranges      []netip.Prefix
 	SensorIDs   []shared.ID // assigned sensors; filled by the repository
-	CreatedBy   *shared.ID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// RevokedSensorIDs are those of SensorIDs that are revoked: still
+	// assigned, but they reach nothing (WithoutSensor, PlanReach).
+	RevokedSensorIDs []shared.ID
+	CreatedBy        *shared.ID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // NewZone validates and creates a zone. Ranges are parsed and normalized with

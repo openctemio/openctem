@@ -38,12 +38,22 @@ export function ScopeBulkResult({
       ? [t('scope.bulk.unsent', '{count} not sent', { count: unsent.length })]
       : []),
   ].join(', ')
+  const noSensor = results.filter((r) => r.sensor === 'missing' || r.sensor === 'failed').length
 
   return (
     <div className="space-y-3 text-sm" data-testid="scope-bulk-result">
       <p className="font-medium" aria-live="polite" data-testid="scope-bulk-counts">
         {counts}
       </p>
+      {noSensor > 0 && (
+        <p className="text-muted-foreground" data-testid="scope-bulk-no-sensor">
+          {t(
+            'scope.sensor.bulkMissing',
+            'No sensor reaches {count, plural, one {# of these ranges} other {# of these ranges}}. Choose one in the scope list.',
+            { count: noSensor }
+          )}
+        </p>
+      )}
       <ul className="max-h-72 divide-y overflow-y-auto rounded-md border">
         {results.map((r, i) => (
           <li key={`${i}:${r.pattern}`} className="space-y-1 px-3 py-2">

@@ -33,7 +33,7 @@ import { useDisplayUser } from '@/hooks/use-display-user'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   approveScopeTarget,
-  invalidateScopeCache,
+  invalidateScopeAndZonesCache,
   useScopeSettingsApi,
   useScopeTargetApi,
 } from '../api/use-scope-api'
@@ -125,7 +125,7 @@ export function ScopePendingEntry({
     setBusy(true)
     try {
       await approveScopeTarget(entry.id ?? '')
-      await invalidateScopeCache()
+      await invalidateScopeAndZonesCache()
       toast.success(t('scope.pending.approved', 'Approval recorded'))
       onApplied?.()
     } catch (err) {
