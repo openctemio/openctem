@@ -56,7 +56,7 @@ func CheckTarget(ctx context.Context, gate TargetGate, tenantID shared.ID, t Tar
 		return nil, fmt.Errorf("%w: the target has no address", ErrTargetRefused)
 	}
 	if _, err := onetarget.Of(address); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrTargetRefused, err)
+		return nil, fmt.Errorf("%w: the address is not one single target", ErrTargetRefused)
 	}
 	// A probe is network traffic: a repository, by its type or its form,
 	// would send it to the code host (stage.ReasonPathTarget).
