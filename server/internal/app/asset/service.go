@@ -2285,7 +2285,7 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 }
 
 // dropNewRepository deletes the asset of an add that could not be finished.
-// It runs to its end when the request was cancelled.
+// It runs to its end when the request was canceled.
 func (s *AssetService) dropNewRepository(ctx context.Context, a *assetdom.Asset, after string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
