@@ -238,6 +238,8 @@ var findingReadsReviewed = map[string]string{
 	"clientRowSQL":                                             "rule: only takes agent labels away, from records the viewer reads as a campaign's client; the record itself was read under the rule",
 	"clientTaskSQL":                                            "rule: only takes agent labels away, from tasks the viewer reads as a campaign's client; the task itself was read under the rule",
 	"ThreatAlertResponseRepository.UnclaimedAlertFindings":     "system: threat alert response auto-join (ids only, tenant-scoped); a person never sees the result",
+	"assumedDefaultSQL":                                        "system: whether a branch was ever reported on, to pick the default branch",
+	"branchScannedSQL":                                         "system: whether a branch was ever scanned, so that a run can be compared with it",
 	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
 	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",

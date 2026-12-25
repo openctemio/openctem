@@ -488,3 +488,19 @@ func TestDecision_AcceptanceWithoutEndIsNotHonored(t *testing.T) {
 		}
 	}
 }
+
+// A note that the run closes nothing is no reason to fail: the verdict
+// passes and nothing blocks.
+func TestGate_ClosingOffOnlyInforms(t *testing.T) {
+	p := GatePolicy{Mode: ModeEnforce, FailOnSeverity: "high"}
+	if v := Evaluate(GateInput{Policy: p}); v.Verdict != VerdictPass {
+		t.Fatalf("control: %s %v", v.Verdict, v.Reasons)
+	}
+	v := Evaluate(GateInput{Policy: p, ClosingOff: "the default branch is not known"})
+	if v.Verdict != VerdictPass || v.WouldFail || v.Summary.Blocking != 0 || len(v.Reasons) != 1 || v.Reasons[0].Code != ReasonClosingOff {
+		t.Fatalf("%s would fail %v blocking %d reasons %v, want a pass with one note", v.Verdict, v.WouldFail, v.Summary.Blocking, v.Reasons)
+	}
+	if v.Reasons[0].Blocks() {
+		t.Fatal("the note counts as a blocking reason")
+	}
+}

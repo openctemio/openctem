@@ -798,6 +798,7 @@
   "scans.ci.private.allowSetting": "A platform administrator can allow it: the server setting OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS lists the private address ranges the platform may reach.",
   "scans.ci.reason.baseline_established": "Baseline recorded",
   "scans.ci.reason.capability_failed": "Scan did not reach the platform",
+  "scans.ci.reason.closing_off": "Nothing closes",
   "scans.ci.reason.epss": "EPSS",
   "scans.ci.reason.kev": "Known exploited",
   "scans.ci.reason.missing_capability": "Expected scan missing",

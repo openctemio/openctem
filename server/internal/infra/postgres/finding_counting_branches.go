@@ -127,6 +127,10 @@ func (r *FindingRepository) ResolveFixedOnEveryCountingBranch(ctx context.Contex
 			AND sb.id = $3
 			AND sb.repository_id = f.asset_id
 			AND sb.is_protected AND NOT sb.is_default
+			-- A mark that only a CI token gave closes nothing: the next scan of
+			-- the default branch does.
+			AND sb.protected_source IS DISTINCT FROM 'claim'
+			AND `+oneDefaultBranchSQL("sb.repository_id")+`
 			AND EXISTS (SELECT 1 FROM finding_branch_occurrences so
 				WHERE so.finding_id = f.id AND so.tenant_id = f.tenant_id
 					AND so.branch_id = sb.id AND so.status = 'auto_fixed')

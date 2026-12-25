@@ -509,6 +509,7 @@ export const REASON_LABEL: Record<string, string> = {
   capability_failed: 'Scan did not reach the platform',
   override: 'Break-glass',
   no_baseline: 'No baseline',
+  closing_off: 'Nothing closes',
   secret_pre_existing: 'Secret already on the default branch',
   too_many_findings: 'Too many findings to judge',
   baseline_established: 'Baseline recorded',
@@ -520,6 +521,7 @@ export const REASON_LABEL: Record<string, string> = {
 /** Reason codes that inform and never block (listed apart from the blocking ones). */
 export const INFO_REASON_CODES = [
   'no_baseline',
+  'closing_off',
   'baseline_established',
   'no_results',
   'secret_pre_existing',
