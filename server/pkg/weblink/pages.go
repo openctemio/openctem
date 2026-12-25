@@ -5,8 +5,10 @@ import "net/url"
 // CI/CD (web/src/features/ci-runners/components/ci-cd-integration.tsx): the
 // lists use ?view=, the setup tabs ?tab=.
 const (
-	CICoverage    = "/ci-cd?view=coverage"
-	CIOverrides   = "/ci-cd?view=runs&overrides=1"
+	CIPipelines = "/ci-cd"
+	CICoverage  = "/ci-cd?view=coverage"
+	// CIBreakGlass is the Runs list with the break-glass section open.
+	CIBreakGlass  = "/ci-cd?view=runs&section=break-glass"
 	CIConnections = "/ci-cd?tab=connections"
 	// CIRefusals opens the list of refused CI jobs on Connections.
 	CIRefusals = "/ci-cd?tab=connections&refused=1"

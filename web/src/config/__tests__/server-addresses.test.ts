@@ -75,7 +75,7 @@ describe('addresses the server sends', () => {
       for (const [name, values] of Object.entries(params)) {
         const read = filters.has(name) || new RegExp(`['"\`]${name}['"\`]|\\b${name}:`).test(code)
         expect(read, `${page} does not read ?${name}=`).toBe(true)
-        if (name !== 'tab' && name !== 'view') continue
+        if (!['tab', 'view', 'section'].includes(name)) continue
         for (const v of values.filter((x) => x !== '*')) {
           const ask = VALUE[`${page} ${name}`]
           const ok = ask ? ask(v) : new RegExp(`'${v}'|\\b${v}:`).test(code)

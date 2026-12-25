@@ -17,10 +17,10 @@
   "/campaigns": { "kind": ["fix"] },
   "/ci-cd": {
     "connection": ["*"],
-    "overrides": ["1"],
     "pipeline": ["*"],
     "refused": ["1"],
     "run": ["*"],
+    "section": ["break-glass"],
     "tab": ["connections", "gate", "feedback"],
     "view": ["runs", "coverage"]
   },
