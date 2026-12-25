@@ -71,7 +71,8 @@ out. The platform learns it from
 - adding a repository from the code host, and the sync of one or many
   repositories;
 - the signed GitHub webhook of the integration (`push` and `repository`
-  events; each names the default branch).
+  events; each names the default branch), for the repository on the host of
+  that integration only.
 
 A name sent with a repository request (`POST /assets/repository`,
 `PUT /assets/{id}/repository`) is used the same way

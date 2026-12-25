@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/infra/scm"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
@@ -210,11 +211,16 @@ func (s *IntegrationService) HandleGitHubPush(ctx context.Context, tenantID shar
 	if ev.RepoFullName == "" {
 		return false, nil
 	}
-	canonical := ""
+	// Only the repository on the host the event came from: another code host
+	// may have the same path.
+	named := scm.Repository{FullName: ev.RepoFullName}
 	if ev.Host != "" {
-		canonical = assetdom.NormalizeName(ev.Host+"/"+ev.RepoFullName, assetdom.AssetTypeRepository, "")
+		named.HTMLURL = "https://" + ev.Host + "/" + ev.RepoFullName
 	}
-	ext := s.repositoryNamed(ctx, tenantID, ev.RepoFullName, canonical)
+	ext, err := s.storedRepository(ctx, tenantID, hostKey(assetdom.ProviderGitHub, named))
+	if err != nil {
+		return false, fmt.Errorf("find the pushed repository: %w", err)
+	}
 	if ext == nil {
 		return false, nil // repo not imported — nothing to update
 	}
