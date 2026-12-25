@@ -237,7 +237,7 @@ export default function SIEMIntegrationPage() {
           title={t('siemIntegration.title', 'Event forwarding')}
           description={t(
             'siemIntegration.description',
-            'Forward findings, exposures, scans and SLA breaches to Splunk through the HTTP Event Collector (HEC).'
+            'Forward findings, exposures and SLA breaches to Splunk through the HTTP Event Collector (HEC).'
           )}
         >
           {/* The create button stays in the header; the empty state only explains. */}
