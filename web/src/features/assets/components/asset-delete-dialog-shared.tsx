@@ -84,7 +84,7 @@ export function AssetDeleteDialogShared({
       }
       desc={t(
         'confirm.asset.deleteDesc',
-        'It leaves every list and is removed from its groups, owners and relationships. You can undo this right after deleting. An asset that has findings is not deleted: archive it instead.'
+        'It leaves every list, group and relationship; you can undo this right after deleting.'
       )}
       confirmText={
         isSubmitting ? t('confirm.deleting', 'Deleting…') : t('confirm.delete', 'Delete')

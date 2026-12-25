@@ -801,7 +801,7 @@ export function useInventoryBulk({
         }
         desc={t(
           'confirm.asset.bulkDeleteDesc',
-          'They leave every list and are removed from their groups, owners and relationships. You can undo this right after deleting. An asset that has findings is not deleted: archive it instead.'
+          'They leave every list, group and relationship; you can undo this right after deleting.'
         )}
         confirmText={
           busy
