@@ -20,6 +20,7 @@ type ciCovRepo struct {
 	query     ingestreport.CIRunCoverageQuery
 	resolved  []shared.ID
 	proposals []vulnerability.ClosureProposalRecord
+	sweeps    int
 	// sweptSources are the sources of each branch sweep.
 	sweptSources [][]string
 	// newer are the sources a newer run of the branch scanned already.
@@ -50,6 +51,11 @@ func (r *ciCovRepo) RecordClosureProposals(_ context.Context, _ shared.ID, recs 
 	return len(recs), nil
 }
 
+func (r *ciCovRepo) CancelStaleClosureProposals(context.Context, shared.ID) (int, error) {
+	r.sweeps++
+	return 0, nil
+}
+
 func ciCoverageCase(t *testing.T, stale, open int, branchDefault bool) (*Service, *ciCovRepo, CIRunCoverage) {
 	t.Helper()
 	repo := &ciCovRepo{settleRecorder: settleRecorder{fixed: shared.NewID()}, open: open}
@@ -73,6 +79,9 @@ func TestEvaluateCIRunCoverage_DefaultBranchCloses(t *testing.T) {
 	out := svc.EvaluateCIRunCoverage(context.Background(), in)
 	if len(out.Resolved) != 3 || out.Held || len(repo.settled) != 0 {
 		t.Fatalf("outcome = %+v settled = %v", out, repo.settled)
+	}
+	if repo.sweeps != 1 {
+		t.Fatalf("proposals no longer true were swept %d times, want once per run", repo.sweeps)
 	}
 	if repo.query.PipelineID != in.PipelineID || repo.query.ToolName != "semgrep" || repo.query.RunID != in.RunID {
 		t.Fatalf("query = %+v", repo.query)

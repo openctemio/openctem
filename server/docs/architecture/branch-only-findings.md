@@ -313,7 +313,7 @@ nothing:
   the guards of the default-branch close and no counting branch has it open.
   The blinding guard (more than 100 findings and more than half of the
   tool's open findings) holds a mass close: nothing closes and every
-  candidate goes to Ready to close for an administrator. The organization's
+  candidate goes to Ready to close for a person (`findings:verify`). The organization's
   closing mode decides per finding (`ci_default_branch`).
 
 #### The same rules

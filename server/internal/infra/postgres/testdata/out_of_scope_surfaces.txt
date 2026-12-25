@@ -142,6 +142,7 @@ internal/infra/postgres/finding_closure_proposal_repository.go:FindingRepository
 internal/infra/postgres/finding_closure_proposal_repository.go:FindingRepository.RecordClosureProposals	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_closure_proposal_repository.go:autoClosedSQL	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_closure_proposal_repository.go:proposalFromSQL	a decision on a named finding; its asset's scope does not change it
+internal/infra/postgres/finding_closure_proposal_repository.go:proposedRepositoriesSQL	the repositories of the proposals somebody decides on; shows and counts no finding
 internal/infra/postgres/finding_closure_tiers.go:FindingRepository.FindingRiskTiers	a decision on a named finding; its asset's scope does not change it
 internal/infra/postgres/finding_comment_repository.go:FindingCommentRepository.GetByTenantAndID	reads findings somebody already named by id
 internal/infra/postgres/finding_correlation_repository.go:FindingCorrelationRepository.Detections	keeps records: matches or changes findings by key, shows and counts none
