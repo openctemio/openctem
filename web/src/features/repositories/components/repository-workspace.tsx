@@ -1272,7 +1272,7 @@ function BranchesTab({
                         <div key={item.id} className="flex items-center gap-2 text-xs">
                           <Badge
                             variant={item.severity === 'critical' ? 'destructive' : 'outline'}
-                            className="text-[10px] px-1.5"
+                            className="px-1.5 text-cap"
                           >
                             {item.severity}
                           </Badge>
