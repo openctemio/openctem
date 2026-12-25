@@ -62,13 +62,14 @@ const campaigns = vi.fn()
 const simulations = vi.fn()
 vi.mock('@/features/pentest/api/use-pentest-api', async (orig) => ({
   ...(await orig<typeof import('@/features/pentest/api/use-pentest-api')>()),
-  useAllPentestFindings: () => pentestFindings(),
+  usePentestTechniqueCounts: () => pentestFindings(),
   useAdaptedPentestFindingPage: () => ({ data: undefined }),
   useAdaptedCampaigns: () => campaigns(),
 }))
 vi.mock('@/features/simulation/api/use-simulation-api', async (orig) => ({
   ...(await orig<typeof import('@/features/simulation/api/use-simulation-api')>()),
   useSimulations: () => simulations(),
+  useSimulationTechniqueCounts: () => simulations(),
   useRunSimulation: () => ({ trigger: vi.fn(), isMutating: false }),
 }))
 vi.mock('@/features/pentest/components/campaign-create-wizard', () => ({
@@ -119,6 +120,36 @@ describe('/validation/attack-coverage', () => {
     simulations.mockReturnValue({ ...idle, error: apiError })
     render(<AttackCoveragePage />)
     expect(screen.getByText(/Couldn't load ATT&CK coverage/i)).toBeInTheDocument()
+  })
+})
+
+describe('/validation/attack-coverage counts', () => {
+  it('uses the counts of the server: findings, simulations and techniques', () => {
+    pentestFindings.mockReturnValue({
+      ...idle,
+      data: {
+        total: 431,
+        data: [
+          { technique_id: 'T1190', owasp_category: '', severity: 'critical', count: 421 },
+          { technique_id: '', owasp_category: '', severity: 'low', count: 10 },
+        ],
+      },
+    })
+    const sim = { tactic: 'Initial Access', technique_id: 'T1190', technique_name: 'x' }
+    simulations.mockReturnValue({
+      ...idle,
+      data: {
+        data: [
+          { ...sim, last_result: 'bypassed', count: 61 },
+          { ...sim, last_result: 'detected', count: 72 },
+        ],
+      },
+    })
+    render(<AttackCoveragePage />)
+    for (const n of ['431', '61', '72']) expect(screen.getByText(n)).toBeInTheDocument()
+    // One cell: every finding and simulation of the technique.
+    expect(screen.getAllByText(String(421 + 61 + 72)).length).toBeGreaterThan(0)
+    expect(screen.getByText(/^1 of \d+ techniques covered/)).toBeInTheDocument()
   })
 })
 

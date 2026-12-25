@@ -66,6 +66,17 @@ func (h *SimulationHandler) ListSimulations(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, pagination.NewResult(resp, result.Total, page))
 }
 
+// CountSimulationTechniques counts the simulations per ATT&CK technique and
+// last result (GET /simulations/techniques).
+func (h *SimulationHandler) CountSimulationTechniques(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.CountSimulationTechniques(r.Context(), middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": counts})
+}
+
 // CreateSimulation creates a new simulation.
 func (h *SimulationHandler) CreateSimulation(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
