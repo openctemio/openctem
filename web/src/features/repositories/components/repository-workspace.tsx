@@ -102,7 +102,6 @@ import {
   type SLAStatus,
   type ScannerType,
   SCM_PROVIDER_LABELS,
-  SEVERITY_LABELS,
   BRANCH_STATUS_LABELS,
   SLA_STATUS_LABELS,
   SCANNER_TYPE_LABELS,
@@ -146,6 +145,12 @@ const STATUS_LABELS: Record<string, string> = {
   pending: 'Pending',
   completed: 'Completed',
   failed: 'Failed',
+}
+
+const VISIBILITY_LABELS: Record<string, string> = {
+  public: 'Public',
+  private: 'Private',
+  internal: 'Internal',
 }
 
 const TRIAGE_STATUS_LABELS: Record<TriageStatus, string> = {
@@ -290,7 +295,7 @@ function mapApiFindingToDetail(f: ApiFinding): FindingDetail {
 }
 
 /** Derive activity logs from findings (real data, no mock) */
-function deriveActivitiesFromFindings(findingsList: FindingDetail[]): ActivityLog[] {
+function deriveActivitiesFromFindings(findingsList: FindingDetail[], t: TFn): ActivityLog[] {
   return findingsList.slice(0, 20).map((f) => ({
     id: `finding-${f.id}`,
     action:
@@ -298,14 +303,14 @@ function deriveActivitiesFromFindings(findingsList: FindingDetail[]): ActivityLo
         ? ('finding_resolved' as ActivityAction)
         : ('finding_created' as ActivityAction),
     actor_type: 'system' as const,
-    actor_name: f.assigned_to_name || 'Scanner',
+    actor_name: f.assigned_to_name || t('assets.repository.activity.scanner', 'Scanner'),
     entity_name: f.title,
     timestamp: f.first_detected_at,
   }))
 }
 
 /** The derived activity as the shared ActivityPanel's events (text only). */
-function repositoryActivityItems(logs: ActivityLog[]): ActivityItem[] {
+function repositoryActivityItems(logs: ActivityLog[], t: TFn): ActivityItem[] {
   return logs.map((a) => {
     const resolved = a.action === 'finding_resolved'
     return {
@@ -315,7 +320,11 @@ function repositoryActivityItems(logs: ActivityLog[]): ActivityItem[] {
       actor: { name: a.actor_name, kind: a.actor_type === 'user' ? 'user' : 'system' },
       icon: resolved ? CheckCircle : AlertTriangle,
       tone: resolved ? 'success' : 'warning',
-      summary: `${resolved ? 'resolved' : 'found'} ${a.entity_name ? `“${a.entity_name}”` : 'a finding'}`,
+      summary: resolved
+        ? t('assets.repository.activity.resolved', 'resolved “{title}”', {
+            title: a.entity_name ?? '',
+          })
+        : t('assets.repository.activity.found', 'found “{title}”', { title: a.entity_name ?? '' }),
       detail: a.comment,
     }
   })
@@ -561,6 +570,7 @@ import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { safeAvatarSrc } from '@/lib/safe-href'
 import { SEVERITY_LEVELS } from '@/lib/severity'
+import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import type { CriticalityLevel } from '@/lib/criticality'
 import { formatDate } from '@/lib/app-locale'
 
@@ -614,9 +624,10 @@ export function BranchStatusBadge({ status }: { status: BranchStatus }) {
 }
 
 function SeverityCountBadge({ severity, count }: { severity: Severity; count?: number }) {
+  const severityLabel = useSeverityLabel()
   return (
     <SeverityBadge severity={severity} variant="soft">
-      {count !== undefined ? `${count} ${SEVERITY_LABELS[severity]}` : undefined}
+      {count !== undefined ? `${count} ${severityLabel(severity)}` : undefined}
     </SeverityBadge>
   )
 }
@@ -658,7 +669,7 @@ function SLAStatusBadge({ status, daysRemaining }: { status: SLAStatus; daysRema
           ? t('assets.repository.sla.daysOverdue', '{days}d overdue', {
               days: Math.abs(daysRemaining),
             })
-          : SLA_STATUS_LABELS[status]}
+          : t(`findings.sla.${status}`, SLA_STATUS_LABELS[status])}
     </span>
   )
 }
@@ -707,6 +718,7 @@ function OverviewTab({
   onOpenTab?: (tab: 'findings' | 'branches') => void
 }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
   const router = useRouter()
   const overdueFindingsCount = getOverdueFindingsCount(findings)
   const slaWarningsCount = getSLAWarningsCount(findings)
@@ -867,7 +879,7 @@ function OverviewTab({
                               />
                             </TooltipTrigger>
                             <TooltipContent>
-                              {SEVERITY_LABELS[severity]}: {count}
+                              {severityLabel(severity)}: {count}
                             </TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
@@ -877,15 +889,16 @@ function OverviewTab({
                   <div className="flex gap-4 text-xs">
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.critical)} />
-                      Critical: {defaultBranch.findings_summary.by_severity.critical}
+                      {severityLabel('critical')}:{' '}
+                      {defaultBranch.findings_summary.by_severity.critical}
                     </span>
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.high)} />
-                      High: {defaultBranch.findings_summary.by_severity.high}
+                      {severityLabel('high')}: {defaultBranch.findings_summary.by_severity.high}
                     </span>
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.medium)} />
-                      Medium: {defaultBranch.findings_summary.by_severity.medium}
+                      {severityLabel('medium')}: {defaultBranch.findings_summary.by_severity.medium}
                     </span>
                   </div>
                 </div>
@@ -943,15 +956,15 @@ function OverviewTab({
                   <div className="flex flex-wrap gap-4 text-xs">
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.critical)} />
-                      Critical: {sevCounts.critical}
+                      {severityLabel('critical')}: {sevCounts.critical}
                     </span>
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.high)} />
-                      High: {sevCounts.high}
+                      {severityLabel('high')}: {sevCounts.high}
                     </span>
                     <span className="flex items-center gap-1">
                       <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS.medium)} />
-                      Medium: {sevCounts.medium}
+                      {severityLabel('medium')}: {sevCounts.medium}
                     </span>
                   </div>
                 </div>
@@ -980,9 +993,9 @@ function OverviewTab({
             <EntityActivity
               entityKey={`repository:${repository.id}`}
               subject={repository.name}
-              items={repositoryActivityItems(activities)}
+              items={repositoryActivityItems(activities, t)}
               triggerVariant="plain"
-              emptyTitle="No activity yet"
+              emptyTitle={t('activity.empty.title', 'No activity yet')}
             />
           </CardContent>
         </Card>
@@ -1408,6 +1421,7 @@ function FindingsTab({
   onTotalChange?: (total: number | null) => void
 }) {
   const { t } = useTranslation()
+  const severityLabel = useSeverityLabel()
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -1538,7 +1552,7 @@ function FindingsTab({
                   value={severityFilter}
                   allValue="all"
                   onChange={(v) => handleFilterChange(setSeverityFilter, 'severity', v)}
-                  options={SEVERITY_LEVELS.map((s) => ({ value: s, label: SEVERITY_LABELS[s] }))}
+                  options={SEVERITY_LEVELS.map((s) => ({ value: s, label: severityLabel(s) }))}
                 />
                 <FilterSelect
                   label={t('assets.repository.findings.status', 'Status')}
@@ -1654,7 +1668,10 @@ function FindingsTab({
                     )}
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <Badge variant="outline" className="text-xs">
-                        {SCANNER_TYPE_LABELS[finding.scanner_type]}
+                        {t(
+                          `findings.source.${finding.scanner_type}`,
+                          SCANNER_TYPE_LABELS[finding.scanner_type]
+                        )}
                       </Badge>
                       {/* Only surface triage when it needs action; "Triaged" is
                           the normal state and just adds noise on every row. */}
@@ -2012,12 +2029,13 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
 
   // Derive activity from findings (real data)
   const activities: ActivityLog[] = useMemo(() => {
-    return deriveActivitiesFromFindings(findings)
-  }, [findings])
+    return deriveActivitiesFromFindings(findings, t)
+  }, [findings, t])
 
   // Action handlers
   const handleSync = useCallback(async () => {
     if (!repository) return
+    const syncFailed = t('assets.repository.syncFailed', 'Could not sync the repository')
     setIsSyncing(true)
     try {
       const response = await csrfFetch(`/api/v1/assets/${repository.id}/sync`, {
@@ -2025,12 +2043,12 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
         headers: { 'Content-Type': 'application/json' },
       })
       if (!response.ok) {
-        throw new Error('Failed to sync repository')
+        throw new Error(syncFailed)
       }
       toast.success(t('assets.repository.syncStarted', 'Repository sync started'))
       mutateRepo()
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to sync repository'))
+      toast.error(getErrorMessage(error, syncFailed))
     } finally {
       setIsSyncing(false)
     }
@@ -2122,7 +2140,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                   <h1 className="min-w-0 text-page break-words">{repository.name}</h1>
                   <Tag variant="plain" label={scmProviderLabel(repository.scm_provider)} />
                   <Badge variant={repository.status === 'active' ? 'outline' : 'secondary'}>
-                    {STATUS_LABELS[repository.status]}
+                    {t(`labels.status.${repository.status}`, STATUS_LABELS[repository.status])}
                   </Badge>
                 </div>
                 {/* No placeholder for a missing description: the header says nothing then. */}
@@ -2136,7 +2154,10 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                     ) : (
                       <Globe className="h-3.5 w-3.5" />
                     )}
-                    {repository.visibility}
+                    {t(
+                      `repositories.visibility.${repository.visibility}`,
+                      VISIBILITY_LABELS[repository.visibility]
+                    )}
                   </span>
                   <span className="flex items-center gap-1">
                     <GitBranch className="h-3.5 w-3.5" />
