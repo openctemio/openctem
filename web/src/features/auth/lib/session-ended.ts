@@ -6,7 +6,8 @@
  * Design: server/docs/architecture/session-refresh.md
  */
 
-import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
+import { isPublicRoute } from '@/lib/middleware/config'
+import { isSignedOutHere, SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 
 export type SessionEndReason =
   | 'session_reused'
@@ -14,6 +15,18 @@ export type SessionEndReason =
   | 'session_revoked'
   | 'own_sign_in_required'
   | 'organization_suspended'
+
+/**
+ * This page was opened with a session, and the person did not end it here. A
+ * page that needs a session is only served with one (src/proxy.ts), so its
+ * missing cookie means that the session ran out. On a page open to everybody
+ * it may mean that nobody signed in.
+ */
+function hadSession(): boolean {
+  return (
+    typeof window !== 'undefined' && !isPublicRoute(window.location.pathname) && !isSignedOutHere()
+  )
+}
 
 /** Maps the API's refusal code of a failed refresh to a reason. */
 export function sessionEndReason(code: string | undefined): SessionEndReason | undefined {
@@ -23,6 +36,9 @@ export function sessionEndReason(code: string | undefined): SessionEndReason | u
     case 'REFRESH_TOKEN_EXPIRED':
     case 'SESSION_EXPIRED':
       return 'session_expired'
+    // The refresh cookie itself is gone: the browser dropped it after days away.
+    case 'NO_REFRESH_TOKEN':
+      return hadSession() ? 'session_expired' : undefined
     case 'REFRESH_TOKEN_REVOKED':
     case 'REFRESH_TOKEN_INVALID':
       return 'session_revoked'

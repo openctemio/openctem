@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { csrfHeaders } from '@/lib/csrf-client'
 import { getDictionary, translate } from '@/lib/i18n'
 import { sessionLandingPath } from '@/lib/session-navigation'
-import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
+import { setSignedOutHere, SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 
 export const SIGN_OUT_ENDPOINT = '/api/auth/logout'
 const TIMEOUT_MS = 15_000
@@ -63,6 +63,7 @@ function withUnconfirmed(target: string): string {
  */
 export async function signOut(target = '/login', onSignedOut?: () => void): Promise<boolean> {
   let confirmed: boolean
+  setSignedOutHere(true)
   try {
     let res = await send()
     if (res.status === 403) {
@@ -70,9 +71,13 @@ export async function signOut(target = '/login', onSignedOut?: () => void): Prom
       await fetchCsrfCookie()
       res = await send()
     }
-    if (!res.ok) return false
+    if (!res.ok) {
+      setSignedOutHere(false)
+      return false
+    }
     confirmed = ((await res.json()) as { confirmed?: boolean }).confirmed !== false
   } catch {
+    setSignedOutHere(false)
     return false
   }
   try {
