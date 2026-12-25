@@ -132,7 +132,8 @@ type Result struct {
 // decided by one other eligible person. Under single nobody could sign it.
 func (r Result) ForWaiting() Result {
 	if r.Tier == TierSingle {
-		r.Tier, r.Required = TierPeer, TierPeer.RequiredApprovals()
+		r.Tier = TierPeer
+		r.Required += TierPeer.RequiredApprovals() // keeps an actor's extra sign-off
 		r.StepUp = r.stepUpAll
 	}
 	return r

@@ -194,6 +194,7 @@ func TestSuppressionRule_DecidedAloneFails_IsSavedAndWaits_DB(t *testing.T) {
 	}
 	requireAudited(t, h.auditRows(org, "suppression_rule."), r.ID,
 		[]auditRow{{action: "suppression_rule.created", actor: admin.id, after: map[string]any{"rule_id": "go.fails"}}})
+	h.approveRule(admin, r.ID, http.StatusForbidden)
 	if out, _ := h.approveRule(second, r.ID, http.StatusOK); out.Status != "approved" {
 		t.Fatalf("the waiting rule cannot be approved: %+v", out)
 	}
