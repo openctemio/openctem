@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -37,9 +38,14 @@ const scanZoneSelect = `
 	       COALESCE(
 	           array_agg(zs.sensor_id::text ORDER BY zs.sensor_id) FILTER (WHERE zs.sensor_id IS NOT NULL),
 	           ARRAY[]::text[]
+	       ),
+	       COALESCE(
+	           array_agg(zs.sensor_id::text ORDER BY zs.sensor_id) FILTER (WHERE s.status = 'revoked'),
+	           ARRAY[]::text[]
 	       )
 	FROM scan_zones z
 	LEFT JOIN scan_zone_sensors zs ON zs.zone_id = z.id AND zs.tenant_id = z.tenant_id
+	LEFT JOIN sensors s ON s.id = zs.sensor_id AND s.tenant_id = zs.tenant_id
 `
 
 // Create inserts a zone.
@@ -312,13 +318,13 @@ func scanZones(rows *sql.Rows) ([]*scanzone.Zone, error) {
 	var out []*scanzone.Zone
 	for rows.Next() {
 		var (
-			z                 scanzone.Zone
-			id, tenantID      string
-			ranges, sensorIDs pq.StringArray
-			createdBy         sql.NullString
+			z                          scanzone.Zone
+			id, tenantID               string
+			ranges, sensorIDs, revoked pq.StringArray
+			createdBy                  sql.NullString
 		)
 		if err := rows.Scan(&id, &tenantID, &z.Name, &z.Description, &z.IsDefault, &ranges,
-			&createdBy, &z.CreatedAt, &z.UpdatedAt, &sensorIDs); err != nil {
+			&createdBy, &z.CreatedAt, &z.UpdatedAt, &sensorIDs, &revoked); err != nil {
 			return nil, fmt.Errorf("scan scan zone: %w", err)
 		}
 		var err error
@@ -348,6 +354,9 @@ func scanZones(rows *sql.Rows) ([]*scanzone.Zone, error) {
 				return nil, err
 			}
 			z.SensorIDs = append(z.SensorIDs, sid)
+			if slices.Contains(revoked, s) {
+				z.RevokedSensorIDs = append(z.RevokedSensorIDs, sid)
+			}
 		}
 		out = append(out, &z)
 	}

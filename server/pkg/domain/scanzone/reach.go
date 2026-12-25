@@ -62,12 +62,17 @@ func holders(zones []*Zone, p netip.Prefix) []*Zone {
 	return out
 }
 
+// working are the zone's sensors that are not revoked.
+func (z *Zone) working() []shared.ID {
+	return slices.DeleteFunc(slices.Clone(z.SensorIDs), func(id shared.ID) bool { return slices.Contains(z.RevokedSensorIDs, id) })
+}
+
 func noSensor(zones []*Zone) bool {
-	return !slices.ContainsFunc(zones, func(z *Zone) bool { return len(z.SensorIDs) > 0 })
+	return !slices.ContainsFunc(zones, func(z *Zone) bool { return len(z.working()) > 0 })
 }
 
 // WithoutSensor returns the ranges no sensor reaches: in no zone, or only in
-// zones that have no sensor.
+// zones that have no sensor but revoked ones.
 func WithoutSensor(zones []*Zone, ranges []netip.Prefix) []netip.Prefix {
 	var out []netip.Prefix
 	for _, p := range ranges {
@@ -80,7 +85,7 @@ func WithoutSensor(zones []*Zone, ranges []netip.Prefix) []netip.Prefix {
 
 // Reach is what choosing a sensor changes. All empty: nothing to do.
 type Reach struct {
-	// Assign: zones that hold a range and have no sensor; the sensor joins.
+	// Assign: zones that hold a range and have no working sensor; the sensor joins.
 	Assign []*Zone
 	// Extend: the sensor's own zone, already with the added ranges.
 	Extend *Zone
@@ -115,7 +120,8 @@ func PlanReach(zones []*Zone, ranges []netip.Prefix, tenantID, sensorID shared.I
 		return out, nil
 	}
 	own := slices.DeleteFunc(slices.Clone(zones), func(z *Zone) bool {
-		return len(z.SensorIDs) != 1 || z.SensorIDs[0] != sensorID
+		w := z.working()
+		return len(w) != 1 || w[0] != sensorID
 	})
 	slices.SortFunc(own, func(a, b *Zone) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID.String(), b.ID.String()))

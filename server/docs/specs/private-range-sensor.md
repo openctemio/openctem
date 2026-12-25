@@ -17,10 +17,10 @@ adds the range also chooses the sensor, in the same dialog.
 - **R2.** With one sensor in the organization it is preselected and visible. With several the person picks; "Choose later" is
   one of the choices. With none the line says "Add a sensor" and links there; the entry can still be saved.
 - **R3.** Saving does both. The entry is saved first. If the zone part then fails, the entry stays and the dialog says what is
-  still missing. Each part has its own audit entry.
+  still missing. Each part has its own audit entry. **Choose sensor** says "saved" only when the entry is in effect or waiting.
 - **R4.** The zone part: a zone that holds the whole range but has no sensor gets the sensor. Otherwise the range joins the
   oldest zone that contains only this sensor, or a new zone with the sensor's name. No range goes to a sensor nobody chose,
-  and no other zone changes. A smaller zone inside the new range keeps its addresses, because the narrowest zone wins.
+  and no other zone changes. A revoked sensor stays assigned to its zone but counts as no sensor. A smaller zone inside the new range keeps its addresses, because the narrowest zone wins.
 - **R5.** When the entry waits for approval, the choice waits with it. The approver sees it, and it is applied when the last
   approval puts the entry into effect, by the same rule as R4 on the zones of that moment. If a zone with a sensor holds the
   range by then, nothing is left to do. Rejecting the entry or turning it off drops the
@@ -43,7 +43,7 @@ adds the range also chooses the sensor, in the same dialog.
 4. **Another site** (R4): given sensor A in the zone 10.1.0.0/16 together with sensor B, when 10.2.0.0/16 is added for A, then A
    gets a zone of its own and B's work does not change.
 5. **Zone without a sensor** (R1, R4): given an empty zone 10.0.0.0/8, when 10.1.0.0/16 is added, then the line shows and the
-   sensor joins that zone.
+   sensor joins that zone. The same when the zone's only sensor is revoked.
 6. **Approval** (R5): given entries need approval, when the entry is added with a sensor, then no zone changes; the approver
    sees the sensor; after the last approval the zone is there; after a rejection it is not, also when the same
    network is asked for again.
