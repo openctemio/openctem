@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -53,9 +55,46 @@ func (r *RepositoryIdentityRepository) FindRepositoryByProviderID(ctx context.Co
 	return out, err == nil, err
 }
 
+// RepositoryCandidates returns the tenant's repositories that carry one of the
+// code host ids or one of the names (lower case) as their name or full name,
+// oldest first.
+func (r *RepositoryIdentityRepository) RepositoryCandidates(ctx context.Context, tenantID shared.ID, repoIDs, names []string) ([]asset.RepositoryCandidate, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT a.id, a.name, COALESCE(r.full_name, ''), COALESCE(r.repo_id, ''), COALESCE(a.provider, ''), COALESCE(a.external_id, ''),
+			COALESCE(NULLIF(r.web_url, ''), NULLIF(r.clone_url, ''), r.ssh_url, '')
+		FROM assets a LEFT JOIN asset_repositories r ON r.asset_id = a.id
+		WHERE a.tenant_id = $1 AND a.asset_type = 'repository' AND a.deleted_at IS NULL
+		  AND (lower(a.name) = ANY($3) OR lower(r.full_name) = ANY($3) OR r.repo_id = ANY($2))
+		ORDER BY a.created_at, a.id`, tenantID.String(), pq.Array(repoIDs), pq.Array(names))
+	if err != nil {
+		return nil, fmt.Errorf("find repository: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []asset.RepositoryCandidate
+	for rows.Next() {
+		var c asset.RepositoryCandidate
+		var id string
+		if err := rows.Scan(&id, &c.Name, &c.FullName, &c.RepoID, &c.Provider, &c.ExternalID, &c.Address); err != nil {
+			return nil, fmt.Errorf("find repository: %w", err)
+		}
+		if c.AssetID, err = shared.IDFromString(id); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// sourceCodeHost names the code host as the source of a history entry.
+const sourceCodeHost = "code host"
+
+// repositoryIDAttribute is the history entry of a code host id that changed.
+const repositoryIDAttribute = "repository_id"
+
 // StampRepositoryIdentity records the repository id and web address on a
 // repository asset's extension where they are still empty, so later lookups
-// by id find it. An id already recorded is never replaced.
+// by id find it. An id already recorded is never replaced: another one means
+// that the repository was made again at the host under the same path, and the
+// asset's history says so, once for each new id.
 func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Context, tenantID, assetID shared.ID, host, path, repoID string) error {
 	if host == "" || path == "" || repoID == "" {
 		return nil
@@ -70,7 +109,35 @@ func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Conte
 	if err != nil {
 		return fmt.Errorf("stamp repository identity: %w", err)
 	}
-	return nil
+	const known = `SELECT r.repo_id FROM asset_repositories r JOIN assets a ON a.id = r.asset_id
+		WHERE a.tenant_id = $1 AND r.asset_id = $2 AND r.repo_id <> $3
+		  AND NOT EXISTS (SELECT 1 FROM asset_change_events e WHERE e.tenant_id = $1 AND e.asset_id = $2
+			AND e.attribute = '` + repositoryIDAttribute + `' AND e.new_value = $3)`
+	var stored string
+	args := []any{tenantID.String(), assetID.String(), repoID}
+	if err := r.db.QueryRowContext(ctx, known, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("compare repository id: %w", err)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Two jobs at once: the second waits here and then sees the entry.
+	if err := tx.QueryRowContext(ctx, known+` FOR UPDATE OF r`, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("compare repository id: %w", err)
+	}
+	at := time.Now().UTC()
+	if err := recordChangeEvent(ctx, tx, asset.ChangeEvent{ID: shared.NewID(), TenantID: tenantID, AssetID: assetID, At: at,
+		Attribute: repositoryIDAttribute, Old: stored, New: repoID, SourceKind: asset.SourceKindIntegration, SourceName: sourceCodeHost,
+		Reason: asset.ChangeReasonNewerObservation}, at); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // RenameRepositoryAsset gives a repository asset a new name when no other

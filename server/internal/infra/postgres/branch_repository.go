@@ -385,7 +385,7 @@ func (r *BranchRepository) SetDefaultBranch(ctx context.Context, repositoryID sh
 	if was != now {
 		kind, name := asset.SourceKindManual, "person"
 		if source != branch.DefaultSourceAdmin {
-			kind, name = asset.SourceKindIntegration, "code host"
+			kind, name = asset.SourceKindIntegration, sourceCodeHost
 		}
 		if err := recordDefaultBranchChange(ctx, tx, repositoryID, was, now, kind, name); err != nil {
 			return err
@@ -727,7 +727,7 @@ func (r *BranchRepository) ReplaceDefaultBranch(ctx context.Context, repositoryI
 		WHERE id = $1 AND repository_id = $2`, branchID.String(), repositoryID.String(), string(source)); err != nil {
 		return false, fmt.Errorf("set default branch: %w", err)
 	}
-	kind, name := asset.SourceKindIntegration, "code host"
+	kind, name := asset.SourceKindIntegration, sourceCodeHost
 	if source == branch.DefaultSourceInferred {
 		kind, name = asset.SourceKindScan, "ci"
 	}

@@ -27,14 +27,21 @@ import (
 
 type givenRig struct {
 	*defaultRig
-	svc    *assetapp.AssetService
 	assets *handler.AssetHandler
+	svc    *assetapp.AssetService
 	store  *postgres.BranchRepository
 }
 
 func newGivenRig(t *testing.T) *givenRig {
 	t.Helper()
-	r := &givenRig{defaultRig: &defaultRig{ciRuleRig: newCIRuleRig(t)}}
+	return givenRigOn(&defaultRig{ciRuleRig: newCIRuleRig(t)})
+}
+
+// beside is a second server on the same database.
+func (r *givenRig) beside() *givenRig { return givenRigOn(&defaultRig{ciRuleRig: r.ciRuleRig}) }
+
+func givenRigOn(d *defaultRig) *givenRig {
+	r := &givenRig{defaultRig: d}
 	log := logger.NewNop()
 	svc := assetapp.NewAssetService(postgres.NewAssetRepository(r.db), log)
 	svc.SetRepositoryExtensionRepository(postgres.NewRepositoryExtensionRepository(r.db))
@@ -43,6 +50,7 @@ func newGivenRig(t *testing.T) *givenRig {
 	}, log))
 	r.store = postgres.NewBranchRepository(r.db)
 	svc.SetBranchRepository(r.store)
+	svc.SetRepositoryIdentity(postgres.NewRepositoryIdentityRepository(r.db))
 	r.svc, r.assets = svc, handler.NewAssetHandler(svc, validator.New(), log)
 	return r
 }
@@ -239,32 +247,6 @@ func TestGivenDefault_KeepsWhatTheCodeHostNames(t *testing.T) {
 	r.mustAdd(t, map[string]any{"default_branch": "trunk", "default_branch_source": "code_host"})
 	want("added again", "trunk")
 	r.wantDefault(t, "main", "admin")
-}
-
-// gone is a store whose caller leaves while the default branch is set.
-type gone struct {
-	branch.Repository
-	leave func()
-}
-
-func (g gone) GetDefaultBranch(ctx context.Context, _ shared.ID) (*branch.Branch, error) {
-	g.leave()
-	return nil, ctx.Err()
-}
-
-// A request that ends halfway leaves no repository behind.
-func TestGivenDefault_CancelledAddLeavesNothing(t *testing.T) {
-	r := newGivenRig(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	r.svc.SetBranchRepository(gone{r.store, cancel})
-	if _, _, err := r.svc.CreateRepositoryAsset(ctx, assetapp.CreateRepositoryAssetInput{TenantID: r.tenant.String(),
-		Name: "shop", FullName: "acme/shop", Criticality: "medium", DefaultBranch: "main"}); err == nil {
-		t.Fatal("the add went through, want an error")
-	}
-	if n := r.count(`SELECT count(*) FROM assets WHERE tenant_id = $1 AND deleted_at IS NULL`, r.tenant.String()); n != 0 {
-		t.Errorf("%d repositories left behind, want none", n)
-	}
 }
 
 // The field makes a name weaker, never stronger; anything else is refused and

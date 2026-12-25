@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/bundledconnector"
 	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
@@ -48,10 +50,20 @@ type IntegrationHandler struct {
 	testNotifRateLimiter *testNotificationRateLimiter
 	audit                *auditapp.AuditService
 	redeliverer          DeliveryRedeliverer
+	stored               StoredRepositoryLookup
 
 	// Private program names in event titles and bodies (programScrubber).
 	programScrubber
 }
+
+// StoredRepositoryLookup says which repositories of a code host's list are
+// stored already (AssetService).
+type StoredRepositoryLookup interface {
+	StoredRepositories(ctx context.Context, tenantID shared.ID, repos []assetapp.HostRepository) ([]bool, error)
+}
+
+// SetStoredRepositories wires the imported mark of a code host's list.
+func (h *IntegrationHandler) SetStoredRepositories(s StoredRepositoryLookup) { h.stored = s }
 
 // SetAuditService wires the audit log for integration changes.
 func (h *IntegrationHandler) SetAuditService(a *auditapp.AuditService) { h.audit = a }
@@ -465,6 +477,8 @@ type SCMRepositoryResponse struct {
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
 	PushedAt      time.Time      `json:"pushed_at"`
+	// The repository is in the inventory already, found by its id or its full path at this code host.
+	Imported bool `json:"imported"`
 }
 
 // ListSCMRepositoriesResponse represents the response for listing SCM repositories.
@@ -1326,6 +1340,26 @@ func (h *IntegrationHandler) ListRepositories(w http.ResponseWriter, r *http.Req
 			CreatedAt:     repo.CreatedAt,
 			UpdatedAt:     repo.UpdatedAt,
 			PushedAt:      repo.PushedAt,
+		}
+	}
+
+	if h.stored != nil {
+		listed := make([]assetapp.HostRepository, len(repos))
+		for i, repo := range repos {
+			listed[i] = assetapp.HostRepository{Provider: string(result.Provider), ID: repo.ID, FullName: repo.FullName, WebURL: repo.HTMLURL, CloneURL: repo.CloneURL}
+		}
+		tid, err := shared.IDFromString(tenantID)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		imported, err := h.stored.StoredRepositories(r.Context(), tid, listed)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		for i := range repos {
+			repos[i].Imported = imported[i]
 		}
 	}
 

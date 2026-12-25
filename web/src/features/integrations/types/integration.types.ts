@@ -358,6 +358,8 @@ export interface SCMRepository {
   created_at: string
   updated_at: string
   pushed_at: string
+  /** In the inventory already */
+  imported?: boolean
 }
 
 /**
