@@ -1,6 +1,6 @@
 # Link an organization's sign-in to an account with a password
 
-- Status: Draft
+- Status: Agreed
 - Design: none. Today's behaviour:
   [sso-authentication.md](../architecture/sso-authentication.md), "Linking an
   existing account", and [step-up-reauth.md](../architecture/step-up-reauth.md)
@@ -68,9 +68,12 @@ refusal says what to do next.
 - **R11.** A link with Google Workspace is accepted without `auth_time` when all
   of this holds: R2 and the single-use state, nonce and browser binding; the
   token was issued after the link started; and the token's verified address, in
-  the organization's Google domain, is the account's own address. An `auth_time`
-  that is present but old falls under the same rule. Other OIDC providers and
-  SAML keep requiring a fresh time.
+  the organization's Google domain, is the account's own address. The address is
+  the one in the verified token, not the one of a later lookup, and both are
+  compared in the form accounts are stored in: trimmed and in lower case. Dots,
+  plus signs and aliases are not folded. An `auth_time` that is present but old
+  falls under the same rule. Other OIDC providers and SAML keep requiring a
+  fresh time. The audit entry of such a link says "address matched, not fresh".
 - **R12.** R11 is for links only. Confirming a sensitive action still needs a
   fresh time, or the person's own code or password.
 
@@ -88,7 +91,9 @@ refusal says what to do next.
 - **R16.** Until R1 to R8 ship, the console's SAML step says: "People who already
   have a password here cannot use SAML yet. New people can. For people with a
   password, choose OIDC." The Google choice leaves out the last sentence until
-  R11 ships.
+  R11 ships. The how-to pages say the same where they recommend SAML, and the
+  architecture page no longer says that every SAML identity binds at its first
+  sign-in.
 
 ## Acceptance scenarios
 
@@ -113,7 +118,11 @@ refusal says what to do next.
 8. **Old authentication** (R9): `AuthnInstant` an hour old or absent: refused.
 9. **Google without `auth_time`** (R10, R11): the request carries the claim; same
    address: linked; another address, unverified address, other Google domain, or
-   a token issued before the start: refused with the reason.
+   a token issued before the start: refused with the reason. `a.b@` and `ab@`, or
+   `a+x@` and `a@`, are different addresses; `A@` and `a@` are the same.
+   When the token and the user information name different addresses, the token's
+   decides. The audit entry says "address matched, not fresh", and after the link
+   the session still has to confirm a sensitive action.
 10. **Okta or Entra without `auth_time`** (R11): refused as today.
 11. **Confirming with Google** (R12, R14): no or old `auth_time` does not open the
     window; the text explains, and the person is still signed in.
@@ -164,16 +173,16 @@ with the person's password or code here. That person could already sign in.
   (settings above, and signing out of Google first). It needs its own spec: setting
   one up from a stolen session must not be possible.
 
-## Decisions to agree
+## Decisions
 
-- **D1. Google without `auth_time`:** (A) same address, R11, recommended; (B) any
-  address after our own proof, as social sign-in links do today, which leaves the
-  shared browser open; (C) refuse, which leaves people with a password without a way.
-- **D2. SAML provider that ignores `ForceAuthn`:** refuse (recommended) or the rule
-  of R11. We have not checked what Google's SAML does; try it before deciding.
-- **D3. Requiring single sign-on while people are not linked:** show the count
-  (recommended) or block.
-- **D4. Order:** R10, R11, R13, R14 and R16 first (small), then R1 to R8 and R15.
+- **D1. Google without `auth_time`:** the same address is needed (R11). Any address
+  after our own proof would leave the shared browser open; refusing would leave
+  people with a password without a way.
+- **D2. SAML provider that ignores `ForceAuthn`:** refused. What Google's SAML does
+  has not been tried.
+- **D3. Requiring single sign-on while people are not linked:** the count is shown,
+  nothing is blocked.
+- **D4. Order:** first R9 to R14 and R16, then R1 to R8 and R15.
 
 ## Tests
 
