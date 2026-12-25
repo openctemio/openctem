@@ -204,7 +204,7 @@ export default function ThreatIntelFeedsPage() {
           })}
           desc={t(
             'admin.ti.off.desc',
-            'The stored data stays, but it is no longer updated, so findings are prioritized with old data, and no warning says that it is old. You can turn it on again at any time.'
+            'The stored data stays but gets old without a warning, and findings are still prioritized with it.'
           )}
           confirmText={t('admin.ti.off.confirm', 'Turn off')}
           destructive
