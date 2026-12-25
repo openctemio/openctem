@@ -239,6 +239,7 @@ internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediation
 internal/infra/postgres/finding_remediation_key_repository.go:FindingRemediationKeyRepository.TenantsWithFindings	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_remediation_key_repository.go:keySourceSelect	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repo_coverage_autoresolve.go:FindingRepository.repoCoverageStale	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/finding_repo_coverage_autoresolve.go:resolveRepoCoverageStaleSQL	keeps records: changes findings by id, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.AdoptLegacyFingerprint	keeps records: matches or changes findings by key, shows and counts none
 internal/infra/postgres/finding_repository.go:FindingRepository.BatchCountByAssetIDs	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_repository.go:FindingRepository.CheckFingerprintsExist	keeps records: matches or changes findings by key, shows and counts none
