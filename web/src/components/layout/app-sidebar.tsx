@@ -2,9 +2,6 @@
 
 import { useLayout } from '@/context/layout-provider'
 import { Sidebar, SidebarContent, SidebarHeader, SidebarRail } from '@/components/ui/sidebar'
-// Use centralized sidebar data from features
-import { sidebarData } from '@/config/sidebar-data'
-import { useFilteredSidebarData } from '@/lib/permissions/use-filtered-sidebar'
 import { NAV_COLUMN_CLASS, NavClusterDivider, NavClusterLabel, NavGroup } from './nav-group'
 import { useTranslation } from '@/context/i18n-provider'
 import { TeamSwitcher } from './team-switcher'
@@ -13,12 +10,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsSidebarNav, useRememberAppPath } from './settings-sidebar-nav'
 import { SidebarFooterLinks } from './sidebar-footer-links'
 import { NavPinned } from './nav-pinned'
+import { useSidebarNav } from './use-sidebar-nav'
 import { SidebarNavViewProvider, SidebarNavViews } from './sidebar-nav-view'
 
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
-  // Filter sidebar items based on user permissions and modules
-  const { data: filteredSidebarData, isModulesLoading } = useFilteredSidebarData(sidebarData)
+  // Only what this person may open, by permission and module
+  const { data: filteredSidebarData, isModulesLoading } = useSidebarNav()
   const { t } = useTranslation()
   useRememberAppPath()
 

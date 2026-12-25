@@ -35,8 +35,7 @@ import {
 } from '@/components/ui/command'
 import { groupTitleKey, navItemKey } from '@/components/layout/nav-labels'
 // Use centralized sidebar data from features
-import { sidebarData } from '@/config/sidebar-data'
-import { useFilteredSidebarData } from '@/lib/permissions'
+import { useSidebarNav } from '@/components/layout/use-sidebar-nav'
 import { anchorHref, announceSettingsAnchor } from '@/config/settings-search'
 import { useSettingsNav } from '@/hooks/use-settings-nav'
 import { useTranslation } from '@/context/i18n-provider'
@@ -120,7 +119,7 @@ export function CommandMenu() {
   const phone = useIsBelowSm()
 
   // Filter sidebar data based on user permissions and modules
-  const { data: filteredSidebarData } = useFilteredSidebarData(sidebarData)
+  const { data: filteredSidebarData } = useSidebarNav()
   // Settings pages live in their own nav (the settings rail), not in
   // sidebarData, so index them here or they vanish from search.
   const settingsGroups = useSettingsNav()

@@ -24,9 +24,8 @@ vi.mock('@/lib/permissions/hooks', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions/hooks')>()),
   usePermissions: () => ({ permissions: [], tenantRole: 'member' }),
 }))
-vi.mock('@/lib/permissions', async (orig) => ({
-  ...(await orig<typeof import('@/lib/permissions')>()),
-  useFilteredSidebarData: () => ({
+vi.mock('@/components/layout/use-sidebar-nav', () => ({
+  useSidebarNav: () => ({
     data: { navGroups: [{ title: 'Overview', items: sidebarItems }] },
   }),
 }))

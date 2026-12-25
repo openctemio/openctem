@@ -82,6 +82,7 @@ vi.mock('@/features/config/api/finding-source-api', () => ({
 vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: () => true }),
 }))
+vi.mock('@/features/ai-checks/api/use-ai-usable', () => ({ useAIUsable: () => true }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))

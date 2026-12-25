@@ -224,7 +224,7 @@
   "findings.aiTriage.toast.queuedDesc": "You will be notified here when it is ready.",
   "findings.aiTriage.toast.unchanged": "Nothing changed since the last analysis",
   "findings.aiTriage.tooltip.completed": "Run the analysis again",
-  "findings.aiTriage.tooltip.idle": "Ask AI for a severity assessment, exploitability, false-positive likelihood and remediation steps. A suggestion only: nothing on the finding changes.",
+  "findings.aiTriage.tooltip.idle": "Ask AI for severity, exploitability and false-positive likelihood; it never closes the finding or lowers its risk by itself.",
   "findings.aiTriage.tooltip.pending": "The analysis is queued",
   "findings.aiTriage.tooltip.processing": "AI is analyzing this finding",
   "findings.approvalBand.aria": "Waiting on an approval",

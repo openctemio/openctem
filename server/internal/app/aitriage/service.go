@@ -2286,6 +2286,9 @@ type AIConfigInfo struct {
 	// Reason says why IsEnabled is false: not_enabled,
 	// platform_not_configured or budget_exhausted.
 	Reason string `json:"reason,omitempty"`
+	// PlatformConfigured: the platform has an AI provider, also said while
+	// the organization has not opted in.
+	PlatformConfigured bool `json:"platform_configured"`
 	// AutoTriageEnabled indicates if auto-triage is enabled
 	AutoTriageEnabled bool `json:"auto_triage_enabled"`
 	// AutoTriageSeverities is the list of severities for auto-triage
@@ -2317,6 +2320,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		Mode:                 string(mode),
 		AutoTriageEnabled:    aiSettings.AutoTriageEnabled,
 		AutoTriageSeverities: aiSettings.AutoTriageSeverities,
+		PlatformConfigured:   s.platformOn(ctx),
 	}
 
 	switch mode {
@@ -2353,7 +2357,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 				}
 			}
 		}
-		if !s.platformOn(ctx) {
+		if !info.PlatformConfigured {
 			info.Reason = ConfigReasonPlatformNotConfigured
 		}
 	}
