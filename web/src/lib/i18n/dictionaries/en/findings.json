@@ -1019,6 +1019,8 @@
   "findings.evidenceTab.videoPreview": "[Video Preview]",
   "findings.evidenceTab.viewInRepo": "View in repository",
   "findings.evidenceTab.viewSource": "View source",
+  "findings.exceptionShort.body": "An exception matches this finding. It has: {has}. This finding needs: {needs}.",
+  "findings.exceptionShort.title": "Its exception needs another approval",
   "findings.export.busy": "An export of yours is still running",
   "findings.export.busyHint": "Wait for it to finish, then try again.",
   "findings.export.column.asset_id": "Asset ID",

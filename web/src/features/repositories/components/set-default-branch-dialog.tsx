@@ -45,16 +45,22 @@ const SCANNED = { can_be_default: 'true', sort: '-last_scanned_at', per_page: '2
 /**
  * The default branch as the server knows it and the scanned others. `current`
  * is undefined while it is not known, null when no such branch is recorded.
+ * The others are asked for only when `current` was never scanned, or `always`.
  */
-function useDefaultBranchFacts(repositoryId: string, name?: string) {
+function useDefaultBranchFacts(repositoryId: string, name?: string, always = false) {
   const own = useRepositoryBranchPage(
     repositoryId,
     { exact_name: name ?? '', per_page: '1' },
     !!name
   )
-  const others = useRepositoryBranchPage(repositoryId, SCANNED)
+  const current = own.data ? (own.data.branches.find((b) => b.name === name) ?? null) : undefined
+  const others = useRepositoryBranchPage(
+    repositoryId,
+    SCANNED,
+    always || (current !== undefined && !current?.lastScannedAt)
+  )
   return {
-    current: own.data ? (own.data.branches.find((b) => b.name === name) ?? null) : undefined,
+    current,
     scanned: others.data?.branches.filter((b) => b.lastScannedAt && b.name !== name),
     failed: !!others.error,
   }
@@ -253,7 +259,7 @@ function DefaultBranchForm({
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const { current, scanned, failed } = useDefaultBranchFacts(repositoryId, defaultBranch)
+  const { current, scanned, failed } = useDefaultBranchFacts(repositoryId, defaultBranch, true)
   const setDefaultBranch = useSetDefaultBranch(repositoryId)
   // Until a person chooses: the branch the dialog was opened for, else the
   // last scanned one, once the scanned ones are read.

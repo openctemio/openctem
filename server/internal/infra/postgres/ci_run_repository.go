@@ -13,6 +13,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -852,7 +853,8 @@ func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID s
 	return n, err
 }
 
-// runFindingColumns are the columns scanRunFindings reads, from findings f.
+// runFindingColumns are the columns scanRunFindings reads, from findings f and
+// what runFindingJoins joins.
 var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),
 			COALESCE(f.file_path, ''), COALESCE(f.start_line, 0),
@@ -866,16 +868,19 @@ var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.
 			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', ''),
 			COALESCE(p.name, ''), COALESCE(sv.raw, ''), COALESCE(p.purl_type, ''),
 			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
-			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END`
+			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END,
+			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
+			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
 
 // runFindingJoins joins what runFindingColumns reads besides f: the
 // vulnerable package (a shared catalog row or the tenant's own, never
-// another tenant's) and the shared CVE entry.
+// another tenant's), the shared CVE entry and the asset.
 const runFindingJoins = `
 		LEFT JOIN software_versions sv ON sv.id = f.component_id AND (sv.tenant_id IS NULL OR sv.tenant_id = f.tenant_id)
 		LEFT JOIN software_products p ON p.id = sv.product_id AND p.purl_type IS NOT NULL
 			AND (p.tenant_id IS NULL OR p.tenant_id = f.tenant_id)
-		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id`
+		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id
+		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id`
 
 // RunFindings returns the findings on the run's asset that the run recorded.
 //
@@ -936,7 +941,8 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
-			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice); err != nil {
+			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,
+			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
 			return nil, err
 		}
 		var own []string

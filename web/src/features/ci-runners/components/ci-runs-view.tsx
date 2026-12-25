@@ -436,6 +436,11 @@ function reasonLabel(code: string, t: ReturnType<typeof useTranslation>['t']): s
   return REASON_LABEL[code] ? t(`scans.ci.reason.${code}`, REASON_LABEL[code]) : code
 }
 
+/** The reason's text, with the exception behind it for whoever may read its name. */
+function withException(r: CIGateReason): string {
+  return r.exception ? `${r.message} (${r.exception})` : (r.message ?? '')
+}
+
 /** A library's line: the library, how many vulnerabilities, and the version to move to. */
 function libraryText(r: CIGateReason, t: ReturnType<typeof useTranslation>['t']) {
   const name = [r.package, r.package_version].filter(Boolean).join(' ')
@@ -500,13 +505,17 @@ function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
               </span>
               {library ? (
                 <div className="min-w-0">
-                  <TruncatedText value={library.title} className="block" />
+                  <TruncatedText
+                    value={library.title}
+                    detail={r.exception_short ? withException(r) : undefined}
+                    className="block"
+                  />
                   <span className="block text-xs text-muted-foreground">{library.fix}</span>
                 </div>
               ) : (
                 <TruncatedText
-                  value={r.title || r.message}
-                  detail={r.title ? r.message : undefined}
+                  value={r.title || withException(r)}
+                  detail={r.title ? withException(r) : undefined}
                   className="block"
                 />
               )}

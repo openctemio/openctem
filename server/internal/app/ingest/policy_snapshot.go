@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/sourceretire"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
@@ -46,6 +47,10 @@ type PolicySnapshot struct {
 	// Retired: the sources the tenant stopped using; their reports are
 	// refused (counted on the receipt as source_retired).
 	Retired []sourceretire.Selector
+	// needs: how many people the exceptions need today, read with this ingest
+	// (the levels are the organization's settings, not versioned here); nil
+	// when there are no active rules or no approval policy.
+	needs *approvalpolicy.RuleNeeds
 	// loaded: the suppression rules were read (a checker is wired).
 	loaded bool
 }
@@ -62,9 +67,27 @@ type policyCache struct {
 // read on every ingest (still before anything is written).
 func (s *Service) SetPolicyVersions(r PolicyVersionReader) { s.policyVersions = r }
 
-// loadPolicySnapshot returns the tenant's policy snapshot, from the cache
-// while its version is current. An error means ingest must not proceed.
+// loadPolicySnapshot returns the policies this ingest applies: the tenant's
+// snapshot, and the organization's approval levels as they are now when it has
+// active exceptions. An error means ingest must not proceed.
 func (s *Service) loadPolicySnapshot(ctx context.Context, tenantID shared.ID) (*PolicySnapshot, error) {
+	snap, err := s.cachedPolicySnapshot(ctx, tenantID)
+	if err != nil || len(snap.Suppression) == 0 {
+		return snap, err
+	}
+	needs, err := exceptionNeeds(ctx, s.findingProcessor.suppressionChecker, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	// The cached snapshot is shared: this ingest gets its own copy.
+	own := *snap
+	own.needs = needs
+	return &own, nil
+}
+
+// cachedPolicySnapshot returns the tenant's policy snapshot, from the cache
+// while its version is current.
+func (s *Service) cachedPolicySnapshot(ctx context.Context, tenantID shared.ID) (*PolicySnapshot, error) {
 	var version int64
 	if s.policyVersions != nil {
 		v, err := s.policyVersions.PolicyVersion(ctx, tenantID)

@@ -6,6 +6,7 @@
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "Bạn đã phê duyệt yêu cầu này. Cần thêm một người khác phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE.asset_owner": "Bạn là chủ sở hữu tài sản của yêu cầu này nên người khác phải phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE.assignee": "Việc này được giao cho bạn, và tổ chức không cho người được giao phê duyệt. Người khác phải phê duyệt.",
+  "errors.APPROVER_NOT_ELIGIBLE.editor": "Bạn đã thay đổi phạm vi áp dụng của ngoại lệ này nên người khác phải phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE.not_an_approver": "Bạn không phải người phê duyệt đủ điều kiện cho yêu cầu này.",
   "errors.APPROVER_NOT_ELIGIBLE.not_in_security_pool": "Yêu cầu này cần người phê duyệt thuộc nhóm bảo mật.",
   "errors.APPROVER_NOT_ELIGIBLE.requester": "Bạn là người yêu cầu nên người khác phải phê duyệt.",

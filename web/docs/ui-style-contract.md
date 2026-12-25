@@ -1313,7 +1313,8 @@ Every settings page is built from the same parts (`@/features/shared`):
 - **Fields** are the kit's at the kit's sizes (32px; 36px with 16px text
   below 768px). A picker with a popover of its own (the time zone search)
   draws its trigger with `SELECT_TRIGGER_CLASS`, the select field's look. A secret the user types is a `SecretField` (masked, Show
-  value / Hide value; a stored secret is never read back). A secret the
+  value / Hide value; a stored secret is never read back; see
+  [secret-field.md](ui/secret-field.md)). A secret the
   server shows once is a `OneTimeSecretField` (masked, reveal, copy).
 - **`SettingsSaveBar`** is the one save of a page: shown only while there are
   unsaved changes, pinned to the bottom of the column (a full-width bottom bar
