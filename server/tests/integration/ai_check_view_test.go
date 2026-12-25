@@ -1,10 +1,15 @@
 package integration
 
 import (
+	"database/sql"
+	"os"
 	"testing"
+	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 
+	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/aicheck"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -51,6 +56,10 @@ func TestAICheckGroups_OneByOne(t *testing.T) {
 	none, total, err := g.checks.OneByOne(g.ctx, g.tenant, check, g.who, nil, 0, 0)
 	require.NoError(t, err)
 	require.Equal(t, 4, total, "the number alone")
+	require.Empty(t, none)
+	none, total, err = g.checks.OneByOne(g.ctx, g.tenant, check, g.who, nil, 2, 4)
+	require.NoError(t, err)
+	require.Equal(t, 4, total, "behind the last page")
 	require.Empty(t, none)
 	none, total, err = g.checks.OneByOne(g.ctx, g.tenant, check, g.who, &shared.DataScope{TenantID: g.tenant, UserID: shared.NewID()}, 100, 0)
 	require.NoError(t, err)
@@ -195,6 +204,94 @@ func TestAICheck_EqualFindingsDoNotTellTheTrial(t *testing.T) {
 			require.Equal(t, []int{3 + judged, 1 - judged}, []int{told, held})
 			g.open(check, g.who, f[1])
 		})
+	}
+}
+
+// bigCheck makes a check with many answers, the first findings high and a trial
+// of the very first ones.
+func (g *groupRig) bigCheck(many, high, trial int) (check shared.ID, f []shared.ID) {
+	g.t.Helper()
+	ids := make([]string, 0, many)
+	for range many {
+		id := shared.NewID()
+		f, ids = append(f, id), append(ids, id.String())
+	}
+	g.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status)
+		SELECT x.id, $1, $2, 'sca', 'rt-tool', 'rt finding', 'rt finding', CASE WHEN x.n <= $4 THEN 'high' ELSE 'low' END, x.id::text, 'new'
+		FROM unnest($3::uuid[]) WITH ORDINALITY x(id, n)`, g.tenant.String(), g.assetA.String(), pq.Array(ids), high)
+	check = shared.NewID()
+	_, err := g.checks.Create(g.ctx, aicheck.New{ID: check, Tenant: g.tenant, Person: g.who, Prepare: true, LimitTokens: 1_000_000}, f)
+	require.NoError(g.t, err)
+	g.exec(`UPDATE ai_check_findings SET tool = 'rt-tool', check_name = 'c', verdict = 'likely_false_positive', reason_key = 'same', answered_at = now(),
+		in_trial = finding_id = ANY($2::uuid[]) WHERE check_id = $1`, check.String(), pq.Array(ids[:trial]))
+	g.exec(`UPDATE ai_checks SET state = 'review' WHERE id = $1`, check.String())
+	return check, f
+}
+
+// rowsRead gives the checks over a session of their own, and a function that tells
+// how many rows of a table a read took from it.
+func (g *groupRig) rowsRead() (*postgres.AIChecks, func(table string, read func()) int) {
+	g.t.Helper()
+	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	require.NoError(g.t, err)
+	g.t.Cleanup(func() { _ = db.Close() })
+	db.SetMaxOpenConns(1)
+	return postgres.NewAIChecks(&postgres.DB{DB: db}), func(table string, read func()) int {
+		g.t.Helper()
+		now := func() (n int) {
+			_, err := db.Exec(`SELECT pg_stat_force_next_flush()`)
+			require.NoError(g.t, err)
+			require.NoError(g.t, db.QueryRow(`SELECT COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables WHERE relname = $1`, table).Scan(&n))
+			return n
+		}
+		// The sessions of the test tell what they have read when they end.
+		g.db.SetMaxIdleConns(0)
+		before, same := now(), 0
+		for range 100 {
+			time.Sleep(50 * time.Millisecond)
+			if n := now(); n != before {
+				before, same = n, 0
+			} else if same++; same == 6 {
+				break
+			}
+		}
+		require.Equal(g.t, 6, same, "somebody else reads all the time")
+		read()
+		return now() - before
+	}
+}
+
+// The first check of a new organization: the statistics of the database do not
+// know its findings, and yet each answer reads its own finding and no other.
+func TestAICheck_NewOrganizationReadsEachFindingOnce(t *testing.T) {
+	newGroupRig(t).bigCheck(500, 50, 5)
+	g := newGroupRig(t)
+	owner, err := sql.Open("postgres", os.Getenv("DATABASE_ADMIN_URL")) // the role of the platform may not
+	require.NoError(t, err)
+	defer owner.Close()
+	_, err = owner.Exec(`ANALYZE findings, ai_check_findings, ai_check_judgements, ai_checks`)
+	require.NoError(t, err)
+	const many, high = 2000, 200
+	check, _ := g.bigCheck(many, high, 0)
+	store, rows := g.rowsRead()
+	for name, read := range map[string]func() error{
+		"the page of the check": func() error {
+			_, n, err := store.OneByOne(g.ctx, g.tenant, check, g.who, nil, 0, 0)
+			require.Equal(t, high, n)
+			return err
+		},
+		"one by one": func() error { _, _, err := store.OneByOne(g.ctx, g.tenant, check, g.who, nil, 50, 0); return err },
+		"list":       func() error { _, err := store.Groups(g.ctx, g.tenant, check, g.who, nil, "", "", 50, 0); return err },
+		"totals":     func() error { _, err := store.CountsFor(g.ctx, g.tenant, check, nil); return err },
+		"worker":     func() error { _, err := store.GroupsWaiting(g.ctx, g.tenant, check); return err },
+		"export": func() error {
+			n, err := store.Export(g.ctx, g.tenant, check, g.who, nil, func(aicheck.Exported) error { return nil })
+			require.Equal(t, many, n)
+			return err
+		},
+	} {
+		// One pass, and for one by one the 50 of its page once more: never a second pass.
+		require.Less(t, rows("findings", func() { require.NoError(t, read()) }), 2*many, name)
 	}
 }
 

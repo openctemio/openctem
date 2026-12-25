@@ -66,6 +66,8 @@ and can decide a group of equal findings in one step.
 - **R56.** With each answer is stored which version of the question it was given to, the model as the provider names it in its answer, and
   the first answer by itself. With each judgement is stored whether its person could have seen an answer of the AI about the finding
   before: on the finding's page, in another check, or at an equal finding of this one. Only the server says so. What is not known stays empty.
+- **R57.** The page, the results and the work of a check never depend on what the statistics of the database know about the organization:
+  each answer reads its own finding, also in the first check of a new organization.
 - **R8.** A restart of a server or of the whole installation loses no finding and asks no
   question twice. The only exception is a call whose answer was on its way when
   the server died; it is asked again, as in the queue. A run that ended without an answer because
@@ -370,6 +372,8 @@ replicas on one database.
 63. **Errors and unusable answers together** (R7, R50): 12 of the last 20, 4 of them unusable: the check waits and goes on by itself. An answer that breaks off for one text each time goes to a person after 3 tries.
 64. **Where an answer comes from** (R4, R56): 1 of 3 equal findings is in the trial. Until it is judged, no list, total or export has the
     answer of the other two; the totals and the export say that 3 are held back, and a decision that names one of them is refused. Its judgement is stored as blind. One whose AI triage was on the finding's page before is not.
+65. **A new organization** (R57): 2,000 findings and their answers are newer than the statistics. The page, the list, one by one, the export and the count of the
+    worker read each finding once.
 
 ## What is sent for each source
 

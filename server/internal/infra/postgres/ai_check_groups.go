@@ -24,10 +24,16 @@ const (
 	aiCheckDecisionHolds = `(d.finished_at IS NOT NULL OR d.decided_at > now() - interval '10 minutes')
 		AND NOT EXISTS (SELECT 1 FROM finding_bulk_dismissals b WHERE b.tenant_id = d.tenant_id AND b.id = d.bulk_id AND b.status = 'undone')`
 
+	// aiCheckFindingByKey joins the finding of each answer by its key. The
+	// organization is compared in a way no index answers: where the statistics do
+	// not know it yet, the planner expects few findings in it and would read all of
+	// them for each answer.
+	aiCheckFindingByKey = `JOIN findings f ON f.id = c.finding_id AND f.tenant_id IS NOT DISTINCT FROM c.tenant_id`
+
 	// aiCheckAnswered are the findings of check $2 with an answer, seen or not.
 	// SECURITY: none on a hidden asset.
 	aiCheckAnswered = `FROM ai_check_findings c
-		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		` + aiCheckFindingByKey + ` AND NOT f.asset_out_of_scope
 		LEFT JOIN ai_check_decisions d ON d.tenant_id = c.tenant_id AND d.id = c.decision_id AND ` + aiCheckDecisionHolds + `
 		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NOT NULL`
 
@@ -166,28 +172,29 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 	visible, args := findingVisibleCond(ctx, "f", "$1", scope, args)
 	from := aiCheckAnswers + ` AND c.verdict = 'likely_false_positive' AND ` + aiCheckWaits + `
 		AND (f.severity NOT IN ('medium', 'low', 'info', 'none') OR COALESCE(f.is_in_kev, false)) AND ` + visible
-	if err := r.q.db.QueryRowContext(ctx, `SELECT count(*) `+from, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("AI check: %w", err)
-	}
-	if limit <= 0 || total == 0 {
-		return nil, total, nil
-	}
 	n := len(args)
+	if limit <= 0 {
+		total, err = r.countOneByOne(ctx, from, args)
+		return nil, total, err
+	}
 	args = append(args, reader.String(), limit, offset)
-	rows, err := r.q.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT c.finding_id::text, `+aiCheckGroupKey+`, COALESCE(c.verdict, ''), COALESCE(c.reason_key, ''),
+	const order = ` ORDER BY COALESCE(f.is_in_kev, false) DESC, CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, c.finding_id`
+	// The page and the number of all come from one pass over the answers.
+	rows, err := r.q.db.QueryContext(ctx, `
+		WITH x AS (SELECT c.finding_id AS id, count(*) OVER () AS total `+from+order+fmt.Sprintf(` LIMIT $%d OFFSET $%d)`, n+2, n+3)+`
+		SELECT x.total, c.finding_id::text, `+aiCheckGroupKey+`, COALESCE(c.verdict, ''), COALESCE(c.reason_key, ''),
 		       COALESCE((SELECT v.reasons->0->>'quote' FROM ai_triage_verdicts v WHERE v.tenant_id = c.tenant_id AND v.run_id = c.run_id), ''),
 		       f.severity, COALESCE(f.is_in_kev, false),
-		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = $%d::uuid),
+		       EXISTS (SELECT 1 FROM ai_check_opened o WHERE o.tenant_id = c.tenant_id AND o.check_id = c.check_id AND o.finding_id = c.finding_id AND o.person = `+fmt.Sprintf("$%d", n+1)+`::uuid),
 		       `+aiCheckTitle+`, `+aiCheckLocation+`
-		`, n+1)+from+fmt.Sprintf(` ORDER BY COALESCE(f.is_in_kev, false) DESC, CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, c.finding_id LIMIT $%d OFFSET $%d`, n+2, n+3), args...)
+		FROM x JOIN ai_check_findings c ON c.tenant_id = $1 AND c.check_id = $2 AND c.finding_id = x.id `+aiCheckFindingByKey+order, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("AI check: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		s, id := aicheck.Single{GroupFinding: aicheck.GroupFinding{Waiting: true}}, ""
-		if err := rows.Scan(&id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, &s.Title, &s.Location); err != nil {
+		if err := rows.Scan(&total, &id, &s.Group, &s.Verdict, &s.Reason, &s.Quote, &s.Severity, &s.Exploited, &s.Opened, &s.Title, &s.Location); err != nil {
 			return nil, 0, err
 		}
 		if s.Finding, err = shared.IDFromString(id); err != nil {
@@ -195,7 +202,18 @@ func (r *AIChecks) OneByOne(ctx context.Context, tenant, check, reader shared.ID
 		}
 		out = append(out, s)
 	}
-	return out, total, rows.Err()
+	if err := rows.Err(); err != nil || len(out) > 0 || offset == 0 {
+		return out, total, err
+	}
+	total, err = r.countOneByOne(ctx, from, args[:n]) // behind the last page
+	return nil, total, err
+}
+
+func (r *AIChecks) countOneByOne(ctx context.Context, from string, args []any) (total int, err error) {
+	if err := r.q.db.QueryRowContext(ctx, `SELECT count(*) `+from, args...).Scan(&total); err != nil {
+		return 0, fmt.Errorf("AI check: %w", err)
+	}
+	return total, nil
 }
 
 // Open implements aicheck.Groups.
@@ -262,7 +280,7 @@ func (r *AIChecks) Decision(ctx context.Context, tenant, id shared.ID) (*aicheck
 		return &d, err
 	}
 	d.Moved, err = scanCheckIDs(r.q.db.QueryContext(ctx, `
-		SELECT c.finding_id::text FROM ai_check_findings c JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id
+		SELECT c.finding_id::text FROM ai_check_findings c `+aiCheckFindingByKey+`
 		WHERE c.tenant_id = $1 AND c.decision_id = $2 AND f.status = 'confirmed' ORDER BY c.finding_id`, tenant.String(), id.String()))
 	return &d, err
 }

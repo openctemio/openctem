@@ -317,7 +317,7 @@ func aiCheckCandidates(ctx context.Context, tx *sql.Tx, tenant, check shared.ID)
 		SELECT c.finding_id::text, q.id::text, COALESCE(c.kind, ''), COALESCE(c.check_name, ''), f.severity, COALESCE(f.is_in_kev, false),
 		       extract(epoch FROM now() - f.created_at)::bigint, COALESCE(c.no_ground = 'value_hidden', false)
 		FROM ai_check_findings c
-		JOIN findings f ON f.tenant_id = c.tenant_id AND f.id = c.finding_id AND NOT f.asset_out_of_scope
+		`+aiCheckFindingByKey+` AND NOT f.asset_out_of_scope
 		JOIN ai_check_questions q ON q.tenant_id = c.tenant_id AND q.id = c.question_id AND q.state IN ('waiting', 'asked')
 		WHERE c.tenant_id = $1 AND c.check_id = $2 AND c.left_out IS NULL AND c.verdict IS NULL ORDER BY c.finding_id`, tenant.String(), check.String())
 	if err != nil {
