@@ -24,8 +24,12 @@ func TestRenameCandidates(t *testing.T) {
 	dupA, dupB := mk("web-02", tenant), mk("web-02", tenant)
 	noTenant := mk("web-03", shared.ID{})
 
-	ids, tenants, names := renameCandidates([]*asset.Asset{unique, dupA, dupB, noTenant})
+	unique.SetRenameCause(asset.ChangeSourceScan, "matched by mac")
+	ids, tenants, names, sources, reasons := renameCandidates([]*asset.Asset{unique, dupA, dupB, noTenant})
 	if len(ids) != 1 || ids[0] != unique.ID().String() || tenants[0] != tenant.String() || names[0] != "web-01" {
 		t.Fatalf("got ids=%v tenants=%v names=%v, want only web-01", ids, tenants, names)
+	}
+	if len(sources) != 1 || sources[0] != "scan" || len(reasons) != 1 || reasons[0] != "matched by mac" {
+		t.Fatalf("got sources=%v reasons=%v, want the cause of web-01", sources, reasons)
 	}
 }

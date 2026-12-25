@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/scanrun"
 	scopesvc "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -81,20 +82,22 @@ func TestURLExclusions_WebToolsKeepOutOfThePath(t *testing.T) {
 	}
 }
 
-// A whole excluded site is left out for its scheme and port only, for the
-// tools that open sites; a port scan keeps the host.
+// A tool that can leave the site it was given is not given a host of which one
+// site is excluded; a port scan keeps the host, and other hosts are unchanged.
 func TestURLExclusions_WholeSite(t *testing.T) {
 	db := openLifecycleDB(t)
 	for _, c := range []struct {
 		name, tool, pattern string
 		targets, want       []string
 	}{
-		{"https only", "nuclei", "https://" + urlHost + "/*", []string{urlHost}, []string{"http://" + urlHost}},
-		{"crawler", "katana", "https://" + urlHost + "/*.pdf", []string{"https://" + urlHost + "/shop", "http://" + urlHost, "https://keep.example.org"}, []string{"http://" + urlHost, "https://keep.example.org"}},
-		{"probe", "httpx", "https://" + urlHost + "/*", []string{urlHost}, []string{"http://" + urlHost}},
+		{"https only", "nuclei", "https://" + urlHost + "/*", []string{urlHost, "http://" + urlHost, "keep.example.org"}, []string{"keep.example.org"}},
+		{"crawler", "katana", "https://" + urlHost + "/*.pdf", []string{"https://" + urlHost + "/shop", "http://" + urlHost, "https://keep.example.org"}, []string{"https://keep.example.org"}},
+		{"probe, http", "httpx", "https://" + urlHost + "/*", []string{"http://" + urlHost, "keep.example.org"}, []string{"keep.example.org"}},
+		{"probe, https", "httpx", "https://" + urlHost + ":8443", []string{"https://" + urlHost, "keep.example.org"}, []string{"keep.example.org"}},
+		{"another host", "httpx", "https://elsewhere.example.net", []string{urlHost, "http://" + urlHost + ":8080"}, []string{urlHost, "http://" + urlHost + ":8080"}},
 		{"both schemes", "nuclei", "*://" + urlHost + "/*", []string{urlHost, "keep.example.org"}, []string{"keep.example.org"}},
-		{"its port", "nuclei", "https://" + urlHost + "/*", []string{urlHost + ":443", urlHost + ":8443"}, []string{urlHost + ":8443"}},
-		{"a written port", "nuclei", "https://" + urlHost + ":8443/*", []string{urlHost, urlHost + ":8443"}, []string{urlHost}},
+		{"its port", "nuclei", "https://" + urlHost + "/*", []string{urlHost + ":443", urlHost + ":8443", "keep.example.org"}, []string{"keep.example.org"}},
+		{"a written port", "nuclei", "https://" + urlHost + ":8443/*", []string{urlHost, urlHost + ":8443", "keep.example.org"}, []string{"keep.example.org"}},
 		{"port scan", "naabu", "*://" + urlHost + "/*", []string{urlHost}, []string{urlHost}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -113,8 +116,15 @@ func TestURLExclusions_WholeSite(t *testing.T) {
 			if !slices.Equal(sent, c.want) {
 				t.Fatalf("sent %q, want %q", sent, c.want)
 			}
-			if w := runWarnings(t, db, run); (c.tool != "naabu") != strings.Contains(w, c.pattern) && len(c.targets) > 0 {
-				t.Errorf("run notes: %q", w)
+			// The run names the exclusion for every target it left out.
+			left := runExcluded(t, db, run)
+			if len(left) != len(c.targets)-len(c.want) {
+				t.Errorf("the run lists %+v", left)
+			}
+			for _, e := range left {
+				if len(e.Rules) != 1 || e.Rules[0].Pattern != c.pattern {
+					t.Errorf("%s: rules %+v, want %s", e.Target, e.Rules, c.pattern)
+				}
 			}
 		})
 	}
@@ -139,6 +149,112 @@ func TestURLExclusions_WholeSite(t *testing.T) {
 	seedApprovedExclusion(t, db, tenant, "url", "*://"+urlHost+"/*")
 	if _, err := quickScan(t, db, tenant, "nuclei", urlHost); err == nil || len(commandPayloads(t, db, tenant, "scan")) != 0 {
 		t.Fatalf("a scan of one excluded site: err %v, %d job(s)", err, len(commandPayloads(t, db, tenant, "scan")))
+	}
+}
+
+// A note and a refusal have readers nobody checked: they give the reason, not
+// the exclusion of the other site.
+func TestURLExclusions_OtherSiteIsNotNamed(t *testing.T) {
+	db := openLifecycleDB(t)
+	tenant := seedLifecycleTenant(context.Background(), t, db)
+	const excluded = "https://" + urlHost + ":9443"
+	seedApprovedExclusion(t, db, tenant, "url", excluded+"/*")
+	run, err := quickScan(t, db, tenant, "katana", "http://"+urlHost, "https://keep.example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := runWarnings(t, db, run); strings.Contains(w, ":9443") || !strings.Contains(w, "part of the host is excluded") {
+		t.Errorf("run notes: %q", w)
+	}
+	for _, tool := range []string{"katana", "httpx"} {
+		cmd := newScanCommand(t, tenant, map[string]any{"scanner": tool, "targets": []string{"http://" + urlHost}})
+		if err := guardedCommands(db, scopeService(db)).Create(context.Background(), cmd); err == nil || strings.Contains(err.Error(), ":9443") {
+			t.Errorf("%s: a job that names the site: %v", tool, err)
+		}
+	}
+}
+
+func newScanCommand(t *testing.T, tenant shared.ID, payload map[string]any) *commanddom.Command {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := commanddom.NewCommand(tenant, commanddom.CommandTypeScan, commanddom.CommandPriorityNormal, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cmd
+}
+
+// A host with an excluded path stays in an HTTP probe, which then follows no
+// redirect, for an exclusion of kind URL and of kind Path. The run says so.
+func TestURLExclusions_ProbeFollowsNoRedirect(t *testing.T) {
+	db := openLifecycleDB(t)
+	follows := func(p map[string]any) any {
+		cfg, _ := p["config"].(map[string]any)
+		return cfg["follow_redirects"]
+	}
+	for name, seed := range map[string]func(shared.ID){
+		"url":                 func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "https://"+urlHost+"/admin") },
+		"url of another port": func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "http://"+urlHost+":8080/logout") },
+		"no fixed start":      func(tn shared.ID) { seedApprovedExclusion(t, db, tn, "url", "https://"+urlHost+"/*.pdf") },
+		"path":                func(tn shared.ID) { seedPathExclusion(t, db, tn, urlHost, "/admin") },
+		"no excluded path":    func(tn shared.ID) { seedPathExclusion(t, db, tn, "elsewhere.example.net", "/admin") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tenant := seedLifecycleTenant(context.Background(), t, db)
+			seed(tenant)
+			run, err := quickScan(t, db, tenant, "httpx", "http://"+urlHost)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jobs := commandPayloads(t, db, tenant, "scan")
+			if len(jobs) != 1 || !slices.Equal(payloadTargets(jobs[0]), []string{"http://" + urlHost}) {
+				t.Fatalf("jobs %v", jobs)
+			}
+			held := name != "no excluded path"
+			if got := follows(jobs[0]); held && got != false || !held && got != nil {
+				t.Errorf("follow_redirects = %v", got)
+			}
+			if w := runWarnings(t, db, run); held != strings.Contains(w, "does not follow redirects") {
+				t.Errorf("run notes: %q", w)
+			}
+		})
+	}
+	// A range is refused for a direct job when an exclusion is on an address in it.
+	ranged := seedLifecycleTenant(context.Background(), t, db)
+	seedApprovedExclusion(t, db, ranged, "url", "https://203.0.113.7/admin")
+	for _, tool := range []string{"httpx", "webshot", "nuclei", "katana"} {
+		cmd := newScanCommand(t, ranged, map[string]any{"scanner": tool, "targets": []string{"203.0.113.0/28"}})
+		if err := guardedCommands(db, scopeService(db)).Create(context.Background(), cmd); err == nil {
+			t.Errorf("%s: a range that holds an address with an excluded path is accepted", tool)
+		}
+	}
+	// A tool without the setting: the run says it.
+	shot := seedLifecycleTenant(context.Background(), t, db)
+	seedPathExclusion(t, db, shot, urlHost, "/admin")
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO tools (tenant_id, name, display_name, install_method, is_builtin) VALUES ($1, 'webshot', 'Screenshots', 'binary', false)`, shot.String()); err != nil {
+		t.Fatal(err)
+	}
+	run, err := quickScan(t, db, shot, "webshot", "http://"+urlHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := runWarnings(t, db, run); !strings.Contains(w, "cannot be told not to follow redirects") {
+		t.Errorf("run notes: %q", w)
+	}
+	// Whatever the scan or the caller asked for.
+	tenant := seedLifecycleTenant(context.Background(), t, db)
+	seedPathExclusion(t, db, tenant, urlHost, "/admin")
+	cmd := newScanCommand(t, tenant, map[string]any{"scanner": "httpx", "targets": []string{urlHost},
+		"config": map[string]any{"follow_redirects": true, "ports": "443"}, "params": map[string]any{"follow_redirects": "true"}})
+	if err := guardedCommands(db, scopeService(db)).Create(context.Background(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	p := commandPayloads(t, db, tenant, "scan")[0]
+	if params, _ := p["params"].(map[string]any); follows(p) != false || params["follow_redirects"] != nil || p["config"].(map[string]any)["ports"] != "443" {
+		t.Errorf("payload %v", p)
 	}
 }
 

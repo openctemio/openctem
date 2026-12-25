@@ -1075,11 +1075,11 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	}
 
 	beforeAttrs := attributeSnapshot(a)
-	oldName := a.Name()
 	if input.Name != nil {
 		if err := a.UpdateName(*input.Name); err != nil {
 			return nil, nil, err
 		}
+		a.SetRenameCause(assetdom.ChangeSourceManual, "") // Update writes the history row
 	}
 
 	if input.Criticality != nil {
@@ -1209,10 +1209,6 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	// Recalculate affected group stats (risk_score, finding_count, etc.)
 	s.recalculateAffectedGroups(ctx, parsedTenantID, parsedID)
 
-	if a.Name() != oldName {
-		s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID,
-			assetdom.StateChangeRenamed, "name", oldName, a.Name(), assetdom.ChangeSourceManual, nil))
-	}
 	if a.SubType() != oldSubType {
 		s.recordStateChange(ctx, assetdom.RecordFieldChange(parsedTenantID, parsedID,
 			assetdom.StateChangeReclassified, "sub_type", oldSubType, a.SubType(), assetdom.ChangeSourceManual, nil))
@@ -2711,6 +2707,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 		if err := existingAsset.UpdateName(input.Name); err != nil {
 			s.logger.Warn("failed to update asset name", "error", err)
 		}
+		existingAsset.SetRenameCause(assetdom.ChangeSourceIntegration, "")
 	}
 
 	// The criticality is left alone: a create is not an edit of a deliberate
