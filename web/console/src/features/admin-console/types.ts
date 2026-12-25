@@ -546,7 +546,12 @@ export interface PlatformUser {
   email_verified: boolean
   locked: boolean
   locked_until?: string
+  /** The failures that still count towards a lock. */
   failed_logins: number
+  /** The last counted failure; a try during a lock is not counted. */
+  last_failed_login_at?: string
+  /** wrong_password | wrong_code; absent when neither fits. */
+  last_failed_login_reason?: string
   last_login_at?: string
   created_at: string
   memberships: number

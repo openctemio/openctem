@@ -2437,6 +2437,8 @@ users.email_verification_expires_at
 users.email_verification_token
 users.erased_at
 users.keycloak_id
+users.last_failed_login_at
+users.last_failed_login_reason
 users.last_login_at
 users.locked_until
 users.password_hash
