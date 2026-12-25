@@ -21,29 +21,30 @@ import type { NewScanDialog } from './new-scan/new-scan-dialog'
 import type { QuickScanDialog } from './quick-scan-dialog'
 import type { RunDetailSheet } from './run-detail-sheet'
 import type { ScanAssetsDialog } from './scan-assets-dialog'
+import { loadPart } from '@/lib/deployment-skew'
 
 const NewScanDialogImpl = dynamic(
-  () => import('./new-scan/new-scan-dialog').then((m) => m.NewScanDialog),
+  () => loadPart(() => import('./new-scan/new-scan-dialog').then((m) => m.NewScanDialog)),
   { ssr: false }
 )
 const QuickScanDialogImpl = dynamic(
-  () => import('./quick-scan-dialog').then((m) => m.QuickScanDialog),
+  () => loadPart(() => import('./quick-scan-dialog').then((m) => m.QuickScanDialog)),
   { ssr: false }
 )
 const EditScanDialogImpl = dynamic(
-  () => import('./edit-scan-dialog').then((m) => m.EditScanDialog),
+  () => loadPart(() => import('./edit-scan-dialog').then((m) => m.EditScanDialog)),
   { ssr: false }
 )
 const CloneScanDialogImpl = dynamic(
-  () => import('./clone-scan-dialog').then((m) => m.CloneScanDialog),
+  () => loadPart(() => import('./clone-scan-dialog').then((m) => m.CloneScanDialog)),
   { ssr: false }
 )
 const ScanAssetsDialogImpl = dynamic(
-  () => import('./scan-assets-dialog').then((m) => m.ScanAssetsDialog),
+  () => loadPart(() => import('./scan-assets-dialog').then((m) => m.ScanAssetsDialog)),
   { ssr: false }
 )
 const RunDetailSheetImpl = dynamic(
-  () => import('./run-detail-sheet').then((m) => m.RunDetailSheet),
+  () => loadPart(() => import('./run-detail-sheet').then((m) => m.RunDetailSheet)),
   { ssr: false }
 )
 

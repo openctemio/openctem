@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useMemo, useRef, useTransition } from 'react'
-import { devLog } from '@/lib/logger'
 import { useRouter } from 'next/navigation'
 import { Building2, Check, Loader2, LogOut, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,15 +18,12 @@ import {
 } from '@/features/tenant/lib/last-organization'
 import { cn } from '@/lib/utils'
 import { env } from '@/lib/env'
-import {
-  selectTenantAction,
-  localLogoutAction,
-  type LoginTenant,
-} from '@/features/auth/actions/local-auth-actions'
+import { selectTenantAction, type LoginTenant } from '@/features/auth/actions/local-auth-actions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
 import { CONTINUE_PATH } from '@/lib/middleware/config'
 import { formatDateTime } from '@/lib/app-locale'
+import { signOutOrSay } from '@/lib/sign-out'
 import { useCanCreateOrganization } from '@/features/auth/hooks/use-can-create-organization'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -152,13 +148,7 @@ export default function SelectTenantPage() {
   // Handle cancel/logout
   async function handleCancel() {
     setIsLoggingOut(true)
-    // Use server action to properly clear all httpOnly cookies
-    try {
-      await localLogoutAction('/login')
-    } catch (error) {
-      // localLogoutAction uses redirect() which throws, this is expected
-      devLog.log('[SelectTenant] Logout redirect:', error)
-    }
+    if (!(await signOutOrSay('/login'))) setIsLoggingOut(false)
   }
 
   // Filter tenants by search query (case-insensitive on name and slug).

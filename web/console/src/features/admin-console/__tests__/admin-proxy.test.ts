@@ -60,6 +60,33 @@ describe('admin API proxy', () => {
     expect(sentCookie()).toContain('admin_session=console')
   })
 
+  it.each([
+    ['does not answer', () => Promise.reject(new TypeError('fetch failed'))],
+    ['answers 503', async () => new Response('', { status: 503 })],
+    ['answers 404', async () => new Response('', { status: 404 })],
+    ['answers 400', async () => new Response('', { status: 400 })],
+  ])('signs this browser out when the API %s, and says it is not confirmed', async (_n, answer) => {
+    fetchMock.mockImplementation(answer)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await call(POST, 'POST', ['auth', 'logout'])
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ confirmed: false })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const cleared = res.headers.getSetCookie().join('\n')
+    expect(cleared).toMatch(/^admin_session=; Path=\/api\/v1\/admin; Max-Age=0/m)
+    expect(cleared).toMatch(/^admin_mfa=; Path=\/api\/v1\/admin\/auth; Max-Age=0/m)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('admin_session')
+    log.mockRestore()
+  })
+
+  it('refuses a sign-out from another site, and needs nothing when no session is left', async () => {
+    const foreign = await call(POST, 'POST', ['auth', 'logout'], { origin: 'http://other.test' })
+    expect(foreign.status).toBe(403)
+    const none = await call(POST, 'POST', ['auth', 'logout'], { cookie: '', 'x-csrf-token': '' })
+    expect(none.status).toBe(204)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('forwards the step-up code of a protected action', async () => {
     await call(POST, 'POST', ['administrators'], { 'x-admin-step-up': '123456' })
     expect((fetchMock.mock.calls[0][1].headers as Headers).get('x-admin-step-up')).toBe('123456')

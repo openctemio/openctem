@@ -22,7 +22,7 @@ import { get } from '@/lib/api/client'
 import { devLog } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 import { useAuthStore } from '@/stores/auth-store'
 import { useTenant } from './tenant-provider'
 import type { TenantModulesResponse } from '@/features/integrations/api/use-tenant-modules'
@@ -366,8 +366,9 @@ function OrganizationClosedScreen({ title, message }: { title: string; message: 
   const [pending, setPending] = React.useState(false)
   const signOut = () => {
     setPending(true)
-    clearAuth()
-    void localLogoutAction('/login')
+    void signOutOrSay('/login', clearAuth).then((done) => {
+      if (!done) setPending(false)
+    })
   }
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">

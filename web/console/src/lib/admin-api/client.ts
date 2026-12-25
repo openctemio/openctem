@@ -208,6 +208,8 @@ export interface AdminFetchInit {
   body?: unknown
   /** A code the caller already asked for (sent as the step-up header). */
   stepUpCode?: string
+  /** Gives the request up (a sign-out must not hang). */
+  signal?: AbortSignal
   /** For the approval dialog, should the action need one; never sent. */
   approval?: AdminApprovalContext
 }
@@ -358,6 +360,7 @@ async function adminRequest<T>(
           : JSON.stringify(init.body),
     credentials: 'same-origin',
     cache: 'no-store',
+    ...(init.signal ? { signal: init.signal } : {}),
   })
 
   if (SESSION_ENDING.has(path) && res.ok) sessionCsrf = null

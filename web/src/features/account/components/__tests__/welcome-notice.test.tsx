@@ -3,9 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { WelcomeNotice } from '../welcome-notice'
 
-const localLogoutAction = vi.fn()
-vi.mock('@/features/auth/actions/local-auth-actions', () => ({
-  localLogoutAction: (...a: unknown[]) => localLogoutAction(...a),
+const signOutOrSay = vi.fn()
+vi.mock('@/lib/sign-out', () => ({
+  signOutOrSay: (...a: unknown[]) => signOutOrSay(...a),
 }))
 vi.mock('@/features/auth/components/resend-verification', () => ({
   ResendVerification: ({ email }: { email?: string }) => <div>{`resend:${email ?? ''}`}</div>,
@@ -17,8 +17,8 @@ vi.mock('@/features/auth/components/resend-verification', () => ({
  */
 describe('WelcomeNotice', () => {
   beforeEach(() => {
-    localLogoutAction.mockReset()
-    localLogoutAction.mockResolvedValue(undefined)
+    signOutOrSay.mockReset()
+    signOutOrSay.mockResolvedValue(true)
   })
 
   it.each(['sso_required', 'idp_mfa_required'] as const)(
@@ -29,7 +29,7 @@ describe('WelcomeNotice', () => {
       fireEvent.click(
         screen.getByRole('button', { name: /continue with acme's identity provider/i })
       )
-      await waitFor(() => expect(localLogoutAction).toHaveBeenCalledWith('/login?org=acme'))
+      await waitFor(() => expect(signOutOrSay).toHaveBeenCalledWith('/login?org=acme'))
     }
   )
 
@@ -37,7 +37,7 @@ describe('WelcomeNotice', () => {
     render(<WelcomeNotice notice="own_sign_in_required" org="acme" />)
     expect(screen.getByRole('status')).toHaveTextContent('acme asks for your own sign-in')
     fireEvent.click(screen.getByRole('button', { name: /sign in with your own account/i }))
-    await waitFor(() => expect(localLogoutAction).toHaveBeenCalledWith('/login'))
+    await waitFor(() => expect(signOutOrSay).toHaveBeenCalledWith('/login'))
   })
 
   it('organization_suspended: says so, with no step to take here', () => {
@@ -54,6 +54,6 @@ describe('WelcomeNotice', () => {
   it('personal_accounts_blocked: signs out to sign in with a work account', async () => {
     render(<WelcomeNotice notice="personal_accounts_blocked" org="acme" />)
     fireEvent.click(screen.getByRole('button', { name: /sign in with your work account/i }))
-    await waitFor(() => expect(localLogoutAction).toHaveBeenCalledWith('/login'))
+    await waitFor(() => expect(signOutOrSay).toHaveBeenCalledWith('/login'))
   })
 })

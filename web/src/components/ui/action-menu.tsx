@@ -38,6 +38,7 @@ import { useRouter } from 'next/navigation'
 import type { ActionMenuAction, ActionMenuEntry } from '@/components/ui/action-menu-model'
 import { Button } from '@/components/ui/button'
 import { safeHref } from '@/lib/safe-href'
+import { loadPart } from '@/lib/deployment-skew'
 
 export type {
   ActionMenuAction,
@@ -93,7 +94,7 @@ const ActionMenuImpl = React.lazy(
   () =>
     (loaded
       ? { then: (resolve: (m: ImplModule) => void) => resolve(loaded as ImplModule) }
-      : preloadActionMenu()) as Promise<ImplModule>
+      : loadPart(preloadActionMenu)) as Promise<ImplModule>
 )
 
 /** False when no item would show (an empty list, or only empty submenus). */

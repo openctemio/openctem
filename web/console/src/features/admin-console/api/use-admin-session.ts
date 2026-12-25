@@ -65,8 +65,34 @@ export function adminVerifyMFA(code: string, accountCode?: string) {
   })
 }
 
-export function adminLogout() {
-  return adminFetch<void>('/auth/logout', { method: 'POST' })
+const SIGN_OUT_TIMEOUT_MS = 15_000
+
+/**
+ * Signs this browser out of the console. Returns whether the API confirmed the
+ * end of the session. Throws when the console did not get the request: the
+ * administrator is then still signed in.
+ */
+export async function adminLogout(): Promise<boolean> {
+  const end = async () => {
+    const answer = await adminFetch<{ confirmed?: boolean } | undefined>('/auth/logout', {
+      method: 'POST',
+      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
+    })
+    return answer?.confirmed !== false
+  }
+  try {
+    return await end()
+  } catch (e) {
+    if (!(e instanceof AdminApiError) || e.status !== 403) throw e
+  }
+  // The page's CSRF token is missing or old: validate returns a fresh one.
+  try {
+    await adminFetch('/auth/validate', { signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS) })
+  } catch (e) {
+    if (e instanceof AdminApiError && e.status === 401) return true // No session left.
+    throw e
+  }
+  return end()
 }
 
 /** Whether the sign-in page offers the administrators' identity provider. */

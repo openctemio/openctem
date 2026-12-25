@@ -27,17 +27,19 @@ import { FactorEnrollmentGate } from './factor-enrollment-gate'
 import { VersionCheckBanner } from './version-check-banner'
 import { FeedFreshnessBanner, FeedFreshnessMark } from './feed-freshness-banner'
 import { ElevationRequestContext } from './elevation-request'
+import { SIGN_OUT_UNCONFIRMED } from '@/lib/sign-out-reason'
 import { adminLogout, useAdminSession } from '../api/use-admin-session'
 import { setAdminEnrollmentListener } from '@console/lib/admin-api/client'
 import { adminCanElevate, type AdminIdentity } from '../types'
 import { visibleAdminNav } from '../lib/admin-nav-visibility'
 import { consoleCrumbLevels } from '../lib/console-crumbs'
+import { loadPart } from '@/lib/deployment-skew'
 
 const AdminContext = createContext<AdminIdentity | null>(null)
 
 // Loaded the first time the palette opens, not with every console page.
 const AdminCommandMenu = dynamic(
-  () => import('./admin-command-menu').then((m) => m.AdminCommandMenu),
+  () => loadPart(() => import('./admin-command-menu').then((m) => m.AdminCommandMenu)),
   { ssr: false }
 )
 
@@ -85,15 +87,25 @@ export function AdminConsoleShell({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     try {
-      // Ends the console session only: the console has its own sign-in.
-      await adminLogout()
+      // Ends the console session only: the console has its own sign-in. A full
+      // load, so no cached console response survives.
+      const confirmed = await adminLogout()
+      window.location.replace(confirmed ? '/login' : `/login?reason=${SIGN_OUT_UNCONFIRMED}`)
     } catch {
-      toast.error(
-        t('admin.shell.signOutFailed', 'Sign-out failed; the session will still expire on its own.')
-      )
+      toast.error(t('admin.shell.stillSignedIn', 'You are still signed in'), {
+        id: 'sign-out-failed',
+        description: t(
+          'admin.shell.stillSignedInBody',
+          'The sign-out did not reach the server. Try again before you leave this computer.'
+        ),
+        duration: Infinity,
+        className: 'pointer-events-auto',
+        action: {
+          label: t('admin.shell.signOutAgain', 'Try again'),
+          onClick: () => void signOut(),
+        },
+      })
     }
-    // A full load, so no cached console response survives.
-    window.location.replace('/login')
   }
 
   if (error) {
