@@ -2,12 +2,14 @@ package aitriage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // =============================================================================
@@ -40,6 +42,24 @@ func NewTriageOutputValidator() *TriageOutputValidator {
 	}
 }
 
+// errAnswerIncomplete: a part is missing without which an analysis is no answer.
+var errAnswerIncomplete = errors.New("the AI's answer is incomplete")
+
+// severity is the one the model gave, "" when that is none of ours.
+func (v *TriageOutputValidator) severity(raw map[string]any) string {
+	s, _ := raw["severity_assessment"].(string)
+	if s = strings.ToLower(strings.TrimSpace(s)); v.validSeverities[s] {
+		return s
+	}
+	return ""
+}
+
+// complete reports whether a stored result has all of it. An older one can hold a
+// severity that was filled in; what the model wrote tells.
+func (v *TriageOutputValidator) complete(r *aitriagedom.TriageResult) bool {
+	return r.AnalysisSummary() != "" && r.SeverityJustification() != "" && v.severity(r.RawResponse()) != ""
+}
+
 // ValidateAndSanitize validates and sanitizes the LLM output.
 // Returns a sanitized analysis or an error if validation fails.
 func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedom.TriageAnalysis, error) {
@@ -52,28 +72,13 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 	analysis := &aitriagedom.TriageAnalysis{
 		RawResponse: raw,
 	}
-
-	// Validate and extract severity_assessment.
-	// SECURITY: a malicious finding title can prompt-inject the LLM
-	// into emitting an out-of-set severity (e.g. "informational" via a
-	// jailbreak). The previous behaviour silently coerced to "medium"
-	// — that hid the manipulation. We still default to medium so the
-	// existing scan workflow keeps moving, but flag a ValidationWarning so
-	// downstream logic can refuse to auto-apply this triage to the
-	// finding's persisted severity until a human reviews it.
-	if severity, ok := raw["severity_assessment"].(string); ok {
-		raw := strings.ToLower(strings.TrimSpace(severity))
-		if !v.validSeverities[raw] {
-			analysis.ValidationWarnings = append(analysis.ValidationWarnings,
-				fmt.Sprintf("severity_assessment %q is not in the validated set; defaulted to %q — flag for human review", severity, riskLevelMedium))
-			raw = riskLevelMedium
-		}
-		analysis.SeverityAssessment = raw
-	} else {
-		analysis.ValidationWarnings = append(analysis.ValidationWarnings,
-			"severity_assessment missing or non-string; defaulted to medium")
-		analysis.SeverityAssessment = riskLevelMedium
+	if aiprompt.SuspiciousAnswer(raw) {
+		analysis.ValidationWarnings = append(analysis.ValidationWarnings, suspiciousAnswerWarning)
 	}
+
+	// SECURITY: a severity the model did not give is never filled in: a finding's
+	// own text can bring a model to leave it out or to write something else.
+	analysis.SeverityAssessment = v.severity(raw)
 
 	// Validate severity_justification (sanitize and truncate)
 	if justification, ok := raw["severity_justification"].(string); ok {
@@ -91,8 +96,7 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 		analysis.RiskScore = score
 	}
 
-	// Validate exploitability — same fail-soft-with-warning pattern
-	// as severity_assessment above. Out-of-set values from the LLM
+	// Validate exploitability. Out-of-set values from the LLM
 	// are flagged so downstream code can require human review before
 	// they affect priority ranking or auto-remediation actions.
 	if exploitability, ok := raw["exploitability"].(string); ok {
@@ -150,6 +154,15 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 		analysis.Summary = v.sanitizeText(summary, v.maxSummaryLength)
 	}
 
+	switch {
+	case analysis.SeverityAssessment == "":
+		return nil, fmt.Errorf("%w: severity_assessment", errAnswerIncomplete)
+	case analysis.SeverityJustification == "":
+		return nil, fmt.Errorf("%w: severity_justification", errAnswerIncomplete)
+	case analysis.Summary == "":
+		return nil, fmt.Errorf("%w: summary", errAnswerIncomplete)
+	}
+
 	// Validate remediation_steps
 	if steps, ok := raw["remediation_steps"].([]any); ok {
 		analysis.RemediationSteps = v.validateRemediationSteps(steps)
@@ -168,9 +181,13 @@ func (v *TriageOutputValidator) ValidateAndSanitize(content string) (*aitriagedo
 	return analysis, nil
 }
 
+// suspiciousAnswerWarning keeps an answer that itself gives orders advisory.
+const suspiciousAnswerWarning = "the AI's answer contained prompt-injection markers or hidden text; analysis is advisory only"
+
 // sanitizeText sanitizes and truncates text.
 func (v *TriageOutputValidator) sanitizeText(text string, maxLen int) string {
 	// Remove potential script injection
+	text, _ = safetext.CleanForModel(text)
 	text = strings.TrimSpace(text)
 
 	// Remove HTML/script tags (basic protection)
@@ -178,7 +195,7 @@ func (v *TriageOutputValidator) sanitizeText(text string, maxLen int) string {
 
 	// Truncate if too long
 	if len(text) > maxLen {
-		text = text[:maxLen] + "..."
+		text = safetext.TruncateBytes(text, maxLen) + "..."
 	}
 
 	return text
@@ -290,22 +307,6 @@ func stripHTMLTags(s string) string {
 
 	return s
 }
-
-// =============================================================================
-// Prompt Injection Protection (shared with the AI context bundle: aiprompt)
-// =============================================================================
-
-// PromptSanitizer sanitizes user-provided data before including in prompts.
-type PromptSanitizer = aiprompt.Sanitizer
-
-// NewPromptSanitizer creates a new prompt sanitizer.
-func NewPromptSanitizer() *PromptSanitizer { return aiprompt.NewSanitizer() }
-
-// filteredMarker replaces text that matched a known prompt-injection pattern.
-const filteredMarker = aiprompt.FilteredMarker
-
-// newPromptFence returns a fence with a fresh 128-bit nonce.
-func newPromptFence() aiprompt.Fence { return aiprompt.NewFence() }
 
 // =============================================================================
 // Token Limit Checker

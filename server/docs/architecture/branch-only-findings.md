@@ -259,6 +259,10 @@ older.
   branch closes it when it is gone.
 - A quick job of another tool on a newer commit makes no scan older: the tools
   and what they scanned are compared.
+- The part of the repository a run covered is not compared. A finding an older
+  run reports also stays closed when the newer run of the same tool scanned
+  another part (another path, or jobs that split the work); the next run that
+  reports it reopens it.
 
 GitHub and GitLab numbers grow. The numbers of the other providers are not
 compared.

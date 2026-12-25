@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -122,6 +123,103 @@ func TestDurableJobs_InvitationEmailQueuedWithTheInvitation(t *testing.T) {
 	}
 	if n, p := countJobs(ctx, t, db, tenantID, durablejob.KindInvitationEmail, inv.ID()); n != 1 || p != "sealed-2" {
 		t.Fatalf("after resend: %d jobs, payload %q, want the new token's only", n, p)
+	}
+}
+
+// What became of the invitation's e-mail: "handed over" only from the record of
+// the mailed token, a new send starts again, and another organization reads
+// nothing (docs/specs/invitation-mail-result.md).
+func TestInvitationMailRecord_FollowsTheCurrentToken(t *testing.T) {
+	ctx := context.Background()
+	db := openRoleRaceDB(t)
+	repo := NewTenantRepository(db)
+	tenantID, other := seedTenant(ctx, t, db), seedTenant(ctx, t, db)
+	inviter := seedUser(ctx, t, db)
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM tenant_invitations WHERE invited_by = $1`, inviter.String())
+	})
+	inv, err := tenant.NewInvitation(tenantID, "mail-"+shared.NewID().String()[24:]+"@example.com", tenant.RoleMember, inviter,
+		[]string{"00000000-0000-0000-0000-000000000003"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := inv.ID().String() // tokens are unique across the shared test database
+	inv.SetToken("hash-1-" + mark)
+	state := func(want tenant.InvitationMailState) {
+		t.Helper()
+		rec, err := repo.InvitationMailRecord(ctx, tenantID, inv.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rec.Result().State; got != want {
+			t.Fatalf("state %s, want %s (%+v)", got, want, rec)
+		}
+	}
+	jobStatus := func(status, lastError string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, `UPDATE durable_jobs SET status = $3, last_error = $4 WHERE tenant_id = $1 AND subject_id = $2`,
+			tenantID.String(), inv.ID().String(), status, lastError); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accepted := func(tid shared.ID, token string) {
+		t.Helper()
+		if err := repo.RecordInvitationMailAccepted(ctx, tid, inv.ID(), token+mark); err != nil {
+			t.Fatal(err)
+		}
+	}
+	later := time.Now()
+	resend := func(token string, queue bool) {
+		t.Helper()
+		got, err := repo.GetInvitationByID(ctx, tenantID, inv.ID())
+		if err != nil {
+			t.Fatal(err)
+		}
+		later = later.Add(tenant.ResendCooldown + time.Second)
+		if err := got.MarkResent(later); err != nil {
+			t.Fatal(err)
+		}
+		got.SetToken(token + mark)
+		c := ctx
+		if queue {
+			c = durablejob.WithEnqueue(ctx, durablejob.Job{Kind: durablejob.KindInvitationEmail, TenantID: tenantID, SubjectID: inv.ID(), Payload: "sealed"})
+		}
+		if err := repo.UpdateInvitation(c, got); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Made without a mail server: no job, nothing recorded.
+	if err := repo.CreateInvitation(ctx, inv); err != nil {
+		t.Fatal(err)
+	}
+	state(tenant.InvitationMailUnknown)
+
+	resend("hash-2-", true)
+	state(tenant.InvitationMailSending)
+	jobStatus("pending", "unreachable: x")
+	state(tenant.InvitationMailRefused)
+	jobStatus("dead", "unreachable: x")
+	state(tenant.InvitationMailGivenUp)
+
+	// Sent again: the old result and its job are gone.
+	resend("hash-3-", true)
+	state(tenant.InvitationMailSending)
+	if n, _ := countJobs(ctx, t, db, tenantID, durablejob.KindInvitationEmail, inv.ID()); n != 1 {
+		t.Fatalf("%d jobs after sending again, want the new one only", n)
+	}
+	accepted(tenantID, "hash-2-") // the older send ends last
+	accepted(other, "hash-3-")    // another organization
+	state(tenant.InvitationMailSending)
+	accepted(tenantID, "hash-3-")
+	state(tenant.InvitationMailHandedOver)
+
+	// A new link without a mail is not handed over.
+	resend("hash-4-", false)
+	state(tenant.InvitationMailUnknown)
+
+	if _, err := repo.InvitationMailRecord(ctx, other, inv.ID()); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("another organization: %v, want not found", err)
 	}
 }
 

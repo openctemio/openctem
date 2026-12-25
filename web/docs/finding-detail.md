@@ -137,7 +137,9 @@ Proof of fix                                         Found by   SCA, npm-audit
 - **Header** (`FindingHeader` on `DetailPageHeader`): type and identifier chips, the place in the list the
   finding was opened from ("2 of 27" links back to that list; previous and next, also `k` and `j`), the title,
   one main action, two secondary ones (Re-verify, AI triage) and a More menu (Copy link, Copy finding ID,
-  Add to task when it is not the main action, Create ticket, Mark as duplicate). Who found it is said once,
+  Add to task when it is not the main action, Create ticket, Mark as duplicate). Where the verification plan
+  says a safe check cannot run (a file in a repository, a secret, a closed finding), Re-verify stands in More,
+  off, with the plan's reason. Who found it is said once,
   in the properties.
 - **Main action** (`FindingMainAction`), chosen by the finding's state; when the state's action is not
   available to the viewer, the next row applies:
@@ -148,10 +150,11 @@ Proof of fix                                         Found by   SCA, npm-audit
   | Fix applied, and a retest can run  | Retest now        | `findings:verify` and the server's `can_retest` (the Proof of fix section) |
   | In progress                        | Mark fix applied  | status permission, not a people-written finding, the lifecycle's move      |
   | Resolved, accepted, false positive | none              | (Add to task stays in More)                                                |
-  | Any other state                    | Add to task       | task write permission and the remediation module                           |
+  | Any other state                    | Add to task       | task write permission, the remediation module, not a pentest finding       |
 
   Mark fix applied asks the lifecycle for the move when clicked (as the status menu does) and then takes the
   status menu's path: the note dialog, the organization's move fields, approvals and Undo are unchanged.
+  A status change offers Undo only when the lifecycle, asked again after the change, allows the way back.
 
 - **Watchers** row: the summary ("2 watching") opens the manage sheet; your own Watch toggle is an icon button
   named by its action ("Watch this finding", "Stop watching this finding"), pressed while you watch.

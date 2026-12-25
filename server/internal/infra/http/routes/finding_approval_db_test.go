@@ -25,6 +25,13 @@ type findingApprovalHarness struct {
 
 func newFindingApprovalHarness(t *testing.T, configure ...func(*finding.VulnerabilityService, *handler.VulnerabilityHandler, *postgres.DB)) *findingApprovalHarness {
 	t.Helper()
+	return newFindingApprovalHarnessWith(t, nil, configure...)
+}
+
+// newFindingApprovalHarnessWith also gives the configured service to other
+// handlers, before the routes are registered.
+func newFindingApprovalHarnessWith(t *testing.T, others func(*Handlers, *finding.VulnerabilityService, *handler.VulnerabilityHandler, *postgres.DB), configure ...func(*finding.VulnerabilityService, *handler.VulnerabilityHandler, *postgres.DB)) *findingApprovalHarness {
+	t.Helper()
 	out := &findingApprovalHarness{}
 	changeAuditExtraHandlers = func(hs *Handlers, db *postgres.DB) {
 		log := logger.NewNop()
@@ -37,6 +44,9 @@ func newFindingApprovalHarness(t *testing.T, configure ...func(*finding.Vulnerab
 		}
 		out.svc = svc
 		hs.Vulnerability = vh
+		if others != nil {
+			others(hs, svc, vh, db)
+		}
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	out.authzPolicyHarness = newChangeAuditHarness(t)

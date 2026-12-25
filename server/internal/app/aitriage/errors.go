@@ -3,9 +3,13 @@ package aitriage
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/infra/llm"
+	aitriagedom "github.com/openctemio/openctem/server/pkg/domain/aitriage"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 // Request errors the HTTP layer maps to distinct answers (errors.Is). None of
@@ -31,19 +35,24 @@ var (
 // raw internal error text (database, provider, network) never leaves the
 // server log. The web UI translates each code.
 const (
-	FailInternal            = "internal_error"
-	FailPolicyRestricted    = "ai_policy_restricted"
-	FailAIDisabled          = "ai_disabled"
-	FailNotConfigured       = "provider_not_configured"
-	FailRateLimited         = "provider_rate_limited"
-	FailAuth                = "provider_auth_failed"
-	FailQuota               = "provider_quota_exceeded"
-	FailTimeout             = "provider_timeout"
-	FailUnavailable         = "provider_unavailable"
-	FailContentBlocked      = "content_blocked"
-	FailInputTooLarge       = "input_too_large"
-	FailInvalidResponse     = "invalid_response"
-	FailEmptyResponse       = "empty_response"
+	FailInternal         = "internal_error"
+	FailPolicyRestricted = "ai_policy_restricted"
+	FailAIDisabled       = "ai_disabled"
+	FailNotConfigured    = "provider_not_configured"
+	FailRateLimited      = "provider_rate_limited"
+	FailAuth             = "provider_auth_failed"
+	FailQuota            = "provider_quota_exceeded"
+	FailTimeout          = "provider_timeout"
+	FailUnavailable      = "provider_unavailable"
+	FailContentBlocked   = "content_blocked"
+	FailInputTooLarge    = "input_too_large"
+	FailInvalidResponse  = "invalid_response"
+	FailEmptyResponse    = "empty_response"
+	// FailAnswerIncomplete: no severity, no reason for it or no summary.
+	FailAnswerIncomplete = "answer_incomplete"
+	// FailModelUnfit: like the two above, and so were most of the model's last
+	// answers. Trying again does not help, another model does.
+	FailModelUnfit          = "model_unfit"
 	FailBudgetExhausted     = "budget_exhausted"
 	FailBudgetUnavailable   = "budget_unavailable"
 	FailTokenLimit          = "token_limit_exceeded"
@@ -87,9 +96,26 @@ var failureCodes = map[string]bool{
 	FailInputTooLarge: true, FailInvalidResponse: true, FailEmptyResponse: true, FailBudgetExhausted: true,
 	FailBudgetUnavailable: true, FailTokenLimit: true, FailEnqueue: true, FailStuck: true,
 	FailFindingNotAvailable: true, FailUseCaseOff: true, FailNothingToSend: true,
-	FailAnswerCut: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,
+	FailAnswerCut: true, FailAnswerIncomplete: true, FailModelUnfit: true, FailModelNotAvailable: true, FailPlatformModelNotAvailable: true,
 	FailWaitedTooLong: true, FailRequesterGone: true, FailCanceled: true, FailJoinedOther: true,
 	FailAccessDenied: true, FailWrongAddress: true, FailNotAnAIAnswer: true, FailCertificate: true, FailNotSupported: true,
+}
+
+// unusableAnswers are the failures of a model that answered: nothing in the answer
+// could be used.
+var unusableAnswers = []string{FailInvalidResponse, FailAnswerIncomplete, FailEmptyResponse, FailModelUnfit}
+
+// The rule of a check that stands still, for single requests: 10 of the last 20.
+const (
+	lastAnswers   = 20
+	mostlyNoUse   = 10
+	answersNotOld = 30 * 24 * time.Hour
+)
+
+// AnswerCounter counts how many of a model's newest answers in an organization
+// ended with one of the codes. Answers before since do not count.
+type AnswerCounter interface {
+	FailedAnswers(ctx context.Context, tenantID shared.ID, model string, codes []string, last int, since time.Time) (int, error)
 }
 
 // transientFailures are retried by the job queue while attempts are left;
@@ -186,4 +212,24 @@ func FailureCode(err error) string {
 	default:
 		return FailUnavailable
 	}
+}
+
+// unfit turns the failure of one answer into the one of its model when most of
+// the model's last answers here could not be used either. A check of many findings
+// has its own rule and stands still.
+func (s *AITriageService) unfit(ctx context.Context, result *aitriagedom.TriageResult, code string) string {
+	counter, ok := s.triageRepo.(AnswerCounter)
+	if !ok || ofCheck(ctx) || !slices.Contains(unusableAnswers, code) || result.LLMModel() == "" {
+		return code
+	}
+	// This one is not stored yet.
+	n, err := counter.FailedAnswers(ctx, result.TenantID(), result.LLMModel(), unusableAnswers, lastAnswers-1, time.Now().Add(-answersNotOld))
+	if err != nil {
+		s.logger.Warn("AI triage: last answers not counted", "error", err, "result_id", result.ID().String())
+		return code
+	}
+	if n+1 >= mostlyNoUse {
+		return FailModelUnfit
+	}
+	return code
 }

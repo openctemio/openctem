@@ -84,7 +84,30 @@ const me = (role: AdminIdentity['role']) => {
 }
 
 describe('Administrators page', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(usePlatformRoleAssignments).mockReturnValue(swr(undefined))
+  })
+
+  it('shows every role a person holds, and the base role until they are read', () => {
+    vi.mocked(useAdminUsers).mockReturnValue(
+      swr({
+        data: [adminRecord({}), adminRecord({ id: 'a3', email: 'ro@op.test', role: 'readonly' })],
+        total: 2,
+        page: 1,
+        per_page: 50,
+        total_pages: 1,
+      })
+    )
+    vi.mocked(usePlatformRoleAssignments).mockReturnValue(
+      swr({ data: [holder({ roles: ['platform_admin', 'operator', 'billing'] })] })
+    )
+    me('super_admin')
+    render(<AdministratorsPage />)
+    const table = screen.getByRole('table', { name: 'Administrators' })
+    expect(within(table).getByText('Platform admin, Operator, Billing')).toBeInTheDocument()
+    expect(within(table).getByText('Read-only')).toBeInTheDocument()
+  })
 
   it('is for super admins only (no request otherwise)', () => {
     vi.mocked(useAdminUsers).mockReturnValue(swr(undefined))

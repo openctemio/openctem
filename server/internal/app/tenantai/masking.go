@@ -10,8 +10,10 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/aibundle"
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
+	"github.com/openctemio/openctem/server/internal/app/aiprompt"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/aimask"
+	"github.com/openctemio/openctem/server/pkg/codesecret"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -50,6 +52,16 @@ type TenantReader interface {
 	GetByID(ctx context.Context, id shared.ID) (*tenant.Tenant, error)
 }
 
+// OwnNames tells which of these names are the organization's own. known is false
+// when that cannot be said now.
+type OwnNames interface {
+	OwnNames(ctx context.Context, tenantID shared.ID, names []string) (own []string, known bool, err error)
+}
+
+// SetOwnNames wires the look-up. Without it every name in a line of code that
+// looks like a host is masked.
+func (s *MaskingService) SetOwnNames(o OwnNames) { s.ownNames = o }
+
 // MaskingService reads and changes the masking policy and previews it.
 type MaskingService struct {
 	repo     tenant.AIMaskingRepository
@@ -62,9 +74,14 @@ type MaskingService struct {
 	// data (real_data.go). nil: every connection is masked.
 	settings tenant.AISettingsRepository
 	grants   tenant.AIRealDataRepository
-	notifier LooseningNotifier
-	log      *logger.Logger
-	now      func() time.Time
+	// evidence and evidenceStore serve the switch for what scanners recorded
+	// (evidence.go). nil: no connection gets any.
+	evidence      EvidenceSource
+	evidenceStore tenant.AIEvidenceRepository
+	notifier      LooseningNotifier
+	ownNames      OwnNames
+	log           *logger.Logger
+	now           func() time.Time
 }
 
 // NewMaskingService builds the service. findings, assets and tenants may be
@@ -181,7 +198,7 @@ func (s *MaskingService) SaveMasking(ctx context.Context, tenantID string, in Ma
 		WithMessage(msg).
 		WithSeverity(audit.SeverityHigh)
 	s.logAudit(ctx, actx, event)
-	next.Connections = cur.Connections
+	next.Connections, next.Evidence = cur.Connections, cur.Evidence
 	return s.view(ctx, tid, next)
 }
 
@@ -246,7 +263,7 @@ func (s *MaskingService) PreviewMasking(ctx context.Context, in PreviewInput, ac
 	// The preview shows what the connection in use gets, but never a secret,
 	// whether or not secret values are sent.
 	masker := policy.MaskerPolicyFor(conn).SecretsMasked()
-	bin, err := s.bundleInput(ctx, tid, f, ceiling, masker, key)
+	bin, err := s.bundleInput(ctx, tid, f, ceiling, conn, masker, key)
 	if err != nil {
 		return MaskingPreview{}, err
 	}
@@ -289,10 +306,58 @@ func (s *MaskingService) BundleInput(ctx context.Context, tenantID shared.ID, f 
 	if err != nil {
 		return aibundle.Input{}, err
 	}
-	return s.bundleInput(ctx, tenantID, f, ceiling, policy.MaskerPolicyFor(conn), runKey)
+	return s.bundleInput(ctx, tenantID, f, ceiling, conn, policy.MaskerPolicyFor(conn), runKey)
 }
 
-func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, policy aimask.Policy, key []byte) (aibundle.Input, error) {
+// MaskerInput is BundleInput without what scanners recorded, for a caller that
+// needs the masker alone: reading and cleaning that is most of the work.
+func (s *MaskingService) MaskerInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error) {
+	policy, err := s.repo.GetMasking(ctx, tenantID)
+	if err != nil {
+		return aibundle.Input{}, err
+	}
+	return s.maskerInput(ctx, tenantID, f, ceiling, policy.MaskerPolicyFor(conn), runKey)
+}
+
+// AssetNames are the names and addresses of the finding's own asset.
+func (s *MaskingService) AssetNames(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) ([]string, error) {
+	a, err := s.assetOf(ctx, tenantID, f)
+	if err != nil || a == nil {
+		return nil, err
+	}
+	return a.Identifiers, nil
+}
+
+func (s *MaskingService) assetOf(ctx context.Context, tid shared.ID, f *vulnerability.Finding) (*aibundle.Asset, error) {
+	if s.assets == nil || f.AssetID().IsZero() {
+		return nil, nil //nolint:nilnil // no asset is no error
+	}
+	a, err := s.assets.GetByID(ctx, tid, f.AssetID())
+	if err != nil || a == nil {
+		return nil, fmt.Errorf("masking: asset name unavailable: %w", errOrMissing(err))
+	}
+	return &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
+		Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}, nil
+}
+
+func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, policy aimask.Policy, key []byte) (aibundle.Input, error) {
+	bin, err := s.maskerInput(ctx, tid, f, ceiling, policy, key)
+	if err != nil || s.evidence == nil {
+		return bin, err
+	}
+	var hosts []string
+	if bin.Asset != nil {
+		hosts = bin.Asset.Identifiers
+	}
+	ev, err := s.evidence.ForFinding(ctx, f, conn, ceiling, hosts)
+	if err != nil { // fail closed: the run is tried again
+		return aibundle.Input{}, err
+	}
+	bin.Evidence = &ev
+	return bin, nil
+}
+
+func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, policy aimask.Policy, key []byte) (aibundle.Input, error) {
 	bin := aibundle.Input{TenantID: tid, Finding: f, Ceiling: ceiling, Policy: policy, RunKey: key}
 	// The organization's and the asset's names are seeded identifiers the
 	// masker replaces wherever they appear. Without them the text would go out
@@ -304,13 +369,19 @@ func (s *MaskingService) bundleInput(ctx context.Context, tid shared.ID, f *vuln
 		}
 		bin.OrgNames = []string{t.Name()}
 	}
-	if s.assets != nil && !f.AssetID().IsZero() {
-		a, err := s.assets.GetByID(ctx, tid, f.AssetID())
-		if err != nil || a == nil {
-			return aibundle.Input{}, fmt.Errorf("masking: asset name unavailable: %w", errOrMissing(err))
+	var err error
+	if bin.Asset, err = s.assetOf(ctx, tid, f); err != nil {
+		return aibundle.Input{}, err
+	}
+	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
+		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
+		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
+		switch {
+		case err != nil: // more is masked, nothing is lost
+			s.log.Warn("own names not read, identifiers in code are masked", "error", err)
+		case known:
+			bin.CheckedNames, bin.OwnNames = names, own
 		}
-		bin.Asset = &aibundle.Asset{Name: a.Name(), Type: string(a.Type()), Criticality: string(a.Criticality()),
-			Exposure: string(a.Exposure()), Identifiers: []string{a.Name()}}
 	}
 	return bin, nil
 }

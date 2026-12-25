@@ -228,7 +228,7 @@ if [[ "$admin_site" = off ]]; then
 else
   console_msg="Platform console: $console, $reach.
 From outside those networks, use your VPN"
-  if [[ "$admin_site" = port && -z "$admin_bind" ]]; then
+  if [[ "$admin_site" = port && ( -z "$admin_bind" || "$admin_bind" == 127.* ) ]]; then
     console_msg="Platform console: $console, published on this host's loopback only
 (OPENCTEM_ADMIN_BIND=127.0.0.1; --admin-bind <address> for a private or VPN
 address of this host), $reach.
@@ -243,8 +243,7 @@ from those networks, also publish it there with --admin-bind <address>."
     fi
   elif [[ "$admin_site" = port ]]; then
     console_msg="Platform console: $console, published on $admin_bind, $reach.
-From outside those networks, use your VPN or an SSH tunnel, e.g.:
-  ssh -L $port:127.0.0.1:$port you@$host   then open https://localhost:$port/
+From outside those networks, use your VPN.
 For production, give the console its own DNS name (--admin-host): the
 browser then isolates it from the main site entirely."
   else

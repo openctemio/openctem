@@ -81,9 +81,15 @@ type CommandHandler struct {
 	// findingScope checks the finding a command is about against the
 	// caller's data scope (GET /commands/{id}/logs).
 	findingScope findingScope
+	// readerNames limits target names to the reader's data scope.
+	readerNames *ReaderNames
 	// analysisResults takes AI worker results (nil: the sweep does).
 	analysisResults analysisResultApplier
 }
+
+// SetReaderNames limits the target names in commands people read to the
+// reader's data scope. What a sensor reads is not changed.
+func (h *CommandHandler) SetReaderNames(n *ReaderNames) { h.readerNames = n }
 
 // SetCommandLogs serves POST /api/v2/sensor/commands/{id}/logs with svc.
 func (h *CommandHandler) SetCommandLogs(svc *commandlog.Service) {
@@ -321,6 +327,11 @@ type CommandResponse struct {
 	// refusing it (for example out-of-band callbacks the organization has
 	// not enabled). Only on the create response.
 	Notices []string `json:"notices,omitempty"`
+	// NamesHidden counts the targets left out of the payload because the
+	// caller cannot see them. TextHidden: the settings, the result and the
+	// error are left out, because not every target is in the caller's scope.
+	NamesHidden int  `json:"names_hidden,omitempty"`
+	TextHidden  bool `json:"text_hidden,omitempty"`
 }
 
 // commandResponseFor converts a command for a user-facing response. The
@@ -574,7 +585,7 @@ func (h *CommandHandler) gateScanCommand(w http.ResponseWriter, r *http.Request,
 		sensorID = &id
 	}
 
-	gated, err := h.scanGate.GateCommandPayload(r.Context(), tid, sensorID, input.Payload)
+	gated, err := h.scanGate.GateCommandPayload(scanapp.WithAuditActor(r.Context(), middleware.GetUserID(r.Context())), tid, sensorID, input.Payload)
 	if err != nil {
 		if errors.Is(err, scanapp.ErrCommandApprovalRequired) {
 			deny("scan approval is on for this organization")
@@ -691,7 +702,7 @@ func payloadEmbedsCustomTemplates(payload json.RawMessage) bool {
 
 // List handles GET /api/v1/commands
 // @Summary      List commands
-// @Description  Get a paginated list of commands
+// @Description  Get a paginated list of commands. A caller with a limited data scope gets the targets in their scope; names_hidden counts the rest, and the settings, result and error are given only when every target is in their scope (else text_hidden).
 // @Tags         Commands
 // @Accept       json
 // @Produce      json
@@ -729,7 +740,7 @@ func (h *CommandHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	readable, err := h.findingContentReadable(r.Context(), result.Data)
+	readable, byFinding, err := h.findingContentReadable(r.Context(), result.Data)
 	if err != nil {
 		h.logger.Error("failed to read the commands' subjects", "error", err)
 		apierror.InternalServerError("failed to list commands").WriteJSON(w)
@@ -740,10 +751,15 @@ func (h *CommandHandler) List(w http.ResponseWriter, r *http.Request) {
 		commands[i] = commandResponseFor(r.Context(), c)
 		if !readable[i] {
 			// SECURITY: a command about a finding the caller may not read
-			// is listed without the finding's content (its payload and its
-			// result), the rule its logs follow (GetLogs).
-			commands[i].Payload, commands[i].Result = nil, nil
+			// is listed without the finding's content (its payload, its
+			// result and its error), the rule its logs follow (GetLogs).
+			commands[i].Payload, commands[i].Result, commands[i].ErrorMessage = nil, nil, ""
 		}
+	}
+	if err := h.readerNames.forCommands(r.Context(), tenantID, commands, byFinding); err != nil {
+		h.logger.Error("failed to limit commands to the reader's data scope", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to list commands").WriteJSON(w)
+		return
 	}
 
 	resp := ListResponse[CommandResponse]{

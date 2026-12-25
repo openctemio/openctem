@@ -40,6 +40,7 @@ var (
 	ErrOwnRequest        = shared.NewDomainError("SCAN_APPROVAL_OWN_REQUEST", "you requested this scan; another approver must approve it", shared.ErrForbidden)
 	ErrAlreadyApproved   = shared.NewDomainError("SCAN_APPROVAL_ALREADY_APPROVED", "you already approved this request", shared.ErrConflict)
 	ErrNotEligible       = shared.NewDomainError("SCAN_APPROVAL_NOT_ELIGIBLE", "the approval rule does not name you as an approver for this scan", shared.ErrForbidden)
+	ErrTargetsNotVisible = shared.NewDomainError("SCAN_APPROVAL_TARGETS_HIDDEN", "This scan has targets you cannot see. Somebody with full access has to approve it.", shared.ErrForbidden)
 	ErrSelfNotAllowed    = shared.NewDomainError("SELF_APPROVAL_NOT_ALLOWED", "you may approve your own scan only as its organization's owner, when no other approver can", shared.ErrForbidden)
 	ErrReminderTooSoon   = shared.NewDomainError("REMINDER_TOO_SOON", "the approvers were reminded less than an hour ago", shared.ErrConflict)
 	ErrApprovalRequired  = shared.NewDomainError("SCAN_APPROVAL_REQUIRED", "this scan needs an approval before it runs; submit it for approval", shared.ErrForbidden)

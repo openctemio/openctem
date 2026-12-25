@@ -132,6 +132,7 @@ var stepUpCoreRoutes = []string{
 	// Sending real data, and secret values, to the organization's AI model.
 	"POST /api/v1/organization/settings/ai/masking/real-data",
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
+	"POST /api/v1/organization/settings/ai/masking/evidence",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys",
 	"POST /api/v1/service-accounts/{id}/api-keys",
@@ -184,6 +185,7 @@ var stepUpMovedRoutes = []string{
 	"POST /api/v1/integrations/{id}/github-webhook/secret/rotate",
 	"POST /api/v1/integrations/{id}/signing-secret/rotate",
 	"POST /api/v1/integrations/{id}/coverage/reactivate",
+	"POST /api/v1/integrations/{id}/scope/approve",
 	"POST /api/v1/integrations/edge-links",
 	"POST /api/v1/integrations/edge-links/{id}/approve",
 	"POST /api/v1/integrations/edge-links/{id}/revoke",

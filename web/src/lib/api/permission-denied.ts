@@ -12,6 +12,7 @@
  */
 import { getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { permissionNames } from '@/lib/permissions/permission-name'
+import { Role } from '@/lib/permissions/constants'
 import { heldByKey, rolesGrantingAll } from '@/lib/permissions/who-can'
 
 export interface PermissionDeniedDetails {
@@ -38,7 +39,7 @@ const HELD_BY_FALLBACK: Record<string, string> = {
   'common.access.heldBy.owner-admin': 'Owners and administrators have it.',
   'common.access.heldBy.owner-admin-member': 'Owners, administrators and members have it.',
   'common.access.heldBy.owner-admin-member-viewer':
-    'Every built-in role except Fixer and Fix lead has it.',
+    'Owners, administrators, members and viewers have it.',
   'common.access.heldBy.owner-admin-member-fix_lead':
     'Owners, administrators, members and fix leads have it.',
   'common.access.heldBy.owner-admin-member-fix_lead-fixer':
@@ -47,10 +48,22 @@ const HELD_BY_FALLBACK: Record<string, string> = {
   'common.access.heldBy.none': 'No built-in role has it; a custom role can grant it.',
 }
 
-/** "Owners and administrators have it." for the permissions of a refusal. */
+/**
+ * "Owners and administrators have it." for the permissions of a refusal.
+ * When more than the administrators hold it, the person refused is most
+ * likely in a role the organization made itself (from a template or by
+ * hand): the sentence then says that such a role has it only when it was
+ * turned on there, so nobody reads "members have it" as "I should have it".
+ */
 export function describeHolders(permissions: string[], anyOf: boolean, t: Translate): string {
-  const key = heldByKey(rolesGrantingAll(permissions, anyOf))
-  return t(key, HELD_BY_FALLBACK[key] ?? HELD_BY_FALLBACK['common.access.heldBy.none'])
+  const roles = rolesGrantingAll(permissions, anyOf)
+  const key = heldByKey(roles)
+  const holders = t(key, HELD_BY_FALLBACK[key] ?? HELD_BY_FALLBACK['common.access.heldBy.none'])
+  if (!roles.some((r) => r !== Role.Owner && r !== Role.Admin)) return holders
+  return `${holders} ${t(
+    'common.access.ownRoles',
+    'A role your organization made has it only if it is turned on in that role.'
+  )}`
 }
 
 /**

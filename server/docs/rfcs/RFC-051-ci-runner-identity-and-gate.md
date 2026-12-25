@@ -416,7 +416,7 @@ platform does not rewrite it: changing trust stays a manual, audited, step-up
 change. When a verified token comes from a repository that already has a
 pipeline under another name and no configuration admits it, the organization's
 owners and administrators are told, in-app and by e-mail, with the old and new
-name and a link to the trust settings (`/ci-cd?tab=setup`). One alert per
+name and a link to the trust settings (`/ci-cd?tab=connections`). One alert per
 repository and new name per day.
 
 A secret finding is never stored in clear whatever the runner sends: the
@@ -475,7 +475,7 @@ on (amendment 2026-12-17; RFC-077 section 10).
 - `fixable_only`: a dependency or image vulnerability (sca, container) fails
   on severity or EPSS only when a fixed version exists
   (`findings.remediation.fix_available`); one without a fix is listed as a
-  comment-mode reason marked "no fixed version yet". KEV still fails, fixed
+  comment-mode reason marked "fixed version not known". KEV still fails, fixed
   or not, and code, secret and IaC findings are not affected. Off by
   default; the strictest of several policies keeps it off.
 - A change that **loosens** what applies to the scope (the policy, or what the

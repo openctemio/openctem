@@ -61,6 +61,9 @@ type AIKeyInfo struct {
 
 // AISettingsResponse is the organization's AI settings. The key is never in it.
 type AISettingsResponse struct {
+	// PermissionsEnded names what this save turned off, because the connection is
+	// another one now: real_data, evidence. Only in the reply to a save.
+	PermissionsEnded []string `json:"permissions_ended,omitempty"`
 	// Enabled: an administrator turned AI triage on; finding content may be
 	// sent to the AI provider (within the AI data policy).
 	Enabled bool `json:"enabled"`
@@ -171,7 +174,8 @@ func toAISettingsResponse(v tenantai.View) AISettingsResponse {
 		v.Authorities = []llm.Authority{}
 	}
 	return AISettingsResponse{
-		Enabled: v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
+		PermissionsEnded: v.Ended,
+		Enabled:          v.Enabled, EnabledAt: v.EnabledAt, EnabledBy: v.EnabledBy, Source: v.Source,
 		Provider: v.Provider, BaseURL: v.BaseURL, Model: v.Model,
 		Key:         AIKeyInfo{Set: v.KeySet, Last4: v.KeyLast4, UpdatedAt: v.KeyUpdatedAt, UpdatedBy: v.KeyUpdatedBy},
 		MaxParallel: v.MaxParallel, Parallel: v.Parallel, SignIn: v.SignIn, CallsPerMinute: v.PerMinute, AnswerSeconds: v.AnswerSeconds, HeaderNames: v.HeaderNames, CAPEM: v.CAPEM, Authorities: v.Authorities,
@@ -302,7 +306,7 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	extendWriteTime(w)
+	extendWriteTime(w, llm.MaxCheckTime)
 	res, err := h.store.Test(r.Context(), tenantID, req.update(), h.actx(r))
 	if err != nil {
 		h.fail(w, err)

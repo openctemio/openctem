@@ -53,8 +53,14 @@ type BulkScopeTargetResult struct {
 	Result     string `json:"result"`
 	ID         string `json:"id,omitempty"`
 	Status     string `json:"status,omitempty"`
-	Code       string `json:"code,omitempty"`
-	Message    string `json:"message,omitempty"`
+	// NeedsFullAccess: the entry waits, and only somebody with access to all
+	// assets can approve it.
+	NeedsFullAccess bool   `json:"needs_full_access,omitempty"`
+	Code            string `json:"code,omitempty"`
+	Message         string `json:"message,omitempty"`
+	// DiscoveryLeftOff: the entry finds no further names, because the caller's
+	// data scope is limited; an administrator can turn discovery on.
+	DiscoveryLeftOff bool `json:"discovery_left_off,omitempty"`
 }
 
 // BulkCreateScopeTargetsResponse lists every item's result and the counts.
@@ -118,6 +124,8 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 		case o.Err == nil:
 			res.Result, res.ID, res.Status = BulkScopeResultCreated, o.Target.ID().String(), o.Target.Status().String()
 			res.TargetType, res.Pattern = o.Target.TargetType().String(), o.Target.Pattern()
+			res.NeedsFullAccess = o.NeedsFullAccess
+			res.DiscoveryLeftOff = o.DiscoveryLeftOff
 			h.auditTarget(r, audit.ActionScopeTargetCreated, res.ID, nil, o.Target)
 			// The scans waiting for scope and a discovery sweep run once per
 			// tenant for the whole batch.
@@ -133,7 +141,10 @@ func (h *ScopeHandler) BulkCreateTargets(w http.ResponseWriter, r *http.Request)
 		default:
 			var dup *scopedom.DuplicateError
 			if errors.As(o.Err, &dup) {
-				res.Result, res.ID, res.Status = BulkScopeResultExists, dup.Existing.ID.String(), dup.Existing.Status.String()
+				res.Result = BulkScopeResultExists
+				if errors.As(h.listedDuplicate(r, o.Err), &dup) {
+					res.ID, res.Status = dup.Existing.ID.String(), dup.Existing.Status.String()
+				}
 				out.Existing++
 				break
 			}

@@ -39,7 +39,7 @@ import (
 // values are escaped, the description goes into a {noformat} block, and URLs
 // are defanged, so the text cannot add links, mentions, images or macros to
 // the ticket (RFC-040 §5.4).
-func ticketDescription(f *vulnerability.Finding) string {
+func ticketDescription(f *vulnerability.Finding, flow ticketing.DataFlowSection) string {
 	inline := func(s string) string {
 		return safetext.JiraWikiInline(safetext.RedactSecrets(s), safetext.MaxInlineRunes)
 	}
@@ -48,6 +48,16 @@ func ticketDescription(f *vulnerability.Finding) string {
 		inline(ticketing.OutboundTitle(f)), inline(string(f.Severity())), inline(string(f.Status())))
 	if loc := ticketing.OutboundLocation(f); loc != "" {
 		fmt.Fprintf(&b, "*Location:* %s:%d\n", inline(loc), f.StartLine())
+	}
+	if !flow.Empty() {
+		fmt.Fprintf(&b, "*%s:*\n", inline(flow.Heading))
+		for _, l := range flow.Lines {
+			b.WriteString(inline(l) + "\n")
+		}
+		if flow.Footer != "" {
+			// The link is the platform's own: sent as is.
+			b.WriteString(strings.TrimSpace(inline(flow.Footer)+" "+flow.Link) + "\n")
+		}
 	}
 
 	switch ticketing.FindingContent(f) {
@@ -65,6 +75,12 @@ func ticketDescription(f *vulnerability.Finding) string {
 		b.WriteString(safetext.JiraWikiBlock(safetext.RedactSecrets(desc), safetext.MaxDescriptionRunes))
 	}
 	return withMobilizationBrief(b.String(), f)
+}
+
+// dataFlow is the section of the ticket about the finding's data flow.
+func (s *SyncService) dataFlow(ctx context.Context, f *vulnerability.Finding) ticketing.DataFlowSection {
+	section, _ := s.dataFlows.Section(ctx, f)
+	return section
 }
 
 // ticketSummary is the Jira summary (plain text, one line, at most 255
@@ -260,6 +276,8 @@ type SyncService struct {
 	taskAccess TaskAccess
 	taskReader TaskReader
 	webBase    string
+	// dataFlows gives the ticket the data flow of a code finding.
+	dataFlows *ticketing.DataFlows
 
 	// profiles renders published ticket mapping profiles (nil → built-in
 	// fields and status sync only).
@@ -706,14 +724,22 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 	if !mapping.Switches.TicketFollowsFinding {
 		return nil // off means off, with or without a field mapping
 	}
-	// Closed because its asset is out of scope: nothing was fixed, so the
-	// issue is commented, never moved to a done status.
-	if handled, err := s.commentOutOfScope(ctx, tenantID, findingID, mapping); handled {
+	// Other findings may still need the issue.
+	ticket, err := s.sharedTicket(ctx, tenantID, findingID, mapping)
+	if err != nil {
 		return err
+	}
+	// Closed because its asset is out of scope: nothing was fixed, so the
+	// issue is commented, never moved to a done status. When another finding
+	// on it was fixed, that decides.
+	if ticket.Held || ticket.Lead.ClosureReason() == vulnerability.ClosureReasonOutOfScope {
+		if handled, err := s.commentOutOfScope(ctx, tenantID, findingID, mapping, ticket.Held); handled {
+			return err
+		}
 	}
 	// A published mapping profile for the issue's project decides the move.
 	if s.profiles != nil {
-		if handled, err := s.syncWithProfile(ctx, tenantID, findingID); handled {
+		if handled, err := s.syncWithProfile(ctx, tenantID, findingID, mapping, ticket); handled {
 			return err
 		}
 	}
@@ -726,7 +752,8 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 		return fmt.Errorf("get finding: %w", err)
 	}
 
-	target, ok := mapping.JiraStatusForFinding(string(finding.Status()))
+	state := ticket.Lead.Status()
+	target, ok := mapping.JiraStatusForFinding(string(state))
 	if !ok {
 		return nil // this finding status intentionally does not move the ticket
 	}
@@ -744,13 +771,17 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 		return err
 	}
 
+	if ticket.Held {
+		return s.commentHeld(ctx, tenantID, client, issueKey, finding, mapping)
+	}
+
 	// Echo-guard / idempotency: if Jira is already at the target, do nothing.
 	cur, err := client.GetIssueStatus(ctx, issueKey)
 	if err == nil && strings.EqualFold(cur, target) {
 		return nil
 	}
 
-	comment := fmt.Sprintf("%s set this finding to %q.", brand.Name(), finding.Status())
+	comment := fmt.Sprintf("%s set this finding to %q.", brand.Name(), state)
 	// A finding linked by address only is on the default connection.
 	if ii, ok := client.(IssueIdentifier); ok && integrationID.IsZero() {
 		integrationID = ii.IntegrationID()
@@ -764,7 +795,7 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 			// Workflow can't reach the target from its current status — leave a
 			// note instead of failing so a human can move the card.
 			body := fmt.Sprintf("%s marked this finding %q, but no Jira transition to %q is available from its current status — please move it manually.", brand.Name(),
-				finding.Status(), target)
+				state, target)
 			if cErr := client.AddComment(ctx, issueKey, body); cErr != nil {
 				return fmt.Errorf("comment fallback after no transition: %w", cErr)
 			}
@@ -777,7 +808,7 @@ func (s *SyncService) SyncFindingStatusToTicket(ctx context.Context, tenantID, f
 
 	s.logger.Info("jira outbound: synced finding status to ticket",
 		"finding_id", findingID.String(), "issue_key", issueKey,
-		"finding_status", finding.Status(), "jira_status", target)
+		"finding_status", state, "jira_status", target)
 	return nil
 }
 
@@ -793,8 +824,9 @@ func outOfScopeComment() string {
 // (resolved, closure reason out_of_scope): a comment on its linked issue,
 // with no transition, so a Jira board never shows such a finding as done.
 // It is a comment about a check, so it needs that switch as well.
+// held: other findings still need the issue, and the comment says that instead.
 // handled is false for any other finding, which takes the usual path.
-func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID shared.ID, mapping MappingConfig) (bool, error) {
+func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID shared.ID, mapping MappingConfig, held bool) (bool, error) {
 	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
 	if err != nil {
 		return false, nil //nolint:nilerr // the usual path reads the finding again and reports the error
@@ -816,6 +848,9 @@ func (s *SyncService) commentOutOfScope(ctx context.Context, tenantID, findingID
 	client, err := s.clientFor(ctx, tenantID, integrationID)
 	if err != nil {
 		return true, err
+	}
+	if held {
+		return true, s.commentHeld(ctx, tenantID, client, issueKey, finding, mapping)
 	}
 	if err := client.AddComment(ctx, issueKey, jiraCommentBody(outOfScopeComment())); err != nil {
 		return true, fmt.Errorf("comment on jira issue: %w", err)
@@ -993,7 +1028,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		result, err = jiraClient.CreateIssue(ctx, CreateIssueInput{
 			ProjectKey:  projectKey,
 			Summary:     ticketSummary(finding, s.findingAssetName(ctx, tenantID, finding)),
-			Description: ticketDescription(finding),
+			Description: ticketDescription(finding, s.dataFlow(ctx, finding)),
 			IssueType:   issueType.Name,
 			IssueTypeID: issueType.ID,
 			Priority:    priority,
@@ -1031,7 +1066,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 
 // syncWithProfile loads the finding's linked issue and lets a published
 // profile move it. handled is false when there is no profile to apply.
-func (s *SyncService) syncWithProfile(ctx context.Context, tenantID, findingID shared.ID) (bool, error) {
+func (s *SyncService) syncWithProfile(ctx context.Context, tenantID, findingID shared.ID, mapping MappingConfig, ticket ticketing.SharedTicket) (bool, error) {
 	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
 	if err != nil {
 		return false, nil //nolint:nilerr // the built-in path reports the lookup error
@@ -1044,7 +1079,7 @@ func (s *SyncService) syncWithProfile(ctx context.Context, tenantID, findingID s
 	if err != nil {
 		return false, nil //nolint:nilerr // the built-in path reports a missing integration
 	}
-	return s.syncStatusFromProfile(ctx, client, tenantID, findingID, issueKey)
+	return s.syncStatusFromProfile(ctx, client, tenantID, issueKey, finding, mapping, ticket)
 }
 
 // CreateEpic creates a Jira epic for the given tenant and returns its key and

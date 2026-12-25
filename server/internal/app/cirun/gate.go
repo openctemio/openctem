@@ -35,9 +35,9 @@ type EvaluateInput struct {
 	ClientIP     string
 	UserAgent    string
 
-	// uploadsNotApplied counts the run's uploads that failed for good
-	// (read from the ingest queue, never from the job).
-	uploadsNotApplied int
+	// uploadsNotApplied are the error codes of the run's uploads that failed
+	// for good (read from the ingest queue, never from the job).
+	uploadsNotApplied []string
 }
 
 // Verdict is a gate verdict with its links.
@@ -60,9 +60,10 @@ type Verdict struct {
 	// closed). Computed when answering, never stored.
 	DecidedBy string `json:"decided_by,omitempty"`
 
-	// withheld marks, by index, the reasons whose details publicVerdict took
-	// out.
-	withheld []bool
+	// public marks publicVerdict's copy. withheld is how many findings it
+	// gives no details of (manyWithheld: the reader is not told).
+	public   bool
+	withheld int
 	// withheldWhy is the reason the reader is given.
 	withheldWhy string
 }
@@ -283,7 +284,8 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Policy:    policy, PolicySource: source, Findings: findings, NewFingerprints: cmp.newSet,
 		BaselineBranch: cmp.branch, BaselineKnown: cmp.known, BaselineSetAt: cmp.baselineAt, BaselineEstablished: cmp.established, BaselineDueAt: cmp.dueAt, ScanFailures: in.ScanFailures,
 		FailedCapabilities:  failedCaps,
-		UploadsNotApplied:   in.uploadsNotApplied,
+		UploadsNotApplied:   len(in.uploadsNotApplied),
+		UploadErrors:        in.uploadsNotApplied,
 		FindingsOverCap:     overCap,
 		MissingCapabilities: missing,
 		DefaultBranch:       defaultBranchRun(run),
@@ -300,7 +302,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	gv := cirun.Evaluate(gin)
 	// What the verdict was computed with, so a decision made later can
 	// re-judge the run without the job (verdict revisions).
-	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile))
+	snapshot, err := json.Marshal(cirun.NewJudgeSnapshot(gin, repoFile).WithBlocked(gv))
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +310,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),
 	}}
+	v.linkNotShown()
 	detail, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
@@ -339,13 +342,13 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	s.auditVerdict(ctx, run, in, v)
 	// A clean, trusted run closes what it proved fixed (coverage_close.go).
 	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
-		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
+		uploadsNotApplied: len(in.uploadsNotApplied), overCap: overCap})
 	return v, nil
 }
 
 // RunPath is the console page of a CI run: the runs view of the CI/CD page
 // with the run open.
-func RunPath(id shared.ID) string { return "/ci-cd?view=runs&run=" + id.String() }
+func RunPath(id shared.ID) string { return weblink.CIRun(id.String()) }
 
 // storedVerdict returns the verdict a run already has.
 func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, error) {
@@ -781,4 +784,16 @@ func (s *Service) requestRepoExceptions(ctx context.Context, run *cirun.Run, exc
 		WithMetadata("requested", created).
 		WithMetadata("source", nonEmptyPrefix("", exceptions[0].Source)).
 		WithMetadata("commit_sha", run.CommitSHA))
+}
+
+// linkNotShown gives the reason that counts the findings no line shows the
+// link to the list that has them. The link is in its text too: the CI runners
+// in use print a reason's text only.
+func (v *Verdict) linkNotShown() {
+	for i := range v.Reasons {
+		if r := &v.Reasons[i]; r.Code == cirun.ReasonNotShown && v.Links.Findings != "" {
+			r.URL = v.Links.Findings
+			r.Message += ": " + v.Links.Findings
+		}
+	}
 }
