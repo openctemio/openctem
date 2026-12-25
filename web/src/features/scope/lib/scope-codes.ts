@@ -25,6 +25,11 @@ export const SCOPE_REFUSAL_TEXT = {
     message:
       'Not a valid scan target here: malformed, loopback, link-local, cloud metadata, or a private address outside every scan zone.',
   },
+  not_one_target: {
+    label: 'Not one target',
+    message:
+      'Write one target per entry: an address, range, name or URL, without a comma or a space in its host or port.',
+  },
   deny_list: {
     label: 'Not allowed by the platform',
     message:

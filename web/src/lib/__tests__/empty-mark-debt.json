@@ -93,7 +93,6 @@
   "features/tools/components/tool-table.tsx": 1,
   "features/vulnerabilities/components/catalog-phone-card.tsx": 2,
   "features/vulnerabilities/components/list/vuln-list-cells.tsx": 3,
-  "features/vulnerabilities/components/list/vuln-phone-card.tsx": 1,
   "features/vulnerabilities/components/list/vulnerabilities-list.tsx": 1,
   "features/vulnerabilities/components/vulnerability-catalog-table.tsx": 2,
   "features/vulnerabilities/components/vulnerability-detail-sheet.tsx": 1,

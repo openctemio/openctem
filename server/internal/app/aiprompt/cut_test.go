@@ -77,3 +77,16 @@ func TestClean_TheCutKeepsTheText(t *testing.T) {
 		t.Errorf("%d bytes, ends %q", len(got), got[len(got)-40:])
 	}
 }
+
+// A letter that becomes an ordinary one does not run into a credential beside it.
+func TestClean_LettersBesideACredential(t *testing.T) {
+	key := "AKIA" + "MADEUPSAMPLE" + "7777"
+	for _, in := range []string{key + "\uff4dore", "wor\uff44" + key, key + "\ufb01", key + "\u00bd", "\uff58password=MADEUPSAMPLE", "AKIA\uff2dADEUPSAMPLE7777\uff4dore"} {
+		if out := safetext.RedactSecrets(Clean("see " + in + " end").Text); strings.Contains(out, "ADEUPSAMPLE") {
+			t.Errorf("%q: left in %q", in, out)
+		}
+	}
+	if got := Clean("\uff49gnore, p\u0430ypal, \uff8a\uff9f, 1\u00bd").Text; got != "ignore, paypal, \u30d1, 11\u20442" {
+		t.Errorf("got %q", got)
+	}
+}

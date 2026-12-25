@@ -16,6 +16,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
 	"github.com/openctemio/openctem/server/pkg/jobsign"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -86,6 +87,9 @@ type resolvedTargets struct {
 	// InternalOutsideZones counts internal-address targets left out because
 	// no scan zone of the tenant covers them (refuseInternalOutsideZones).
 	InternalOutsideZones int
+	// NotOne counts targets left out because their text is not one target
+	// (one_target.go).
+	NotOne int
 	// SkippedNames lists, per skip reason (Skip* constants), the targets
 	// the gate left out, for the skip groups (target_outcomes.go).
 	SkippedNames map[string][]string
@@ -146,8 +150,10 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 		return nil, err
 	}
 
+	// Every name is written in the form a job carries, so the checks read
+	// what the sensor gets.
 	add := func(value string) bool {
-		v := strings.TrimSpace(value)
+		v := onetarget.OrSame(value)
 		if v == "" {
 			return false
 		}
@@ -164,13 +170,15 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 	// target stays a typed target: its ownership and act scope are decided
 	// by name.
 	alsoMatch := func(name string, values []string) {
-		i, ok := seen[strings.ToLower(strings.TrimSpace(name))]
+		i, ok := seen[strings.ToLower(onetarget.OrSame(name))]
 		if !ok {
 			return
 		}
 		a := assets[names[i]]
-		for _, v := range values {
-			if v = strings.TrimSpace(v); v != "" && !strings.EqualFold(v, strings.TrimSpace(name)) {
+		// The name as it is stored counts too when the job writes it
+		// otherwise.
+		for _, v := range append([]string{name}, values...) {
+			if v = strings.TrimSpace(v); v != "" && !strings.EqualFold(v, names[i]) {
 				a.AlsoMatch = append(a.AlsoMatch, v)
 			}
 		}
@@ -341,6 +349,9 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 		return nil, err
 	}
 	typeOf := func(t string) (asset.TypeRef, bool) { ref, ok := types[t]; return ref, ok }
+	if err := s.gateScannerOneTarget(ctx, sc.TenantID, sc.ScannerName, out); err != nil {
+		return nil, err
+	}
 	gateScannerKinds(sc.ScannerName, out, typeOf)
 	if err := s.gateScannerPaths(ctx, sc.TenantID, sc.ScannerName, out, typeOf); err != nil {
 		return nil, err
@@ -355,6 +366,9 @@ func (s *Service) resolveScanTargets(ctx context.Context, sc *scan.Scan) (*resol
 			}
 			out.TargetTypes[t] = typeLabel(ref)
 		}
+	}
+	if out.NotOne > 0 {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("%d target(s) were skipped: %s", out.NotOne, onetarget.ErrNotOne))
 	}
 	if out.OutOfScope > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf(
@@ -421,6 +435,9 @@ func countRefusals(out *resolvedTargets, refused []RefusedTarget) error {
 		case r.Code == scopedom.RefusalOutOfDataScope, r.Code == scopedom.RefusalNotAnAsset, r.Code == scopedom.RefusalNoEntry:
 			out.OutOfScope++
 			out.skipped(SkipOutOfScope, r.Target)
+		case r.Code == scopedom.RefusalNotOneTarget:
+			out.NotOne++
+			out.skipped(SkipNotOneTarget, r.Target)
 		case r.Reason == ReasonRangeDenied, r.Reason == ReasonRangeTooLarge:
 			out.Warnings = append(out.Warnings, fmt.Sprintf("range %s was skipped: %s", r.Target, r.Reason))
 		default:
