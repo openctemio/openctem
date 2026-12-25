@@ -333,6 +333,9 @@ type TaskMember struct {
 	PriorityClass string
 	AssetID       *shared.ID
 	AssetName     string
+	// AssetFindings is how many findings of the read are on the same asset,
+	// on every page.
+	AssetFindings int
 	SLADeadline   *time.Time
 	Verified      bool
 }

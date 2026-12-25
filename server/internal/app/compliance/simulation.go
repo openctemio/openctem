@@ -198,6 +198,26 @@ func (s *SimulationService) ListSimulations(ctx context.Context, tenantID string
 	return s.simRepo.List(ctx, filter, page)
 }
 
+// simulationTechniqueCounter is the part of the simulation repository that
+// counts by ATT&CK technique.
+type simulationTechniqueCounter interface {
+	CountByTechnique(ctx context.Context, tenantID shared.ID) ([]simulation.TechniqueCount, error)
+}
+
+// CountSimulationTechniques counts all simulations of the organization per
+// ATT&CK technique and last result.
+func (s *SimulationService) CountSimulationTechniques(ctx context.Context, tenantID string) ([]simulation.TechniqueCount, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+	}
+	counter, ok := s.simRepo.(simulationTechniqueCounter)
+	if !ok {
+		return nil, fmt.Errorf("%w: simulation repository not configured", shared.ErrValidation)
+	}
+	return counter.CountByTechnique(ctx, tid)
+}
+
 // UpdateSimulationInput holds input for updating a simulation.
 type UpdateSimulationInput struct {
 	TenantID           string

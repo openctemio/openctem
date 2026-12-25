@@ -2,7 +2,8 @@
  * Repository coverage (api RFC-051 §10.6): which repositories are not being
  * looked at, per capability, and since when. A capability is fresh while the
  * pipeline that reported it runs within its cadence (30 days for a daemon
- * scan), stale up to 90 days, never after.
+ * scan), stale up to 90 days, never after. It is not known when the last scan
+ * of a tool that can do it did not say what it did.
  */
 
 import type { PillTone } from '@/features/shared/components/tone-pill'
@@ -28,10 +29,15 @@ export const COVERAGE_STATE_META: Record<
     description: 'Last looked at more than its cadence ago, within 90 days.',
   },
   never: { label: 'Never', tone: 'muted', description: 'Not looked at in the last 90 days.' },
+  unknown: {
+    label: 'Not known',
+    tone: 'muted',
+    description: 'The tool of the last scan can do this, but its results do not say if it did.',
+  },
 }
 
 export function isCoverageState(s: string | undefined): s is CICoverageState {
-  return s === 'fresh' || s === 'stale' || s === 'never'
+  return s === 'fresh' || s === 'stale' || s === 'never' || s === 'unknown'
 }
 
 export function isCoverageFilter(s: string | undefined): s is CICoverageFilter {

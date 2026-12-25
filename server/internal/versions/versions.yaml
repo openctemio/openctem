@@ -91,7 +91,7 @@ connector-tenable:
 # advisory, separated by spaces; a sensor built with one is degraded with a
 # warning. "" = none.
 sdk:
-  latest: v0.55.1
+  latest: v0.56.0
   min: v0.46.0
   advisories: ""
 

@@ -1011,6 +1011,20 @@ export async function deleteAsset(assetId: string): Promise<void> {
   await del(endpoints.assets.delete(assetId))
 }
 
+/** Why a deleted asset did not come back. */
+export type RestoreFailure = 'not_found' | 'name_in_use' | 'limit_reached' | 'error'
+
+export interface RestoreDeletedResult {
+  /** left_out: links that did not come back because their other end is gone. */
+  restored: { id: string; name: string; left_out: number }[]
+  failed: { id: string; reason: RestoreFailure }[]
+}
+
+/** Undoes the delete of assets (at most 100 per call). */
+export async function restoreDeletedAssets(assetIds: string[]): Promise<RestoreDeletedResult> {
+  return post<RestoreDeletedResult>(endpoints.assets.bulkRestore(), { asset_ids: assetIds })
+}
+
 /**
  * Bulk delete multiple assets (5 at a time). Throws when any delete fails,
  * including an asset refused because it has findings; use
