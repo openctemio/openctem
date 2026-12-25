@@ -213,6 +213,34 @@ func TestGivenDefault_Update(t *testing.T) {
 	r.wantDefault(t, "main", "admin")
 }
 
+// What the code host names is kept beside a person's choice, so the page can
+// ask; a person's own name says nothing about the code host.
+func TestGivenDefault_KeepsWhatTheCodeHostNames(t *testing.T) {
+	r := newGivenRig(t)
+	want := func(when, name string) {
+		t.Helper()
+		var got string
+		if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(host_default_branch, '') FROM asset_repositories WHERE asset_id = $1`, r.repo.String()).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != name {
+			t.Errorf("%s: the code host's default branch is %q, want %q", when, got, name)
+		}
+	}
+	r.mustAdd(t, map[string]any{"default_branch": "main"})
+	want("a person's choice", "")
+	for _, name := range []string{"trunk", "next"} {
+		if code, out := r.call(t, r.tenant, r.assets.UpdateRepository, http.MethodPut, r.repo.String(),
+			map[string]any{"default_branch": name, "default_branch_source": "code_host"}); code != http.StatusOK {
+			t.Fatalf("update: %d %v", code, out)
+		}
+		want("a sync", name)
+	}
+	r.mustAdd(t, map[string]any{"default_branch": "trunk", "default_branch_source": "code_host"})
+	want("added again", "trunk")
+	r.wantDefault(t, "main", "admin")
+}
+
 // gone is a store whose caller leaves while the default branch is set.
 type gone struct {
 	branch.Repository
