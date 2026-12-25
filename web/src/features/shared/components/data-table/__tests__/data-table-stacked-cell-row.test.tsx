@@ -82,6 +82,17 @@ describe('StackedCell in a DataTable row', () => {
     }
   })
 
+  it('lets a secondary of two lines wrap in the row, over the one-line rules', () => {
+    const { container, rerender } = render(
+      <StackedCell primary="web" secondary={<span>Scanned on master</span>} secondaryLines={2} />
+    )
+    const secondary = () => container.querySelector('[data-slot=stacked-cell-secondary]')
+    for (const c of ['line-clamp-2!', 'whitespace-normal!', '[&_*]:whitespace-normal!'])
+      expect(secondary()).toHaveClass(c)
+    rerender(<StackedCell primary="web" secondary="1 item" truncate />)
+    expect(secondary()).not.toHaveClass('whitespace-normal!')
+  })
+
   it('applies to every body cell that holds one, the name and any other column', () => {
     const { container } = render(<DataTable columns={columns} data={data} mobileCards={false} />)
     const frame = container.querySelector('[data-density]') as HTMLElement

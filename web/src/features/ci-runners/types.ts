@@ -56,7 +56,7 @@ export type CICoverage = S['internal_infra_http_handler.CICoverageResponse']
 export type CIRepositoryCoverage = S['internal_infra_http_handler.CIRepositoryCoverage']
 export type CICapabilityCoverage = S['internal_infra_http_handler.CICapabilityCoverage']
 export type CICapability = 'sast' | 'sca' | 'secrets' | 'iac'
-export type CICoverageState = 'fresh' | 'stale' | 'never'
+export type CICoverageState = 'fresh' | 'stale' | 'never' | 'unknown'
 export type CICoverageFilter = '' | 'gap' | 'uncovered' | 'covered'
 
 /** Code-host apps that post the CI gate check and pull request comments (RFC-077). */

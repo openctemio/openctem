@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   FieldError,
   fieldErrorProps,
@@ -128,6 +129,7 @@ export function SuppressionFormDialog({
 }: SuppressionFormDialogProps) {
   const { t } = useTranslation()
   const example = useExamplePlaceholder()
+  const canDelete = useHasPermission(Permission.SuppressionsDelete)
   const isEdit = Boolean(rule)
   const formRef = useRef<HTMLDivElement>(null)
 
@@ -228,7 +230,7 @@ export function SuppressionFormDialog({
         })
         toast.success(t('exceptions.form.updated', 'Exception updated'))
       } else {
-        await triggerCreate({
+        const created = await triggerCreate({
           name: name.trim(),
           description: description.trim(),
           suppression_type: suppressionType,
@@ -238,7 +240,21 @@ export function SuppressionFormDialog({
           path_pattern: pathPattern.trim() || undefined,
           expires_at: expires ?? undefined,
         })
-        toast.success(t('exceptions.form.submitted', 'Exception submitted for approval'))
+        if (created?.status === 'approved') {
+          toast.success(t('exceptions.form.createdApproved', 'Exception created and approved'))
+        } else {
+          // Tier single: the requester decides alone at creation, and that
+          // approval failed. The rule is saved: say so, and what to do now.
+          toast.success(t('exceptions.form.submitted', 'Exception submitted for approval'), {
+            description:
+              created?.tier === 'single' && canDelete
+                ? t(
+                    'exceptions.form.ownApprovalFailed',
+                    'It is saved, but your own approval failed. Another person can approve it, or you can delete it and create it again.'
+                  )
+                : t('exceptions.form.anotherApproves', 'Another person can approve it.'),
+          })
+        }
       }
       onSuccess?.()
       onOpenChange(false)
