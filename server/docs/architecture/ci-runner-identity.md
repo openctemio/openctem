@@ -301,10 +301,14 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   again", and admitted ones (or old records whose branch or project the
   configuration's rules already admit) under "Allowed by the current rules".
   A fix button never offers an entry the configuration's rules already hold
-  or already match (`refusalFixes` with the rules it edits).
+  or already match (`refusalFixes` with the rules it edits). `unverified`
+  holds the answer of the next address, so the notice above Pipelines needs one
+  read; its `configured_issuers` are empty when nothing was refused.
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   signed, first_seen, last_seen, count, nearest_issuer, difference}],
-  configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
+  configured_issuers: [{config_id, name, provider, issuer, enabled,
+  last_used_at}]}`; `last_used_at` (the last accepted job) needs
+  `scans:ci:read` as well;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
   The console lists them under **Connections > Tokens refused before
   verification**, one row per issuer, reason and cause with a plain-words

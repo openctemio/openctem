@@ -88,7 +88,10 @@ export function isWrongAudience(r: { reason?: string; cause?: string }): boolean
 const address = (issuer?: string) => (issuer ?? '').replace(/\/+$/, '')
 
 /** The connections that use the CI address of a refusal. */
-export function connectionsOf(r: CIUnverifiedRefusal, configs: CITrustConfig[]): CITrustConfig[] {
+export function connectionsOf<T extends { issuer?: string }>(
+  r: CIUnverifiedRefusal,
+  configs: T[]
+): T[] {
   return configs.filter((c) => !!r.issuer && address(c.issuer) === address(r.issuer))
 }
 
@@ -111,7 +114,7 @@ const SIGNED_REFUSAL_DAYS = 7
  */
 export function signedRefusals(
   list: CIUnverifiedRefusal[],
-  configs: CITrustConfig[],
+  configs: Pick<CITrustConfig, 'issuer' | 'enabled' | 'last_used_at'>[],
   now: number
 ): SignedRefusals {
   const out: SignedRefusals = { now: [], before: [] }

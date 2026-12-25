@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { useTrustConfigs, useTrustRefusals, useUnverifiedRefusals } from '../api/use-ci'
+import { useTrustRefusals } from '../api/use-ci'
 import { PROVIDER_LABEL, isKnownRefusal } from '../lib/ci'
 import { refusalFixes, type FixRules, type RefusalFix } from '../lib/connect'
 import {
@@ -433,15 +433,17 @@ export function recentRefusals(
  */
 export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation()
+  // One read: every load of the page pays it.
   const { data } = useTrustRefusals({ enabled: canWrite })
-  const { data: unverified } = useUnverifiedRefusals({ enabled: canWrite })
-  const { data: configs } = useTrustConfigs()
+  const unverified = data?.unverified
   const sinceText = useRefusedSince()
   // The clock is read once per mount; a render must not change the answer.
   const [now] = useState(() => Date.now())
   if (!canWrite) return null
   const n = recentRefusals(data?.data ?? [], now).length
-  const signed = sinceText(signedRefusals(unverified?.data ?? [], configs?.data ?? [], now).now)
+  const signed = sinceText(
+    signedRefusals(unverified?.data ?? [], unverified?.configured_issuers ?? [], now).now
+  )
   if (n === 0 && !signed) return null
   return (
     <p

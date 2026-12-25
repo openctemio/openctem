@@ -17,7 +17,11 @@ const copy = vi.fn(async (_text: string) => true)
 vi.mock('../api/use-ci', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/use-ci')>()),
   useTrustConfigs: () => ({ data: { data: trust }, isLoading: false, mutate: vi.fn() }),
-  useTrustRefusals: () => ({ data: { data: [] }, isLoading: false, mutate: vi.fn() }),
+  useTrustRefusals: () => ({
+    data: { data: [], unverified: { data: records, configured_issuers: trust } },
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
   useUnverifiedRefusals: ({ enabled = true }: { enabled?: boolean } = {}) => {
     asked(enabled)
     return { data: enabled ? { data: records } : undefined, isLoading: false, mutate: vi.fn() }
