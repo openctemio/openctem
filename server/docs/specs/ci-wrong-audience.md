@@ -69,7 +69,7 @@ Second change:
 
 ## Permissions and isolation
 
-- Who may do it: the list of refusals keeps its permission to change CI (`scans:ci:write`). It returns no configured audience: the page takes it from the connection, which keeps its permission to read CI.
+- Who may do it: the list of refusals keeps its permission to change CI (`scans:ci:write`). It returns no configured audience: the page takes it from the connection, which keeps its permission to read CI. The time of the last accepted job of a connection comes with the refusals only for a member who may read CI as well (`scans:ci:read`).
 - Data scope: connections belong to the whole organization, as today.
 - Another organization: every record, count and alert is kept per organization. An address is recorded under its name only when that organization configured it.
 - What could be abused, and what stops it: a stranger cannot raise or hide an alert, because only signed refusals count and each cause has its own count. Somebody who holds a token of the organization's own CI server can raise one alert per CI address. Every signed refusal of such a server is written at once, so the count is exact; the limit on sign-ins (60 a minute for each address) bounds the writes. All others are written at most once in 30 seconds.
@@ -79,6 +79,7 @@ Second change:
 
 ## Data
 
+- Reads: the notice above Pipelines comes with the list of refused jobs, one read for every load of the page, whether a job was refused or not. The connections are read for it only when one was.
 - Migration, first change: the cause becomes part of the key of `ci_unverified_refusals`. The table holds a few rows per organization, so the lock lasts milliseconds.
 - During the upgrade a server of the previous version can still write. Its new record fails, because the key it names is gone, and its update of an address that already has several causes fails too. It writes a warning in its log, that count is lost, and the job gets the same answer as before.
 - Migration, second change: two text columns with a length limit, empty for existing records. A server of the previous version keeps writing without them.
@@ -103,7 +104,7 @@ Second change:
 | R1, R2 | `TestUnverifiedRefusals_PerCauseAndPeriod_DB`, `TestCIWrongAudience_CausesDoNotMix`, `TestExchange_SignedRefusalsAreCountedExactly`, `TestExchange_FailedCountKeepsTheAnswer` |
 | R3, R5 | `TestCIWrongAudience_AlertOnceWhileItLasts`, `TestCIWrongAudience_ForgedTokensRaiseNothing`, `TestCIWrongAudience_TwoConnectionsOneAddress`, `TestCIWrongAudience_ConnectionTurnedOff` |
 | R4 | `TestSignedRefusalAlerts_SharedServiceRaisesNothing` |
-| R6, R7 | `web/src/features/ci-runners/__tests__/wrong-audience.test.tsx` |
+| R6, R7 | `web/src/features/ci-runners/__tests__/wrong-audience.test.tsx`, `ci-cd-requests.test.tsx`, `web/e2e/specs/52-cicd-lists.spec.ts`, `TestCIListTokenRefusals_CarriesTheUnverified`, `TestCIListTokenRefusals_NoMoreThanTheListOfItsOwn`, `TestCIWrongAudience_OneReadForTheWarning` |
 | R8 | `TestAudienceWhiteSpace_*`, `TestCIWrongAudience_PastedWhiteSpaceIsAccepted`, `TestCIWrongAudience_ConnectionsThatDiffOnlyInWhiteSpace` |
 | R9 | `TestCIWrongAudience_TextOfTheJob` |
 | R10, R11 | `TestCIWrongAudience_TokenTextIsKeptPlain`, `TestRecordRefused_TokenTextOnlyOfTheOwnServer`, `TestCIListUnverifiedRefusals`, `wrong-audience.test.tsx` |

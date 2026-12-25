@@ -408,3 +408,33 @@ func TestCIWrongAudience_TokenTextIsKeptPlain(t *testing.T) {
 		t.Fatalf("the other organization has %d records, %v", n, err)
 	}
 }
+
+// The page that warns about refused jobs reads once. With nothing refused the
+// configurations are not read for it; with a refused job they come along with
+// their last accepted job; the other organization gets none of it.
+func TestCIWrongAudience_OneReadForTheWarning(t *testing.T) {
+	r := newWrongAudienceRig(t)
+	ctx := context.Background()
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
+	r.trust(r.other, cirun.Rules{Owners: []string{"acme"}})
+	if list, configs, err := r.svc.UnverifiedRefusalsIfAny(ctx, r.tenant); err != nil || len(list) != 0 || len(configs) != 0 {
+		t.Fatalf("nothing refused: %+v %d configurations %v", list, len(configs), err)
+	}
+	if _, configs, err := r.svc.UnverifiedRefusals(ctx, r.tenant); err != nil || len(configs) != 1 {
+		t.Fatalf("the list of its own: %d configurations %v", len(configs), err)
+	}
+	r.refuse(r.tenant, 2, nil)
+	list, configs, err := r.svc.UnverifiedRefusalsIfAny(ctx, r.tenant)
+	if err != nil || len(list) != 1 || list[0].Count != 2 || len(configs) != 1 || configs[0].LastUsedAt != nil {
+		t.Fatalf("a refused job: %+v %+v %v", list, configs, err)
+	}
+	if code, out := r.exchange(r.tenant, r.idp.token(t, cfg.Audience, "acme/api", "main", "4444444444444444444444444444444444444444", nil)); code != http.StatusCreated {
+		t.Fatalf("exchange: %d %v", code, out)
+	}
+	if _, configs, err = r.svc.UnverifiedRefusalsIfAny(ctx, r.tenant); err != nil || len(configs) != 1 || configs[0].LastUsedAt == nil {
+		t.Fatalf("after an accepted job: %+v %v", configs, err)
+	}
+	if list, configs, err := r.svc.UnverifiedRefusalsIfAny(ctx, r.other); err != nil || len(list) != 0 || len(configs) != 0 {
+		t.Fatalf("the other organization reads %+v %+v %v", list, configs, err)
+	}
+}

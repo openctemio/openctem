@@ -811,6 +811,9 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	if _, err = tx.ExecContext(ctx, `DELETE FROM work_item_subscriptions WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove watched items: %w", err)
 	}
+	if err := forgetPersonInDeletedLinks(ctx, tx, userID); err != nil {
+		return err
+	}
 	// The IdP's ids for the person: personal data, and a later sign-in must
 	// not find the anonymised account.
 	if _, err = tx.ExecContext(ctx, `DELETE FROM user_identities WHERE user_id = $1`, userID.String()); err != nil {

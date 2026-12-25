@@ -209,6 +209,33 @@ The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
 on `INGEST_PENDING` within `OPENCTEM_GATE_WAIT` (default 10 minutes).
 
+### What a scan did
+
+One tool can do several scans: dependencies, infrastructure code, images.
+Coverage, the expected scans of the gate and a failure carried from an earlier
+attempt therefore never ask what a tool could do. They read the tool's label
+on the run (`ci_runs.tools[]`): `sources`, what its reports were filed under,
+and `stated`, true when every report named the one technique it ran.
+`internal/infra/postgres/ci_scan_evidence.go` holds the one rule:
+
+| Label | Answer |
+|---|---|
+| stated | the sources are done, everything else is not |
+| not stated, a tool of one capability | that capability is done |
+| not stated, a tool of several | not known |
+| the capability is in `failed_capabilities` | not done |
+
+Without a stated technique the source is a guess from the tool's name. Labels
+from before the mark: trivy and grype were always filed under `container` when
+they did not say, so a label of theirs without it was stated.
+
+A sensor's scan is read the same way from the header of its report: the
+capability of the task, else the one technique its tool names.
+
+Coverage answers `unknown` only when nothing proves the scan and the last run
+of that tool in the pipeline did not say. What is stated is the job's own
+claim: this rule prevents honest mistakes, it does not prove a scan.
+
 ### Refusal reasons
 
 What a refused job and the organization's administrators are told, without
@@ -274,10 +301,14 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   again", and admitted ones (or old records whose branch or project the
   configuration's rules already admit) under "Allowed by the current rules".
   A fix button never offers an entry the configuration's rules already hold
-  or already match (`refusalFixes` with the rules it edits).
+  or already match (`refusalFixes` with the rules it edits). `unverified`
+  holds the answer of the next address, so the notice above Pipelines needs one
+  read; its `configured_issuers` are empty when nothing was refused.
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   signed, first_seen, last_seen, count, nearest_issuer, difference}],
-  configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
+  configured_issuers: [{config_id, name, provider, issuer, enabled,
+  last_used_at}]}`; `last_used_at` (the last accepted job) needs
+  `scans:ci:read` as well;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
   The console lists them under **Connections > Tokens refused before
   verification**, one row per issuer, reason and cause with a plain-words
@@ -546,6 +577,8 @@ keeps its own package, versions and dependency chain.
 findings can be compared with the default branch's (`comparable`,
 `not_comparable_reason`): a pull or merge request scans only its change, and a
 run whose results were not all stored shows fewer findings than the code has.
+While the last run of the branch, or of the default branch, has no result yet,
+the answer is not known (`not_judged`, `default_not_judged`).
 
 ### Exchange rate limit
 
@@ -929,6 +962,16 @@ choice afterwards).
 - A trust configuration is read only for the tenant the exchange names, by
   its exact issuer, and a token is read with that configuration's provider
   mapping only.
+- Coverage and a pipeline's gate count the default branch. When it has no scan
+  or result, the lists say where there is one: `other_branch` (coverage) and
+  `other_gate` (pipelines, a merge request's marked as such). A connection's
+  default branch is a guess: `other_branch.default_branch` is set only when the
+  code host, an administrator or a run named it.
+  `other_branch.capabilities` is what that newest scan had, by its tools; the
+  other capabilities stay "Never". Its time (`at`) has no limit, so the lists
+  show how old it is. `failing_elsewhere` counts, over every page, the active
+  pipelines whose `other_gate` is failing; `counts.failing` stays the default
+  branch's.
 - Coverage lists only repositories in the caller's data scope; marking a
   repository or retiring a pipeline out of scope is a 404. The alert job lists
   tenants once and every later query is tenant-scoped.

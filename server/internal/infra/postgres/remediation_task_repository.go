@@ -1130,7 +1130,7 @@ func (r *RemediationTaskRepository) ListMembers(ctx context.Context, tenantID, t
 	}
 	q := `SELECT f.id, tm.role, tm.join_source, tm.joined_at, tm.joined_by,
 		` + FindingDisplayTitleSQL + `, f.severity, f.status, COALESCE(f.priority_class, ''),
-		f.asset_id, COALESCE(a.name, ''), f.sla_deadline, ` + verifiedFixedSQL + from +
+		f.asset_id, COALESCE(a.name, ''), COUNT(*) OVER (PARTITION BY f.asset_id), f.sla_deadline, ` + verifiedFixedSQL + from +
 		` ORDER BY (tm.role = 'primary') DESC, f.sla_deadline ASC NULLS LAST, f.id` +
 		fmt.Sprintf(` LIMIT %d OFFSET %d`, page.Limit(), page.Offset())
 	rows, err := r.db.QueryContext(ctx, q, args...)
@@ -1147,7 +1147,7 @@ func (r *RemediationTaskRepository) ListMembers(ctx context.Context, tenantID, t
 			sla               sql.NullTime
 		)
 		if err := rows.Scan(&m.FindingID, &role, &src, &m.JoinedAt, &joinedBy, &m.Title, &m.Severity, &m.Status,
-			&m.PriorityClass, &assetID, &m.AssetName, &sla, &m.Verified); err != nil {
+			&m.PriorityClass, &assetID, &m.AssetName, &m.AssetFindings, &sla, &m.Verified); err != nil {
 			return pagination.Result[remediation.TaskMember]{}, fmt.Errorf("scan task member: %w", err)
 		}
 		m.Role, m.JoinSource = remediation.MemberRole(role), remediation.JoinSource(src)

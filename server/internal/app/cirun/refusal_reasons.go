@@ -341,14 +341,27 @@ func (s *Service) nearConfiguredIssuer(ctx context.Context, tenantID shared.ID, 
 func (s *Service) SetUnverifiedRefusalStore(st cirun.UnverifiedRefusalStore) { s.unverifiedStore = st }
 
 // UnverifiedRefusals lists the tenant's refusals before verification, with
-// the issuers of its trust configurations to compare against.
+// its trust configurations to compare against.
 func (s *Service) UnverifiedRefusals(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error) {
+	return s.unverifiedRefusals(ctx, tenantID, true)
+}
+
+// UnverifiedRefusalsIfAny is UnverifiedRefusals for a page that opens often:
+// the configurations are read only when there is a refusal to compare.
+func (s *Service) UnverifiedRefusalsIfAny(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error) {
+	return s.unverifiedRefusals(ctx, tenantID, false)
+}
+
+func (s *Service) unverifiedRefusals(ctx context.Context, tenantID shared.ID, always bool) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error) {
 	var list []cirun.UnverifiedRefusal
 	if s.unverifiedStore != nil {
 		var err error
 		if list, err = s.unverifiedStore.ListUnverifiedRefusals(ctx, tenantID); err != nil {
 			return nil, nil, err
 		}
+	}
+	if len(list) == 0 && !always {
+		return nil, nil, nil
 	}
 	configs, err := s.repo.ListTrustConfigs(ctx, tenantID)
 	if err != nil {

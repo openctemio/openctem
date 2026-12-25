@@ -32,6 +32,16 @@ const usage = `recovery-kit: the installation's recovery kit (encrypted with age
       the check values of this process's APP_ENCRYPTION_KEY(_PREVIOUS) and
       FINGERPRINT_KEY, for verify -running (never the keys themselves).
 
+  Encrypted backups (backup.sh; ./openctem backup-encryption):
+  recovery-kit backup-key
+      stdin: the recovery passphrase. stdout: a new key file (a public key,
+      and its secret key sealed to the passphrase).
+  recovery-kit seal    -recipient age1...
+      stdin: a file; stdout: the file encrypted to the public key.
+  recovery-kit unseal
+      stdin: the passphrase line, the key file, then an encrypted file;
+      stdout: the file. Exit 1 damaged, 2 the passphrase does not open it.
+
 Paths (defaults: the recovery-kit service of the Compose deployment):
   -root DIR (/kit): -env DIR/env/.env, -secrets-dir DIR/secrets (when it
   exists; the secret files of the Ansible kit), -signer-keys DIR/signer-keys,
@@ -96,6 +106,10 @@ const (
 	cmdVerify   = "verify"
 	cmdExtract  = "extract"
 	cmdKeyCheck = "key-check"
+
+	cmdBackupKey = "backup-key"
+	cmdSeal      = "seal"
+	cmdUnseal    = "unseal"
 )
 
 // cli is one invocation: its streams and the error printer.
@@ -127,6 +141,12 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		return c.create(fs, rest)
 	case cmdVerify, cmdExtract:
 		return c.open(fs, cmd, rest)
+	case cmdBackupKey:
+		return c.backupKey(fs, rest)
+	case cmdSeal:
+		return c.seal(fs, rest)
+	case cmdUnseal:
+		return c.unseal(fs, rest)
 	case cmdKeyCheck:
 		if err := fs.Parse(rest); err != nil {
 			return 2
@@ -140,7 +160,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stdout, strings.Join(parts, ","))
 		return 0
 	}
-	return c.fail(2, "unknown command %q (create, verify, extract, key-check)", cmd)
+	return c.fail(2, "unknown command %q (create, verify, extract, key-check, backup-key, seal, unseal)", cmd)
 }
 
 func (c cli) create(fs *flag.FlagSet, args []string) int {

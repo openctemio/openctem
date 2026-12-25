@@ -12,8 +12,10 @@ import (
 	"time"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -21,6 +23,9 @@ import (
 // value to a trust configuration.
 type CIRefusalActions interface {
 	UnverifiedRefusals(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error)
+	// UnverifiedRefusalsIfAny is the same without configurations when
+	// nothing was refused: one short read on an ordinary page load.
+	UnverifiedRefusalsIfAny(ctx context.Context, tenantID shared.ID) ([]cirun.UnverifiedRefusal, []cirun.TrustConfig, error)
 	AllowInTrustConfig(ctx context.Context, tenantID, id, refusalID shared.ID, a cirunapp.Actor) (*cirun.TrustConfig, cirunapp.Allowed, bool, error)
 }
 
@@ -35,6 +40,10 @@ type CIConfiguredIssuer struct {
 	Provider string `json:"provider"`
 	Issuer   string `json:"issuer"`
 	Enabled  bool   `json:"enabled"`
+	// LastUsedAt is when a job of this configuration was last accepted: a
+	// refusal before it is over. Only for a caller who may read the
+	// configurations (scans:ci:read).
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 // CIUnverifiedRefusalResponse is one record of exchanges refused before the
@@ -100,12 +109,20 @@ func (h *CIAdminHandler) ListUnverifiedRefusals(w http.ResponseWriter, r *http.R
 		h.writeErr(w, err, "list unverified CI refusals", "CI refusals")
 		return
 	}
+	ciWriteJSON(w, http.StatusOK, unverifiedRefusals(r.Context(), list, configs))
+}
+
+func unverifiedRefusals(ctx context.Context, list []cirun.UnverifiedRefusal, configs []cirun.TrustConfig) CIUnverifiedRefusalsResponse {
 	resp := CIUnverifiedRefusalsResponse{Data: make([]CIUnverifiedRefusalResponse, 0, len(list)),
 		ConfiguredIssuers: make([]CIConfiguredIssuer, 0, len(configs))}
 	issuers := make([]string, 0, len(configs))
+	mayRead := middleware.HasPermission(ctx, permission.CIRead.String())
 	for _, c := range configs {
-		resp.ConfiguredIssuers = append(resp.ConfiguredIssuers, CIConfiguredIssuer{ConfigID: c.ID.String(), Name: c.Name,
-			Provider: string(c.Provider), Issuer: c.Issuer, Enabled: c.Enabled})
+		issuer := CIConfiguredIssuer{ConfigID: c.ID.String(), Name: c.Name, Provider: string(c.Provider), Issuer: c.Issuer, Enabled: c.Enabled}
+		if mayRead {
+			issuer.LastUsedAt = c.LastUsedAt
+		}
+		resp.ConfiguredIssuers = append(resp.ConfiguredIssuers, issuer)
 		issuers = append(issuers, c.Issuer)
 	}
 	for _, u := range list {
@@ -120,7 +137,7 @@ func (h *CIAdminHandler) ListUnverifiedRefusals(w http.ResponseWriter, r *http.R
 		}
 		resp.Data = append(resp.Data, item)
 	}
-	ciWriteJSON(w, http.StatusOK, resp)
+	return resp
 }
 
 // CIAllowRequest names the refusal whose value is added.

@@ -23,7 +23,11 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
   useTrustRefusals: () =>
     failed.includes('rules')
       ? { error: new Error('503'), isLoading: false, mutate: again }
-      : { data: { data: [] }, isLoading: false, mutate: again },
+      : {
+          data: { data: [], unverified: { data: records, configured_issuers: trust } },
+          isLoading: false,
+          mutate: again,
+        },
   useUnverifiedRefusals: ({ enabled = true }: { enabled?: boolean } = {}) => {
     asked(enabled)
     if (enabled && failed.includes('tokens'))

@@ -396,7 +396,8 @@ export function useRemoveGitLab() {
 export const CI_REFUSALS_URL = `${CI_BASE}/trust-refusals?limit=20`
 
 /**
- * The latest refused CI token exchanges with their rule codes (scans:ci:write).
+ * The latest refused CI token exchanges with their rule codes (scans:ci:write),
+ * and in `unverified` those refused before the token verified.
  * `refreshInterval` polls while a pipeline is being set up.
  */
 export function useTrustRefusals({
@@ -404,9 +405,9 @@ export function useTrustRefusals({
   refreshInterval = 0,
 }: { enabled?: boolean; refreshInterval?: number } = {}) {
   const { currentTenant } = useTenant()
-  return useSWR<{ data?: CITokenRefusal[] }>(
+  return useSWR<{ data?: CITokenRefusal[]; unverified?: CIUnverifiedRefusals }>(
     currentTenant && enabled ? CI_REFUSALS_URL : null,
-    (url: string) => get<{ data?: CITokenRefusal[] }>(url),
+    (url: string) => get<{ data?: CITokenRefusal[]; unverified?: CIUnverifiedRefusals }>(url),
     { refreshInterval }
   )
 }
