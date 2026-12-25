@@ -22,6 +22,7 @@ import (
 //	/admin/settings/alerts         any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told);
 //	                                           test: super_admin
+//	/admin/alert-destinations      any admin   test and seen: super_admin
 //	/admin/settings/auth-mfa       any admin   PUT: super_admin + fresh step-up + reason
 //	                                           (critical audit, admins told)
 //	/admin/settings/email-relay    any admin   PUT: super_admin + fresh step-up + reason
@@ -73,6 +74,13 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 		}
 	}
 	captcha, region, quota, alerts, ai := ps.Captcha != nil, ps.Region != nil, ps.StorageQuota != nil, ps.Alerts != nil, ps.AI != nil
+	dests := ps.AlertDestinations != nil
+	// Each test sends real messages: bounded per administrator, together with
+	// the test e-mail.
+	var testLimit []Middleware
+	if h.AdminEmailTestLimiter != nil {
+		testLimit = append(testLimit, h.AdminEmailTestLimiter.WriteMiddleware())
+	}
 	social := ps.SocialLogin != nil
 	// The client check asks a provider with a secret: bounded like a sign-in
 	// attempt, in its own bucket.
@@ -125,7 +133,12 @@ func registerAdminPlatformSettingsRoutes(router Router, h Handlers, adminMiddlew
 	router.Group("/api/v1/admin/settings/alerts", func(r Router) {
 		r.GET("/", on(alerts, ps.GetAlertWebhook))
 		r.PUT("/", on(alerts, ps.UpdateAlertWebhook), freshStepUp("settings.alerts"))
-		r.POST("/test", on(alerts, ps.TestAlertWebhook))
+		r.POST("/test", on(dests, ps.TestAlertWebhook), testLimit...)
+	}, adminMiddlewares...)
+	router.Group("/api/v1/admin/alert-destinations", func(r Router) {
+		r.GET("/", on(dests, ps.ListAlertDestinations))
+		r.POST("/{id}/test", on(dests, ps.TestAlertDestination), testLimit...)
+		r.POST("/{id}/seen", on(dests, ps.AnswerAlertDestination))
 	}, adminMiddlewares...)
 	router.Group("/api/v1/admin/settings/ai", func(r Router) {
 		r.GET("/", on(ai, ps.GetPlatformAI))

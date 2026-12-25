@@ -1155,6 +1155,9 @@ type Services struct {
 	// PlatformEmail is the platform's SMTP settings, set in the admin console
 	// (RFC-079); its Sender backs Email.
 	PlatformEmail *platformemail.Service
+	// AlertDestinations sends to the platform administrators and knows whether
+	// the messages arrive.
+	AlertDestinations *platformalert.Destinations
 	// Settings moved from the environment into the console (RFC-079): the
 	// CAPTCHA keys, the one-time deployment region, the default storage
 	// quota, the alert webhook and the platform AI provider. SettingRecorder

@@ -1,8 +1,8 @@
 package server
 
 import (
+	"github.com/openctemio/openctem/server/internal/app/platformalert"
 	signupeventapp "github.com/openctemio/openctem/server/internal/app/signupevent"
-	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/internal/infra/telemetry"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -13,7 +13,7 @@ import (
 // path that creates an account, an organization or an access request. The
 // window counters live in Redis (shared by every replica); without Redis the
 // events are still recorded and the burst alerts are off.
-func wireSignupEvents(svc *Services, repos *Repositories, redisClient *redis.Client, cfg *config.Config, log *logger.Logger) {
+func wireSignupEvents(svc *Services, repos *Repositories, redisClient *redis.Client, log *logger.Logger) {
 	if repos.SignupEvent == nil {
 		return
 	}
@@ -24,8 +24,8 @@ func wireSignupEvents(svc *Services, repos *Repositories, redisClient *redis.Cli
 	} else {
 		log.Warn("Redis not configured: sign-up burst alerts are off")
 	}
-	if repos.Admin != nil && svc.Email != nil {
-		svc.SignupEvents.SetNotifier(systemMailer{admins: repos.Admin, email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
+	if svc.AlertDestinations != nil {
+		svc.SignupEvents.SetNotifier(svc.AlertDestinations.Only(platformalert.DestinationEmail))
 	}
 
 	if svc.Auth != nil {

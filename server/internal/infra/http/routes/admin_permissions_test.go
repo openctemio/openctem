@@ -90,6 +90,8 @@ var legacyMinimumTier = map[string]admin.AdminRole{
 	"POST /api/v1/admin/platform-users/{user_id}/verification-emails":        admin.AdminRoleOpsAdmin,
 	"POST /api/v1/admin/settings/ai/test":                                    admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/alerts/test":                                admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/alert-destinations/{id}/test":                        admin.AdminRoleSuperAdmin,
+	"POST /api/v1/admin/alert-destinations/{id}/seen":                        admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/captcha/verify":                             admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/email/test":                                 admin.AdminRoleSuperAdmin,
 	"POST /api/v1/admin/settings/social-login-providers/{provider}/test":     admin.AdminRoleSuperAdmin,
