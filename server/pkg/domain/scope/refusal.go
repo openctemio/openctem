@@ -17,14 +17,16 @@ import (
 // Refusal codes.
 const (
 	RefusalInvalidTarget = "invalid_target"
-	RefusalDenyList      = "deny_list"
-	RefusalExcluded      = "excluded"
-	RefusalRejected      = "rejected"
-	RefusalNeedsReview   = "needs_review"
-	RefusalCandidate     = "candidate"
-	RefusalDependency    = "dependency"
-	RefusalMonitorOnly   = "monitor_only"
-	RefusalWildcardOnly  = "wildcard_only"
+	// RefusalNotOneTarget: the text is not one target (onetarget.Of).
+	RefusalNotOneTarget = "not_one_target"
+	RefusalDenyList     = "deny_list"
+	RefusalExcluded     = "excluded"
+	RefusalRejected     = "rejected"
+	RefusalNeedsReview  = "needs_review"
+	RefusalCandidate    = "candidate"
+	RefusalDependency   = "dependency"
+	RefusalMonitorOnly  = "monitor_only"
+	RefusalWildcardOnly = "wildcard_only"
 	// RefusalProviderAddress: only scope entries on a provider's shared
 	// addresses cover the target, and the organization holds them until a
 	// person answers them on the Scope page (research/531 D3).
@@ -215,6 +217,7 @@ const (
 // RefusalMessages are the messages shown with each code.
 var RefusalMessages = map[string]string{
 	RefusalInvalidTarget:       "Not a valid scan target here (malformed, loopback, link-local or metadata address).",
+	RefusalNotOneTarget:        "Write one target per entry: an address, range, name or URL, without a comma or a space in its host or port.",
 	RefusalDenyList:            "The platform does not allow this target.",
 	RefusalExcluded:            "An active scope exclusion covers this target.",
 	RefusalRejected:            "Your organization marked this name, or a name above it, as not yours.",
