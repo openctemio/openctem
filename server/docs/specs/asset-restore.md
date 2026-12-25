@@ -25,6 +25,10 @@ delete followed by a restore changes nothing.
 - **R5.** When another asset has the name, nothing changes and the answer says
   why.
 - **R6.** After a delete in the console, the message offers Undo.
+- **R7.** Erasing a person removes them from what is kept of deleted assets, in
+  every organization. The assets can still be restored.
+- **R8.** Nothing a kept link points at can stop the restore: every foreign key
+  of a kept row is checked or emptied, also one added by a later migration.
 
 ## Acceptance scenarios
 
@@ -52,6 +56,10 @@ delete followed by a restore changes nothing.
    - Given a deleted asset that was linked to a second one, which is then merged into a third
    - When the first is restored
    - Then it is linked to the third, and no link was left out
+7. **A person was erased** (R7)
+   - Given a deleted asset that a person owned, and one to which they gave a colleague access
+   - When the person is erased, by the organization or with their own account
+   - Then no kept row names them, and the colleague has the access again after a restore
 
 ## Permissions and isolation
 
@@ -93,5 +101,8 @@ None.
 |---|---|
 | R1, R2, R3, R4 | `internal/infra/postgres` `TestAssetRestore_KeepsWhatItWasLinkedTo`, `TestAssetRestore_BothEndsDeleted` |
 | R5 | `internal/infra/postgres` `TestAssetRestore_NameTakenAndPurge` |
+| R3 (merged) | `internal/infra/postgres` `TestAssetRestore_NeighbourMerged` |
+| R7 | `internal/infra/postgres` `TestAssetRestore_ErasedPerson` |
+| R8 | `internal/infra/postgres` `TestAssetRestore_EveryForeignKeyIsChecked` |
 | Permissions, audit | `internal/infra/http/routes` `TestAssetRestore_WhoMayUndoADelete` |
 | R6 | `web` `features/assets/lib/__tests__/safe-delete-undo.test.ts` |

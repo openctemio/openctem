@@ -34,7 +34,9 @@ type assetLinkTable struct {
 	still string
 	// clear names columns that are emptied when the row they point at is
 	// gone, with the table they point at: they say who did it, not what is
-	// linked.
+	// linked. Every foreign key is in still or here
+	// (TestAssetRestore_EveryForeignKeyIsChecked): one that is not would fail
+	// the whole restore.
 	clear map[string]string
 }
 
@@ -132,6 +134,30 @@ const deletedAssetSQL = `
 	  FROM assets a
 	  JOIN asset_deleted_links l ON l.tenant_id = a.tenant_id AND l.asset_id = a.id AND l.kind = '` + deletedAssetKind + `'
 	 WHERE a.tenant_id = $1 AND a.id = $2 AND a.deleted_at IS NOT NULL`
+
+// forgetPersonInDeletedLinks removes an erased person from what deleted assets
+// are kept with, in every organization: what the person owned or could open
+// goes, and "who did it" is emptied in the other rows. $1 is the user id.
+// Kept rows live 30 days at most, so the whole table is read.
+func forgetPersonInDeletedLinks(ctx context.Context, tx *sql.Tx, userID shared.ID) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM asset_deleted_links WHERE row_data->>'user_id' = $1`, userID.String()); err != nil {
+		return fmt.Errorf("remove kept asset access: %w", err)
+	}
+	for _, t := range assetLinkTables {
+		for col, ref := range t.clear {
+			if ref != usersTable {
+				continue
+			}
+			//nolint:gosec // G202: table and column names are the constants above
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE asset_deleted_links SET row_data = jsonb_set(row_data, '{`+col+`}', 'null')
+				 WHERE kind = '`+t.name+`' AND row_data->>'`+col+`' = $1`, userID.String()); err != nil {
+				return fmt.Errorf("clear %s in kept asset links: %w", col, err)
+			}
+		}
+	}
+	return nil
+}
 
 func scanDeletedAsset(row *sql.Row, id shared.ID) (asset.DeletedAsset, error) {
 	var d asset.DeletedAsset

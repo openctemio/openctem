@@ -82,8 +82,14 @@ purge. Requirements and scenarios: [the spec](../specs/asset-restore.md).
 - Assets deleted before `asset_deleted_links` existed cannot be restored: what
   they were linked to was not kept.
 
+- Erasing a person (by the organization or the person's own account) also
+  reaches the kept rows, in every organization: what the person owned or could
+  open is removed, and "assigned by", "granted by" and "reviewed by" are emptied
+  in the other rows. Deleting an organization removes its kept rows.
+
 To keep a new table that links assets, add it to `assetLinkTables`
-(`asset_restore.go`).
+(`asset_restore.go`). A test reads the foreign keys of these tables from the
+database and fails for each one that a restore neither checks nor empties.
 
 ## The purge
 

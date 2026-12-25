@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -220,5 +223,154 @@ func TestAssetRestore_NeighbourMerged(t *testing.T) {
 		if n := x.count(q, victim.String(), keep.String()); n != want {
 			t.Errorf("%s = %d, want %d", q, n, want)
 		}
+	}
+}
+
+type linkForeignKey struct {
+	column, table string
+	notNull       bool
+}
+
+func linkForeignKeys(t *testing.T, db *sql.DB, table string) (out []linkForeignKey) {
+	t.Helper()
+	rows, err := db.QueryContext(context.Background(), `
+		SELECT DISTINCT a.attname, c.confrelid::regclass::text, a.attnotnull
+		  FROM pg_constraint c
+		  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+		 WHERE c.contype = 'f' AND c.conrelid = $1::regclass
+		 ORDER BY 1, 2`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k linkForeignKey
+		if err := rows.Scan(&k.column, &k.table, &k.notNull); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, k)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// uncheckedLinkColumns are the foreign key columns of the tables that a restore
+// neither checks (still) nor empties (clear), and the clear entries that cannot
+// work. The organization and the asset itself are there by definition.
+func uncheckedLinkColumns(t *testing.T, db *sql.DB, tables []assetLinkTable) []string {
+	t.Helper()
+	var out []string
+	for _, lt := range tables {
+		found := map[string]bool{}
+		for _, k := range linkForeignKeys(t, db, lt.name) {
+			if k.column == "tenant_id" || (k.column == "asset_id" && k.table == "assets") {
+				continue
+			}
+			found[k.column] = true
+			want, cleared := lt.clear[k.column]
+			switch {
+			case cleared && (want != k.table || k.notNull):
+				out = append(out, lt.name+"."+k.column+" cannot be emptied")
+			case !cleared && !regexp.MustCompile(`\bx\.`+k.column+`\b`).MatchString(lt.still):
+				out = append(out, lt.name+"."+k.column)
+			}
+		}
+		for col := range lt.clear {
+			if !found[col] {
+				out = append(out, lt.name+"."+col+" is no foreign key")
+			}
+		}
+	}
+	return slices.Compact(out)
+}
+
+// One kept row that points at something that is gone fails the insert, and with
+// it the whole restore. So every foreign key of every kept table is checked or
+// emptied, also one that a later migration adds. Requires DATABASE_URL.
+func TestAssetRestore_EveryForeignKeyIsChecked(t *testing.T) {
+	db := openGroupsDB(t)
+	if got := uncheckedLinkColumns(t, db, assetLinkTables); len(got) != 0 {
+		t.Errorf("add these foreign keys to still or clear in assetLinkTables: %v", got)
+	}
+	// The check sees each entry that is taken out.
+	for i, lt := range assetLinkTables {
+		for col := range lt.clear {
+			if regexp.MustCompile(`\bx\.` + col + `\b`).MatchString(lt.still) {
+				continue
+			}
+			less := lt
+			less.clear = maps.Clone(lt.clear)
+			delete(less.clear, col)
+			if got := uncheckedLinkColumns(t, db, []assetLinkTable{less}); !slices.Equal(got, []string{lt.name + "." + col}) {
+				t.Errorf("without %s.%s the check reports %v", lt.name, col, got)
+			}
+		}
+		if lt.still != sqlTrue {
+			less := assetLinkTables[i]
+			less.still = sqlTrue
+			if got := uncheckedLinkColumns(t, db, []assetLinkTable{less}); len(got) == 0 {
+				t.Errorf("without the condition of %s the check reports nothing", lt.name)
+			}
+		}
+	}
+}
+
+// Erasing a person reaches what deleted assets are kept with, in every
+// organization, and the assets can still be restored. Requires DATABASE_URL.
+func TestAssetRestore_ErasedPerson(t *testing.T) {
+	ctx := context.Background()
+	db := openGroupsDB(t)
+	x := restoreFixture{t, db, NewAssetRepository(&DB{DB: db})}
+	for name, erase := range map[string]func(tenant, user shared.ID) error{
+		"by the organization": func(tenant, user shared.ID) error {
+			x.exec(`UPDATE tenant_members SET status = 'offboarded', offboarded_at = now() WHERE tenant_id = $1 AND user_id = $2`, tenant.String(), user.String())
+			return NewMemberLifecycleRepository(&DB{DB: db}).ErasePersonalData(ctx, tenant, user, "Erased user")
+		},
+		"own account": func(_, user shared.ID) error {
+			x.exec(`INSERT INTO account_deletions (user_id, erase_after, claimed_at) VALUES ($1, now(), now())`, user.String())
+			return NewAccountDeletionRepository(&DB{DB: db}).EraseAccount(ctx, user, "Erased user")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := restoreFixture{t, db, x.repo}
+			tenant := seedTestTenant(ctx, t, db)
+			person, stays := seedGroupsUser(ctx, t, db, "restore-erased.test"), seedGroupsUser(ctx, t, db, "restore-stays.test")
+			addTenantMember(ctx, t, db, tenant, person)
+			addTenantMember(ctx, t, db, tenant, stays)
+			owned, other, far := seedOwnedAsset(ctx, t, db, tenant, &person), seedOwnedAsset(ctx, t, db, tenant, &stays), seedOwnedAsset(ctx, t, db, tenant, nil)
+			x.exec(`UPDATE asset_owners SET assigned_by = $1 WHERE asset_id = $2`, person.String(), other.String())
+			x.exec(`INSERT INTO asset_access_grants (tenant_id, asset_id, user_id, granted_by) VALUES ($1, $2, $3, $4), ($1, $5, $4, $3)`,
+				tenant.String(), other.String(), stays.String(), person.String(), owned.String())
+			x.exec(`INSERT INTO relationship_suggestions (tenant_id, source_asset_id, target_asset_id, relationship_type, reason, status, reviewed_by, reviewed_at)
+				VALUES ($1, $2, $3, 'runs_on', 'r', 'dismissed', $4, now())`, tenant.String(), other.String(), far.String(), person.String())
+			for _, id := range []shared.ID{owned, other} {
+				if err := x.repo.Delete(ctx, tenant, id, &stays); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const named = `SELECT count(*) FROM asset_deleted_links WHERE tenant_id = $1 AND row_data::text LIKE '%' || $2 || '%'`
+			if n := x.count(named, tenant.String(), person.String()); n != 5 {
+				t.Fatalf("%d kept rows name the person before, want 5", n)
+			}
+			if err := erase(tenant, person); err != nil {
+				t.Fatal(err)
+			}
+			if n := x.count(named, tenant.String(), person.String()); n != 0 {
+				t.Errorf("%d kept rows still name the erased person", n)
+			}
+			if res, err := x.repo.Restore(ctx, tenant, other); err != nil || res.LeftOut != 0 {
+				t.Errorf("restore after the erase: %+v (%v)", res, err)
+			}
+			for _, q := range []string{
+				`SELECT count(*) FROM asset_owners WHERE asset_id = $1 AND user_id = $2 AND assigned_by IS NULL`,
+				`SELECT count(*) FROM asset_access_grants WHERE asset_id = $1 AND user_id = $2 AND granted_by IS NULL`,
+			} {
+				if n := x.count(q, other.String(), stays.String()); n != 1 {
+					t.Errorf("%s = %d, want 1", q, n)
+				}
+			}
+		})
 	}
 }
