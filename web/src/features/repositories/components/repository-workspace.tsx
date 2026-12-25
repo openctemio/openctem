@@ -1786,7 +1786,7 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
 
   return (
     <div className="space-y-6">
-      {/* CI pipelines and what they scanned */}
+      {/* CI runs and what they scanned */}
       <CIRepositorySummaryCard repositoryAssetId={repository.id} />
 
       {/* SLA policy in force for this repository (read from the API, not a mock) */}
