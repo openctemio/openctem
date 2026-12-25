@@ -19,8 +19,9 @@ func idStrings(ids []shared.ID) []string {
 }
 
 // OtherBranchScans returns, per repository of the tenant, the newest run on a
-// real branch that is not the default one, with what that run scanned (its
-// tools in the tool catalog, as CoverageObservations reads them). One query for the whole page.
+// real branch that is not the default one, with what that run scanned: the
+// sources its reports were filed under (ToolLabel.Sources), without what
+// failed. What a tool could also do is not claimed. One query for the page.
 func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) (map[shared.ID]cirun.OtherBranchScan, error) {
 	out := map[shared.ID]cirun.OtherBranchScan{}
 	if len(repositoryIDs) == 0 {
@@ -29,12 +30,12 @@ func (r *CIRunRepository) OtherBranchScans(ctx context.Context, tenantID shared.
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT a.id, l.branch, l.created_at, COALESCE(d.name, ''),
 			ARRAY(SELECT DISTINCT cap.c FROM jsonb_array_elements(l.tools) AS tl(t)
-				JOIN tools tt ON lower(tt.name) = lower(tl.t->>'name') AND (tt.tenant_id IS NULL OR tt.tenant_id = a.tenant_id)
-				CROSS JOIN LATERAL unnest(tt.capabilities) AS cap(c)
-				WHERE cap.c IN `+repositoryCapabilities+` ORDER BY cap.c)
+				CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(tl.t->'sources', '[]')) AS src(s)
+				CROSS JOIN LATERAL (SELECT CASE src.s WHEN 'secret' THEN 'secrets' ELSE src.s END) AS cap(c)
+				WHERE cap.c IN `+repositoryCapabilities+` AND cap.c <> ALL(l.failed_capabilities) ORDER BY cap.c)
 		FROM assets a
 		LEFT JOIN repository_branches d ON d.repository_id = a.id AND d.id = `+defaultBranchIDSQL("a.id")+`
-		CROSS JOIN LATERAL (SELECT cr.branch, cr.created_at, cr.tools FROM ci_runs cr
+		CROSS JOIN LATERAL (SELECT cr.branch, cr.created_at, cr.tools, cr.failed_capabilities FROM ci_runs cr
 			WHERE cr.tenant_id = a.tenant_id AND cr.repository_asset_id = a.id AND `+branchReportSQL("cr")+`
 				AND NOT cr.is_default_branch AND cr.branch IS DISTINCT FROM d.name
 			ORDER BY cr.created_at DESC LIMIT 1) l

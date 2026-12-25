@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -27,21 +27,16 @@ func TestOtherBranchScansAndVerdicts(t *testing.T) {
 	}
 	f.exec(ctx, t, `UPDATE repository_branches SET default_source = 'provider' WHERE id = $1`, f.main.String())
 	named, unknown := pipe(f.repo), pipe(f.noDefaultRepo) // default main known; none known
-	// The scan's tools are found in the catalogue: the platform's and the
-	// organization's own, never another organization's.
-	mine, theirs := "sast-"+shared.NewID().String(), "all-"+shared.NewID().String()
-	f.exec(ctx, t, `INSERT INTO tools (id, tenant_id, name, display_name, capabilities) VALUES ($1, $2, $3, $3, ARRAY['sast'])`,
-		shared.NewID().String(), f.tenant.String(), mine)
-	f.exec(ctx, t, `INSERT INTO tools (id, tenant_id, name, display_name, capabilities) VALUES ($1, $2, $3, $3, ARRAY['sca', 'secrets', 'iac'])`,
-		shared.NewID().String(), seedTestTenant(ctx, t, f.db).String(), theirs)
-	tools := `[{"name":"` + strings.ToUpper(mine) + `"},{"name":"` + theirs + `"}]`
+	// What the scan did is what its reports were filed under, never what its
+	// tool could also do; a scan that failed did not happen.
+	const tools = `[{"name":"trivy","sources":["iac","sca","container"]},{"name":"betterleaks","sources":["secret"]},{"name":"opengrep"}]`
 	minute := 0
 	run := func(asset, pipeline shared.ID, event, branch, verdict string, fork bool) {
 		t.Helper()
 		minute++
 		f.exec(ctx, t, `INSERT INTO ci_runs (id, tenant_id, provider, issuer, repository, repository_asset_id, pipeline_id, branch, event,
-				fork, verdict, tools, status, reports_count, created_at)
-			VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/x', $3, $4, $5, $6, $7, $8, $9::jsonb, 'evaluated', 1,
+				fork, verdict, tools, failed_capabilities, status, reports_count, created_at)
+			VALUES ($1, $2, 'gitlab', 'https://gitlab.example.com', 'gitlab.example.com/acme/x', $3, $4, $5, $6, $7, $8, $9::jsonb, ARRAY['sca'], 'evaluated', 1,
 				NOW() - INTERVAL '1 day' + make_interval(mins => $10))`,
 			shared.NewID().String(), f.tenant.String(), asset.String(), pipeline.String(), branch, event, fork, verdict, tools, minute)
 	}
@@ -57,8 +52,8 @@ func TestOtherBranchScansAndVerdicts(t *testing.T) {
 	}
 	if o := scans[f.repo]; o.Branch != "develop" || o.DefaultBranch != "main" {
 		t.Errorf("named default: %+v, want develop and main", o)
-	} else if len(o.Capabilities) != 1 || o.Capabilities[0] != cirun.CapabilitySAST {
-		t.Errorf("capabilities %v, want sast only", o.Capabilities)
+	} else if !slices.Equal(o.Capabilities, []cirun.Capability{cirun.CapabilityIaC, cirun.CapabilitySecrets}) {
+		t.Errorf("capabilities %v, want iac and secrets", o.Capabilities)
 	}
 	if o := scans[f.noDefaultRepo]; o.Branch != "master" || o.DefaultBranch != "" {
 		t.Errorf("no default known: %+v, want master and none", o)
