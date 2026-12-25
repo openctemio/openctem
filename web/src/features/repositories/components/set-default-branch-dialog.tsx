@@ -6,7 +6,7 @@
  * have been scanned, so a name that is not in the list is accepted too.
  */
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useSWRConfig } from 'swr'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,11 @@ import { useTranslation } from '@/context/i18n-provider'
 import { post, put } from '@/lib/api/client'
 import { formatDate } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { findBranch, useRepositoryBranchPage } from '../hooks/use-repositories'
 import type { Branch } from '../types/repository.types'
@@ -259,6 +264,9 @@ function DefaultBranchForm({
   const [typed, setTyped] = useState(initialName ?? '')
   const [asked, setAsked] = useState(false)
   const [unchecked, setUnchecked] = useState(false)
+  const [wrong, setWrong] = useState<string>()
+  const wrongField = fieldErrorProps(`${id}-name`, wrong)
+  const form = useRef<HTMLFormElement>(null)
   const loading = !scanned && !failed
   const name = choice === OTHER ? typed.trim() : choice
   // The branch whose new findings stop counting until the new one is scanned.
@@ -267,6 +275,7 @@ function DefaultBranchForm({
   const forget = () => {
     setAsked(false)
     setUnchecked(false)
+    setWrong(undefined)
   }
 
   const submit = async () => {
@@ -310,10 +319,22 @@ function DefaultBranchForm({
       <DialogBody>
         <form
           id={`${id}-form`}
+          ref={form}
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            if (name && name !== defaultBranch && !busy && !loading) void submit()
+            if (busy || loading) return
+            if (name && name !== defaultBranch) return void submit()
+            setWrong(
+              name
+                ? t(
+                    'assets.repository.defaultBranch.already',
+                    '{name} is already the default branch.',
+                    { name }
+                  )
+                : t('assets.repository.defaultBranch.nameMissing', 'Enter the name of the branch.')
+            )
+            focusFirstInvalid(form.current)
           }}
         >
           {loading && <Skeleton className="h-24 w-full" />}
@@ -372,9 +393,11 @@ function DefaultBranchForm({
                   forget()
                 }}
                 disabled={busy}
+                {...wrongField.control}
               />
             </div>
           )}
+          <FieldError {...wrongField.message} />
           {asked && (
             <p role="alert" className="text-sm">
               {t(
@@ -401,11 +424,7 @@ function DefaultBranchForm({
         <Button variant="outline" onClick={onClose} disabled={busy}>
           {t('common.cancel', 'Cancel')}
         </Button>
-        <Button
-          type="submit"
-          form={`${id}-form`}
-          disabled={busy || loading || !name || name === defaultBranch}
-        >
+        <Button type="submit" form={`${id}-form`} disabled={busy || loading}>
           {asked
             ? t('assets.repository.defaultBranch.saveAnyway', 'Set anyway')
             : t('assets.repository.defaultBranch.save', 'Set')}

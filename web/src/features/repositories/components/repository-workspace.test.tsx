@@ -339,6 +339,24 @@ describe('RepositoryWorkspace, values nobody reported', () => {
     expect(api.put).toHaveBeenCalledWith('/api/v1/repositories/r1/branches/b3/default', {})
   })
 
+  it('says what is missing when the name is empty or already the default', async () => {
+    settled()
+    const user = await openTab(/Branches/)
+    await user.click(screen.getByRole('button', { name: /Actions for gitlab/ }))
+    await user.click(screen.getByRole('menuitem', { name: 'Set default branch' }))
+    await user.click(await screen.findByRole('radio', { name: 'Another branch' }))
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the name of the branch.')
+    const name = screen.getByLabelText('Branch name')
+    await waitFor(() => expect(name).toHaveFocus())
+    await user.type(name, state.repository.default_branch as string)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/is already the default branch\./)
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it('offers the change in the page menu too', async () => {
     settled()
     const user = await openTab(/Branches/)
