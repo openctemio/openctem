@@ -137,13 +137,13 @@ func invitationEmail(repo *invScopeRepo, mail fakeInvitationMail, pathTenant sha
 	svc.SetInvitationMail(mail, mail)
 	h := NewTenantHandler(svc, validator.New(), logger.NewNop())
 	r := httptest.NewRequestWithContext(ctxWith(pathTenant, jwtTenant), http.MethodGet, "/", nil)
-	r.SetPathValue("invitationId", id)
+	r.SetPathValue("invitation_id", id)
 	w := httptest.NewRecorder()
 	h.GetInvitationEmail(w, r)
 	return w
 }
 
-// Another organization's invitation and an unknown one get the same answer, so
+// The organization comes from the credential. Another organization's invitation and an unknown one get the same answer, so
 // the answer does not say that the invitation exists elsewhere.
 func TestGetInvitationEmail_OtherOrganizationLikeUnknown(t *testing.T) {
 	orgA, orgB := shared.NewID(), shared.NewID()
@@ -154,7 +154,7 @@ func TestGetInvitationEmail_OtherOrganizationLikeUnknown(t *testing.T) {
 	repo := &invScopeRepo{inv: inv}
 	mail := fakeInvitationMail{rec: tenantdom.InvitationMailRecord{Accepted: true}, ready: true}
 
-	other := invitationEmail(repo, mail, orgB, orgA.String(), inv.ID().String())
+	other := invitationEmail(repo, mail, orgA, orgB.String(), inv.ID().String())
 	unknown := invitationEmail(repo, mail, orgB, orgB.String(), shared.NewID().String())
 	if other.Code != http.StatusNotFound || unknown.Code != http.StatusNotFound || other.Body.String() != unknown.Body.String() {
 		t.Fatalf("other organization %d %s, unknown %d %s; want the same 404", other.Code, other.Body, unknown.Code, unknown.Body)

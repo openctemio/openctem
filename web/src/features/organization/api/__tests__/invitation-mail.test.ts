@@ -14,7 +14,7 @@ describe('followInvitationMail', () => {
   afterEach(() => vi.useRealTimers())
 
   const follow = (signal = new AbortController().signal) =>
-    followInvitationMail('acme', 'inv1', signal)
+    followInvitationMail('inv1', signal)
 
   it('asks until the mail server answered', async () => {
     ask.mockResolvedValueOnce({ state: 'sending' }).mockResolvedValueOnce({ state: 'handed_over' })
@@ -22,7 +22,7 @@ describe('followInvitationMail', () => {
     await vi.advanceTimersByTimeAsync(4000)
     await expect(result).resolves.toEqual({ state: 'handed_over' })
     expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask.mock.calls[0][0]).toBe('/api/v1/tenants/acme/invitations/inv1/email')
+    expect(ask.mock.calls[0][0]).toBe('/api/v1/organization/invitations/inv1/email')
   })
 
   it('stops after 20 seconds without a result', async () => {
