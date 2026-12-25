@@ -1640,6 +1640,8 @@
   "assets.triage.exclude.skipped": "{count} mục đã chọn không cần loại trừ (tên nội bộ, kho mã, tài khoản đám mây).",
   "assets.triage.exclude.undoNeedsAdmin": "Đưa vào lại cần quyền xóa phạm vi: hãy nhờ quản trị viên.",
   "assets.triage.exclude.undone": "Đã gỡ các mục loại trừ",
+  "assets.triage.exclude.waiting": "{count} mục chờ người có quyền xem mọi tài sản phê duyệt",
+  "assets.triage.exclude.willWait": "{waiting} trong số {count} mục chờ người có quyền xem mọi tài sản phê duyệt. Trước đó các lượt quét vẫn chạm tới và phát hiện của chúng vẫn mở.",
   "assets.triage.facets.discoveredBy": "Tìm thấy bởi",
   "assets.triage.facets.group": "Phạm vi",
   "assets.triage.facets.scopeStatus": "Trạng thái phạm vi",

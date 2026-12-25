@@ -365,7 +365,7 @@ internal/infra/postgres/rule_suggestion_decisions.go:RuleSuggestionRepository.Pr
 internal/infra/postgres/rule_suggestion_findings.go:RuleSuggestionRepository.OpenFindingCount	pending: work queues, scores and asset counts
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.OpenFindingsByAsset	pending: work queues, scores and asset counts
 internal/infra/postgres/rule_suggestion_pipelines.go:RuleSuggestionRepository.RepositoryOpenCounts	pending: work queues, scores and asset counts
-internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.ExclusionMatches	the scope effects and previews themselves
+internal/infra/postgres/scope_coverage_repository.go:ScopeCoverageRepository.exclusionMatches	the scope effects and previews themselves
 internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.CloseOutOfScope	the scope effects and previews themselves
 internal/infra/postgres/scope_effects_repository.go:ScopeEffectsRepository.ReopenBackInScope	the scope effects and previews themselves
 internal/infra/postgres/scope_flags_repository.go:countScopeFlagFindings	the scope effects and previews themselves

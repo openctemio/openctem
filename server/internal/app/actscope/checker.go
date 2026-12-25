@@ -266,7 +266,9 @@ func (c *Checker) Check(ctx context.Context, in Input) (*Decision, error) {
 		}
 		if id, ok := byTarget[t]; ok {
 			if !canAct(id) {
-				out.RefusedTargets[t] = ReasonOutOfDataScope
+				// The same answer as for a name that is no asset: the caller
+				// learns nothing about assets outside their data scope.
+				out.RefusedTargets[t] = ReasonNotAnAsset
 			}
 			continue
 		}

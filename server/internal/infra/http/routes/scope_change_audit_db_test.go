@@ -78,6 +78,7 @@ func newChangeAuditHarness(t *testing.T, configure ...func(*scopeapp.Service, *h
 		postgres.NewScopeExclusionRepository(db),
 		postgres.NewAssetRepository(db), log)
 	scopeSvc.SetStepUpGate(middleware.RecentAuthGate{Checker: alwaysSteppedUp{}})
+	scopeSvc.SetCoverage(nil, unrestrictedScope{})
 	scopeSvc.SetEntryPolicy(nil, postgres.NewMemberLifecycleRepository(db), nil)
 	scope := handler.NewScopeHandler(scopeSvc, v, log)
 	scope.SetAuditService(auditSvc)

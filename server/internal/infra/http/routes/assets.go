@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"net/http"
 	"time"
 
+	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -260,6 +262,14 @@ func registerAssetGroupRoutes(
 	}, tenantMiddlewares...)
 }
 
+// scopePeopleOnce reads the data scope of each approver and requester once per
+// request.
+func scopePeopleOnce(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(scopeapp.WithRequestPeople(r.Context())))
+	})
+}
+
 // registerScopeRoutes registers scope configuration endpoints.
 // Scope configuration includes targets, exclusions, and scan schedules.
 func registerScopeRoutes(
@@ -270,7 +280,7 @@ func registerScopeRoutes(
 	moduleGate Middleware,
 ) {
 	// Build tenant middleware chain from JWT token, gated by the scope_config module.
-	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
+	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate, scopePeopleOnce)
 
 	// Scope routes - tenant from JWT token
 	router.Group("/api/v1/scope", func(r Router) {

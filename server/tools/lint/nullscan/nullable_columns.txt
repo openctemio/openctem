@@ -1380,6 +1380,7 @@ integrations.description
 integrations.last_sync_at
 integrations.metadata
 integrations.next_sync_at
+integrations.scope_held_at
 integrations.stats
 integrations.status
 integrations.status_message

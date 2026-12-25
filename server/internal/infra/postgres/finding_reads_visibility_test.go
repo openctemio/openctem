@@ -510,7 +510,7 @@ var findingReadsReviewed = map[string]string{
 	"RepositoryMergeRepository.countMoved":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ResetMaskSecretFingerprints":                              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"SLAPolicyRepository.PreviewDefault":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"ScopeCoverageRepository.ExclusionMatches":                 "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
+	"ScopeCoverageRepository.exclusionMatches":                 "follow-up: open and critical counts of a scope exclusion preview without the pentest rule",
 	"ScopeEffectsRepository.CloseOutOfScope":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScopeEffectsRepository.ReopenBackInScope":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueIntelChanges":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
