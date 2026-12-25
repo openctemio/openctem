@@ -68,6 +68,12 @@ addresses are not counted yet. It is solved when they are.
 7. **A long list** (R10)
    - Given lists of 5 and of 50 such exclusions
    - Then both take the same number of reads.
+8. **Taken back while it is approved** (R9)
+   - Given an exclusion they asked for that waits
+   - When they take it back and another person approves it at the same moment
+   - Then the removal is refused with 409 `SCOPE_ENTRY_CHANGED`, and the exclusion
+     stays in effect
+   - And they cannot take it back any more.
 
 ## Out of scope
 

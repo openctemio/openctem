@@ -19,10 +19,12 @@ import (
 // Spec: docs/specs/exclusion-access-addresses.md.
 
 // addressReads counts the reads of recorded addresses, and fails with err.
+// then runs once after a read: what somebody else does before the change.
 type addressReads struct {
 	scopeapp.RecordedAddressReader
-	n   int
-	err error
+	n    int
+	err  error
+	then func()
 }
 
 func (r *addressReads) RecordedAddresses(ctx context.Context, tenantID shared.ID, names, parents []string) ([]scopedom.RecordedAddress, error) {
@@ -30,7 +32,12 @@ func (r *addressReads) RecordedAddresses(ctx context.Context, tenantID shared.ID
 	if r.err != nil {
 		return nil, r.err
 	}
-	return r.RecordedAddressReader.RecordedAddresses(ctx, tenantID, names, parents)
+	out, err := r.RecordedAddressReader.RecordedAddresses(ctx, tenantID, names, parents)
+	if then := r.then; then != nil {
+		r.then = nil
+		then()
+	}
+	return out, err
 }
 
 func newAddressWorld(t *testing.T) (*reachWorld, *addressReads) {
@@ -165,6 +172,40 @@ func TestScopeExclusionChange_HiddenAssetOnItsAddress_DB(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Scenario 8: the approval is stored after the removal has read the request.
+func TestScopeExclusionChange_TakenBackWhileApproved_DB(t *testing.T) {
+	w, reads := newAddressWorld(t)
+	w.asset("raced.reach.example", "subdomain", fmt.Sprintf(inProperties, "203.0.113.81"), true)
+	w.asset("203.0.113.81", "ip_address", `{}`, false)
+	var asked addressAnswer
+	asked.read(t, w.expect(w.limited, http.MethodPost, exclusionsPath,
+		`{"exclusion_type":"domain","pattern":"raced.reach.example","kind":"not_ours","reason":"sold"}`, http.StatusCreated))
+	if asked.Status != "pending" {
+		t.Fatalf("answer = %+v; want waiting", asked)
+	}
+	path := exclusionsPath + "/" + asked.ID
+	var approval int
+	reads.then = func() { approval, _ = w.do(w.full, http.MethodPost, path+"/approve", "") }
+	code, body := w.do(w.limited, http.MethodDelete, path, "")
+	if approval != http.StatusOK {
+		t.Fatalf("the approval in between answered %d", approval)
+	}
+	if code != http.StatusConflict || !strings.Contains(body, "SCOPE_ENTRY_CHANGED") {
+		t.Errorf("answer %d %s; want 409 SCOPE_ENTRY_CHANGED", code, body)
+	}
+	if w.row("scope_exclusions", asked.ID) == "" {
+		t.Fatal("the approved exclusion is gone")
+	}
+	var now addressAnswer
+	now.read(t, w.expect(w.full, http.MethodGet, path, "", http.StatusOK))
+	if !now.InEffect || now.Status != "active" {
+		t.Errorf("the exclusion reads %+v; want in effect", now)
+	}
+	// In effect it is no longer theirs to take back.
+	again := reachCall{name: "delete", method: http.MethodDelete, path: exclusionsPath + "/ID"}
+	w.refused(t, w.limited, again, "scope_exclusions", asked.ID)
 }
 
 // Scenarios 2 and 3.
