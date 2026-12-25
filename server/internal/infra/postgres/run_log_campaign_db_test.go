@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	apprunlog "github.com/openctemio/openctem/server/internal/app/runlog"
+	"github.com/openctemio/openctem/server/pkg/domain/runlog"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -205,5 +206,51 @@ func TestRunLog_Hidden_DB(t *testing.T) {
 	}
 	if none, _, err := repo.Hidden(f.ctx, shared.NewID(), nobody, from, end); err != nil || len(none) != 0 {
 		t.Errorf("another organization: %d, %v", len(none), err)
+	}
+}
+
+// Some rows about a hidden finding name no command: a retest without a check and
+// a validation without a finding. A reader still gets every other job, so that a
+// job that was not recorded is never answered with no.
+func TestRunLog_HiddenFindingWithoutACommand_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	edge, run := f.sensor(t, f.tenant, "edge"), seedCounterRun(f.ctx, t, f.runs, f.tenant, f.scan)
+	plain := f.command(t, f.tenant, run.ID, &edge, "completed", map[string]any{"scanner": "nuclei", "targets": []string{"app.example.com"}})
+	unnamed := f.command(t, f.tenant, run.ID, &edge, "completed", map[string]any{"scanner": "nuclei", "targets": []string{"app.example.com"}})
+	campaign, asset, finding := shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
+	for _, x := range []struct {
+		q    string
+		args []any
+	}{
+		{`UPDATE commands SET type = 'validate' WHERE tenant_id = $1 AND id = $2`, []any{f.tenant.String(), unnamed.String()}},
+		{`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'engagement')`, []any{campaign, f.tenant.String()}},
+		{`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, 'pentested.example.net', 'subdomain')`, []any{asset, f.tenant.String()}},
+		{`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, pentest_campaign_id)
+			VALUES ($1::uuid, $2, $3, 'pentest', 't', 'm', 'high', $1::text, 'in_review', $4)`, []any{finding, f.tenant.String(), asset, campaign}},
+		{`INSERT INTO finding_retests (id, tenant_id, finding_id, trigger, prior_status, template_id, target, deadline_at)
+			VALUES ($1, $2, $3, 'manual', 'confirmed', 'tpl', 'https://a.example.com', now() + interval '1 hour')`, []any{shared.NewID().String(), f.tenant.String(), finding}},
+	} {
+		if _, err := f.db.ExecContext(f.ctx, x.q, x.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nobody, from, to := shared.NewID(), time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	jobs, more, err := repo.Window(f.ctx, f.tenant, &nobody, from, to)
+	if err != nil || more {
+		t.Fatal(more, err)
+	}
+	for _, id := range []shared.ID{plain, unnamed} {
+		if !slices.ContainsFunc(jobs, func(j runlog.WindowJob) bool { return j.ID == id }) {
+			t.Errorf("job %s is left out of %d jobs", id, len(jobs))
+		}
+	}
+	if hidden, _, err := repo.Hidden(f.ctx, f.tenant, nobody, from, to); err != nil || len(hidden) != 0 {
+		t.Errorf("%d hidden, %v", len(hidden), err)
+	}
+	got, err := apprunlog.NewService(repo, nil).Lookup(f.ctx, f.tenant,
+		apprunlog.LookupInput{Subject: "app.example.com", From: from, To: to, IncludeFindingTasks: true, CampaignReader: &nobody})
+	if err != nil || got.Answer != apprunlog.AnswerLikely || got.Limited {
+		t.Errorf("%s, limited %v, %v", got.Answer, got.Limited, err)
 	}
 }
