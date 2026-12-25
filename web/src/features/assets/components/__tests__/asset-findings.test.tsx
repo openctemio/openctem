@@ -15,6 +15,11 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
   },
 }))
 
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  usePermissions: () => ({ can: () => true }),
+}))
+
 import { AssetFindings } from '../asset-findings'
 
 function finding(id: string, status: string, severity = 'high') {
@@ -49,6 +54,17 @@ describe('AssetFindings', () => {
     expect(screen.getByText('Asset out of scope')).toBeVisible()
     const href = screen.getByRole('link', { name: /View 1 open finding/ }).getAttribute('href')
     expect(href).toMatch(/out_of_scope=include/)
+  })
+
+  it('asks about an asset seen again, and leads a retired one to its exclusion', () => {
+    const asset = { id: 'a1', name: 'old.example.com', out_of_scope_kind: 'retired_seen' }
+    state.data = { data: [{ ...finding('1', 'new'), asset }], total: 1 }
+    render(<AssetFindings assetId="a1" findingCount={1} />)
+    expect(screen.getByText('Retired, but seen again')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open exclusions' })).toHaveAttribute(
+      'href',
+      '/scope?view=out&q=old.example.com'
+    )
   })
 
   it('footer count and severity chips come from the asset, not the loaded page', () => {

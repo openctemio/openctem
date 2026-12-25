@@ -230,7 +230,7 @@ export function AssetFindings({
       {seenAgain && (
         <SeenAgainCallout
           assetId={assetId}
-          assetName={assetName}
+          assetName={response?.data?.[0]?.asset?.name}
           reason={seenAgain}
           onDone={() => void mutate()}
         />

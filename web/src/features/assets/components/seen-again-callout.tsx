@@ -44,9 +44,7 @@ export function SeenAgainCallout({
       }
       onDone()
     } catch (err) {
-      toast.error(
-        getErrorMessage(err, t('assets.seenAgain.failed', 'Could not save your answer.'))
-      )
+      toast.error(getErrorMessage(err, t('assets.seenAgain.failed', 'Could not save your answer.')))
     } finally {
       setBusy(false)
     }
