@@ -5,4 +5,5 @@ DELETE FROM exposure_events e
 USING exposures x
 WHERE x.tenant_id = e.tenant_id
   AND e.fingerprint = 'exposures:' || x.id
+  AND e.details->'record'->>'id' = x.id::text
   AND e.updated_at = x.updated_at;

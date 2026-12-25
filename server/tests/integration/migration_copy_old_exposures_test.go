@@ -8,11 +8,15 @@ package integration
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
@@ -187,11 +191,28 @@ func TestMigrationCopyOldExposures_EveryAllowedValueFits(t *testing.T) {
 	}
 }
 
-// An asset or an organization that is deleted while the copy runs does not
-// stop the upgrade.
-func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
-	const dir = "../../migrations"
-	db := testdb.PrivateDatabase(t, "migcopydel", dir)
+// upReports runs the migration file and returns what it tells the upgrade log.
+func upReports(t *testing.T, db *sql.DB, up string) ([]string, error) {
+	t.Helper()
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	var reports []string
+	listen := func(h func(*pq.Error)) {
+		if err := conn.Raw(func(c any) error { pq.SetNoticeHandler(c.(driver.Conn), h); return nil }); err != nil {
+			t.Error(err)
+		}
+	}
+	listen(func(n *pq.Error) { reports = append(reports, n.Message) })
+	defer listen(nil)
+	_, err = conn.ExecContext(t.Context(), up)
+	return reports, err
+}
+
+func copyOldExposuresUp(t *testing.T, dir string) string {
+	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "*_copy_old_exposures.up.sql"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("migration files: %v (%v)", files, err)
@@ -200,12 +221,105 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return string(up)
+}
+
+// A row that cannot be copied is counted and named, and stays where it is. One
+// that is missing without a reason stops the migration, which then keeps
+// nothing.
+func TestMigrationCopyOldExposures_CountsAndNamesWhatIsLeftOut(t *testing.T) {
+	const dir = "../../migrations"
+	db, up := testdb.PrivateDatabase(t, "migcopycnt", dir), copyOldExposuresUp(t, dir)
+	tenant := createTestTenant(t, db, "copyexpcnt")
+	asset := createTestAsset(t, db, tenant, "cnt-copyexp")
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := func(title string) string {
+		t.Helper()
+		id := shared.NewID().String()
+		exec(`INSERT INTO exposures (id, tenant_id, asset_id, title, category, severity) VALUES ($1, $2, $3, $4, 'c', 'low')`, id, tenant.String(), asset.String(), title)
+		return id
+	}
+	copies := func() (n int) {
+		t.Helper()
+		if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE details->>'copied_from' = 'exposures'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	report := func(want ...string) {
+		t.Helper()
+		got, err := upReports(t, db, up)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("reports %q\nwant    %q", got, want)
+		}
+	}
+
+	report("report: 0 old exposures found, 0 copied, 0 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile, 0 whose key another exposure holds)")
+
+	add("Secret customer name")
+	lost := add("swallowed")
+	// Something in the database drops this row without an error.
+	exec(`CREATE FUNCTION swallow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RETURN NULL; END $f$`)
+	exec(`CREATE TRIGGER swallow BEFORE INSERT ON exposure_events FOR EACH ROW WHEN (NEW.title = 'swallowed') EXECUTE FUNCTION swallow()`)
+	reports, err := upReports(t, db, up)
+	if err == nil {
+		t.Fatalf("a row went missing and the migration went on: %q", reports)
+	}
+	for _, want := range []string{"2 old exposures found, 1 copied, 0 left out", "1 without a copy and without a reason", lost} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error lacks %q: %v", want, err)
+		}
+	}
+	if n := copies(); n != 0 {
+		t.Fatalf("%d copies kept after the failure", n)
+	}
+	exec(`DROP TRIGGER swallow ON exposure_events`)
+
+	taken := add("key taken")
+	exec(`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source) VALUES ($1, 'port_open', 'another event', 'exposures:' || $2::text, 's')`, tenant.String(), taken)
+	named := "report: left in the table exposures, ids (at most 20): " + taken
+	report("report: 3 old exposures found, 2 copied, 1 left out (0 copied by an earlier run, 0 of an organization deleted meanwhile, 1 whose key another exposure holds)", named)
+	report("report: 3 old exposures found, 0 copied, 3 left out (2 copied by an earlier run, 0 of an organization deleted meanwhile, 1 whose key another exposure holds)", named)
+	if n := copies(); n != 2 {
+		t.Errorf("%d copies, want 2", n)
+	}
+	var kept, untouched bool
+	if err := db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM exposures WHERE id = $1::uuid),
+		EXISTS (SELECT 1 FROM exposure_events WHERE fingerprint = 'exposures:' || $1::text AND title = 'another event' AND details = '{}')`, taken).Scan(&kept, &untouched); err != nil {
+		t.Fatal(err)
+	}
+	if !kept || !untouched {
+		t.Errorf("old row kept %v, the other event untouched %v", kept, untouched)
+	}
+	// Taking the copies back leaves the event that is not one.
+	v := testdb.MigrationVersion(t, dir, "copy_old_exposures")
+	exec(`UPDATE exposure_events e SET updated_at = x.updated_at FROM exposures x WHERE x.id = $1::uuid AND e.fingerprint = 'exposures:' || $1::text`, taken)
+	testdb.Migrate(t, db, dir, v, v, true)
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) = 1 FROM exposure_events`).Scan(&untouched); err != nil || !untouched {
+		t.Errorf("after down only the other event is left: %v (%v)", untouched, err)
+	}
+}
+
+// An asset or an organization that is deleted while the copy runs does not
+// stop the upgrade.
+func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
+	const dir = "../../migrations"
+	db, up := testdb.PrivateDatabase(t, "migcopydel", dir), copyOldExposuresUp(t, dir)
 	for _, c := range []struct {
 		name, del string
 		copies    int
+		report    string
 	}{
-		{"asset", `DELETE FROM assets WHERE id = $2 AND tenant_id = $1`, 1},
-		{"organization", `WITH a AS (SELECT $2::uuid) DELETE FROM tenants WHERE id = $1`, 0},
+		{"asset", `DELETE FROM assets WHERE id = $2 AND tenant_id = $1`, 1, " 1 copied, 0 left out"},
+		{"organization", `WITH a AS (SELECT $2::uuid) DELETE FROM tenants WHERE id = $1`, 0, " 0 copied, 1 left out (0 copied by an earlier run, 1 of an organization deleted meanwhile"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tenant := createTestTenant(t, db, "copyexpdel"+c.name)
@@ -223,7 +337,12 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
-			go func() { _, err := db.ExecContext(t.Context(), string(up)); done <- err }()
+			var reports []string // read after done
+			go func() {
+				var err error
+				reports, err = upReports(t, db, up)
+				done <- err
+			}()
 			select {
 			case err := <-done:
 				t.Fatalf("the copy did not wait for the delete (%v)", err)
@@ -234,6 +353,9 @@ func TestMigrationCopyOldExposures_DeleteMeanwhile(t *testing.T) {
 			}
 			if err := <-done; err != nil {
 				t.Fatalf("the copy failed: %v", err)
+			}
+			if len(reports) != 1 || !strings.Contains(reports[0], c.report) {
+				t.Errorf("reports %q, want one with %q", reports, c.report)
 			}
 			var n int
 			if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE tenant_id = $1 AND asset_id IS NULL`, tenant.String()).Scan(&n); err != nil {
