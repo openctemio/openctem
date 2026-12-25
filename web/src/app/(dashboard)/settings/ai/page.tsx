@@ -21,6 +21,7 @@ import { AIUseCasesSection } from '@/features/ai-triage/components/ai-use-cases-
 import { useAIConfig } from '@/features/ai-triage/api/use-ai-triage-api'
 import { useAIMasking } from '@/features/ai-triage/api/use-ai-masking'
 import { useAISettings } from '@/features/ai-triage/api/use-ai-settings'
+import { AssistantSettingsCard } from '@/features/assistant/components/assistant-settings-card'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
 import { PageHeader, ReadOnlyNotice, PageStack } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -35,6 +36,7 @@ const ANCHOR_TAB: Record<string, AISettingsTab> = {
   'ai-source': 'provider',
   'ai-use-cases': 'use-cases',
   'ai-autonomy': 'use-cases',
+  'ai-assistant': 'assistant',
   'ai-auto-triage': 'features',
   'ai-agents': 'features',
   'ai-knowledge': 'knowledge',
@@ -48,7 +50,8 @@ const ANCHOR_TAB: Record<string, AISettingsTab> = {
  * Provider: the organization's consent and where the AI comes from
  * (api docs: architecture/ai-triage.md). Use cases: per kind of AI result,
  * whether it waits for a person or applies on its own and how much data is
- * sent (architecture/ai-use-cases.md). Features: automatic triage and the
+ * sent (architecture/ai-use-cases.md). Assistant: whether members may ask it,
+ * what is sent and the limits (architecture/ai-assistant-settings.md). Features: automatic triage and the
  * AI agents (architecture/ai-analysis.md). Knowledge: the sources AI agents
  * cite. Limits and data: use against the limit and the masking of what is
  * sent (architecture/ai-context-masking.md). Activity: the latest AI events
@@ -73,6 +76,7 @@ export default function AISettingsPage() {
     () => [
       'provider',
       'use-cases',
+      'assistant',
       'features',
       ...(canReadKnowledge ? (['knowledge'] as const) : []),
       'limits',
@@ -116,7 +120,7 @@ export default function AISettingsPage() {
           title={t('settings.ai.title', 'AI')}
           description={t(
             'settings.ai.description',
-            'Decide whether this organization’s findings may be sent to an AI provider for triage.'
+            'Decide what this organization may send to an AI provider.'
           )}
         />
 
@@ -143,6 +147,9 @@ export default function AISettingsPage() {
             <TabsTrigger value="provider">{t('settings.ai.tabs.provider', 'Provider')}</TabsTrigger>
             <TabsTrigger value="use-cases">
               {t('settings.ai.tabs.useCases', 'Use cases')}
+            </TabsTrigger>
+            <TabsTrigger value="assistant">
+              {t('settings.ai.tabs.assistant', 'Assistant')}
             </TabsTrigger>
             <TabsTrigger value="features">{t('settings.ai.tabs.features', 'Features')}</TabsTrigger>
             {available.includes('knowledge') && (
@@ -204,6 +211,13 @@ export default function AISettingsPage() {
               <AIUseCasesSection canEdit={canEdit} aiEnabled={enabled} />
               <AIAutonomyCard canEdit={canEdit} />
             </PageStack>
+          </TabsContent>
+
+          <TabsContent value="assistant">
+            <AssistantSettingsCard
+              canEdit={canEdit}
+              ownProvider={settings.data?.source === 'own'}
+            />
           </TabsContent>
 
           <TabsContent value="features">
