@@ -392,7 +392,7 @@ func appendMatches(ctx context.Context, out []runlog.Found, rows *sql.Rows, kind
 		if err := rows.Scan(&i, &total, &r.cmd, &r.run, &r.t.StepKey, &r.sensor, &r.t.SensorName, &r.t.Tool, &r.t.ToolVersion, &r.t.Via, &r.t.SeenIP,
 			&r.exits, &r.checks, &r.t.ChecksTotal, &r.t.HostsTotal, &r.started, &r.t.CompletedAt,
 			&m.Host, &m.Requests, &m.Hosts, &m.FirstAt, &m.LastAt); err != nil {
-			return fmt.Errorf("scan run log match: %w", err)
+			return lookupError(ctx, fmt.Errorf("scan run log match: %w", err))
 		}
 		m.Task = r.task()
 		if f := &out[i-1]; i != last {
@@ -423,7 +423,10 @@ const (
 // or by ctx's deadline. A caller that went away is an ordinary error, though
 // the database reports both as query_canceled.
 func lookupError(ctx context.Context, err error) error {
-	if isStatementTimeout(err) && !errors.Is(ctx.Err(), context.Canceled) {
+	// Past the deadline the driver may name the end of a read in other ways (closed
+	// rows, a closed connection).
+	late := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	if err != nil && (late || isStatementTimeout(err) && !errors.Is(ctx.Err(), context.Canceled)) {
 		return errors.Join(runlog.ErrTooSlow, err)
 	}
 	return err
@@ -465,7 +468,7 @@ func (r *RunLogRepository) Window(ctx context.Context, tenantID shared.ID, from,
 		var j runlog.WindowJob
 		if err := rows.Scan(&j.ID, &j.Tool, &j.Size, &j.Created, &j.Claimed, &j.Ended, &j.Running, &j.Earlier,
 			&j.Unrecorded, &j.AddrsPartial, &j.UnknownSource); err != nil {
-			return nil, false, fmt.Errorf("scan a job of a run log lookup: %w", err)
+			return nil, false, lookupError(ctx, fmt.Errorf("scan a job of a run log lookup: %w", err))
 		}
 		if seen[j.ID] {
 			continue // both its own claim and an earlier one are in the span

@@ -9,6 +9,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -500,6 +501,41 @@ func TestRunLog_LookupPastItsTime_DB(t *testing.T) {
 	}
 }
 
+// A read stopped at any moment, also while its rows are read, is too slow and
+// never another error.
+func TestRunLog_LookupStoppedWhileReading_DB(t *testing.T) {
+	f := newRunTasksFixture(t)
+	repo := NewRunLogRepository(&DB{DB: f.db})
+	edge := f.sensor(t, f.tenant, "edge")
+	if _, err := f.db.ExecContext(f.ctx, `
+		INSERT INTO commands (id, tenant_id, sensor_id, type, status, payload, created_at, expires_at, acknowledged_at, started_at, completed_at, lease_epoch)
+		SELECT gen_random_uuid(), $1, $2, 'scan', 'completed', '{"scanner": "nuclei", "targets": ["app.example.com"]}', now(), now() + interval '1 day', now(), now(), now(), 1
+		  FROM generate_series(1, 20000)`, f.tenant.String(), edge.String()); err != nil {
+		t.Fatal(err)
+	}
+	from, to := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	start := time.Now()
+	if jobs, _, err := repo.Window(f.ctx, f.tenant, from, to); err != nil || len(jobs) != 20000 {
+		t.Fatal(len(jobs), err)
+	}
+	const tries = 50
+	step, stopped, wrong := time.Since(start)/tries, 0, map[string]int{}
+	for i := range tries {
+		ctx, cancel := context.WithTimeout(f.ctx, time.Duration(i+1)*step)
+		_, _, err := repo.Window(ctx, f.tenant, from, to)
+		cancel()
+		if err != nil {
+			stopped++
+		}
+		if err != nil && !errors.Is(err, runlog.ErrTooSlow) {
+			wrong[err.Error()]++
+		}
+	}
+	if stopped == 0 || len(wrong) > 0 {
+		t.Errorf("%d of %d reads stopped; other errors: %v", stopped, tries, wrong)
+	}
+}
+
 // The driver reports a stopped query as query_canceled or as the context's
 // own error; only a caller that went away is not "too slow".
 func TestLookupError(t *testing.T) {
@@ -516,6 +552,7 @@ func TestLookupError(t *testing.T) {
 		"the database's own limit":           {context.Background(), canceled, true},
 		"the deadline, told by the database": {late, canceled, true},
 		"the deadline, told by the driver":   {late, context.DeadlineExceeded, true},
+		"the deadline, told as closed":       {late, sql.ErrConnDone, true},
 		"gone, told by the database":         {gone, canceled, false},
 		"gone, told by the driver":           {gone, context.Canceled, false},
 		"another database error":             {context.Background(), &pq.Error{Code: "42P01"}, false},
