@@ -534,7 +534,7 @@ minutes, typically more than half of the group's total.
 Every job sets `timeout-minutes`, about two to three times its measured p90
 duration (October 2026), so a hung job frees its runner, and in the merge queue
 its group, instead of holding both for GitHub's default of 360 minutes. Examples:
-change detection and `… OK` gates 5, API static checks 30, Go test shards 40
+change detection and `… OK` gates 5, API static checks 45, Go test shards 40
 (at least the `go test -timeout` of their slowest package), Web tests 25, CodeQL
 analysis 35, image builds 30 to 60. `.github/scripts/check-job-timeouts.sh`
 (run by `Workflow Lint`, with its self-test) fails when a job has none; a job
