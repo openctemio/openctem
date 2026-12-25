@@ -33,6 +33,8 @@ describe('TriageResultCard', () => {
     'requester_rights',
     'rights_not_checked',
     'pentest',
+    'no_evidence',
+    'no_answer',
     'ai_off',
     'paused',
     'switches_not_checked',

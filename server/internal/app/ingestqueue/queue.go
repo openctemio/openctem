@@ -204,10 +204,11 @@ func (q *Queue) BySource(ctx context.Context, tenantID shared.ID, kind ingestjob
 	return q.jobs.BySource(ctx, tenantID, kind, sourceRef)
 }
 
-// SourceState counts a source's unfinished and dead upload jobs.
-func (q *Queue) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (pending, dead int, err error) {
+// SourceState counts a source's unfinished upload jobs and returns the error
+// code of each dead one.
+func (q *Queue) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (pending int, dead []string, err error) {
 	if err := q.ready(); err != nil {
-		return 0, 0, err
+		return 0, nil, err
 	}
 	return q.jobs.SourceState(ctx, tenantID, kind, sourceRef)
 }

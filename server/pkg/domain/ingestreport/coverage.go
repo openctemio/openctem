@@ -54,6 +54,10 @@ type CoverageQuery struct {
 	// receipt was reported, whatever its scan_id says now. Without a
 	// complete receipt nothing is a candidate (ErrReceiptIncomplete).
 	CommandID shared.ID
+	// CoveredTargets are the command's targets the run covered. A finding
+	// closes only when they show that its own place was looked at again
+	// (PlaceCovered); none closes nothing.
+	CoveredTargets []string
 	// TemplatesDigest is the template release digest every report of the
 	// run scanned with (tool.properties.content, nuclei-templates); "" when
 	// none was reported or the reports disagree. A candidate whose last

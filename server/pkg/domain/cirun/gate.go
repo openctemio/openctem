@@ -378,6 +378,8 @@ type GateInput struct {
 	// UploadsNotApplied counts the run's uploads the platform could not
 	// apply; any fails the run.
 	UploadsNotApplied int
+	// UploadErrors are the error codes of those uploads (UploadError*).
+	UploadErrors []string
 	// NoResults: nothing was uploaded to the run.
 	NoResults bool
 	// FailedCapabilities are the capabilities the job reported as not clean
@@ -587,7 +589,7 @@ func Evaluate(in GateInput) GateVerdict {
 	}
 	if in.UploadsNotApplied > 0 {
 		add(GateReason{Code: ReasonUploadNotApplied,
-			Message: fmt.Sprintf("%d upload(s) of this run could not be applied: the run cannot be judged", in.UploadsNotApplied)})
+			Message: uploadsNotStoredMessage(in.UploadsNotApplied, in.UploadErrors)})
 	}
 	if in.NoResults {
 		add(GateReason{Code: ReasonNoResults,
@@ -601,6 +603,9 @@ func Evaluate(in GateInput) GateVerdict {
 		why := c.State
 		if c.Reason != "" {
 			why += ": " + c.Reason
+		}
+		if in.UploadsNotApplied > 0 && c.State == capabilityNotUploaded && c.Reason == uploadRefusedReason {
+			why = "its results arrived but could not be stored"
 		}
 		add(GateReason{Code: ReasonCapabilityFailed,
 			Message: fmt.Sprintf("the %s scan did not fully reach the platform (%s): the run cannot be judged", what, why)})
