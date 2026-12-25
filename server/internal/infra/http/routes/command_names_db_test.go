@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -74,7 +73,7 @@ type commandView struct {
 	ID      string `json:"id"`
 	Payload *struct {
 		Scanner string          `json:"scanner"`
-		Targets []string        `json:"targets"`
+		Targets json.RawMessage `json:"targets"` // a list, except in the odd command
 		Context json.RawMessage `json:"context"`
 		Config  json.RawMessage `json:"config"`
 	} `json:"payload"`
@@ -184,10 +183,10 @@ func TestCommandNames_FollowTheReadersDataScope_DB(t *testing.T) {
 	}
 
 	views, _ = h.commandViews(member)
-	if v := views[mixed]; v.NamesHidden != 1 || !slices.Equal(v.Payload.Targets, []string{cmdVisible}) || v.Payload.Scanner != "dnsx" {
+	if v := views[mixed]; v.NamesHidden != 1 || string(v.Payload.Targets) != `["`+cmdVisible+`"]` || v.Payload.Scanner != "dnsx" {
 		t.Errorf("a command in part in sight: %+v", v)
 	}
-	if v := views[hidden]; v.NamesHidden != 1 || len(v.Payload.Targets) != 0 {
+	if v := views[hidden]; v.NamesHidden != 1 || (len(v.Payload.Targets) != 0 && string(v.Payload.Targets) != "[]") {
 		t.Errorf("a command out of sight: %+v", v)
 	}
 	// All its targets in sight: open, without the run's context.

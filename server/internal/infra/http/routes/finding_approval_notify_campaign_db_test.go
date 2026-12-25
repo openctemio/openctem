@@ -44,7 +44,7 @@ func TestFindingApprovals_NotifyFollowsThePentestCampaign_DB(t *testing.T) {
 	fid, asset := h.scopedFinding(org)
 	campaign := uuid.NewString()
 	h.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'engagement')`, campaign, org)
-	h.exec(`UPDATE findings SET source = 'pentest', status = 'confirmed', title = $2, pentest_campaign_id = $3 WHERE id = $1`, fid, title, campaign)
+	h.exec(`UPDATE findings SET source = 'pentest', status = 'in_review', title = $2, pentest_campaign_id = $3 WHERE id = $1`, fid, title, campaign)
 	for u, role := range map[string]string{requester.id: "lead", reviewer.id: "reviewer", client.id: "client"} {
 		h.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, $4)`, org, campaign, u, role)
 	}

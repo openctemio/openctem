@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -19,12 +20,18 @@ func TestTicketMappingPreview_FollowsThePentestCampaign_DB(t *testing.T) {
 	h.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'engagement')`, campaign, tid)
 	finding := func(source, severity, title string, camp any) string {
 		id := h.uid()
+		status := "confirmed"
+		if source == "pentest" {
+			status = "in_review" // not published: the campaign's client may not see it
+		}
 		h.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, title, severity, fingerprint, status, pentest_campaign_id)
-			VALUES ($1::uuid, $2, $3, $4, 't', $5, $5, $6, $1::text, 'confirmed', $7)`, id, tid, asset, source, title, severity, camp)
+			VALUES ($1::uuid, $2, $3, $4, 't', $5::text, $5::text, $6, $1::text, $8, $7)`, id, tid, asset, source, title, severity, camp, status)
 		return id
 	}
 	const hiddenTitle, plainTitle = "HIDDEN-TITLE", "PLAIN-TITLE"
 	hidden := finding("pentest", "critical", hiddenTitle, campaign)
+	// A finding is the first member of one open task only.
+	hiddenAlone := finding("pentest", "critical", hiddenTitle, campaign)
 	plain := finding("dast", "low", plainTitle, nil)
 	task := func(members ...string) string {
 		id := h.seedRemediationTask(h.tenantA)
@@ -34,7 +41,7 @@ func TestTicketMappingPreview_FollowsThePentestCampaign_DB(t *testing.T) {
 		}
 		return id
 	}
-	mixed, hiddenOnly := task(plain, hidden), task(hidden)
+	mixed, hiddenOnly := task(plain, hidden), task(hiddenAlone)
 
 	integration := h.seedIntegration(h.tenantA, "ticketing", "jira")
 	mapping := func(kind, template string) string {
@@ -75,7 +82,8 @@ func TestTicketMappingPreview_FollowsThePentestCampaign_DB(t *testing.T) {
 	} {
 		t.Run(who.name, func(t *testing.T) {
 			preview := func(path, object string) (int, string) {
-				return h.call(who.token, http.MethodPost, path, map[string]any{"object_id": object})
+				code, body := h.call(who.token, http.MethodPost, path, map[string]any{"object_id": object})
+				return code, previewText(t, body)
 			}
 			want, count, priority := http.StatusNotFound, "count=1 ", "priority=low "
 			if who.reads {
@@ -93,6 +101,9 @@ func TestTicketMappingPreview_FollowsThePentestCampaign_DB(t *testing.T) {
 			if code != http.StatusOK || !strings.Contains(body, plainTitle) || strings.Contains(body, hiddenTitle) != who.reads {
 				t.Errorf("a task with both: %d %s, want the pentest finding shown = %v", code, body, who.reads)
 			}
+			if strings.Contains(body, hidden) != who.reads {
+				t.Errorf("a task with both: %s, want the pentest finding's id shown = %v", body, who.reads)
+			}
 			if !strings.Contains(body, count) || !strings.Contains(body, priority) || strings.Contains(body, "more findings") {
 				t.Errorf("a task with both: %s, want %q and %q", body, count, priority)
 			}
@@ -102,5 +113,50 @@ func TestTicketMappingPreview_FollowsThePentestCampaign_DB(t *testing.T) {
 	other := h.seedFinding(h.tenantB, h.seedAsset(h.tenantB))
 	if code, body := h.call(h.tokenA, http.MethodPost, ofFinding, map[string]any{"object_id": other}); code != http.StatusNotFound {
 		t.Errorf("another organization's finding: %d %s", code, body)
+	}
+}
+
+// previewText is every name and text of a preview answer as a person reads it:
+// JSON decoded, entities decoded and the escapes of the ticket's markup taken
+// out, so that escaping cannot hide a title from a comparison.
+func previewText(t *testing.T, body string) string {
+	t.Helper()
+	var answer any
+	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+		t.Fatalf("the preview answer is not JSON: %v: %s", err, body)
+	}
+	var out strings.Builder
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			out.WriteString(strings.ReplaceAll(html.UnescapeString(v), `\`, "") + "\n")
+		case []any:
+			for _, item := range v {
+				walk(item)
+			}
+		case map[string]any:
+			for name, item := range v {
+				walk(name)
+				walk(item)
+			}
+		}
+	}
+	walk(answer)
+	return out.String()
+}
+
+func TestPreviewText_ShowsAnEscapedTitle(t *testing.T) {
+	const title = "HIDDEN-TITLE <a> & b"
+	for name, body := range map[string]string{
+		"markup":        `{"fields":{"description":"x HIDDEN\\-TITLE \\<a\\> & b y"}}`,
+		"entities":      `{"fields":{"description":"HIDDEN&#45;TITLE &lt;a&gt; &amp; b"}}`,
+		"JSON escapes":  `{"issues":[{"message":"HIDDEN\u002dTITLE \u003ca\u003e \u0026 b"}]}`,
+		"a field name":  `{"fields":{"HIDDEN\\-TITLE <a> & b":"x"}}`,
+		"split by both": `{"fields":{"summary":"HIDDEN\\&#45;TITLE \\&lt;a&gt; & b"}}`,
+	} {
+		if got := previewText(t, body); !strings.Contains(got, title) {
+			t.Errorf("%s: %q does not show %q", name, got, title)
+		}
 	}
 }

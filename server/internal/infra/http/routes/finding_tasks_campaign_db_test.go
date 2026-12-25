@@ -76,7 +76,7 @@ func TestFindingTasks_FollowThePentestCampaign_DB(t *testing.T) {
 	// A command and a run about no finding: always listed.
 	plainCommand, plainRun := shared.NewID().String(), shared.NewID().String()
 	h.exec(`INSERT INTO commands (id, tenant_id, type, payload, status) VALUES ($1, $2, 'scan', '{"scanner":"httpx"}', 'completed')`, plainCommand, h.tenant.String())
-	h.exec(`INSERT INTO scan_runs (id, tenant_id, kind, trigger_type, status) VALUES ($1, $2, 'scan', 'manual', 'completed')`, plainRun, h.tenant.String())
+	h.exec(`INSERT INTO scan_runs (id, tenant_id, kind, trigger_type, status) VALUES ($1, $2, 'connector', 'manual', 'completed')`, plainRun, h.tenant.String())
 
 	get := h.findingTaskRoutes()
 	list := func(who string, user shared.ID, path string) ([]string, int64) {
