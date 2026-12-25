@@ -61,6 +61,9 @@ const (
 	CoverageFresh CoverageState = "fresh"
 	CoverageStale CoverageState = "stale"
 	CoverageNever CoverageState = "never"
+	// CoverageUnknown: nothing shows that the capability was looked at, and
+	// the last scan of a tool that can do it did not say if it did.
+	CoverageUnknown CoverageState = "unknown"
 )
 
 // ScanCoverageFreshFor is how long a daemon scan keeps a capability fresh
@@ -88,6 +91,8 @@ type CoverageObservation struct {
 	PipelineID *shared.ID
 	// SourceName is the pipeline's workflow or the scanner's name (label).
 	SourceName string
+	// Unknown: the scan could have done the capability and did not say.
+	Unknown bool
 }
 
 // RepositoryRef is a repository asset as coverage lists it.
@@ -147,9 +152,17 @@ func ComputeCoverage(repos []RepositoryRef, obs []CoverageObservation, pipelines
 		repo shared.ID
 		cap  Capability
 	}
-	best := map[key]CapabilityCoverage{}
+	best, unknown := map[key]CapabilityCoverage{}, map[key]CapabilityCoverage{}
 	for _, o := range obs {
 		if now.Sub(o.At) > CoverageWindow {
+			continue
+		}
+		if o.Unknown {
+			k, at := key{o.RepositoryAssetID, o.Capability}, o.At
+			if cur, ok := unknown[k]; !ok || at.After(*cur.LastAt) {
+				unknown[k] = CapabilityCoverage{Capability: o.Capability, State: CoverageUnknown, LastAt: &at, SourceKind: o.SourceKind,
+					PipelineID: o.PipelineID, SourceName: o.SourceName}
+			}
 			continue
 		}
 		state := CoverageStale
@@ -193,6 +206,9 @@ func ComputeCoverage(repos []RepositoryRef, obs []CoverageObservation, pipelines
 		}
 		for _, c := range AllCapabilities() {
 			cc, ok := best[key{r.ID, c}]
+			if !ok { // what is proven wins over what is not known
+				cc, ok = unknown[key{r.ID, c}]
+			}
 			if !ok {
 				cc = CapabilityCoverage{Capability: c, State: CoverageNever}
 			}
