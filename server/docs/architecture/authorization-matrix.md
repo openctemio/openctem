@@ -742,6 +742,7 @@ authenticator code, and is audited.
 | Endpoint | Permission Required |
 |----------|---------------------|
 | `GET /api/v1/api-keys` · `/{id}` | `integrations:api_keys:read` — owner/admin see every key of the organization; anyone else sees **only their own keys** (another user's key reads as 404) |
+| `GET /api/v1/api-keys/reach` | `integrations:api_keys:write`: how many assets a new key of the caller would read (their own count, never another person's) |
 | `POST /api/v1/api-keys` · `/{id}/revoke` | `integrations:api_keys:write` (owner/admin); create also needs **step-up** |
 | `DELETE /api/v1/api-keys/{id}` | `integrations:api_keys:delete` (owner/admin) + **re-verification when the organization requires it** (sensitive) |
 | `GET /api/v1/organization/settings/api-keys` | `integrations:api_keys:read` or `:write`, or `settings:read` (the organization's maximum key lifetime; organization from the token) |
@@ -3182,6 +3183,8 @@ Routes: `GET /api/v1/service-accounts` (`team:members:read`), `POST` and
 custom role may carry it, and team:members:write alone no longer creates or
 deletes an integration identity). Its keys:
 `GET /{id}/api-keys` (owner or administrator only, plus `team:members:read` and `integrations:api_keys:read`),
+`GET /{id}/api-keys/reach` (`service_accounts:manage` and `integrations:api_keys:write`: how
+many assets a new key of the account would read),
 `POST /{id}/api-keys` (`service_accounts:manage` and `integrations:api_keys:write`, recent
 sign-in) and `DELETE /{id}/api-keys/{key_id}` (`service_accounts:manage` and
 `integrations:api_keys:delete`, recent sign-in). Another organization's account, a person,

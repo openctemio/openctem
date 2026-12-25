@@ -19,6 +19,10 @@ type FindingPlace struct {
 	Port int
 }
 
+// Host is the host the finding was seen at: a name or an address, empty when
+// the place names none.
+func (p FindingPlace) Host() string { return placeOf(p).host }
+
 // PlaceCovered reports whether a run looked again at the place of a finding:
 // every target of the earlier job that could have found it is covered again.
 //

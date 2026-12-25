@@ -395,3 +395,4 @@ R3 GET /api/v1/admin/tenants/{tenantId}/sso/saml-tests/{test_id}
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/entra-directory
 R3 POST /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests
 R3 GET /api/v1/admin/tenants/{tenantId}/sso/identity-provider-tests/{test_id}
+R3 GET /api/v2/sensor/content/packs/{digest}/files/{sha256}

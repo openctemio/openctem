@@ -158,6 +158,18 @@ type ExclusionMatch struct {
 	// ten of them.
 	Names      int
 	NameSample []string
+	// OtherNames is how many more assets a name or repository pattern leaves
+	// out because they had the name before, were merged with an asset that
+	// had it, or record it as their host name (other_names.go).
+	// OtherNameSample lists up to ten of their present names.
+	OtherNames      int
+	OtherNameSample []string
+	// WholeSite: a URL pattern that covers a whole site. Web tools then leave
+	// out every asset of its host (WebTargets): SiteTargets of them besides
+	// Matched, SiteTargetSample up to ten.
+	WholeSite        bool
+	SiteTargets      int
+	SiteTargetSample []string
 }
 
 // ExclusionMatchCounter counts the matches of patterns in the database

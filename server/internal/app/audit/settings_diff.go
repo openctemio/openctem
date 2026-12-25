@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -18,7 +19,9 @@ import (
 // allowlist emptied, not just "settings updated".
 //
 // Redaction: a field whose name marks it as a secret is never recorded; the
-// diff carries RedactedChange instead, and only when the value changed.
+// diff carries RedactedChange instead, and only when the value changed. A
+// secret inside another value is masked before the value is cut
+// (MaskChanges).
 // Long strings and lists are truncated so one event cannot grow without bound.
 
 // RedactedChange replaces a secret value in a diff.
@@ -49,7 +52,14 @@ func IsSecretField(name string) bool {
 			return true
 		}
 	}
-	return false
+	// The same names written another way: "accessKey", "X-Api-Key".
+	flat := strings.NewReplacer("_", "", "-", "", " ", "", ".", "").Replace(k)
+	for _, m := range secretFieldMarkers {
+		if strings.Contains(flat, strings.ReplaceAll(m, "_", "")) {
+			return true
+		}
+	}
+	return strings.HasSuffix(flat, "token") || slices.Contains([]string{"auth", "passphrase", "pwd", "jwt", "signature"}, flat)
 }
 
 // DiffChanges returns the fields that differ between before and after, as
@@ -96,10 +106,10 @@ func DiffChanges(before, after any) *auditdom.Changes {
 			continue
 		}
 		if bok {
-			changes.Before[k] = truncateDiffValue(bv)
+			changes.Before[k] = truncateDiffValue(maskRecorded(lastSegment(k), bv))
 		}
 		if aok {
-			changes.After[k] = truncateDiffValue(av)
+			changes.After[k] = truncateDiffValue(maskRecorded(lastSegment(k), av))
 		}
 	}
 	if n == 0 {

@@ -2,8 +2,8 @@
 
 /**
  * Scans > Was this us?: somebody sees traffic to a host, or from an address,
- * and asks whether it was our scan. The server answers yes, no or not
- * recorded; "no" only when every task of the time span is fully recorded.
+ * and asks whether it was our scan. The server answers yes, likely,
+ * no or not recorded; "no" only when every task of the time span is fully recorded.
  */
 
 import { useMemo, useState, type FormEvent } from 'react'
@@ -145,6 +145,13 @@ export function LookupAnswer({ result, q }: { result: RunLogLookup; q: string })
       </DetailCallout>
     )
   }
+  if (result.answer === 'likely') {
+    return (
+      <DetailCallout tone="info" icon={CircleCheck} title={t('scans.lookup.likely')}>
+        {t('scans.lookup.likelyWhy')}
+      </DetailCallout>
+    )
+  }
   if (result.answer === 'no') {
     return (
       <DetailCallout tone="info" icon={CircleSlash} title={t('scans.lookup.no')}>
@@ -161,6 +168,9 @@ export function LookupAnswer({ result, q }: { result: RunLogLookup; q: string })
       }),
     (result.unknown_source_tasks ?? 0) > 0 &&
       t('scans.lookup.unknownSource', undefined, { count: result.unknown_source_tasks ?? 0 }),
+    result.incomplete && t('scans.lookup.incomplete'),
+    (result.unplaced_tasks ?? 0) > 0 &&
+      t('scans.lookup.unplaced', undefined, { count: result.unplaced_tasks ?? 0 }),
     result.limited && t('scans.lookup.limited'),
   ].filter(Boolean) as string[]
   return (
@@ -200,7 +210,9 @@ function Matches({ matches }: { matches: RunLogMatch[] }) {
           <span className="whitespace-nowrap">
             {row.original.match === 'source'
               ? t('scans.lookup.matchSource')
-              : t('scans.lookup.matchTarget')}
+              : row.original.match === 'job'
+                ? t('scans.lookup.matchJob')
+                : t('scans.lookup.matchTarget')}
           </span>
         ),
       },
