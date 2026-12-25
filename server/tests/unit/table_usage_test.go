@@ -41,7 +41,7 @@ import (
 var tableUsageAllowlist = map[string]struct{ expires, reason string }{
 	"exposures": {
 		expires: "2027-02-28",
-		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.2 still update it " +
+		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.3 still update it " +
 			"when they merge assets, so it is dropped one release after this one",
 	},
 	"finding_decision_suspensions": {
