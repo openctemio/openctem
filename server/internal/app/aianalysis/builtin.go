@@ -396,6 +396,11 @@ func (e *BuiltinExecutor) Analyze(ctx context.Context, req AnalyzeRequest) (*Run
 	default:
 		return nil, ErrKindNotBuiltin
 	}
+	// From here on the run does not depend on who waits for it: a question is paid
+	// for once it is sent, so its answer is used, counted and recorded also when
+	// the person has left. Rights are read again before anything is applied.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), aidom.RunDeadline)
+	defer cancel()
 	run, err := e.svc.StartRun(ctx, StartRunInput{
 		Principal: p, UseCase: useCase, Kind: kind.Name, SubjectType: aidom.SubjectFinding, SubjectID: req.FindingID,
 		Executor: aidom.ExecutorBuiltin, DataClass: p.AIAgent.DataClassCeiling, Trigger: req.Trigger, TriggeredBy: req.TriggeredBy,
@@ -522,8 +527,16 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 // callTime is how long a run waits for its answer: its own limit, or the time the
 // connection has for an answer when that is longer, with room for the way there.
 func (e *BuiltinExecutor) callTime(p llm.Provider) time.Duration {
-	return max(e.cfg.Timeout, llm.AnswerTime(p)+30*time.Second)
+	return max(e.cfg.Timeout, llm.AnswerTime(p)+answerWay)
 }
+
+// answerWay is the time around an answer: the way there and back.
+const answerWay = 30 * time.Second
+
+// MaxRunTime is the longest a run a person asked for takes: two questions to a
+// connection with the longest time for an answer, and the reads and writes around
+// them. Each question has the time of its own connection (callTime).
+const MaxRunTime = 2*(llm.MaxAnswerTime+answerWay) + time.Minute
 
 // asking is how a run asks the model, every question alike: a run nobody asked for
 // leaves the last free place at the model to people, and can wait for one longer.
@@ -561,7 +574,7 @@ func (e *BuiltinExecutor) spend(ctx context.Context, run *aidom.Run, resp *llm.C
 	if e.budget == nil || resp.TotalTokens <= 0 {
 		return
 	}
-	if err := e.budget.Record(ctx, run.TenantID, resp.TotalTokens); err != nil {
+	if err := e.budget.Record(context.WithoutCancel(ctx), run.TenantID, resp.TotalTokens); err != nil {
 		e.logger.Warn("failed to record AI token usage", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 	}
 }

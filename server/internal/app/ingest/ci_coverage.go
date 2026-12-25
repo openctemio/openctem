@@ -13,6 +13,7 @@ package ingest
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
@@ -64,6 +65,7 @@ type CIRunTool struct {
 type ciCoverageRepo interface {
 	AutoFixBranchOccurrencesNotInRun(ctx context.Context, tenantID, branchID shared.ID, toolName string, sources []string, runID shared.ID) ([]shared.ID, error)
 	CIRunCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CIRunCoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error)
+	SourcesOfNewerRuns(ctx context.Context, tenantID, runID shared.ID, tool string, sources []string) ([]string, error)
 	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
 	ResolveFixedOnEveryCountingBranch(ctx context.Context, tenantID, branchID shared.ID, findingIDs []shared.ID) ([]shared.ID, error)
 }
@@ -87,6 +89,18 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 		if tool == "" || len(t.Sources) == 0 {
 			// Nothing tells what the tool scanned: it proves nothing fixed.
 			continue
+		}
+		// An older pipeline does not know what came since.
+		newer, err := repo.SourcesOfNewerRuns(ctx, in.TenantID, in.RunID, tool, t.Sources)
+		if err != nil {
+			s.logger.Warn("ci run coverage: order of the runs not known", "run_id", in.RunID.String(), "error", err)
+			continue
+		}
+		if len(newer) > 0 {
+			s.logger.Info("ci run coverage: a newer run of the branch scanned this already, nothing closes", "run_id", in.RunID.String(), "tool", tool)
+			if t.Sources = slices.DeleteFunc(slices.Clone(t.Sources), func(src string) bool { return slices.Contains(newer, src) }); len(t.Sources) == 0 {
+				continue
+			}
 		}
 		evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
 			evidenceScanner: tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceBranch: br.Name(),

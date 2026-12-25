@@ -138,7 +138,7 @@
   "components.list.viewAll": "All packages",
   "components.loadError": "Could not load components",
   "components.mobile.assets": "{count, plural, one {# asset} other {# assets}}",
-  "components.mobile.noFix": "No fix yet",
+  "components.mobile.noFix": "Fix not known",
   "components.mobile.risk": "Risk {score}",
   "components.mobile.versions": "{count, plural, one {# version} other {# versions}}",
   "components.noMatch": "No packages match these filters",

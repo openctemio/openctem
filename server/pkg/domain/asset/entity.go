@@ -26,6 +26,13 @@ type FindingSeverityCounts struct {
 	LowExploitable      int
 }
 
+// rename is a change of the name that is not stored yet.
+type rename struct {
+	from   string
+	source ChangeSource
+	reason string
+}
+
 // Asset represents an asset entity in the domain.
 type Asset struct {
 	id                    shared.ID
@@ -33,6 +40,7 @@ type Asset struct {
 	parentID              *shared.ID // For hierarchical assets (e.g., subdomain -> domain)
 	ownerRef              string     // Raw owner hint (email, username, team); a member's email becomes a primary owner in asset_owners
 	name                  string
+	rename                rename // UpdateName since load: kept in the state history by the write
 	assetType             AssetType
 	subType               string
 	criticality           Criticality
@@ -498,9 +506,28 @@ func (a *Asset) UpdateName(name string) error {
 	}
 	// Store old name as alias
 	a.addAlias(a.name)
+	if a.rename.from == "" {
+		a.rename.from = a.name
+	}
 	a.name = name
 	a.updatedAt = time.Now().UTC()
 	return nil
+}
+
+// SetRenameCause says who renamed the asset and why, for the state history row
+// that is written with the new name.
+func (a *Asset) SetRenameCause(source ChangeSource, reason string) {
+	a.rename.source, a.rename.reason = source, reason
+}
+
+// Renamed returns the name the asset had when it was loaded, empty when
+// UpdateName did not change it, with the cause (system when none was set).
+func (a *Asset) Renamed() (from string, source ChangeSource, reason string) {
+	source = a.rename.source
+	if source == "" {
+		source = ChangeSourceSystem
+	}
+	return a.rename.from, source, a.rename.reason
 }
 
 // addAlias stores an old name for search compatibility.

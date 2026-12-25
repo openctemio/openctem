@@ -467,6 +467,17 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
         }
       : undefined,
 
+    secretFacts: api.secret_facts
+      ? {
+          length: api.secret_facts.length,
+          shortLength: api.secret_facts.short_length,
+          keyLines: api.secret_facts.key_lines,
+          passphrase: api.secret_facts.passphrase,
+          placeholder: api.secret_facts.placeholder,
+          lines: api.secret_facts.lines,
+          linesCommit: api.secret_facts.lines_commit,
+        }
+      : undefined,
     secretDetails: api.secret_type
       ? {
           secretType: api.secret_type as SecretType,

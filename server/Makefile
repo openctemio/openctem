@@ -175,7 +175,9 @@ swagger: swagger-install
 	@for i in 1 2 3; do GOWORK=off go mod download && exit 0; echo "go mod download failed (attempt $$i); retrying" >&2; sleep $$((i * 10)); done; exit 1
 	@# The list query params come from the field registries (RFC-048).
 	@GOWORK=off go run ./tools/gen/filterparams
-	@GOWORK=off $(SWAG) init --generalInfo internal/server/main.go --output api/openapi --outputTypes yaml --parseDependency
+	@# A second command that uses the server's packages makes swag shorten the names
+	@# of some of them, so it is left out. The Dockerfile does the same.
+	@GOWORK=off $(SWAG) init --generalInfo internal/server/main.go --output api/openapi --outputTypes yaml --parseDependency --exclude ./cmd/ai-check-eval
 	@# swag names definitions after the Go package path. The published names keep
 	@# the module's pre-rename spelling (openctem/api), so the backend directory
 	@# rename to server/ changed no schema name of the contract. The Dockerfile

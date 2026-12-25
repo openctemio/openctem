@@ -188,7 +188,6 @@ export type AuditAction =
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
   | 'suppression_rule.created'
-  | 'suppression_rule.approved_alone'
   | 'control_test.result_recorded'
   | 'exposure.disposition_requested'
   | 'exposure.disposition_approved'
@@ -349,9 +348,21 @@ export interface AuditLog {
  * "SSO change requested"). Sentence case, like every console label.
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
+  'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',
+  'ai_check.changed': 'AI check changed',
+  'ai_check.continued': 'AI check continued',
+  'ai_check.created': 'AI check created',
+  'ai_check.decided': 'Findings decided from an AI check',
+  'ai_check.paused': 'AI check paused',
+  'ai_check.run': 'AI check of the rest started',
+  'ai_check.started': 'AI check trial started',
+  'ai_check.stopped': 'AI check stopped',
+  'ai_check.taken_over': 'AI check taken over',
+  'ai_check.finished': 'AI check finished',
   'ai_triage.queue_continued': 'AI work continued',
   'ai_triage.queue_paused': 'AI work paused',
   'business_service.asset_linked': 'Asset linked to business service',
@@ -401,7 +412,6 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'scope_exclusion.created': 'Scope exclusion requested',
   'suppression_rule.self_approved': 'Suppression rule self-approved by owner',
   'suppression_rule.created': 'Suppression rule requested',
-  'suppression_rule.approved_alone': 'Suppression rule approved without another person',
   'exposure.disposition_requested': 'Exposure disposition requested',
   'exposure.disposition_approved': 'Exposure disposition approved by a second approver',
   'exposure.disposition_self_approved': 'Exposure disposition self-approved by owner',

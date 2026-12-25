@@ -108,6 +108,31 @@ describe('admin API proxy', () => {
     expect(tooBigUpload.status).toBe(413)
   })
 
+  it('hands on how long to wait after a 429', async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{}', { status: 429, headers: { 'Retry-After': '17' } })
+    )
+    const res = await call(POST, 'POST', ['auth', 'login'])
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('17')
+  })
+
+  it.each([
+    ['120', '120'],
+    ['Thu, 24 Dec 2026 10:05:00 GMT', 'Thu, 24 Dec 2026 10:05:00 GMT'],
+    ['soon', null],
+    ['-5', null],
+    ['17; host=db.internal', null],
+    ['12345678901', null],
+    ['Thu, 24 Dec 2026 10:05:00 GMT (node-3)', null],
+  ])('hands on Retry-After %j only as a number or a date', async (sent, got) => {
+    fetchMock.mockResolvedValue(
+      new Response('{}', { status: 429, headers: { 'Retry-After': sent } })
+    )
+    const res = await call(POST, 'POST', ['auth', 'login'])
+    expect(res.headers.get('Retry-After')).toBe(got)
+  })
+
   it('passes a download through as bytes with its file name', async () => {
     const archive = new Uint8Array([0x1f, 0x8b, 0x00, 0xff])
     fetchMock.mockResolvedValueOnce(

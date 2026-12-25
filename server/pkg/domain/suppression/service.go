@@ -267,12 +267,29 @@ func (s *Service) CreateRule(ctx context.Context, input CreateRuleInput) (*Rule,
 	// The organization's level lets the requester decide it alone: it is
 	// approved at once by its requester (research note 549 OD-6).
 	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil {
+		waiting := *rule
 		if err := s.approveAlone(ctx, rule); err != nil {
-			return nil, err
+			return s.savedRule(ctx, &waiting, err), nil
 		}
 	}
 
 	return rule, nil
+}
+
+// savedRule is the answer when a new rule was saved but its requester's own
+// approval failed: the rule as it is stored, waiting for an approval. An
+// error would read as "nothing happened", and a second try would make a
+// second rule.
+func (s *Service) savedRule(ctx context.Context, waiting *Rule, cause error) *Rule {
+	if s.log != nil {
+		s.log.Warn("suppression rule saved, but its requester's approval failed; it waits for an approval",
+			"rule_id", waiting.ID().String(), "error", logger.SanitizeError(cause))
+	}
+	stored, err := s.repo.FindByID(context.WithoutCancel(ctx), waiting.TenantID(), waiting.ID())
+	if err != nil || stored == nil {
+		return waiting
+	}
+	return stored
 }
 
 // ApproveRuleInput contains input for approving a rule.
@@ -580,17 +597,33 @@ type UpdateRuleInput struct {
 // UpdateRule updates an existing suppression rule.
 // Only pending rules can be updated.
 func (s *Service) UpdateRule(ctx context.Context, input UpdateRuleInput) (*Rule, error) {
+	rule, _, err := s.UpdateRuleWithBefore(ctx, input)
+	return rule, err
+}
+
+// UpdateRuleWithBefore is UpdateRule that also returns the rule's audited
+// fields (Rule.AuditFields) as they were before the edit.
+func (s *Service) UpdateRuleWithBefore(ctx context.Context, input UpdateRuleInput) (*Rule, map[string]any, error) {
 	rule, err := s.repo.FindByID(ctx, input.TenantID, input.RuleID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if rule == nil {
-		return nil, ErrRuleNotFound
+		return nil, nil, ErrRuleNotFound
 	}
 	if err := s.assertRuleReach(ctx, rule, true); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	before := rule.AuditFields()
+	if rule, err = s.updateLoadedRule(ctx, rule, input); err != nil {
+		return nil, nil, err
+	}
+	return rule, before, nil
+}
 
+// updateLoadedRule applies the edit to a rule that was loaded and checked
+// for reach.
+func (s *Service) updateLoadedRule(ctx context.Context, rule *Rule, input UpdateRuleInput) (*Rule, error) {
 	// Only pending rules can be updated
 	if rule.Status() != RuleStatusPending {
 		return nil, ErrRuleNotPending
@@ -813,6 +846,6 @@ func (s *Service) ApplySuppression(ctx context.Context, findingID, ruleID shared
 
 // ExpireRules expires all rules past their expiration date and lifts the
 // suppressions they applied (see Repository.ExpireRules).
-func (s *Service) ExpireRules(ctx context.Context) (int64, error) {
+func (s *Service) ExpireRules(ctx context.Context) ([]ExpiredRule, error) {
 	return s.repo.ExpireRules(ctx)
 }

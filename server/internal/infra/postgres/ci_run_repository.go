@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // CIRunRepository stores CI trust configurations, runs, gate policies and
@@ -837,23 +838,32 @@ func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID s
 }
 
 // runFindingColumns are the columns scanRunFindings reads, from findings f and
-// its asset a (runFindingAsset).
+// what runFindingJoins joins.
 var runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),
 			COALESCE(f.file_path, ''), COALESCE(f.start_line, 0),
 			COALESCE(f.is_in_kev, FALSE), f.epss_score,
-			COALESCE((f.remediation->>'fix_available')::boolean, FALSE),
+			` + vulnerability.FindingFixKnownSQL("f") + `,
 			EXISTS (SELECT 1 FROM finding_suppressions s
 				JOIN suppression_rules sr ON sr.id = s.suppression_rule_id AND sr.tenant_id = f.tenant_id
 				WHERE s.finding_id = f.id AND sr.status = 'approved'
 				  AND (sr.expires_at IS NULL OR sr.expires_at > NOW())),
 			f.acceptance_expires_at, f.first_detected_at, f.last_reopened_at,
 			NULL::boolean, COALESCE(f.secret_type, ''), COALESCE(f.type_details->'secret'->>'fingerprint', ''),
+			COALESCE(p.name, ''), COALESCE(sv.raw, ''), COALESCE(p.purl_type, ''),
+			COALESCE(f.metadata->'fixed_versions', '[]'::jsonb), COALESCE(vu.fixed_versions, '{}'),
+			CASE WHEN f.remediation->>'from_rule' = 'true' THEN '' ELSE COALESCE(f.remediation->>'recommendation', '') END,
 			COALESCE(f.priority_class, ''), COALESCE(f.validation_outcome = 'reproducible', FALSE),
 			COALESCE(a.is_crown_jewel, FALSE), COALESCE(` + asset.InternetFacingSQL("a") + `, FALSE)`
 
-// runFindingAsset joins the asset of findings f.
-const runFindingAsset = `
+// runFindingJoins joins what runFindingColumns reads besides f: the
+// vulnerable package (a shared catalog row or the tenant's own, never
+// another tenant's), the shared CVE entry and the asset.
+const runFindingJoins = `
+		LEFT JOIN software_versions sv ON sv.id = f.component_id AND (sv.tenant_id IS NULL OR sv.tenant_id = f.tenant_id)
+		LEFT JOIN software_products p ON p.id = sv.product_id AND p.purl_type IS NOT NULL
+			AND (p.tenant_id IS NULL OR p.tenant_id = f.tenant_id)
+		LEFT JOIN vulnerabilities vu ON vu.id = f.vulnerability_id
 		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id`
 
 // RunFindings returns the findings on the run's asset that the run recorded.
@@ -865,7 +875,7 @@ const runFindingAsset = `
 func (r *CIRunRepository) RunFindings(ctx context.Context, tenantID, runID, assetID shared.ID) ([]cirun.RunFinding, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
 		FROM ci_run_findings rf
-		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint`+runFindingAsset+`
+		JOIN findings f ON f.tenant_id = rf.tenant_id AND f.fingerprint = rf.fingerprint`+runFindingJoins+`
 		WHERE rf.tenant_id = $1 AND rf.run_id = $2 AND f.asset_id = $3
 		ORDER BY f.severity, f.id
 		LIMIT 100000`, tenantID.String(), runID.String(), assetID.String())
@@ -885,7 +895,7 @@ func (r *CIRunRepository) FindingsByFingerprints(ctx context.Context, tenantID, 
 		fingerprints = fingerprints[:cirun.MaxRunFindings]
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+runFindingColumns+`
-		FROM findings f`+runFindingAsset+`
+		FROM findings f`+runFindingJoins+`
 		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND f.fingerprint = ANY($3)`,
 		tenantID.String(), assetID.String(), pq.Array(fingerprints))
 	if err != nil {
@@ -908,12 +918,23 @@ func scanRunFindings(rows *sql.Rows) ([]cirun.RunFinding, error) {
 			epss                       sql.NullFloat64
 			accExp, firstDet, reopened sql.NullTime
 			secretValid                sql.NullBool
+			ownFixed                   []byte
+			catalogFixed               []string
+			advice                     string
 		)
 		if err := rows.Scan(&id, &f.Fingerprint, &f.Title, &f.RuleID, &f.Severity, &f.Status, &f.FindingType, &f.Source, &f.ToolName,
 			&f.FilePath, &f.StartLine, &f.IsInKEV, &epss, &f.FixAvailable, &f.Suppressed, &accExp, &firstDet, &reopened,
 			&secretValid, &f.SecretType, &f.SecretFingerprint,
+			&f.Package, &f.PackageVersion, &f.PackageType, &ownFixed, pq.Array(&catalogFixed), &advice,
 			&f.PriorityClass, &f.ExploitValidated, &f.CrownJewel, &f.InternetExposed); err != nil {
 			return nil, err
+		}
+		var own []string
+		_ = json.Unmarshal(ownFixed, &own) // not a string list: no scanner copy
+		f.FixedVersions = vulnerability.KnownFixes(f.Package, f.PackageVersion, own, catalogFixed, advice)
+		if f.Package != "" && f.IsVulnerability() {
+			// The versions are known and can be compared: they decide.
+			f.FixAvailable = len(f.FixedVersions) > 0
 		}
 		f.ID, _ = shared.IDFromString(id)
 		if epss.Valid {
@@ -1401,25 +1422,29 @@ func (r *CIRunRepository) RequestRepoExceptions(ctx context.Context, tenantID, a
 			desc = "Requested by the repository's scanner ignore file: " + e.Reason
 		}
 		id := shared.NewID().String()
-		res, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
+		details, err := json.Marshal(map[string]string{"requested_by_actor": actor, auditKeySource: nonEmptyOr(e.Source, "repo_file"), "repository": repository})
+		if err != nil {
+			return created, fmt.Errorf("exception request details: %w", err)
+		}
+		// One statement: a rule is never stored without the first row of its
+		// own trail.
+		res, err := r.db.ExecContext(ctx, `WITH rule AS (
+			INSERT INTO suppression_rules (id, tenant_id, rule_id, path_pattern, asset_id,
 				name, description, suppression_type, status, expires_at, requested_by_actor, reason_code)
 			SELECT $1::uuid, $2::uuid, $3::varchar, $4::varchar, $5::uuid, $6::varchar, $7::text, 'accepted_risk', 'pending', $8::timestamptz, $9::varchar,
 			       'risk_accepted'
 			WHERE NOT EXISTS (SELECT 1 FROM suppression_rules
 				WHERE tenant_id = $2::uuid AND asset_id = $5::uuid AND rule_id IS NOT DISTINCT FROM $3::varchar
-				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))`,
-			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester)
+				  AND path_pattern IS NOT DISTINCT FROM $4::varchar AND status IN ('pending', 'approved'))
+			RETURNING id)
+			INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
+			SELECT id, 'created', $10::jsonb FROM rule`,
+			id, tenantID.String(), rule, path, assetID.String(), name, desc, expires.Add(24*time.Hour-time.Second), requester, string(details))
 		if err != nil {
-			return created, err
+			return created, fmt.Errorf("request exception: %w", err)
 		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			continue
-		}
-		created++
-		details, _ := json.Marshal(map[string]string{"requested_by_actor": actor, "source": nonEmptyOr(e.Source, "repo_file"), "repository": repository})
-		if _, err := r.db.ExecContext(ctx, `INSERT INTO suppression_rule_audit (suppression_rule_id, action, details)
-			VALUES ($1, 'created', $2::jsonb)`, id, string(details)); err != nil {
-			return created, fmt.Errorf("audit exception request: %w", err)
+		if n, _ := res.RowsAffected(); n == 1 {
+			created++
 		}
 	}
 	return created, nil

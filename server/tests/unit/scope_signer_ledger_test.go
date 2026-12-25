@@ -67,6 +67,7 @@ func ledgerScopeService(t *testing.T, admins int) (*scope.Service, *countingTarg
 	tr := &countingTargets{mockTargetRepo: newMockTargetRepo()}
 	er := newMockExclusionRepo()
 	svc := scope.NewService(tr, er, newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetEntryPolicy(fixedSettings{tenant.ScopeSettings{}}, adminDir{admins}, &noticeLog{})
 	l := &fakeLedger{}

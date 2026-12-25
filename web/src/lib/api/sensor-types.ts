@@ -562,6 +562,10 @@ export interface SensorCommand {
     | (string & {})
   payload?: Record<string, unknown> | null
   error_message?: string
+  /** Targets left out because the caller cannot see them. */
+  names_hidden?: number
+  /** Settings, result and error are left out for the same reason. */
+  text_hidden?: boolean
   created_at: string
   acknowledged_at?: string | null
   started_at?: string | null
@@ -844,6 +848,8 @@ export interface SensorActivityDetails {
   status?: string
   error?: string
   duration_seconds?: number
+  /** The error is left out: the reader has a limited data scope. */
+  text_hidden?: boolean
   // audit
   action?: string
   changes?: Record<string, { old?: unknown; new?: unknown }>

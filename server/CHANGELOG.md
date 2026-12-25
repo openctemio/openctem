@@ -8,6 +8,1232 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.36.3 (2026-12-25)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: a broken audit log is told to the platform administrators**: breaks that already exist (for example from an old version or a restored copy) are told once after the upgrade. The organization's page in the console, tab Audit chain, shows what is wrong with each entry.
+- **Behaviour change: a Tenable.sc connector set up without access to all assets waits before it adds to the scope**: before going back to an earlier version, switch off the connectors that wait for this confirmation. Earlier versions do not know that they wait.
+- **Behaviour change: a scan target is always one value**: a scan task queued before the update whose target is not one value is not sent: the task fails and the run page says to run the scan again.
+- **Behaviour change: a program entry over your own scope waits when the person sees only part of the assets**: program entries already in effect stay in effect until the program is suspended and reactivated by such a member.
+- **Behaviour change: an exclusion that closes findings waits when its author does not see everything it matches**: exclusions already in effect stay in effect. An API key never has access to all assets, whoever created it, so a script can get `status: pending`; approve the exclusion in the console. Decide what waits before going back to an earlier version, which puts it into effect.
+- **Behaviour change: a wide scope target from a member with a limited view waits for approval**: targets already in effect stay in effect. An API key never has access to all assets, whoever created it, so a script that adds such a target gets `status: pending`; approve it in the console.
+- **Behaviour change: a wide scope target from a member with a limited view waits for approval**: before going back to an earlier version, approve or reject the targets and exclusions that wait on the scope page. Earlier versions put them into effect within the hour unless the organization's approval mode is Strict.
+- **Removed: two database tables nothing used**: migration `drop_unused_tables`. To keep the old CVE text, export it before the upgrade (`COPY vulnerability_report_content_archive TO STDOUT WITH CSV HEADER`) or keep the backup you take before upgrading. Going back one version brings both tables back empty.
+- **Changed: the ClamAV example for Kubernetes runs without root**: apply the file again to use it. If you replaced the signatures volume with your own, group 101 must be able to write to it.
+- **Fixed: dependency results of branches and merge requests are stored**: refused results are not stored afterwards, because the results of those runs are already decided. Run the pipeline again for open merge requests and for the branches you follow.
+- **Fixed: "block only when a fix exists" reads the fixed versions**: where this setting is on, merge requests may start to fail, because more vulnerabilities count as having a fix. To keep pipelines green while the list is worked off, set the gate to warn. Where the setting is off, nothing changes. No migration.
+- **Fixed: imports no longer slow down after most findings were deleted**: migration `growing_stats_recorded_as_empty` replaces one function and changes no table.
+- **Fixed: one default branch per repository, and a finding that comes back opens again**: the verdict of the CI gate can change for repositories with two default branches: fewer findings count as new where runs were compared with a branch that was never scanned, and more where they were compared with another scanned branch. In a repository without a known default branch, findings that were left out of lists and counts as another branch's findings count again from the next scan that reports them, and closed ones that are still reported reopen. A repository with several default branches, or none, closes nothing until one is set. Set the default branch on the repository if the wrong one is used. For GitLab repositories whose protected branches were not known from a repository sync, protected release branches start to count with their next run, so more findings are listed; set the branch to not protected if that is not wanted. A GitHub webhook that is to report a renamed default branch at once needs the `repository` event besides `push`. Migration `repository_branch_protected_source` adds one empty column. No stored finding is changed by the upgrade.
+- **Fixed: Six places that did not follow the rules their neighbours follow**: organizations without that module (it is not part of the Minimal, Asset Inventory and Compliance presets) no longer see these three pages. Nothing is deleted, scans keep running, and enabled wordlists and rules keep being used. Turn on Scanner Templates in Settings, Modules to see or change them.
+- **Fixed: the system watch tells about stopped services and failed backups, and tries again until a message is accepted**: a warning that already stands is sent once more after the upgrade.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: AI triage requests a false positive only with evidence (`ai-check-findings.md`)
+- Behaviour change: a Tenable.sc connector set up without access to all assets waits before it adds to the scope (`connector-scope-confirmation.md`)
+- Behaviour change: a scan target is always one value (`one-value-per-target.md`)
+- Behaviour change: a program entry over your own scope waits when the person sees only part of the assets (`program-own-scope-approval.md`)
+- Behaviour change: an exclusion that closes findings waits when its author does not see everything it matches (`scope-closing-exclusion-full-access.md`)
+- Behaviour change: the scope settings need access to all assets (`scope-settings-full-access.md`)
+- Behaviour change: a wide scope target from a member with a limited view waits for approval (`scope-target-limited-member-approval.md`)
+- Removed: two database tables nothing used (`drop-unused-tables.md`)
+
+#### Destructive migrations (read before upgrading)
+
+- Removed: two database tables nothing used (`drop-unused-tables.md`)
+
+#### Database migrations
+
+- Security: deactivating a platform administrator signs them out at once (`admin-deactivate-ends-sessions.md`)
+- Added: each answer of an AI check keeps where it comes from (`ai-answer-source.md`)
+- Fixed: what automatic AI triage covers (`ai-auto-triage-text.md`)
+- Changed: AI work nobody asked for stops when the token budget cannot be read (`ai-budget-unread.md`)
+- Added: let AI check many findings, and decide them in groups (`ai-check-findings.md`)
+- Behaviour change: AI triage requests a false positive only with evidence (`ai-check-findings.md`)
+- Added: a single AI triage ends in one of the same three answers (`ai-check-findings.md`)
+- Added: set the monthly AI tokens of one organization (`ai-check-findings.md`)
+- Added: a labelled set to measure an AI check of findings (`ai-check-set.md`)
+- Changed: AI checks of several connections take turns (`ai-checks-take-turns.md`)
+- Fixed: AI connection forms (`ai-connection-form-texts.md`)
+- Added: an AI model can read what the scanner recorded (`ai-evidence.md`)
+- Changed: masking for AI keeps what a check is about (`ai-mask-structure.md`)
+- Changed: one cleaner for all text an AI model reads (`ai-one-cleaner.md`)
+- Changed: one question an AI model answers too late no longer slows down the others (`ai-one-late-answer.md`)
+- Changed: AI answers are checked against what was sent (`ai-output-checks.md`)
+- Changed: the AI model also reads the scanner's message and the advice on the fix (`ai-scanner-words.md`)
+- Changed: A failed AI triage no longer hides the last answer (`ai-triage-failed-try.md`)
+- Added: Asset group changes are in the audit log (`asset-group-audit.md`)
+- Fixed: custom property names keep letters outside English (`asset-property-names-letters.md`)
+- Fixed: an automation runs only the steps its conditions lead to (`automation-steps-behind-conditions.md`)
+- Fixed: dependency results of branches and merge requests are stored (`ci-branch-dependency-report.md`)
+- Fixed: "block only when a fix exists" reads the fixed versions (`ci-gate-known-fix.md`)
+- Fixed: one outdated library no longer hides the other problems of a merge request (`ci-gate-reason-lines.md`)
+- Changed: a sensor's jobs follow the reader's data scope (`command-names-data-scope.md`)
+- Behaviour change: a Tenable.sc connector set up without access to all assets waits before it adds to the scope (`connector-scope-confirmation.md`)
+- Changed: Block of an AI application is in the row menu (`console-ai-app-block-menu.md`)
+- Fixed: Administrators shows and offers every platform role (`console-all-roles.md`)
+- Fixed: asking for a second approval says that it was sent, and waiting requests are visible (`console-approval-sent.md`)
+- Changed: CAPTCHA keys are checked before they are saved (`console-captcha-check.md`)
+- Fixed: New organization asks before it drops what was typed, and admin activity is fully translated (`console-discard-and-action-names.md`)
+- Fixed: a feed that never ran is no longer reported as synced (`console-feed-never-ran.md`)
+- Changed: Turning off a threat intelligence feed asks first (`console-feed-off-asks.md`)
+- Changed: the console says once that vulnerability data is out of date (`console-feed-warning-line.md`)
+- Fixed: the console does not promise an email that this platform cannot send (`console-mail-promises.md`)
+- Changed: Overview of the platform console lists more of what needs a look (`console-overview-attention.md`)
+- Fixed: the console says what to do for a mail server or alert receiver on your own network (`console-private-server-words.md`)
+- Fixed: the console's confirmation dialog promises only what holds (`console-step-up-words.md`)
+- Fixed: a dashboard figure that could not be read shows an error, not zero (`dashboard-read-errors.md`)
+- Changed: closing findings after a scan is faster beside a default branch nobody named (`default-branch-asked-once.md`)
+- Removed: two database tables nothing used (`drop-unused-tables.md`)
+- Fixed: an organization no longer erases an account that others use (`erase-account-used-elsewhere.md`)
+- Changed: an exclusion also counts for the other names of an asset (`exclusion-other-names.md`)
+- Fixed: a finding seen again gets the lines around its code (`finding-lines-around-on-rescan.md`)
+- Security: a group exception without findings needs access to all assets (`group-exception-without-findings.md`)
+- Fixed: imports no longer slow down after most findings were deleted (`import-statistics-empty-table.md`)
+- Fixed: the platform console opens through an SSH tunnel (`install-console-address.md`)
+- Changed: behind your own proxy, the console checks the host name (`install-console-address.md`)
+- Fixed: the installer says what the bundled sensor does (`installer-bundled-sensor-text.md`)
+- Fixed: an invitation says whether the mail server took the email (`invitation-mail-result.md`)
+- Changed: one secret finder for tickets, notifications, AI prompts and the log (`log-secret-finder.md`)
+- Fixed: The invitation mail names the full period of its link (`mail-validity-period.md`)
+- Security: saying whether a network is yours needs access to all assets (`network-seed-full-access.md`)
+- Fixed: one default branch per repository, and a finding that comes back opens again (`one-default-branch.md`)
+- Security: one finder for secrets in text (`one-secret-finder.md`)
+- Fixed: the results of the newest commit decide (`order-of-ci-runs.md`)
+- Security: attack surface answers name a private program's scope entry only to people who can see the program (`program-entry-names.md`)
+- Behaviour change: a program entry over your own scope waits when the person sees only part of the assets (`program-own-scope-approval.md`)
+- Fixed: a changed address at Google, GitHub or Microsoft no longer takes an account off an organization's domain (`provider-email-keeps-proved-domain.md`)
+- Changed: Approvers approve only scans they see completely (`scan-approver-sees-targets.md`)
+- Fixed: The audit log names the person for every scan action (`scan-audit-names-person.md`)
+- Fixed: A scan names only asset groups the person can read (`scan-groups-readable.md`)
+- Fixed: downloaded scanner templates keep their name (`scanner-template-file-name.md`)
+- Behaviour change: an exclusion that closes findings waits when its author does not see everything it matches (`scope-closing-exclusion-full-access.md`)
+- Security: the question about critical findings counts the assets a member can see (`scope-critical-findings-question.md`)
+- Security: changing a scope entry needs access to what it covers (`scope-entry-full-access.md`)
+- Behaviour change: the scope settings need access to all assets (`scope-settings-full-access.md`)
+- Behaviour change: a wide scope target from a member with a limited view waits for approval (`scope-target-limited-member-approval.md`)
+- Fixed: a ticket several findings share stays open until the last one is done (`shared-ticket-stays-open.md`)
+- Changed: Sign-in says how long to wait after too many attempts (`sign-in-too-many-attempts.md`)
+- Added: a page for each ticketing connection (`ticketing-connection-page.md`)
+- Changed: an exclusion of one site leaves its host out of web tools (`url-exclusion-sites.md`)
+- Changed: URL and path exclusions also cover a path with parameters (`url-path-parameters.md`)
+- Fixed: a failed last-login write no longer fails the request (`user-sync-write-failure.md`)
+- Security: values in tickets and notifications are text, masked first (`values-are-text.md`)
+- Fixed: Settings > AI says why the AI triage button is missing (`web-ai-button-missing.md`)
+- Changed: AI is offered only where it can be used (`web-ai-button-missing.md`)
+- Changed: signing out removes comments that were typed but not sent (`web-comment-drafts-sign-out.md`)
+- Changed: text shows pictures only from uploaded files (`web-markdown-attachments-only.md`)
+
+#### Finding identity and fingerprint changes
+
+- Security: deactivating a platform administrator signs them out at once (`admin-deactivate-ends-sessions.md`)
+- Fixed: what automatic AI triage covers (`ai-auto-triage-text.md`)
+- Changed: AI work nobody asked for stops when the token budget cannot be read (`ai-budget-unread.md`)
+- Added: let AI check many findings, and decide them in groups (`ai-check-findings.md`)
+- Behaviour change: AI triage requests a false positive only with evidence (`ai-check-findings.md`)
+- Added: a single AI triage ends in one of the same three answers (`ai-check-findings.md`)
+- Added: set the monthly AI tokens of one organization (`ai-check-findings.md`)
+- Added: a labelled set to measure an AI check of findings (`ai-check-set.md`)
+- Changed: AI checks of several connections take turns (`ai-checks-take-turns.md`)
+- Fixed: AI connection forms (`ai-connection-form-texts.md`)
+- Added: an AI model can read what the scanner recorded (`ai-evidence.md`)
+- Changed: masking for AI keeps what a check is about (`ai-mask-structure.md`)
+- Changed: one cleaner for all text an AI model reads (`ai-one-cleaner.md`)
+- Changed: one question an AI model answers too late no longer slows down the others (`ai-one-late-answer.md`)
+- Changed: AI answers are checked against what was sent (`ai-output-checks.md`)
+- Changed: the AI model also reads the scanner's message and the advice on the fix (`ai-scanner-words.md`)
+- Changed: A failed AI triage no longer hides the last answer (`ai-triage-failed-try.md`)
+- Changed: an API key says how many assets it will see (`api-key-visible-assets.md`)
+- Fixed: an approval no longer says "Untitled finding" for a finding that has a name (`approval-names-untitled-finding.md`)
+- Added: Asset group changes are in the audit log (`asset-group-audit.md`)
+- Fixed: custom property names keep letters outside English (`asset-property-names-letters.md`)
+- Fixed: the audit log shows what changed (`audit-log-old-new-values.md`)
+- Fixed: building an automation no longer needs JSON or a mouse (`automation-builder-no-json.md`)
+- Fixed: the automation list shows the real trigger and steps (`automation-list-trigger-steps.md`)
+- Fixed: an automation runs only the steps its conditions lead to (`automation-steps-behind-conditions.md`)
+- Fixed: a Test campaign's page again lets people sign off, cancel and rename (`campaign-page-actions.md`)
+- Fixed: dependency results of branches and merge requests are stored (`ci-branch-dependency-report.md`)
+- Fixed: "block only when a fix exists" reads the fixed versions (`ci-gate-known-fix.md`)
+- Added: a verdict says how many of the findings it does not show are older (`ci-gate-not-shown-fields.md`)
+- Fixed: one outdated library no longer hides the other problems of a merge request (`ci-gate-reason-lines.md`)
+- Changed: connecting GitLab names the variable for a private certificate (`ci-setup-private-certificate.md`)
+- Changed: the ClamAV example for Kubernetes runs without root (`clamav-pod-limits.md`)
+- Changed: a sensor's jobs follow the reader's data scope (`command-names-data-scope.md`)
+- Fixed: a framework with nothing assessed shows nothing as missing, and the SLA numbers add up (`compliance-sla-numbers-add-up.md`)
+- Changed: automatic closing compares the settings and targets of both scans (`covered-run-compares-jobs.md`)
+- Changed: automatic closing compares the scan zone for internal addresses (`covered-run-same-network.md`)
+- Fixed: a dashboard figure that could not be read shows an error, not zero (`dashboard-read-errors.md`)
+- Removed: two database tables nothing used (`drop-unused-tables.md`)
+- Fixed: an organization no longer erases an account that others use (`erase-account-used-elsewhere.md`)
+- Changed: an exclusion also counts for the other names of an asset (`exclusion-other-names.md`)
+- Fixed: feeds through a relay sensor go on after the server clock ran ahead and was set back (`feed-relay-after-clock-jump.md`)
+- Fixed: a finding seen again gets the lines around its code (`finding-lines-around-on-rescan.md`)
+- Security: a group exception without findings needs access to all assets (`group-exception-without-findings.md`)
+- Fixed: imports no longer slow down after most findings were deleted (`import-statistics-empty-table.md`)
+- Fixed: the platform console opens through an SSH tunnel (`install-console-address.md`)
+- Changed: behind your own proxy, the console checks the host name (`install-console-address.md`)
+- Fixed: the installer says what the bundled sensor does (`installer-bundled-sensor-text.md`)
+- Fixed: after leaving an organization the console offers your other organizations (`left-organization-screen.md`)
+- Changed: one secret finder for tickets, notifications, AI prompts and the log (`log-secret-finder.md`)
+- Changed: "Was this us?" also answers for hosts that did not respond (`lookup-names-planned-hosts.md`)
+- Fixed: marking a task fixed says where the finding waits (`mark-fixed-says-where-it-waits.md`)
+- Fixed: "Generate key" on the AI assistants page works on every tab (`mcp-generate-key-every-tab.md`)
+- Security: one finder for secrets in text (`one-secret-finder.md`)
+- Fixed: Asset lifecycle opens without an error, and owner confirmation can be saved (`owner-confirmation-settings.md`)
+- Fixed: a pentest finding offers only what works (`pentest-finding-actions.md`)
+- Fixed: the vulnerabilities, packages and exposures lists show colour on a phone (`phone-cards-show-colour.md`)
+- Fixed: a changed address at Google, GitHub or Microsoft no longer takes an account off an organization's domain (`provider-email-keeps-proved-domain.md`)
+- Fixed: queued work runs soon after the server clock ran ahead and was set back (`queued-work-after-clock-jump.md`)
+- Changed: One answer for a server address that cannot be used (`refused-address-answer.md`)
+- Fixed: "Reopen: not fixed" on a finding that was closed automatically works (`reopen-wrong-automatic-close.md`)
+- Fixed: choosing a filter no longer counts as a browser error (`resize-observer-notice.md`)
+- Security: applying sensor results without a job asks for a recent sign-in (`result-policy-recent-sign-in.md`)
+- Fixed: a retest or control test result is no longer chosen beforehand (`retest-no-preset-result.md`)
+- Changed: Pending in the retest queue lists only fixes that wait for a retest (`retest-pending-only-fixes.md`)
+- Fixed: Re-verify is not offered where it cannot run (`reverify-reason.md`)
+- Fixed: the sensor protocol document lists every address sensors call (`route-list-complete.md`)
+- Changed: Approvers approve only scans they see completely (`scan-approver-sees-targets.md`)
+- Fixed: The audit log names the person for every scan action (`scan-audit-names-person.md`)
+- Fixed: A scan names only asset groups the person can read (`scan-groups-readable.md`)
+- Fixed: downloaded scanner templates keep their name (`scanner-template-file-name.md`)
+- Fixed: a ticket several findings share stays open until the last one is done (`shared-ticket-stays-open.md`)
+- Fixed: the SIEM settings page no longer says that scans are forwarded (`siem-page-text.md`)
+- Fixed: Six places that did not follow the rules their neighbours follow (`small-rights-gaps.md`)
+- Changed: the asset list names the starter view it shows (`starter-view-title.md`)
+- Added: a task can be corrected on its page (`task-edit-on-page.md`)
+- Changed: secrets are looked for in text as written and as cleaned (`text-masked-after-cleaning.md`)
+- Added: tickets show the data flow of a code finding (`ticket-data-flow.md`)
+- Added: a page for each ticketing connection (`ticketing-connection-page.md`)
+- Fixed: a "Saved" message no longer covers the Save button (`toast-above-save-bar.md`)
+- Fixed: "Top risks" starts with the most severe findings (`top-risks-order.md`)
+- Changed: Triage shows why a finding has its priority and how to fix it (`triage-why-and-fix.md`)
+- Fixed: a few sentences that were not true (`true-words-priority.md`)
+- Fixed: keyboard focus stays in place after a window closes (`ui-focus-after-close.md`)
+- Fixed: Undo is offered only where it works (`undo-only-where-possible.md`)
+- Changed: an exclusion of one site leaves its host out of web tools (`url-exclusion-sites.md`)
+- Changed: URL and path exclusions also cover a path with parameters (`url-path-parameters.md`)
+- Fixed: a failed last-login write no longer fails the request (`user-sync-write-failure.md`)
+- Security: values in tickets and notifications are text, masked first (`values-are-text.md`)
+- Changed: A waiting notification says why it was not delivered in the words of the history (`waiting-notification-error.md`)
+- Fixed: Settings > AI says why the AI triage button is missing (`web-ai-button-missing.md`)
+- Changed: AI is offered only where it can be used (`web-ai-button-missing.md`)
+- Changed: signing out removes comments that were typed but not sent (`web-comment-drafts-sign-out.md`)
+- Changed: text shows pictures only from uploaded files (`web-markdown-attachments-only.md`)
+- Changed: a session refresh is shared only within one browser (`web-refresh-per-browser.md`)
+
+#### API contract changes
+
+- Security: deactivating a platform administrator signs them out at once (`admin-deactivate-ends-sessions.md`)
+- Added: each answer of an AI check keeps where it comes from (`ai-answer-source.md`)
+- Fixed: what automatic AI triage covers (`ai-auto-triage-text.md`)
+- Changed: AI work nobody asked for stops when the token budget cannot be read (`ai-budget-unread.md`)
+- Added: let AI check many findings, and decide them in groups (`ai-check-findings.md`)
+- Behaviour change: AI triage requests a false positive only with evidence (`ai-check-findings.md`)
+- Added: a single AI triage ends in one of the same three answers (`ai-check-findings.md`)
+- Added: set the monthly AI tokens of one organization (`ai-check-findings.md`)
+- Added: a labelled set to measure an AI check of findings (`ai-check-set.md`)
+- Changed: AI checks of several connections take turns (`ai-checks-take-turns.md`)
+- Fixed: AI connection forms (`ai-connection-form-texts.md`)
+- Added: an AI model can read what the scanner recorded (`ai-evidence.md`)
+- Changed: masking for AI keeps what a check is about (`ai-mask-structure.md`)
+- Changed: one cleaner for all text an AI model reads (`ai-one-cleaner.md`)
+- Changed: one question an AI model answers too late no longer slows down the others (`ai-one-late-answer.md`)
+- Changed: AI answers are checked against what was sent (`ai-output-checks.md`)
+- Fixed: a run of an AI agent gets the time its model needs (`ai-run-time.md`)
+- Changed: the AI model also reads the scanner's message and the advice on the fix (`ai-scanner-words.md`)
+- Changed: A failed AI triage no longer hides the last answer (`ai-triage-failed-try.md`)
+- Changed: an API key says how many assets it will see (`api-key-visible-assets.md`)
+- Fixed: an approval no longer says "Untitled finding" for a finding that has a name (`approval-names-untitled-finding.md`)
+- Added: Asset group changes are in the audit log (`asset-group-audit.md`)
+- Fixed: custom property names keep letters outside English (`asset-property-names-letters.md`)
+- Security: a broken audit log is told to the platform administrators (`audit-chain-alert.md`)
+- Fixed: the audit log shows what changed (`audit-log-old-new-values.md`)
+- Fixed: building an automation no longer needs JSON or a mouse (`automation-builder-no-json.md`)
+- Fixed: the automation list shows the real trigger and steps (`automation-list-trigger-steps.md`)
+- Fixed: an automation runs only the steps its conditions lead to (`automation-steps-behind-conditions.md`)
+- Fixed: a Test campaign's page again lets people sign off, cancel and rename (`campaign-page-actions.md`)
+- Fixed: Owners can cancel a scheduled deletion after any sign-in (`cancel-deletion-any-sign-in.md`)
+- Fixed: dependency results of branches and merge requests are stored (`ci-branch-dependency-report.md`)
+- Fixed: "block only when a fix exists" reads the fixed versions (`ci-gate-known-fix.md`)
+- Added: a verdict says how many of the findings it does not show are older (`ci-gate-not-shown-fields.md`)
+- Fixed: one outdated library no longer hides the other problems of a merge request (`ci-gate-reason-lines.md`)
+- Fixed: links in alerts open the right page (`ci-links-open-pages.md`)
+- Changed: connecting GitLab names the variable for a private certificate (`ci-setup-private-certificate.md`)
+- Changed: the ClamAV example for Kubernetes runs without root (`clamav-pod-limits.md`)
+- Changed: a sensor's jobs follow the reader's data scope (`command-names-data-scope.md`)
+- Fixed: a framework with nothing assessed shows nothing as missing, and the SLA numbers add up (`compliance-sla-numbers-add-up.md`)
+- Behaviour change: a Tenable.sc connector set up without access to all assets waits before it adds to the scope (`connector-scope-confirmation.md`)
+- Changed: Block of an AI application is in the row menu (`console-ai-app-block-menu.md`)
+- Fixed: Administrators shows and offers every platform role (`console-all-roles.md`)
+- Fixed: asking for a second approval says that it was sent, and waiting requests are visible (`console-approval-sent.md`)
+- Changed: CAPTCHA keys are checked before they are saved (`console-captcha-check.md`)
+- Fixed: New organization asks before it drops what was typed, and admin activity is fully translated (`console-discard-and-action-names.md`)
+- Fixed: a feed that never ran is no longer reported as synced (`console-feed-never-ran.md`)
+- Changed: Turning off a threat intelligence feed asks first (`console-feed-off-asks.md`)
+- Changed: the console says once that vulnerability data is out of date (`console-feed-warning-line.md`)
+- Fixed: the console does not promise an email that this platform cannot send (`console-mail-promises.md`)
+- Changed: Overview of the platform console lists more of what needs a look (`console-overview-attention.md`)
+- Fixed: the console says what to do for a mail server or alert receiver on your own network (`console-private-server-words.md`)
+- Fixed: the console's confirmation dialog promises only what holds (`console-step-up-words.md`)
+- Changed: automatic closing compares the settings and targets of both scans (`covered-run-compares-jobs.md`)
+- Changed: automatic closing compares the scan zone for internal addresses (`covered-run-same-network.md`)
+- Fixed: a dashboard figure that could not be read shows an error, not zero (`dashboard-read-errors.md`)
+- Changed: closing findings after a scan is faster beside a default branch nobody named (`default-branch-asked-once.md`)
+- Removed: two database tables nothing used (`drop-unused-tables.md`)
+- Fixed: an organization no longer erases an account that others use (`erase-account-used-elsewhere.md`)
+- Changed: an exclusion also counts for the other names of an asset (`exclusion-other-names.md`)
+- Fixed: feeds through a relay sensor go on after the server clock ran ahead and was set back (`feed-relay-after-clock-jump.md`)
+- Fixed: a finding seen again gets the lines around its code (`finding-lines-around-on-rescan.md`)
+- Security: a group exception without findings needs access to all assets (`group-exception-without-findings.md`)
+- Fixed: imports no longer slow down after most findings were deleted (`import-statistics-empty-table.md`)
+- Fixed: the platform console opens through an SSH tunnel (`install-console-address.md`)
+- Changed: behind your own proxy, the console checks the host name (`install-console-address.md`)
+- Fixed: the installer says what the bundled sensor does (`installer-bundled-sensor-text.md`)
+- Fixed: an invitation says whether the mail server took the email (`invitation-mail-result.md`)
+- Fixed: after leaving an organization the console offers your other organizations (`left-organization-screen.md`)
+- Changed: one secret finder for tickets, notifications, AI prompts and the log (`log-secret-finder.md`)
+- Changed: "Was this us?" also answers for hosts that did not respond (`lookup-names-planned-hosts.md`)
+- Fixed: The invitation mail names the full period of its link (`mail-validity-period.md`)
+- Fixed: marking a task fixed says where the finding waits (`mark-fixed-says-where-it-waits.md`)
+- Fixed: "Generate key" on the AI assistants page works on every tab (`mcp-generate-key-every-tab.md`)
+- Security: saying whether a network is yours needs access to all assets (`network-seed-full-access.md`)
+- Fixed: one default branch per repository, and a finding that comes back opens again (`one-default-branch.md`)
+- Security: one finder for secrets in text (`one-secret-finder.md`)
+- Behaviour change: a scan target is always one value (`one-value-per-target.md`)
+- Fixed: the results of the newest commit decide (`order-of-ci-runs.md`)
+- Fixed: Asset lifecycle opens without an error, and owner confirmation can be saved (`owner-confirmation-settings.md`)
+- Fixed: a pentest finding offers only what works (`pentest-finding-actions.md`)
+- Fixed: the vulnerabilities, packages and exposures lists show colour on a phone (`phone-cards-show-colour.md`)
+- Security: attack surface answers name a private program's scope entry only to people who can see the program (`program-entry-names.md`)
+- Behaviour change: a program entry over your own scope waits when the person sees only part of the assets (`program-own-scope-approval.md`)
+- Fixed: a changed address at Google, GitHub or Microsoft no longer takes an account off an organization's domain (`provider-email-keeps-proved-domain.md`)
+- Fixed: queued work runs soon after the server clock ran ahead and was set back (`queued-work-after-clock-jump.md`)
+- Changed: One answer for a server address that cannot be used (`refused-address-answer.md`)
+- Fixed: "Reopen: not fixed" on a finding that was closed automatically works (`reopen-wrong-automatic-close.md`)
+- Fixed: choosing a filter no longer counts as a browser error (`resize-observer-notice.md`)
+- Security: applying sensor results without a job asks for a recent sign-in (`result-policy-recent-sign-in.md`)
+- Fixed: a retest or control test result is no longer chosen beforehand (`retest-no-preset-result.md`)
+- Changed: Pending in the retest queue lists only fixes that wait for a retest (`retest-pending-only-fixes.md`)
+- Fixed: Re-verify is not offered where it cannot run (`reverify-reason.md`)
+- Fixed: the sensor protocol document lists every address sensors call (`route-list-complete.md`)
+- Changed: Approvers approve only scans they see completely (`scan-approver-sees-targets.md`)
+- Fixed: The audit log names the person for every scan action (`scan-audit-names-person.md`)
+- Fixed: A scan names only asset groups the person can read (`scan-groups-readable.md`)
+- Fixed: downloaded scanner templates keep their name (`scanner-template-file-name.md`)
+- Behaviour change: an exclusion that closes findings waits when its author does not see everything it matches (`scope-closing-exclusion-full-access.md`)
+- Security: the question about critical findings counts the assets a member can see (`scope-critical-findings-question.md`)
+- Security: changing a scope entry needs access to what it covers (`scope-entry-full-access.md`)
+- Behaviour change: the scope settings need access to all assets (`scope-settings-full-access.md`)
+- Behaviour change: a wide scope target from a member with a limited view waits for approval (`scope-target-limited-member-approval.md`)
+- Fixed: a ticket several findings share stays open until the last one is done (`shared-ticket-stays-open.md`)
+- Fixed: the SIEM settings page no longer says that scans are forwarded (`siem-page-text.md`)
+- Changed: Sign-in says how long to wait after too many attempts (`sign-in-too-many-attempts.md`)
+- Fixed: Six places that did not follow the rules their neighbours follow (`small-rights-gaps.md`)
+- Changed: the asset list names the starter view it shows (`starter-view-title.md`)
+- Fixed: the system watch tells about stopped services and failed backups, and tries again until a message is accepted (`system-watch-alerts.md`)
+- Added: a task can be corrected on its page (`task-edit-on-page.md`)
+- Changed: secrets are looked for in text as written and as cleaned (`text-masked-after-cleaning.md`)
+- Added: tickets show the data flow of a code finding (`ticket-data-flow.md`)
+- Added: a page for each ticketing connection (`ticketing-connection-page.md`)
+- Fixed: a "Saved" message no longer covers the Save button (`toast-above-save-bar.md`)
+- Fixed: "Top risks" starts with the most severe findings (`top-risks-order.md`)
+- Changed: Triage shows why a finding has its priority and how to fix it (`triage-why-and-fix.md`)
+- Fixed: a few sentences that were not true (`true-words-priority.md`)
+- Fixed: keyboard focus stays in place after a window closes (`ui-focus-after-close.md`)
+- Fixed: Undo is offered only where it works (`undo-only-where-possible.md`)
+- Changed: an exclusion of one site leaves its host out of web tools (`url-exclusion-sites.md`)
+- Changed: URL and path exclusions also cover a path with parameters (`url-path-parameters.md`)
+- Fixed: a failed last-login write no longer fails the request (`user-sync-write-failure.md`)
+- Security: values in tickets and notifications are text, masked first (`values-are-text.md`)
+- Changed: A waiting notification says why it was not delivered in the words of the history (`waiting-notification-error.md`)
+- Fixed: Settings > AI says why the AI triage button is missing (`web-ai-button-missing.md`)
+- Changed: AI is offered only where it can be used (`web-ai-button-missing.md`)
+- Changed: signing out removes comments that were typed but not sent (`web-comment-drafts-sign-out.md`)
+- Changed: text shows pictures only from uploaded files (`web-markdown-attachments-only.md`)
+- Changed: a session refresh is shared only within one browser (`web-refresh-per-browser.md`)
+
+### Security: deactivating a platform administrator signs them out at once
+
+- The administrator's console sessions end in the same act, so they leave the session list and do not come back when the administrator is activated again.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: a broken audit log is told to the platform administrators
+
+- The hourly check of the audit log's hash chain now sends one critical message (e-mail and alert webhook) when entries were changed or removed, and it also walks the administrators' own log. Before, a break was only written to the server log and a metric. The message names no organization, person or entry.
+- One replica runs the check. What was told is kept in the platform setting `audit_chain.told`; no migration.
+- **Upgrade note:** breaks that already exist (for example from an old version or a restored copy) are told once after the upgrade. The organization's page in the console, tab Audit chain, shows what is wrong with each entry.
+- Docs: server/docs/architecture/audit-hash-chain.md
+
+### Security: a group exception without findings needs access to all assets
+
+- A member who sees only part of the assets no longer reads or decides a group exception whose findings were all deleted. A group exception with findings is unchanged: they need every one of them in their view.
+- Docs: server/docs/architecture/finding-status-lifecycle.md
+
+### Security: saying whether a network is yours needs access to all assets
+
+- Adding or removing a network on the Networks tab, or answering "Ours" when the console asks whether a network is yours, needs access to all assets: it decides for the whole organization which addresses may join the scope by themselves. For other members the buttons are off and say why. Networks that are already listed stay. "Not ours" needs the same access, and so does taking it back, because nobody is asked about that network again: other members can still mark the addresses they see. An API key never has access to all assets, so a script can no longer add, remove or answer for a network.
+- Deleting or disabling a CI trust configuration, removing repositories from it, or blocking a project it accepted takes the repositories it added out of the scope, so an API key can no longer do it when it added any. The refusal says what works: an administrator does it in the console.
+- API: `POST /easm/network-seeds`, `DELETE /easm/network-seeds/{id}`, `POST /easm/suggestions/networks/ours`, `POST /easm/suggestions/networks/not-ours` and `DELETE /easm/suggestions/declined-networks/{id}` answer 403 `NETWORK_NEEDS_FULL_ACCESS`, and `GET /easm/suggestions` and `GET /easm/network-seeds` have `can_answer_networks`; `PUT` and `DELETE /ci/trust-configs/{id}` and `POST /ci/trust-configs/{id}/new-repositories/decisions` can answer 403 `SCOPE_ENTRY_NEEDS_FULL_ACCESS`.
+- Docs: server/docs/architecture/easm.md, server/docs/architecture/authorization-matrix.md
+
+### Security: one finder for secrets in text
+
+- Tickets, notifications, AI prompts and the support bundle use one finder with one list of samples.
+- A `Cookie:` or `Set-Cookie:` header is read anywhere in a line. The cookie names and the attributes stay readable, only the values are masked.
+- A quoted password is masked up to its closing quote, spaces included, also in a JSON text inside another.
+- Characters a reader does not see do not change what is found, and stay in the text around a masked value.
+- Docs: server/docs/architecture/github-issue-ticketing.md
+
+### Security: attack surface answers name a private program's scope entry only to people who can see the program
+
+- The review queue, a confirmation, a rule preview, the addresses card and the ownership of an asset still say that a scope entry covers or already exists. When it belongs to a private program the person cannot see, the answer leaves out which entry it is.
+- Docs: server/docs/rfcs/RFC-065-bug-bounty-programs.md
+
+### Security: applying sensor results without a job asks for a recent sign-in
+
+- An organization that asks for a recent sign-in on sensitive actions is now
+  also asked when an administrator turns off "Hold results for review" or
+  turns on "Keep advisory evidence" (`PUT /api/v1/sensors/result-policy`).
+  Turning them back never asks. The audit entry names the rule that applied.
+- Docs: server/docs/architecture/step-up-reauth.md
+
+### Security: the question about critical findings counts the assets a member can see
+
+- Before an exclusion closes critical findings, the console asks and says how many there are. For a member who sees only part of the assets that number now covers those assets only.
+- Docs: server/docs/rfcs/RFC-054-scope-model.md
+
+### Security: changing a scope entry needs access to what it covers
+
+- A member who sees only part of the assets can change, activate, lift or remove a scope target or an exclusion only when it is one exact name or address that matches an asset and they see every asset it matches. Wider entries, and exact ones that match nothing yet, need someone with access to all assets. For an exclusion this includes the assets it leaves out by another name. They can still correct a target they requested while it waits for approval, or delete it to take the request back; deactivating it answers 409 `SCOPE_REQUEST_DELETE_INSTEAD`.
+- The console turns the control off with that reason, and asks before it lifts an exclusion. Lifting can be undone.
+- An exclusion in effect is lifted, not removed: lifting keeps it, so it can be put back. "Remove from the list" deletes an exclusion that is no longer in effect or never was. The API is unchanged.
+- An API key never has access to all assets, whoever created it: a script that changes or removes wider entries gets 403. Do that in the console.
+- A count on the scope page that could not be read says "Not measured" instead of staying empty.
+- Targets of a private program are changed only by people who can see them. A scope check gives the same answer for every typed name that is not one of your assets.
+- API: scope targets, exclusions and provider groups carry `change_access`; a refused change answers 403 `SCOPE_ENTRY_NEEDS_FULL_ACCESS`.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: values in tickets and notifications are text, masked first
+
+- Ticket mapping templates, notification cards and the texts of an automation's notification step mask secrets in each value before a filter or a length limit applies, and once more in the finished text. Messages to every notification channel are masked the same way as tickets.
+- The texts of an automation's notification step are read once, and name values from a fixed list. New: single fields, such as `{{.trigger.finding.title}}`. A name outside the list stays as written, and the check of an automation warns about it.
+- **Behaviour change:** `{{.trigger.finding}}` and the other objects list their fields as `title: ..., severity: ...`; `{{.trigger.assets}}` lists the names. A value inside a notification step's link is escaped.
+- The text a ticket template builds has a fixed limit before it is cut to the field.
+- Docs: server/docs/architecture/automations.md, server/docs/architecture/notification-system.md
+
+### Behaviour change: AI triage requests a false positive only with evidence
+
+- With automatic requests on, a likelihood of 90 % was enough to file a request. Now the AI must also quote the evidence that shows it. Without such a quote the result stays a suggestion and says so. This costs one more question, only when a request would be filed.
+- What a scanner recorded goes to the AI only when an administrator allowed it for the connection. While it is off, a web, network or cloud finding can never be a likely false positive.
+- Docs: server/docs/architecture/ai-triage.md
+
+### Behaviour change: a Tenable.sc connector set up without access to all assets waits before it adds to the scope
+
+- When a member who sees only part of the assets creates a Tenable.sc connector, or changes its address, credentials or filters, the names and addresses it syncs are no longer added to the scope at once. Somebody with access to all assets confirms the connector once, on its card. Syncs, assets and findings go on as before, and what was synced meanwhile is added after the confirmation.
+- Connectors that exist at the upgrade go on as before, and entries already in the scope stay.
+- A sync no longer writes the connector's settings back when it ends, so a change made while it runs stays. Two people who change a connector at the same time: the second gets 409 `CONNECTOR_CHANGED` instead of undoing the first.
+- **Upgrade note:** before going back to an earlier version, switch off the connectors that wait for this confirmation. Earlier versions do not know that they wait.
+- **Migration:** adds one empty column to `integrations`. No row is rewritten.
+- API: an integration has `scope_held_at`, `scope_can_confirm` and `scope_confirmers`; `POST /integrations/{id}/scope/approve` ends the wait.
+- Docs: server/docs/architecture/tenable-sc-connector.md
+
+### Behaviour change: a scan target is always one value
+
+- A comma or a space in the path or query of a URL is sent percent-encoded (`https://app.example.com/a,b` is saved and sent as `https://app.example.com/a%2Cb`), so the scan, its checks, its approval request and the sensor all name the same target.
+- A target with a comma, a space or a control character in its host or port is refused with "write one target per entry". An asset whose name is not one target is left out of network scans and listed under "Not one target"; repositories, images and cloud accounts keep any name for the tools that take no network target.
+- **Upgrade note:** a scan task queued before the update whose target is not one value is not sent: the task fails and the run page says to run the scan again.
+- Docs: server/docs/architecture/active-probe-gate.md
+
+### Behaviour change: a program entry over your own scope waits when the person sees only part of the assets
+
+- When a member who sees only part of the assets imports, re-imports, accepts or reactivates a program, an entry that overlaps your organization's own scope waits for approval by someone with access to all assets. Own scope is your targets and exclusions, in effect or waiting, and your verified domains. The other entries of the program take effect as before, and the preview shows which ones wait.
+- **Upgrade note:** program entries already in effect stay in effect until the program is suspended and reactivated by such a member.
+- API: `needs_full_access` on each entry of a program preview.
+- Docs: server/docs/architecture/bounty-programs.md
+
+### Behaviour change: an exclusion that closes findings waits when its author does not see everything it matches
+
+- When a member who sees only part of the assets marks one exact name or address "Not ours" or "Retired" for good, and it matches no asset they can see or also one they cannot, the exclusion waits for approval by someone with access to all assets. The administrators and the people who can approve it get one notice. One that matches only assets they see takes effect as before, and so does one that only stops scans.
+- Changing an exclusion in effect into such a one, or activating it again, needs access to all assets.
+- **Upgrade note:** exclusions already in effect stay in effect. An API key never has access to all assets, whoever created it, so a script can get `status: pending`; approve the exclusion in the console. Decide what waits before going back to an earlier version, which puts it into effect.
+- API: `needs_full_access` on scope exclusions and on each result of a bulk add, `closing_waits` in the bulk preview.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Behaviour change: the scope settings need access to all assets
+
+- A member who sees only part of the assets can read the scope settings but no longer change them, also when they may approve scope targets. The settings decide for the whole organization, for example whether addresses join the scope by themselves. Owners and administrators can always change them.
+- The settings are changed in the console. As before, an API key cannot change them.
+- API: `PUT /scope/settings` answers 403 `SCOPE_SETTINGS_NEED_FULL_ACCESS`.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Behaviour change: a wide scope target from a member with a limited view waits for approval
+
+- When a member who sees only part of the assets adds a pattern, a network or a target that discovers names, it waits for approval by someone with access to all assets, also when the organization asks for no approvals. The same holds for an exact name or address that matches no asset they can see. One exact name or address that matches an asset they see, and none they do not, takes effect as before.
+- Adding many at once sends each person one notice about the targets they can approve, not one per target.
+- This applies to a single target, a list, an import, a replacement and activating a target. The console says that the target waits and who can approve it; only those people are notified. Owners and administrators can always approve.
+- An exact name added by such a member does not discover further names unless they ask for it. The console says so before saving and on the entry, and an administrator can turn it on there.
+- An entry that waits takes effect by itself once the member who asked for it sees everything it reaches. The audit log and the notice give that reason.
+- **Upgrade note:** targets already in effect stay in effect. An API key never has access to all assets, whoever created it, so a script that adds such a target gets `status: pending`; approve it in the console.
+- **Upgrade note:** before going back to an earlier version, approve or reject the targets and exclusions that wait on the scope page. Earlier versions put them into effect within the hour unless the organization's approval mode is Strict.
+- API: `approval.needs_full_access` on scope targets, `needs_full_access` on each result of a bulk add, `discovery_off` on scope targets, and `needs_full_access` and `discovery_left_off` in the preview.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Removed: two database tables nothing used
+
+- The database upgrade removes `taxonomy_entries` (a planned list of weakness names that was never filled) and `vulnerability_report_content_archive` (old text of shared CVE entries, kept only for going back past migration 002967). No page, API or report used them; findings keep their own text.
+- **Upgrade note:** migration `drop_unused_tables`. To keep the old CVE text, export it before the upgrade (`COPY vulnerability_report_content_archive TO STDOUT WITH CSV HEADER`) or keep the backup you take before upgrading. Going back one version brings both tables back empty.
+- Docs: none (no page, setting or API changes)
+
+### Added: each answer of an AI check keeps where it comes from
+
+- With each answer the version of the question, the model as the provider names it, and the first of two answers are stored. With each judgement of the trial is stored whether the person could have seen an answer of the AI about that finding before.
+- While a finding of the trial is not judged, equal findings outside the trial do not show the answer either and cannot be decided. The totals and the export say how many answers are held back.
+- New columns only; no stored row changes. Earlier rows stay empty.
+- Docs: server/docs/specs/ai-check-findings.md
+
+### Added: let AI check many findings, and decide them in groups
+
+- Start a check for chosen findings or for a filter. It begins with a trial of 50 findings that you judge before you see the AI's answers; the rest starts only when you say so.
+- Each answer is Real, Likely false positive or Cannot tell, with quotes from what was sent. The AI closes nothing: a person decides, in groups of findings with the same answer, under the organization's approval rules. Critical, high and known exploited findings are dismissed one by one.
+- A check waits behind single requests, follows the rights of the person it runs for, has a token limit of its own, and says why when it stands still.
+- The person of a check gets an e-mail when it waits for them, when the budget is used up, when the model is away for 2 hours and when it is done, if personal e-mail is on. The e-mail has counts and a link only.
+- A check does not go on alone: when nobody who may run it has opened it for 3 days it stands still and says so. Its person continues it, or an administrator takes it over.
+- One list shows the findings to dismiss one by one, and each check says how long it still takes, as measured.
+- Before the start the estimate says by how many tokens the month's budget is short, that a platform administrator can raise it, and when the next month begins. After the trial it goes by what was measured.
+- Before the start the estimate names, for each kind, the findings the AI cannot call a false positive and why: no evidence for this connection, the data level, or nothing recorded. When the AI settings change before the start, the estimate is made again.
+- A finding about a hard-coded password, key or token goes to a person when its value is hidden: the AI cannot tell an example from a live one, so it is not asked. The results can be filtered to these.
+- One question that always fails goes to a person after three tries, and the others go on. Only when at least half of the last questions fail is it the connection: then the check waits and goes on by itself.
+- When the connection refuses (the key, the address, a sign-in page, used-up credit), the check tries it again with a small question without finding data: every 30 minutes, after a refused key every 2 hours, and every 10 minutes when nobody answers there. A slow model gets the time it needs. It then goes on by itself, and people are told once when it stops and once when it goes on.
+- Findings of which no code or no output of a tool is stored are left out and counted before the start; you can have them asked all the same. One list shows every finding without an answer and why.
+- For code the lines around the reported one are sent too, masked in the same way. With fewer than 5 lines the answer is never Likely false positive.
+- When the name of an AI server does not resolve for a while, AI triage and AI checks wait and go on by themselves.
+- The answers can be exported as CSV with their reasons, without quotes, by people who may export findings.
+- Passwords, keys and tokens in lines of code go to no AI model, also with "Secret values too" on. That choice is about the title and description of a finding; names, addresses and the rest of the code still go out with real data on.
+- New tables only; no stored row changes.
+- Docs: server/docs/specs/ai-check-findings.md, server/docs/architecture/ai-triage.md
+
+### Added: a single AI triage ends in one of the same three answers
+
+- The result says Real, Likely false positive or Cannot tell, with the quotes it rests on, and names what was too long to send whole.
+- When the analysis leans to a false positive, the AI is asked one more question about what the scanner recorded, for the person who waits. Older results have no such answer.
+- For a web, network or cloud finding the answer and its evidence are shown, and a person files the false-positive request.
+- Docs: server/docs/architecture/ai-triage.md
+
+### Added: set the monthly AI tokens of one organization
+
+- A platform administrator can set, change and remove the limit of one organization in the console, under Limits of the organization, or through the admin API. It shows what is used and left. It holds from the next request to the AI. Without it the limit of the installation applies.
+- Docs: server/docs/architecture/ai-triage.md
+
+### Added: a labelled set to measure an AI check of findings
+
+- 303 made-up findings of twelve kinds with their right answers, 60 of them hard to judge, and a report for each kind: real findings called a false positive, false positives found, "cannot tell", tokens and time. For maintainers; the server does not use it.
+- Docs: server/docs/specs/ai-check-set.md
+
+### Added: an AI model can read what the scanner recorded
+
+- Settings can let the AI model in use read the request and answer, the output of the tool and the package versions of a finding, so that it can tell a real finding from a false positive. It is off until an owner or administrator turns it on, after a recent sign-in, for one connection. Another provider, address, model or sign-in turns it off.
+- Cookies, tokens, passwords and the bodies of a sign-in are removed first, for every model. What cannot be cleaned safely is left out, a long text keeps the part the check matched, and the prompt says what is missing. When it is not known which part that is, the answer cannot be "likely false positive".
+- A leaked secret never sends any of it, and a text that gives the model orders is marked.
+- The API is `POST` and `DELETE /api/v1/organization/settings/ai/masking/evidence`. No migration.
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Added: Asset group changes are in the audit log
+
+- Creating an asset group, changing it (also several at once) and adding or taking out assets each write an entry with the person. A change shows the name, environment, criticality, owner, business unit and tags before and after.
+- Docs: server/docs/architecture/security-overview.md
+
+### Added: a verdict says how many of the findings it does not show are older
+
+- API: the summary of a CI gate verdict can carry `not_shown_pre_existing` and `not_shown_pre_existing_blocking`: how many of `not_shown` and `not_shown_blocking` were there before the change. For a public repository the job's copy of the verdict leaves both out and counts only what the change adds.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Added: a task can be corrected on its page
+
+- The task page and the task side panel have Edit task in the menu: change the title, the owner (a person or a team) and the deadline. A new owner who cannot see the task's findings needs the consent of someone who may assign access, as when a task is created.
+- Docs: none (a menu action on an existing page; the task update API already allowed it)
+
+### Added: tickets show the data flow of a code finding
+
+- A ticket for a code finding shows how the data gets from its source to the vulnerable line: one line per step with role, file, line and message, right after the location. Long flows show the most important steps and link to all of them in OpenCTEM. This applies to new Jira tickets and GitHub issues.
+- Two new attributes in the ticket mapping: "finding.data_flow" and, for connections that send full data, "finding.data_flow_code" with the code of each step. Mappings that are already saved do not change; add the attribute to show the data flow there.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Added: a page for each ticketing connection
+
+- The name of a Jira connection opens its page. It answers "Does it work?" line by line: login, rights in the default project, changes in both directions, the last ticket and the last problem. Each line has at most one button, its fix.
+- What was not checked says so. When the login does not work, the lines behind it say that the login comes first.
+- **Check now** tests the connection and updates the lines in place. When the login was not proven for 24 hours, the page checks once by itself for people who may manage integrations.
+- The page lists the projects that tickets go to, with what Jira receives there (title only, key facts or full text) and the field mapping.
+- The dialog for a new API token says under each field what is missing or wrong, in your language.
+- People who may only read see every line and no button that changes something.
+- Docs: server/docs/architecture/ticketing-integration.md
+
+### Changed: AI work nobody asked for stops when the token budget cannot be read
+
+- When the monthly token counter cannot be read, automatic triage waits for it and an AI agent's own run is refused (`budget_unavailable`). A person's request still goes on, unless `AI_TRIAGE_BUDGET_STRICT` is on.
+- Docs: server/docs/architecture/ai-triage.md, server/docs/configuration/environment-variables.md
+
+### Changed: AI checks of several connections take turns
+
+- When AI checks wait on several AI connections, each connection gets one started in turn. A connection that is paused or has no free place costs the others no turn.
+- Docs: server/docs/specs/ai-work-queue.md
+
+### Changed: masking for AI keeps what a check is about
+
+- In lines of code, names such as `req.query.name` are no longer taken for hosts. A name that belongs to the organization (its assets, their domains, its members) is still masked, also reversed as in package names, and so is everything in strings, comments, configuration files and other text.
+- A cookie keeps its name and its flags; its value stays hidden. A package version such as `2.2.8.1` is no address, and `SSH-2.0` is no ticket number.
+- One rule masks the whole value of a secret, also when a link stands beside it or in it.
+- This counts for AI triage, AI agents and the second question. No migration.
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Changed: one cleaner for all text an AI model reads
+
+- Characters that people cannot see are removed from finding text, code, knowledge and tool results before a model or an external application reads them, and before secrets are looked for.
+- An order to the model in a code comment, or a message hidden in invisible characters, now marks the analysis: it stays a suggestion and changes nothing on its own. Visible code reaches the model as written.
+- Ordinary words of fix advice, such as "enable strict mode", do not hold an analysis back.
+- A long text is cut between words, and the names in a tool result are cleaned and masked like its values.
+- Docs: server/docs/specs/ai-injection-safety.md, server/docs/architecture/ai-context-masking.md
+
+### Changed: one question an AI model answers too late no longer slows down the others
+
+- A connection uses fewer requests at the same time when the model has too much to do. A single late answer, while the other requests are answered quickly, does not count as that any more.
+- Docs: server/docs/specs/ai-speed-adjusts-itself.md
+
+### Changed: AI answers are checked against what was sent
+
+- What an AI worker quotes as evidence is compared with the data it was given. An invented quote leaves the result a suggestion.
+- An AI triage answer that gives orders or hides text is marked as needing review and starts nothing on its own.
+- A long AI triage answer in a language with accents is shortened between two characters.
+- Docs: server/docs/specs/ai-injection-safety.md
+
+### Changed: the AI model also reads the scanner's message and the advice on the fix
+
+- For findings in code the model gets what the scanner says about the place, where the organization lets lines of code be sent, and for every finding the advice on the fix. Both are treated as untrusted text, masked like the rest, and cannot prove a false positive.
+- A leaked secret sends neither, and keys and tokens in known forms are removed first.
+- Docs: server/docs/architecture/ai-context-masking.md
+
+### Changed: A failed AI triage no longer hides the last answer
+
+- The finding page and triage mode keep the last AI analysis while a newer one waits, runs or has failed.
+- When the newest try failed, the page says that it was AI triage, when and why, with "Try again" next to it.
+- "Try again" always asks the model, also when nothing changed since the last answer.
+- An analysis without a severity, the reason for it or a summary is no result any more: it is asked for once more, then the triage has failed and says why. A severity is never filled in. Earlier results stay as they are.
+- When most of the last answers of a model could not be used, the page says that another model is needed.
+- **API:** `GET /api/v1/findings/{id}/ai-triage` has `last_answer` while the newest run is not completed.
+- Docs: server/docs/architecture/ai-triage.md (Web UI)
+
+### Changed: an API key says how many assets it will see
+
+- A key sees the assets of its owner's teams, not everything an administrator sees, so the key of an administrator without a team returned nothing and gave no reason. The dialog now says "This key will see 0 assets" with the reason, and the list marks such keys. What a key may read has not changed.
+- The key dialog of a service account says the same for that account.
+- New read-only addresses `GET /api/v1/api-keys/reach` and `GET /api/v1/service-accounts/{id}/api-keys/reach`, and the field `visible_assets` in the list.
+- Docs: server/docs/architecture/api-keys.md
+
+### Changed: connecting GitLab names the variable for a private certificate
+
+- When this console uses a certificate from a private authority, the first GitLab pipeline failed until somebody read its log. The snippet step of **Connect a CI provider** now names what to add: the group variable `SSL_CERT_FILE`, type File, with your authority and the public roots. It covers every project of the group.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md
+
+### Changed: the ClamAV example for Kubernetes runs without root
+
+- The pod of `server/deploy/kubernetes/clamav.yaml` runs as the image's own user, without capabilities or privilege escalation, with the default seccomp profile and a read-only root file system. It writes only to the signatures, `/tmp` and its log directory.
+- **Upgrade note:** apply the file again to use it. If you replaced the signatures volume with your own, group 101 must be able to write to it.
+- The build file of the GitLab CI tools image sets its working directory with `WORKDIR`; the image has the same tools.
+- Docs: server/docs/architecture/file-storage.md
+
+### Changed: a sensor's jobs follow the reader's data scope
+
+- A person with a limited data scope sees, in a sensor's jobs and in `GET /commands`, the targets they can see and how many more there are. Settings, result, error and log open when all targets of the job are in their scope, as for scan runs.
+- Health checks, content updates and cancellations are shown as before. Administrators and people with full data access see no difference.
+- Docs: server/docs/architecture/scan-run-names.md
+
+### Changed: Block of an AI application is in the row menu
+
+- The AI applications page of the console no longer shows a red Block button on every row. Block is in the menu of the row and asks first, as before.
+- Docs: none (wording only)
+
+### Changed: CAPTCHA keys are checked before they are saved
+
+- Settings, CAPTCHA in the console: a new secret key is checked with the CAPTCHA service before the reason is asked. A key the service does not know is refused at its field. When the service cannot be reached the page says so, and the key is saved only with "Save without the check"; the audit log keeps that it was not checked.
+- API: `PUT /api/v1/admin/settings/captcha` answers 400 for a secret the service does not know and 409 `CAPTCHA_SECRET_UNCHECKED` when it could not be checked; `save_unchecked` saves it on purpose.
+- Sign-in, registration and request access: when the security check cannot be loaded the page says so, what to do, and offers to load it again. Sign-in is still refused without the check.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: Turning off a threat intelligence feed asks first
+
+- In the console, turning off a feed asks before it stops the updates for every organization, and says what follows. Turning it on needs no question.
+- Every feed has a plain name instead of its internal one, for example "Bug bounty programs".
+- Docs: server/docs/architecture/intelligence-feeds.md
+
+### Changed: the console says once that vulnerability data is out of date
+
+- The red box on every console page is gone. Threat intelligence has one line that opens to the feed, the cause and the fix, Overview lists it under "Needs attention", and the other pages show a small mark in the header.
+- Docs: server/docs/architecture/intelligence-feeds.md, server/docs/operations/monitoring.md
+
+### Changed: Overview of the platform console lists more of what needs a look
+
+- "Needs attention" also lists background jobs that stopped or reported errors, and sign-up bursts of the last 24 hours.
+- Refused administrator actions are shown once, in that list, and no longer again as a number below it.
+- `GET /api/v1/admin/overview` returns `security.signup_bursts_24h`.
+- Docs: server/docs/architecture/platform-console.md
+
+### Changed: automatic closing compares the settings and targets of both scans
+
+- A scan closes a finding it no longer reports when it ran with the same settings (checks, severities, tags, own templates, excluded paths, intensity, depth) at the same address and port as the scan that last saw it. Pace settings may differ.
+- Otherwise the finding stays open and its timeline says why, at most once in 30 days for each reason. A retest, or a scan with the earlier settings, settles it.
+- Docs: server/docs/architecture/finding-closure.md
+
+### Changed: automatic closing compares the scan zone for internal addresses
+
+- An internal address in another scan zone is another machine, so a finding there closes only when both scans ran in the same zone, or both in none. A name counts as internal when any address known for it is, or when none is known. Public addresses are not affected.
+- Docs: server/docs/architecture/finding-closure.md
+
+### Changed: automatic closing compares the timeout and the retries of both scans
+
+- A scan with a shorter timeout or fewer retries than the scan that last saw a finding no longer closes it. The same or higher values do.
+- Docs: server/docs/architecture/finding-closure.md
+
+### Changed: closing findings after a scan is faster beside a default branch nobody named
+
+- A scan that closes many findings of one repository now looks up the repository's default branch once instead of once per finding. This was slow where a `main` branch nobody named was still marked as the default next to the real one.
+- Docs: none (same result, less database work)
+
+### Changed: an exclusion also counts for the other names of an asset
+
+- A Domain or Repository exclusion now also leaves out an asset that had the excluded name before a rename, that an asset with the name was merged into, or that records it as its host name. Its addresses are left out too. Runs may leave out more targets than before.
+- The run, the preview and the asset page say which name it was and link to the exclusion. Someone who may not see exclusions reads only that another name is excluded.
+- Mark out of scope shows how many more assets an exclusion leaves out this way.
+- The asset page of an address says when an excluded name leaves it out.
+- An asset is only renamed together with the history entry that keeps its former name, for reports, edits, repository imports and CI.
+- API: `excluded_by` in `GET /assets/{id}/attribution`; `other_name` and `known_as` in the rules of a run and a preview; `other_names` and `other_names_sample` in `POST /scope/exclusions/bulk/preview`.
+- Two indexes are built without blocking writes. No data is changed.
+- Docs: server/docs/how-to/mark-out-of-scope.md, server/docs/architecture/active-probe-gate.md
+
+### Changed: behind your own proxy, the console checks the host name
+
+- This concerns installs with `OPENCTEM_TLS_MODE=http` and `OPENCTEM_ADMIN_SITE=port` only. Before you upgrade, check that the address administrators type is `OPENCTEM_HOSTNAME`, or set `OPENCTEM_ADMIN_PUBLIC_URL` to it (for example `https://console.example.com`). Any other name gets 421.
+- Your proxy must pass that name on in `Host`. If it sends its own `Host`, let it add `X-Forwarded-Host` and list the proxy in `OPENCTEM_TRUSTED_PROXIES`.
+- With neither name set the console answers every name, as before, and the gateway logs a warning that names the setting. Installs with `OPENCTEM_ADMIN_SITE=host` need no change.
+- Docs: server/docs/deployment/docker.md
+
+### Changed: one secret finder for tickets, notifications, AI prompts and the log
+
+- Messages, text fields and errors in the platform's log go through the finder that tickets, notifications and AI prompts use.
+- Text that is masked already is not reported as a secret again.
+- Docs: server/docs/development/logging.md
+
+### Changed: "Was this us?" also answers for hosts that did not respond
+
+- The traffic lookup now also reads the target list of the scan jobs that ran at that time, so it answers for a host that did not respond, and for running, failed and canceled jobs: "Probably us", with the job, its sensor and the sensor's address.
+- The lookup says "not recorded" also when a sensor took a job at that time and gave it back, for example after a restart: what that sensor sent is not known. A job that a sensor refused does not count.
+- `GET /api/v1/scan-runs/lookup`: `answer` can be `likely`, a match can be `job` (with `job_status`), `unplaced_tasks` counts the tasks that may have included the host, and `incomplete` says that the time holds more tasks than one lookup reads.
+- Docs: server/docs/architecture/scan-run-log.md
+
+### Changed: One answer for a server address that cannot be used
+
+- Saving an own AI provider or a notification webhook of an organization gives one text when the server name is not found or its address is not public. The platform console still names the exact reason.
+- Docs: none (wording only)
+
+### Changed: Pending in the retest queue lists only fixes that wait for a retest
+
+- A finding whose retest failed goes back to its owners (in progress) and leaves Pending. When its next fix is applied it comes back. It can still be sent for a retest from its panel.
+- The "Pentest retests due" number on the validation overview uses the same list, so both numbers are the same. After the update the number can be lower than before, because findings still being fixed are no longer counted.
+- Docs: none (labels only)
+
+### Changed: Approvers approve only scans they see completely
+
+- Approving a scan now needs access to every target of it, including the members of its asset groups and what its rule chooses. An approver without that access is told so and can still reject. Somebody with full access has to approve the scan.
+- The request goes to the approvers who can approve it. When no approver of the rule can, the owners are told.
+- API: approval requests carry `approve_blocked: targets_hidden` for such an approver, and approving answers 403 `SCAN_APPROVAL_TARGETS_HIDDEN`. `eligible_approver_count` counts the approvers who see every target.
+- Docs: server/docs/architecture/scan-approval.md
+
+### Changed: Sign-in says how long to wait after too many attempts
+
+- When the server refuses a sign-in because of too many attempts, the sign-in page and the two-factor step say "Too many attempts. Try again in 17 seconds." The time comes from the server. The platform console does the same.
+- Docs: none (wording only)
+
+### Changed: the asset list names the starter view it shows
+
+- Opening a starter view of the asset list ("Mine", "Unowned", "Crown jewels" and the others in the Views menu) on its own now names the list after the view ("Mine 2") instead of "All assets" with "Modified". Anything added on top, a second view, or a lens or type brings back the usual title with "Modified".
+- Docs: server/docs/specs/starter-view-title.md
+
+### Changed: secrets are looked for in text as written and as cleaned
+
+- This covers all text that goes to an AI model, before it is masked.
+- Docs: server/docs/specs/ai-injection-safety.md
+
+### Changed: Triage shows why a finding has its priority and how to fix it
+
+- Triage now shows the reason of the priority and the fix, like the side panel of the findings list, so a decision needs no second page.
+- Triage opened by its address had more findings than when opened with the Triage button, because it also counted informational findings. Both are the same queue now.
+- Docs: server/docs/architecture/findings-triage-mode.md
+
+### Changed: an exclusion of one site leaves its host out of web tools
+
+- When a URL exclusion covers a whole site (a scheme or a port of a host), crawls, HTTP probes, screenshots, template and web application scans leave out the whole host. Path discovery still runs on its other sites, and port scans on the host. Runs may leave out more targets than before.
+- An exclusion of a path keeps the host in scans. An HTTP probe follows no redirects on such a host. In a workflow the other hosts get their own jobs; a scan with one tool may probe other targets of the same job the same way. The run says so. The probe treats an exclusion such as `/*.pdf`, which covers no page it asks for, like that too.
+- Screenshots, and probe tools declared by your own sensors, have no setting for redirects. The run says so when a path of a target's host is excluded.
+- When you upgrade: a job created through the API that gives a web tool an address range is refused if an exclusion names a site or a path on one of its addresses. Name the addresses instead.
+- The run and the preview list these targets with the exclusion. Someone who may not see exclusions reads only that part of the host is excluded.
+- The dialog that adds an exclusion says how many more targets web tools leave out.
+- API: `other_site` in the rules and `web_only` in the excluded targets of a run and a preview; `whole_site`, `site_targets` and `site_targets_sample` in `POST /scope/exclusions/bulk/preview`.
+- Docs: server/docs/how-to/mark-out-of-scope.md, server/docs/architecture/web-surface.md
+
+### Changed: URL and path exclusions also cover a path with parameters
+
+- An exclusion of `https://app.example.com/admin`, or of the path `/admin`, now also covers a URL with parameters in a segment (`/admin;v=1/users`, `/a/..;/admin`) and one with an encoded slash. Runs may leave out more targets than before.
+- Docs: server/docs/how-to/mark-out-of-scope.md
+
+### Changed: A waiting notification says why it was not delivered in the words of the history
+
+- The list of waiting notifications of an organization (`GET /api/v1/notification-outbox`) gives the same short reasons as the notification history of a channel. The server log has the full text once the retries are spent.
+- Docs: none (wording only)
+
+### Changed: AI is offered only where it can be used
+
+- **Give to AI** shows when AI is set up and on for the organization. Without AI, the **AI work** page says so and leads an administrator to the AI settings.
+- The AI triage button is a plain button. Its hint and the AI settings no longer promise fix steps that no page shows, and say what auto-apply may do.
+- Docs: server/docs/architecture/ai-triage.md
+
+### Changed: signing out removes comments that were typed but not sent
+
+- A comment you started and did not send is removed from the browser when you sign out or your session ends, like the other drafts. Send it before you sign out to keep it.
+- Docs: web/docs/ui/activity-panel.md
+
+### Changed: text shows pictures only from uploaded files
+
+- A picture in a comment, note or description is shown when it is a file uploaded to the platform. Any other picture address is shown as a link you can open.
+- Docs: none (uploading a picture works as before)
+
+### Changed: a session refresh is shared only within one browser
+
+- The web server remembers a session refresh for a few seconds, so parallel requests of one browser do not refresh twice. It now keeps that answer for the browser that asked; any other client is checked by the server as usual.
+- A signed-in browser without the cookie that identifies it gets it before the page opens, so several pages opened together keep the session. The page then loads one extra time, once.
+- Docs: server/docs/architecture/session-refresh.md
+
+### Fixed: what automatic AI triage covers
+
+- Settings > AI says which findings automatic triage sends: those added one by one, by hand or over the API. Findings from scans, imports and pipelines are not sent; the page said "new findings".
+
+Docs: server/docs/architecture/ai-triage.md
+
+### Fixed: AI connection forms
+
+- Both forms name only what is missing, at its field. The organization's form says what happens to the key (stored encrypted, used only for that provider, never shown again).
+- Console, on a phone: no empty space in the middle of the AI provider page while there are unsaved changes.
+- The connection test names the usual format of a slow server that speaks more than one.
+- Docs: server/docs/specs/ai-format-search.md
+
+### Fixed: a run of an AI agent gets the time its model needs
+
+- `POST /api/v1/findings/{id}/ai/analyze` ended after 30 seconds, also when the model connection has more time for an answer. The request now follows the connection's time for an answer. When the caller leaves, the run goes on, is recorded and its tokens are counted.
+
+Docs: server/docs/architecture/ai-analysis.md
+
+### Fixed: an approval no longer says "Untitled finding" for a finding that has a name
+
+- The approvals list, the question to the approver and My work name a finding the way the finding page does: its title, else its rule name, else its message, else its CVE id. The name is one line and cut when long, and a password, token or e-mail address in it is hidden on the server, before the name is cut, so the API, the bell and the mail never carry it. The same masking now hides secrets in more places, including text sent to Jira and GitHub.
+- Docs: none (the same people see the same approvals; only the name text changes)
+
+### Fixed: custom property names keep letters outside English
+
+- A property name with other letters, such as "Địa điểm", was damaged when an asset was created, and a few letters made the save fail. The name is now stored as written. Names in English letters are stored as before, and the platform's own property names are still refused.
+- Names damaged earlier are not renamed. Saving the asset with the right name, or a later report that has it, adds the right one beside the old one. Filters, exports and ticket mappings that name the damaged one keep pointing at the old name: change them by hand.
+- Docs: none (names are now stored as written, which is what the API describes)
+
+### Fixed: the audit log shows what changed
+
+- An event about a changed setting now lists every changed field with its value before and after. The values were recorded and exported, but the console never showed them. Secrets stay hidden: only the change is shown. Passwords, keys, tokens and the secret part of an address are also hidden in events recorded by earlier versions, on the page, in the API and in the export.
+- Docs: server/docs/architecture/audit-hash-chain.md
+
+### Fixed: building an automation no longer needs JSON or a mouse
+
+- Assign user is set by picking a person. Create ticket is set with fields (Jira project key and issue type, or GitHub owner and repository). Update ticket has nothing to set and says so.
+- A step added from the list joins the last step on its own, so it can be saved from a phone or the keyboard. A condition continues on its Yes branch, then its No branch.
+- Creating an automation opens the builder on it, as the dialog says.
+- Docs: none (the builder screens only)
+
+### Fixed: the automation list shows the real trigger and steps
+
+- The list said "No trigger configured" and showed no steps because the list answer carried no graph. It now carries the kinds of the trigger and of each step, in builder order, and the step count. Names, addresses and other settings stay out of the list answer.
+- A running automation shows the steps of its published version, the ones that run, and is marked "Unpublished changes" when its draft differs. An automation that is not running shows its draft.
+- Docs: none (list text and one extra field in the list answer)
+
+### Fixed: an automation runs only the steps its conditions lead to
+
+- In a live run, when a condition leads the other way, every step behind that line is skipped, not only the first, and two conditions one after the other must both hold.
+- The preview changes too: preview, simulate and live runs now share one rule. A step that both sides of a condition lead to over steps of their own was missing from the preview and is shown now, as it runs. A step that Yes and No of one condition both lead to directly never runs, and the preview says so. Every trigger is counted when an automation has more than one.
+- The changes a run made before it waited count towards its change cap when it goes on.
+- **Upgrade note, check before the upgrade:** automations with a condition may act differently, in both directions.
+  - Most affected automations do less: a step further behind a condition no longer sends a message, opens a ticket or makes a request when the condition does not hold.
+  - One that joins two conditions may now run a step that was wrongly held back. Example: "Critical?" Yes leads to a tag and then to "Public?", whose No leads to a message; "Critical?" No leads to an assignment and then to the same message. For a finding that is public but not critical, "Public?" was asked although "Critical?" said No, and its answer held the message back. Now "Public?" is not asked and the message is sent after the assignment.
+  - How to look: open each automation that has a condition, run its preview and compare it with the steps of its latest runs. A step the runs did and the preview leaves out will no longer run. Until the upgrade the preview also leaves out every step where two ways meet, so read those from the drawing. After the upgrade run the preview again: it follows the same rule as the runs, and a step that did not run says why, for example "branch not taken".
+  - A step that should always run belongs before the condition or on its own line from the trigger.
+- Docs: server/docs/architecture/automations.md
+
+### Fixed: a Test campaign's page again lets people sign off, cancel and rename
+
+- Report tab: the completion sign-off is back, with who signed, Sign off, Withdraw and Change policy for the people allowed to use them. Nobody could give a sign-off in the console before, so a campaign that needed one could be delivered only by an administrator with a reason.
+- More menu: Cancel campaign (while it is being planned or tested, after a confirmation) and Edit name and client. Who may do either is unchanged.
+- The header says your role on the campaign and when it takes no new findings. An open campaign after its end date says so. The end date itself no longer counts as late, and a canceled or closed campaign is never late.
+- Findings tab: a campaign with more than 100 findings shows all of them, page by page, and filters and search cover the whole campaign. Before, the tab stopped at the first 100 without saying so. Above 100 findings the columns do not sort; the order is critical first, then newest.
+- The search box of the Findings tab names what it searches, the title and the description. It named CWE and CVE before, but found them only when the title or description held them.
+- Campaign dates read as the same day in every time zone. West of UTC they were a day early.
+- Campaign list: a campaign without findings says "No findings yet" instead of "Not shown to you", which now means only that a client may not see the progress.
+- Docs: server/docs/architecture/pentest-campaign-completion.md
+
+### Fixed: Owners can cancel a scheduled deletion after any sign-in
+
+- An owner who signs in through the organization's identity provider or a social account now finds "Cancel deletion" for an organization that waits to be deleted, on the account page or in the organization picker. Before, only a password sign-in offered it.
+- Members of a closed organization are told to ask one of its owners, and only owners to contact support.
+- Docs: server/docs/architecture/organization-deletion.md, server/docs/architecture/tenantless-account-space.md, server/docs/architecture/organization-suspension.md, server/docs/operations/suspension.md
+
+### Fixed: dependency results of branches and merge requests are stored
+
+- Dependency scans of a lockfile with a package graph (npm and similar) were refused on every branch, tag and merge request except the default branch, so their findings were missing and the CI result said that the run cannot be judged. They are stored again, with the same package, fixed versions and dependency chain as on the default branch.
+- When results of a run cannot be stored, the CI result says why and what to do, instead of a code or "the runner did not say why". A report refused by the platform itself has the new error code `not_storable`, and the server log has the cause.
+- `GET /repositories/{id}/branches` says per branch whether its number of findings can be compared with the default branch's (`comparable`, `not_comparable_reason`).
+- **Upgrade note:** refused results are not stored afterwards, because the results of those runs are already decided. Run the pipeline again for open merge requests and for the branches you follow.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: "block only when a fix exists" reads the fixed versions
+
+- With the gate setting **Dependency and image vulnerabilities block only when a fix exists** turned on (it is off by default), the gate now uses the fixed versions the scanner and the CVE catalog name, and the version in the upgrade advice. The gate, the finding page and the update advice share this rule.
+- A version that is the installed one or older is not a fix. A version of another release line is one. When no fix is known, the console and the job log say "not known" instead of "no fix".
+- **Upgrade note:** where this setting is on, merge requests may start to fail, because more vulnerabilities count as having a fix. To keep pipelines green while the list is worked off, set the gate to warn. Where the setting is off, nothing changes. No migration.
+- In the lists, a finding stored before this version keeps the answer it had.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/specs/ci-gate-reason-lines.md
+
+### Fixed: one outdated library no longer hides the other problems of a merge request
+
+- The gate listed at most 50 findings, one line each. A library with more than 50 known vulnerabilities took every line, and a vulnerability the change added to the code was missing from the job log, the comment and the run in the console. The gate's decision and its counts were right; only the list was cut.
+- A library now takes one line: its installed version, how many vulnerabilities, the worst severity and the version to move to.
+- What the change adds comes first, then what was there before. Within that: exposed secrets, known exploited, code, infrastructure, libraries, the highest severity first.
+- When something does not fit, the job log, the comment and the run say how many findings are not shown, how many of them block, and link to the list.
+- In the run, a secret that was already on the default branch is listed under Notes, because it does not block.
+- After a decision reopens a merge request, the counts and the notice to the owners cover every finding that blocked, also those the list left out.
+- API: a verdict's reason can carry `count`, `package`, `package_version`, `fixed_version` and `fixed_count`; its summary `not_shown` and `not_shown_blocking`; new reason code `not_shown`. A script that reads one finding per reason must read `count`.
+- No migration. Pipelines need no new runner. Verdicts stored before stay as they are.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/specs/ci-gate-reason-lines.md, server/docs/architecture/ci-runner-identity.md
+
+### Fixed: links in alerts open the right page
+
+- Alerts about refused CI jobs led to a page that does not exist. They now open the list of refused jobs. Alerts about one CI pipeline, about lost coverage, a loosened gate, a break-glass and a trust configuration open the place they are about.
+- Alerts about an exposure led to a page that does not exist. They now open that exposure over the list (`/exposures?exposure=<id>`). Links in alerts you already have work too.
+- The notices about a loosened closing mode, about findings closed because their asset is gone, and about wider AI limits, and the sensor link in the dashboard's intake widget, open the right page as well.
+- The text of a refusal says when a role your organization made can lack a permission that members have, instead of "every built-in role has it".
+- Docs: server/docs/architecture/notification-system.md
+
+### Fixed: a framework with nothing assessed shows nothing as missing, and the SLA numbers add up
+
+- A framework card with no assessed control says how many controls wait, instead of "Missing" in red.
+- The SLA page says how many open findings have no SLA deadline, so past due, due soon and on track plus those add up to the open findings.
+- Docs: none (labels only)
+
+### Fixed: Administrators shows and offers every platform role
+
+- The Role column on Administrators lists every role a person holds, not only the base role.
+- New administrator also offers the additional roles, such as Operator and Billing. The account starts as Read-only and is given the role right after it exists, with a reason. If the role needs a second approval or is refused, the dialog says that it was not given and where to give it later, and keeps the invitation link on screen. It stays open while the role is being given. What was typed stays when the invitation itself needs a second approval.
+- Docs: server/docs/architecture/platform-console.md
+
+### Fixed: asking for a second approval says that it was sent, and waiting requests are visible
+
+- After "Ask for approval" the console says that the request was sent and which platform owners can approve it now. The form that started the action closes without a red error line, and the reason typed there is carried over.
+- A request that waits for an owner is listed on the console's Overview and marked with a number next to Approvals in the menu. The number is also shown in a read-only session, so the owner knows to elevate.
+- `GET /api/v1/admin/overview` returns `requests.approvals_waiting` and `requests.approvals_oldest_pending_seconds`. Both are 0 for an administrator who can never approve. `GET /api/v1/admin/auth/validate` returns `approvals_waiting` when requests wait, so the number in the menu costs no extra request.
+- Docs: server/docs/architecture/platform-console.md
+
+### Fixed: New organization asks before it drops what was typed, and admin activity is fully translated
+
+- New organization in the console asks "Discard your changes?" before Escape, the close button or Cancel drops typed data, and stays open while the organization is being created.
+- 78 kinds of entries of the admin activity log, such as support sessions, platform roles and platform settings, now have a clear name in English and Vietnamese. They were shown as the English words of their code.
+- Docs: none (wording only)
+
+### Fixed: a feed that never ran is no longer reported as synced
+
+- Threat intelligence in the console: "Sync now" on a feed that had never run said "synced" at once, before anything was fetched. It now reports the result when the feed has run.
+- Docs: none (the page works as documented)
+
+### Fixed: the console does not promise an email that this platform cannot send
+
+- When platform email is off, the confirmations and descriptions of the console no longer say that administrators, owners or a new administrator are emailed. New administrator says that you get a one-time link to hand over.
+- Docs: none (wording only)
+
+### Fixed: the console says what to do for a mail server or alert receiver on your own network
+
+- A failed test e-mail keeps a server name that was not found (`host_not_found`) apart from a private address that is not open yet (`host_rejected`), and names the page where the address is opened. An alert webhook address is refused with the same two reasons (`ALERT_HOST_NOT_FOUND`, `ALERT_HOST_BLOCKED`). An organization's own mail settings still give one answer for both.
+- "Test a destination" on Private networks suggests the one address (`/32`, or `/128` for IPv6) and no longer the whole `/24` or `/64` around it.
+- Docs: server/docs/how-to/send-mail-without-online-smtp.md, server/docs/architecture/platform-settings.md, server/docs/deployment/docker.md
+
+### Fixed: the console's confirmation dialog promises only what holds
+
+- For an action that is confirmed every time, such as a new hand-over link, the dialog says so. It no longer says that one confirmation covers the next five minutes. The check itself is unchanged.
+- The refusal of such an action carries `details.every_time`.
+- Docs: server/docs/architecture/platform-console.md
+
+### Fixed: "discovery off" on a scope entry also stops the subdomain checks
+
+- With discovery switched off on a scope entry, the certificate watch stopped but the automatic checks went on looking for subdomains of its name, passively every day and by DNS guessing every week. They are no longer planned. The other checks of the name go on. When another active entry with discovery on covers the same name, discovery runs.
+- An entry with an end date follows its own switch: on for one added since the switch exists, off for one that had an end date when an earlier upgrade introduced it. `PUT /api/v1/scope/targets/{id}` with `"discovery": true` turns it on.
+- No setting to change and no migration; the next planning pass applies it.
+- Docs: server/docs/architecture/asset-coverage.md
+
+### Fixed: a dashboard figure that could not be read shows an error, not zero
+
+- When one of the reads behind the dashboard statistics failed, the server answered with zero counts, which read as "no risk". `GET /api/v1/dashboard/stats` now names the parts it could not read in `unavailable` (assets, findings, repositories, recent_activity, finding_trend), and the page shows "Couldn't load these figures" with Retry in the card of that part. The other cards keep their figures.
+- Docs: none (the figures explain themselves on the page)
+
+### Fixed: an organization no longer erases an account that others use
+
+- **Erase personal data** on the Members page is refused when another organization has the person, had them before, or has an open invitation or join request for them. Before, only a current membership elsewhere stopped it, and the erase of an account cannot be undone. The answer is 409 `MEMBER_ERASE_NOT_ALLOWED`; it does not say which organization or which reason. The person can still delete the account themselves.
+- Docs: server/docs/architecture/authorization-matrix.md, server/docs/rfcs/RFC-050-asset-access-model.md
+
+### Fixed: feeds through a relay sensor go on after the server clock ran ahead and was set back
+
+- When the server clock ran hours ahead for a moment, the vulnerability feed and the version check through a relay sensor waited until the clock reached that time again. They now go on after one normal interval, and the API log says which rounds were corrected and by how much.
+- Docs: server/docs/architecture/feed-transfer.md
+
+### Fixed: a finding seen again gets the lines around its code
+
+- A finding that was first reported without the lines around its code gets them when a later scan sends them. When its code moved, the lines follow the scanner the finding belongs to. A scan that sends none removes nothing; when it reports other lines than before, the old lines around are not shown beside them. They are masked like on the first scan.
+- Docs: server/docs/architecture/code-scanning.md
+
+### Fixed: "Missing details" and the production approval rule say what really counts
+
+- Inventory health no longer lists an asset as missing details because its environment is empty: nothing in the product sets that field. Hosts, cloud accounts and Kubernetes clusters that only lacked it leave the list at the next refresh, so the figure goes down. Owner, criticality and data classification still count.
+- The Standard and Strict scan approval presets name their rule "Active scans on assets tagged production". It always read the tags "production" and "prod" only. A production asset without the tag needs no approval under it, so tag your production assets if you use it. Rules you already saved keep their name and work as before.
+- Docs: server/docs/architecture/inventory-health.md, server/docs/rfcs/RFC-073-scan-approval-governance.md
+
+### Fixed: imports no longer slow down after most findings were deleted
+
+- After most findings of an installation were deleted, each batch of the next import could take longer than the one before until the database refreshed its statistics. The import now has them refreshed in this case too, also for the dashboard's queue of changed assets.
+- **Upgrade note:** migration `growing_stats_recorded_as_empty` replaces one function and changes no table.
+- Docs: server/docs/architecture/database-notes.md, server/docs/deployment/database-roles.md
+
+### Fixed: the platform console opens through an SSH tunnel
+
+- `https://localhost:8443` now opens the console through `ssh -L 8443:127.0.0.1:8443 you@server`, as the guides say, in the TLS modes `internal`, `acme` and `files` and for an install by IP address. Sign in there with an authenticator code: security keys belong to the console's own address.
+- The console answers its own name and `localhost` only. Any other host name gets a short message (421) instead of an empty page.
+- The installer's summary shows the tunnel command, or the console's address when the port is published. It says what a backup holds and which setting encrypts it. `setup.sh` no longer suggests a tunnel when the console port is not on loopback.
+- Docs: https://docs.openctem.io/install/docker-compose/
+
+### Fixed: the installer says what the bundled sensor does
+
+- The question and the summary of `install.sh` said that the bundled sensor scans, or scans once shared sensors are turned on. This release cannot turn them on. They now say that it fetches the vulnerability feed and does not scan yet, and where to add a sensor that scans: **Discovery > Sensors > Add sensor**.
+- Nothing changes in what the installer sets up.
+- Docs: https://docs.openctem.io/quickstart/
+
+### Fixed: an invitation says whether the mail server took the email
+
+- After an invitation, and after "Resend email", the page shows whether the email was handed over to the mail server, refused, or not sent because no mail server is set up. A refusal has a plain reason. When the email did not leave, the page points to the invitation link. Without a record it says that the result is not known.
+- `GET /api/v1/organization/invitations/{invitation_id}/email` returns the state and, after a refusal, one of five reasons. It never returns the mail server's text or address.
+- Migration `20261224221000`: a nullable column `email_accepted_at` on `tenant_invitations`. No row is changed.
+- A new invitation link removes the unsent email that carried the old link.
+- Docs: server/docs/architecture/durable-jobs.md, server/docs/specs/invitation-mail-result.md
+
+### Fixed: an asset you set active is no longer marked stale the next day
+
+- With the asset lifecycle turned on, an asset that a person set active again (one asset or a bulk change) was marked stale by the next daily run when no source had reported it. The run now leaves it alone for 30 days, or the days set in Settings, Asset lifecycle, "Keep a reactivated asset active (days)". A longer pause on the asset is kept.
+- Assets that were set active before the upgrade are not changed. No migration.
+- A collector that no longer lists such an asset marks it with its next complete report after the pause.
+- Docs: server/docs/architecture/asset-liveness.md
+
+### Fixed: after leaving an organization the console offers your other organizations
+
+- Whoever left, was removed from or was suspended in the organization they had open saw "Can't reach the server" on every page. The console now says that they no longer have access, and offers their other organizations, their account and sign-out.
+- The API answers these requests with the code `ORGANIZATION_ACCESS_DENIED` instead of `FORBIDDEN`. The status stays 403.
+- Docs: none (a message in the console)
+
+### Fixed: The invitation mail names the full period of its link
+
+- The invitation mail said that the link is valid for 6 days when it is valid for 7. Mails with a set-password, verification or reset link name the period in the same way.
+- Docs: none (wording only)
+
+### Fixed: marking a task fixed says where the finding waits
+
+- The Mark fixed dialog and its result say the finding waits under Awaiting verification in Findings, and link to that list, instead of to Ready to close. No text promises that someone is told.
+- Docs: none (dialog text only)
+
+### Fixed: "Generate key" on the AI assistants page works on every tab
+
+- On Applications, Connections and Policy the button did nothing, and its dialog appeared later when Connect was opened. The dialog now opens at once, on the Connect tab, where the new key is shown.
+- Docs: none (the button does what it says)
+
+### Fixed: one default branch per repository, and a finding that comes back opens again
+
+- **A finding that comes back opens again.** A repository could carry two default branches, or a default branch `main` that nobody had named, after a full code scan was requested for it. Reports of its real default branch were then treated as reports of another branch, and a finding closed as fixed could stay closed although it was reported again; the same happened while no default branch was known. It now reopens, and one that stayed closed earlier reopens with the next scan that reports it.
+- **A scan of one branch no longer closes a finding that is open on the default branch.** With two default branches, a full scan of one of them could close a finding as fixed that was still open on the other. A scan now closes only findings of the branch it scanned, and nothing closes while a repository has no default branch or several. The CI verdict says so and what to do.
+- The CI gate, its baseline, reopening, the package list and code scanning now use the same default branch: one named by a person first, then the code host's, then the one a scan or CI run reported.
+- A `main` that nobody named and nothing was ever reported on is no longer a default branch. The next CI run of the repository removes the mark; the audit log and the repository's history show it. A default branch a person chose is never changed by a run.
+- While the default branch is not known, a finding that is reported again is open, no finding closes, and the CI verdict says that there is nothing to compare with.
+- **A default branch renamed at the code host is followed.** The GitLab connection, the repository sync and the signed GitHub webhook each move the default branch in one step; the next run on the new one reopens what stayed closed and lists what was left out. The move is in the audit log and in the repository's history.
+- The repository sync no longer replaces a default branch a person chose, and it records the code host's default also when the branches cannot be listed.
+- **A branch that GitLab signs as protected in a CI token counts as protected**: findings there are listed and come back when they were closed. It does not change the default branch, closes nothing, changes no verdict, and never replaces what a person set.
+- **A full code scan request never makes up a default branch**: when only the default branch is to be scanned and it is not known, the request is refused with what to do.
+- The verdict of a run says when the default branch was never scanned, and which branch was scanned last, also when a repository import or a webhook had stored a commit of it.
+- Creating a branch as the default through the API replaces the current default branch.
+- **Upgrade note:** the verdict of the CI gate can change for repositories with two default branches: fewer findings count as new where runs were compared with a branch that was never scanned, and more where they were compared with another scanned branch. In a repository without a known default branch, findings that were left out of lists and counts as another branch's findings count again from the next scan that reports them, and closed ones that are still reported reopen. A repository with several default branches, or none, closes nothing until one is set. Set the default branch on the repository if the wrong one is used. For GitLab repositories whose protected branches were not known from a repository sync, protected release branches start to count with their next run, so more findings are listed; set the branch to not protected if that is not wanted. A GitHub webhook that is to report a renamed default branch at once needs the `repository` event besides `push`. Migration `repository_branch_protected_source` adds one empty column. No stored finding is changed by the upgrade.
+- Docs: server/docs/architecture/branch-only-findings.md ("Which branch is the default"), server/docs/architecture/code-scanning.md
+
+### Fixed: the results of the newest commit decide
+
+- **The results of an older commit no longer change what a newer scan of the branch found.** They can add findings, but close and reopen nothing, remove no package, and do not become the branch's last commit. The finding's timeline says "Seen again in an older commit. Not reopened."
+- **A finding that comes back is reopened by the newest scan that reports it**, whatever the clock of the runner says. The order of CI runs is the one the code host signed.
+- The next scan of the branch corrects a finding whose status did not match the newest commit.
+- Applies to GitHub and GitLab; other providers keep the order of time.
+- Docs: server/docs/architecture/branch-only-findings.md ("Which run is newer")
+
+### Fixed: Asset lifecycle opens without an error, and owner confirmation can be saved
+
+- Settings > Asset lifecycle showed "Tenant context required" at every opening, and the owner confirmation setting could be neither read nor changed since v0.35.0. Both work again.
+- Docs: none (the page works as described)
+
+### Fixed: a pentest finding offers only what works
+
+- "Add to task" was offered on a pentest finding and refused after the form was filled in, because such a finding is fixed through its campaign. It is not offered there now.
+- In the side panel, status, severity and assignee of such a finding are switched off and now say why.
+- Opening a pentest finding no longer sends a request for evidence notes that the server always refuses.
+- Docs: web/docs/finding-detail.md
+
+### Fixed: the vulnerabilities, packages and exposures lists show colour on a phone
+
+- On a phone, a vulnerability card now shows its priority, severity and the known-exploited, exploit and past-SLA signals with the same badges as the desktop row (they were plain words). A package card shows its vulnerability counts and known-exploited mark as chips, and an exposure card shows its severity and state as badges.
+- The list no longer says "No fix yet" when it only does not know a fix. The phone card says "Fix known" when a fix is known without a version (as the desktop row did), and the wording is "Fix not known" on the list, its filter, the package card and the vulnerability page.
+- Docs: none (presentation of existing lists; no behaviour or API change)
+
+### Fixed: a changed address at Google, GitHub or Microsoft no longer takes an account off an organization's domain
+
+- When an organization has proved an email domain, an account on it keeps its address when the sign-in provider sends a new one, unless the new address is on another domain of the same organization. Before, the account moved and left the organization's rules for that domain. The sign-in itself works as before. The same holds for another organization's single sign-on.
+- Docs: server/docs/architecture/sso-authentication.md, server/docs/architecture/social-login-linking.md
+
+### Fixed: queued work runs soon after the server clock ran ahead and was set back
+
+- Finding imports, notifications, ticket updates and invitation e-mails that were queued while the server clock ran hours ahead waited until the clock reached that time again. They now run within minutes after the clock is set back. A real retry delay is kept, and work that a worker had already started is not run a second time while that worker may be alive.
+- Docs: server/docs/operations/monitoring.md (the server clock ran ahead), server/docs/architecture/durable-jobs.md
+
+### Fixed: "Reopen: not fixed" on a finding that was closed automatically works
+
+- On the list of recently auto-closed findings, **Reopen: not fixed** always ended with an error and the finding stayed
+  closed. It now opens the finding again and saves your note, if you wrote one.
+- Docs: https://docs.openctem.io/user-guide/closing-findings/
+
+### Fixed: choosing a filter no longer counts as a browser error
+
+- Browsers send a harmless notice ("ResizeObserver loop completed with undelivered notifications") when a list changes its size. The console reported it as an error each time, so the browser error alert counted noise. It is left out now; every error thrown by code is still reported.
+- Docs: none (the alert and its meaning are unchanged)
+
+### Fixed: a retest or control test result is no longer chosen beforehand
+
+- Recording a retest (queue and finding panel) and recording a control test result start with no answer picked: Submit waits for a choice, and a control test says "Choose a result." under the field.
+- Docs: none (form behaviour only)
+
+### Fixed: Re-verify is not offered where it cannot run
+
+- On a finding in a repository, a leaked secret or a closed finding, Re-verify asked for a confirmation and then failed. It now stands under More, switched off, with the reason. Findings on a reachable asset keep the button.
+- Docs: web/docs/finding-detail.md
+
+### Fixed: the sensor protocol document lists every address sensors call
+
+- Six addresses were missing: the content packs a sensor downloads, the secrets of a task, and the proxy report. They are
+  described now, and a check compares the list with the routes the server starts with.
+- Docs: none (server/api/openapi/sensor-protocol-v2.yaml is the document)
+
+### Fixed: The audit log names the person for every scan action
+
+- Activating, pausing, disabling and deleting several scans at once now records who did it, one entry for each scan. Before, these entries had no person.
+- "Save as scan" writes an entry. An entry about a refused target names who asked, also for scan commands.
+- Docs: server/docs/architecture/security-overview.md
+
+### Fixed: A scan names only asset groups the person can read
+
+- Creating, importing or changing a scan, and the previews in the scan form, now treat an asset group outside the person's data access like a group that does not exist. Groups already on a scan stay when it is saved again, and people with access to all assets see no difference.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Fixed: downloaded scanner templates keep their name
+
+- The name of the downloaded file is written so that quotes, line breaks and letters outside English in a template's name arrive as they are.
+- Docs: none (the address and the content of the download are unchanged)
+
+### Fixed: a ticket several findings share stays open until the last one is done
+
+- Closing one finding, or claiming its fix, no longer closes a Jira or GitHub issue that another finding still needs. This includes the issue of a duplicate, which belongs to the finding that stays.
+- When the last finding is done the issue moves by your mapping: as fixed when any of them was fixed, otherwise by the last verdict.
+- On Jira an issue that stays gets one comment, when the connection posts comments.
+- Docs: server/docs/specs/shared-ticket.md, server/docs/architecture/ticketing-integration.md, server/docs/architecture/github-issue-ticketing.md
+
+### Fixed: the SIEM settings page no longer says that scans are forwarded
+
+- Settings, Integrations, SIEM listed scans among the events forwarded to Splunk. No scan start or end is sent; findings, exposures and missed SLA deadlines are.
+- Docs: server/docs/how-to/configure-siem.md
+
+### Fixed: Six places that did not follow the rules their neighbours follow
+
+- Importing a scan file that can close findings now asks for the same re-verification as closing them in bulk, when the organization has turned that on. Previews, people who may not verify findings, and API keys are not asked.
+- Stopping an organization's scheduled deletion asks for the sign-in that organization requires. A rule nobody can meet while it is closed, such as single sign-on, is replaced by a fresh sign-in, so an owner is never locked out.
+- A sensor that was revoked stays revoked: a change made at the same moment is refused.
+- A repository name typed by hand is always read as one repository at GitHub, Bitbucket and Azure DevOps, also when creating issues.
+- A failed bulk sync of repositories and a failed CSV import answer with a plain sentence; the technical cause is in the log.
+- Content catalog, wordlists and detection rules follow the Scanner Templates module: hidden and refused when an organization turned it off.
+- **Upgrade note:** organizations without that module (it is not part of the Minimal, Asset Inventory and Compliance presets) no longer see these three pages. Nothing is deleted, scans keep running, and enabled wordlists and rules keep being used. Turn on Scanner Templates in Settings, Modules to see or change them.
+- Docs: server/docs/architecture/organization-deletion.md, server/docs/architecture/wordlists.md, server/docs/architecture/finding-import.md
+
+### Fixed: the system watch tells about stopped services and failed backups, and tries again until a message is accepted
+
+- Platform administrators now get a message when a service (Redis, web app, gateway) does not answer for 2 minutes, when every sensor is offline, when a backup run failed although the newest backup is young, and when a check that worked before gives no value any more.
+- A message counts as sent only when the mail server or the alert webhook accepted it; otherwise the next check sends it again. A restart no longer repeats messages. No migration: what was sent is kept in the platform setting `system_watch.state`.
+- After the server clock ran ahead and was set back, times stored meanwhile no longer keep the watch silent, and a backup time in the future counts as "gives no value".
+- **Upgrade note:** a warning that already stands is sent once more after the upgrade.
+- Docs: server/docs/operations/monitoring.md (Built-in Health page)
+
+### Fixed: a "Saved" message no longer covers the Save button
+
+- On settings pages, messages now stand above the bar with Discard and Save while that bar is shown.
+- Docs: none (layout)
+
+### Fixed: "Top risks" starts with the most severe findings
+
+- The executive summary ranked findings of the same priority by exploit likelihood only, so Low and Informational findings could stand above Critical ones. It now ranks by priority, then severity, then exploit likelihood, like "Fix next". The export follows the same order.
+- Docs: none (ordering of an existing list)
+
+### Fixed: triage asks before it sends a retest
+
+- The Retest button and the `r` key in triage ask the same question as the finding page before scan traffic goes to the target. Retest is off, with the reason, when a retest would not run now.
+- Docs: server/docs/architecture/findings-triage-mode.md
+
+### Fixed: a few sentences that were not true
+
+- "Raised by Crown jewel" stood on every finding of a crown jewel. It now stands only where the crown jewel decided the priority.
+- After an import, the note about VEX statements said "dry run mode", as if nothing had been saved. It now says that this platform records the statements only.
+- The form of a compensating control said its percentage is for reference only. It now says what the percentage does to priorities and to the assets' risk score.
+- The forms of a business unit and a business service now say that at Critical their assets count as crown jewels when findings are ranked.
+- Docs: server/docs/architecture/priority-explainability.md
+
+### Fixed: keyboard focus stays in place after a window closes
+
+- After Escape closes a dialog, side panel or confirmation that was opened from a menu, focus goes back to the button that opened the menu, not to the start of the page.
+- Docs: none (visual fix, no behaviour change)
+
+### Fixed: Undo is offered only where it works
+
+- After Confirm, the message offered Undo, and pressing it always failed because a confirmed finding cannot go back to New. The message now has no Undo where there is no way back.
+- In Triage, Undo skipped such a finding without a word and undid an older decision instead. It now says which finding was not undone and what it stays as; press Undo again for the decision before it.
+- Docs: server/docs/architecture/findings-triage-mode.md
+
+### Fixed: a failed last-login write no longer fails the request
+
+- With sign-in through Keycloak the last login is written once a day. When that write failed, the request ended with an internal error. It now goes on with the account already read, and an account that is not active is still refused.
+- Docs: none (error handling of an existing step)
+
+### Fixed: Settings > AI says why the AI triage button is missing
+
+- The page names every reason findings show no AI triage button, and what to do: AI triage is off, the AI source is Off, no provider is set up, an own provider that is not allowed or not complete, the allowance is used up, or your role does not include it.
+- **Source** says "Not set up" while the platform has no AI provider, also when AI triage is off. It said "Platform AI" before.
+- `GET /findings/ai-triage/config` adds `platform_configured`.
+- Docs: server/docs/architecture/ai-triage.md
+
 ## v0.36.2 (2026-12-24)
 
 ### Upgrade notes

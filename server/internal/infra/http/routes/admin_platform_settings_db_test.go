@@ -23,6 +23,7 @@ import (
 
 const (
 	routeCaptchaSecret = "0x4AAAAAAAroute-test-secret"
+	routeCaptchaAway   = "0x4AAAAAAAroute-test-away"
 	routeAIKey         = "sk-route-test-key-0123456789"
 )
 
@@ -43,6 +44,16 @@ func platformSettingsHarness(t *testing.T, envCaptcha bool) *chainHarness {
 			envSite, envSecret = "0x4AAAAAAAenv-site", "0x4AAAAAAAenv-secret"
 		}
 		ps.Captcha = platformcaptcha.NewService(repo, cipher, rec, envSite, envSecret, nil)
+		// No request leaves the test: only the test's own secret is known.
+		ps.Captcha.SetSecretChecker(func(_ context.Context, secret string) platformcaptcha.SecretCheck {
+			switch secret {
+			case routeCaptchaSecret:
+				return platformcaptcha.SecretValid
+			case routeCaptchaAway:
+				return platformcaptcha.SecretUnreachable
+			}
+			return platformcaptcha.SecretInvalid
+		})
 		ps.AI = platformai.NewService(repo, cipher, rec, false, "", "", nil)
 		ps.StorageQuota = storagequota.NewService(repo, nil, rec, 20480)
 		ps.FeedLimits = feedlimits.NewService(repo, rec, nil)
@@ -91,6 +102,20 @@ func TestAdminCaptchaSettings_Routes_DB(t *testing.T) {
 	noReason := map[string]any{"site_key": "0x4AAAAAAAroute-site", "secret": routeCaptchaSecret, "version": 0}
 	if code, _ := super.do(http.MethodPut, path, noReason, true); code != http.StatusBadRequest {
 		t.Fatalf("without a reason: %d", code)
+	}
+	// A secret the CAPTCHA service does not know is refused; one that could
+	// not be checked asks for a deliberate save and is not saved.
+	with := func(secret string) map[string]any {
+		return map[string]any{"site_key": "0x4AAAAAAAroute-site", "secret": secret, "reason": "protect sign-up", "version": 0}
+	}
+	if code, resp := super.do(http.MethodPut, path, with("0x4AAAAAAAroute-wrong"), true); code != http.StatusBadRequest || strings.Contains(resp, "route-wrong") {
+		t.Fatalf("unknown secret: %d %s", code, resp)
+	}
+	if code, resp := super.do(http.MethodPut, path, with(routeCaptchaAway), true); code != http.StatusConflict || !strings.Contains(resp, "CAPTCHA_SECRET_UNCHECKED") {
+		t.Fatalf("unchecked secret: %d %s", code, resp)
+	}
+	if code, resp := super.do(http.MethodGet, path, nil, false); code != http.StatusOK || !jsonHasBool(resp, "secret_set", false) {
+		t.Fatalf("a refused save changed the keys: %d %s", code, resp)
 	}
 	code, resp := super.do(http.MethodPut, path, body, true)
 	if code != http.StatusOK || strings.Contains(resp, routeCaptchaSecret) || !jsonHasBool(resp, "secret_set", true) {

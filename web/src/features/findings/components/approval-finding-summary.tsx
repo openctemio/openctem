@@ -9,6 +9,7 @@ import { useFindingApi } from '@/features/findings/api/use-findings-api'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
+import { maskSensitiveText } from '@/lib/mask-sensitive'
 
 /**
  * What an approver decides on: the finding behind a request, shown inside the
@@ -31,7 +32,7 @@ export function ApprovalFindingSummary({
   // One read of the finding the dialog is about (the list row carries only
   // the title). The API applies the caller's data scope to it.
   const { data: finding, isLoading } = useFindingApi(findingId)
-  const title = toDisplayText(finding?.title ?? findingTitle ?? '', 300).trim()
+  const title = toDisplayText(maskSensitiveText(finding?.title || findingTitle || ''), 300).trim()
   const assetName = finding?.asset?.name ? toDisplayText(finding.asset.name, 200) : ''
   const reason = justification ? toDisplayBlock(justification, 4000) : ''
 

@@ -400,12 +400,12 @@ func TestExceptionAudit_CreatedAndDecidedAlone_DB(t *testing.T) {
 		t.Fatalf("a refused creation was recorded")
 	}
 	h.createRule(a, "false_positive", "test_or_example_code", "go.audit", http.StatusCreated)
-	if c, d := countAudit(h.authzPolicyHarness, org, "suppression_rule.created"), countAudit(h.authzPolicyHarness, org, "suppression_rule.approved_alone"); c != 1 || d != 0 {
+	if c, d := countAudit(h.authzPolicyHarness, org, "suppression_rule.created"), countAudit(h.authzPolicyHarness, org, "suppression_rule.approved"); c != 1 || d != 0 {
 		t.Fatalf("waiting exception: created %d, decided alone %d", c, d)
 	}
 	h.levels(org, "off", "off")
 	h.createRule(a, "false_positive", "test_or_example_code", "go.audit", http.StatusCreated)
-	rows := h.auditRows(org, "suppression_rule.approved_alone")
+	rows := h.auditRows(org, "suppression_rule.approved")
 	if len(rows) != 1 || rows[0].severity != "high" || rows[0].actor != a.id {
 		t.Fatalf("decided alone: %+v", rows)
 	}

@@ -43,8 +43,12 @@ Rules follow the organization's approval policy (RFC-111,
   matched asset), the rule is stamped `single` (0 approvals) and approved at
   once by its requester at creation (`Service.approveAlone`: the policy is
   judged again under the rule's lock, the sign-off and the approval are one
-  transaction, the rule's audit records it with `decided_alone`). An
+  transaction, the rule's audit and the organization's audit log record it
+  with `decided_alone`). An
   organization cell above the platform default still applies.
+  A rule that is already waiting is never decided alone: when its requester's
+  own approval failed at creation, or the level was relaxed afterwards, one
+  other eligible person approves it (`Result.ForWaiting`).
 - **Who approves:** members with `findings:suppressions:approve` (owners and
   admins included), never the requester or a person who changed what the
   waiting rule matches (its rule id, tool or path; both except the lone-owner
@@ -69,8 +73,8 @@ Rules follow the organization's approval policy (RFC-111,
 
 The audit log also has `suppression_rule.created` (who requested the rule and
 what it matches) and, when the levels let the requester put it in force without
-another person, at creation or by an edit, `suppression_rule.approved_alone`
-(High). A request made by a pipeline is recorded in the rule's own trail only.
+another person, at creation or by an edit, `suppression_rule.approved` with
+`decided_alone` (High). A request made by a pipeline is recorded in the rule's own trail only.
 
 ### A rule in force follows the levels of today
 
@@ -85,7 +89,8 @@ finding appears than the rule was approved for:
 
 - the rule keeps what it closed and closes no new finding it is short for;
 - the CI gate counts such a finding too, and its reason says that an exception
-  matches but a second approval is missing (`exception_short`), without naming
+  matches but a second approval is missing (`exception_short`; the one line of
+  a library says for how many of its vulnerabilities), without naming
   the exception: the verdict reaches pipeline logs. The run's page in the
   console names it for a reader with `findings:suppressions:read`;
 - `GET /api/v1/suppressions/{id}` returns `needs_tier` and
@@ -196,6 +201,29 @@ approved, rejected or deleted again (409), and is hidden from the default list.
 `GET /suppressions/{id}` still returns one, read only. Its `finding_suppressions`
 rows stay as the record of what it hid. The tenant audit log also gets
 `suppression_rule.deleted`.
+
+## What the audit log records
+
+Every step of a rule is one entry in the organization's audit log, on the
+resource `suppression_rule`:
+
+| Step | Action | Carries |
+|---|---|---|
+| Created by a person | `suppression_rule.created` | the rule's fields |
+| Edited while pending | `suppression_rule.updated` | the changed fields, before and after |
+| Approved | `suppression_rule.approved`, `.signed`, `.self_approved` | findings changed; `decided_alone` when approved at creation |
+| Rejected | `suppression_rule.rejected` | the requester; the reason is on the rule |
+| Review flag cleared | `suppression_rule.reviewed` | the flag, before and after |
+| Reached its end | `suppression_rule.expired` | the end; the actor is `system` |
+| Deleted | `suppression_rule.deleted` | who |
+
+Requests a repository's own files make in CI are one entry per run
+(`ci_run.exceptions_requested`), not one per rule. The rule's own trail
+(`suppression_rule_audit`) is written in the transaction of each step; the audit
+log entry follows it, and a failed write is logged as a warning (the step stays).
+The note and the rejection reason are free text and are never copied to the audit
+log. In names, rule ids, tools and patterns, secrets in a known format are masked
+there; any other text is copied as it is.
 
 ## Security
 

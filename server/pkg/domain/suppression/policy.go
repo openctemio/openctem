@@ -191,7 +191,7 @@ func (s *Service) judgeSignoff(ctx context.Context, rule *Rule, signer shared.ID
 	if raised && res.Needed.Rank() <= rule.RaisedFrom().Rank() {
 		return res, SignoffDecision{}, ErrRuleNotPending
 	}
-	res = res.ByAnotherPerson()
+	res = res.ForWaiting()
 	if raised {
 		prior = earlierApprovals(rule, res, prior)
 	}

@@ -129,6 +129,7 @@ func exclusionService(t *testing.T, m scangov.Mode) (*scope.Service, *mockExclus
 	t.Helper()
 	tr, er := newMockTargetRepo(), newMockExclusionRepo()
 	svc := scope.NewService(tr, er, newMockAssetRepo(), logger.NewNop())
+	svc.SetCoverage(nil, fixedScope{})
 	svc.SetStepUpGate(passGate{})
 	svc.SetGovernance(fixedMode{m})
 	return svc, er

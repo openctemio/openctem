@@ -30,6 +30,8 @@ and confirm Splunk receives it.
 > Outbound Splunk is delivered as a **notification provider** (same dispatch path
 > as Slack/Teams/email), categorized as a notification — so it forwards the
 > platform's notification stream, not a separate raw event feed.
+> New findings, new exposures and missed SLA deadlines are on by default. A scan that
+> starts or ends sends no notification.
 
 ## Inbound — SIEM detections (unavailable)
 

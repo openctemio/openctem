@@ -161,8 +161,11 @@ func TestExceptionEditors_EditMakesItOnePerson_DB(t *testing.T) {
 	if st := h.findingStatus(low); st != "false_positive" {
 		t.Fatalf("matched finding: %s", st)
 	}
-	if n := countAudit(h.authzPolicyHarness, org, "suppression_rule.approved_alone"); n != 1 {
+	if n := countAudit(h.authzPolicyHarness, org, "suppression_rule.approved"); n != 1 {
 		t.Fatalf("decided alone, recorded %d times", n)
+	}
+	if v := h.auditMeta(org, "suppression_rule.approved", r.ID, "decided_alone"); v != "true" {
+		t.Fatalf("decided_alone = %q", v)
 	}
 
 	h.matchedFinding(org, "go.serious.b", "critical")

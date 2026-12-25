@@ -26,7 +26,7 @@ func hostileFinding(t *testing.T) *vulnerability.Finding {
 }
 
 func TestBuildIssueBody_ScannerTextIsCodeOnly(t *testing.T) {
-	body := buildIssueBody(hostileFinding(t))
+	body := buildIssueBody(hostileFinding(t), DataFlowSection{})
 
 	// Location: one code span whose fence the path cannot close.
 	const locationSpan = "**Location:** `` src/`<img src=x>`/[a](https://evil.test).go:3 ``"

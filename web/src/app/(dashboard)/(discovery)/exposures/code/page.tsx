@@ -5,6 +5,7 @@ import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { PageHeader, PageStack, EmptyState, ErrorState } from '@/features/shared'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
+import { isPartUnavailable } from '@/features/dashboard/lib/stats-parts'
 import { useFindingTypeStats } from '@/features/exposures/hooks'
 import {
   ChartCard,
@@ -27,7 +28,7 @@ export default function CodeWeaknessesPage() {
   const { currentTenant } = useTenant()
   const tenantId = currentTenant?.id || null
   // Org-wide finding trend has no per-type variant.
-  const { stats, isLoading: dashboardLoading } = useDashboardStats(tenantId)
+  const { stats, isLoading: dashboardLoading, mutate: retryStats } = useDashboardStats(tenantId)
   // Type-scoped finding stats: code weaknesses come from static analysis.
   const {
     stats: typeStats,
@@ -99,6 +100,8 @@ export default function CodeWeaknessesPage() {
                 <SeverityDonut bySeverity={typeStats.bySeverity} />
               </ChartCard>
               <ChartCard
+                unavailable={isPartUnavailable(stats, 'finding_trend')}
+                onRetry={() => void retryStats()}
                 title={t('exposures.type.findingTrend', 'Finding trend')}
                 description={t(
                   'exposures.type.trendDescription',

@@ -261,7 +261,7 @@ func collect(fset *token.FileSet, n ast.Node, prefix string, visit func(op Op, r
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
-		s, ok := pathArg(call.Args[0])
+		s, ok := PathArg(call.Args[0])
 		if !ok {
 			return true
 		}
@@ -282,10 +282,14 @@ func collect(fset *token.FileSet, n ast.Node, prefix string, visit func(op Op, r
 	})
 }
 
-// pathArg resolves a route path argument: a string literal, or one of the
-// protov2 constants that name the sensor protocol mounts.
-func pathArg(e ast.Expr) (string, bool) {
+// PathArg resolves a route path argument: a string literal, one of the
+// protov2 constants that name the sensor protocol mounts, or a "+" of those.
+func PathArg(e ast.Expr) (string, bool) {
 	switch v := e.(type) {
+	case *ast.BinaryExpr:
+		left, okLeft := PathArg(v.X)
+		right, okRight := PathArg(v.Y)
+		return left + right, v.Op == token.ADD && okLeft && okRight
 	case *ast.BasicLit:
 		if v.Kind != token.STRING {
 			return "", false

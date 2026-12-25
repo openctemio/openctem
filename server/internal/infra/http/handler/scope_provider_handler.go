@@ -47,6 +47,9 @@ type ScopeProviderGroupResponse struct {
 	EntryCount int                              `json:"entry_count"`
 	Entries    []ScopeProviderEntryResponse     `json:"entries"`
 	Confirmed  []ScopeProviderConfirmedResponse `json:"confirmed"`
+	// ChangeAccess: all when the caller may answer for every entry of the
+	// provider, none when that needs access to all assets.
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,none"`
 }
 
 // ScopeProviderAddressesResponse is the card.
@@ -110,7 +113,7 @@ func (h *ScopeHandler) ListProviderAddresses(w http.ResponseWriter, r *http.Requ
 	out := ScopeProviderAddressesResponse{DatasetVersion: card.DatasetVersion, Holding: card.Holding,
 		Groups: make([]ScopeProviderGroupResponse, 0, len(card.Groups))}
 	for _, g := range card.Groups {
-		gr := ScopeProviderGroupResponse{Provider: g.Provider, Class: g.Class, EntryCount: len(g.Entries),
+		gr := ScopeProviderGroupResponse{Provider: g.Provider, Class: g.Class, EntryCount: len(g.Entries), ChangeAccess: string(g.Access),
 			Entries:   make([]ScopeProviderEntryResponse, 0, len(g.Entries)),
 			Confirmed: make([]ScopeProviderConfirmedResponse, 0, len(g.Confirmed))}
 		for _, e := range g.Entries {

@@ -144,6 +144,11 @@ func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, bran
 			return swept[""], err
 		}
 	}
+	if err := r.NoteNotRechecked(ctx, tenantID, map[string][]shared.ID{
+		keptChecksChanged: swept[keptChecksChanged], keptChecksUnknown: swept[keptChecksUnknown],
+	}); err != nil {
+		return swept[""], err
+	}
 	return swept[""], nil
 }
 

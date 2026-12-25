@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -113,14 +114,44 @@ func SuspiciousAnswer(v any) bool {
 // stand in a word with Latin ones, so that the patterns see what a reader
 // sees. A word in one alphabet is a word of its language and stays.
 func plainLetters(s string) string {
-	return mixedWord.ReplaceAllStringFunc(norm.NFKC.String(s), func(word string) string {
-		return strings.Map(func(r rune) rune {
-			if latin, ok := lookAlikes[r]; ok {
-				return latin
-			}
-			return r
-		}, word)
+	// Only a letter that changes gets a mark, and CleanForModel takes it out: it
+	// keeps a credential apart from a letter that becomes an ordinary one.
+	s = joined(s, func(r rune) string {
+		if r < utf8.RuneSelf {
+			return ""
+		}
+		if plain := norm.NFKC.String(string(r)); plain != string(r) {
+			return plain
+		}
+		return ""
 	})
+	return mixedWord.ReplaceAllStringFunc(norm.NFKC.String(s), func(word string) string {
+		return joined(word, func(r rune) string {
+			if latin, ok := lookAlikes[r]; ok {
+				return string(latin)
+			}
+			return ""
+		})
+	})
+}
+
+// joined puts what plain gives in the place of a character; "" leaves it.
+func joined(s string, plain func(rune) string) string {
+	const mark = "\u200b"
+	var b strings.Builder
+	last := 0
+	for i, r := range s {
+		if to := plain(r); to != "" {
+			b.WriteString(s[last:i] + mark + to + mark)
+			last = i + utf8.RuneLen(r)
+		}
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	out, _ := safetext.CleanForModel(b.String())
+	return out
 }
 
 // mixedWord is a word with letters of both alphabets.
