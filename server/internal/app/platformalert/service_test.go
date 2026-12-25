@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	cst "github.com/openctemio/openctem/server/internal/app/consolesetting/consolesettingtest"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 type receiver struct {
@@ -100,6 +101,18 @@ func TestAddressValidation(t *testing.T) {
 	internal := "https://127.0.0.1/hook"
 	if _, err := svc.Update(context.Background(), actor, Input{Enabled: true, URL: &internal, Reason: "x"}, 0, "", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("internal address: %v", err)
+	}
+	// A mistyped name and a private address are different mistakes: the owner
+	// fixes the spelling, or opens the range.
+	for want, refusal := range map[error]error{
+		ErrHostNotFound: httpsec.ErrUnresolvable, ErrHostBlocked: httpsec.ErrBlockedDestination,
+	} {
+		svc.SetHTTPClient(nil, func(string) error { return refusal })
+		secret := "https://hooks.example.com/T0KEN"
+		_, err := svc.Update(context.Background(), actor, Input{Enabled: true, URL: &secret, Reason: "x"}, 0, "", "")
+		if !errors.Is(err, want) || !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "T0KEN") {
+			t.Fatalf("%v: got %v, want %v", refusal, err, want)
+		}
 	}
 	if _, err := svc.Update(context.Background(), actor, Input{Enabled: true, Reason: "x"}, 0, "", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("on without an address: %v", err)

@@ -2236,6 +2236,7 @@ tenant_idle_lifecycle.policy_set_by
 tenant_invitations.accepted_at
 tenant_invitations.access_expires_at
 tenant_invitations.access_expiry_reason
+tenant_invitations.email_accepted_at
 tenant_invitations.invitee_kind
 tenant_invitations.last_sent_at
 tenant_invitations.revoked_at

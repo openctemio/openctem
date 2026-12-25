@@ -304,7 +304,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	// Four-eyes approvals of the console's catastrophic actions: every
 	// request and decision e-mails the administrators like a roster change.
-	adminApprovals := adminapproval.NewService(postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB)), repos.Admin, repos.AdminAuditLog, log)
+	// On the console pool: the app role may not read the approvals.
+	adminApprovalRepo := postgres.NewAdminApprovalRepository(adminDBOf(repos, deps.DB))
+	adminApprovals := adminapproval.NewService(adminApprovalRepo, repos.Admin, repos.AdminAuditLog, log)
 	adminApprovals.SetNotifier(adminConsoleSvc)
 	if svc.PrivateDestinations != nil {
 		adminApprovals.SetNetworksDescriber(svc.PrivateDestinations.DescribeOpening)
@@ -1017,7 +1019,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Docs: handler.NewDocsHandler("api/openapi/swagger.yaml"),
 
 		// Admin Auth (API Key authentication for Admin UI)
-		AdminAuth: handler.NewAdminAuthHandler(log),
+		AdminAuth: handler.NewAdminAuthHandler(log).WithApprovals(adminApprovalRepo.Waiting),
 		AdminOrganization: handler.NewAdminOrganizationHandler(repos.AdminOrg, svc.Tenant, repos.User, v, log).WithUserProvisioning(svc.UserProvisioning).WithStepUp(adminConsoleSvc).
 			WithRosterNotifier(adminConsoleSvc).
 			WithEmailDelivery(func() bool { return svc.Email != nil && svc.Email.IsConfigured() }).
@@ -1029,7 +1031,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			func(ctx context.Context) (postgres.OpsSnapshot, error) {
 				return postgres.ReadOpsSnapshot(ctx, deps.DB.DB)
 			},
-			repos.Admin, shippedSchemaVersion(log), log),
+			repos.Admin, shippedSchemaVersion(log), log).
+			WithApprovals(adminApprovalRepo.Waiting),
 		AdminPlatformUser: handler.NewAdminPlatformUserHandler(
 			postgres.NewPlatformUserDirectory(deps.DB),
 			newPlatformUserService(repos, svc, cfg, deps.DB, log),

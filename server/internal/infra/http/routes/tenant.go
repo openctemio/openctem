@@ -330,6 +330,8 @@ func registerOrganizationMemberRoutes(router Router, localAuth *handler.LocalAut
 		// same gate as creating an invitation.
 		router.Group("/api/v1/organization/invitations", func(r Router) {
 			r.POST("/preview", tenantH.PreviewInvitation, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
+			// What became of the e-mail: handed over, refused or not known.
+			r.GET("/{invitation_id}/email", tenantH.GetInvitationEmail, middleware.RequireAdmin(), middleware.Require(permission.MembersInvite))
 		}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 	}
 	if tenantH != nil {

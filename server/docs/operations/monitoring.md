@@ -359,7 +359,7 @@ older than 12 hours), `import_refused` or `import_failing` (the bundle or a
 feed import is refused or keeps failing), `volume_low` (far fewer CVEs than usual for the weekday in each of the last two
 24-hour windows). The administrators also get an e-mail and every
 user sees a banner while data is stale. Open System, Threat intelligence in
-the platform console: the banner there names the feed and the cause. For
+the platform console: the line at the top opens to the feed and the cause. For
 `data_stale` on the bundle with a clean import, the publisher has not released
 recently: check the newest release of the bundle repository. In relay mode
 check the relay sensor first.

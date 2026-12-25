@@ -13,6 +13,7 @@ import {
   SettingChangedLine,
   handleSaveConflict,
 } from './console-setting-parts'
+import { MailText } from './mail-text'
 
 export interface EmailRelayFormProps {
   settings: EmailRelaySettings
@@ -130,10 +131,7 @@ export function EmailRelayForm({ settings, canEdit, onSaved }: EmailRelayFormPro
         onOpenChange={setConfirmOpen}
         destructive={mode === 'on'}
         title={t('admin.emailRelay.confirmTitle', 'Change who sends organization mail?')}
-        desc={t(
-          'admin.emailRelay.confirmDesc',
-          'Applies at once to every organization. Recorded in the admin audit log and sent to every administrator.'
-        )}
+        desc={<MailText k="admin.emailRelay.confirmDesc" />}
         confirmText={t('admin.emailRelay.confirmButton', 'Save mail setting')}
         onConfirm={save}
       />

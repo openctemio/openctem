@@ -237,5 +237,7 @@
   "errors.title.readOnly": "Read-only",
   "errors.title.server": "Server error",
   "errors.title.signIn": "Sign-in needed",
-  "errors.title.validation": "Check the entered values"
+  "errors.title.validation": "Check the entered values",
+  "errors.tooManyAttempts.minutes": "Too many attempts. Try again in {count, plural, one {# minute} other {# minutes}}.",
+  "errors.tooManyAttempts.seconds": "Too many attempts. Try again in {count, plural, one {# second} other {# seconds}}."
 }

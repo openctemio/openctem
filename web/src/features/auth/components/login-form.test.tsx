@@ -343,6 +343,33 @@ describe('LoginForm two-factor step', () => {
     )
   })
 
+  it('says how long to wait after too many attempts, on both steps', async () => {
+    loginAction
+      .mockResolvedValueOnce({
+        success: false,
+        code: 'RATE_LIMIT_EXCEEDED',
+        retryAfter: '17',
+        error: 'SERVER SENTENCE',
+      })
+      .mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    const user = await signIn()
+    expect(await screen.findByTestId('login-notice')).toHaveTextContent(
+      'Too many attempts. Try again in 17 seconds.'
+    )
+
+    verifyMfaAction.mockResolvedValueOnce({
+      success: false,
+      code: 'RATE_LIMIT_EXCEEDED',
+      retryAfter: '120',
+      error: 'SERVER SENTENCE',
+    })
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await user.type(await screen.findByLabelText('Authentication code'), '000000')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again in 2 minutes.'
+    )
+  })
+
   // UX-209: the second-factor miss that locks the account (the password was
   // right, so the lock is known to this person) says until when; the
   // password step never says "locked" but explains the lock after a few
