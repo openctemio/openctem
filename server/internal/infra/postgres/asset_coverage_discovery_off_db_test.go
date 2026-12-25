@@ -53,6 +53,15 @@ func TestAssetCoverageReconcile_DiscoveryOff(t *testing.T) {
 			t.Errorf("%s: %d discovery checks due, want 2", name, due)
 		}
 	}
+	// An entry with an end date follows the same stored switch: on for one
+	// added today, off for those an earlier upgrade switched off.
+	hopExec(t, db, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, expires_at) VALUES ($1, 'domain', '*.trial.example.com', 'active', now() + interval '14 days')`, h.tenant)
+	hopExec(t, db, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, expires_at, discovery) VALUES ($1, 'domain', '*.oldtrial.example.com', 'active', now() + interval '14 days', false)`, h.tenant)
+	for name, want := range map[string]int{"trial.example.com": 2, "oldtrial.example.com": 0} {
+		if due, rest := discovers(root(name)); due != want || rest == 0 {
+			t.Errorf("%s: %d discovery checks due and %d others, want %d and some", name, due, rest, want)
+		}
+	}
 	hopExec(t, db, `UPDATE scope_targets SET discovery = true WHERE tenant_id = $1 AND pattern = '*.off.example.com'`, h.tenant)
 	if due, _ := discovers(off); due != 2 {
 		t.Errorf("switched on again: %d discovery checks due, want 2", due)

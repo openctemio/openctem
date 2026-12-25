@@ -240,6 +240,13 @@ the next batch. Only the coverage run's own trigger can skip zone routing
 (an unexported context marker), and every other gate check still applies.
 Without zones, or for an active capability, nothing changes.
 
+The two rules that look for subdomains read the entry's stored `discovery`
+switch (`PUT /api/v1/scope/targets/{id}`; the console has no control for
+it). It is on for every entry added without saying otherwise, with or without
+an end date, and off for entries that had an end date when the switch was
+introduced. The certificate watch is stricter: it follows permanent entries
+only.
+
 **Subdomain enumeration (`enumerate.subdomains`).** A `domain` asset gets
 `enumerate.subdomains` every 7 days, next to the daily passive
 `discover.subdomains`. It is an active stage (T1): every candidate is a DNS

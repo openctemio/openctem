@@ -66,7 +66,7 @@
   "assetCoverage.reason.refused": "refused by the scope check",
   "assetCoverage.reason.resolver_failed": "the DNS lookup failed; checked again later",
   "assetCoverage.reason.resolves": "the name does not resolve",
-  "assetCoverage.reason.scope_entry": "no scope entry with discovery on covers it",
+  "assetCoverage.reason.scope_entry": "no scope entry that looks for new names covers it",
   "assetCoverage.reason.sensor_offline": "the sensors with the tool are offline",
   "assetCoverage.reason.sensor_outdated": "the sensors with the tool run a version that is too old",
   "assetCoverage.reason.shared_edge_address": "an address on a shared edge network: discovery runs on the host name",
