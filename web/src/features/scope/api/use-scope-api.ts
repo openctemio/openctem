@@ -14,6 +14,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
 import { handleApiError } from '@/lib/api/error-handler'
+import { invalidateScanZonesCache } from '@/lib/api/scan-zone-hooks'
 import { useTenant } from '@/context/tenant-provider'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import type {
@@ -791,6 +792,11 @@ export async function invalidateScopeCache() {
   await mutate((key) => typeof key === 'string' && key.includes('/scope'), undefined, {
     revalidate: true,
   })
+}
+
+/** After a choice of sensor was saved or applied: the scan zones changed too. */
+export async function invalidateScopeAndZonesCache() {
+  await Promise.all([invalidateScopeCache(), invalidateScanZonesCache()])
 }
 
 /**

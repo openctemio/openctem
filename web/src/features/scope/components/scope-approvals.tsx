@@ -36,6 +36,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   approveScopeTarget,
   decideScopeExclusion,
+  invalidateScopeAndZonesCache,
   invalidateScopeCache,
   rejectScopeTarget,
   remindScopeApprovers,
@@ -236,7 +237,9 @@ export function ScopeApprovals() {
         )
       }
     }
-    await invalidateScopeCache()
+    const sensorJoins =
+      approve && list.some((c) => c.kind === 'entry' && c.item.sensor === 'on_approval')
+    await (sensorJoins ? invalidateScopeAndZonesCache() : invalidateScopeCache())
     setDecided((n) => n + 1)
     setPendingReject(null)
     setPendingApprove(null)

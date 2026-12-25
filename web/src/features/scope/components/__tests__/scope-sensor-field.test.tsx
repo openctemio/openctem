@@ -35,6 +35,12 @@ vi.mock('@/lib/api/sensor-hooks', async (orig) => ({
   }),
 }))
 
+const zones = vi.hoisted(() => ({ refresh: vi.fn(async () => {}) }))
+vi.mock('@/lib/api/scan-zone-hooks', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/scan-zone-hooks')>()),
+  invalidateScanZonesCache: zones.refresh,
+}))
+
 const { ScopeEntryDialog } = await import('../scope-entry-dialog')
 const { ScopeSensorHint } = await import('../scope-sensor-field')
 
@@ -73,6 +79,7 @@ beforeEach(() => {
   fleet.items = [A]
   toast.success.mockReset()
   toast.warning.mockReset()
+  zones.refresh.mockClear()
   api.get.mockReset().mockResolvedValue(settings)
   api.post.mockReset().mockImplementation((url: string, body: { items?: Item[] }) => {
     if (url.endsWith('/reach'))
@@ -109,6 +116,8 @@ describe('the sensor line of the scope dialog', () => {
     await add(user)
     await waitFor(() => expect(created()).toHaveLength(1))
     expect(created()[0][1]).toMatchObject({ pattern: '10.1.0.0/16', sensor_id: 'a' })
+    // The scan zones page shows the new zone.
+    await waitFor(() => expect(zones.refresh).toHaveBeenCalled())
   })
 
   it('asks for a choice between several, and Choose later sends none', async () => {
@@ -129,6 +138,7 @@ describe('the sensor line of the scope dialog', () => {
     await add(user)
     await waitFor(() => expect(created()).toHaveLength(1))
     expect(created()[0][1].sensor_id).toBeUndefined()
+    expect(zones.refresh).not.toHaveBeenCalled()
   })
 
   it('says to add a sensor when there is none, and still saves', async () => {
@@ -195,6 +205,32 @@ describe('the hint on an entry', () => {
       expect(api.post).toHaveBeenCalledWith('/api/v1/scope/targets/e1/sensor', { sensor_id: 'a' })
     )
     expect(toast.success).toHaveBeenCalledWith('Sensor saved')
+  })
+
+  it.each([
+    ['applied', 'active', true],
+    ['on_approval', 'pending', true],
+    ['not_needed', 'active', true],
+    ['not_needed', 'pending', true],
+    ['not_needed', 'inactive', false],
+    ['not_needed', 'rejected', false],
+    ['not_needed', 'expired', false],
+  ] as const)('answer %s on an entry that is %s: saved %s', async (sensor, status, saved) => {
+    api.post.mockResolvedValue({ ...entry, status, sensor })
+    const user = userEvent.setup({ delay: null })
+    wrap(<ScopeSensorHint entry={entry} />)
+    await user.click(screen.getByRole('button', { name: 'Choose sensor' }))
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    if (saved) {
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Sensor saved'))
+      return
+    }
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'This entry is not in effect any more, so no sensor was saved.'
+      )
+    )
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('has no button without the right', () => {

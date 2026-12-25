@@ -754,6 +754,7 @@
   "scope.sensor.listFailed": "The sensors could not be loaded. You can choose one later.",
   "scope.sensor.missing": "No sensor reaches this range",
   "scope.sensor.none": "You have no sensor yet.",
+  "scope.sensor.notInEffect": "This entry is not in effect any more, so no sensor was saved.",
   "scope.sensor.onApproval": "On approval, {sensor} scans this range.",
   "scope.sensor.onApprovalUnnamed": "On approval, a sensor of your organization scans this range.",
   "scope.sensor.pick": "Choose a sensor",

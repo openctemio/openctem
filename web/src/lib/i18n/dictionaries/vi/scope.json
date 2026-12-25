@@ -754,6 +754,7 @@
   "scope.sensor.listFailed": "Không tải được danh sách sensor. Bạn có thể chọn sau.",
   "scope.sensor.missing": "Chưa có sensor nào tới được dải này",
   "scope.sensor.none": "Bạn chưa có sensor nào.",
+  "scope.sensor.notInEffect": "Mục này không còn hiệu lực nên chưa lưu sensor.",
   "scope.sensor.onApproval": "Khi được duyệt, {sensor} sẽ quét dải này.",
   "scope.sensor.onApprovalUnnamed": "Khi được duyệt, một sensor của tổ chức sẽ quét dải này.",
   "scope.sensor.pick": "Chọn một sensor",

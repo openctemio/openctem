@@ -50,6 +50,7 @@ import { cn } from '@/lib/utils'
 import {
   createScopeTarget,
   createScopeTargetsBulk,
+  invalidateScopeAndZonesCache,
   invalidateScopeCache,
   useScopeEntryImpact,
   useScopeReach,
@@ -435,7 +436,7 @@ export function ScopeEntryDialog({
           },
           createScopeTargetsBulk
         )
-        await invalidateScopeCache()
+        await (sensor.sensorId ? invalidateScopeAndZonesCache() : invalidateScopeCache())
         setOutcome(result)
       } catch (err) {
         setError(scopeErrorMessage(t, err, t('scope.bulk.failed', 'Could not add to scope')), err)
@@ -457,7 +458,7 @@ export function ScopeEntryDialog({
           : {}),
         ...(sensor.sensorId ? { sensor_id: sensor.sensorId } : {}),
       })
-      await invalidateScopeCache()
+      await (sensor.sensorId ? invalidateScopeAndZonesCache() : invalidateScopeCache())
       if (entry?.status === 'active') {
         toast.success(
           t('scope.entry.toastActive', '{pattern} is in scope', { pattern: entry.pattern ?? '' })

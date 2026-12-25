@@ -38,10 +38,9 @@ import {
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { useAllSensors } from '@/lib/api/sensor-hooks'
-import { invalidateScanZonesCache } from '@/lib/api/scan-zone-hooks'
 import { sensorRoleOf } from '@/lib/api/sensor-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
-import { chooseScopeSensor, invalidateScopeCache } from '../api/use-scope-api'
+import { chooseScopeSensor, invalidateScopeAndZonesCache } from '../api/use-scope-api'
 import type { ApiScopeTarget } from '../api/scope-api.types'
 import { scopeErrorMessage } from '../lib/scope-codes'
 
@@ -223,7 +222,18 @@ function ChooseSensorDialog({ entry, onClose }: { entry: ApiScopeTarget; onClose
         setError(failed)
         return
       }
-      await Promise.all([invalidateScopeCache(), invalidateScanZonesCache()])
+      await invalidateScopeAndZonesCache()
+      if (out?.sensor === 'not_needed' && out.status !== 'active' && out.status !== 'pending') {
+        // The refreshed row has no question any more, and this dialog goes with it.
+        toast.warning(
+          t(
+            'scope.sensor.notInEffect',
+            'This entry is not in effect any more, so no sensor was saved.'
+          )
+        )
+        onClose()
+        return
+      }
       toast.success(t('scope.sensor.saved', 'Sensor saved'))
       onClose()
     } catch (err) {
