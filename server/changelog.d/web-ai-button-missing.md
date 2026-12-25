@@ -7,6 +7,6 @@
 
 ### Changed: AI is offered only where it can be used
 
-- **Give to AI** and the **AI work** menu row show when AI is set up and on for the organization. The row stays while the organization has AI work.
+- **Give to AI** shows when AI is set up and on for the organization. Without AI, the **AI work** page says so and leads an administrator to the AI settings.
 - The AI triage button is a plain button. Its hint and the AI settings no longer promise fix steps that no page shows, and say what auto-apply may do.
 - Docs: server/docs/architecture/ai-triage.md

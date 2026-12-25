@@ -50,9 +50,14 @@ vi.mock('@/context/permission-provider', () => ({
   usePermissionsSafe: () => ({ hasPermission: () => true }),
 }))
 let maySet = true
+let mayGive = true
 vi.mock('@/lib/permissions', async (real) => ({
   ...(await real<typeof import('@/lib/permissions')>()),
   useCanMutate: () => maySet,
+  usePermissions: () => ({
+    can: (p: string) => mayGive || p === 'ai_triage:read',
+    hasPermission: (p: string) => mayGive || p === 'ai_triage:read',
+  }),
 }))
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -70,6 +75,7 @@ const { OneByOnePage } = await import('../one-by-one')
 const { ResultsPage } = await import('../results-page')
 const { UnansweredPage } = await import('../unanswered-page')
 const { StartCheckDialog } = await import('../start-check-dialog')
+const { AIWorkListPage } = await import('../work-list-page')
 
 const base = '/api/v1/findings/ai-checks/c1'
 type Routes = Record<string, unknown>
@@ -90,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   search = ''
   maySet = true
+  mayGive = true
   sessionStorage.clear()
 })
 
@@ -104,6 +111,60 @@ describe('being there', () => {
     show(page())
     await waitFor(() => expect(visit).toHaveBeenCalledWith(`${base}/visits`))
     expect(visit).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the list of AI work with nothing in it', () => {
+  const list = '/api/v1/findings/ai-checks?page=1&per_page=25'
+  const open = (config: object | (() => never), rows: object[] = []) => {
+    serve({
+      [list]: { data: rows, total: rows.length, page: 1, per_page: 25, total_pages: 1 },
+      '/api/v1/findings/ai-triage/config': config,
+    })
+    show(<AIWorkListPage />)
+  }
+  const off = { is_enabled: false, reason: 'platform_not_configured' }
+
+  it('AI ready: says how to give the first work', async () => {
+    open({ is_enabled: true })
+    expect(await screen.findByText('No work given yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open findings' })).toHaveAttribute('href', '/findings')
+  })
+
+  it('AI not ready: an administrator is led to the AI settings', async () => {
+    open(off)
+    expect(await screen.findByText('AI is not set up yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the AI settings' })).toHaveAttribute(
+      'href',
+      '/settings/ai'
+    )
+    expect(screen.queryByText(/Give to AI/)).toBeNull()
+  })
+
+  it('AI not ready: anybody else is told whom to ask', async () => {
+    maySet = false
+    open(off)
+    expect(
+      await screen.findByText('Ask an administrator of your organization to set it up.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open the AI settings' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open findings' })).toBeNull()
+  })
+
+  it('someone who may only read is not told to press a button they do not have', async () => {
+    mayGive = false
+    open({ is_enabled: true })
+    expect(await screen.findByText('No work given yet')).toBeInTheDocument()
+    expect(screen.queryByText(/choose Give to AI/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open findings' })).toBeNull()
+  })
+
+  it('work given before AI was turned off stays in the list', async () => {
+    open(off, [
+      { id: 'c1', state: 'done', created_at: '2026-12-24T10:00:00Z', started_by_name: 'An' },
+    ])
+    expect((await screen.findAllByText('An')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('AI is not set up yet')).toBeNull()
   })
 })
 
