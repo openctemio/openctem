@@ -1380,7 +1380,7 @@ describe('CIGateSettings (Gate tab)', () => {
     mockSavePolicy.mockResolvedValue(undefined)
     render(<CIGateSettings />)
     await userEvent.click(
-      screen.getByRole('button', { name: 'Add a business unit or repository policy' })
+      screen.getByRole('button', { name: 'Add a policy for a business unit or a repository' })
     )
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText(/asset id/i)).not.toBeInTheDocument()
