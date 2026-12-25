@@ -160,7 +160,8 @@ func TestCIListTokenRefusals_NoMoreThanTheListOfItsOwn(t *testing.T) {
 		if !strings.Contains(body, `"configured_issuers":[{"config_id":`) {
 			t.Errorf("%s: no connection to compare: %s", name, body)
 		}
-		for _, more := range []string{"last_used_at", "scan.example.com", "secret-group"} {
+		// The connection's audience; the refused token's own one is theirs to see.
+		for _, more := range []string{"last_used_at", "scan.example.com/own", "secret-group"} {
 			if strings.Contains(body, more) {
 				t.Errorf("%s: shows %s without the right to read connections: %s", name, more, body)
 			}
