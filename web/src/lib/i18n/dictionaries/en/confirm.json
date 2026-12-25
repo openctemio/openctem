@@ -40,7 +40,7 @@
   "confirm.asset.archiveInsteadTitle": "Archive the {type} \"{name}\"?",
   "confirm.asset.bulkDeleteButton": "Delete {count, plural, one {# asset} other {# assets}}",
   "confirm.asset.bulkDeleteButtonOne": "Delete 1 asset",
-  "confirm.asset.bulkDeleteDescIrreversible": "This cannot be undone. They leave every list and are removed from their groups, owners, relationships and scope. An asset that has findings is not deleted: archive it instead to keep the finding history.",
+  "confirm.asset.bulkDeleteDesc": "They leave every list and are removed from their groups, owners and relationships. You can undo this right after deleting. An asset that has findings is not deleted: archive it instead.",
   "confirm.asset.bulkDeleteTitle": "Delete {count, plural, one {# asset} other {# assets}}?",
   "confirm.asset.bulkDeleteTitleOne": "Delete 1 asset?",
   "confirm.asset.bulkWithFindings": "{count} of them have findings, so they are not deleted; you can archive them afterwards.",

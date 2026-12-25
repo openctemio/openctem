@@ -800,8 +800,8 @@ export function useInventoryBulk({
             : t('confirm.asset.bulkDeleteTitle', 'Delete {count} assets?', { count })
         }
         desc={t(
-          'confirm.asset.bulkDeleteDescIrreversible',
-          'This cannot be undone. They leave every list and are removed from their groups, owners, relationships and scope. An asset that has findings is not deleted: archive it instead to keep the finding history.'
+          'confirm.asset.bulkDeleteDesc',
+          'They leave every list and are removed from their groups, owners and relationships. You can undo this right after deleting. An asset that has findings is not deleted: archive it instead.'
         )}
         confirmText={
           busy
