@@ -16,13 +16,32 @@ import (
 // the CI runs that reported it (tenant-scoped).
 type FindingProvenanceLister interface {
 	ListFindingBranches(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]vulnerability.BranchSighting, error)
-	ListFindingRuns(ctx context.Context, tenantID shared.ID, fingerprint string, limit int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error)
+	ListFindingRuns(ctx context.Context, tenantID shared.ID, fingerprint string, scope *shared.DataScope, limit int) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error)
 }
 
-// SetProvenanceLister wires the provenance of the single-finding response.
-// Safe after construction; nil leaves it out.
-func (h *VulnerabilityHandler) SetProvenanceLister(l FindingProvenanceLister) {
-	h.provenance = l
+// SetProvenanceLister wires the provenance of the single-finding response
+// and the data scope its CI runs follow. Safe after construction; a nil
+// lister leaves the provenance out.
+func (h *VulnerabilityHandler) SetProvenanceLister(l FindingProvenanceLister, ds DataScopeEnforcer) {
+	h.provenance, h.provenanceScope = l, ds
+}
+
+// findingRuns lists the runs that reported the finding: every one for a
+// caller with scans:ci:read, those of the repositories in the data scope for
+// the permission to read runs only (a person can open a finding through a
+// task without its repository being in their scope).
+func (h *VulnerabilityHandler) findingRuns(ctx context.Context, tenantID shared.ID, fingerprint string) ([]vulnerability.RunSighting, *vulnerability.RunSighting, error) {
+	var scope *shared.DataScope
+	if !middleware.HasPermission(ctx, permission.CIRead.String()) {
+		if h.provenanceScope == nil {
+			return nil, nil, nil // no scope to check against: nothing, not everything
+		}
+		var err error
+		if scope, err = resolveDataScope(ctx, h.provenanceScope, tenantID); err != nil {
+			return nil, nil, err
+		}
+	}
+	return h.provenance.ListFindingRuns(ctx, tenantID, fingerprint, scope, provenanceRunCap)
 }
 
 // BranchStaleAfterReader returns after how many days an open branch
@@ -154,8 +173,8 @@ func (h *VulnerabilityHandler) enrichFindingWithProvenance(ctx context.Context, 
 		})
 	}
 	// CI runs are CI data: listed only for a caller who may read CI runs.
-	if f.Fingerprint() != "" && middleware.HasPermission(ctx, permission.CIRead.String()) {
-		runs, first, err := h.provenance.ListFindingRuns(ctx, tid, f.Fingerprint(), provenanceRunCap)
+	if f.Fingerprint() != "" && mayReadCIRuns(ctx) {
+		runs, first, err := h.findingRuns(ctx, tid, f.Fingerprint())
 		if err != nil {
 			h.logger.Debug("failed to list finding runs", "finding_id", f.ID().String(), "error", err)
 		}

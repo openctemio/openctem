@@ -144,7 +144,7 @@ export interface ApiFindingBranch {
   last_commit?: string
 }
 
-/** A CI run that reported a finding (only for callers with scans:ci:read). */
+/** A CI run that reported a finding (only for callers who may see CI runs). */
 export interface ApiFindingRun {
   id: string
   provider: string
@@ -489,6 +489,15 @@ export interface ApiFinding {
   secret_commit_count?: number
   secret_in_history_only?: boolean
   secret_verified_at?: string
+  secret_facts?: {
+    length?: number
+    short_length?: boolean
+    key_lines?: number
+    passphrase?: boolean
+    placeholder?: boolean
+    lines?: string // around, whole_file, off, not_in_files, unreadable
+    lines_commit?: string
+  }
 
   // Compliance-specific fields
   compliance_framework?: string
