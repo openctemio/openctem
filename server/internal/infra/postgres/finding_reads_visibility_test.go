@@ -259,6 +259,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",
 	"FindingRepository.CountingBranchFixedFingerprints":        "system: protected branch fingerprint lookup at ingest",
 	"countScopeFlagFindings":                                   "system: the scope effects pass counts the findings of the assets it hides or shows for the audit entry; tenant-scoped, no viewer",
+	"scopeInUseSQL":                                            "system: the scope effects pass asks only whether a finding proves that a hidden asset is in use; tenant-scoped, no finding is returned or counted",
 	"FindingRepository.MarkEdgeSourceGone":                     "system: edge sync marks the link's own source records stale, tenant-scoped; the findings are only matched, never returned",
 	"WebEndpointRepository.FindingEndpointCandidates":          "system: refingerprint backfill command",
 	"WebEndpointRepository.FindingEndpointTenants":             "system: refingerprint backfill command (tenant ids only)",
