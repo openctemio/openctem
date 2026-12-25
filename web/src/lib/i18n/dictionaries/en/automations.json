@@ -231,6 +231,7 @@
   "automations.skip.noChange": "nothing to change",
   "automations.skip.noSubject": "no subject",
   "automations.skip.notAuthorized": "refused: owner not authorized",
+  "automations.skip.pentestMessage": "refused: pentest findings are not sent as messages",
   "automations.skip.statusNotAllowed": "refused: status target not allowed",
   "automations.status.active": "Active",
   "automations.status.inactive": "Inactive",

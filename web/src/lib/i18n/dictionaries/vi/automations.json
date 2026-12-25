@@ -231,6 +231,7 @@
   "automations.skip.noChange": "không có gì để thay đổi",
   "automations.skip.noSubject": "không có đối tượng",
   "automations.skip.notAuthorized": "bị từ chối: chủ sở hữu không có quyền",
+  "automations.skip.pentestMessage": "bị từ chối: phát hiện pentest không gửi qua tin nhắn",
   "automations.skip.statusNotAllowed": "bị từ chối: trạng thái đích không được phép",
   "automations.status.active": "Đang bật",
   "automations.status.inactive": "Đã tắt",

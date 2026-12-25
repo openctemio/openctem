@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	automationdom "github.com/openctemio/openctem/server/pkg/domain/automation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -71,7 +72,7 @@ func WithExecutorEvaluator(ev StepEvaluator) WorkflowExecutorOption {
 func (s *SimulateEvaluator) Evaluate(ctx context.Context, in *EvalInput) (*Effect, error) {
 	c := in.Config
 	if c.NotificationType != "" {
-		return s.notification(in), nil
+		return s.notification(ctx, in), nil
 	}
 	switch c.ActionType {
 	case automationdom.ActionTypeTriggerScan:
@@ -230,13 +231,25 @@ func notificationDelivery(in *NotificationInput) *automationdom.Delivery {
 	return &automationdom.Delivery{Channel: string(in.NotificationType), Target: target, Payload: payload}
 }
 
-func (s *SimulateEvaluator) notification(in *EvalInput) *Effect {
+func (s *SimulateEvaluator) notification(ctx context.Context, in *EvalInput) *Effect {
+	// The rule of checkMessageFindings: a preview must not say "sent" for a
+	// message a run refuses.
+	base := map[string]any{"would": "notify:" + string(in.Config.NotificationType)}
+	if ids, _ := stepSubjects(nil, in.TriggerData); len(ids) > 0 {
+		f, _ := s.subjectFinding(ctx, &EvalInput{TenantID: in.TenantID, TriggerData: in.TriggerData})
+		switch {
+		case f == nil:
+			return leftAlone(automationdom.SkipNoSubject, base)
+		case ticketing.IsPentest(f):
+			return leftAlone(automationdom.SkipPentestMessage, base)
+		}
+	}
 	ni := &NotificationInput{
 		TenantID: in.TenantID, WorkflowID: in.WorkflowID, RunID: in.RunID, NodeKey: in.NodeKey,
 		NotificationType: in.Config.NotificationType, NotificationConfig: in.Config.NotificationConfig,
 		TriggerData: in.TriggerData,
 	}
-	eff := would(map[string]any{"would": "notify:" + string(in.Config.NotificationType)})
+	eff := would(base)
 	eff.Delivery = notificationDelivery(ni)
 	return eff
 }
