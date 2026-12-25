@@ -466,9 +466,12 @@ type SettleDecision struct {
 
 // SettleInput completes one retest.
 type SettleInput struct {
-	TenantID   shared.ID
-	RetestID   shared.ID
-	FindingID  shared.ID
+	TenantID  shared.ID
+	RetestID  shared.ID
+	FindingID shared.ID
+	// Trigger is who asked for the check: one nobody asked for does not close
+	// a finding a person keeps open.
+	Trigger    Trigger
 	Outcome    Outcome
 	ReasonCode ReasonCode
 	Reason     string

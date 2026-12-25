@@ -213,7 +213,7 @@ func (r *FindingRepository) coverageStale(ctx context.Context, tenantID shared.I
 				AND f.asset_id = ANY($2)
 				AND f.tool_name = $3
 				AND f.branch_id IS NULL
-				AND f.status IN `+autoResolveFromSQL+`
+				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
 				AND NOT ($8 AND f.severity IN ('info', 'none'))
@@ -327,7 +327,7 @@ func (r *FindingRepository) CoverageCandidateAssets(ctx context.Context, tenantI
 			AND f.tool_name = $2
 			AND f.asset_id IS NOT NULL
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND ir.tool_name = $2
 			AND (pc.payload->'targets' ?| $3::text[] OR pc.payload->>'target' = ANY($3::text[]))
@@ -377,7 +377,7 @@ func (r *FindingRepository) ResolveCoverageStale(ctx context.Context, tenantID s
 		WHERE f.tenant_id = $1
 			AND f.id = ANY($2)
 			AND f.branch_id IS NULL
-			AND f.status IN `+autoResolveFromSQL+`
+			AND `+autoCloseableSQL("f")+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`
 			AND NOT `+onUnscannedAssetSQL("f")+`
@@ -417,7 +417,7 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 		FROM findings f
 		JOIN m ON m.fingerprint = f.fingerprint AND m.asset_id = f.asset_id
 		WHERE f.tenant_id = $1
-			AND f.status IN ` + autoResolveFromSQL + `
+			AND ` + autoCloseableSQL("f") + `
 			AND f.source NOT IN ` + coverageProtectedSources + `
 			AND COALESCE(f.last_seen_tool, f.tool_name) = $2
 			AND COALESCE(f.last_seen_at, f.created_at) <= m.mitigated_at`
@@ -442,7 +442,7 @@ func (r *FindingRepository) ResolveSourceMitigated(ctx context.Context, tenantID
 			resolved_at = NOW(),
 			updated_at = NOW()
 		WHERE f.tenant_id = $1 AND f.id IN (` + match + `)
-			AND f.status IN ` + autoResolveFromSQL + limit + `
+			AND ` + autoCloseableSQL("f") + limit + `
 		RETURNING f.id::text`
 	}
 	out, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "source_mitigated", ActorType: "integration",
@@ -494,7 +494,7 @@ func (r *FindingRepository) CoverageUntouched(ctx context.Context, tenantID shar
 		FROM findings f `+join+`
 		WHERE f.tenant_id = $1
 			AND f.asset_id = ANY($2) `+scope+`
-			AND f.status IN `+autoResolveFromSQL+`
+			AND f.status IN `+stillOpenSQL+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT (COALESCE(f.scan_id, '') = ANY($4)) `+notSeen,
 		args...).Scan(&n)

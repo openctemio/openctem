@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vex"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -296,9 +297,9 @@ func (r *VEXStatementRepository) MarkExpired(ctx context.Context, tenantID, id s
 
 // findingRefSelect reads a finding as a vex.FindingRef: its package version
 // (product and raw version) and every vulnerability id it carries.
-const findingRefSelect = `
+var findingRefSelect = `
 	SELECT f.id::text, f.asset_id::text, v.product_id::text, v.raw, f.status, f.source,
-		COALESCE(f.closure_reason, ''), COALESCE(f.verification, ''), f.vex_statement_id::text, f.vex_at,
+		COALESCE(f.closure_reason, ''), COALESCE(f.verification, ''), f.vex_statement_id::text, f.vex_at, ` + keptOpenSQL("f") + `,
 		array_remove(ARRAY[upper(f.cve_id), upper(f.rule_id)], NULL)
 		|| COALESCE((SELECT array_agg(upper(x)) FROM unnest(f.cve_ids::text[]) x), '{}')
 		|| COALESCE((SELECT array_agg(upper(e->>'id')) FROM jsonb_array_elements(
@@ -323,7 +324,7 @@ func (r *VEXStatementRepository) queryFindingRefs(ctx context.Context, query str
 			f                  vex.FindingRef
 		)
 		if err := scanNullAsZero(rows, &id, &asset, &product, &f.Version, &f.Status, &f.Source, &f.ClosureReason, &f.Verification,
-			&stmt, &vexAt, &ids); err != nil {
+			&stmt, &vexAt, &f.KeptOpen, &ids); err != nil {
 			return nil, fmt.Errorf("scan vex finding: %w", err)
 		}
 		var e1, e2, e3 error
@@ -432,7 +433,9 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 				                         WHEN $9 IN ('false_positive', 'resolved') THEN NOW() ELSE NULL END,
 				resolved_by       = CASE WHEN $9::text IS NULL THEN resolved_by ELSE NULL END,
 				updated_at        = NOW()
-			WHERE tenant_id = $1 AND id = $2 AND status = $12`,
+			WHERE tenant_id = $1 AND id = $2 AND status = $12
+				-- A person who kept it open meanwhile is not overruled.
+				AND ($9::text IS NULL OR status NOT IN `+stillOpenSQL+` OR `+autoCloseableSQL("findings")+`)`,
 			tenantID.String(), e.FindingID.String(), status, just, statement, source, at, stmtID,
 			newStatus, e.Resolution, e.ClosureReason, e.OldStatus, e.Verification)
 		if err != nil {
@@ -447,6 +450,11 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 				return nil, nil, err
 			}
 			requested = append(requested, ids...)
+		}
+		if n > 0 && e.HeldByKeepOpen {
+			if err := noteStatementHeldByKeepOpen(ctx, tx, tenantID, e.FindingID); err != nil {
+				return nil, nil, err
+			}
 		}
 		if n == 0 || !e.Changes() {
 			continue
@@ -476,6 +484,26 @@ func (r *VEXStatementRepository) WriteEffects(ctx context.Context, tenantID shar
 		return nil, nil, fmt.Errorf("commit vex effects: %w", err)
 	}
 	return moved, requested, nil
+}
+
+// noteStatementHeldByKeepOpen says on the timeline that a statement calls the
+// finding fixed and that it stays open for the person who kept it open: once
+// per choice, however often statements are imported.
+func noteStatementHeldByKeepOpen(ctx context.Context, tx *sql.Tx, tenantID, findingID shared.ID) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, message)
+		SELECT f.tenant_id, f.id, '`+string(vulnerability.ActivityDecisionReview)+`', 'system', 'system: VEX statement',
+			jsonb_build_object('event', 'kept_open_statement_fixed'), 'auto',
+			'A supplier statement says it is fixed; it stays open because a person kept it open'
+		FROM findings f
+		WHERE f.tenant_id = $1 AND f.id = $2 AND `+keptOpenSQL("f")+` AND NOT EXISTS (
+			SELECT 1 FROM finding_activities a
+			WHERE a.tenant_id = f.tenant_id AND a.finding_id = f.id AND a.created_at > f.kept_open_evidence_at
+				AND a.changes->>'event' = 'kept_open_statement_fixed')`, tenantID.String(), findingID.String())
+	if err != nil {
+		return fmt.Errorf("note statement held by keep open: %w", err)
+	}
+	return nil
 }
 
 // ResolveProduct returns the tenant's own package product, else the global one.
