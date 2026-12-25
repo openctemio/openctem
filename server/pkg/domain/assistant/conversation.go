@@ -22,6 +22,8 @@ var (
 const (
 	MaxTitleRunes   = 200
 	MaxContentRunes = 32000
+	// MaxPageRunes bounds what a question was about.
+	MaxPageRunes = 4000
 	// MaxCitations is how many records an answer may use. All of them are
 	// stored: losing access to any one hides the answer.
 	MaxCitations = 1000
@@ -109,12 +111,15 @@ type Conversation struct {
 
 // Message is a question or an AI answer.
 type Message struct {
-	ID               shared.ID
-	ConversationID   shared.ID
-	TenantID         shared.ID
-	UserID           shared.ID
-	Role             Role
-	Content          string
+	ID             shared.ID
+	ConversationID shared.ID
+	TenantID       shared.ID
+	UserID         shared.ID
+	Role           Role
+	Content        string
+	// Page is what a question was about: a record's type and id, or the filter of
+	// a list ("" = nothing). Never a title or typed text.
+	Page             string
 	Citations        []Citation
 	Steps            []Step
 	Status           Status
@@ -150,6 +155,9 @@ func (m *Message) Validate() error {
 	}
 	if utf8.RuneCountInString(m.Content) > MaxContentRunes {
 		return fmt.Errorf("%w: the message is longer than %d characters", shared.ErrValidation, MaxContentRunes)
+	}
+	if utf8.RuneCountInString(m.Page) > MaxPageRunes {
+		return fmt.Errorf("%w: the page's filter is too long", shared.ErrValidation)
 	}
 	if len(m.Citations) > MaxCitations || len(m.Steps) > MaxSteps {
 		return fmt.Errorf("%w: too many citations or steps", shared.ErrValidation)

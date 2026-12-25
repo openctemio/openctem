@@ -609,7 +609,7 @@ func TestConversation_ReopenChecksAccessAgain(t *testing.T) {
 
 func TestPromptFitsTheLimit(t *testing.T) {
 	big := strings.Repeat("ữ", 60000)
-	p := promptInput{product: "P", fence: "data-x", question: "q", history: []exchange{{"a", big}, {"b", "c"}},
+	p := promptInput{product: "P", fence: "data-x", question: "q", history: []exchange{{question: "a", answer: big}, {question: "b", answer: "c"}},
 		calls: []call{{"one", "{}", big}, {"two", "{}", big}}}
 	p.fit(maxCallTokens)
 	if n := estimateTokens(p.system()) + estimateTokens(p.user()); n > maxCallTokens {

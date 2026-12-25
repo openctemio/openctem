@@ -256,7 +256,11 @@ var pageTypes = map[string]bool{
 func (p Page) text() (string, error) {
 	if p.Type == "" {
 		if p.Filter != "" {
-			return "the findings list, filtered by " + p.Filter, nil
+			page := "the findings list, filtered by " + p.Filter
+			if utf8.RuneCountInString(page) > assistantdom.MaxPageRunes {
+				return "", fmt.Errorf("%w: the page's filter is too long", shared.ErrValidation)
+			}
+			return page, nil
 		}
 		return "", nil
 	}

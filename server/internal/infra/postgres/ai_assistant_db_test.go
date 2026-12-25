@@ -78,6 +78,7 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 
 	t.Run("owner appends and reads messages", func(t *testing.T) {
 		m := msg(aliceConv, alice, "how many open criticals?", now)
+		m.Page = "finding " + shared.NewID().String()
 		if err := repo.AppendMessage(ctx, m, now.Add(30*24*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +93,7 @@ func TestAIAssistantRepository_DB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != 2 || got[0].Content != m.Content || got[1].Citations[0].Type != "finding" || got[1].Steps[0].Tool != "finding_stats" {
+		if len(got) != 2 || got[0].Content != m.Content || got[0].Page != m.Page || got[1].Page != "" || got[1].Citations[0].Type != "finding" || got[1].Steps[0].Tool != "finding_stats" {
 			t.Fatalf("messages = %+v", got)
 		}
 		if got[0].SentPrompt != nil {

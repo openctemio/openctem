@@ -201,7 +201,7 @@ func (r *Run) Execute(ctx context.Context, emit func(Progress)) (Message, string
 
 	question := &assistantdom.Message{
 		ID: shared.NewID(), ConversationID: r.conv.ID, TenantID: r.conv.TenantID, UserID: r.conv.UserID,
-		Role: assistantdom.RoleUser, Content: r.question, Status: assistantdom.StatusComplete, CreatedAt: now,
+		Role: assistantdom.RoleUser, Content: r.question, Page: r.page, Status: assistantdom.StatusComplete, CreatedAt: now,
 	}
 	// Kept even when the person has gone already: it is there when they return.
 	qctx, qcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -346,7 +346,7 @@ func (r *Run) loop(ctx context.Context, history []exchange, known map[Ref]Record
 		// question or an earlier answer mentions.
 		in.question, in.history = masker.MaskText(visible(r.question)), nil
 		for _, e := range history {
-			in.history = append(in.history, exchange{question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
+			in.history = append(in.history, exchange{page: e.page, question: masker.MaskText(visible(e.question)), answer: masker.MaskText(visible(defuse(e.answer)))})
 		}
 		if in.fit(maxCallTokens) {
 			// The newest result did not fit whole.

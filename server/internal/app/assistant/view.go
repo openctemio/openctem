@@ -53,6 +53,8 @@ type Message struct {
 	EarlierNumbers bool
 	// Counted: a new answer counts against the person's limit.
 	Counted bool
+	// page is what a question was about, for the next one.
+	page string
 	// used is every record of the answer; Citations is cut for display.
 	used []Citation
 }
@@ -71,7 +73,7 @@ type ConversationView struct {
 
 func toMessage(m *assistantdom.Message) Message {
 	return Message{
-		ID: m.ID.String(), Role: m.Role, Content: m.Content, Steps: m.Steps, Status: m.Status,
+		ID: m.ID.String(), Role: m.Role, Content: m.Content, page: m.Page, Steps: m.Steps, Status: m.Status,
 		UncheckedNumbers: m.UncheckedNumbers, Model: m.Model, CreatedAt: m.CreatedAt,
 		PartOfData: slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.Part }),
 		LeftOut:    slices.ContainsFunc(m.Steps, func(s assistantdom.Step) bool { return s.LeftOut }),
@@ -250,14 +252,15 @@ func (r *Run) history(ctx context.Context) ([]exchange, map[Ref]Record, error) {
 		out   []exchange
 		known = map[Ref]Record{}
 		ask   string
+		page  string
 	)
 	for _, m := range msgs {
 		if m.Role == assistantdom.RoleUser {
-			ask = m.Content
+			ask, page = m.Content, m.page
 			continue
 		}
 		if ask != "" && m.Status == assistantdom.StatusComplete && !m.Hidden && m.Content != "" {
-			out = append(out, exchange{question: clipRunes(ask, historyRunes), answer: clipRunes(m.asText(), historyRunes)})
+			out = append(out, exchange{page: page, question: clipRunes(ask, historyRunes), answer: clipRunes(m.asText(), historyRunes)})
 			for _, c := range m.used {
 				known[c.Ref] = names[c.Ref]
 			}

@@ -107,7 +107,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   starts with the page that is open then. Sent are the kind of page, a record's id, and filters whose
   value comes from a fixed set, an id, a number or a date, checked by the same
   parser as the list. Text the person typed into a search is not sent, and the
-  line says so. Nothing shown on the page is ever sent.
+  line says so. Nothing shown on the page is ever sent. What a question was about is
+  stored with it and sent with the conversation, so "and this one?" is understood.
 - **R22. The answer.** The first sentence answers. At most five records follow as
   rows: severity, asset and due date are the record's own, one line of reason
   comes from the model. Where the count comes from a list the console has, a link
@@ -320,6 +321,8 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     lies above the window.
 52. **Nothing before it is opened** (R17). A page load makes no request for the
     assistant and loads none of its code.
+53. **What it was about** (R21). Given a question on one finding, when the next one
+    is asked on another, then the model gets both, each with its own question.
 
 ## Permissions and isolation
 
@@ -388,6 +391,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 | R14 | `TestBegin_Refusals`, `TestAsk_BudgetUsedUpSendsNothing`, `TestSpec_R14_ProviderFailureIsNotCounted`, `TestAssistant_CancelAndLimits`, `TestAssistantRunStore` |
 | R15 | `TestAIAssistantRepository_DB`, `TestMemberLifecycle_OffboardAndEraseRemoveWatches`, `TestStart_AnEmptyConversationGoesSoon` |
 | R16 | `TestAssistant_AuditHoldsNoContent` |
+| R21 | `TestAsk_EachQuestionKeepsWhatItWasAbout`, `TestAIAssistantRepository_DB` |
 | R17, R21, R29 | `window.test.tsx`, `corner-clearance.test.tsx`, `panel.test.tsx`, `77-assistant-window.spec.ts` |
 | R20, R23, R27 (part) | `panel.test.tsx`, `lib.test.ts`, `TestStatus_BudgetSaysWhenItStartsAgain`, `TestSteps_HowMuchWasRead` |
 | R18 | `TestSpec_R18_LeftOutByDefault`, `TestAssistant_FindingsFollowTheListDefault` |
