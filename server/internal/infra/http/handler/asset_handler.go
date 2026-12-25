@@ -207,6 +207,28 @@ func (h *AssetHandler) auditCreateMerged(r *http.Request, a *asset.Asset, change
 	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, h.buildAuditContext(r), event)
 }
 
+// auditDefaultBranch records a default branch that moved with a repository
+// request. moved is nil when it stayed.
+func (h *AssetHandler) auditDefaultBranch(r *http.Request, id, repository string, moved *assetapp.DefaultBranchChange) {
+	if h.auditService == nil || moved == nil {
+		return
+	}
+	as, source, was := "", "person", moved.Previous
+	if moved.CodeHost {
+		as, source = " as the code host reports it", assetapp.DefaultBranchFromCodeHost
+	}
+	if was == "" {
+		was = "not set"
+	}
+	event := auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, id).
+		WithResourceName(repository).
+		WithMessage(fmt.Sprintf("Default branch of %s set to %s%s (was %s)", repository, moved.Name, as, was)).
+		WithMetadata("source", source).
+		WithMetadata("branch", moved.Name).
+		WithMetadata("previous", moved.Previous)
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, h.buildAuditContext(r), event)
+}
+
 // DuplicateAssetDetails is the details object of the 409 a create returns
 // when the asset already exists. ExistingAssetID is present only when the
 // caller may see that asset.
@@ -1614,11 +1636,13 @@ type CreateRepositoryAssetRequest struct {
 	WebURL   string `json:"web_url" validate:"omitempty,url"`
 	SSHURL   string `json:"ssh_url" validate:"omitempty,max=500"`
 	// Repository settings
-	DefaultBranch string           `json:"default_branch" validate:"omitempty,max=100"`
-	Visibility    string           `json:"visibility" validate:"omitempty"`
-	Language      string           `json:"language" validate:"omitempty,max=50"`
-	Languages     map[string]int64 `json:"languages" validate:"omitempty"`
-	Topics        []string         `json:"topics" validate:"max=50,dive,max=100"`
+	DefaultBranch string `json:"default_branch" validate:"omitempty,max=100"`
+	// Who named default_branch: "code_host" when it is what the code host reports. Leave it out when you chose the branch: a scan or the code host never changes it then.
+	DefaultBranchSource string           `json:"default_branch_source" validate:"omitempty,oneof=code_host" enums:"code_host"`
+	Visibility          string           `json:"visibility" validate:"omitempty"`
+	Language            string           `json:"language" validate:"omitempty,max=50"`
+	Languages           map[string]int64 `json:"languages" validate:"omitempty"`
+	Topics              []string         `json:"topics" validate:"max=50,dive,max=100"`
 	// Stats
 	Stars      int `json:"stars" validate:"min=0"`
 	Forks      int `json:"forks" validate:"min=0"`
@@ -1636,13 +1660,16 @@ type CreateRepositoryAssetRequest struct {
 
 // UpdateRepositoryExtensionRequest represents the request to update a repository extension.
 type UpdateRepositoryExtensionRequest struct {
-	RepoID               *string          `json:"repo_id" validate:"omitempty,max=255"`
-	FullName             *string          `json:"full_name" validate:"omitempty,max=500"`
-	SCMOrganization      *string          `json:"scm_organization" validate:"omitempty,max=255"`
-	CloneURL             *string          `json:"clone_url" validate:"omitempty,url"`
-	WebURL               *string          `json:"web_url" validate:"omitempty,url"`
-	SSHURL               *string          `json:"ssh_url" validate:"omitempty,max=500"`
-	DefaultBranch        *string          `json:"default_branch" validate:"omitempty,max=100"`
+	RepoID          *string `json:"repo_id" validate:"omitempty,max=255"`
+	FullName        *string `json:"full_name" validate:"omitempty,max=500"`
+	SCMOrganization *string `json:"scm_organization" validate:"omitempty,max=255"`
+	CloneURL        *string `json:"clone_url" validate:"omitempty,url"`
+	WebURL          *string `json:"web_url" validate:"omitempty,url"`
+	SSHURL          *string `json:"ssh_url" validate:"omitempty,max=500"`
+	// The repository's default branch from now on. Empty: no change.
+	DefaultBranch *string `json:"default_branch" validate:"omitempty,max=100"`
+	// Who named default_branch, as in the create request.
+	DefaultBranchSource  string           `json:"default_branch_source" validate:"omitempty,oneof=code_host" enums:"code_host"`
 	Visibility           *string          `json:"visibility" validate:"omitempty"`
 	Language             *string          `json:"language" validate:"omitempty,max=50"`
 	Languages            map[string]int64 `json:"languages" validate:"omitempty"`
@@ -1712,7 +1739,7 @@ func toRepositoryExtensionResponse(ext *asset.RepositoryExtension) *RepositoryEx
 
 // CreateRepository handles POST /api/v1/assets/repository
 // @Summary      Create repository asset
-// @Description  Creates a new repository asset with its extension data
+// @Description  Creates a new repository asset with its extension data. A default_branch becomes the repository's default branch; when the repository exists already, one a person chose stays, and the answer names the default branch in use.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -1739,36 +1766,37 @@ func (h *AssetHandler) CreateRepository(w http.ResponseWriter, r *http.Request) 
 	}
 
 	input := assetapp.CreateRepositoryAssetInput{
-		TenantID:        tenantID,
-		Name:            req.Name,
-		Description:     req.Description,
-		Criticality:     req.Criticality,
-		Scope:           req.Scope,
-		Exposure:        req.Exposure,
-		Tags:            req.Tags,
-		Provider:        req.Provider,
-		ExternalID:      req.ExternalID,
-		RepoID:          req.RepoID,
-		FullName:        req.FullName,
-		SCMOrganization: req.SCMOrganization,
-		CloneURL:        req.CloneURL,
-		WebURL:          req.WebURL,
-		SSHURL:          req.SSHURL,
-		DefaultBranch:   req.DefaultBranch,
-		Visibility:      req.Visibility,
-		Language:        req.Language,
-		Languages:       req.Languages,
-		Topics:          req.Topics,
-		Stars:           req.Stars,
-		Forks:           req.Forks,
-		Watchers:        req.Watchers,
-		OpenIssues:      req.OpenIssues,
-		SizeKB:          req.SizeKB,
-		ScanEnabled:     req.ScanEnabled,
-		ScanSchedule:    req.ScanSchedule,
-		RepoCreatedAt:   req.RepoCreatedAt,
-		RepoUpdatedAt:   req.RepoUpdatedAt,
-		RepoPushedAt:    req.RepoPushedAt,
+		TenantID:            tenantID,
+		Name:                req.Name,
+		Description:         req.Description,
+		Criticality:         req.Criticality,
+		Scope:               req.Scope,
+		Exposure:            req.Exposure,
+		Tags:                req.Tags,
+		Provider:            req.Provider,
+		ExternalID:          req.ExternalID,
+		RepoID:              req.RepoID,
+		FullName:            req.FullName,
+		SCMOrganization:     req.SCMOrganization,
+		CloneURL:            req.CloneURL,
+		WebURL:              req.WebURL,
+		SSHURL:              req.SSHURL,
+		DefaultBranch:       req.DefaultBranch,
+		DefaultBranchSource: req.DefaultBranchSource,
+		Visibility:          req.Visibility,
+		Language:            req.Language,
+		Languages:           req.Languages,
+		Topics:              req.Topics,
+		Stars:               req.Stars,
+		Forks:               req.Forks,
+		Watchers:            req.Watchers,
+		OpenIssues:          req.OpenIssues,
+		SizeKB:              req.SizeKB,
+		ScanEnabled:         req.ScanEnabled,
+		ScanSchedule:        req.ScanSchedule,
+		RepoCreatedAt:       req.RepoCreatedAt,
+		RepoUpdatedAt:       req.RepoUpdatedAt,
+		RepoPushedAt:        req.RepoPushedAt,
 	}
 
 	if _, refusal := checkTagChange(r.Context(), h.tagGovernor, tenantID, nil, req.Tags); refusal != nil {
@@ -1784,6 +1812,7 @@ func (h *AssetHandler) CreateRepository(w http.ResponseWriter, r *http.Request) 
 	if outcome.Merged {
 		h.auditCreateMerged(r, a, outcome.ChangedFields)
 	}
+	h.auditDefaultBranch(r, a.ID().String(), ext.FullName(), outcome.DefaultBranch)
 
 	response := AssetWithRepositoryResponse{
 		AssetResponse: toAssetResponse(a),
@@ -1895,7 +1924,7 @@ func (h *AssetHandler) GetWithRepository(w http.ResponseWriter, r *http.Request)
 
 // UpdateRepository handles PUT /api/v1/assets/{id}/repository
 // @Summary      Update repository extension
-// @Description  Updates the repository extension for an asset
+// @Description  Updates the repository extension for an asset. A default_branch becomes the repository's default branch (empty: no change); one the code host names (default_branch_source) never replaces one a person chose.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -1949,6 +1978,7 @@ func (h *AssetHandler) UpdateRepository(w http.ResponseWriter, r *http.Request) 
 		WebURL:               req.WebURL,
 		SSHURL:               req.SSHURL,
 		DefaultBranch:        req.DefaultBranch,
+		DefaultBranchSource:  req.DefaultBranchSource,
 		Visibility:           req.Visibility,
 		Language:             req.Language,
 		Languages:            req.Languages,
@@ -1964,11 +1994,12 @@ func (h *AssetHandler) UpdateRepository(w http.ResponseWriter, r *http.Request) 
 		ComponentCount:       req.ComponentCount,
 	}
 
-	ext, err := h.service.UpdateRepositoryExtension(r.Context(), tenantID, id, input)
+	ext, moved, err := h.service.UpdateRepositoryExtension(r.Context(), tenantID, id, input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
+	h.auditDefaultBranch(r, id, ext.FullName(), moved)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -2527,10 +2558,12 @@ func buildSyncUpdateInput(scmRepo *scm.Repository, repoExt *asset.RepositoryExte
 	var updatedFields []string
 	updateInput := assetapp.UpdateRepositoryExtensionInput{}
 
-	if scmRepo.DefaultBranch != "" && scmRepo.DefaultBranch != repoExt.DefaultBranch() {
+	// Always passed on: the name shown can be right while no branch is the
+	// default yet. performSync says whether it changed.
+	if scmRepo.DefaultBranch != "" {
 		branch := scmRepo.DefaultBranch
 		updateInput.DefaultBranch = &branch
-		updatedFields = append(updatedFields, "default_branch")
+		updateInput.DefaultBranchSource = assetapp.DefaultBranchFromCodeHost
 	}
 	if scmRepo.Language != "" && scmRepo.Language != repoExt.Language() {
 		lang := scmRepo.Language
@@ -2602,11 +2635,12 @@ func (h *AssetHandler) validateSyncAsset(
 
 // performSync fetches data from SCM and updates the repository extension
 func (h *AssetHandler) performSync(
-	ctx context.Context,
+	r *http.Request,
 	assetID, tenantID, integrationID string,
 	repoExt *asset.RepositoryExtension,
 	a *asset.Asset,
 ) ([]string, error) {
+	ctx := r.Context()
 	scmRepo, err := h.integrationService.GetSCMRepository(ctx, integrationapp.GetSCMRepositoryInput{
 		IntegrationID: integrationID,
 		TenantID:      tenantID,
@@ -2619,11 +2653,15 @@ func (h *AssetHandler) performSync(
 
 	updateInput, updatedFields := buildSyncUpdateInput(scmRepo, repoExt)
 
-	if len(updatedFields) > 0 {
-		_, err = h.service.UpdateRepositoryExtension(ctx, tenantID, assetID, updateInput)
+	if len(updatedFields) > 0 || updateInput.DefaultBranch != nil {
+		ext, moved, err := h.service.UpdateRepositoryExtension(ctx, tenantID, assetID, updateInput)
 		if err != nil {
 			h.logger.Error("failed to update repository extension", "error", err)
 			return nil, err
+		}
+		h.auditDefaultBranch(r, assetID, ext.FullName(), moved)
+		if moved != nil || ext.DefaultBranch() != repoExt.DefaultBranch() {
+			updatedFields = append(updatedFields, "default_branch")
 		}
 	}
 
@@ -2703,7 +2741,7 @@ func (h *AssetHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Perform sync
-	updatedFields, err := h.performSync(ctx, id, tenantID, matchingConn.ID, repoExt, a)
+	updatedFields, err := h.performSync(r, id, tenantID, matchingConn.ID, repoExt, a)
 	if err != nil {
 		apierror.InternalError(err).WriteJSON(w)
 		return
@@ -2821,7 +2859,7 @@ func (h *AssetHandler) BulkSync(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Perform sync
-		updatedFields, err := h.performSync(ctx, assetID, tenantID, matchingConn.ID, repoExt, a)
+		updatedFields, err := h.performSync(r, assetID, tenantID, matchingConn.ID, repoExt, a)
 		if err != nil {
 			result.Success = false
 			result.Error = h.syncErrorText(err, assetID)

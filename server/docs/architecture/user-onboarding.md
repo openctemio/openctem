@@ -549,7 +549,7 @@ Response (201):
 }
 ```
 
-The user opens `<UI>/set-password#token=<setup_token>` and chooses a password
+The user opens `<UI>/set-password#token=<setup_token>&email=<address>` and chooses a password
 (`POST /api/v1/auth/reset-password`). The link is single-use and expires after
 24 hours; an administrator can issue a new one while the account is unused.
 When the person signs in through the organization's SSO first, the link is

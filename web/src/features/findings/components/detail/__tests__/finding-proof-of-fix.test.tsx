@@ -265,14 +265,14 @@ describe('FindingProofOfFix', () => {
     }
     expect(
       within(row('retest')).getByText(
-        'A leaked secret is verified by rotating it, not by a re-check'
+        'A leaked secret is verified by rotating it, not by a re-check.'
       )
     ).toBeInTheDocument()
     expect(
-      within(row('covered_scan')).getByText('A secret stays valid after it is removed from code')
+      within(row('covered_scan')).getByText('A secret stays valid after it is removed from code.')
     ).toBeInTheDocument()
     expect(
-      within(row('safe_check')).getByText('Reachability says nothing about a leaked secret')
+      within(row('safe_check')).getByText('Reachability says nothing about a leaked secret.')
     ).toBeInTheDocument()
   })
 
@@ -297,7 +297,7 @@ describe('FindingProofOfFix', () => {
     expect(within(evidence).getByText('Not started')).toBeInTheDocument()
     expect(within(evidence).getByRole('button', { name: /Open checklist/ })).toBeTruthy()
     // Reachability: the reason.
-    expect(within(row('safe_check')).getByText('The asset has no network address')).toBeTruthy()
+    expect(within(row('safe_check')).getByText('The asset has no network address.')).toBeTruthy()
     // One primary: the first method that moves the proof (Import newer results).
     const primaries = document.querySelectorAll('[data-primary="true"]')
     expect(primaries).toHaveLength(1)
@@ -483,7 +483,7 @@ describe('FindingProofOfFix', () => {
     mockRetests = [retest({ outcome: 'inconclusive' })]
     render(<Block status="resolved" />)
     expect(document.querySelectorAll('[data-slot="proof-method"]')).toHaveLength(1)
-    expect(within(row('retest')).getByText('The finding is closed')).toBeInTheDocument()
+    expect(within(row('retest')).getByText('The finding is closed.')).toBeInTheDocument()
     expect(document.querySelector('[data-slot="proof-summary"]')).toBeNull()
   })
 

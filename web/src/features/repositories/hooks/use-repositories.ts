@@ -445,6 +445,7 @@ export function useCreateRepository() {
         ssh_url: arg.sshUrl,
         // Repository settings
         default_branch: arg.defaultBranch,
+        default_branch_source: arg.defaultBranchSource,
         visibility: arg.visibility,
         language: arg.language,
         languages: arg.languages,

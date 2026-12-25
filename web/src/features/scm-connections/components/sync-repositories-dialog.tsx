@@ -274,6 +274,7 @@ export function SyncRepositoriesDialog({
           sshUrl: repo.ssh_url,
           // Repository settings
           defaultBranch: repo.default_branch,
+          defaultBranchSource: 'code_host',
           visibility: repo.is_private ? 'private' : 'public',
           language: repo.language,
           languages: repo.languages, // Include languages if available
