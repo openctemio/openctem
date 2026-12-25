@@ -261,8 +261,11 @@ type location interface {
 	run(ctx context.Context, tx *sql.Tx, ks *keyset) (Count, []Failure, error)
 }
 
+// colCredentials is what three places call their sealed sign-in.
+const colCredentials = "credentials_encrypted"
+
 var registry = []location{
-	textCol{table: "integrations", pk: "id", col: "credentials_encrypted"},
+	textCol{table: "integrations", pk: "id", col: colCredentials},
 	jsonField{table: "integrations", pk: "id", col: "metadata", path: []string{"webhook_secret_encrypted"}},
 	jsonField{table: "integrations", pk: "id", col: "metadata", path: []string{"signing_secret_encrypted"}},
 	jsonField{table: "integrations", pk: "id", col: "metadata", path: []string{"signing_secret_previous_encrypted"}},
@@ -280,7 +283,7 @@ var registry = []location{
 	jsonField{table: "settings", pk: "id", col: "value_json", path: []string{"secret_key"}, where: "key = 'storage_config'"},
 	textCol{table: "content_sources", pk: "id", col: "credential_encrypted"},
 	textCol{table: "sso_pending_changes", pk: "id", col: "secret_encrypted"},
-	textCol{table: "proxy_endpoints", pk: "id", col: "credentials_encrypted"},
+	textCol{table: "proxy_endpoints", pk: "id", col: colCredentials},
 	textCol{table: "bounty_programs", pk: "id", col: "sync_token_encrypted"},
 	textCol{table: "durable_jobs", pk: "id", col: "payload", where: "kind = 'invitation_email'", label: "invitation_email"},
 	textCol{table: "tenant_ai_settings", pk: "tenant_id", col: "key_enc"},
@@ -298,7 +301,7 @@ var registry = []location{
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"microsoft", "secret_encrypted"}, where: "key = 'auth.social_login'"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"secret_encrypted"}, where: "key = 'captcha.turnstile'", label: "captcha.turnstile"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"url_encrypted"}, where: "key = 'alerts.webhook'", label: "alerts.webhook"},
-	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"credentials_encrypted"}, where: "key = 'network.outbound'", label: "network.outbound"},
+	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{colCredentials}, where: "key = 'network.outbound'", label: "network.outbound"},
 	jsonField{table: "platform_settings", pk: "key", col: "value", path: []string{"secret_encrypted"}, where: "key = 'alerts.webhook'", label: "alerts.webhook"},
 	leakedSecret{},
 	secretStore{},
