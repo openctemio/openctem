@@ -614,6 +614,14 @@ export function CISetupWizard({
               >
                 {snippet}
               </pre>
+              {isGitLab && (
+                <p className="text-xs text-muted-foreground" data-testid="ci-setup-private-cert">
+                  {t(
+                    'scans.ci.connect.privateCertHint',
+                    'If this console uses a private certificate, add a group variable SSL_CERT_FILE, type File: your CA plus public roots.'
+                  )}
+                </p>
+              )}
             </div>
           )}
 

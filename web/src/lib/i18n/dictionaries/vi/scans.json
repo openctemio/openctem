@@ -441,6 +441,7 @@
   "scans.ci.connect.nameOneFirst": "Hãy nêu ít nhất một chủ sở hữu, nhóm hoặc dự án trước.",
   "scans.ci.connect.open": "Kết nối hệ thống CI",
   "scans.ci.connect.privateAddressShort": "Đây là địa chỉ riêng. Nền tảng phải kết nối được tới nó để đọc khóa ký token; nếu không, mọi job đều bị từ chối.",
+  "scans.ci.connect.privateCertHint": "Nếu nền tảng dùng chứng chỉ riêng: thêm biến nhóm SSL_CERT_FILE, loại File, gồm CA riêng và CA công khai.",
   "scans.ci.connect.projects": "Dự án",
   "scans.ci.connect.projectsHint": "Mỗi dự án ghi đủ đường dẫn, ví dụ my-group/api.",
   "scans.ci.connect.protectedHint": "Pipeline của merge request chạy trên nhánh nguồn, thường không được bảo vệ, nên sẽ bị từ chối. Chọn \"Mọi nhánh\" để kiểm tra cả merge request.",
