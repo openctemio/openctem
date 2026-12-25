@@ -1,0 +1,301 @@
+{
+  "about": "A target is always one value. Every program that builds or takes a job reads this table with its own copy of the rule, so both give the same answer. sent: the text a job carries.",
+  "cases": [
+    {
+      "target": "example.com",
+      "sent": "example.com"
+    },
+    {
+      "target": "*.example.com",
+      "sent": "*.example.com"
+    },
+    {
+      "target": "203.0.113.5",
+      "sent": "203.0.113.5"
+    },
+    {
+      "target": "2001:db8::1",
+      "sent": "2001:db8::1"
+    },
+    {
+      "target": "fe80::1%eth0",
+      "sent": "fe80::1%eth0"
+    },
+    {
+      "target": "203.0.113.0/24",
+      "sent": "203.0.113.0/24"
+    },
+    {
+      "target": "203.0.113.5-203.0.113.9",
+      "sent": "203.0.113.5-203.0.113.9"
+    },
+    {
+      "target": "203.0.113.5:443",
+      "sent": "203.0.113.5:443"
+    },
+    {
+      "target": "[2001:db8::1]:443",
+      "sent": "[2001:db8::1]:443"
+    },
+    {
+      "target": "[2001:db8::1]:443/tcp",
+      "sent": "[2001:db8::1]:443/tcp"
+    },
+    {
+      "target": "example.com:443:tcp",
+      "sent": "example.com:443:tcp"
+    },
+    {
+      "target": "b\u00fccher.example",
+      "sent": "b\u00fccher.example"
+    },
+    {
+      "target": "github.com/acme/app",
+      "sent": "github.com/acme/app"
+    },
+    {
+      "target": "https://example.com",
+      "sent": "https://example.com"
+    },
+    {
+      "target": "https://example.com/",
+      "sent": "https://example.com/"
+    },
+    {
+      "target": "https://example.com/a%2Cb?x=1%2C2",
+      "sent": "https://example.com/a%2Cb?x=1%2C2"
+    },
+    {
+      "target": "https://example.com/100%",
+      "sent": "https://example.com/100%"
+    },
+    {
+      "target": "https://[2001:db8::1]:8443/a",
+      "sent": "https://[2001:db8::1]:8443/a"
+    },
+    {
+      "target": "https://user:pass@example.com/",
+      "sent": "https://user:pass@example.com/"
+    },
+    {
+      "target": "https://us%40er@example.com:8443/a",
+      "sent": "https://us%40er@example.com:8443/a"
+    },
+    {
+      "target": "https://b\u00fccher.example/",
+      "sent": "https://b\u00fccher.example/"
+    },
+    {
+      "target": " example.com ",
+      "sent": "example.com"
+    },
+    {
+      "target": "https://example.com/a,b",
+      "sent": "https://example.com/a%2Cb"
+    },
+    {
+      "target": "https://example.com/a?ids=1,2,3",
+      "sent": "https://example.com/a?ids=1%2C2%2C3"
+    },
+    {
+      "target": "https://example.com?ids=1,2",
+      "sent": "https://example.com?ids=1%2C2"
+    },
+    {
+      "target": "https://example.com#a,b",
+      "sent": "https://example.com#a%2Cb"
+    },
+    {
+      "target": "https://example.com/a b",
+      "sent": "https://example.com/a%20b"
+    },
+    {
+      "target": "https://example.com/a\u00a0b",
+      "sent": "https://example.com/a%C2%A0b"
+    },
+    {
+      "target": "https://example.com/a\uff0cb",
+      "sent": "https://example.com/a%EF%BC%8Cb"
+    },
+    {
+      "target": "https://example.com/a\u200bb",
+      "sent": "https://example.com/a%E2%80%8Bb"
+    },
+    {
+      "target": "https://example.com/,198.51.100.7",
+      "sent": "https://example.com/%2C198.51.100.7"
+    },
+    {
+      "target": "https://example.com/a,https://198.51.100.7/",
+      "sent": "https://example.com/a%2Chttps://198.51.100.7/"
+    },
+    {
+      "target": "https://user:pass@example.com/a,b",
+      "sent": "https://user:pass@example.com/a%2Cb"
+    },
+    {
+      "target": "https://[2001:db8::1]:8443/a,b",
+      "sent": "https://[2001:db8::1]:8443/a%2Cb"
+    },
+    {
+      "target": "",
+      "refused": "empty"
+    },
+    {
+      "target": "  ",
+      "refused": "only spaces"
+    },
+    {
+      "target": "203.0.113.5,198.51.100.7",
+      "refused": "comma"
+    },
+    {
+      "target": "203.0.113.5 198.51.100.7",
+      "refused": "space"
+    },
+    {
+      "target": "203.0.113.0/24,198.51.100.0/24",
+      "refused": "comma after a range"
+    },
+    {
+      "target": "203.0.113.0/24 office",
+      "refused": "text after a range"
+    },
+    {
+      "target": "office network",
+      "refused": "a name with a space"
+    },
+    {
+      "target": "203.0.113.5:80,198.51.100.7",
+      "refused": "comma in the port"
+    },
+    {
+      "target": "203.0.113.5:80 198.51.100.7",
+      "refused": "space in the port"
+    },
+    {
+      "target": "example.com:443,198.51.100.0/24",
+      "refused": "comma in the port"
+    },
+    {
+      "target": "[2001:db8::1]:443,198.51.100.7",
+      "refused": "comma after a bracketed address"
+    },
+    {
+      "target": "[2001:db8::1],198.51.100.7",
+      "refused": "comma after a bracketed address"
+    },
+    {
+      "target": "203.0.113.5%2C198.51.100.7",
+      "refused": "encoded comma"
+    },
+    {
+      "target": "203.0.113.5%2c198.51.100.7",
+      "refused": "encoded comma, lower case"
+    },
+    {
+      "target": "203.0.113.5%20198.51.100.7",
+      "refused": "encoded space"
+    },
+    {
+      "target": "203.0.113.5%252C198.51.100.7",
+      "refused": "comma encoded twice"
+    },
+    {
+      "target": "203.0.113.5%EF%BC%8C198.51.100.7",
+      "refused": "encoded full-width comma"
+    },
+    {
+      "target": "203.0.113.5\uff0c198.51.100.7",
+      "refused": "full-width comma"
+    },
+    {
+      "target": "203.0.113.5\ufe50198.51.100.7",
+      "refused": "small comma"
+    },
+    {
+      "target": "203.0.113.5\u3001198.51.100.7",
+      "refused": "ideographic comma"
+    },
+    {
+      "target": "203.0.113.5\u00a0198.51.100.7",
+      "refused": "no-break space"
+    },
+    {
+      "target": "203.0.113.5\u3000198.51.100.7",
+      "refused": "ideographic space"
+    },
+    {
+      "target": "203.0.113.5\u200b198.51.100.7",
+      "refused": "zero-width space"
+    },
+    {
+      "target": "example.com\u2028x",
+      "refused": "line separator"
+    },
+    {
+      "target": "example.com\n198.51.100.7",
+      "refused": "line break"
+    },
+    {
+      "target": "example.com\t198.51.100.7",
+      "refused": "tab"
+    },
+    {
+      "target": "https://example.com,198.51.100.7/",
+      "refused": "comma in the host"
+    },
+    {
+      "target": "https://example.com:443,198.51.100.7/",
+      "refused": "comma in the port"
+    },
+    {
+      "target": "https://exa mple.com/",
+      "refused": "space in the host"
+    },
+    {
+      "target": "https://example.com%2C198.51.100.7/",
+      "refused": "encoded comma in the host"
+    },
+    {
+      "target": "https://example.com%20198.51.100.7/",
+      "refused": "encoded space in the host"
+    },
+    {
+      "target": "https://example.com\uff0c198.51.100.7/",
+      "refused": "full-width comma in the host"
+    },
+    {
+      "target": "https://a,b@example.com/",
+      "refused": "comma in the user info"
+    },
+    {
+      "target": "https://a%2Cb@example.com/",
+      "refused": "encoded comma in the user info"
+    },
+    {
+      "target": "https://example.com,x@198.51.100.7/",
+      "refused": "comma in the user info"
+    },
+    {
+      "target": "https://[2001:db8::1]:443,198.51.100.7/",
+      "refused": "comma after a bracketed address"
+    },
+    {
+      "target": "https://example.com\\,198.51.100.7/",
+      "refused": "backslash before the comma"
+    },
+    {
+      "target": "203.0.113.5,https://198.51.100.7/",
+      "refused": "comma before the scheme"
+    },
+    {
+      "target": "https://example.com/a\nb",
+      "refused": "line break in the path"
+    },
+    {
+      "target": "https://example.com/a\u0000",
+      "refused": "control character in the path"
+    }
+  ]
+}
