@@ -552,6 +552,67 @@ describe('CIRunsView', () => {
     )
   })
 
+  it('shows a library as one line with the version to move to, and says what is not shown', async () => {
+    const library = {
+      code: 'severity',
+      severity: 'critical',
+      title: 'pillow 8.0.0: 72 blocking vulnerabilities, worst critical',
+      message: 'move to 12.3.0',
+      file: 'requirements.txt',
+      finding_id: 'worst',
+      count: 72,
+      package: 'pillow',
+      package_version: '8.0.0',
+      fixed_version: '12.3.0',
+    }
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 90, new: 90, blocking: 76, not_shown: 9, not_shown_blocking: 3 },
+        reasons: [
+          { code: 'severity', title: 'SQL injection', message: 'high', file: 'app.py', line: 65 },
+          library,
+          { code: 'not_shown', message: '9 more problems are not shown here: https://x.example' },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    const blocking = await screen.findByRole('group', { name: 'Blocking' })
+    expect(within(blocking).getByText('pillow 8.0.0: 72 vulnerabilities')).toBeInTheDocument()
+    expect(within(blocking).getByText('Move to 12.3.0')).toBeInTheDocument()
+    // The heading counts findings, not lines.
+    expect(within(blocking).getByText('73')).toBeInTheDocument()
+    const rest = screen.getByTestId('ci-run-not-shown')
+    expect(rest).toHaveTextContent('9 more findings are not shown here, 3 of them blocking.')
+    expect(within(rest).getByRole('link', { name: 'See them all' })).toHaveAttribute(
+      'href',
+      '/findings?asset_id=asset-1'
+    )
+    expect(screen.queryByText(/x\.example/)).not.toBeInTheDocument()
+  })
+
+  it('says what a verdict stored before lines were counted left out', async () => {
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 60, new: 54, blocking: 54 },
+        reasons: Array.from({ length: 50 }, (_, i) => ({
+          code: 'severity',
+          title: `Problem ${i}`,
+          message: 'high',
+        })),
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    expect(await screen.findByTestId('ci-run-not-shown')).toHaveTextContent(
+      '4 more findings are not shown here, 4 of them blocking.'
+    )
+  })
+
   it('offers break-glass on a failed run to administrators only', async () => {
     runDetail = judgedRun
     window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')

@@ -1806,6 +1806,26 @@ func TestBuildFinding_KeepsScannerFixedVersions(t *testing.T) {
 		vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaFixedVersions))
 }
 
+// Reported "fixed" versions that are the installed one or older are kept, but
+// not as a fix: the lists would show one that does not exist.
+func TestBuildFinding_OlderVersionIsNoFix(t *testing.T) {
+	p := NewFindingProcessor(&stubFindingRepository{}, nil, stubAssetRepoGetByID{}, logger.NewNop())
+	assetID := shared.NewID()
+	cf := &ctis.Finding{
+		ID: "f1", Type: ctis.FindingTypeVulnerability, Title: "alib", Severity: ctis.SeverityHigh, RuleID: "CVE-2031-10005",
+		Vulnerability: &ctis.VulnerabilityDetails{
+			IDs: cveIDs("CVE-2031-10005"), PackageName: "alib", PURL: "pkg:pypi/alib@8.0.0",
+			InstalledVersion: "8.0.0", FixedVersions: []string{"7.2.1", "8.0.0"},
+		},
+	}
+	report := &ctis.Report{Metadata: ctis.ReportMetadata{ID: "scan-1"}, Tool: &ctis.Tool{Name: "trivy"}}
+	fp, base := generateFindingFingerprint(assetID, cf, report.Tool)
+	f, err := p.buildFinding(context.Background(), shared.NewID(), assetID, nil, shared.NewID(), report, cf, fp, base, nil)
+	require.NoError(t, err)
+	assert.Empty(t, vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaFixedVersions))
+	assert.Equal(t, []string{"7.2.1", "8.0.0"}, vulnerability.MetaStrings(f.Metadata(), vulnerability.FindingMetaOlderFixedVersions))
+}
+
 // A dependency finding keeps the advisory's references (http(s) only),
 // dates and CVSS source on the finding, since a report never writes the
 // shared catalog.

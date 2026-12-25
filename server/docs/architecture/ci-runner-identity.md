@@ -192,6 +192,19 @@ sequenceDiagram
   D->>D: GitHub check run OpenCTEM gate + comment, or GitLab commit status
 ```
 
+**What a verdict lists** ([spec](../specs/ci-gate-reason-lines.md),
+`cirun.listFindings`). Reasons about the run itself (a scan that failed, results
+that did not arrive) are always listed. Findings take at most 50 lines. A
+library at one installed version is one line (`count`, `package`,
+`package_version`, `fixed_version`). New findings come before old ones, blocking
+before not blocking, then secret, known exploited, code, infrastructure,
+library, then severity. The summary counts findings, never lines, and
+`not_shown` says how many no line shows; a reason with the code `not_shown`
+says it in words, with the link to the list, for the runners in use. The merge
+request comment shows 20 lines and counts what it leaves out the same way. Code
+that needs every finding that blocked reads the run's snapshot
+(`JudgeSnapshot.Blocked`), never the reasons.
+
 The job exits 0 on pass, 1 on fail and 2 when it cannot trust the result
 (gate unreachable without `--fail-on`, or a local failure). The job asks again
 on `INGEST_PENDING` within `OPENCTEM_GATE_WAIT` (default 10 minutes).
@@ -846,10 +859,11 @@ choice afterwards).
   annotations, and the verdict its job gets give details only of problems the
   pull request adds (`cirun.publicVerdict`). Problems that were there before,
   every problem of a run that is no pull request, and every problem while the
-  target branch was never scanned are a count and a link. A secret the pull
+  target branch was never scanned are one line per kind and a link; their
+  number is given only while the verdict lists every finding. A secret the pull
   request adds is named by its kind and place; an exception's reason is left
   out. The upload result tells the job which results are decided, not how or
-  by which rule (`cirun.JobUpload`). The decision, the reasons' codes and the counts do not change, so the
+  by which rule (`cirun.JobUpload`). The decision, the kinds of reasons and the summary's counts do not change, so the
   job's exit code does not either. The visibility is the code host's answer
   when posting (GitHub: the pull request; GitLab: the project), else the
   signed claim (`repository_visibility`, `project_visibility`,

@@ -62,7 +62,13 @@ const maxQuoted = 4096
 // bearerRE matches an Authorization header value (any of the token schemes,
 // a quoted JSON member too) or a "Bearer <token>". The placeholder is a
 // token too, so a second pass leaves masked text as it is.
-var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)(\[REDACTED\]|[A-Za-z0-9\-._~+/]{8,}=*)`)
+var bearerRE = regexp.MustCompile(`(?i)\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|negotiate|ntlm)?\s*|bearer\s+)((?:\[REDACTED\])?[A-Za-z0-9\-._~+/]{8,}=*|\[REDACTED\])`)
+
+// linkPasswordRE matches the password in the user part of a link,
+// scheme://user:password@host, also with the slashes escaped as in JSON (:\/\/).
+// The user name stays, and so does a link without a password: a port, or an "@"
+// in a path or query, is behind the user part.
+var linkPasswordRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*:(?:\\?/){2}[^\s/\\?#"'<>@:]*:([^\s/?#"'<>]+)@`)
 
 // SecretSpan is one secret value FindSecrets found: text[Start:End] is the
 // value (a header name or assignment key around it is not part of the span),
@@ -109,7 +115,7 @@ func RedactSecrets(text string) string {
 // text is searched as written and without them; the positions are always those
 // of text, and a span includes the hidden characters inside the value.
 func FindSecrets(text string) []SecretSpan {
-	if text == "" {
+	if !mayHoldSecret(text) {
 		return nil
 	}
 	spans := find(text)
@@ -119,7 +125,20 @@ func FindSecrets(text string) []SecretSpan {
 			spans = append(spans, SecretSpan{Start: back.position(s.Start), End: back.position(s.End-1) + 1, Kind: s.Kind})
 		}
 	}
-	return joinSpans(spans)
+	return joinSpans(notHiddenYet(text, spans))
+}
+
+// notHiddenYet leaves out the values that are the placeholder already, with
+// nothing but closing marks behind it. Masked text holds no secret for a caller
+// that counts them; a placeholder with more behind it still counts.
+func notHiddenYet(text string, spans []SecretSpan) []SecretSpan {
+	kept := spans[:0]
+	for _, s := range spans {
+		if strings.TrimRight(text[s.Start:s.End], "],;.:)}>\"'\\") != RedactionPlaceholder[:len(RedactionPlaceholder)-1] {
+			kept = append(kept, s)
+		}
+	}
+	return kept
 }
 
 // find searches text as it is written.
@@ -144,6 +163,7 @@ func find(text string) []SecretSpan {
 	// The cookie reader knows where the value of a cookie named "token" ends;
 	// an assignment would take the ";" behind it too.
 	out = append(out, notStartingIn(findAssigned(text), cookies)...)
+	add(linkPasswordRE, "credential", 1)
 	for i, re := range secretShapes {
 		add(re, shapeKinds[i], 0)
 	}
