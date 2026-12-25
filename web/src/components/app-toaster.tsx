@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { useTheme } from 'next-themes'
 import { Toaster, toast } from 'sonner'
+import { TOAST_INSET_VAR } from '@/features/shared/lib/toast-inset'
 import { statusToneVars } from '@/lib/status-colors'
 import { takeSessionFlash } from '@/lib/session-navigation'
 
@@ -22,6 +23,9 @@ const isPhoneOnServer = () => false
 
 /** The phone top bar is 48 px (h-12): a toast starts 8 px below it, never over its badges. */
 const PHONE_TOP_OFFSET = 'calc(3.5rem + env(safe-area-inset-top))'
+
+/** Sonner's own 24 px from the edge, above a pinned save bar while one is shown. */
+const BOTTOM_OFFSET = `calc(24px + var(${TOAST_INSET_VAR}, 0px))`
 
 const resolved = statusToneVars('resolved')
 const progress = statusToneVars('progress')
@@ -93,7 +97,7 @@ function ToasterFrame({ phone, dark }: { phone: boolean; dark: boolean }) {
       style={TOAST_TOKENS}
       richColors
       position={phone ? 'top-center' : 'bottom-right'}
-      offset={phone ? { top: PHONE_TOP_OFFSET } : undefined}
+      offset={phone ? { top: PHONE_TOP_OFFSET } : { bottom: BOTTOM_OFFSET }}
       mobileOffset={{ top: PHONE_TOP_OFFSET }}
       expand={true}
       visibleToasts={3}

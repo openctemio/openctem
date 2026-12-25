@@ -22,6 +22,7 @@ import (
 type EASMNetworkSeeds interface {
 	List(ctx context.Context, tenantID shared.ID) ([]easmapp.SeedView, error)
 	Create(ctx context.Context, tenantID shared.ID, actor *shared.ID, kind easmseed.Kind, value, label string) (*easmapp.SeedView, error)
+	MayAnswer(ctx context.Context, tenantID shared.ID) (bool, error)
 	Delete(ctx context.Context, tenantID shared.ID, id string) error
 	Expand(ctx context.Context, tenantID shared.ID, id string) error
 }
@@ -43,6 +44,9 @@ func NewEASMNetworkSeedHandler(svc EASMNetworkSeeds, audit AttributionAuditor, l
 type EASMNetworkSeedList struct {
 	Items []easmapp.SeedView `json:"items"`
 	Max   int                `json:"max"`
+	// CanAnswerNetworks: the caller has access to all assets, which adding
+	// and removing a network needs.
+	CanAnswerNetworks bool `json:"can_answer_networks"`
 }
 
 // EASMNetworkSeedRequest adds a network seed.
@@ -92,13 +96,19 @@ func (h *EASMNetworkSeedHandler) List(w http.ResponseWriter, r *http.Request) {
 		apierror.InternalServerError("failed to list network seeds").WriteJSON(w)
 		return
 	}
+	may, err := h.svc.MayAnswer(r.Context(), tenantID)
+	if err != nil {
+		h.logger.Error("network seeds: access", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("failed to list network seeds").WriteJSON(w)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(EASMNetworkSeedList{Items: items, Max: easmseed.MaxSeedsPerTenant})
+	_ = json.NewEncoder(w).Encode(EASMNetworkSeedList{Items: items, Max: easmseed.MaxSeedsPerTenant, CanAnswerNetworks: may})
 }
 
 // Create handles POST /api/v1/easm/network-seeds
 // @Summary      Add a network seed
-// @Description  Adds an AS number (AS13335) or an organization name. The value is sent to the public RIPEstat service to expand it (in the background). Reserved and private AS numbers are refused; at most 50 seeds. Audited.
+// @Description  Adds an AS number (AS13335) or an organization name. The value is sent to the public RIPEstat service to expand it (in the background). Reserved and private AS numbers are refused; at most 50 seeds. Needs access to all assets (403 NETWORK_NEEDS_FULL_ACCESS). Audited.
 // @Tags         Attack Surface
 // @Accept       json
 // @Produce      json
@@ -106,6 +116,7 @@ func (h *EASMNetworkSeedHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Param        body body EASMNetworkSeedRequest true "Seed"
 // @Success      201  {object}  easmapp.SeedView
 // @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
 // @Router       /easm/network-seeds [post]
 func (h *EASMNetworkSeedHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +139,8 @@ func (h *EASMNetworkSeedHandler) Create(w http.ResponseWriter, r *http.Request) 
 		switch {
 		case errors.Is(err, shared.ErrValidation):
 			apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
+		case errors.Is(err, easmapp.ErrNetworkNeedsFullAccess):
+			networkNeedsFullAccess(w)
 		case errors.Is(err, shared.ErrConflict):
 			apierror.Conflict("The seed exists already, or the organization has the maximum number of seeds").WriteJSON(w)
 		default:
@@ -144,11 +157,12 @@ func (h *EASMNetworkSeedHandler) Create(w http.ResponseWriter, r *http.Request) 
 
 // Delete handles DELETE /api/v1/easm/network-seeds/{id}
 // @Summary      Remove a network seed
-// @Description  Scope entries added from its suggestions stay. Audited.
+// @Description  Scope entries added from its suggestions stay. Needs access to all assets (403 NETWORK_NEEDS_FULL_ACCESS). Audited.
 // @Tags         Attack Surface
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Seed ID"
 // @Success      204
+// @Failure      403  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
 // @Router       /easm/network-seeds/{id} [delete]
 func (h *EASMNetworkSeedHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +174,10 @@ func (h *EASMNetworkSeedHandler) Delete(w http.ResponseWriter, r *http.Request) 
 	if err := h.svc.Delete(r.Context(), tenantID, id); err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
 			apierror.NotFound("Seed").WriteJSON(w)
+			return
+		}
+		if errors.Is(err, easmapp.ErrNetworkNeedsFullAccess) {
+			networkNeedsFullAccess(w)
 			return
 		}
 		h.logger.Error("network seeds: delete", "error", logger.SanitizeError(err))

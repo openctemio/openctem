@@ -1,4 +1,6 @@
 {
+  "errors.AI_CHECK_NOT_AVAILABLE": "Tổ chức này chưa cài đặt hoặc đã tắt AI phân loại, nên lượt kiểm tra không hỏi được gì.",
+  "errors.AI_CHECK_SETTINGS_CHANGED": "Cài đặt AI đã thay đổi. Ước tính đang được làm lại, hãy xem trước khi bắt đầu.",
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",
   "errors.APPROVER_NOT_ELIGIBLE": "Bạn không thể phê duyệt yêu cầu này.",
   "errors.APPROVER_NOT_ELIGIBLE.already_signed": "Bạn đã phê duyệt yêu cầu này. Cần thêm một người khác phê duyệt.",
@@ -15,6 +17,8 @@
   "errors.BULK_TOO_LARGE": "Quá nhiều mục cho một lần thay đổi hàng loạt. Thu hẹp lựa chọn.",
   "errors.CONFIRM_CRITICAL_REQUIRED": "Các phát hiện nghiêm trọng hoặc đã bị khai thác sẽ được lưu trữ. Hãy xem lại và xác nhận riêng các phát hiện này.",
   "errors.CONFLICT": "Thao tác xung đột với trạng thái hiện tại. Tải lại rồi thử lại.",
+  "errors.CONNECTOR_CHANGED": "Trình kết nối đã thay đổi từ khi bạn mở. Hãy kiểm tra lại rồi xác nhận.",
+  "errors.CONNECTOR_NEEDS_FULL_ACCESS": "Cần quyền xem mọi tài sản để xác nhận trình kết nối.",
   "errors.CONTENT_BUNDLE_REFUSED": "Gói nội dung này bị từ chối.",
   "errors.CONTENT_REFUSED": "Nội dung này bị từ chối.",
   "errors.CONTENT_SIGNING_UNAVAILABLE": "Ký nội dung tạm thời không khả dụng.",
@@ -60,6 +64,7 @@
   "errors.MFA_ENROLLMENT_REQUIRED": "Tổ chức của bạn yêu cầu xác thực hai lớp. Đăng nhập lại để thiết lập.",
   "errors.MFA_REQUIRED_BY_POLICY": "Tài khoản của bạn bắt buộc phải dùng xác thực hai lớp nên không thể tắt. Hãy thay ứng dụng xác thực để chuyển sang thiết bị mới.",
   "errors.MODULE_NOT_ENABLED": "Mô-đun này chưa được bật cho tổ chức của bạn.",
+  "errors.NETWORK_NEEDS_FULL_ACCESS": "Cần quyền xem mọi tài sản để trả lời một mạng có phải của bạn hay không.",
   "errors.NOT_FOUND": "Không tìm thấy. Mục này có thể đã bị xóa hoặc bạn không có quyền truy cập.",
   "errors.NO_SENSOR_FOR_TOOL": "Hiện không có sensor trực tuyến nào chạy được công cụ này. Hãy đưa một sensor có công cụ này lên trực tuyến rồi bắt đầu lại.",
   "errors.NO_TICKETING_INTEGRATION": "Chưa kết nối hệ thống phiếu nào. Hãy kết nối Jira trong phần cài đặt hệ thống phiếu rồi thử lại.",
@@ -81,6 +86,7 @@
   "errors.SAML_PUBLIC_URL_UNSET": "Chưa đặt địa chỉ công khai của ứng dụng. Hãy đặt APP_URL cho API để lấy metadata của nhà cung cấp dịch vụ.",
   "errors.SCAN_APPROVAL_PENDING": "Lượt quét này đang chờ phê duyệt. Nó chạy khi người duyệt chấp thuận.",
   "errors.SCAN_APPROVAL_REQUIRED": "Lượt quét này cần được phê duyệt trước khi chạy. Hãy gửi lượt quét đi phê duyệt từ trang Quét, hoặc chạy khẩn cấp.",
+  "errors.SCAN_APPROVAL_TARGETS_HIDDEN": "Lượt quét này có đích quét bạn không xem được. Cần người có toàn quyền truy cập phê duyệt.",
   "errors.SCAN_DEPENDENCY_MISSING": "Không tìm thấy một thành phần mà lượt quét này sử dụng, ví dụ công cụ của một bước trong quy trình. Hãy kiểm tra lượt quét và quy trình của nó, rồi chạy lại.",
   "errors.SCAN_PROFILE_IN_USE": "Có lượt quét đang dùng hồ sơ quét này. Hãy chọn hồ sơ khác cho các lượt quét đó, hoặc xóa các lượt quét, rồi xóa hồ sơ.",
   "errors.SCAN_WORKFLOW_IN_USE": "Có lượt quét đang dùng quy trình quét này. Hãy chọn quy trình khác cho các lượt quét đó, hoặc xóa các lượt quét, rồi xóa quy trình.",
@@ -156,7 +162,7 @@
   "errors.auth.ORGANIZATION_ACCESS_DENIED": "Bạn không có quyền truy cập tổ chức này.",
   "errors.auth.ORGANIZATION_CREATION_DISABLED": "Tổ chức do quản trị viên ứng dụng tạo.",
   "errors.auth.ORGANIZATION_REQUIRED": "Hãy chọn một tổ chức để tiếp tục.",
-  "errors.auth.ORGANIZATION_SUSPENDED": "Tổ chức này đã bị tạm ngưng. Hãy liên hệ bộ phận hỗ trợ.",
+  "errors.auth.ORGANIZATION_SUSPENDED": "Tổ chức này đã bị tạm ngưng. Hãy hỏi một chủ sở hữu; nếu bạn là chủ sở hữu, hãy liên hệ bộ phận hỗ trợ.",
   "errors.auth.ORGANIZATION_URL_NOT_AVAILABLE": "Địa chỉ URL này không dùng được. Hãy chọn địa chỉ khác.",
   "errors.auth.OWN_SIGN_IN_REQUIRED": "Phiên của bạn đến từ nhà cung cấp danh tính của một tổ chức, không áp dụng cho thao tác này. Hãy đăng nhập bằng tài khoản của chính bạn (mật khẩu và xác thực hai lớp nếu có) để tiếp tục.",
   "errors.auth.PASSWORD_BREACHED": "Mật khẩu này nằm trong danh sách mật khẩu bị lộ. Hãy chọn mật khẩu khác.",
@@ -234,5 +240,7 @@
   "errors.title.readOnly": "Chỉ đọc",
   "errors.title.server": "Lỗi máy chủ",
   "errors.title.signIn": "Cần đăng nhập",
-  "errors.title.validation": "Kiểm tra lại giá trị đã nhập"
+  "errors.title.validation": "Kiểm tra lại giá trị đã nhập",
+  "errors.tooManyAttempts.minutes": "Bạn đã thử quá nhiều lần. Hãy thử lại sau {count} phút.",
+  "errors.tooManyAttempts.seconds": "Bạn đã thử quá nhiều lần. Hãy thử lại sau {count} giây."
 }

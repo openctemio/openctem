@@ -246,6 +246,86 @@ func TestScopeCheck_AssetIDs_DB(t *testing.T) {
 	}
 }
 
+type hiddenProgramsOf []shared.ID
+
+func (p hiddenProgramsOf) HiddenProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return p, nil
+}
+
+type coveredBy struct{ via scopeauth.Via }
+
+func (c coveredBy) CoverOf(_ context.Context, _ shared.ID, targets []string) (map[string]scopeauth.Via, error) {
+	out := map[string]scopeauth.Via{}
+	for _, t := range targets {
+		out[t] = c.via
+	}
+	return out, nil
+}
+
+// The check names no entry of a private program the caller is not in, neither
+// the one that allows a target nor the one a refusal is about.
+func TestScopeCheck_HiddenProgramEntries_DB(t *testing.T) {
+	db, ctx := openScopingTestDB(t)
+	tenantID := seedHandlerTenant(ctx, t, db)
+	var program, active, pending string
+	for _, q := range []struct {
+		to   *string
+		sql  string
+		args []any
+	}{
+		{&program, `INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256)
+			VALUES ($1, 'Private', 'https://program.example.com', repeat('0', 64)) RETURNING id`, []any{tenantID}},
+		{&active, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id)
+			VALUES ($1, 'domain', '*.active-secret.example', 'active', 'manual', 'program', $2) RETURNING id`, []any{tenantID, &program}},
+		{&pending, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id)
+			VALUES ($1, 'domain', '*.team.pending-secret.example', 'pending', 'manual', 'program', $2) RETURNING id`, []any{tenantID, &program}},
+	} {
+		if err := db.QueryRowContext(ctx, q.sql, q.args...).Scan(q.to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pid, err := shared.IDFromString(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg := &postgres.DB{DB: db}
+	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
+	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
+	h.SetDryRun(&recordingDryRun{results: []scansvc.DryRunResult{
+		{Target: "a.active-secret.example", Allowed: true},
+		{Target: "a.team.pending-secret.example", Code: scopedom.RefusalNoEntry},
+	}}, coveredBy{scopeauth.Via{Kind: scopeauth.KindScopeTarget, ID: active, Pattern: "*.active-secret.example", Proof: scopeauth.ProofAsserted}})
+
+	check := func() string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check",
+			strings.NewReader(`{"targets":["a.active-secret.example","a.team.pending-secret.example"]}`))
+		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
+		c = context.WithValue(c, middleware.IsAdminKey, true)
+		rec := httptest.NewRecorder()
+		h.CheckScope(rec, req.WithContext(c))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	for _, s := range []string{active, pending, "*.active-secret.example", "*.team.pending-secret.example"} {
+		if body := check(); !strings.Contains(body, s) {
+			t.Errorf("a member of the program reads %q: %s", s, body)
+		}
+	}
+	h.SetHiddenPrograms(hiddenProgramsOf{pid})
+	body := check()
+	for _, s := range []string{active, pending, "*.active-secret.example", "*.team.pending-secret.example", scopedom.RefusalEntryPending} {
+		if strings.Contains(body, s) {
+			t.Errorf("the check names %q: %s", s, body)
+		}
+	}
+	if !strings.Contains(body, `"allowed":true`) {
+		t.Errorf("a covered target stays allowed: %s", body)
+	}
+}
+
 // The preview of a single-scanner scan checks at the scanner's own tier (the
 // one its create refuses tier_exceeds at), unless the caller names a tier; an
 // unknown scanner is safe active, like the create path.

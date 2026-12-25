@@ -132,7 +132,7 @@ export function OrganizationSuspensionAction({
                   )
                 : t(
                     'admin.org.suspension.suspendWhat',
-                    'From the next request on, {name} is closed to every credential: sign-in, API keys, MCP tokens, sensors, SCIM, CI and webhooks. Its scheduled work stops. Nothing is deleted. Members see "This organization is suspended — contact support"; your reason stays in the admin audit log.',
+                    'Closes {name} at once to every member, API key, sensor and integration, and stops its scheduled work, but deletes nothing.',
                     { name: org.name }
                   )}
             </p>

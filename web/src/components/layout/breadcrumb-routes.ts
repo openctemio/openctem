@@ -14,10 +14,11 @@
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** True for a segment that is a record id (UUID, ObjectId, a long number or a vulnerability id). */
+/** True for a segment that is a record id (UUID, ObjectId, a SHA-256 key, a long number or a vulnerability id). */
 export function isIdSegment(segment: string): boolean {
   if (UUID_PATTERN.test(segment)) return true
   if (/^[0-9a-f]{24}$/i.test(segment)) return true // MongoDB ObjectId
+  if (/^[0-9a-f]{64}$/i.test(segment)) return true // A key the server made (SHA-256)
   if (/^[0-9]+$/.test(segment) && segment.length > 5) return true // Long numeric IDs
   // A vulnerability id (/vulnerabilities/CVE-2024-3094, or an advisory id).
   if (/^CVE-\d{4}-\d{4,19}$/i.test(segment)) return true

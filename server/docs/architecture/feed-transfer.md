@@ -325,6 +325,12 @@ How a cycle runs (the replica holding the `feed-relay` controller lease, every
 4. The next cycle starts after the feed's interval (20 min, release feed 24 h);
    a failed, refused or expired round backs off (at most 10 min).
 
+**The server clock ran ahead and was set back.** Rounds created more than 5
+minutes in the future are moved back at the start of the next pass, so that the
+newest of the feed is created now. Their order and durations stay, and the next
+cycle starts after one normal interval. The API log names the feed, the number
+of rounds and how far they were moved (`moved_back`).
+
 Import is single-runner: the controller is exclusive (Postgres lease) and the
 importer takes its own run guard; no other lock is needed. The controller's
 timeout is the direct import's (45 min) so a first relayed snapshot is not

@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/adminnotice"
 	"github.com/openctemio/openctem/server/internal/app/consolesetting"
 	cst "github.com/openctemio/openctem/server/internal/app/consolesetting/consolesettingtest"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 type receiver struct {
@@ -100,6 +102,18 @@ func TestAddressValidation(t *testing.T) {
 	if _, err := svc.Update(context.Background(), actor, Input{Enabled: true, URL: &internal, Reason: "x"}, 0, "", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("internal address: %v", err)
 	}
+	// A mistyped name and a private address are different mistakes: the owner
+	// fixes the spelling, or opens the range.
+	for want, refusal := range map[error]error{
+		ErrHostNotFound: httpsec.ErrUnresolvable, ErrHostBlocked: httpsec.ErrBlockedDestination,
+	} {
+		svc.SetHTTPClient(nil, func(string) error { return refusal })
+		secret := "https://hooks.example.com/T0KEN"
+		_, err := svc.Update(context.Background(), actor, Input{Enabled: true, URL: &secret, Reason: "x"}, 0, "", "")
+		if !errors.Is(err, want) || !errors.Is(err, ErrInvalid) || strings.Contains(err.Error(), "T0KEN") {
+			t.Fatalf("%v: got %v, want %v", refusal, err, want)
+		}
+	}
 	if _, err := svc.Update(context.Background(), actor, Input{Enabled: true, Reason: "x"}, 0, "", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("on without an address: %v", err)
 	}
@@ -161,5 +175,28 @@ func TestSendTestNeedsAddress(t *testing.T) {
 	svc, _, _, _ := newSvc(t, nil)
 	if err := svc.SendTest(context.Background(), cst.SuperAdmin(t)); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A watch gets the outcome: accepted, refused, or no webhook.
+func TestDeliverAdminsReturnsTheOutcome(t *testing.T) {
+	r := newReceiver(t)
+	svc, _, _, _ := newSvc(t, r)
+	ctx := context.Background()
+	if err := svc.DeliverAdmins(ctx, "Disk low", "x"); !errors.Is(err, adminnotice.ErrNoChannel) {
+		t.Fatalf("no webhook: %v", err)
+	}
+	target := r.srv.URL + "/hook"
+	if _, err := svc.Update(ctx, cst.SuperAdmin(t), Input{Enabled: true, URL: &target, Reason: "x"}, 0, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeliverAdmins(ctx, "Disk low", "<p>8%</p>"); err != nil || r.count() != 1 {
+		t.Fatalf("accepted: %v, %d received", err, r.count())
+	}
+	r.mu.Lock()
+	r.code = http.StatusNotFound
+	r.mu.Unlock()
+	if err := svc.DeliverAdmins(ctx, "Disk low", "x"); !errors.Is(err, ErrDelivery) || strings.Contains(err.Error(), "/hook") {
+		t.Fatalf("refused: %v", err)
 	}
 }

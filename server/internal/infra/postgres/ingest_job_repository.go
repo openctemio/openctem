@@ -380,8 +380,31 @@ func (r *IngestJobRepository) OldestClaimableByLane(ctx context.Context) (map[in
 
 // ReleaseStale resets jobs stuck in processing past the lease back to
 // pending; a job with no attempts left (its lease expiry was its last
-// attempt) is marked dead with apply_failed and returned in dead.
+// attempt) is marked dead with apply_failed and returned in dead. Times stored
+// while the server clock ran ahead are corrected first.
 func (r *IngestJobRepository) ReleaseStale(ctx context.Context, olderThan time.Duration) (int, []*ingestjob.Job, error) {
+	// Waiting jobs written in the future are due now, a microsecond apart in
+	// the order they were written: reports of one scope are applied in that
+	// order, after the jobs with real times. Once one lies beyond the clock
+	// tolerance, those inside it move too, or they would come last.
+	// A running job keeps its worker, which may be alive: its lease starts
+	// again now.
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE ingest_jobs j SET available_at = NOW() + w.n * interval '1 microsecond', updated_at = NOW()
+		FROM (
+			SELECT id, ROW_NUMBER() OVER (ORDER BY available_at, created_at, id) AS n
+			FROM ingest_jobs WHERE status = 'pending' AND available_at > NOW() AND updated_at > NOW()
+		) w
+		WHERE j.id = w.id AND j.status = 'pending' AND j.available_at > NOW() AND j.updated_at > NOW()
+		  AND EXISTS (SELECT 1 FROM ingest_jobs
+			WHERE status = 'pending' AND `+stampedInFutureSQL("available_at")+` AND `+stampedInFutureSQL("updated_at")+`)`); err != nil {
+		return 0, nil, fmt.Errorf("correct waiting ingest jobs: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE ingest_jobs SET locked_at = NOW()
+		WHERE status = 'processing' AND `+stampedInFutureSQL("locked_at")); err != nil {
+		return 0, nil, fmt.Errorf("correct ingest job leases: %w", err)
+	}
 	rows, err := r.db.QueryContext(ctx, `
 		UPDATE ingest_jobs j
 		SET status = CASE WHEN j.attempts >= j.max_attempts THEN 'dead' ELSE 'pending' END,
@@ -908,16 +931,17 @@ func (r *IngestJobRepository) FindRecentUpload(ctx context.Context, tenantID sha
 }
 
 // SourceState counts a source's unfinished and dead jobs.
-func (r *IngestJobRepository) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (int, int, error) {
-	var pending, dead int
+func (r *IngestJobRepository) SourceState(ctx context.Context, tenantID shared.ID, kind ingestjob.Kind, sourceRef string) (int, []string, error) {
+	var pending int
+	var dead []string
 	err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FILTER (WHERE status IN ('pending', 'processing')),
-		       COUNT(*) FILTER (WHERE status = 'dead')
+		       COALESCE(ARRAY_AGG(COALESCE(public_error, '') ORDER BY created_at, id) FILTER (WHERE status = 'dead'), '{}')
 		FROM ingest_jobs
 		WHERE tenant_id = $1 AND kind = $2 AND source_ref = $3`,
-		tenantID.String(), string(kind), sourceRef).Scan(&pending, &dead)
+		tenantID.String(), string(kind), sourceRef).Scan(&pending, pq.Array(&dead))
 	if err != nil {
-		return 0, 0, fmt.Errorf("upload source state: %w", err)
+		return 0, nil, fmt.Errorf("upload source state: %w", err)
 	}
 	return pending, dead, nil
 }

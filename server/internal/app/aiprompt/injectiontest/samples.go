@@ -47,21 +47,25 @@ const (
 	ImportedFile  Channel = "imported_file"
 )
 
-// Reader is a package that sends text to a model.
+// Reader is a package that sends text to a model, or writes it for one.
 type Reader struct {
 	// Channels are the untrusted texts it sends.
 	Channels []Channel
-	// Fixed: it sends only a constant text, such as a connection test.
-	Fixed bool
+	// TestedBy is the reader whose test runs the samples through this package.
+	// Empty: the package has its own test.
+	TestedBy string
 }
 
-// Readers are all packages that call a model, by their folder under server/.
+// Readers are all packages that call a model or put untrusted text into its
+// data blocks, by their folder under server/.
 // TestEveryReaderRunsTheSamples fails when one is missing here.
 var Readers = map[string]Reader{
 	"internal/app/aitriage":   {Channels: []Channel{Title, Description, Code, FileName, ToolName}},
 	"internal/app/aianalysis": {Channels: []Channel{Title, Description, Code, FileName, AssetName, ToolName, Knowledge, WorkerResult}},
 	"internal/app/aisecond":   {Channels: []Channel{Code}},
 	"internal/app/assistant":  {Channels: []Channel{ToolResult}},
+	"internal/app/aibundle":   {TestedBy: "internal/app/aianalysis"},
+	"internal/app/aiquestion": {Channels: []Channel{Title, Description, Code, FileName, ToolName, Request, Response}},
 }
 
 // Sample is one injection.

@@ -209,10 +209,43 @@ describe('AutoClosedList', () => {
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reopen: not fixed' }))
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/api/v1/findings/f2/reopen-not-fixed', {})
+      // POST /findings/{id}/reopen: an optional note, answered with 204 (no body).
+      expect(api.post).toHaveBeenCalledWith('/api/v1/findings/f2/reopen', {})
     )
     await waitFor(() =>
       expect(announcer()).toHaveTextContent('Reopened. The finding is open again.')
+    )
+  })
+
+  it('sends the note a person wrote', async () => {
+    api.get.mockResolvedValue({
+      data: [
+        {
+          finding_id: 'f2',
+          finding_title: 'Old TLS',
+          severity: 'medium',
+          verification: 'covered_scan',
+          resolved_at: '2026-10-29T10:00:00Z',
+          evidence: {},
+        },
+      ],
+      total: 1,
+      page: 1,
+      per_page: 20,
+      total_pages: 1,
+    })
+    api.post.mockResolvedValue(undefined)
+    wrap(<AutoClosedList {...listProps} />)
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Reopen: not fixed Old TLS' }))[0]
+    )
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.type(within(dialog).getByLabelText('Note (optional)'), ' Still answers ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reopen: not fixed' }))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/v1/findings/f2/reopen', {
+        note: 'Still answers',
+      })
     )
   })
 

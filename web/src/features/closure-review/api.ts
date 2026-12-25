@@ -82,7 +82,7 @@ export function decideClosureProposals(body: {
 /** Reopens a finding the platform closed by itself: not fixed. */
 export function reopenNotFixed(findingId: string, note?: string): Promise<void> {
   return post<void>(
-    `/api/v1/findings/${encodeURIComponent(findingId)}/reopen-not-fixed`,
+    `/api/v1/findings/${encodeURIComponent(findingId)}/reopen`,
     note ? { note } : {}
   )
 }

@@ -13,6 +13,7 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from '@/features/shared'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveAlertWebhook, sendTestAlert } from '../api/use-platform-settings'
 import type { AlertWebhookSettings } from '../types'
 import {
@@ -97,6 +98,22 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
         )
       )
         return
+      if (e instanceof AdminApiError && e.code === 'ALERT_HOST_NOT_FOUND') {
+        throw new Error(
+          t(
+            'admin.alerts.hostNotFound',
+            'This server name was not found. Check its spelling, and that this platform can look up the name.'
+          )
+        )
+      }
+      if (e instanceof AdminApiError && e.code === 'ALERT_HOST_BLOCKED') {
+        throw new Error(
+          t(
+            'admin.alerts.hostBlocked',
+            'This server has a private address that is not open yet. A platform owner opens it under Settings > Private networks: test the server name there and add its address. Then save again.'
+          )
+        )
+      }
       throw e
     }
   }
@@ -138,7 +155,7 @@ export function AlertWebhookForm({ settings, canEdit, onSaved }: AlertWebhookFor
               placeholder="https://hooks.example.com/..."
               help={t(
                 'admin.alerts.urlHelp',
-                'Write-only, like a password: such addresses often carry a token. Internal addresses are refused.'
+                'Write-only, like a password: such addresses often carry a token. For a server on your own network, first add its address under Settings > Private networks.'
               )}
             />
             <SecretField

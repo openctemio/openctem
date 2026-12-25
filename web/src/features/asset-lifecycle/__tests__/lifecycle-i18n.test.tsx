@@ -44,6 +44,7 @@ describe('asset lifecycle settings (vi)', () => {
     expect(screen.getByText('Cần chạy thử trước khi bật')).toBeInTheDocument()
     expect(screen.getByLabelText('Ngưỡng tài sản cũ (ngày)')).toBeInTheDocument()
     expect(screen.getByLabelText('Ân hạn khi mới phát hiện (ngày)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Giữ tài sản vừa kích hoạt lại (ngày)')).toHaveValue(30)
     expect(screen.getByText('Loại nguồn được loại trừ')).toBeInTheDocument()
     expect(screen.queryByText('Dry run required before enabling')).not.toBeInTheDocument()
     expect(screen.queryByText('Stale threshold (days)')).not.toBeInTheDocument()

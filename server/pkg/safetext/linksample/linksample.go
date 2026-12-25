@@ -47,6 +47,11 @@ func Texts() map[string]string {
 		"query, known by its shape":     kept + " " + link + "?a=" + shaped + "&b=2",
 		"path, known by its shape":      kept + " https://portal.example.com/" + shaped + "/x",
 		"fragment":                      kept + " " + link + "#access_token=" + secret,
+		"link with a password":          kept + " https://user:" + secret + "@portal.example.com/x",
+		"link with only a password":     kept + " redis://:" + secret + "@portal.example.com:6379/0",
+		"password with a colon":         kept + " https://user:" + secret + ":" + second + "@portal.example.com/x",
+		"password, slashes escaped":     kept + ` {"url": "https:\/\/user:` + secret + `@portal.example.com\/x"}`,
+		"password beside other links":   kept + " " + link + " https://user:" + secret + "@portal.example.com:8443/a@b " + other,
 		"two links with a query":        kept + " " + link + "?token=" + secret + " " + other + "&token=" + second,
 	}
 }
@@ -67,5 +72,67 @@ func Check(t *testing.T, hide func(string) string) {
 				t.Errorf("the text did not go through: %q", out)
 			}
 		})
+	}
+}
+
+// unseen are characters a person does not see, of each kind that is removed on the
+// way to a model.
+var unseen = map[string]string{
+	"zero-width space": "\u200b", "joiner": "\u200d", "soft hyphen": "\u00ad", "word joiner": "\u2060",
+	"byte order mark": "\ufeff", "grapheme joiner": "\u034f", "variation selector": "\ufe0f", "bidi override": "\u202e",
+	"hangul filler": "\u115f", "tag letter": "\U000e0041", "NUL": "\x00", "escape": "\x1b", "three in a row": "\u200b\u2060\u200d",
+}
+
+// Unseen are texts with a secret and characters nobody sees before it, inside it
+// and behind it, in every combination.
+func Unseen() map[string]string {
+	halves := map[string][2]string{
+		"key of a fixed length": {"AKIA" + "MADEUP", "SAMPLE" + "7777"},
+		"long key":              {"AI" + "za" + "MADEUP", "SAMPLE" + "aaaaaaaaaaaaaaaaaaaaaaa"},
+		"token":                 {"gh" + "p_" + "MADEUP", "SAMPLE" + "aaaaaaaaaaaaaaaaaaaaaaaa"},
+		"password":              {"password=MADEUP", "SAMPLE"},
+		"name of a password":    {"pass", "word=MADEUPSAMPLE"},
+	}
+	out := map[string]string{}
+	for character, c := range unseen {
+		for shape, h := range halves {
+			for at := 1; at < 8; at++ {
+				at := [3]bool{at&1 > 0, at&2 > 0, at&4 > 0}
+				text, name := kept+" ", shape+", "+character
+				if at[0] {
+					text, name = text+"word"+c, name+", before"
+				}
+				text += h[0]
+				if at[1] {
+					text, name = text+c, name+", inside"
+				}
+				text += h[1]
+				if at[2] {
+					text, name = text+c+"more", name+", behind"
+				}
+				out[name] = text + " end"
+			}
+		}
+	}
+	return out
+}
+
+// CheckUnseen runs the texts of Unseen through hide, as Check does.
+func CheckUnseen(t *testing.T, hide func(string) string) {
+	t.Helper()
+	left := 0
+	for name, in := range Unseen() {
+		out := safetext.WithoutHidden(hide(in))
+		if strings.Contains(out, "MADEUP") || strings.Contains(out, "SAMPLE") {
+			if left++; left <= 5 {
+				t.Errorf("%s: left in %q", name, out)
+			}
+		}
+		if !strings.Contains(out, kept) {
+			t.Errorf("%s: the text did not go through: %q", name, out)
+		}
+	}
+	if left > 0 {
+		t.Errorf("%d of %d left", left, len(Unseen()))
 	}
 }

@@ -20,6 +20,11 @@ import { PATHS_WITHOUT_PAGE, isIdSegment } from '@/components/layout/breadcrumb-
 
 /** Page routes in src/app with a dynamic segment (route groups removed, `[x]` written as `[id]`). */
 export const DYNAMIC_PAGE_ROUTES: readonly string[] = [
+  '/ai-work/[id]',
+  '/ai-work/[id]/one-by-one',
+  '/ai-work/[id]/unanswered',
+  '/ai-work/[id]/results',
+  '/ai-work/[id]/results/[id]',
   '/assets/[id]',
   '/assets/groups/[id]',
   '/campaigns/[id]',
@@ -35,6 +40,7 @@ export const DYNAMIC_PAGE_ROUTES: readonly string[] = [
   '/scans/[id]',
   '/scans/workflows/[id]',
   '/settings/integrations/import-mappings/[id]',
+  '/settings/integrations/ticketing/[id]',
   '/settings/integrations/ticketing/mappings/[id]',
   '/settings/pentest/templates/[id]/edit',
   '/vulnerabilities/[id]',
@@ -51,6 +57,7 @@ export const STATIC_BESIDE_DYNAMIC: Readonly<Record<string, readonly string[]>> 
   '/programs': ['new'],
   '/scans': ['approvals', 'lookup', 'runs', 'workflows'],
   '/settings/integrations/import-mappings': ['new'],
+  '/settings/integrations/ticketing': ['mappings'],
   '/settings/pentest/templates': ['new'],
 }
 

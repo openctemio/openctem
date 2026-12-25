@@ -90,6 +90,7 @@ func newCIScopeRig(t *testing.T) *ciScopeRig {
 	r := newCIRig(t)
 	scope := scopeapp.NewService(postgres.NewScopeTargetRepository(r.db), postgres.NewScopeExclusionRepository(r.db),
 		postgres.NewAssetRepository(r.db), logger.NewNop())
+	scope.SetCoverage(nil, unrestrictedScope{})
 	scope.SetCITrustLinks(postgres.NewScopeCITrustLinkRepository(r.db))
 	settings := &scopeSettingsFake{m: map[string]tenant.ScopeSettings{}}
 	scope.SetEntryPolicy(settings, nil, nil)
@@ -663,5 +664,112 @@ func TestCITrustScope_AcceptedProjectJoinsScope(t *testing.T) {
 	if _, err := r.svc.UpdateTrustConfig(ctx, r.other, mine.ID, cirunapp.TrustConfigInput{Name: mine.Name, Issuer: mine.Issuer,
 		Audience: mine.Audience, Rules: mine.Rules, ManageScope: &on}, r.ciOnly); !errors.Is(err, cirunapp.ErrManageScopeForbidden) {
 		t.Fatalf("manage scope on without scope write: %v", err)
+	}
+}
+
+// limitedScope is a caller whose data scope holds no asset, such as an API key.
+type limitedScope struct{}
+
+func (limitedScope) Resolve(context.Context, shared.ID) (*shared.DataScope, error) {
+	return &shared.DataScope{UserID: shared.NewID()}, nil
+}
+
+// Deleting a trust takes the entries it added out of scope, so the caller
+// needs access to them. A refused delete changes nothing; an entry another
+// trust still claims stays and needs no access.
+func TestCITrustScope_DeleteNeedsAccessToItsEntries(t *testing.T) {
+	r := newCIScopeRig(t)
+	ctx := context.Background()
+	a := r.scopeTrust(r.tenant, cirun.Rules{Owners: []string{"delta"}})
+	b := r.scopeTrust(r.tenant, cirun.Rules{Owners: []string{"delta"}})
+	coverage := postgres.NewScopeCoverageRepository(r.db)
+	r.scope.SetExclusionMatches(coverage)
+	r.scope.SetCoverage(coverage, limitedScope{})
+	if err := r.svc.DeleteTrustConfig(ctx, r.tenant, a.ID, cirunapp.Actor{}); err != nil {
+		t.Fatalf("the shared entry stays: %v", err)
+	}
+	if err := r.svc.DeleteTrustConfig(ctx, r.tenant, b.ID, cirunapp.Actor{}); !errors.Is(err, scopeapp.ErrEntryNeedsFullAccess) {
+		t.Fatalf("delete = %v, want %v", err, scopeapp.ErrEntryNeedsFullAccess)
+	}
+	if r.entry(r.tenant, r.host+"/delta/*") == nil || len(r.links(r.tenant, b.ID)) != 1 {
+		t.Fatal("a refused delete changed the scope")
+	}
+	if got, err := r.svc.GetTrustConfig(ctx, r.tenant, b.ID); err != nil || got == nil || !got.Enabled {
+		t.Fatalf("a refused delete changed the trust: %+v %v", got, err)
+	}
+	r.scope.SetCoverage(nil, unrestrictedScope{})
+	if err := r.svc.DeleteTrustConfig(ctx, r.tenant, b.ID, cirunapp.Actor{}); err != nil {
+		t.Fatal(err)
+	}
+	if r.entry(r.tenant, r.host+"/delta/*") != nil {
+		t.Fatal("the entry stayed")
+	}
+}
+
+// Changing a trust, or blocking a project it accepted, may take entries out of
+// scope in the same way: it needs access to them, and a refusal changes nothing.
+// A change that keeps them needs none.
+func TestCITrustScope_NarrowingNeedsAccessToItsEntries(t *testing.T) {
+	r := newCIScopeRig(t)
+	ctx := context.Background()
+	r.svc.SetNewRepositoryStore(r.repo)
+	owners := r.scopeTrust(r.tenant, cirun.Rules{Owners: []string{"delta", "echo"}})
+	every := r.scopeTrust(r.tenant, cirun.Rules{AllRepositories: true})
+	if code, out := r.exchange(r.tenant, r.idp.token(t, every.Audience, "alice/tool", "main", strings.Repeat("c", 40),
+		map[string]any{"project_id": "70"})); code != http.StatusCreated {
+		t.Fatalf("exchange: %d %v", code, out)
+	}
+	delta, tool := r.host+"/delta/*", r.host+"/alice/tool"
+	off := false
+	update := func(name string, rules cirun.Rules, enabled, manage *bool) error {
+		_, err := r.svc.UpdateTrustConfig(ctx, r.tenant, owners.ID, cirunapp.TrustConfigInput{Name: name, Issuer: owners.Issuer,
+			Audience: owners.Audience, Rules: rules, Enabled: enabled, ManageScope: manage}, r.admin)
+		return err
+	}
+	block := func(kind, name string) error {
+		_, err := r.svc.DecideNewRepositories(ctx, r.tenant, every.ID, cirun.NewRepositoryDecision{Action: cirun.DecisionBlock,
+			Items: []cirun.NewRepositoryItem{{Kind: kind, Name: name}}}, r.admin)
+		return err
+	}
+	narrow := []struct {
+		name string
+		do   func() error
+	}{
+		{"an owner removed", func() error { return update("renamed", cirun.Rules{Owners: []string{"echo"}}, nil, nil) }},
+		{"disabled", func() error { return update("renamed", owners.Rules, &off, nil) }},
+		{"scope no longer managed", func() error { return update("renamed", owners.Rules, nil, &off) }},
+		{"a project blocked", func() error { return block(cirun.NewRepoProject, "alice/tool") }},
+		{"its group blocked", func() error { return block(cirun.NewRepoGroup, "alice") }},
+	}
+
+	coverage := postgres.NewScopeCoverageRepository(r.db)
+	r.scope.SetExclusionMatches(coverage)
+	r.scope.SetCoverage(coverage, limitedScope{})
+	for _, c := range narrow {
+		if err := c.do(); !errors.Is(err, scopeapp.ErrEntryNeedsFullAccess) {
+			t.Errorf("%s = %v, want %v", c.name, err, scopeapp.ErrEntryNeedsFullAccess)
+		}
+		if r.entry(r.tenant, delta) == nil || r.entry(r.tenant, tool) == nil {
+			t.Fatalf("%s: a refused change took an entry out of scope", c.name)
+		}
+		if got, err := r.svc.GetTrustConfig(ctx, r.tenant, owners.ID); err != nil || got.Name != owners.Name || !got.Enabled || !got.ManageScope {
+			t.Fatalf("%s: a refused change was saved: %+v %v", c.name, got, err)
+		}
+	}
+	if blocked, err := r.repo.NewRepositoryBlocked(ctx, r.tenant, every.ID, "alice", "alice/tool"); err != nil || blocked {
+		t.Fatalf("a refused block was saved: %v %v", blocked, err)
+	}
+	if err := update("renamed", owners.Rules, nil, nil); err != nil {
+		t.Fatalf("a new name takes nothing out of scope: %v", err)
+	}
+	r.scope.SetCoverage(nil, unrestrictedScope{})
+	if err := narrow[0].do(); err != nil {
+		t.Fatal(err)
+	}
+	if err := narrow[3].do(); err != nil {
+		t.Fatal(err)
+	}
+	if r.entry(r.tenant, delta) != nil || r.entry(r.tenant, tool) != nil {
+		t.Fatal("the entries stayed")
 	}
 }

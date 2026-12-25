@@ -391,9 +391,9 @@ rules), so the badge no longer reads 1 for 25 addresses.
 | `POST /easm/suggestions/addresses/add` | `attack_surface:scope:write` | adds the selection (`addresses`, whole `groups` by key, or `all_waiting`: every waiting address, also past the card's list) and own ranges as scope entries in one decision (origin `confirmed_asset`, the person as actor: guardrails, deny list, step-up, the approval policy, the signer ledger). Chosen addresses next to each other become the exact cover of CIDR blocks: a block is used only when every address in it was chosen, so a range never reaches an address nobody chose. Third-party (shared, provider, declined) addresses join only with `include_shared`, each as its own exact entry, never merged into a range |
 | `POST /easm/suggestions/addresses/reject` | `assets:write` | attribution `rejected` for the selection (same shape; data scope applies) |
 | `POST /easm/suggestions/addresses/lookup` | `assets:write` | makes the network lookup (`lookup.asn`) of the selection's addresses whose network is still unknown due now (coverage ledger, tenant-scoped; a pair already queued is left alone). A sensor runs it: the platform looks nothing up |
-| `POST /easm/suggestions/networks/ours` | `attack_surface:scope:write` + step-up | the group's AS (or holder name) becomes a network seed; with `address_auto_add` the addresses it makes strong are added at once through the approval policy |
-| `POST /easm/suggestions/networks/not-ours` | `assets:write` | records the network in `easm_declined_networks` and rejects the group's addresses; its addresses are classified `declined` from then on and the question is not asked again |
-| `DELETE /easm/suggestions/declined-networks/{id}` | `assets:write` | undoes a "not ours" network answer |
+| `POST /easm/suggestions/networks/ours` | `attack_surface:scope:write` + access to all assets (403 `NETWORK_NEEDS_FULL_ACCESS`) + step-up | the group's AS (or holder name) becomes a network seed; with `address_auto_add` the addresses it makes strong are added at once through the approval policy |
+| `POST /easm/suggestions/networks/not-ours` | `assets:write` + access to all assets (403 `NETWORK_NEEDS_FULL_ACCESS`) | records the network in `easm_declined_networks` and rejects the group's addresses; its addresses are classified `declined` from then on and the question is not asked again |
+| `DELETE /easm/suggestions/declined-networks/{id}` | `assets:write` + access to all assets | undoes a "not ours" network answer |
 
 The server never trusts the posted list: it rebuilds the caller's own card
 (tenant from the session, the caller's data scope) and refuses the whole
@@ -1032,7 +1032,9 @@ sequenceDiagram
 
 Design: [RFC-082](../rfcs/RFC-082-network-seeds.md). Scoping › Scope ›
 **Networks** holds AS number and organization-name seeds
-(`/api/v1/easm/network-seeds`, scope permissions, audited; at most 50). An AS
+(`/api/v1/easm/network-seeds`, scope permissions, audited; at most 50). Adding
+or removing one needs access to all assets: it decides which addresses may join the scope
+by themselves. An AS
 seed is expanded from RIPEstat (through the SSRF-guarded client, one fixed
 host) into its holder and announced prefixes; each prefix is checked against
 the platform guardrails and offered as a CIDR scope entry through the scope
@@ -1208,7 +1210,9 @@ flowchart TD
   - **Preview:** `POST /scope/exclusions/bulk/preview` answers, for an address,
     range or CIDR, `resolving_names` and `resolving_sample` (the caller's
     visible names that resolve to a dedicated address inside it, within the
-    data scope: they are excluded too), and for a shared front end
+    data scope: they are excluded too), for a name or repository
+    `other_names` and `other_names_sample` (more visible assets it leaves out
+    because they had the name before), and for a shared front end
     `edge {class, provider, address}` with `names_unaffected: true`.
 
 ## 4m2. Provider addresses are recorded on the name (built)

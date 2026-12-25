@@ -25,11 +25,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/routes/plane"
-	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
+	"github.com/openctemio/openctem/server/tools/lint/openapicontract"
 )
 
 // Route is one registration.
@@ -140,7 +139,7 @@ func (w walker) walk(n ast.Node, prefix string, chain []string, out *[]Route) {
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
-		p, ok := pathArg(call.Args[0])
+		p, ok := openapicontract.PathArg(call.Args[0])
 		if !ok {
 			return true
 		}
@@ -192,23 +191,6 @@ func assignments(fset *token.FileSet, body *ast.BlockStmt) map[string]string {
 		return true
 	})
 	return vars
-}
-
-func pathArg(e ast.Expr) (string, bool) {
-	switch v := e.(type) {
-	case *ast.BasicLit:
-		if v.Kind != token.STRING {
-			return "", false
-		}
-		s, err := strconv.Unquote(v.Value)
-		return s, err == nil
-	case *ast.SelectorExpr:
-		if pkg, ok := v.X.(*ast.Ident); ok && pkg.Name == "protov2" {
-			s, ok := protov2.Paths[v.Sel.Name]
-			return s, ok
-		}
-	}
-	return "", false
 }
 
 func join(prefix, path string) string {

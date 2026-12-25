@@ -196,7 +196,7 @@ func (r *IntegrationSCMExtensionRepository) ListIntegrationsWithSCM(ctx context.
 			i.id, i.tenant_id, i.name, i.description, i.category, i.provider,
 			i.status, i.status_message, i.status_code, i.auth_type, i.base_url, i.credentials_encrypted,
 			i.last_sync_at, i.next_sync_at, i.sync_interval_minutes, i.sync_error,
-			i.config, i.metadata, i.stats, i.created_at, i.updated_at, i.created_by,
+			i.config, i.metadata, i.stats, i.created_at, i.updated_at, i.created_by, i.scope_held_at,
 			s.scm_organization, s.repository_count, s.webhook_id, s.webhook_secret_encrypted,
 			s.webhook_url, s.default_branch_pattern, s.auto_import_repos,
 			s.import_private_repos, s.import_archived_repos,
@@ -311,6 +311,7 @@ func (r *IntegrationSCMExtensionRepository) scanIntegrationWithSCMRow(rows *sql.
 		createdAt            time.Time
 		updatedAt            time.Time
 		createdBy            sql.NullString
+		scopeHeldAt          sql.NullTime
 		// SCM extension fields (nullable due to LEFT JOIN)
 		scmOrganization        sql.NullString
 		repositoryCount        sql.NullInt32
@@ -331,7 +332,7 @@ func (r *IntegrationSCMExtensionRepository) scanIntegrationWithSCMRow(rows *sql.
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,
-		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy,
+		&configJSON, &metadataJSON, &statsJSON, &createdAt, &updatedAt, &createdBy, &scopeHeldAt,
 		// SCM extension
 		&scmOrganization, &repositoryCount, &webhookID, &webhookSecretEncrypted,
 		&webhookURL, &defaultBranchPattern, &autoImportRepos,
@@ -347,7 +348,7 @@ func (r *IntegrationSCMExtensionRepository) scanIntegrationWithSCMRow(rows *sql.
 		id, tenantID, name, description.String, category, provider,
 		status, statusMessage.String, statusCode.String, authType, baseURL.String, credentialsEncrypted.String,
 		lastSyncAt, nextSyncAt, syncIntervalMinutes, syncError.String,
-		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy,
+		configJSON, metadataJSON, statsJSON, createdAt, updatedAt, createdBy, scopeHeldAt,
 	)
 	if err != nil {
 		return nil, err

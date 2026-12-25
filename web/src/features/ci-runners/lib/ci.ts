@@ -504,19 +504,30 @@ export const REASON_LABEL: Record<string, string> = {
   epss: 'EPSS',
   severity: 'Severity',
   scan_failure: 'Scan failure',
+  upload_not_applied: 'Results not stored',
   missing_capability: 'Expected scan missing',
   capability_failed: 'Scan did not reach the platform',
   override: 'Break-glass',
   no_baseline: 'No baseline',
+  closing_off: 'Nothing closes',
   secret_pre_existing: 'Secret already on the default branch',
   too_many_findings: 'Too many findings to judge',
   baseline_established: 'Baseline recorded',
   no_results: 'No results',
   not_judged: 'Never judged (the gate job did not run)',
+  not_shown: 'Not shown here',
 }
 
 /** Reason codes that inform and never block (listed apart from the blocking ones). */
-export const INFO_REASON_CODES = ['no_baseline', 'baseline_established', 'no_results']
+export const INFO_REASON_CODES = [
+  'no_baseline',
+  'closing_off',
+  'baseline_established',
+  'no_results',
+  'secret_pre_existing',
+  'override',
+  'not_shown',
+]
 
 export const SEVERITY_OPTIONS = ['critical', 'high', 'medium', 'low', 'none'] as const
 
