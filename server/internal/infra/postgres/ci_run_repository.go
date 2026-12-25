@@ -78,6 +78,8 @@ func scanCITrust(row ciScanner) (cirun.TrustConfig, error) {
 		return c, err
 	}
 	c.LegacyAudienceUntil = optTime(legacyUntil)
+	// Every reader compares the same form, whatever a row holds.
+	c.Audience, c.LegacyAudience = cirun.NormalizeAudience(c.Audience), cirun.NormalizeAudience(c.LegacyAudience)
 	c.KeySource = cirun.KeySource(keySource)
 	c.SigningKeysUpdatedAt = optTime(keysUpdated)
 	c.ID, _ = shared.IDFromString(id)
