@@ -288,7 +288,7 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 			w.Header().Set("Retry-After", strconv.Itoa(wait))
 			// The reason tells it from the rate limit: the page then waits and asks again.
 			apierror.TooManyRequests("Too many lookups run at once. Try again in a few seconds.").
-				WithDetails(map[string]any{"reason": "lookups_running", "retry_after_seconds": wait}).WriteJSON(w)
+				WithDetails(map[string]any{formReason: "lookups_running", "retry_after_seconds": wait}).WriteJSON(w)
 			return
 		case err != nil:
 			h.logger.Error("run log lookup failed", "error", err)

@@ -24,8 +24,8 @@ func (busyRunLog) Lookup(context.Context, shared.ID, runlog.LookupInput) (runlog
 func TestLookupRunLog_Busy(t *testing.T) {
 	h := &ScanWorkflowHandler{logger: logger.NewNop()}
 	h.SetRunLog(busyRunLog{})
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/scan-runs/lookup?q=app.example.com", nil)
-	r = r.WithContext(context.WithValue(r.Context(), middleware.TenantIDKey, shared.NewID().String()))
+	ctx := context.WithValue(t.Context(), middleware.TenantIDKey, shared.NewID().String())
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/scan-runs/lookup?q=app.example.com", nil)
 	w := httptest.NewRecorder()
 	h.LookupRunLog(w, r)
 	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "5" {
