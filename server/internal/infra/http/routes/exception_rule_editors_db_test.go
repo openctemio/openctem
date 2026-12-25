@@ -161,8 +161,8 @@ func TestExceptionEditors_EditMakesItOnePerson_DB(t *testing.T) {
 	if st := h.findingStatus(low); st != "false_positive" {
 		t.Fatalf("matched finding: %s", st)
 	}
-	if n := countAudit(h.authzPolicyHarness, org, "suppression_rule.approved"); n != 1 {
-		t.Fatalf("decided alone, recorded %d times", n)
+	if rows := h.auditRows(org, "suppression_rule.approved"); len(rows) != 1 || rows[0].severity != "high" || rows[0].actor != a.id {
+		t.Fatalf("decided alone: %+v, want one entry of high severity", rows)
 	}
 	if v := h.auditMeta(org, "suppression_rule.approved", r.ID, "decided_alone"); v != "true" {
 		t.Fatalf("decided_alone = %q", v)
@@ -173,6 +173,9 @@ func TestExceptionEditors_EditMakesItOnePerson_DB(t *testing.T) {
 	r = h.createRule(a, "false_positive", "test_or_example_code", "go.serious.b", http.StatusCreated)
 	if out := h.editRule(b, r.ID, `{"rule_id":"go.small.b"}`, http.StatusOK); out.Status != "pending" || out.Required != 1 {
 		t.Fatalf("edited by somebody else: %+v", out)
+	}
+	if n := countAudit(h.authzPolicyHarness, org, "suppression_rule.approved"); n != 1 {
+		t.Fatalf("a rule that waits after somebody else's edit is recorded as approved (%d entries, want 1)", n)
 	}
 	h.refused(b, r.ID, "editor")
 	h.refused(a, r.ID, "requester")

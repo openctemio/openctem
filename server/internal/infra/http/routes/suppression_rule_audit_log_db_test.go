@@ -252,3 +252,27 @@ func TestSuppressionRule_WaitsForAThirdPersonAfterAnEdit_DB(t *testing.T) {
 		}
 	}
 }
+
+// An edit is saved before the approval its requester may give alone. When
+// that approval fails the answer is the edited rule, waiting, and the edit is
+// in the audit log: an error would read as "nothing was saved".
+func TestSuppressionRule_EditDecidedAloneFails_IsSavedAndWaits_DB(t *testing.T) {
+	h := newRulePolicyHarness(t)
+	org := h.org()
+	requester, second := h.member(org, "admin"), h.member(org, "admin")
+	r := h.createRule(requester, "false_positive", "test_or_example_code", "go.editfails", http.StatusCreated)
+	h.levels(org, "off", "off")
+	h.policy.failOn.Store(h.policy.calls.Load() + 2) // the first call stamps the tier, the second approves
+
+	if out := h.editRule(requester, r.ID, `{"path_pattern":"src/**"}`, http.StatusOK); out.ID != r.ID || out.Status != "pending" {
+		t.Fatalf("answer: %+v, want the edited rule, pending", out)
+	}
+	requireAudited(t, h.auditRows(org, "suppression_rule.updated"), r.ID, []auditRow{{action: "suppression_rule.updated", actor: requester.id,
+		before: map[string]any{"path_pattern": nil}, after: map[string]any{"path_pattern": "src/**"}}})
+	if rows := h.auditRows(org, "suppression_rule.approved"); len(rows) != 0 {
+		t.Fatalf("a rule that waits is recorded as approved: %+v", rows)
+	}
+	if out, _ := h.approveRule(second, r.ID, http.StatusOK); out.Status != "approved" {
+		t.Fatalf("the waiting rule cannot be approved: %+v", out)
+	}
+}
