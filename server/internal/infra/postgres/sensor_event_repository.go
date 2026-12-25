@@ -141,10 +141,17 @@ func (r *SensorEventRepository) DeleteOlderThan(ctx context.Context, before time
 // first page), $5 cursor key, $6 limit, $7 include jobs, $8 include audit,
 // $9 audit people rows, $10 audit status rows, $11 connect/disconnect
 // actions (with their historical spelling), $12 audit resource types,
-// $13 connected actions. visibleJobs is a condition on job c ("" for none).
-func activityQuery(visibleJobs string) string {
+// $13 connected actions; with limited, $14 is the person whose pentest
+// campaigns decide which jobs are listed. The jobs left out are read once for
+// both halves of jb.
+func activityQuery(limited bool) string {
+	hiddenJobs, visibleJobs := "", ""
+	if limited {
+		hiddenJobs = "hidden_jobs (id) AS MATERIALIZED (" + hiddenFindingCommandsSQL("$1::uuid", "$14::uuid") + "), "
+		visibleJobs = " AND c.id NOT IN (SELECT id FROM hidden_jobs)"
+	}
 	return `
-	WITH ev AS (
+	WITH ` + hiddenJobs + `ev AS (
 		SELECT e.at, ('e:' || e.id::text) COLLATE "C" AS key, 'sensor'::text AS source, e.type::text AS type,
 		       e.summary::text AS summary, e.details, e.repeat_count, e.last_at,
 		       NULL::text AS action, NULL::text AS actor, NULL::text AS result
@@ -250,12 +257,10 @@ func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.Activ
 		q.Has(sensor.CategoryPeople), q.Has(sensor.CategoryStatus),
 		pq.Array(connDisc), pq.Array(resourceTypes), pq.Array(connected),
 	}
-	visibleJobs := ""
 	if q.CampaignReader != nil {
-		visibleJobs = " AND " + visibleFindingCommandSQL("c", "$1::uuid", "$14::uuid")
 		args = append(args, q.CampaignReader.String())
 	}
-	rows, err := r.db.QueryContext(ctx, activityQuery(visibleJobs), args...)
+	rows, err := r.db.QueryContext(ctx, activityQuery(q.CampaignReader != nil), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sensor activity: %w", err)
 	}
