@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { buildAttention, STALE_COMMAND_SECONDS } from '../lib/attention'
+import { buildAttention, buildJobAttention, STALE_COMMAND_SECONDS } from '../lib/attention'
 import { visibleAdminNav } from '../lib/admin-nav-visibility'
 import { AttentionQueue } from '../components/attention-queue'
 import type { AdminIdentity, AdminOverview } from '../types'
@@ -99,6 +99,27 @@ describe('buildAttention', () => {
     ).toEqual([])
   })
 
+  it('shows approval requests that wait for this owner', () => {
+    const items = buildAttention(
+      overview({
+        requests: {
+          access_pending: 0,
+          access_oldest_pending_seconds: 0,
+          approvals_waiting: 2,
+          approvals_oldest_pending_seconds: 7300,
+        },
+      }),
+      'super_admin'
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      id: 'approvals-waiting',
+      severity: 'warning',
+      vars: { count: 2, hours: 2 },
+      href: '/security/approvals',
+    })
+  })
+
   it('links one organization without an owner straight to it', () => {
     const [item] = buildAttention(
       overview({
@@ -163,6 +184,29 @@ describe('buildAttention', () => {
       'readonly'
     )
     expect(item.href).toBe('/security/activity?kind=all&outcome=failure')
+  })
+
+  it('lists sign-up bursts of the last day', () => {
+    const [item] = buildAttention(overview({ security: { signup_bursts_24h: 2 } }), 'readonly')
+    expect(item).toMatchObject({
+      id: 'signup-bursts',
+      severity: 'warning',
+      vars: { count: 2 },
+      href: '/security/activity?kind=all&action=platform.signup_burst',
+    })
+  })
+
+  it('lists background jobs that stopped or failed, once', () => {
+    const job = (name: string, running: boolean, errors_total: number) => ({
+      name,
+      running,
+      errors_total,
+    })
+    expect(buildJobAttention([job('a', true, 0)])).toEqual([])
+    expect(buildJobAttention(undefined)).toEqual([])
+    expect(
+      buildJobAttention([job('a', true, 0), job('b', false, 0), job('c', true, 4)])
+    ).toMatchObject([{ id: 'jobs-failing', vars: { count: 2 }, href: '/health?tab=jobs' }])
   })
 
   it('reports platform health problems', () => {

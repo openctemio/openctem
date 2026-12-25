@@ -1,8 +1,10 @@
 package aitriage
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,6 +39,9 @@ const (
 	fillAtOnce = 200
 )
 
+// errNoEnd: the run took longer than MaxClaimTime.
+var errNoEnd = errors.New("the run did not end")
+
 // QueueWorker runs what waits in the queue (docs/specs/ai-work-queue.md): a
 // place at the model first, then the run whose turn it is, then once more
 // everything that may have changed while it waited.
@@ -44,6 +49,10 @@ type QueueWorker struct {
 	svc   *AITriageService
 	queue aitriagedom.Queue
 	log   *logger.Logger
+
+	// last is the connection a run was started on last; only drain uses it. It
+	// is a name, so the turn goes on when that connection has no work any more.
+	last string
 
 	slots chan struct{}
 	wake  chan struct{}
@@ -145,16 +154,28 @@ func (w *QueueWorker) takeUp(ctx context.Context, c aitriagedom.ClaimedRun) erro
 	return w.queue.Assign(ctx, c.Tenant, c.Run, connection)
 }
 
-// drain starts runs while there are places and work.
+// drain starts runs while there are places and work. Connections take turns: one
+// run each in a round, from the one after the connection served last. One that
+// cannot start a run is out until the next look, so a round without a start is
+// the last one.
 func (w *QueueWorker) drain(ctx context.Context) {
 	connections, err := w.queue.Connections(ctx)
 	if err != nil {
 		w.log.Error("queue not read", "error", err)
 		return
 	}
-	for _, c := range connections {
-		for ctx.Err() == nil && w.startOne(ctx, c) {
-		}
+	slices.SortFunc(connections, func(a, b aitriagedom.QueuedConnection) int { return cmp.Compare(a.Connection, b.Connection) })
+	if i := slices.IndexFunc(connections, func(c aitriagedom.QueuedConnection) bool { return c.Connection > w.last }); i > 0 {
+		connections = slices.Concat(connections[i:], connections[:i])
+	}
+	for len(connections) > 0 {
+		connections = slices.DeleteFunc(connections, func(c aitriagedom.QueuedConnection) bool {
+			if ctx.Err() != nil || !w.startOne(ctx, c) {
+				return true
+			}
+			w.last = c.Connection
+			return false
+		})
 	}
 }
 
@@ -212,6 +233,8 @@ func (w *QueueWorker) onConnection(ctx context.Context, c aitriagedom.QueuedConn
 func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	ctx, stop := context.WithTimeoutCause(ctx, aitriagedom.MaxClaimTime, errNoEnd)
+	defer stop()
 	claimed := ctx // its own variable: ctx gets other values below
 	safego.Go(w.log, "ai-queue:renew", func() { w.renew(claimed, cancel, c) })
 
@@ -237,6 +260,15 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	err := w.svc.ProcessTriage(ctx, c.Run, c.Tenant, c.Finding)
 	var wait *aitriagedom.WaitsError
 	switch {
+	case err != nil && errors.Is(context.Cause(ctx), errNoEnd):
+		// It counts as a failure, or a run that hangs would come back for ever.
+		if c.Failed < maxTimeoutRetries {
+			put(failedRetry*time.Duration(c.Failed+1), "", true)
+			return
+		}
+		ectx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		w.svc.endRun(ectx, c, FailTimeout)
 	case errors.As(err, &wait):
 		put(wait.After, wait.Reason, false)
 	case ctx.Err() != nil:
@@ -246,6 +278,12 @@ func (w *QueueWorker) run(ctx context.Context, c aitriagedom.ClaimedRun) {
 	default:
 		put(failedRetry*time.Duration(c.Failed+1), "", true)
 	}
+}
+
+// ofCheck reports whether the work is a question of an AI check of many findings.
+func ofCheck(ctx context.Context) bool {
+	c, ok := aitriagedom.ClaimOf(ctx)
+	return ok && c.Check
 }
 
 // renew shows that the run lives, and gives it up when somebody else has it.
@@ -318,14 +356,16 @@ func (s *AITriageService) claimedContext(ctx context.Context, tenantID, resultID
 	return t, nil
 }
 
-// endRun ends a claimed run with a code.
+// endRun ends a claimed run with a code, unless it has ended.
 func (s *AITriageService) endRun(ctx context.Context, c aitriagedom.ClaimedRun, code string) {
 	t, err := s.triageRepo.GetTriageContext(ctx, c.Tenant, c.Run)
 	if err != nil {
 		s.logger.Error("AI triage: run not ended", "error", err, "result_id", c.Run.String())
 		return
 	}
-	_ = s.failTriage(ctx, t.Result, code)
+	if t.Result.Status() == aitriagedom.TriageStatusProcessing {
+		_ = s.failTriage(ctx, t.Result, code)
+	}
 }
 
 // announceFailure tells the finding's page about a run the queue ended.

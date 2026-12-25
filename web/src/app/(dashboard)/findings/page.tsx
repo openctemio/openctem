@@ -23,6 +23,8 @@ import { announceDismissResult } from '@/features/findings/components/bulk-dismi
 import { FindingSelfApproveDialog } from '@/features/findings/components/finding-self-approve-dialog'
 import { approvalBatchApi, type ApprovalBatch } from '@/features/findings/api/use-approval-batches'
 import type { DismissSelection } from '@/features/findings/lib/bulk-dismiss'
+import { StartCheckDialog, type CheckSelection } from '@/features/ai-checks'
+import { useAIUsable } from '@/features/ai-checks/api/use-ai-usable'
 import { SuppressionFormDialog } from '@/features/exceptions/components/suppression-form-dialog'
 import { buildFindingsQuery } from '@/features/findings/api/findings-query'
 import {
@@ -214,6 +216,7 @@ import {
   Loader2,
   Route,
   ClipboardList,
+  Sparkles, // decoration-ok: the AI icon
   Wrench,
   ArrowLeft,
   Layers,
@@ -877,6 +880,9 @@ function FindingsContent() {
   // hits the remediation module. Hide + skip-fetch when disabled (fail-open on
   // OSS where no modules are reported).
   const remediationEnabled = useModuleEnabled('remediation')
+  const aiUsable = useAIUsable()
+  // Findings to give to the AI. Non-null = dialog open.
+  const [aiSelection, setAISelection] = useState<CheckSelection | null>(null)
   // "Create task from these filters": the list filter becomes query text on
   // the server (the same filter registry), then the query-task dialog opens.
   const canQueryTask =
@@ -1363,6 +1369,12 @@ function FindingsContent() {
   // Dismiss (false positive or accepted risk) needs findings:bulk_update and
   // findings:write; who decides alone is the server's call, per finding.
   const canBulkDismiss = canBulkUpdate && hasPermission(Permission.FindingsWrite)
+  // The API asks for the same three, and for ai_triage:read to see the answers.
+  const canGiveToAI =
+    aiUsable &&
+    canBulkDismiss &&
+    hasPermission(Permission.AITriageTrigger) &&
+    hasPermission(Permission.AITriageRead)
   const canSelect = canBulkAssign || canBulkStatus || canBulkRemediate || canBulkDismiss
   // One bulk write at a time (a double click must not send two).
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -2300,22 +2312,39 @@ function FindingsContent() {
   )
   // Adding to remediation works on rows: by filter it is not offered (disabled
   // with the reason).
-  const bulkMore: ActionMenuEntry[] | undefined = canBulkRemediate
-    ? [
-        {
-          id: 'remediate',
-          label: t('remediationClaim.menu.bulk'),
-          icon: Wrench,
-          onSelect: () => openRemediationFor(selectedFindings),
-          disabledReason: byFilter
-            ? t(
-                'findings.bulk.remediationRowsOnly',
-                'Works on checked rows: pick the findings on this page'
-              )
-            : undefined,
-        },
-      ]
-    : undefined
+  const bulkMoreItems: ActionMenuEntry[] = [
+    ...(canGiveToAI
+      ? [
+          {
+            id: 'give-to-ai',
+            label: t('aiWork.start.action', 'Give to AI'),
+            icon: Sparkles, // decoration-ok: the AI icon
+            onSelect: () => {
+              if (byFilter && matchingFilter)
+                setAISelection({ kind: 'filter', filter: matchingFilter, total: selectedTotal })
+              else if (!byFilter) setAISelection({ kind: 'ids', ids: selectedFindingIds })
+            },
+          },
+        ]
+      : []),
+    ...(canBulkRemediate
+      ? [
+          {
+            id: 'remediate',
+            label: t('remediationClaim.menu.bulk'),
+            icon: Wrench,
+            onSelect: () => openRemediationFor(selectedFindings),
+            disabledReason: byFilter
+              ? t(
+                  'findings.bulk.remediationRowsOnly',
+                  'Works on checked rows: pick the findings on this page'
+                )
+              : undefined,
+          },
+        ]
+      : []),
+  ]
+  const bulkMore = bulkMoreItems.length > 0 ? bulkMoreItems : undefined
   // No bulk action for this user: no checkbox column either (`bulk` omitted).
   const findingsBulk: DataTableBulk<Finding> | undefined = canSelect
     ? {
@@ -3387,6 +3416,20 @@ function FindingsContent() {
                 </span>
               </Button>
             )}
+            {canGiveToAI && matchingFilter && total > 0 && !listForbidden && !noTeam && (
+              <Button
+                iconOnlyBelow="sm"
+                variant="outline"
+                size="sm"
+                onClick={() => setAISelection({ kind: 'filter', filter: matchingFilter, total })}
+                aria-label={t('aiWork.start.action', 'Give to AI')}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden /> {/* decoration-ok: the AI icon */}
+                <span className="sr-only sm:not-sr-only">
+                  {t('aiWork.start.action', 'Give to AI')}
+                </span>
+              </Button>
+            )}
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
@@ -3536,6 +3579,14 @@ function FindingsContent() {
           mutateStats()
         }}
       />
+
+      {canGiveToAI && (
+        <StartCheckDialog
+          open={!!aiSelection}
+          onOpenChange={(open) => !open && setAISelection(null)}
+          selection={aiSelection}
+        />
+      )}
 
       {/* Bulk Dismiss: false positive or accepted risk, previewed by the server. */}
       {canBulkDismiss && (

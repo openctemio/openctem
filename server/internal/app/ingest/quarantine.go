@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
@@ -372,11 +373,18 @@ func (s *Service) admitUnsolicited(ctx context.Context, agt *sensor.Sensor, tena
 // auditAsync writes a tenant audit event off the request path (see
 // createIngestAuditLog for why it is detached and capped).
 func (s *Service) auditAsync(actx auditapp.AuditContext, event auditapp.AuditEvent) {
+	s.auditAsyncIn(context.Background(), actx, event)
+}
+
+// auditAsyncIn is auditAsync with the values of parent, which the audit
+// service reads (the re-verification rule that admitted a request). parent
+// must outlive the request: pass context.WithoutCancel of its context.
+func (s *Service) auditAsyncIn(parent context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) {
 	if s.auditSvc == nil && s.auditRepo == nil {
 		return
 	}
 	safego.Go(s.logger, "ingest:quarantine-audit-log", func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
 		if err := s.writeIngestAuditLog(ctx, actx, event); err != nil {
 			s.logger.Warn("failed to persist audit log", "action", event.Action.String(), "error", err)
@@ -541,8 +549,18 @@ func (s *Service) DiscardQuarantined(ctx context.Context, actx auditapp.AuditCon
 	return nil
 }
 
+// ErrStepUpUnavailable: loosening the policy needs step-up, and none is
+// wired (fail closed).
+var ErrStepUpUnavailable = errors.New("step-up re-authentication is not available")
+
+// SetStepUpGate wires step-up re-authentication for loosening the policy for
+// unsolicited results (docs/architecture/step-up-reauth.md).
+func (s *Service) SetStepUpGate(g shared.RecentAuthGate) { s.stepUp = g }
+
 // UpdateResultPolicy replaces the tenant's policy for unsolicited results and
-// audits the change.
+// audits the change. Applying results instead of holding them, or accepting
+// advisory evidence, loosens it and needs the acting user's recent
+// re-authentication (sensitive tier); without a gate a loosening is refused.
 func (s *Service) UpdateResultPolicy(ctx context.Context, actx auditapp.AuditContext, tenantID shared.ID, mode sensorresult.Mode, allowAdvisory bool, by shared.ID) (sensorresult.Policy, error) {
 	if s.results == nil {
 		return sensorresult.Policy{}, ErrQuarantineUnavailable
@@ -551,12 +569,20 @@ func (s *Service) UpdateResultPolicy(ctx context.Context, actx auditapp.AuditCon
 		return sensorresult.Policy{}, err
 	}
 	before := s.ResultPolicy(ctx, tenantID)
+	if sensorresult.Loosens(before, mode, allowAdvisory) {
+		if s.stepUp == nil {
+			return sensorresult.Policy{}, ErrStepUpUnavailable
+		}
+		if err := stepup.Require(ctx, s.stepUp, actx.ActorID, stepup.TierSensitive); err != nil {
+			return sensorresult.Policy{}, err
+		}
+	}
 	p := sensorresult.Policy{TenantID: tenantID, Mode: mode, AllowAdvisoryEvidence: allowAdvisory, UpdatedBy: &by}
 	if err := s.results.SavePolicy(ctx, &p); err != nil {
 		return sensorresult.Policy{}, err
 	}
 	actx.TenantID = tenantID.String()
-	s.auditAsync(actx, auditapp.NewSuccessEvent(audit.ActionSensorResultPolicyUpdated, audit.ResourceTypeSettings, "sensor-result-policy").
+	s.auditAsyncIn(context.WithoutCancel(ctx), actx, auditapp.NewSuccessEvent(audit.ActionSensorResultPolicyUpdated, audit.ResourceTypeSettings, "sensor-result-policy").
 		WithMessage("Policy for sensor results without a command updated").
 		WithMetadata("mode_before", string(before.Mode)).
 		WithMetadata("mode_after", string(p.Mode)).

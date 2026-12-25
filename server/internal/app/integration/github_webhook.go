@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	integrationdom "github.com/openctemio/openctem/server/pkg/domain/integration"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -27,6 +29,11 @@ type GitHubPushEvent struct {
 	After        string // SHA after the push (HEAD)
 	RepoFullName string // "owner/repo"
 	Deleted      bool   // branch deletion push
+	// DefaultBranch is the repository's default branch at GitHub, "" when the
+	// event names none. Every push and repository event carries it.
+	DefaultBranch string
+	// Host is the web host of the integration the event came through.
+	Host string
 }
 
 // VerifyGitHubSignature reports whether sigHeader (the GitHub
@@ -54,15 +61,16 @@ func VerifyHubSignature(body []byte, sigHeader, secret string) bool {
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(provided)) == 1
 }
 
-// ParseGitHubPush parses a GitHub `push` webhook body. A zero After SHA
-// ("000...0") marks a branch deletion.
+// ParseGitHubPush parses a GitHub `push` or `repository` webhook body. A zero
+// After SHA ("000...0") marks a branch deletion.
 func ParseGitHubPush(body []byte) (*GitHubPushEvent, error) {
 	var p struct {
 		Ref        string `json:"ref"`
 		After      string `json:"after"`
 		Deleted    bool   `json:"deleted"`
 		Repository struct {
-			FullName string `json:"full_name"`
+			FullName      string `json:"full_name"`
+			DefaultBranch string `json:"default_branch"`
 		} `json:"repository"`
 	}
 	if err := json.Unmarshal(body, &p); err != nil {
@@ -75,6 +83,8 @@ func ParseGitHubPush(body []byte) (*GitHubPushEvent, error) {
 		After:        p.After,
 		RepoFullName: p.Repository.FullName,
 		Deleted:      p.Deleted || p.After == zeroSHA || p.After == "",
+
+		DefaultBranch: cirun.CleanBranchName(p.Repository.DefaultBranch),
 	}, nil
 }
 
@@ -137,6 +147,9 @@ type GitHubDelivery struct {
 	// Organization is the GitHub organization (or user) the integration is
 	// bound to; "" when the integration names none.
 	Organization string
+	// Host is the web host the integration's repositories live on
+	// ("github.com"); "" when it cannot be told.
+	Host string
 }
 
 // RepositoryAllowed reports whether an event for the repository
@@ -169,7 +182,8 @@ func (s *IntegrationService) VerifyGitHubDelivery(ctx context.Context, integrati
 	if secret == "" || !VerifyGitHubSignature(body, signature, secret) {
 		return GitHubDelivery{}, ErrGitHubWebhookUnauthorized
 	}
-	d := GitHubDelivery{TenantID: intg.TenantID(), IntegrationID: intg.ID()}
+	d := GitHubDelivery{TenantID: intg.TenantID(), IntegrationID: intg.ID(),
+		Host: integrationWebHost(intg.Provider(), intg.BaseURL())}
 	if s.scmExtRepo != nil {
 		ext, err := s.scmExtRepo.GetByIntegrationID(ctx, intg.ID())
 		switch {
@@ -185,18 +199,28 @@ func (s *IntegrationService) VerifyGitHubDelivery(ctx context.Context, integrati
 
 // HandleGitHubPush applies a verified GitHub push event for a tenant: it refreshes
 // the pushed branch's last-commit metadata on the matching repository asset (no-op
-// if the repo isn't imported or the branch isn't tracked, or on a branch delete).
+// if the repo isn't imported or the branch isn't tracked, or on a branch delete),
+// and makes the default branch the event names the repository's default branch
+// unless a person chose another one (recordHostDefault).
 // Returns whether a branch was updated. Best-effort, idempotent.
 func (s *IntegrationService) HandleGitHubPush(ctx context.Context, tenantID shared.ID, ev *GitHubPushEvent) (bool, error) {
 	if s.repoExtRepo == nil || s.branchRepo == nil || ev == nil {
 		return false, nil
 	}
-	if ev.Deleted || ev.RepoFullName == "" || ev.Branch == "" {
+	if ev.RepoFullName == "" {
 		return false, nil
 	}
-	ext, err := s.repoExtRepo.GetByFullName(ctx, tenantID, ev.RepoFullName)
-	if err != nil || ext == nil {
+	canonical := ""
+	if ev.Host != "" {
+		canonical = assetdom.NormalizeName(ev.Host+"/"+ev.RepoFullName, assetdom.AssetTypeRepository, "")
+	}
+	ext := s.repositoryNamed(ctx, tenantID, ev.RepoFullName, canonical)
+	if ext == nil {
 		return false, nil // repo not imported — nothing to update
+	}
+	s.recordHostDefault(ctx, tenantID, ext.AssetID(), ev.RepoFullName, ev.DefaultBranch, "github_webhook")
+	if ev.Deleted || ev.Branch == "" {
+		return false, nil
 	}
 	br, err := s.branchRepo.GetByName(ctx, ext.AssetID(), ev.Branch)
 	if err != nil || br == nil {

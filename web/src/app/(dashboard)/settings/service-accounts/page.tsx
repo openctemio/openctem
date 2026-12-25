@@ -309,6 +309,7 @@ function AccountKeysSheet({
         )}
         namePlaceholder={t('settings.serviceAccounts.keyNamePlaceholder', 'Production connector')}
         allowImport
+        accountId={account.id}
       />
       <RevealKeyDialog value={newKey} onClose={() => setNewKey('')} />
       <ConfirmDialog

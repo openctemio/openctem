@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -44,6 +45,9 @@ type stubFindingRepo struct {
 
 func (r *stubFindingRepo) GetByID(_ context.Context, _, _ shared.ID) (*vulnerability.Finding, error) {
 	return r.finding, nil
+}
+func (r *stubFindingRepo) ListIDsByWorkItemURI(context.Context, shared.ID, string, int) ([]shared.ID, error) {
+	return []shared.ID{r.finding.ID()}, nil
 }
 func (r *stubFindingRepo) UpdateWorkItemURIs(_ context.Context, _, _ shared.ID, uris []string) error {
 	atomic.AddInt32(&r.updateCalled, 1)
@@ -150,7 +154,7 @@ func TestTicketDescription_SecretFinding_SuppressesRawSecret(t *testing.T) {
 	f.SetDescription("Leaked credential: " + rawSecret + " found in config.yaml")
 	f.SetSecretMaskedValue("AKI****PLE")
 
-	desc := ticketDescription(f)
+	desc := ticketDescription(f, ticketing.DataFlowSection{})
 	if strings.Contains(desc, rawSecret) {
 		t.Fatalf("secret-finding ticket leaked the raw secret: %q", desc)
 	}
@@ -168,7 +172,7 @@ func TestTicketDescription_NonSecretFinding_RedactsTokens(t *testing.T) {
 	}
 	f.SetDescription("Response leaked password: topSecretValue123 in body")
 
-	desc := ticketDescription(f)
+	desc := ticketDescription(f, ticketing.DataFlowSection{})
 	if strings.Contains(desc, "topSecretValue123") {
 		t.Fatalf("non-secret ticket should still redact obvious secrets: %q", desc)
 	}

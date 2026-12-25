@@ -69,7 +69,7 @@ func TestBuildIssueBody_LocationCarriesNoRequestData(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.SetLocation("https://app.example.com/u?mail=a@example.com", 0, 0, 0, 0)
-			body := buildIssueBody(f)
+			body := buildIssueBody(f, DataFlowSection{})
 			if strings.Contains(body, "a@example.com") || !strings.Contains(body, "app.example.com/u") {
 				t.Fatalf("issue body:\n%s", body)
 			}

@@ -554,14 +554,14 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 	`
 }
 
-// assetTagChangeSQL is the stored tags with $41 removed and $40 appended
+// assetTagChangeSQL is the stored tags with $43 removed and $42 appended
 // (first position wins, no duplicates). In an UPDATE, "tags" is the row's
 // current value: under concurrent writers it is re-read after the row lock.
 // $13 (the copy's list) stands in only for a NULL column.
 const assetTagChangeSQL = `(SELECT COALESCE(array_agg(x.t ORDER BY x.o), '{}'::text[])
 		FROM (SELECT u.t, min(u.o) AS o
-		      FROM unnest(COALESCE(tags, $13::text[]) || COALESCE($40::text[], '{}'::text[])) WITH ORDINALITY AS u(t, o)
-		      WHERE NOT (u.t = ANY(COALESCE($41::text[], '{}'::text[])))
+		      FROM unnest(COALESCE(tags, $13::text[]) || COALESCE($42::text[], '{}'::text[])) WITH ORDINALITY AS u(t, o)
+		      WHERE NOT (u.t = ANY(COALESCE($43::text[], '{}'::text[])))
 		      GROUP BY u.t) x)`
 
 // Update updates an existing asset.
@@ -579,7 +579,15 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 	if hasChange {
 		tagsSQL = assetTagChangeSQL
 	}
+	// The former name goes to the state history in the same statement, so a
+	// rename never stays without it. "old" locks the row first and is joined:
+	// the update waits for it and then sees the current row.
 	query := `
+		WITH old AS (
+			SELECT id AS old_id, name AS old_name FROM assets
+			 WHERE id = $1 AND tenant_id = $34 AND deleted_at IS NULL
+			   FOR NO KEY UPDATE
+		), done AS (
 		UPDATE assets
 		SET parent_id = $2, owner_ref = $3, name = $4, asset_type = $5, sub_type = $6, criticality = $7, status = $8,
 		    scope = $9, exposure = $10, risk_score = $11,
@@ -591,8 +599,17 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 		    last_seen = $32, updated_at = $33,
 		    lifecycle_paused_until = $35, manual_status_override = $36,
 		    impact_confidentiality = $37, impact_integrity = $38, impact_availability = $39
-		WHERE id = $1 AND tenant_id = $34 AND deleted_at IS NULL
+		FROM old
+		WHERE id = old_id AND tenant_id = $34 AND deleted_at IS NULL
+		RETURNING id, tenant_id, name, old_name, tags
+		), history AS (
+			INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, source, reason)
+			SELECT tenant_id, id, 'renamed', 'name', old_name, name, $40::text, NULLIF($41::text, '')
+			  FROM done WHERE name <> old_name
+		)
+		SELECT tags FROM done
 	`
+	_, renameSource, renameReason := a.Renamed()
 
 	updateOwnerRef := sql.NullString{String: a.OwnerRef(), Valid: a.OwnerRef() != ""}
 	args := []any{
@@ -635,36 +652,38 @@ func (r *AssetRepository) Update(ctx context.Context, a *asset.Asset) error {
 		nullString(string(a.ImpactConfidentiality())),
 		nullString(string(a.ImpactIntegrity())),
 		nullString(string(a.ImpactAvailability())),
+		string(renameSource),
+		renameReason,
 	}
-
 	if hasChange {
 		args = append(args, pq.Array(change.Add), pq.Array(change.Remove))
-		var stored []string
-		err := r.db.QueryRowContext(ctx, query+" RETURNING tags", args...).Scan(pq.Array(&stored))
-		if errors.Is(err, sql.ErrNoRows) {
-			return asset.NotFoundError(a.ID())
-		}
-		if err != nil {
-			return fmt.Errorf("failed to update asset: %w", err)
-		}
-		a.SetStoredTags(stored)
-		return nil
 	}
-
-	result, err := r.db.ExecContext(ctx, query, args...)
+	var stored []string
+	err = r.db.QueryRowContext(ctx, query, args...).Scan(pq.Array(&stored))
+	if errors.Is(err, sql.ErrNoRows) {
+		return asset.NotFoundError(a.ID())
+	}
 	if err != nil {
 		return fmt.Errorf("failed to update asset: %w", err)
 	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
+	if hasChange {
+		a.SetStoredTags(stored)
 	}
+	return nil
+}
 
-	if rowsAffected == 0 {
-		return asset.NotFoundError(a.ID())
+// PauseReactivated implements asset.LifecycleRepository.
+func (r *AssetRepository) PauseReactivated(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID, until time.Time) error {
+	if len(assetIDs) == 0 {
+		return nil
 	}
-
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE assets SET lifecycle_paused_until = $3
+		 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND status <> 'active'
+		   AND (lifecycle_paused_until IS NULL OR lifecycle_paused_until < $3)`,
+		tenantID.String(), pq.Array(coverageIDStrings(assetIDs)), until.UTC()); err != nil {
+		return fmt.Errorf("pause lifecycle of reactivated assets: %w", err)
+	}
 	return nil
 }
 
@@ -2254,24 +2273,44 @@ func (r *AssetRepository) ensureRepositoryExtensions(ctx context.Context, tx *sq
 //
 // A rename whose new name another asset already holds is skipped; the insert
 // then merges into that asset, exactly as a name match would.
+//
+// The former name goes to the state history in the same statement.
 const assetRenameByIDSQL = `
-	UPDATE assets a
-	SET name = v.name, updated_at = NOW()
-	FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS v(id, tenant_id, name)
-	WHERE a.id = v.id
-	  AND a.tenant_id = v.tenant_id
-	  AND a.deleted_at IS NULL
-	  AND a.name <> v.name
-	  AND NOT EXISTS (
-		SELECT 1 FROM assets o
-		WHERE o.tenant_id = v.tenant_id AND o.name = v.name AND o.id <> v.id
-	  )`
+	WITH old AS (
+		SELECT a.id, a.tenant_id, a.name AS old_name, v.name AS new_name, v.source, v.reason
+		FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[]) AS v(id, tenant_id, name, source, reason)
+		JOIN assets a ON a.id = v.id AND a.tenant_id = v.tenant_id
+		WHERE a.deleted_at IS NULL
+		  AND a.name <> v.name
+		  AND NOT EXISTS (
+			SELECT 1 FROM assets o
+			WHERE o.tenant_id = v.tenant_id AND o.name = v.name AND o.id <> v.id
+		  )
+		FOR NO KEY UPDATE OF a
+	), done AS (
+		UPDATE assets a
+		SET name = old.new_name, updated_at = NOW()
+		FROM old
+		WHERE a.id = old.id AND a.tenant_id = old.tenant_id
+		RETURNING a.id
+	)
+	INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, source, reason)
+	SELECT old.tenant_id, old.id, 'renamed', 'name', old.old_name, old.new_name, old.source, NULLIF(old.reason, '')
+	FROM old JOIN done ON done.id = old.id`
+
+// renameTakenSQL writes the former names of assets whose new name another
+// asset holds to the history of that asset, which the report was stored in.
+const renameTakenSQL = `
+	INSERT INTO asset_state_history (tenant_id, asset_id, change_type, field, old_value, new_value, source, reason)
+	SELECT a.tenant_id, a.id, 'renamed', 'name', v.old_name, v.new_name, v.source, NULLIF(v.reason, '')
+	FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[]) AS v(tenant_id, id, old_name, new_name, source, reason)
+	JOIN assets a ON a.tenant_id = v.tenant_id AND a.id = v.id`
 
 // renameCandidates returns the id, tenant and name arrays for the rename
 // statement. Names that occur more than once in the batch are left out: two
 // rows cannot both take one name, and the multi-row insert already falls back
 // to the per-row path for such a batch.
-func renameCandidates(assets []*asset.Asset) (ids, tenants, names []string) {
+func renameCandidates(assets []*asset.Asset) (ids, tenants, names, sources, reasons []string) {
 	count := make(map[string]int, len(assets))
 	for _, a := range assets {
 		count[a.TenantID().String()+"\x00"+a.Name()]++
@@ -2283,20 +2322,48 @@ func renameCandidates(assets []*asset.Asset) (ids, tenants, names []string) {
 		ids = append(ids, a.ID().String())
 		tenants = append(tenants, a.TenantID().String())
 		names = append(names, a.Name())
+		_, source, reason := a.Renamed()
+		sources = append(sources, string(source))
+		reasons = append(reasons, reason)
 	}
-	return ids, tenants, names
+	return ids, tenants, names, sources, reasons
 }
 
 // renameExistingTx applies renames of existing assets inside the upsert's
 // transaction. Rows that do not exist yet, or whose name is unchanged, are
 // not touched.
 func (r *AssetRepository) renameExistingTx(ctx context.Context, tx *sql.Tx, assets []*asset.Asset) error {
-	ids, tenants, names := renameCandidates(assets)
+	ids, tenants, names, sources, reasons := renameCandidates(assets)
 	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, assetRenameByIDSQL, pq.Array(ids), pq.Array(tenants), pq.Array(names)); err != nil {
+	if _, err := tx.ExecContext(ctx, assetRenameByIDSQL, pq.Array(ids), pq.Array(tenants), pq.Array(names),
+		pq.Array(sources), pq.Array(reasons)); err != nil {
 		return fmt.Errorf("failed to rename existing assets: %w", err)
+	}
+	return nil
+}
+
+// recordTakenRenames keeps the former name of a renamed asset whose new name
+// belongs to another asset (persisted: name to the id that holds it).
+func recordTakenRenames(ctx context.Context, tx *sql.Tx, assets []*asset.Asset, persisted map[string]shared.ID) error {
+	var tenants, ids, olds, names, sources, reasons []string
+	for _, a := range assets {
+		from, source, reason := a.Renamed()
+		id, ok := persisted[a.Name()]
+		if from == "" || from == a.Name() || !ok || id.Equals(a.ID()) {
+			continue
+		}
+		tenants, ids = append(tenants, a.TenantID().String()), append(ids, id.String())
+		olds, names = append(olds, from), append(names, a.Name())
+		sources, reasons = append(sources, string(source)), append(reasons, reason)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, renameTakenSQL, pq.Array(tenants), pq.Array(ids), pq.Array(olds), pq.Array(names),
+		pq.Array(sources), pq.Array(reasons)); err != nil {
+		return fmt.Errorf("failed to record former asset names: %w", err)
 	}
 	return nil
 }
@@ -2334,6 +2401,9 @@ func (r *AssetRepository) upsertBatchMultiRow(ctx context.Context, assets []*ass
 		return 0, 0, nil, err
 	}
 
+	if err := recordTakenRenames(ctx, tx, assets, persistedIDs); err != nil {
+		return 0, 0, nil, err
+	}
 	if err := r.ensureRepositoryExtensions(ctx, tx, assets, persistedIDs); err != nil {
 		return 0, 0, nil, err
 	}
@@ -2465,6 +2535,9 @@ func (r *AssetRepository) upsertBatchPerRow(ctx context.Context, assets []*asset
 		}
 	}
 
+	if err := recordTakenRenames(ctx, tx, stored, persistedIDs); err != nil {
+		return created, updated, nil, err
+	}
 	if err := r.ensureRepositoryExtensions(ctx, tx, stored, persistedIDs); err != nil {
 		return created, updated, nil, err
 	}

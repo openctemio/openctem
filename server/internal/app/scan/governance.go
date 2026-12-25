@@ -28,6 +28,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scope/ipset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/stage"
+	"github.com/openctemio/openctem/server/pkg/onetarget"
 )
 
 // ApprovalGate decides whether a run may start (*scangov.Service).
@@ -114,7 +115,7 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 	// declared intensity is refused anyway).
 	tier := max(sc.EffectiveIntensity().MaxTier(), toolTier)
 	def := scangov.Definition{
-		Targets:           append([]string(nil), sc.Targets...),
+		Targets:           sentForms(sc.Targets),
 		ScanType:          string(sc.ScanType),
 		ScannerName:       sc.ScannerName,
 		ScannerConfig:     sc.ScannerConfig,
@@ -217,6 +218,9 @@ func (s *Service) GovernanceSubjectOf(ctx context.Context, sc *scan.Scan) (scang
 			}
 			names, hosts := namesOfTarget(t)
 			names = slices.Compact(names) // the name as typed is often the stored one
+			if one := strings.ToLower(onetarget.OrSame(t)); one != t {
+				names = append(names, one) // stored in either form
+			}
 			refs.Names, refs.Hosts = append(refs.Names, names...), append(refs.Hosts, hosts...)
 			if len(hosts) == 0 {
 				refs.SiteHosts = append(refs.SiteHosts, names...)

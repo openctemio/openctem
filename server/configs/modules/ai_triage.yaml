@@ -13,8 +13,11 @@
   routes:
     - "/api/v1/findings/{}/ai-triage"
     - "/api/v1/findings/ai-triage"
+    - "/api/v1/findings/ai-checks"
+    - "/api/v1/findings/{}/ai-check"
     - "/api/v1/findings/{}/ai"
     - "/api/v1/organization/settings/ai/queue"
     - "/api/v1/ai"
   jobs:
     - AIAgentSweepController
+    - AICheckEmailController

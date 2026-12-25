@@ -448,7 +448,7 @@ if [[ -n "$interactive" ]]; then
 	if [[ -z "$sensor" ]]; then
 		d=Y
 		is_ipv4 "$host" && d=n
-		case "$(ask "Run the bundled sensor (a separate container that scans for this install)? Y/n" "$d")" in
+		case "$(ask "Run the bundled sensor (a separate container that fetches the vulnerability feed; it does not scan yet)? Y/n" "$d")" in
 		y | Y | yes) sensor=yes ;; *) sensor=no ;;
 		esac
 	fi
@@ -916,7 +916,17 @@ NOTE
 fi
 say "  App:       $public_url"
 if [[ "$admin_site" != off && -n "$admin_url" ]]; then
-	say "  Console:   $admin_url (platform administration; private networks only by default)"
+	# On loopback only a tunnel reaches it, at localhost; published, or behind
+	# your own proxy (TLS mode http), it has its own address.
+	c_bind="$(env_get "$env_file" OPENCTEM_ADMIN_BIND)" c_port="$(env_get "$env_file" OPENCTEM_ADMIN_PORT)"
+	c_bind="${c_bind:-127.0.0.1}" c_port="${c_port:-8443}"
+	if [[ "$admin_site" == port && "$c_bind" == 127.* && "$(env_get "$env_file" OPENCTEM_TLS_MODE)" != http ]]; then
+		say "  Console:   on this host only (platform administration). From your computer:"
+		say "               ssh -L $c_port:$c_bind:$c_port you@$host"
+		say "             then open https://localhost:$c_port/"
+	else
+		say "  Console:   $admin_url (platform administration; private networks only by default)"
+	fi
 fi
 if [[ -z "$acme" && "$(env_get "$env_file" OPENCTEM_TLS_MODE)" != acme ]]; then
 	say "  TLS:       the built-in CA; trust $here/ca/openctem-root-ca.crt in browsers to avoid the warning"
@@ -941,9 +951,10 @@ terminal | file)
 	;;
 esac
 if [[ "$sensor" == yes ]]; then
-	say "Bundled sensor: $sensor_state. It takes jobs once a super administrator turns on shared"
-	say "  sensors (Console > System > Platform scanning).$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
+	say "Bundled sensor: $sensor_state. It is there to fetch the vulnerability feed; it does not scan yet.$([[ "$sensor_state" == enrolled ]] || printf ' Logs: cd %s && docker compose logs sensor' "$here")"
 fi
+say "To scan, add a sensor to your organization: in the app, Discovery > Sensors > Add sensor. It shows"
+say "  one command for a Docker host in the network you want to scan (this server works too)."
 if [[ "$tconn" == yes ]]; then
 	say "Tenable.sc connector (\"This platform\" in the Tenable.sc integration dialog): $tconn_state."
 fi
@@ -992,6 +1003,7 @@ unsupported)
 esac
 say "Day 2 (in $here):"
 say "  docker compose ps                  status; logs: docker compose logs -f api"
-say "  ./backup.sh backup                 encrypted backup (docs: backup-and-restore)"
+say "  ./backup.sh backup                 back up the database, files and keys. To encrypt it, set"
+say "                                     BACKUP_AGE_RECIPIENT (docs: backup-and-restore)"
 say "  ./openctem recovery-kit verify <kit>   restore drill of the recovery kit"
 say "  upgrade                            docs.openctem.io/install/docker-compose/#upgrading-to-a-new-release"

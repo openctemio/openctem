@@ -1,12 +1,14 @@
 import {
   adminHas,
   type AdminIdentity,
+  type AdminOperations,
   type AdminOverview,
   type AdminRole,
   type AdminSystem,
 } from '../types'
 import type { NamedVar } from './named-vars'
 import { daysLeft, formatBytes, hoursAgo } from './system'
+import { jobNeedsAttention } from './operations'
 import { PLATFORM_SENSORS_URL } from './installation-health'
 
 export type AttentionSeverity = 'critical' | 'warning' | 'info'
@@ -147,6 +149,25 @@ export function buildAttention(
     })
   }
 
+  const approvals = o.requests?.approvals_waiting ?? 0
+  if (approvals > 0) {
+    const hours = Math.floor((o.requests?.approvals_oldest_pending_seconds ?? 0) / 3600)
+    items.push({
+      id: 'approvals-waiting',
+      // Another administrator cannot go on until this is decided.
+      severity: 'warning',
+      titleKey: 'admin.attention.approvals.title',
+      title: 'Approvals waiting for you',
+      detailKey: 'admin.attention.approvals.detail',
+      detail:
+        '{count, plural, one {# request} other {# requests}} from another platform owner; the oldest has waited {hours, plural, =0 {less than an hour} one {# hour} other {# hours}}. A request ends after 24 hours.',
+      vars: { count: approvals, hours },
+      href: '/security/approvals',
+      actionKey: 'admin.attention.review',
+      action: 'Review',
+    })
+  }
+
   if (o.security.failed_admin_actions_24h > 0) {
     items.push({
       id: 'failed-admin-actions',
@@ -157,6 +178,23 @@ export function buildAttention(
       detail: '{count} refused or failed in the last 24 hours (wrong codes, denied roles, errors).',
       vars: { count: o.security.failed_admin_actions_24h },
       href: '/security/activity?kind=all&outcome=failure',
+      actionKey: 'admin.attention.review',
+      action: 'Review',
+    })
+  }
+
+  const bursts = o.security.signup_bursts_24h ?? 0
+  if (bursts > 0) {
+    items.push({
+      id: 'signup-bursts',
+      severity: 'warning',
+      titleKey: 'admin.attention.signupBursts.title',
+      title: 'Unusually many sign-ups',
+      detailKey: 'admin.attention.signupBursts.detail',
+      detail:
+        '{count, plural, one {# alert} other {# alerts}} in the last 24 hours: many sign-ups from one network or email domain.',
+      vars: { count: bursts },
+      href: '/security/activity?kind=all&action=platform.signup_burst',
       actionKey: 'admin.attention.review',
       action: 'Review',
     })
@@ -247,6 +285,47 @@ export function buildAttention(
   }
 
   return items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+}
+
+/** Background jobs that stopped or reported errors since the server started. */
+export function buildJobAttention(
+  controllers: AdminOperations['controllers'] | undefined
+): AttentionItem[] {
+  const failing = (controllers ?? []).filter(jobNeedsAttention)
+  if (failing.length === 0) return []
+  return [
+    {
+      id: 'jobs-failing',
+      severity: 'warning',
+      titleKey: 'admin.attention.jobsFailing.title',
+      title: 'Background jobs need a look',
+      detailKey: 'admin.attention.jobsFailing.detail',
+      detail:
+        '{count, plural, one {# job} other {# jobs}} stopped or reported errors since the server started.',
+      vars: { count: failing.length },
+      href: '/health?tab=jobs',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
+/** The platform's vulnerability data is out of date: one line, one link. */
+export function buildFeedAttention(freshness: { stale: boolean } | undefined): AttentionItem[] {
+  if (!freshness?.stale) return []
+  return [
+    {
+      id: 'feeds-stale',
+      severity: 'warning',
+      titleKey: 'admin.attention.feedsStale.title',
+      title: 'Vulnerability data is out of date',
+      detailKey: 'admin.attention.feedsStale.detail',
+      detail: 'Users may not see new vulnerabilities.',
+      href: '/system/threat-intel',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
 }
 
 /** Volume, backup and certificate levels: 1 warning, 2 critical. */

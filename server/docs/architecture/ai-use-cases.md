@@ -46,7 +46,7 @@ Fixed rules, not settings (the same in every mode):
   a downgrade becomes a severity request a person decides.
 - A risk-lowering change becomes a request a person decides: a likely-false-positive verdict files a
   false-positive approval request with the AI as requester (AI agents: their own identity; AI triage:
-  the `ai_triage` actor, medium and low findings only, likelihood at least 0.9).
+  the `ai_triage` actor, medium and low findings only, likelihood at least 0.9, and a quote from the evidence).
 - A result with review reasons (no or unresolved evidence, unknown placeholder, injection markers in
   the input, coerced output) or under 0.5 confidence is never applied.
 - A run a person started never files a risk-lowering request (that person could approve it).

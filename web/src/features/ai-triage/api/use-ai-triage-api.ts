@@ -7,6 +7,7 @@ import type { SWRConfiguration } from 'swr'
 import { get, post } from '@/lib/api/client'
 import { SWR_REFERENCE } from '@/lib/swr-config'
 import { handleApiError } from '@/lib/api/error-handler'
+import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { useTenant } from '@/context/tenant-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions/constants'
@@ -82,7 +83,9 @@ function transformTriageResult(api: ApiTriageResult): AITriageResult {
     completedAt: api.completed_at,
     errorCode: api.error_code,
     notFiled: api.not_filed,
+    answer: api.answer,
     waitSeconds: api.waiting?.about_seconds,
+    lastAnswer: api.last_answer && transformTriageResult(api.last_answer),
   }
 }
 
@@ -265,11 +268,14 @@ async function fetchAIConfig(url: string): Promise<AIConfig> {
  * }
  * ```
  */
-export function useAIConfig(config?: SWRConfiguration) {
+export function useAIConfig(config?: SWRConfiguration, enabled = true) {
+  // Inside the app shell the session bootstrap carries the setup and seeds this
+  // key (context/bootstrap-session.ts): wait for it, then read the cache.
+  const bootstrapPending = useBootstrapPending()
   const { currentTenant } = useTenant()
   const { hasPermission } = usePermissionsSafe()
   const canRead = hasPermission(Permission.AITriageRead)
-  const key = canRead && currentTenant ? AI_CONFIG_ENDPOINT : null
+  const key = enabled && !bootstrapPending && canRead && currentTenant ? AI_CONFIG_ENDPOINT : null
 
   return useSWR<AIConfig>(key, fetchAIConfig, {
     ...defaultConfig,

@@ -34,11 +34,13 @@ import base64
 import datetime
 import hashlib
 import hmac
+import http.client
 import http.cookiejar
 import json
 import os
 import re
 import secrets
+import socket
 import ssl
 import struct
 import subprocess
@@ -194,11 +196,30 @@ class HTTPError(Exception):
         return str(j.get("code") or j.get("error", {}).get("code", "") if isinstance(j, dict) else "")
 
 
+def https_handler(ctx: ssl.SSLContext, via: str = "") -> urllib.request.HTTPSHandler:
+    """HTTPS with the test's CA; via ("address:port") is where every
+    connection goes, as through a tunnel: the URL's name stays the TLS name
+    and the Host header."""
+    if not via:
+        return urllib.request.HTTPSHandler(context=ctx)
+    addr, _, port = via.rpartition(":")
+
+    class Connection(http.client.HTTPSConnection):
+        def connect(self):
+            self.sock = ctx.wrap_socket(socket.create_connection((addr, int(port)), self.timeout),
+                                        server_hostname=self.host)
+
+    class Handler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            return self.do_open(Connection, req, context=ctx)
+    return Handler(context=ctx)
+
+
 class Browser:
-    def __init__(self, base: str, ctx: ssl.SSLContext, csrf_cookie: str = "csrf_token"):
+    def __init__(self, base: str, ctx: ssl.SSLContext, csrf_cookie: str = "csrf_token", via: str = ""):
         self.base, self.bearer, self.csrf, self.csrf_cookie = base.rstrip("/"), "", "", csrf_cookie
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx),
+        self.opener = urllib.request.build_opener(https_handler(ctx, via),
                                                   urllib.request.HTTPCookieProcessor(self.jar))
 
     def call(self, method: str, path: str, body=None, headers: dict | None = None, ok=(200, 201, 202, 204)):
@@ -328,7 +349,7 @@ def console_sign_in(j: Journey, email: str, password: str, secret: str) -> tuple
     """Signs in to the platform console like the console's sign-in page:
     password, then the authenticator (enrolled on the first sign-in), then
     the forced password change. Returns the session and the authenticator secret."""
-    c = Browser(j.a.console, j.ctx, csrf_cookie="console_csrf")
+    c = Browser(j.a.console, j.ctx, csrf_cookie="console_csrf", via=j.a.console_via)
     c.call("GET", "/login")  # the sign-in page sets the page CSRF cookie the first steps echo
     r = c.call("POST", "/api/v1/admin/auth/login", {"email": email, "password": password})
     status = r.get("status", "")
@@ -340,6 +361,25 @@ def console_sign_in(j: Journey, email: str, password: str, secret: str) -> tuple
     v = c.call("POST", "/api/v1/admin/auth/mfa", {"code": fresh_totp(secret)})
     c.csrf = v.get("csrf_token", "") or field(v, "csrf")
     return c, secret
+
+
+def console_names(j: Journey):
+    """Through the tunnel the console answers as localhost and by its own
+    address, and refuses any other name instead of an empty page."""
+    own = j.a.app + ":8443"
+    for base, want in ((j.a.console, 200), (own, 200), ("https://127.0.0.1:8443", 421)):
+        ctx = j.ctx
+        if want != 200:  # the certificate is not for this name; the answer is what counts
+            ctx = ssl.create_default_context(cafile=j.a.ca)
+            ctx.check_hostname = False
+        try:
+            Browser(base, ctx, via=j.a.console_via).call("GET", "/login")
+            got = 200
+        except HTTPError as e:
+            got = e.status
+        except OSError as e:
+            got = str(e)
+        j.check("the console at %s" % ("its own address" if base == own else base), got == want, got)
 
 
 def first_admin(j: Journey) -> Browser:
@@ -366,11 +406,25 @@ def first_admin(j: Journey) -> Browser:
     return c
 
 
+def refused_changes(j: Journey, c: Browser, body: dict):
+    """The console refuses the change below without its token, and when another
+    site sends it. Both stop before the API, so nothing is created."""
+    for name, headers in (("without its CSRF token", {"X-CSRF-Token": ""}),
+                          ("from another origin", {"Origin": "https://other.example.com"})):
+        try:
+            c.call("POST", "/api/v1/admin/tenants", body, headers=headers)
+            got = "accepted"
+        except HTTPError as e:
+            got = "%s %s" % (e.status, e.code())
+        j.check("a signed-in change at %s %s is refused" % (c.base, name), got == "403 CSRF_INVALID", got)
+
+
 def first_organization(j: Journey, c: Browser) -> tuple[str, str]:
     """Creates the organization with its owner; returns (owner e-mail, set-password token)."""
     rnd = secrets.token_hex(3)
     owner = "owner-%s@example.com" % rnd
     body = {"name": "Example Org %s" % rnd, "slug": "example-%s" % rnd, "owner_email": owner, "owner_name": "First Owner"}
+    refused_changes(j, c, body)
     try:
         r = c.call("POST", "/api/v1/admin/tenants", body)
     except HTTPError as e:
@@ -386,6 +440,7 @@ def first_organization(j: Journey, c: Browser) -> tuple[str, str]:
         raise RuntimeError("creating the organization returned no set-password link for its owner: %s" % sorted(r))
     mask(token)
     j.org_slug = body["slug"]
+    j.check("a signed-in change at %s works" % c.base, True, "organization created")
     j.step("organization_created")
     return owner, token
 
@@ -437,24 +492,31 @@ def add_scope(j: Journey, b: Browser):
     j.step("scope_added")
 
 
-def run_on_host_b(j: Journey, script: str) -> tuple[subprocess.Popen, list[str]]:
-    """Pastes the command on host B (bash, as root), in the background; the
+def run_on_host(host: str, label: str, script: str) -> tuple[subprocess.Popen, list[str]]:
+    """Pastes the command on a host (bash, as root), in the background; the
     lines it prints are collected."""
-    subprocess.run(["docker", "exec", "-i", j.a.host_b, "bash", "-c", "cat >/root/add-sensor.sh"],
+    subprocess.run(["docker", "exec", "-i", host, "bash", "-c", "cat >/root/add-sensor.sh"],
                    input=script, text=True, check=True)
-    p = subprocess.Popen(["docker", "exec", j.a.host_b, "bash", "/root/add-sensor.sh"],
+    p = subprocess.Popen(["docker", "exec", host, "bash", "/root/add-sensor.sh"],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     lines: list[str] = []
 
     def pump():
         for line in p.stdout:  # type: ignore[union-attr]
             lines.append(line.rstrip("\n"))
-            print("  B| " + line.rstrip("\n"), file=sys.stderr, flush=True)
+            print("  " + label + "| " + line.rstrip("\n"), file=sys.stderr, flush=True)
     threading.Thread(target=pump, daemon=True).start()
     return p, lines
 
 
 FP_RE = re.compile(r"[Ff]ingerprint[^:]*:\s*(.+?)\s*$")
+
+
+def pick_fingerprint(view: dict, printed: str) -> str:
+    """The console's choice that is the fingerprint the host printed, or ""."""
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    return next((c for c in view.get("fingerprint_choices") or [] if norm(c) in norm(printed)), "")
 
 
 def add_sensor(j: Journey, b: Browser) -> str:
@@ -485,14 +547,13 @@ def add_sensor(j: Journey, b: Browser) -> str:
     j.step("add_sensor_command")
 
     t_paste = time.monotonic()
-    proc, lines = run_on_host_b(j, cmd)
+    proc, lines = run_on_host(j.a.host_b, "B", cmd)
     fp = wait_for("the sensor prints its fingerprint", lambda: next(
         (m.group(1) for ln in lines for m in [FP_RE.search(ln)] if m), None), 240, 1)
     view = wait_for("the dialog sees the sensor", lambda: (lambda v: v if v.get("fingerprint_choices") else None)(
         b.call("GET", "/api/v1/sensor-pairings/expectations/" + pid)), 120, 3)
     choices = view.get("fingerprint_choices") or []
-    norm = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()  # noqa: E731
-    pick = next((c for c in choices if norm(c) == norm(fp) or norm(c) in norm(fp)), "")
+    pick = pick_fingerprint(view, fp)
     j.check("the host's fingerprint is one of the 3 choices", bool(pick) and len(choices) == 3, len(choices))
     if not pick:
         raise RuntimeError("the fingerprint the host printed is not among the choices")
@@ -533,6 +594,74 @@ def add_sensor(j: Journey, b: Browser) -> str:
     j.check("sensor trusted", g.get("trust_level") == "trusted", g.get("trust_level"))
     j.step("trusted")
     return sid
+
+
+# --- the one-line install command ----------------------------------------------
+
+# Sensor releases whose one-line command does not find its image on Docker 29
+# with the classic image store; the next release does.
+ONE_LINE_CLASSIC_GAP = {"v0.45.0"}
+ONE_LINE = re.compile(r"^docker run --rm ghcr\.io/openctemio/sensor:(v[0-9.]+)@sha256:[0-9a-f]{64} "
+                      r"install (https://\S+) --join \S+ \| sh$")
+CODE_RE = re.compile(r"^\s*Code:\s+([A-Z0-9-]{6,})\s*$")
+
+
+def one_line_command(j: Journey, b: Browser):
+    """The one-line command of Add sensor, pasted on host C: once on each of
+    Docker's image stores, up to the approved sensor online."""
+    tpl = b.call("POST", "/api/v1/sensors/install-templates", {"purpose": "internal"})
+    m = ONE_LINE.match(tpl.get("command", ""))
+    j.check("the one-line command is offered and well formed", bool(m) and m.group(2) == j.a.app)
+    if not m:
+        return
+    for store in ("classic", "containerd"):
+        one_line_on(j, b, tpl["command"], m.group(1), store)
+    j.step("one_line_command")
+
+
+def code_approval(view: dict, code: str, fp: str, name: str, tenant_id: str) -> dict:
+    """The approval of a sensor that printed its own code. The code goes with
+    it: without the code the platform knows no such request (404)."""
+    return {"code": code, "fingerprint": pick_fingerprint(view, fp),
+            "organization_id": view.get("organization_id") or tenant_id,
+            "name": name, "type": "worker", "zone_ids": [], "grant_profile": "internal-network-scanner"}
+
+
+def one_line_on(j: Journey, b: Browser, command: str, release: str, store: str):
+    name = "one-line-" + store
+    subprocess.run(["docker", "exec", j.a.host_c, "bash", "/usr/local/bin/host-prep.sh", "store", store],
+                   check=True, stdout=sys.stderr)
+    proc, lines = run_on_host(j.a.host_c, "C", command)
+
+    def shown(rx):
+        return next((x.group(1) for ln in lines for x in [rx.search(ln)] if x), "")
+    wait_for("the one-line command shows a code (%s)" % store,
+             lambda: (shown(CODE_RE) and shown(FP_RE)) or proc.poll() is not None, 240, 1)
+    code, fp = shown(CODE_RE), shown(FP_RE)
+    if not code or not fp:
+        said = " ".join(ln for ln in lines if ln.strip())[-300:]
+        if store == "classic" and release in ONE_LINE_CLASSIC_GAP and "no longer has the image" in said:
+            j.warnings.append("the one-line command of sensor %s does not work on this Docker with the classic image "
+                              "store; the next sensor release does" % release)
+            return
+        j.check("one-line command, %s image store" % store, False, said)
+        return
+    view = b.call("POST", "/api/v1/sensor-pairings/lookup", {"code": code})
+    body = code_approval(view, code, fp, name, j.tenant_id)
+    body["step_up"] = {"totp": fresh_totp(j.owner_secret)} if j.owner_secret else {}
+    b.call("POST", "/api/v1/sensor-pairings/%s/approve" % view.get("id"), body)
+
+    def online():
+        lst = b.call("GET", "/api/v1/sensors?per_page=50")
+        return any(s.get("name") == name and "online" in (s.get("health"), s.get("status"))
+                   for s in lst.get("data") or lst.get("items") or [])
+    wait_for("the sensor of the one-line command is online (%s)" % store, online, j.a.online_limit, 3)
+    j.check("one-line command, %s image store" % store, True)
+    try:
+        proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        j.warnings.append("the one-line command did not end within a minute of approval (%s)" % store)
+        proc.kill()
 
 
 # --- the first scan -----------------------------------------------------------
@@ -679,12 +808,16 @@ def recovery(j: Journey, b: Browser, sensor_id: str):
 
 def run_journey(a, j: Journey) -> int:
     try:
+        if a.console_via:
+            console_names(j)
         c = first_admin(j)
         owner, token = first_organization(j, c)
         b = owner_sign_in(j, owner, token)
         add_scope(j, b)
         sensor_id = add_sensor(j, b)
         first_scan(j, b)
+        if a.host_c:
+            one_line_command(j, b)
         if a.kit:
             recovery(j, b, sensor_id)
         else:
@@ -721,6 +854,8 @@ def main(argv=None) -> int:
               "--snippets", "--state"):
         s.add_argument(f, required=True)
     s.add_argument("--strict-snippets", default="0")
+    s.add_argument("--console-via", default="", help="address:port of the tunnel to the console; empty: none")
+    s.add_argument("--host-c", default="", help="the host for the one-line command; empty: do not test it")
     s.add_argument("--host-a", default="")
     s.add_argument("--bundle", default="", help="the release bundle's directory on host A")
     s.add_argument("--kit", default="", help="the recovery kit on host A; empty: do not test it")

@@ -512,7 +512,6 @@ func (p *AssetProcessor) processBatch(
 	// stored (practice_facts.go).
 	var held []*asset.Asset
 	var persisted map[string]shared.ID
-	var renames []pendingRename
 
 	for i := range report.Assets {
 		ctisAsset := &report.Assets[i]
@@ -593,7 +592,8 @@ func (p *AssetProcessor) processBatch(
 			if err := existing.UpdateName(normalizedName); err != nil || existing.Name() == oldName {
 				return
 			}
-			renames = append(renames, pendingRename{a: existing, old: oldName, new: existing.Name(), via: via})
+			// The upsert writes the former name to the state history.
+			existing.SetRenameCause(asset.ChangeSourceScan, "matched by "+via)
 			p.logger.Info("asset renamed by identity match",
 				"id", existing.ID().String(), "old_name", oldName, "new_name", logger.SanitizeValue(existing.Name()), "matched_by", via)
 		}
@@ -868,7 +868,6 @@ func (p *AssetProcessor) processBatch(
 			}
 			return a.ID()
 		}
-		p.recordRenames(ctx, tenantID, renames, finalID)
 		p.flushIdentity(ctx, idx, finalID)
 		discovered = append(discovered, inserted...)
 		exposedPersisted = becameExposed

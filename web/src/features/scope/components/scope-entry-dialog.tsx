@@ -62,6 +62,7 @@ import {
   useEASMVerifiedDomains,
 } from '@/features/attack-surface/hooks/use-easm-verified-domains'
 import { useLetters } from '@/features/scope-letters'
+import { noFurtherNamesText } from '../lib/change-access'
 import { scopeDuplicateOf, scopeErrorMessage, type ScopeDuplicate } from '../lib/scope-codes'
 import {
   coversText,
@@ -458,8 +459,12 @@ export function ScopeEntryDialog({
             pattern: entry?.pattern ?? pattern,
           }),
           {
-            description:
-              n === 1
+            description: entry?.approval?.needs_full_access
+              ? t(
+                  'scope.entry.pendingFullAccessHint',
+                  'Someone with access to all assets approves it before scans may use it.'
+                )
+              : n === 1
                 ? t(
                     'scope.entry.toastPendingHint1',
                     'It needs 1 approval from another approver before scans may use it.'
@@ -778,29 +783,47 @@ export function ScopeEntryDialog({
               >
                 <p className="font-medium break-words">{summary}</p>
                 <p className="text-muted-foreground">
-                  {approvals > 0
-                    ? isRequest
-                      ? t(
-                          'scope.entry.outcomeRequest',
-                          'A scope approver reviews it. It authorizes nothing until approved.'
-                        )
-                      : approvals === 1
+                  {impact.needsFullAccess
+                    ? t(
+                        'scope.entry.outcomeFullAccess',
+                        'Waits for approval by someone with access to all assets. Scans do not use it until then.'
+                      )
+                    : approvals > 0
+                      ? isRequest
                         ? t(
-                            'scope.entry.outcomeApproval1',
-                            'Needs 1 approval from another approver; it authorizes nothing until then.'
+                            'scope.entry.outcomeRequest',
+                            'A scope approver reviews it. It authorizes nothing until approved.'
                           )
-                        : t(
-                            'scope.entry.outcomeApprovalN',
-                            'Needs {n} approvals from other approvers; it authorizes nothing until then.',
-                            { n: approvals }
-                          )
-                    : t(
-                        'scope.entry.outcomeNow',
-                        'Takes effect at once. You may be asked to confirm your identity first.'
-                      )}
+                        : approvals === 1
+                          ? t(
+                              'scope.entry.outcomeApproval1',
+                              'Needs 1 approval from another approver; it authorizes nothing until then.'
+                            )
+                          : t(
+                              'scope.entry.outcomeApprovalN',
+                              'Needs {n} approvals from other approvers; it authorizes nothing until then.',
+                              { n: approvals }
+                            )
+                      : t(
+                          'scope.entry.outcomeNow',
+                          'Takes effect at once. You may be asked to confirm your identity first.'
+                        )}
                   {expiring &&
                     ` ${t('scope.entry.outcomeExpires', 'It stops on {date}.', { date: expiresOn })}`}
                 </p>
+                {!expiring && impact.discoveryLeftOff && (
+                  <p className="text-muted-foreground" data-testid="entry-discovery-off">
+                    {noFurtherNamesText(t, false)}
+                  </p>
+                )}
+                {multi && settings?.change_access === 'none' && (
+                  <p className="text-muted-foreground" data-testid="entry-list-limited">
+                    {t(
+                      'scope.entry.listLimited',
+                      'You see only part of the assets. Patterns, networks and names you cannot see wait for approval by someone with access to all assets. Single names find no further names; an administrator can turn it on.'
+                    )}
+                  </p>
+                )}
                 {typeof impact.assetsEntering === 'number' && (
                   <p className="text-muted-foreground" data-testid="entry-impact">
                     {impact.assetsEntering > 0

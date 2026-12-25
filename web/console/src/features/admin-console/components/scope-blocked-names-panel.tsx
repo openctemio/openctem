@@ -48,6 +48,7 @@ import { ListSearch } from '@/features/shared/components/list-search'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { AdminApiError } from '@console/lib/admin-api/client'
+import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { useOrganizations } from '../api/use-admin-organizations'
 import {
   extendScopeNameException,
@@ -140,7 +141,10 @@ function ReasonCodeConfirmDialog({
       await onConfirm(reason.trim(), code.trim())
       onOpenChange(false)
     } catch (e) {
-      if (e instanceof AdminApiError && e.status === 401) {
+      if (isSecondApprovalNeeded(e)) {
+        // The approval dialog takes over: nothing went wrong here.
+        onOpenChange(false)
+      } else if (e instanceof AdminApiError && e.status === 401) {
         setCodeError(e.message)
         setCode('')
       } else {

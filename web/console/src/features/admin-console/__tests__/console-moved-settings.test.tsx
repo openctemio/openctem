@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { AdminApiError } from '@console/lib/admin-api/client'
 import {
   saveAlertWebhook,
   saveCaptcha,
@@ -11,7 +10,9 @@ import {
   setRegion,
   testPlatformAI,
   useRegionSettings,
+  verifyCaptchaSecret,
 } from '../api/use-platform-settings'
+import { AdminApiError } from '@console/lib/admin-api/client'
 import { CaptchaSettingsForm } from '../components/captcha-settings-form'
 import { AlertWebhookForm } from '../components/alert-webhook-form'
 import { PlatformAIForm } from '../components/platform-ai-form'
@@ -53,6 +54,7 @@ Element.prototype.scrollIntoView ??= () => {}
 
 beforeEach(() => {
   vi.mocked(saveCaptcha).mockReset().mockResolvedValue(captcha)
+  vi.mocked(verifyCaptchaSecret).mockReset().mockResolvedValue({ result: 'valid' })
   vi.mocked(saveAlertWebhook).mockReset()
   vi.mocked(savePlatformAI).mockReset()
   vi.mocked(setRegion).mockReset()
@@ -83,6 +85,60 @@ describe('CAPTCHA settings', () => {
     const body = vi.mocked(saveCaptcha).mock.calls[0][0]
     expect(body.secret).toBeUndefined()
     expect(body).toMatchObject({ site_key: '0x4AAAAAAAnew', reason: 'rotate the key', version: 2 })
+  })
+
+  const typeKeys = async () => {
+    render(
+      <CaptchaSettingsForm
+        settings={{ ...captcha, site_key: '', secret_set: false }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    await userEvent.type(screen.getByLabelText('Site key (public)'), '0x4AAAAAAAnew')
+    await userEvent.type(screen.getByLabelText('Secret key'), '0x4AAAAAAAsecret')
+  }
+
+  it('checks a new secret before it asks for the reason and keeps a wrong one at its field', async () => {
+    vi.mocked(verifyCaptchaSecret).mockResolvedValue({ result: 'invalid' })
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The CAPTCHA service does not know this secret key'
+    )
+    expect(verifyCaptchaSecret).toHaveBeenCalledWith('0x4AAAAAAAsecret')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    // Typing again takes the message away.
+    await userEvent.type(screen.getByLabelText('Secret key'), 'x')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('saves an unchecked secret only on purpose', async () => {
+    vi.mocked(verifyCaptchaSecret).mockResolvedValue({ result: 'unreachable' })
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('The secret key could not be checked')
+    await userEvent.type(screen.getByLabelText('Reason'), 'no way out yet')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save without the check' }))
+    await waitFor(() => expect(saveCaptcha).toHaveBeenCalled())
+    expect(vi.mocked(saveCaptcha).mock.calls[0][0]).toMatchObject({ save_unchecked: true })
+  })
+
+  it('a checked secret is saved without the flag; a later refusal turns into the deliberate save', async () => {
+    vi.mocked(saveCaptcha)
+      .mockRejectedValueOnce(new AdminApiError('not checked', 409, 'CAPTCHA_SECRET_UNCHECKED'))
+      .mockResolvedValueOnce(captcha)
+    await typeKeys()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.type(screen.getByLabelText('Reason'), 'protect sign-in')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Change CAPTCHA keys' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save without the check' }))
+    await waitFor(() => expect(saveCaptcha).toHaveBeenCalledTimes(2))
+    const [first, second] = vi.mocked(saveCaptcha).mock.calls.map((c) => c[0])
+    expect(first.save_unchecked).toBeUndefined()
+    expect(second.save_unchecked).toBe(true)
   })
 
   it('is read-only and says why when the server configuration locks it', () => {
@@ -152,6 +208,24 @@ describe('Alert webhook', () => {
     })
     expect(vi.mocked(saveAlertWebhook).mock.calls[0][0].secret).toBeUndefined()
   })
+
+  it.each([
+    ['ALERT_HOST_NOT_FOUND', /server name was not found/],
+    ['ALERT_HOST_BLOCKED', /private address that is not open yet.*Private networks/],
+  ])('says in plain words why an address was refused: %s', async (code, text) => {
+    vi.mocked(saveAlertWebhook).mockRejectedValue(new AdminApiError('server words', 400, code))
+    render(
+      <AlertWebhookForm
+        settings={{ enabled: false, url_set: false, url_host: '', secret_set: false, version: 0 }}
+        canEdit
+        onSaved={() => {}}
+      />
+    )
+    await userEvent.type(screen.getByLabelText('Webhook address'), 'https://hoks.example.com/x')
+    await confirmWithReason('page the on-call')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByText('server words')).toBeNull()
+  })
 })
 
 describe('Platform AI provider', () => {
@@ -205,11 +279,23 @@ describe('Platform AI provider', () => {
     render(<PlatformAIForm settings={compat} canEdit onSaved={() => {}} />)
     expect(screen.getByRole('switch', { name: /Allow private addresses/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('switch', { name: /Offer platform AI/ }))
+    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
+    expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Model'), 'llama3')
-    expect(screen.getByText(/Choose a model and a base URL/)).toBeInTheDocument()
+    expect(screen.queryByText('Choose a model.')).toBeNull()
+    expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Base URL'), 'http://10.0.0.5:11434/v1')
+    expect(screen.queryByText('Enter the base URL.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+  })
+
+  it('has the save bar, and its room on a phone, after everything else on the page', async () => {
+    const { container } = render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
+    expect(container.querySelector('[data-slot="settings-save-bar-space"]')).toBe(
+      container.lastElementChild
+    )
   })
 
   it('asks for the key again when the address, the sign-in or the authority changes', async () => {

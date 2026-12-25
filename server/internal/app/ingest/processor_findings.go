@@ -661,6 +661,7 @@ func (p *FindingProcessor) processBatch(
 	// Step 3: Separate new vs existing findings
 	newFindings := make([]*vulnerability.Finding, 0)
 	newFindingsMeta := make([]findingMeta, 0) // Track metadata for error reporting
+	traced := make(map[string]struct{})       // Findings whose data flow is stored already
 	existingFingerprints := make([]string, 0)
 	existingNewData := make([]*vulnerability.Finding, 0) // Built findings for enrichment
 	unenrichedFingerprints := make([]string, 0)          // Fingerprints where buildFinding failed
@@ -867,6 +868,20 @@ func (p *FindingProcessor) processBatch(
 			recordChecks()
 			p.linkSeparateFindings(ctx, tenantID, createdFindings, apartFrom)
 			if len(createdFindings) > 0 {
+				// Their data flows first: what runs for a new finding (a
+				// ticket rule) reads them. Step 7a leaves these alone.
+				traces := make([]vulnerability.FindingTrace, 0)
+				for i := range newFindingsMeta {
+					if _, ok := createdIndex[i]; !ok {
+						continue
+					}
+					if t, ok := reportTrace(report, newFindingsMeta[i].fingerprint, &newFindingsMeta[i].finding); ok {
+						traces = append(traces, t)
+						traced[t.Fingerprint] = struct{}{}
+					}
+				}
+				p.persistDataFlows(ctx, tenantID, traces)
+
 				p.afterCreate(ctx, tenantID, output, newFindings, createdFindings, createdIndex, suppressionDecisions)
 			}
 		}
@@ -981,6 +996,7 @@ func (p *FindingProcessor) processBatch(
 		reportCommit = report.Metadata.Branch.CommitSHA
 	}
 	occurrences := make([]vulnerability.BranchOccurrenceUpsert, 0, len(validFindings))
+	ciRun, _ := ciRunOf(ctx)
 	for _, fm := range validFindings {
 		if fm.branchID == nil {
 			continue
@@ -994,6 +1010,7 @@ func (p *FindingProcessor) processBatch(
 			BranchID:    *fm.branchID,
 			ScanID:      reportIDOf(ctx),
 			CommitSHA:   commit,
+			CIRunID:     ciRun.id,
 		})
 	}
 	if len(occurrences) > 0 {
@@ -1027,12 +1044,15 @@ func (p *FindingProcessor) processBatch(
 	p.storeScannerEvidence(ctx, tenantID, evidence)
 
 	// Step 7a: data flows (taint traces), matched by fingerprint like step 7,
-	// so a new finding gets its trace and a re-sighted one has its trace
-	// replaced when the report's trace differs from the stored one. A report
+	// so a re-sighted finding has its trace replaced (a new one got it in
+	// step 4) when the report's trace differs from the stored one. A report
 	// without a trace leaves the stored one alone. Best-effort.
 	traces := make([]vulnerability.FindingTrace, 0)
 	for i := range validFindings {
-		if t, ok := findingTrace(validFindings[i].fingerprint, traceCommit(report, &validFindings[i].finding), validFindings[i].finding.DataFlow); ok {
+		if _, done := traced[validFindings[i].fingerprint]; done {
+			continue
+		}
+		if t, ok := reportTrace(report, validFindings[i].fingerprint, &validFindings[i].finding); ok {
 			traces = append(traces, t)
 		}
 	}
@@ -1709,7 +1729,11 @@ func (p *FindingProcessor) setFindingClassification(f *vulnerability.Finding, ct
 	// report); the detail view picks the nearest one for the installed version.
 	if fixed := vulnerability.NormalizeFixedVersions("",
 		ctisFinding.Vulnerability.FixedVersions); len(fixed) > 0 {
-		f.SetMetadata(vulnerability.FindingMetaFixedVersions, fixed)
+		key := vulnerability.FindingMetaFixedVersions
+		if newer, _ := vulnerability.SplitFixedVersions(ctisFinding.Vulnerability.InstalledVersion, fixed); len(newer) == 0 {
+			key = vulnerability.FindingMetaOlderFixedVersions
+		}
+		f.SetMetadata(key, fixed)
 	}
 	// Direct dependency or the chain that brings the package in (bounded).
 	if d := vulnerability.NewDependencyInfo(ctisFinding.Vulnerability.IsDirect,
@@ -2338,7 +2362,9 @@ func (p *FindingProcessor) getOrCreateBranch(ctx context.Context, repositoryID s
 	// Try to find existing branch by name
 	existingBranch, err := p.branchRepo.GetByName(ctx, repositoryID, branchInfo.Name)
 	if err == nil && existingBranch != nil {
-		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() {
+		// An older pipeline that reports late does not bring its commit back.
+		run, _ := ciRunOf(ctx)
+		if branchInfo.CommitSHA != "" && branchInfo.CommitSHA != existingBranch.LastCommitSHA() && !run.older {
 			existingBranch.UpdateLastCommit(branchInfo.CommitSHA, "", "", "", time.Now().UTC())
 			if err := p.branchRepo.Update(ctx, existingBranch); err != nil {
 				p.logger.Warn("failed to update branch",
@@ -2619,6 +2645,11 @@ func (p *FindingProcessor) persistDataFlows(ctx context.Context, tenantID shared
 	if n > 0 {
 		p.logger.Debug("stored data flows", "findings", n)
 	}
+}
+
+// reportTrace is the trace a report has for one of its findings.
+func reportTrace(report *ctis.Report, fingerprint string, f *ctis.Finding) (vulnerability.FindingTrace, bool) {
+	return findingTrace(fingerprint, traceCommit(report, f), f.DataFlow)
 }
 
 // findingTrace is the stored form of a report finding's data flow; ok is
@@ -3049,9 +3080,10 @@ type branchSighting struct {
 // offDefaultBranchFingerprints returns the fingerprints this report sighted on
 // a branch that is not its repository's default branch. The default is the
 // stored one (a report cannot re-point it, see maybeSetDefaultBranch); when
-// the repository has none yet (not found), the report's own claim decides; any
-// other lookup error treats the branch as off-default. A report
-// without branch information is not a branch sighting.
+// it is not known (not found), a branch that could be the default counts as it:
+// in doubt a finding that is seen again is open. A pull request, a fork and a
+// tag are never the default branch. Any other lookup error treats the branch
+// as off-default. A report without branch information is not a branch sighting.
 func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, report *ctis.Report, findings []branchSighting) map[string]bool {
 	if p.branchRepo == nil || report.Metadata.Branch == nil {
 		return nil
@@ -3069,8 +3101,7 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 			case err == nil && def != nil:
 				v = def.ID() != *fm.branchID
 			case err == nil || errors.Is(err, shared.ErrNotFound):
-				// No stored default yet: the report's claim decides.
-				v = !report.Metadata.Branch.IsDefaultBranch
+				v = neverDefaultBranch(report.Metadata.Branch)
 			default:
 				// The lookup failed: do not trust the report's claim (it is
 				// what a hostile upload would forge); treat the branch as
@@ -3085,6 +3116,21 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 		}
 	}
 	return off
+}
+
+// neverDefaultBranch reports whether results are recorded on something that
+// cannot be a repository's default branch: a pull or merge request, a fork
+// or a tag (cirun.Run.ReportBranch).
+func neverDefaultBranch(b *ctis.BranchInfo) bool {
+	if b.PullRequestNumber > 0 {
+		return true
+	}
+	for _, scope := range []string{"pull/", "merge-requests/", "fork/", "tag:"} {
+		if strings.HasPrefix(b.Name, scope) {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only

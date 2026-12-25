@@ -52,7 +52,7 @@ func (r *FindingRepository) ListPackageFixSiblings(ctx context.Context, tenantID
 		}
 		var ownList []string
 		_ = json.Unmarshal(own, &ownList) // not a string list: no scanner copy
-		s.Fixed = vulnerability.NormalizeFixedVersions("", append(ownList, catalog...))
+		s.Fixed = vulnerability.KnownFixes("", "", ownList, catalog, "")
 		out = append(out, s)
 	}
 	if err := rows.Err(); err != nil {
