@@ -36,10 +36,13 @@ const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
 // proposalBranchSQL is true when a person may close finding f from a proposal
 // as far as its branch goes: it has none (a host, an application), or it is of
 // the repository's default branch and no other counting branch has it open,
-// the rule of the automatic close (ResolveRepoCoverageStale). A finding that
-// lives only on a side branch is not one of the repository's findings yet.
+// the rule of the automatic close (ResolveRepoCoverageStale). While the
+// repository has several default branches nothing is offered: gone from one of
+// them does not mean fixed. A finding that lives only on a side branch is not
+// one of the repository's findings yet.
 var proposalBranchSQL = `(f.branch_id IS NULL OR (
 	` + onDefaultBranchSQL + `
+	AND ` + oneDefaultBranchSQL("f.asset_id") + `
 	AND NOT ` + openOnOtherCountingBranchSQL("f") + `))`
 
 // proposalEligibleSQL is true for a pending proposal that a person may still
@@ -122,8 +125,9 @@ func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID
 // CancelStaleClosureProposals cancels the tenant's pending proposals whose
 // finding is no longer open (status_changed), was seen after the evidence
 // (seen_again), or is of a repository but not of its default branch any more
-// (not_default_branch). One that a protected branch still has open stays
-// pending, unlisted: it is true again once that branch is fixed.
+// (not_default_branch). One that a protected branch still has open, or whose
+// repository has several default branches, stays pending, unlisted: it is
+// offered once that is settled.
 func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, tenantID shared.ID) (int, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE finding_closure_proposals p

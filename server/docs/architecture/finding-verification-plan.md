@@ -148,14 +148,16 @@ held, bounded to 4 KiB. A proposal is never a status: the finding stays open.
 status a platform close starts from, not a secret or a protected source, and not seen
 after `evidence_at`. A finding of a repository must also be of the default branch, with
 no other default or protected branch that still has it open, as for the automatic close; one that lives
-only on a side branch is never offered. The list, its count and the confirm share this
+only on a side branch is never offered. While a repository has several default branches
+(`oneDefaultBranchSQL`), none of its findings is offered: gone from one of them does not
+mean fixed. The list, its count and the confirm share this
 rule (`proposalEligibleSQL`). Anything else is skipped as `not_eligible`; a proposal outside the
 caller's scope, another tenant's or no longer pending is `not_found`. Each evaluation in
 `enforce`, and each CI run that may close findings, also cancels the tenant's pending
 proposals whose finding was seen again (`seen_again`), left the open statuses
 (`status_changed`) or is no longer of the default branch (`not_default_branch`). A
-proposal that a protected branch holds up stays pending and unlisted until that branch
-is fixed. Migration `closure_proposals_withdrawn` does the same once, at the upgrade, for
+proposal that a protected branch or an unclear default branch holds up stays pending and
+unlisted until that is settled. Migration `closure_proposals_withdrawn` does the same once, at the upgrade, for
 proposals recorded before repository findings were listed.
 
 **Counts** ride the bootstrap: `badges.ready_to_close` (only with `findings:verify` and
