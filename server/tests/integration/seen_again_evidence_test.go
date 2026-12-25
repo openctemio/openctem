@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/assetfreshness"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/pkg/domain/command"
 	"github.com/openctemio/openctem/server/pkg/domain/ingestreceipt"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -153,8 +154,10 @@ func TestSeenAgain_EvidenceOfUse(t *testing.T) {
 		if got := kind(id); got != "archived" {
 			t.Errorf("the finding's own date is old: %q, want archived", got)
 		}
-		uploaded(report("nessus", old, name(n), finding("rule-dated-file", nil)))
-		if got := kind(id); got != "archived" {
+		const dated = "oldheader.seen.example.com"
+		byHeader := archived(dated, "subdomain")
+		uploaded(report("nessus", old, name(dated), finding("rule-dated-file", nil)))
+		if got := kind(byHeader); got != "archived" {
 			t.Errorf("the file's date is old: %q, want archived", got)
 		}
 		recent := now.Add(-time.Hour)
@@ -167,11 +170,20 @@ func TestSeenAgain_EvidenceOfUse(t *testing.T) {
 	t.Run("a connected scanner listing an old finding again", func(t *testing.T) {
 		const n = "connected.seen.example.com"
 		id := archived(n, "subdomain")
-		bySensor(report("tenable_sc", now, name(n), finding("rule-connected", &old)), n)
+		host := ctis.Asset{ID: "a", Type: ctis.AssetTypeHost, Value: n}
+		synced := func(at *time.Time) {
+			t.Helper()
+			cmd := r.boundScanCommand(tn, "tenable_sc", n)
+			ingestAs(&sensor.Sensor{ID: tn.sensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive},
+				report("tenable_sc", now, host, finding("rule-connected", at)),
+				ingest.Options{Binding: ingest.Binding{Kind: ingest.BindingCommand, CommandID: &cmd, Targets: []string{n},
+					Tool: "tenable_sc", CommandType: command.CommandTypeConnectorSync}})
+		}
+		synced(&old)
 		if got := kind(id); got != "archived" {
 			t.Errorf("the scanner saw it before the archive: %q, want archived", got)
 		}
-		bySensor(report("tenable_sc", now, name(n), finding("rule-connected", &now)), n)
+		synced(&now)
 		if got := kind(id); got != "archived_seen" {
 			t.Errorf("the scanner saw it today: %q, want archived_seen", got)
 		}

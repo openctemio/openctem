@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
 	"github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -274,13 +276,25 @@ func (r *ScopeExclusionRepository) Delete(ctx context.Context, tenantID, id shar
 	return nil
 }
 
-// exclusionCoversSQL is "the exclusion covers the asset named name" (a
-// placeholder), so a search for an asset finds the entry that excludes it.
-func exclusionCoversSQL(name string) string {
-	return `(exclusion_type NOT IN ('finding_type', 'scanner', 'path') AND EXISTS (
-		SELECT 1 FROM (SELECT a.name, ` + assetlist.HostSQL("a") + ` AS host FROM (SELECT ` + name + `::text AS name) a) h
-		CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(h.host, 'inet') THEN h.host::inet END AS ip) i
-		WHERE ` + assetlist.ScopePatternMatchSQL("scope_exclusions.exclusion_type", "scope_exclusions.pattern", "h.host", "i.ip", "lower(h.name)") + `))`
+// exclusionCoversSQL is "the exclusion covers the asset with this host,
+// address and lower-case name" (placeholders for exclusionSearchArgs), so a
+// search for an asset finds the entry that excludes it.
+func exclusionCoversSQL(host, ip, name string) string {
+	return `(exclusion_type NOT IN ('finding_type', 'scanner', 'path') AND ` +
+		assetlist.ScopePatternMatchSQL("exclusion_type", "pattern", host+"::text", ip+"::inet", name+"::text") + `)`
+}
+
+// exclusionSearchArgs are the host, the address (nil when the host is a name)
+// and the lower-case name of the asset a search text names. They are read here
+// and not in SQL: the planner folds a cast of a constant to an address before
+// the check that guards it.
+func exclusionSearchArgs(search string) []any {
+	host := asset.HostOf(search)
+	var ip any
+	if addr, err := netip.ParseAddr(host); err == nil {
+		ip = addr.WithZone("").String()
+	}
+	return []any{host, ip, strings.ToLower(strings.TrimSpace(search))}
 }
 
 // List retrieves scope exclusions with filtering and pagination.
@@ -325,9 +339,10 @@ func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.Exclus
 
 	if filter.Search != nil && *filter.Search != "" {
 		conditions = append(conditions, fmt.Sprintf("(pattern ILIKE $%d OR reason ILIKE $%d OR %s)", argNum, argNum,
-			exclusionCoversSQL(fmt.Sprintf("$%d", argNum+1))))
-		args = append(args, wrapLikePattern(*filter.Search), *filter.Search)
-		argNum += 2
+			exclusionCoversSQL(fmt.Sprintf("$%d", argNum+1), fmt.Sprintf("$%d", argNum+2), fmt.Sprintf("$%d", argNum+3))))
+		args = append(args, wrapLikePattern(*filter.Search))
+		args = append(args, exclusionSearchArgs(*filter.Search)...)
+		argNum += 4
 	}
 
 	whereClause := ""

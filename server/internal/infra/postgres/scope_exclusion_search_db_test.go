@@ -29,6 +29,8 @@ func TestScopeExclusionSearch_CoveringEntry(t *testing.T) {
 		"app.search.example.org":            {"*.search.example.org", "app.search.example.org"},
 		"https://app.search.example.org/in": {"*.search.example.org", "app.search.example.org"},
 		"192.0.2.9":                         {"192.0.2.0/24"},
+		"192.0.2.9:443":                     {"192.0.2.0/24"},
+		"fe80::1%eth0":                      nil,
 		"search.example":                    {"*.search.example.org", "app.search.example.org"},
 		"x.other.example.org":               nil,
 		"100%_nothing":                      nil,
