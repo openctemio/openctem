@@ -100,14 +100,14 @@ func (g *infoMatchRig) job(tn v2Tenant) infoMatchJob {
 		meta: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC().Truncate(time.Second)}}
 	exec := func(q string, args ...any) {
 		g.t.Helper()
-		if _, err := g.db.Exec(q, args...); err != nil {
+		if _, err := g.db.ExecContext(g.t.Context(), q, args...); err != nil {
 			g.t.Fatalf("seed: %v", err)
 		}
 	}
 	tenant, wf, wfStep, run := tn.tenant.String(), shared.NewID().String(), shared.NewID().String(), shared.NewID().String()
 	g.t.Cleanup(func() {
-		_, _ = g.db.Exec(`DELETE FROM scan_runs WHERE tenant_id = $1`, tenant)
-		_, _ = g.db.Exec(`DELETE FROM scan_workflows WHERE tenant_id = $1`, tenant)
+		_, _ = g.db.ExecContext(context.Background(), `DELETE FROM scan_runs WHERE tenant_id = $1`, tenant)
+		_, _ = g.db.ExecContext(context.Background(), `DELETE FROM scan_workflows WHERE tenant_id = $1`, tenant)
 	})
 	exec(`INSERT INTO scan_workflows (id, tenant_id, name) VALUES ($1, $2, $3)`, wf, tenant, "wf "+wf)
 	exec(`INSERT INTO scan_workflow_steps (id, scan_workflow_id, step_key, name, step_order, capabilities)
@@ -161,7 +161,7 @@ func (g *infoMatchRig) sendAssets(j infoMatchJob, assets []ctis.Asset, findings 
 func (g *infoMatchRig) one(q string, id shared.ID) int {
 	g.t.Helper()
 	var n int
-	if err := g.db.QueryRow(q, id.String()).Scan(&n); err != nil {
+	if err := g.db.QueryRowContext(g.t.Context(), q, id.String()).Scan(&n); err != nil {
 		g.t.Fatal(err)
 	}
 	return n

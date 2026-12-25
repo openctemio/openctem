@@ -60,7 +60,7 @@ func TestInfoMatchRerun_FilesEveryMatchOnce(t *testing.T) {
 func TestInfoMatchRerun_MatchesAsFindings(t *testing.T) {
 	g := newInfoMatchRig(t, nil, nil)
 	tn := g.newTenant("nuclei")
-	if _, err := g.db.Exec(`UPDATE tenants SET settings = '{"easm": {"info_matches_as_findings": true}}' WHERE id = $1`, tn.tenant.String()); err != nil {
+	if _, err := g.db.ExecContext(t.Context(), `UPDATE tenants SET settings = '{"easm": {"info_matches_as_findings": true}}' WHERE id = $1`, tn.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 	g.store.downAt.Store(1)
@@ -100,7 +100,7 @@ type rerunColumn struct{ name, expr string }
 // their nature). The first entry of a table is its number of rows.
 func (g *infoMatchRig) rerunColumns() map[string][]rerunColumn {
 	g.t.Helper()
-	rows, err := g.db.Query(`
+	rows, err := g.db.QueryContext(g.t.Context(), `
 		SELECT c.relname, a.attname, format_type(a.atttypid, NULL)
 		FROM pg_class c
 		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -111,6 +111,7 @@ func (g *infoMatchRig) rerunColumns() map[string][]rerunColumn {
 	if err != nil {
 		g.t.Fatal(err)
 	}
+	defer func() { _ = rows.Close() }()
 	tables, known := map[string][]rerunColumn{}, map[string]bool{}
 	for rows.Next() {
 		var table, name, kind string
@@ -140,7 +141,7 @@ func (g *infoMatchRig) rerunColumns() map[string][]rerunColumn {
 		}
 		tables[table] = append(tables[table], rerunColumn{full, expr})
 	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	if err := rows.Err(); err != nil {
 		g.t.Fatal(err)
 	}
 	if len(tables) < 100 {
@@ -162,7 +163,7 @@ func (g *infoMatchRig) footprint(tables map[string][]rerunColumn, tn v2Tenant) m
 	out := map[string]string{}
 	for table, cols := range tables {
 		var found bool
-		if err := g.db.QueryRow("SELECT EXISTS (SELECT 1 FROM "+pq.QuoteIdentifier(table)+" WHERE tenant_id = $1)", tn.tenant.String()).Scan(&found); err != nil {
+		if err := g.db.QueryRowContext(g.t.Context(), "SELECT EXISTS (SELECT 1 FROM "+pq.QuoteIdentifier(table)+" WHERE tenant_id = $1)", tn.tenant.String()).Scan(&found); err != nil {
 			g.t.Fatalf("%s: %v", table, err)
 		}
 		if !found {
@@ -173,7 +174,7 @@ func (g *infoMatchRig) footprint(tables map[string][]rerunColumn, tn v2Tenant) m
 			exprs[i], ptrs[i] = cols[i].expr, &vals[i]
 		}
 		q := "SELECT " + strings.Join(exprs, ", ") + " FROM " + pq.QuoteIdentifier(table) + " WHERE tenant_id = $1"
-		if err := g.db.QueryRow(q, tn.tenant.String()).Scan(ptrs...); err != nil {
+		if err := g.db.QueryRowContext(g.t.Context(), q, tn.tenant.String()).Scan(ptrs...); err != nil {
 			g.t.Fatalf("%s: %v", table, err)
 		}
 		for i, v := range vals {
