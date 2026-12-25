@@ -434,6 +434,7 @@
   "admin.auditAction.asset.created": "Asset created",
   "admin.auditAction.asset.crown_jewel_changed": "Crown jewel flag changed",
   "admin.auditAction.asset.deleted": "Asset deleted",
+  "admin.auditAction.asset.restored": "Deleted asset restored",
   "admin.auditAction.asset.updated": "Asset updated",
   "admin.auditAction.audit_chain.rebaseline": "Audit chain re-baselined",
   "admin.auditAction.auth.failure": "Sign-in failed",

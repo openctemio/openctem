@@ -21,6 +21,8 @@ internal/infra/postgres/asset_repository.go:AssetRepository.countedTags	returns 
 internal/infra/postgres/asset_risk_queue_repository.go:AssetRiskQueueRepository.EnqueueAllForPlatform	queues every asset for a new risk model, so a hidden one has a current score when it is back
 internal/infra/postgres/asset_selection.go:AssetRepository.SelectionMembers	a rule that chooses scan targets: the scope check of the run refuses those out of scope and records it
 internal/infra/postgres/asset_selection.go:buildSelectionCountsSQL	a rule that chooses scan targets: its preview counts the matches out of scope apart
+internal/infra/postgres/asset_restore.go:otherEndLive	puts a deleted link back when both assets exist; a link of a hidden asset is kept too
+internal/infra/postgres/asset_restore.go:putBackChildren	puts parent links of a restored asset back, those of hidden assets too; shows no asset
 internal/infra/postgres/asset_soft_delete.go:AssetRepository.Delete	locks one asset and refuses to delete it while it has findings, hidden ones too
 internal/infra/postgres/asset_state_history_repository.go:AssetStateHistoryRepository.List	lists recorded changes; an asset that went out of scope keeps its history
 internal/infra/postgres/code_scan_repository.go:CodeScanRepository.ListRepositories	pending: scan coverage and repository lists

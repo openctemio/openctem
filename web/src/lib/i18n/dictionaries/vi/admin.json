@@ -434,6 +434,7 @@
   "admin.auditAction.asset.created": "Đã tạo tài sản",
   "admin.auditAction.asset.crown_jewel_changed": "Đã đổi dấu tài sản trọng yếu",
   "admin.auditAction.asset.deleted": "Đã xóa tài sản",
+  "admin.auditAction.asset.restored": "Đã khôi phục tài sản đã xóa",
   "admin.auditAction.asset.updated": "Đã cập nhật tài sản",
   "admin.auditAction.audit_chain.rebaseline": "Đã đặt lại mốc chuỗi kiểm toán",
   "admin.auditAction.auth.failure": "Đăng nhập thất bại",

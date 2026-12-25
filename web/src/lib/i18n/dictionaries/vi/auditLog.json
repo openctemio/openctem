@@ -93,6 +93,7 @@
   "auditLog.action.asset.provider_addresses_restored": "Đã khôi phục địa chỉ dùng chung của nhà cung cấp",
   "auditLog.action.asset.reactivated": "Đã kích hoạt lại tài sản",
   "auditLog.action.asset.renamed": "Đã đổi tên tài sản",
+  "auditLog.action.asset.restored": "Đã khôi phục tài sản đã xóa",
   "auditLog.action.asset.status_changed": "Đã đổi trạng thái tài sản",
   "auditLog.action.asset.unassigned": "Đã bỏ phân công tài sản",
   "auditLog.action.asset.updated": "Đã cập nhật tài sản",
