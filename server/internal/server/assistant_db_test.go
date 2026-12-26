@@ -730,7 +730,7 @@ func TestAssistant_AuditHoldsNoContent(t *testing.T) {
 		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'assistant.question_asked'`, r.tenantA.String(), r.users["member"].String()).Scan(&writer, &connection); err != nil {
 		t.Fatal(err)
 	}
-	if writer != "assistant" || connection != "platform" {
+	if writer != "assistant" || connection != "own" {
 		t.Errorf("the entry names %q on connection %q", writer, connection)
 	}
 }
