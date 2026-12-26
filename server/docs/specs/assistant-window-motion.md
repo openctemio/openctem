@@ -28,6 +28,9 @@ solved when the eye can follow both, and nobody has to wait for them.
   written. While it closes, the window takes no press and no focus.
 - **R7. Reduced motion.** A fade of 100 ms, on every screen; nothing moves.
 - **R8.** Only opacity and transform are animated.
+- **R9. The button's label** leaves the page at once when the window starts to
+  open. After closing it stays away until the pointer has left the button and
+  comes back, or the button is reached with the keyboard.
 
 ## Acceptance scenarios
 
@@ -48,6 +51,14 @@ solved when the eye can follow both, and nobody has to wait for them.
    - Then the window is never moved or scaled, only faded
 6. **A toast during the closing** (R2)
    - Then toasts and the end of the page keep clear of the button, as before
+
+7. **The label of the button** (R9)
+   - Given the pointer rests on the button and its label shows
+   - When the window is opened and closed again without moving the pointer
+   - Then the label is never on the page together with the window, and does not
+     come back
+   - When the pointer leaves the button and returns, or the button is reached
+     with Tab, then the label shows
 
 ## Permissions and isolation
 
