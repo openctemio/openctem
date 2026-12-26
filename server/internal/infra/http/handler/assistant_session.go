@@ -13,6 +13,7 @@ import (
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // personSession is the assistant's only way to data: one person's own
@@ -70,9 +71,36 @@ func (s *personSession) Tools(ctx context.Context) []assistantapp.Tool {
 	return out
 }
 
+func (s *personSession) Closed(ctx context.Context) []assistantapp.Area { return s.tools.Closed(ctx) }
+
 func (s *personSession) Call(ctx context.Context, name string, args json.RawMessage) assistantapp.ToolResult {
 	res := s.tools.Call(ctx, name, args)
-	return assistantapp.ToolResult{Text: res.Text, ErrorCode: res.ErrorCode, ErrorMessage: res.ErrorMessage}
+	return assistantapp.ToolResult{Text: res.Text, List: s.sameList(ctx, res.Text), ErrorCode: res.ErrorCode, ErrorMessage: res.ErrorMessage}
+}
+
+// sameList is the console's findings list for what a result counted, only when
+// that list, read as the person, has the same total: a result can leave out
+// what may not go to an AI provider, and the person would see another number.
+func (s *personSession) sameList(ctx context.Context, result string) string {
+	var r struct {
+		List  string `json:"console_list"`
+		Total int64  `json:"total"`
+		Open  *int64 `json:"open"`
+	}
+	if json.Unmarshal([]byte(result), &r) != nil || r.List == "" {
+		return ""
+	}
+	if r.Open != nil {
+		r.Total = *r.Open // the counts: the list is the open ones
+	}
+	body, err := s.read(ctx, "/api/v1/findings?per_page=1&"+r.List)
+	var page struct {
+		Total int64 `json:"total"`
+	}
+	if err != nil || json.Unmarshal(body, &page) != nil || page.Total != r.Total {
+		return ""
+	}
+	return "/findings?" + r.List
 }
 
 // recordRoute is how one record type is read back and where it opens.
@@ -87,7 +115,7 @@ const recordTitleField = "title"
 
 var recordRoutes = map[string]recordRoute{
 	assistantapp.RefFinding: {list: "/api/v1/findings", one: "/api/v1/findings/", href: "/findings/",
-		names: []string{"display_title", recordTitleField}},
+		names: []string{recordTitleField, "display_title"}},
 	assistantapp.RefAsset:    {list: "/api/v1/assets", one: "/api/v1/assets/", href: "/assets/", names: []string{assetNameField}},
 	assistantapp.RefCampaign: {one: "/api/v1/pentest/campaigns/", href: "/campaigns/", names: []string{assetNameField}},
 	assistantapp.RefScan:     {one: "/api/v1/scans/", href: "/scans/", names: []string{assetNameField}},
@@ -114,7 +142,12 @@ func (s *personSession) Records(ctx context.Context, refs []assistantapp.Ref) (m
 				break
 			}
 		}
-		out[ref] = assistantapp.Record{Label: guardString(label, mcpMaxTitleRunes), Href: route.href + ref.ID}
+		rec := assistantapp.Record{Label: guardString(label, mcpMaxTitleRunes), Href: route.href + ref.ID}
+		if ref.Type == assistantapp.RefFinding {
+			rec.Severity, rec.Asset = findingFacts(row)
+			_ = json.Unmarshal(row["sla_deadline"], &rec.Due)
+		}
+		out[ref] = rec
 	}
 	byType := map[string][]string{}
 	for _, ref := range refs {
@@ -173,6 +206,21 @@ func (s *personSession) Records(ctx context.Context, refs []assistantapp.Ref) (m
 		add(ref, route, row)
 	}
 	return out, nil
+}
+
+// findingFacts are the severity and the asset a finding has now.
+func findingFacts(row map[string]json.RawMessage) (severity, asset string) {
+	var sev vulnerability.Severity
+	if json.Unmarshal(row["severity"], &sev) == nil && sev.IsValid() {
+		severity = string(sev)
+	}
+	var a struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(row["asset"], &a) == nil {
+		asset = guardString(a.Name, mcpMaxTitleRunes)
+	}
+	return severity, asset
 }
 
 // refused reports an answer that means "not yours to read", as opposed to a

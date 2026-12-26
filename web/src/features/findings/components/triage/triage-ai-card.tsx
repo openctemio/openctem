@@ -16,7 +16,7 @@ import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { useTriageResult } from '@/features/ai-triage/api'
 import { FailedTriageNotice } from '@/features/ai-triage/components/failed-triage-notice'
 import { shownTriage } from '@/features/ai-triage/lib/last-answer'
-import { notFiledMessage } from '@/features/ai-triage/lib/messages'
+import { AnswerNotes } from '@/features/ai-triage/components/answer-notes'
 import { triagePollInterval } from '@/features/ai-triage/lib/poll-interval'
 import type { AITriageResult } from '@/features/ai-triage/types'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
@@ -97,9 +97,7 @@ export function TriageAiCard({
               )}
         </p>
       )}
-      {data.notFiled && (
-        <p className="text-sm text-muted-foreground">{notFiledMessage(t, data.notFiled)}</p>
-      )}
+      <AnswerNotes result={data} />
       {suggestsFp && (
         <div className="flex flex-wrap items-center gap-2">
           <Button

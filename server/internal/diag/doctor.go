@@ -238,6 +238,7 @@ func Run(ctx context.Context, d Deps) Report {
 	if dbUp.Status == StatusPass {
 		add(d.checkQueue(ctx)...)
 		add(d.checkSensors(ctx)...)
+		add(d.checkAutomations(ctx))
 		add(d.checkAuditChain(ctx))
 	}
 

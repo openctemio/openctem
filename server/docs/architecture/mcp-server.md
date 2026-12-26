@@ -87,10 +87,18 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | `draft_pentest_finding` (proposal) | `pentest:findings:write` | a pentest finding saved as a draft in a campaign the person may add to; another campaign member confirms it ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 | `get_guide` (`name`) | none | the guides (the skills below), or one whole guide; text built into the server, the same for every organization |
 | `about_connection` | none | the organization's and the person's name, how the connection signed in, the server version; no e-mail address, no ids, never another organization |
-| `propose_finding_status` (proposal) | `findings:write` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
+| `propose_finding_status` (proposal) | `findings:write` or `findings:request` | a false-positive or accepted-risk request in the person's name, which another person decides ([RFC-062 §10a](../rfcs/RFC-062-mcp-authorization.md)) |
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
+
+### Every REST route has a decision
+
+`internal/infra/http/handler/testdata/agent_routes.txt` has one line for each
+REST route: the tool that does the same, or the reason why there is none (the
+file's head lists the reasons). `TestEveryRouteHasAnAIAgentDecision` fails for a
+new route without a line, and for a line whose tool or route is gone. The list
+grants nothing: rights are checked when a tool is called.
 
 ### Arguments
 

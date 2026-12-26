@@ -131,7 +131,18 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 	tools, prompts := map[string]bool{}, map[string]bool{}
 	for _, tool := range h.tools {
 		tools[tool.Name] = true
-		checkTwin(t, "tool "+tool.Name, tool.RequiredPerm, tool.Module, mcpToolTwins[tool.Name], gates)
+		twin := mcpToolTwins[tool.Name]
+		if tool.OrPerm != "" {
+			twin.partial = append(slices.Clone(twin.partial), tool.OrPerm)
+			// Either opens the tool, so a route that needs one of them always
+			// would be stricter than its tool.
+			for _, key := range twin.routes {
+				if need := gates[key].Permissions; slices.Contains(need, tool.OrPerm) || slices.Contains(need, tool.RequiredPerm) {
+					t.Errorf("tool %s takes %s or %s, its route %s needs %v", tool.Name, tool.RequiredPerm, tool.OrPerm, key, need)
+				}
+			}
+		}
+		checkTwin(t, "tool "+tool.Name, tool.RequiredPerm, tool.Module, twin, gates)
 	}
 	for _, p := range h.prompts {
 		prompts[p.Name] = true
@@ -212,6 +223,10 @@ func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[
 			t.Errorf("%s asks for none of %v, one of which its REST routes %v need", what, group, twin.routes)
 		}
 		for _, p := range group {
+			// Whoever the route lets in, the tool lets in.
+			if !has[p] && twin.notRequired[p] == "" {
+				t.Errorf("%s refuses %s, which its REST routes %v accept", what, p, twin.routes)
+			}
 			inGroup[p] = true
 		}
 	}
