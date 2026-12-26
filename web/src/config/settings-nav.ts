@@ -383,6 +383,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
         keywords: ['mcp', 'claude', 'llm', 'assistant', 'publisher', 'approve', 'request'],
       },
       {
+        id: 'ai-actions',
+        title: 'When AI has to ask',
+        description: 'What AI may do at once, what a person confirms and what it may not do.',
+        url: '/settings/ai/actions',
+        icon: ListChecks,
+        permission: Permission.TeamUpdate,
+        keywords: ['ai', 'confirm', 'ask', 'read only', 'mcp', 'rights'],
+      },
+      {
         id: 'scim',
         title: 'Directory sync (SCIM)',
         description: 'Provision members from your identity provider.',

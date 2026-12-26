@@ -11,7 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 )
 
-// What an AI may do without asking (docs/specs/agent-acts.md), through the
+// What an AI may do without asking (docs/specs/ai-acts.md), through the
 // real endpoint with a connection of a person.
 
 func (r *mcpPermRig) one(query string, args ...any) string {

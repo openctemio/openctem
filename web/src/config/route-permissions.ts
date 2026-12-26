@@ -704,6 +704,9 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
     module: Module.AITriage,
   },
+  '/settings/ai/actions': {
+    permission: Permission.TeamUpdate,
+  },
   // MCP access is issued as API keys (oct_ keys).
   '/settings/mcp': {
     permission: Permission.ApiKeysRead,

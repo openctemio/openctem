@@ -41,6 +41,7 @@ const READS: Record<string, string[]> = {
   '/login': ['app/(auth)', 'features/auth'],
   '/sensors': ['features/sensors/components/sensors-section.tsx'],
   '/settings/ai': ['app/(dashboard)/settings/ai/page.tsx'],
+  '/settings/ai/actions': ['app/(dashboard)/settings/ai/actions/page.tsx'],
   '/settings/mcp': ['app/(dashboard)/settings/mcp/page.tsx'],
   '/settings/sign-in': ['features/organization/components/sign-in-settings.tsx'],
 }

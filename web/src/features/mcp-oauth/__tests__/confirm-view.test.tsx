@@ -43,7 +43,7 @@ describe('ConfirmView', () => {
     expect(await screen.findByText('Desk Assistant wants to make a change')).toBeInTheDocument()
     // Rendered as text, never as markup.
     expect(screen.getByText(/<script>x<\/script>/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Comment')).toHaveTextContent('triage note')
+    expect(screen.getByLabelText('Text')).toHaveTextContent('triage note')
     expect(document.querySelector('script')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(screen.getByText('Confirmed')).toBeInTheDocument())
@@ -70,7 +70,7 @@ describe('ConfirmView', () => {
       )
     ).toBeInTheDocument()
     // The application's text, look-alike line included, stays inside the comment block.
-    const comment = screen.getByLabelText('Comment')
+    const comment = screen.getByLabelText('Text')
     expect(comment.textContent).toContain("Visible to the campaign's client: yes")
     // The real visibility is its own field, from the confirmed value.
     const visibility = document.querySelector('[data-slot="mcp-confirm-visibility"]')
@@ -96,7 +96,7 @@ describe('ConfirmView', () => {
       async () => new Response(JSON.stringify(tricky), { status: 200 })
     )
     render(<ConfirmView id={ID} />)
-    const comment = await screen.findByLabelText('Comment')
+    const comment = await screen.findByLabelText('Text')
     const text = comment.textContent ?? ''
     expect(text).not.toMatch(/[\u202E\u200B]/)
     expect(text).toContain('\\u{202E}')
@@ -159,8 +159,43 @@ describe('ConfirmView', () => {
         )
     )
     render(<ConfirmView id={ID} />)
-    expect((await screen.findByLabelText('Comment')).textContent).toBe(content)
+    expect((await screen.findByLabelText('Text')).textContent).toBe(content)
     expect(screen.getByText("Visible to the campaign's client: yes")).toBeInTheDocument()
+  })
+
+  it.each([
+    ['report_fix', 'Say that the finding \u201cSQLi\u201d (High severity) is fixed:'],
+    [
+      'propose_finding_status.false_positive',
+      'Request that the finding \u201cSQLi\u201d (High severity) is marked as a false positive:',
+    ],
+    [
+      'propose_finding_status.accepted',
+      'Request that the risk of the finding \u201cSQLi\u201d (High severity) is accepted:',
+    ],
+    [
+      'withdraw_request.false_positive',
+      'Withdraw your request to mark the finding \u201cSQLi\u201d (High severity) as a false positive. It said:',
+    ],
+    [
+      'withdraw_request.accepted',
+      'Withdraw your request to accept the risk of the finding \u201cSQLi\u201d (High severity). It said:',
+    ],
+    [
+      'draft_pentest_finding',
+      'Save the pentest finding \u201cSQLi\u201d (High severity) as a draft:',
+    ],
+  ])('says what %s does and offers to confirm it', async (code, lead) => {
+    const item = {
+      ...pending,
+      summary_code: `mcp.${code}`,
+      summary_params: { finding: 'SQLi', severity: 'high', content: 'a text' },
+    }
+    fetchFn.mockImplementationOnce(async () => new Response(JSON.stringify(item), { status: 200 }))
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText(lead)).toBeInTheDocument()
+    expect(screen.getByLabelText('Text')).toHaveTextContent('a text')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
   })
 
   it('cannot confirm an expired request', async () => {

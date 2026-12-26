@@ -3254,7 +3254,7 @@ func (s *TenantService) UpdateMCPSettings(
 }
 
 // UpdateAIActs replaces when AI has to ask its person
-// (docs/specs/agent-acts.md) and audits the change with both values.
+// (docs/specs/ai-acts.md) and audits the change with both values.
 func (s *TenantService) UpdateAIActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {

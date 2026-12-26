@@ -1,7 +1,7 @@
 package handler
 
 // The developer's day through an application: saying that a finding is fixed
-// and withdrawing a request (docs/specs/agent-acts.md, "Saying fixed").
+// and withdrawing a request (docs/specs/ai-acts.md, "Saying fixed").
 // Text in a finding can talk an application into either, so neither closes,
 // hides or lowers a finding, both are one item a call, and the person hears
 // of both.

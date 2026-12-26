@@ -6,7 +6,7 @@ type aiAgentLimitKey struct{}
 
 // WithAIAgentLimit marks ctx as an AI agent's work for the person of ctx.
 // blocked names the permissions the organization keeps from agents
-// (docs/specs/agent-acts.md). HasPermission then refuses them whatever the
+// (docs/specs/ai-acts.md). HasPermission then refuses them whatever the
 // person holds, so every check of a tool, of a part of its answer and of the
 // list of tools follows the same choice. A limit already in ctx stays.
 func WithAIAgentLimit(ctx context.Context, blocked func(permission string) bool) context.Context {

@@ -53,7 +53,7 @@ const (
 	ScopePentestDraft Scope = "mcp:pentest.draft"
 	// ScopeWork lets an application work for the person without asking each
 	// time: comment, report a fix, file and withdraw their requests. The
-	// organization decides which of these still ask (docs/specs/agent-acts.md).
+	// organization decides which of these still ask (docs/specs/ai-acts.md).
 	// Its own scope: a connection made before it goes on asking until its
 	// person allows it once.
 	ScopeWork Scope = "mcp:work"

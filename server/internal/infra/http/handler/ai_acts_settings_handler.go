@@ -15,7 +15,7 @@ import (
 )
 
 // When AI has to ask, chosen once for the organization
-// (docs/specs/agent-acts.md, "When AI has to ask").
+// (docs/specs/ai-acts.md, "When AI has to ask").
 
 // ActGroups are the kinds of work the tools do.
 func (h *MCPHandler) ActGroups() []aiact.Group {

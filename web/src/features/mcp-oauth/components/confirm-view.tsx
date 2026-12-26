@@ -116,7 +116,7 @@ export function ConfirmView({ id }: { id: string | null }) {
     )
   }
   const open = item.status === 'pending' && !item.expired
-  const action = commentAction(item, t, locale)
+  const action = describeAction(item, t, locale)
 
   return (
     <EntryCard>
@@ -133,7 +133,7 @@ export function ConfirmView({ id }: { id: string | null }) {
           }
         )}
       />
-      {action ? <CommentSummary {...action} /> : <pre className={PRE}>{item.summary}</pre>}
+      {action ? <ActionSummary {...action} /> : <pre className={PRE}>{item.summary}</pre>}
       {action || !open ? (
         <EntryBanner tone="warn">
           {t(
@@ -203,15 +203,15 @@ function Message({ title, text, icon }: { title: string; text: string; icon?: 'o
 }
 
 /**
- * The comment is shown whole: the server allows 4000 characters, and a
+ * The text is shown whole: the server stores at most 28 KiB of it, and a
  * character outside the basic plane counts twice in a JS string.
  */
-const MAX_COMMENT_DISPLAY_CHARS = 8000
+const MAX_TEXT_DISPLAY_CHARS = 60000
 
 const PRE =
   'bg-surface-sunken text-dense max-h-96 overflow-auto rounded-md p-3 break-words whitespace-pre-wrap'
 
-interface CommentAction {
+interface DescribedAction {
   lead: string
   content: string
   clientVisible?: boolean
@@ -219,7 +219,18 @@ interface CommentAction {
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-const COMMENT_FIELDS = ['finding', 'severity', 'content', 'client_visible']
+const FIELDS = ['finding', 'severity', 'content', 'client_visible']
+
+/** The changes this page can show whole; each names what it does in its text. */
+const CODES = new Set([
+  'mcp.add_finding_comment',
+  'mcp.report_fix',
+  'mcp.propose_finding_status.false_positive',
+  'mcp.propose_finding_status.accepted',
+  'mcp.withdraw_request.false_positive',
+  'mcp.withdraw_request.accepted',
+  'mcp.draft_pentest_finding',
+])
 
 /**
  * What the application asks to do, in the reader's language, or null when the
@@ -227,15 +238,20 @@ const COMMENT_FIELDS = ['finding', 'severity', 'content', 'client_visible']
  * English text can be shown, in which a line the application wrote looks like
  * a line of the server, so the page does not offer Confirm.
  */
-function commentAction(item: McpConfirmation, t: Translate, locale: string): CommentAction | null {
+function describeAction(
+  item: McpConfirmation,
+  t: Translate,
+  locale: string
+): DescribedAction | null {
   const p = item.summary_params ?? {}
   if (
-    item.summary_code !== 'mcp.add_finding_comment' ||
+    !item.summary_code ||
+    !CODES.has(item.summary_code) ||
     typeof p.content !== 'string' ||
     typeof p.finding !== 'string' ||
     typeof p.severity !== 'string' ||
     (p.client_visible !== undefined && typeof p.client_visible !== 'boolean') ||
-    Object.keys(p).some((k) => !COMMENT_FIELDS.includes(k))
+    Object.keys(p).some((k) => !FIELDS.includes(k))
   )
     return null
   const msg = messageOf(item.summary_code, { finding: p.finding, severity: p.severity })
@@ -250,13 +266,13 @@ function commentAction(item: McpConfirmation, t: Translate, locale: string): Com
  * characters are shown as visible escapes, never applied (toDisplayBlock), so
  * it reads exactly as it is stored.
  */
-function CommentSummary({ lead, content, clientVisible }: CommentAction) {
+function ActionSummary({ lead, content, clientVisible }: DescribedAction) {
   const { t } = useTranslation()
   return (
     <div className="space-y-2" data-slot="mcp-confirm-summary">
       <p className="text-sm break-words">{lead}</p>
-      <pre className={PRE} translate="no" aria-label={t('serverText.mcp.comment_label', 'Comment')}>
-        {toDisplayBlock(content, MAX_COMMENT_DISPLAY_CHARS)}
+      <pre className={PRE} translate="no" aria-label={t('serverText.mcp.text_label', 'Text')}>
+        {toDisplayBlock(content, MAX_TEXT_DISPLAY_CHARS)}
       </pre>
       {clientVisible !== undefined && (
         <p className="text-sm font-medium" data-slot="mcp-confirm-visibility">

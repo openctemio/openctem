@@ -1,7 +1,7 @@
 package handler
 
 // What an application may do for its person without asking
-// (docs/specs/agent-acts.md). One decision, aiact.Decide, stands in front
+// (docs/specs/ai-acts.md). One decision, aiact.Decide, stands in front
 // of every tool that changes something; the tool's own checks come after it
 // and are those of its page in the console.
 

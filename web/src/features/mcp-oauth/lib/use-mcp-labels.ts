@@ -35,6 +35,9 @@ export const MCP_COMMENT_SCOPE = 'mcp:findings.comment'
 /** The proposal scope: requests the person files through an AI, decided by someone else. */
 export const MCP_PROPOSE_SCOPE = 'mcp:findings.propose'
 
+/** Works for the person: comments, fixes and requests, without asking each time. */
+export const MCP_WORK_SCOPE = 'mcp:work'
+
 /** The pentest draft scope: drafts another campaign member confirms. */
 export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
 
@@ -69,6 +72,8 @@ export function useMcpLabels() {
           return t('mcp.scope.comment.short', 'Comments')
         case MCP_PROPOSE_SCOPE:
           return t('mcp.scope.propose.short', 'Proposals')
+        case MCP_WORK_SCOPE:
+          return t('mcp.scope.work.short', 'Work for you')
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
@@ -114,6 +119,11 @@ export function useMcpLabels() {
           return t(
             'mcp.scope.propose.title',
             'Propose false positives and accepted risks, each decided by another person'
+          )
+        case MCP_WORK_SCOPE:
+          return t(
+            'mcp.scope.work.title',
+            'Work for you: comment, report fixes, file and withdraw your requests'
           )
         case MCP_PENTEST_DRAFT_SCOPE:
           return t(

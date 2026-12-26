@@ -62,7 +62,7 @@ type MCPSettings struct {
 	// above it is refused by every MCP pentest tool and prompt.
 	MaxTLP string `json:"max_tlp,omitempty"`
 	// ActsMode and Acts are when AI has to ask its person
-	// (docs/specs/agent-acts.md): the one choice, and the kinds of work set
+	// (docs/specs/ai-acts.md): the one choice, and the kinds of work set
 	// differently. Empty is the default.
 	ActsMode string            `json:"acts_mode,omitempty"`
 	Acts     map[string]string `json:"acts,omitempty"`
