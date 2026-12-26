@@ -38,5 +38,8 @@ func TestScoringSummary_TitleAndLink(t *testing.T) {
 		if p := box.got[0]; !strings.Contains(p.Title, tc.title) || p.URL != tc.url || p.Severity != tc.severity {
 			t.Errorf("got %q, %s, %s; want %q, %s, %s", p.Title, p.URL, p.Severity, tc.title, tc.url, tc.severity)
 		}
+		if !strings.Contains(box.got[0].Body, "Settings, Risk scoring") {
+			t.Errorf("the summary of a new model does not say where its assets are: %q", box.got[0].Body)
+		}
 	}
 }

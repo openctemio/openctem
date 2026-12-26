@@ -140,6 +140,33 @@ function riskPresets(scen: Scenario) {
   return names.slice(0, n).map((name) => ({ name, config: {} }))
 }
 /** A weighted model with every control on screen: the seed's default model hides most of them. */
+/** What a new priority model changed: more assets than the page lists, one with a very long name. */
+export function modelChange() {
+  return {
+    change: {
+      id: 1,
+      at: '2026-12-26T10:00:00Z',
+      finished: false,
+      limited: false,
+      findings_checked: 2400,
+      findings_raised: 1248,
+      raised_to_p0: 200,
+      findings_lowered: 12,
+      deadlines_tightened: 640,
+      assets: Array.from({ length: 20 }, (_, i) => ({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        name:
+          i === 1
+            ? 'payments-gateway-settlement-reconciliation.internal.ap-southeast-1.example.com'
+            : `host-${i}.example.com`,
+        priority_class: i < 3 ? 'P0' : 'P1',
+        open_findings: i === 1 ? 1234 : 9,
+      })),
+      assets_total: 200,
+    },
+  }
+}
+
 function riskSettings() {
   return {
     preset: 'custom',
@@ -623,6 +650,7 @@ const ROUTE_DATA: Record<string, { url: string; body: (scen: Scenario) => unknow
   '/settings/risk-scoring': [
     { url: '**/api/v1/tenants/*/settings/risk-scoring/presets', body: riskPresets },
     { url: '**/api/v1/tenants/*/settings/risk-scoring', body: riskSettings },
+    { url: '**/api/v1/tenants/*/settings/risk-scoring/last-model-change', body: modelChange },
   ],
   '/settings/scanning/scan-approval': [
     {

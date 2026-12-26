@@ -676,12 +676,15 @@ func TestScoringChangeAssets(t *testing.T) {
 	if err != nil || c == nil {
 		t.Fatal(c, err)
 	}
+	if c.ChangeID != id || c.Limited {
+		t.Errorf("change %d, limited %v; want %d, false", c.ChangeID, c.Limited, id)
+	}
 	if c.Finished || c.Raised != 2 || c.RaisedToP0 != 1 || c.AssetsTotal != 2 || len(c.Assets) != 2 ||
 		c.Assets[0].ID != p0 || c.Assets[0].Class != "P0" || c.Assets[1].ID != p1 || c.Assets[1].OpenFindings != 2 {
 		t.Errorf("change %+v", c)
 	}
 	narrow := &shared.DataScope{TenantID: tid, UserID: shared.NewID()} // no asset is theirs
-	if c, err = fx.scoring.LastModelChange(t.Context(), tid, narrow); err != nil || c == nil || c.Raised != 2 || c.AssetsTotal != 0 || len(c.Assets) != 0 {
+	if c, err = fx.scoring.LastModelChange(t.Context(), tid, narrow); err != nil || c == nil || !c.Limited || c.Raised != 2 || c.AssetsTotal != 0 || len(c.Assets) != 0 {
 		t.Errorf("a reader without assets gets %+v, %v", c, err)
 	}
 	if c, err := fx.scoring.LastModelChange(t.Context(), other, nil); err != nil || c != nil {
