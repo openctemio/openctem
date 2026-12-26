@@ -391,6 +391,11 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 		if r.sla != nil {
 			if err := r.sla.ApplyBatch(ctx, tenantID, open); err != nil {
 				r.logger.Warn("sla recompute failed", "asset_id", assetID.String(), "error", err)
+				if _, model := scoring.ModelChangeFrom(ctx); model && failed == nil {
+					// Only a pass of the new model counts a first deadline from the
+					// change: without it the asset is not finished.
+					failed = fmt.Errorf("deadlines of the new priority model: %w", err)
+				}
 			}
 		}
 		// Rewriting an unchanged row costs a tuple in every findings index

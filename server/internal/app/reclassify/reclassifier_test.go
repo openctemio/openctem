@@ -389,6 +389,29 @@ func TestProcessQueue_ModelChangeWinsOverTheReason(t *testing.T) {
 	}
 }
 
+type brokenSLA struct{}
+
+func (brokenSLA) ApplyBatch(context.Context, shared.ID, []*vulnerability.Finding) error {
+	return errors.New("policy not read")
+}
+
+// Without its due dates a pass of the new model is not finished: counted later
+// as an ordinary pass, a first due date would start at the detection.
+func TestProcessQueue_ModelChangeWaitsForDueDates(t *testing.T) {
+	tid, aid := shared.NewID(), shared.NewID()
+	f := newFinding(t, aid)
+	for _, model := range []*scoring.ModelChange{{ID: 7, At: time.Now()}, nil} {
+		q := &fakeQueue{items: []scoring.QueueItem{{TenantID: tid, AssetID: aid, Reason: scoring.ReasonAssetChange, Model: model}}}
+		r := NewReclassifier(&perAssetRepo{byAsset: map[shared.ID][]*vulnerability.Finding{aid: {f}}}, &fakeAssetRepo{a: newAsset(t)}, &fakeClassifier{}, logger.NewNop())
+		r.SetQueue(q, fakeVersions{v: 9})
+		r.SetSLARecomputer(brokenSLA{})
+		_, err := r.ProcessQueue(t.Context(), 10, 10, time.Time{})
+		if waits := model != nil; (err != nil) != waits || (len(q.requeued) == 1) != waits || (len(q.stamped) == 0) != waits {
+			t.Errorf("model change %v: error %v, queued again %d, stamped %d", waits, err, len(q.requeued), len(q.stamped))
+		}
+	}
+}
+
 // perAssetRepo serves each asset its own findings.
 type perAssetRepo struct {
 	fakeFindingRepo
