@@ -39,10 +39,6 @@ import (
 // tableUsageAllowlist: a table without a reader or a writer -> why it is still
 // there and the date (YYYY-MM-DD) by which it is dropped, or used.
 var tableUsageAllowlist = map[string]struct{ expires, reason string }{
-	"tenants_with_proxy_pools": {
-		expires: "2027-01-31",
-		reason:  "filled from the first day so that no organization is missed; closing a finding at an internal address reads it in the next change",
-	},
 	"exposures": {
 		expires: "2027-02-28",
 		reason: "replaced by exposure_events, which has a copy of every row (copy_old_exposures); servers up to v0.36.3 still update it " +

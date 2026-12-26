@@ -34,6 +34,15 @@ once, and jobs should follow the answer.
   A job without a record is "not known", never "direct".
 - **R8.** The platform remembers that an organization has had a proxy pool, also
   after the pool is deleted.
+- **R9.** A scan closes, or proposes to close, a finding on an internal target only
+  when it reached that target the same way as the scan that last saw it: both
+  directly, or both through the same pool. Public targets are not compared. A
+  name is internal when one of its known addresses is, public when all are, and
+  is compared when none is known.
+- **R10.** A job without a recorded path counts as direct when the organization
+  never had a proxy pool. When that closes a finding on an internal target, or
+  proposes it, the timeline says so. In any other organization the path is not
+  known and the finding stays open.
 - **R16.** A change to another field never sets back an answer given meanwhile.
   Of two answers at once the later one stands, both are in the audit log, and
   the revision of the pool never goes back.
@@ -69,6 +78,14 @@ once, and jobs should follow the answer.
     pool is deleted, then the job still says which path it took and the
     organization still counts as one that has had a pool.
 12. **Organization deleted** (R8): Then its row goes with it.
+13. **Another path** (R9): Given a finding on an internal address found directly,
+    when a scan through a pool that leads into the network does not report it,
+    then it stays open and its timeline says that the path was not covered.
+14. **Same path, another sensor** (R9): Then the finding closes.
+15. **Public address, another path** (R9): Then the finding closes.
+16. **Old job, never a pool** (R10): Then the finding closes and its timeline says
+    that the earlier path was taken as direct.
+17. **Old job, once a pool** (R10): Then the finding stays open.
 25. **Two people** (R16): Given one person opened the pool before another
     answered, when the first saves a new name, then the answer stays. When both
     answer, then the later answer stands with a new revision.
@@ -109,6 +126,12 @@ once, and jobs should follow the answer.
   sensor: the next changes.
 - Showing the recorded path of a job.
 
+## Known limits
+
+- A name that has a public address outside and an internal one inside, of which
+  only the public one is known here, counts as public: its path is not compared,
+  so a scan that took another path can close its finding.
+
 ## Open questions
 
 | Question | Answer |
@@ -125,4 +148,5 @@ once, and jobs should follow the answer.
 | R4 | `TestProxyPoolCarriesMigration_DB` |
 | R7 | `TestProxyEgress_JobRecordsItsNetworkPath` |
 | R8 | `TestProxyPoolCarriesMigration_DB`, `TestTenantsWithProxyPools_DB` |
+| R9, R10 | `TestCoverage_ClosesOnlyOnTheSameNetworkPath`, `TestInternalRoute`, `TestNetworkPath_AsksForAddressesOnlyWhereTheyDecide_DB` |
 | R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB` |
