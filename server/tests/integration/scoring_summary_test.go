@@ -369,3 +369,54 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	}
 	exactly("later")
 }
+
+// A finding that the model never ranks keeps the change open, but not its
+// summaries: two at most, then each new P0 sends its own message. None is
+// left without one.
+func TestScoringModelChange_SummariesEnd(t *testing.T) {
+	fx := newScoringFixture(t)
+	fx.newModel(t)
+	events, box := &capturePriorityEvents{}, &captureOutbox{}
+	fx.cls.SetChangePublisher(events)
+	fx.recl.SetSummaryPublisher(finding.NewOutboxScoringSummaryPublisher(box, nil))
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := fx.db.ExecContext(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tid := fx.newTenant(t)
+	moving, stuck := fx.newAsset(t, tid, "github.com/acme/moving"), fx.newAsset(t, tid, "github.com/acme/stuck")
+	never := fx.newFinding(t, tid, stuck, vulnerability.SeverityLow, "never")
+	raised := make([]shared.ID, 0, 5)
+	for i := range 5 {
+		raised = append(raised, fx.newFinding(t, tid, moving, vulnerability.SeverityHigh, "moves-"+strconv.Itoa(i)))
+	}
+	fx.addRule(t, tid, "high", "P0")
+	fx.drain(t, moving, stuck)
+	singles, sent := events.intoP0(tid), len(box.forTenant(tid))
+
+	for _, id := range raised {
+		exec(`UPDATE findings SET priority_class = 'P1' WHERE id = $1`, id.String())
+		fx.before(t, tid, id, never)
+		exec(`UPDATE finding_priority_queue SET enqueued_at = now() + interval '1 day' WHERE asset_id = $1`, stuck.String())
+		if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{moving}, scoring.ReasonAssetChange); err != nil {
+			t.Fatal(err)
+		}
+		fx.drain(t, moving)
+		exec(`UPDATE scoring_change_impacts SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1`, tid.String())
+		if _, err := fx.recl.ProcessQueue(t.Context(), 500, 500, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := box.forTenant(tid)[sent:]
+	if len(got) != 2 {
+		t.Errorf("%d summaries, want 2", len(got))
+	}
+	if n := events.intoP0(tid) - singles; n != 3 {
+		t.Errorf("%d single messages, want 3 for the P0 after the last summary", n)
+	}
+	if len(got) > 1 && !strings.Contains(got[1].Title, "2 findings became P0") {
+		t.Errorf("second summary %q, want the total of 2", got[1].Title)
+	}
+}

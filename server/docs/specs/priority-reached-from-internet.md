@@ -27,7 +27,9 @@ follows the same rule, and the change of rule is fair to the people who get the 
 - **R7.** A new model sends one summary per organization and no message per finding, moves to P0 included.
   A summary with a new P0 is critical, says in its title how many findings became P0, and links to the list of
   exactly those findings, whatever their state is by the time it is opened. It is sent when every open finding of the organization has been
-  ranked by the new model, or one hour after the last one when some cannot be ranked.
+  ranked by the new model, or one hour after the last one when some cannot be ranked. When more findings move
+  after it, one second summary follows, with the new totals. It is the last: from then on a finding that becomes
+  P0 sends its own message like on any day, so a finding that is never ranked cannot keep the change open.
 - **R8.** An asset that waited in the queue for another reason when the model changed is part of the change:
   R5 to R7 hold for it too. A finding that becomes P0 for any other reason keeps its own message.
 - **R9.** The upgrade says before it changes anything how many open findings will move from which class to
@@ -50,7 +52,8 @@ follows the same rule, and the change of rule is fair to the people who get the 
 6. **200 findings become P0** (R7): one message, critical, with the number 200, and its link lists these 200 only.
    A finding that becomes P0 the next day for another reason sends its own message and is not in that list.
 7. **Two workers, or a queue that was not empty** (R7, R8): still one message, with all counts.
-8. **An asset that cannot be ranked** (R7): the summary goes out after an hour.
+8. **An asset that cannot be ranked** (R7): the summary goes out after an hour. Five findings become P0, each more
+   than an hour after the one before: two summaries, then three single messages. None is without a message.
 9. **Old schema, no rights or timeout** (R9): the upgrade says that it could not count and goes on.
 10. **Reader with a narrow scope, reader of another organization** (R10): only their assets; nothing.
 
@@ -62,7 +65,7 @@ follows the same rule, and the change of rule is fair to the people who get the 
 | R3 | `TestPriorityQueue_InternetFlagQueuesAsset` |
 | R4, R8 | `TestScoringModelChange_ClaimMarksOldFindings` |
 | R5, R6 | `TestApplyBatch_ModelChange` |
-| R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_200NewP0`, `TestScoringSummary_TitleAndLink`, `TestScoringModelChange_SummaryWaitsForAll` |
+| R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_200NewP0`, `TestScoringModelChange_SummariesEnd`, `TestScoringSummary_TitleAndLink`, `TestScoringModelChange_SummaryWaitsForAll` |
 | R9 | `TestUpgradeNotice` |
 | R10 | `TestScoringChangeAssets`, `TestCrossOrg_LastModelChange`, `last-model-change-section.test.tsx` |
 
