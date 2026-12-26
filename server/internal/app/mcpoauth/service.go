@@ -962,6 +962,9 @@ type Principal struct {
 	// user holds a full-data role right now. False otherwise: the request
 	// reads only what the user's scope rows allow.
 	FullData bool
+	// Details says whether the request may read the details of findings:
+	// DetailsAllowed, or why not.
+	Details DetailsAccess
 }
 
 // ErrInvalidToken is every access-token failure (unknown, expired, revoked,

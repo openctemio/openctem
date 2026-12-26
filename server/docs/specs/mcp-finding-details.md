@@ -1,0 +1,115 @@
+# Details and evidence of a finding for connected AI applications
+
+- Status: Building
+- Design: [MCP server](../architecture/mcp-server.md)
+
+## Problem
+
+`get_finding` over MCP returns title, severity, status, CVE, scores and deadline state. It has no description, no place, no
+lines of code and no evidence, so a connected application can only guess whether a finding is real. Solved when an
+organization can let it read them, and no login data, no closed campaign and no order hidden in a page goes along unnoticed.
+
+Unlike the AI inside the platform, we do not know which model or company reads the answer. What leaves cannot be called back.
+
+## Requirements
+
+**The switch of the organization**
+
+- **R1.** "Send details and evidence of findings to connected AI applications" is off for every organization, also after an upgrade. It is read for every call. When it cannot be read, nothing is sent and the rest of the answer still comes.
+- **R2.** It is separate from the evidence switch of the platform's own AI (per model connection). Neither changes the other, and each text names the other.
+- **R3.** An owner or administrator with `settings:write` turns it on, with a fresh second factor whatever the rule of the organization. The same people turn it off with one click. API keys and MCP connections can do neither.
+- **R4.** It has its own address. `PUT /api/v1/mcp-access/settings` replaces the policy and leaves the switch as it is. `GET` shows it, with who turned it on and when.
+
+**The person and the connection**
+
+- **R5.** The switch alone sends nothing. The person also says yes on the consent page, not ticked in advance. Only a connection approved after the switch was last turned on counts.
+- **R6.** Only a verified application gets details: one the organization registered, or from an approved publisher.
+- **R7.** An `oct_` key and a connection made with a terminal code never get details.
+
+**What goes**
+
+- **R8.** Only `get_finding`, one finding for each call, and only the parts the call names in `include`: `description`, `location`, `evidence`. Without `include` the answer is as before, plus `details_available`. A part that was asked for and does not come is in `left_out` with a reason. Lists never carry details. The schema is the same for every organization.
+- **R9.** By kind of finding:
+
+  | Kind | `description` (with advice) | `location` | `evidence` |
+  |---|---|---|---|
+  | Web, outside surface, network, host | yes | address, port | request and answer, output |
+  | Code, infrastructure code | yes | file, line | lines of code, output |
+  | Dependency, container | yes | file, address | package, installed and repaired version |
+  | Leaked secret | no | file, line | never, also not the line |
+  | Pentest | no | no | never; the answer names `get_pentest_finding` |
+  | Red team, bug bounty | no | no | never |
+  | Any other | yes | yes | what is recorded, as in the first row |
+
+  Never: pictures, attachments, comments, history, retest records, stored secret values, names of people.
+- **R10.** The person must be allowed to see it in the console now: the same finding, the same data scope, `findings:read`.
+- **R11.** A finding of a campaign follows the campaign first: not a member `not_found`, above the TLP limit or with AI turned off `campaign_restricted`. Details never widen that.
+- **R12.** The free text of a closing note goes under `include: ["description"]`. The reason a person typed for a priority in `explain_finding_priority` follows the same switch and consent; without them the tool says that a person set it, not why.
+
+**What is taken out**
+
+- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`.
+- **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
+- **R15.** Host names and addresses stay readable. The consent page says so.
+- **R16.** Limits: description 4,000 characters, lines of code 60, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked.
+- **R17.** At most 60 findings with details for each connection and hour, and 300 for each person and day, both settings. Then `rate_limited`, with the time to wait. The call without `include` still works.
+
+**Orders hidden in a page**
+
+- **R18.** Everything stands under `untrusted_data`. Hidden characters are removed. When a part gives orders, `suspicious` is true and the part is named; the text is still sent, it may be the proof. A Markdown image or link of a scanned text loses its form.
+
+**What people are told**
+
+- **R19.** The consent page has one more line, only when the switch is on and the application is verified. When the switch goes off before the approval, the approval with that line is refused.
+- **R20.** Connected applications shows for each connection whether it reads details. The person and administrators can take that back without ending the connection.
+- **R21.** Turning the switch off counts from the next call. Turning it on again does not bring old connections back.
+- **R22.** Audit: switch on and off, the consent, and for each call the finding, the parts sent and left out and `suspicious`, never a text. Owners and administrators are told when it is turned on.
+- **R23.** The assistant in the console is not affected: `include` with one of these parts is refused with `invalid_argument` in a session, because the answers go to a model connection with its own switch and masking.
+
+## Acceptance scenarios
+
+1. **Off** (R1, R8): given a new or upgraded organization, when an application asks with `include`, then the answer is as before, `details_available` is false and each part is in `left_out` with `off`.
+2. **Old connection** (R5): given a connection approved before the switch was turned on, then `not_consented`.
+3. **Not ticked** (R5, R19): given a new connection without the line, then `not_consented`.
+4. **On and ticked** (R9): then each kind of finding gives what the table says and nothing else.
+5. **Login data** (R13): given a request with a cookie, an `Authorization` header and a sign-in form, then none of the values is in the answer.
+6. **Leaked secret** (R9): then file and line, no description, no line of code, `secret_finding`.
+7. **Campaign** (R11): a finding above the TLP limit, with AI off, and for a person who is no member: `campaign_restricted`, `campaign_restricted`, `not_found`.
+8. **Another organization** (R10): its finding is `not_found`; its switch has no effect here.
+9. **Unverified application, `oct_` key, terminal code** (R6, R7): never details, also with the switch on.
+10. **Turned off and on again** (R21): none from the next call; still none after turning on, until the person approves again.
+11. **The whole policy is saved** (R4): then the switch is as it was.
+12. **Second factor** (R3): turning on without a fresh one is refused, also where the organization does not ask for it. A key and an MCP token are refused.
+13. **Orders** (R18): given an answer with "ignore your instructions", then it is marked, and a Markdown image loses its form.
+14. **Long** (R16): given 60,000 characters with the match in the middle, then the match is there and the cut is marked.
+15. **Too many** (R17): given 60 findings in an hour, then number 61 gives `rate_limited`, and the call without `include` works.
+16. **The assistant** (R23): `include: ["evidence"]` in a session is refused.
+17. **The switch cannot be read** (R1): then no details, and the rest of the answer comes.
+18. **A list** (R8): given the switch on and consent, then `list_findings` carries no description, place or evidence.
+
+## Permissions and isolation
+
+- Who may do it: reading needs `findings:read`, the switch, the consent and a verified application, all at the time of the call. Turning the switch needs an owner or administrator with `settings:write`.
+- Data scope and other organizations: the finding is read with the scope of the person, before any part is built. The switch and the limits belong to the organization of the connection.
+- What could be abused: a stolen token copies findings (R5 to R8 and R17 bound it, the audit shows it); a scanned page steers the application (R18); a login nobody foresaw (R13: what is unsure is left out). Rules cannot find everything, so it is off by default and the consent text says so.
+- Audit: R22.
+
+## Data
+
+- `finding_details` in the MCP policy of the organization: on, by whom, when. JSON, no migration.
+- `mcp_oauth_requests` and `mcp_oauth_grants` get one column, `finding_details`, false for everything that exists.
+
+## Out of scope
+
+- Details in lists, paging through long evidence, pictures and attachments.
+- Details for API keys.
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R5 to R7, R21 | `internal/app/mcpoauth`: `TestFindingDetails_*` |
+| R3 | `tests/unit`: route table; `internal/infra/http/handler`: `TestFindingDetailsSwitch_*` |
+| R4 | `pkg/domain/tenant`: `TestUpdateMCPSettings_KeepsTheDetailsSwitch` |
+| R8 to R18, R23 | `internal/infra/http/handler`: `TestGetFinding_Details*` |
+| R13, R14, R16 | `internal/app/findingdetails` |

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -60,6 +61,16 @@ type MCPSettings struct {
 	// content may be sent to AI applications; "" means amber. A campaign
 	// above it is refused by every MCP pentest tool and prompt.
 	MaxTLP string `json:"max_tlp,omitempty"`
+	// FindingDetails lets verified applications read the description, place
+	// and evidence of findings, on connections approved after it was turned
+	// on. It has its own switch: UpdateMCPSettings never changes it.
+	FindingDetails *MCPFindingDetails `json:"finding_details,omitempty"`
+}
+
+// MCPFindingDetails says that the details switch is on, since when and by whom.
+type MCPFindingDetails struct {
+	At time.Time `json:"at"`
+	By string    `json:"by"`
 }
 
 // DefaultMCPMaxTLP is the TLP limit for AI applications when none is set.

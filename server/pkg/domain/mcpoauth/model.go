@@ -148,6 +148,9 @@ type Grant struct {
 	// FullData: the connection may read all organization data while its
 	// user still holds a full-data role (re-checked on every request).
 	FullData bool
+	// FindingDetails: the person let the connection read the details of
+	// findings. The organization's switch is checked on every request.
+	FindingDetails bool
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
 }

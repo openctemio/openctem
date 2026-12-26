@@ -215,6 +215,9 @@ type MCPHandler struct {
 	// organizations and people back about_connection (SetIdentity).
 	organizations mcpOrganizationReader
 	people        mcpPersonReader
+	// details backs include of get_finding (SetFindingDetails).
+	details                       mcpDetailsReader
+	detailsPerHour, detailsPerDay int
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
