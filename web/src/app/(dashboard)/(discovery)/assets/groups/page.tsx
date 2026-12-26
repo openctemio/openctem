@@ -1,5 +1,6 @@
 'use client'
 
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
 import { AssetsSectionTabs } from '@/features/assets/components/assets-section-tabs'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -478,7 +479,13 @@ export default function AssetGroupsPage() {
           title={t('assetGroups.col.riskScore', 'Risk score')}
         />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+      cell: ({ row }) => (
+        <RiskScoreBadge
+          score={row.original.riskScore}
+          scan={groupRiskScan(row.original)}
+          size="sm"
+        />
+      ),
     },
     {
       id: 'actions',

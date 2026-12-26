@@ -866,11 +866,27 @@ export default function ExposuresPage() {
                       nothingYet: (
                         <EmptyState
                           icon={Radar}
-                          title={t('exposures.list.empty', 'No exposures')}
-                          description={t(
-                            'exposures.list.emptyHint',
-                            'Your attack surface has no open exposure events.'
-                          )}
+                          title={
+                            stats?.scanned === false
+                              ? t('exposures.list.neverScanned', 'Nothing scanned yet')
+                              : t('exposures.list.empty', 'No exposures')
+                          }
+                          description={
+                            stats?.scanned === false
+                              ? t(
+                                  'exposures.list.neverScannedHint',
+                                  'Exposures appear here after the first scan of your scope.'
+                                )
+                              : stats?.scanned
+                                ? t(
+                                    'exposures.list.emptyHint',
+                                    'Your attack surface has no open exposure events.'
+                                  )
+                                : t(
+                                    'exposures.list.emptyUnknownHint',
+                                    'No exposure is recorded, and the last scan could not be read.'
+                                  )
+                          }
                         />
                       ),
                       noMatch: {

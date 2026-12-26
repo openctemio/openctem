@@ -28,6 +28,7 @@ type AssetGroupHandler struct {
 	validator    *validator.Validator
 	logger       *logger.Logger
 	auditService *auditapp.AuditService
+	lastScans    AssetLastScanReader
 }
 
 // SetAuditService wires the audit log for rule changes that widen a group and
@@ -49,27 +50,30 @@ func NewAssetGroupHandler(svc *asset.AssetGroupService, v *validator.Validator, 
 
 // AssetGroupResponse represents an asset group in API responses.
 type AssetGroupResponse struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Environment     string    `json:"environment"`
-	Criticality     string    `json:"criticality"`
-	BusinessUnit    string    `json:"business_unit,omitempty"`
-	BusinessUnitID  string    `json:"business_unit_id,omitempty"`
-	Owner           string    `json:"owner,omitempty"`
-	OwnerEmail      string    `json:"owner_email,omitempty"`
-	Tags            []string  `json:"tags,omitempty"`
-	AssetCount      int       `json:"asset_count"`
-	DomainCount     int       `json:"domain_count"`
-	WebsiteCount    int       `json:"website_count"`
-	ServiceCount    int       `json:"service_count"`
-	RepositoryCount int       `json:"repository_count"`
-	CloudCount      int       `json:"cloud_count"`
-	CredentialCount int       `json:"credential_count"`
-	RiskScore       int       `json:"risk_score"`
-	FindingCount    int       `json:"finding_count"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Description     string   `json:"description,omitempty"`
+	Environment     string   `json:"environment"`
+	Criticality     string   `json:"criticality"`
+	BusinessUnit    string   `json:"business_unit,omitempty"`
+	BusinessUnitID  string   `json:"business_unit_id,omitempty"`
+	Owner           string   `json:"owner,omitempty"`
+	OwnerEmail      string   `json:"owner_email,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+	AssetCount      int      `json:"asset_count"`
+	DomainCount     int      `json:"domain_count"`
+	WebsiteCount    int      `json:"website_count"`
+	ServiceCount    int      `json:"service_count"`
+	RepositoryCount int      `json:"repository_count"`
+	CloudCount      int      `json:"cloud_count"`
+	CredentialCount int      `json:"credential_count"`
+	RiskScore       int      `json:"risk_score"`
+	// NeverScanned is how many of the group's assets no scan reached yet;
+	// only on a group whose risk_score is 0, absent when not known.
+	NeverScanned *int      `json:"never_scanned,omitempty"`
+	FindingCount int       `json:"finding_count"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 	// Rule is set when the group fills itself (a rule group).
 	Rule *GroupRuleResponse `json:"rule,omitempty"`
 }
@@ -154,6 +158,8 @@ type GroupAssetResponse struct {
 	RiskScore    int    `json:"risk_score"`
 	FindingCount int    `json:"finding_count"`
 	LastSeen     string `json:"last_seen"`
+	// LastScan is when a scan last reached the asset (see AssetResponse).
+	LastScan *AssetLastScan `json:"last_scan,omitempty"`
 	// Source says how the asset joined the group: rule, manual or paste.
 	Source  string    `json:"source,omitempty" enums:"rule,manual,paste"`
 	AddedAt time.Time `json:"added_at,omitzero"`
@@ -191,6 +197,27 @@ func toAssetGroupResponse(g *assetgroup.AssetGroup) AssetGroupResponse {
 		FindingCount:    g.FindingCount(),
 		CreatedAt:       g.CreatedAt(),
 		UpdatedAt:       g.UpdatedAt(),
+	}
+}
+
+// addNeverScanned fills NeverScanned on the groups with a risk score of 0:
+// only there does it change what the score means.
+func (h *AssetGroupHandler) addNeverScanned(r *http.Request, groups []AssetGroupResponse) {
+	var ids []shared.ID
+	for _, g := range groups {
+		if id, err := shared.IDFromString(g.ID); err == nil && g.RiskScore == 0 && g.AssetCount > 0 {
+			ids = append(ids, id)
+		}
+	}
+	counts := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()), ids)
+	if counts == nil {
+		return
+	}
+	for i := range groups {
+		id, err := shared.IDFromString(groups[i].ID)
+		if n, ok := counts[id]; err == nil && ok {
+			groups[i].NeverScanned = &n
+		}
 	}
 }
 
@@ -310,6 +337,7 @@ func (h *AssetGroupHandler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range groups {
 		groups[i].Rule = toGroupRuleResponse(rules[ids[i]])
 	}
+	h.addNeverScanned(r, groups)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -605,6 +633,14 @@ func (h *AssetGroupHandler) GetAssets(w http.ResponseWriter, r *http.Request) {
 	assets := make([]GroupAssetResponse, len(result.Data))
 	for i, a := range result.Data {
 		assets[i] = toGroupAssetResponse(a)
+	}
+	assetIDs := make([]string, len(assets))
+	for i := range assets {
+		assetIDs[i] = assets[i].ID
+	}
+	scans := readLastScans(r.Context(), h.lastScans, middleware.MustGetTenantID(r.Context()), assetIDs, h.logger.Warn)
+	for i := range assets {
+		assets[i].LastScan = scans[assets[i].ID]
 	}
 
 	w.Header().Set("Content-Type", "application/json")

@@ -56,7 +56,9 @@ func (h *AssetGroupHandler) groupResponse(r *http.Request, g *assetgroup.AssetGr
 	if st, err := h.service.GetGroupRule(r.Context(), middleware.MustGetTenantID(r.Context()), g.ID()); err == nil {
 		resp.Rule = toGroupRuleResponse(st)
 	}
-	return resp
+	one := []AssetGroupResponse{resp}
+	h.addNeverScanned(r, one)
+	return one[0]
 }
 
 // RuleImpactResponse is what a change means for the teams and scans that use

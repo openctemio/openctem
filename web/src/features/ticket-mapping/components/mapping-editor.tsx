@@ -74,6 +74,9 @@ import { MappingPreview } from './mapping-preview'
 import { MappingHistory } from './mapping-history'
 
 interface IssueListProps {
+  /** Whether the check behind `issues` answered; omitted = it did. */
+  check?: CheckState
+  onCheckAgain?: () => void
   issues: ValidationIssue[]
   /** One-click fix of a row whose field is not on the create screen. */
   onRemoveRow?: (issue: ValidationIssue) => void
@@ -106,14 +109,44 @@ export function addedByLevel(
     .map((x) => x.path)
 }
 
+/** What the problems list may claim: nothing before a check answered. */
+export type CheckState = 'checking' | 'done' | 'failed'
+
 export function IssueList({
   issues,
   onRemoveRow,
   onMapField,
   onFixBlocked,
   canUseTemplate,
+  check = 'done',
+  onCheckAgain,
 }: IssueListProps) {
   const { t, locale } = useTranslation()
+  if (check === 'failed') {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm text-warning" role="alert">
+        <TriangleAlert className="h-4 w-4" aria-hidden />
+        <span>
+          {t(
+            'ticketMapping.editor.checkFailed',
+            'Could not check against the Jira project. There may be problems not shown here.'
+          )}
+        </span>
+        {onCheckAgain && (
+          <Button variant="outline" size="sm" onClick={onCheckAgain}>
+            {t('ticketMapping.editor.checkAgain', 'Check again')}
+          </Button>
+        )}
+      </div>
+    )
+  }
+  if (issues.length === 0 && check === 'checking') {
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        {t('ticketMapping.editor.checkingJira', 'Checking against the Jira project…')}
+      </p>
+    )
+  }
   if (issues.length === 0) {
     return (
       <p className="flex items-center gap-2 text-sm text-success" role="status">
@@ -204,6 +237,8 @@ export function MappingEditor({ id }: { id: string }) {
   // Field states come with the issues from one check of the spec on screen.
   const [fieldStates, setFieldStates] = useState<FieldState[]>([])
   const [checking, setChecking] = useState(false)
+  // Only a check that answered may say "no problems": a failed one says so.
+  const [checkState, setCheckState] = useState<CheckState>('checking')
   // A raised data level waits for the admin to confirm what more is sent.
   const [raiseTo, setRaiseTo] = useState<Minimization | null>(null)
   const [busy, setBusy] = useState(false)
@@ -249,8 +284,11 @@ export function MappingEditor({ id }: { id: string }) {
         if (seq !== checkSeq.current) return
         setIssues(res.issues ?? [])
         setFieldStates(res.field_states ?? [])
+        setCheckState('done')
       } catch {
-        /* the editor still works without the check */
+        // The editor still works without the check, but what an earlier check
+        // found is not about this spec: say that nothing was checked.
+        if (seq === checkSeq.current) setCheckState('failed')
       } finally {
         if (seq === checkSeq.current) setChecking(false)
       }
@@ -394,8 +432,16 @@ export function MappingEditor({ id }: { id: string }) {
           { left: res.notes?.length ?? 0, filled }
         )
       )
-    } catch {
-      /* the fields are still reloaded; the check shows what is left */
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t(
+            'ticketMapping.editor.fitFailed',
+            'The fields were reloaded, but the mapping could not be fitted to them'
+          )
+        )
+      )
     }
   }
 
@@ -708,6 +754,8 @@ export function MappingEditor({ id }: { id: string }) {
             issues={[...issues, ...fitNotes].filter(
               (i) => fieldStates.length === 0 || !CHECKLIST_CODES.includes(i.code)
             )}
+            check={checkState}
+            onCheckAgain={() => void verify(spec)}
             onRemoveRow={canManage ? removeIssueRow : undefined}
             onMapField={canManage ? (i) => void mapField(i) : undefined}
             onFixBlocked={canManage ? fixBlocked : undefined}

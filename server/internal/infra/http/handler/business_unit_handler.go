@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/businessunit"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -51,6 +52,7 @@ func (h *BusinessUnitHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, bu := range result.Data {
 		resp = append(resp, toBUResp(bu))
 	}
+	h.addNeverScanned(r, tenantID, resp)
 	writeJSON(w, http.StatusOK, pagination.NewResult(resp, result.Total, page))
 }
 
@@ -85,7 +87,30 @@ func (h *BusinessUnitHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toBUResp(bu))
+	resp := []BUResponse{toBUResp(bu)}
+	h.addNeverScanned(r, tenantID, resp)
+	writeJSON(w, http.StatusOK, resp[0])
+}
+
+// addNeverScanned fills NeverScanned on the units with a risk score of 0:
+// only there does it change what the score means.
+func (h *BusinessUnitHandler) addNeverScanned(r *http.Request, tenantID string, units []BUResponse) {
+	var ids []shared.ID
+	for _, u := range units {
+		if id, err := shared.IDFromString(u.ID); err == nil && u.AvgRiskScore == 0 && u.AssetCount > 0 {
+			ids = append(ids, id)
+		}
+	}
+	counts := h.service.NeverScanned(r.Context(), tenantID, ids)
+	if counts == nil {
+		return
+	}
+	for i := range units {
+		id, err := shared.IDFromString(units[i].ID)
+		if n, ok := counts[id]; err == nil && ok {
+			units[i].NeverScanned = &n
+		}
+	}
 }
 
 // Update updates a business unit.
@@ -191,17 +216,20 @@ type CreateBURequest struct {
 }
 
 type BUResponse struct {
-	ID                   string    `json:"id"`
-	Name                 string    `json:"name"`
-	Description          string    `json:"description"`
-	OwnerName            string    `json:"owner_name,omitempty"`
-	OwnerEmail           string    `json:"owner_email,omitempty"`
-	Criticality          string    `json:"criticality"`
-	RiskTolerance        string    `json:"risk_tolerance"`
-	ParentID             *string   `json:"parent_id"`
-	AssetCount           int       `json:"asset_count"`
-	FindingCount         int       `json:"finding_count"`
-	AvgRiskScore         float64   `json:"avg_risk_score"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Description   string  `json:"description"`
+	OwnerName     string  `json:"owner_name,omitempty"`
+	OwnerEmail    string  `json:"owner_email,omitempty"`
+	Criticality   string  `json:"criticality"`
+	RiskTolerance string  `json:"risk_tolerance"`
+	ParentID      *string `json:"parent_id"`
+	AssetCount    int     `json:"asset_count"`
+	FindingCount  int     `json:"finding_count"`
+	AvgRiskScore  float64 `json:"avg_risk_score"`
+	// NeverScanned is how many of the unit's assets no scan reached yet;
+	// only on a unit whose avg_risk_score is 0, absent when not known.
+	NeverScanned         *int      `json:"never_scanned,omitempty"`
 	CriticalFindingCount int       `json:"critical_finding_count"`
 	Tags                 []string  `json:"tags"`
 	CreatedAt            time.Time `json:"created_at"`

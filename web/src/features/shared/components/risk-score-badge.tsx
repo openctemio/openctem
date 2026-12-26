@@ -6,6 +6,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils'
 import { Clock } from 'lucide-react'
 import { getRiskLevel } from '../types'
+import type { RiskScan } from '../lib/risk-scan'
+import { formatDate } from '@/lib/app-locale'
 import { useRiskThresholds } from '@/context/risk-scoring-provider'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -26,8 +28,85 @@ export function riskScoreState(a: {
   return a.riskScorePending ? 'pending' : 'scored'
 }
 
+/**
+ * The words for a score of 0: what a scan found, or that none ran. `calm` is
+ * true only when it is really good news.
+ */
+export function useZeroRiskText(): (scan: RiskScan) => {
+  text: string
+  title: string
+  calm: boolean
+} {
+  const { t } = useTranslation()
+  return (scan) => {
+    switch (scan.kind) {
+      case 'scanned': {
+        const date = formatDate(scan.at)
+        return {
+          text: t('riskScore.zero.scanned', 'None found, {date}', { date }),
+          title: t('riskScore.zero.scannedHint', 'The last scan on {date} left no open risk.', {
+            date,
+          }),
+          calm: true,
+        }
+      }
+      case 'allScanned':
+        return {
+          text: t('riskScore.zero.allScanned', 'None found'),
+          title: t(
+            'riskScore.zero.allScannedHint',
+            'Every asset was scanned and no open risk was found.'
+          ),
+          calm: true,
+        }
+      case 'reported':
+        return {
+          text: t('riskScore.level.none', 'No open risk'),
+          title: t('riskScore.level.none', 'No open risk'),
+          calm: true,
+        }
+      case 'never':
+        return {
+          text: t('riskScore.zero.never', 'Not scanned yet'),
+          title: t('riskScore.zero.neverHint', 'No scan ran here yet, so the risk is not known.'),
+          calm: false,
+        }
+      case 'partly':
+        return {
+          text: t('riskScore.zero.partly', '{count} not scanned yet', { count: scan.count }),
+          title: t(
+            'riskScore.zero.partlyHint',
+            'No open risk found on the scanned assets, {count} not scanned yet.',
+            { count: scan.count }
+          ),
+          calm: false,
+        }
+      case 'open':
+        return {
+          text: t('riskScore.zero.open', 'Under 1'),
+          title: t('riskScore.zero.openHint', 'There are open findings; the score is under 1.'),
+          calm: false,
+        }
+      case 'unknown':
+        return {
+          text: t('riskScore.zero.unknown', 'None known'),
+          title: t(
+            'riskScore.zero.unknownHint',
+            'No open risk is known, and the last scan could not be read.'
+          ),
+          calm: false,
+        }
+    }
+  }
+}
+
 interface RiskScoreBadgeProps {
   score: number
+  /**
+   * What stands behind a score of 0 (assetRiskScan, groupRiskScan). Required,
+   * so no caller can show a 0 as good news without knowing that a scan ran.
+   */
+  scan: RiskScan
   size?: 'sm' | 'md' | 'lg'
   className?: string
   /**
@@ -61,12 +140,14 @@ const badgeSizeClasses = {
  */
 export function RiskScoreBadge({
   score,
+  scan,
   size = 'md',
   className,
   labelled = false,
   state = 'scored',
 }: RiskScoreBadgeProps) {
   const { t } = useTranslation()
+  const zeroText = useZeroRiskText()
   const thresholds = useRiskThresholds()
   const level = getRiskLevel(score, thresholds)
   const band = t(`riskScore.level.${level.key}`, level.label)
@@ -103,15 +184,27 @@ export function RiskScoreBadge({
     )
   }
 
-  // A zero is no open risk, not a low score: say so instead of "0".
+  // A zero is not a low score: say what is behind it instead of "0".
   const none = level.key === 'none'
+  const zero = zeroText(scan)
+  if (none && !zero.calm && state !== 'pending') {
+    return (
+      <HealthStatus
+        state="unknown"
+        value={scan.kind}
+        label={zero.text}
+        title={zero.title}
+        className={cn(badgeSizeClasses[size], className)}
+      />
+    )
+  }
   const text = none
-    ? band
+    ? zero.text
     : labelled
       ? t('riskScore.labelled', 'Risk: {score}', { score: value })
       : value
   const scoreName = none
-    ? t('riskScore.nameNone', 'Risk: {band}', { band })
+    ? t('riskScore.nameNone', 'Risk: {band}', { band: zero.title })
     : t('riskScore.name', 'Risk {score} of 100, {band}', { score: value, band })
   // A queued rescore keeps the score and adds a clock; the badge's own name
   // says what the clock means, so hovering either part explains it.

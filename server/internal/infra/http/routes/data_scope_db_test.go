@@ -237,6 +237,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	assetHandler := handler.NewAssetHandler(assetSvc, v, log)
 	assetHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 	assetHandler.SetSelections(selectionapp.NewService(assetRepo, enforcer))
+	assetHandler.SetLastScans(postgres.NewAssetLastScanRepository(db))
 	registerAssetRoutes(router, assetHandler, auth, nil)
 	importHandler := handler.NewAssetImportHandler(asset.NewAssetImportService(assetRepo, log), log)
 	importHandler.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))

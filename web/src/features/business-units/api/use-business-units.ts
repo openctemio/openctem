@@ -19,6 +19,8 @@ export interface BusinessUnit {
   asset_count: number
   finding_count: number
   avg_risk_score: number
+  /** Assets no scan reached yet; only with a score of 0, absent = not known. */
+  never_scanned?: number
   critical_finding_count: number
   tags: string[]
   created_at: string

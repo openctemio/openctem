@@ -1,5 +1,7 @@
 'use client'
 
+import { groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useZeroRiskText } from '@/features/shared/components/risk-score-badge'
 import { useState, useMemo, useEffect } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -256,6 +258,7 @@ function ParentUnitSelect({
 
 export default function BusinessUnitsPage() {
   const { t } = useTranslation()
+  const zeroRiskText = useZeroRiskText()
   const criticalityLabel = (level: Criticality) =>
     t(`criticality.${level}`, CRITICALITY_LABELS[level])
   const toleranceLabel = (level: RiskTolerance) =>
@@ -280,6 +283,7 @@ export default function BusinessUnitsPage() {
           assetCount: bu.asset_count,
           findingCount: bu.finding_count,
           riskScore: bu.avg_risk_score,
+          neverScanned: bu.never_scanned,
           criticalFindingCount: bu.critical_finding_count,
           regulatoryFrameworks: [],
           tags: bu.tags || [],
@@ -601,7 +605,9 @@ export default function BusinessUnitsPage() {
           title={t('businessContext.units.col.risk', 'Risk score')}
         />
       ),
-      cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} />,
+      cell: ({ row }) => (
+        <RiskScoreBadge score={row.original.riskScore} scan={groupRiskScan(row.original)} />
+      ),
     },
     {
       accessorKey: 'owner',
@@ -1110,6 +1116,9 @@ export default function BusinessUnitsPage() {
                 <DetailStat
                   label={t('businessContext.units.sheet.risk', 'Risk score')}
                   value={viewUnit.riskScore ?? 0}
+                  caption={
+                    viewUnit.riskScore ? undefined : zeroRiskText(groupRiskScan(viewUnit)).text
+                  }
                   meter={{
                     value: viewUnit.riskScore ?? 0,
                     max: 100,

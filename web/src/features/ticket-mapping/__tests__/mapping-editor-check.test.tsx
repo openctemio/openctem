@@ -145,6 +145,25 @@ describe('MappingEditor check', () => {
     api.suggest.mockReset().mockResolvedValue({ rows: [severityRow], spec: {}, notes: [] })
   })
 
+  it('says the check failed instead of "No problems found", and checks again', async () => {
+    api.verify.mockRejectedValueOnce(new Error('Jira answered 502'))
+    const user = userEvent.setup()
+    render(<MappingEditor id="mp1" />)
+    expect(await screen.findByText(/Could not check against the Jira project/)).toBeInTheDocument()
+    expect(screen.queryByText(/No problems found/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByRole('heading', { name: '1 field needs you' })).toBeInTheDocument()
+    expect(screen.queryByText(/Could not check against/)).toBeNull()
+  })
+
+  it('claims nothing while the first check runs', async () => {
+    api.verify.mockReturnValue(new Promise(() => {}))
+    render(<MappingEditor id="mp1" />)
+    expect(await screen.findByText(/Checking against the Jira project/)).toBeInTheDocument()
+    expect(screen.queryByText(/No problems found/)).toBeNull()
+  })
+
   it('re-checks the spec on screen after a suggestion: list and problems agree', async () => {
     const user = userEvent.setup()
     render(<MappingEditor id="mp1" />)

@@ -21,6 +21,7 @@ export interface BusinessUnit {
   assetCount: number
   employeeCount: number
   riskScore: number
+  neverScanned?: number
   complianceScore: number
   children?: BusinessUnit[]
   tags: string[]

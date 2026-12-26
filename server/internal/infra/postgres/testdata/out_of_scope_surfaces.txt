@@ -26,6 +26,7 @@ internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupA
 internal/infra/postgres/asset_group_repository.go:AssetGroupRepository.GetGroupFindings	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_group_repository.go:groupReadSource	pending: work queues, scores and asset counts
 internal/infra/postgres/asset_identity_backfill_repository.go:storedAssetSelect	keeps records: matches or changes findings by key, shows and counts none
+internal/infra/postgres/asset_last_scan_repository.go:AssetLastScanRepository.AnyScan	whether anything was ever reported, out of scope or not; nothing of it is shown
 internal/infra/postgres/asset_liveness_repository.go:AssetLivenessRepository.CloseGone	closes and reopens findings by their asset's liveness
 internal/infra/postgres/asset_liveness_repository.go:AssetLivenessRepository.CountOpenFindings	closes and reopens findings by their asset's liveness
 internal/infra/postgres/asset_liveness_repository.go:AssetLivenessRepository.CountReopenable	closes and reopens findings by their asset's liveness

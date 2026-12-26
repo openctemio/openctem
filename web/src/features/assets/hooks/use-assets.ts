@@ -226,6 +226,7 @@ interface BackendAsset {
   technologies?: { name: string; version?: string; category: string }[]
   risk_scored_at?: string // absent = never scored (with risk_score_pending present)
   risk_score_pending?: boolean // a rescore is queued
+  last_scan?: { at?: string | null } // at null = never scanned; absent = not known
   finding_count: number
   finding_severity_counts?: Partial<Record<'critical' | 'high' | 'medium' | 'low' | 'info', number>>
   parent_id?: string
@@ -355,6 +356,7 @@ function transformAsset(backend: BackendAsset): Asset {
           : undefined,
     riskScoredAt: backend.risk_scored_at || undefined,
     riskScorePending: backend.risk_score_pending ?? undefined,
+    lastScan: backend.last_scan ?? undefined,
     findingCount: backend.finding_count,
     // Detail fields the API always sent but the transform used to drop, so the
     // detail sheet had nothing to show beyond tags.

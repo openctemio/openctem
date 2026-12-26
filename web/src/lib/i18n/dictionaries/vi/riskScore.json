@@ -191,5 +191,17 @@
   "riskScore.why.tiers": "Phát hiện theo mức độ",
   "riskScore.why.title": "Vì sao có điểm này",
   "riskScore.why.topFindings": "Các phát hiện quyết định điểm",
-  "riskScore.why.weighted": "Mô hình có trọng số: phát hiện {findings}, phơi nhiễm {exposure}, mức độ quan trọng {criticality}"
+  "riskScore.why.weighted": "Mô hình có trọng số: phát hiện {findings}, phơi nhiễm {exposure}, mức độ quan trọng {criticality}",
+  "riskScore.zero.allScanned": "Không phát hiện",
+  "riskScore.zero.allScannedHint": "Mọi tài sản đã được quét và không phát hiện rủi ro đang mở.",
+  "riskScore.zero.never": "Chưa được quét",
+  "riskScore.zero.neverHint": "Chưa có lượt quét nào ở đây nên chưa biết rủi ro.",
+  "riskScore.zero.open": "Dưới 1",
+  "riskScore.zero.openHint": "Có phát hiện đang mở; điểm dưới 1.",
+  "riskScore.zero.partly": "{count} chưa được quét",
+  "riskScore.zero.partlyHint": "Không phát hiện rủi ro đang mở trên các tài sản đã quét, {count} chưa được quét.",
+  "riskScore.zero.scanned": "Không phát hiện, {date}",
+  "riskScore.zero.scannedHint": "Lượt quét gần nhất ngày {date} không để lại rủi ro đang mở.",
+  "riskScore.zero.unknown": "Chưa ghi nhận",
+  "riskScore.zero.unknownHint": "Chưa ghi nhận rủi ro đang mở và không đọc được lượt quét gần nhất."
 }

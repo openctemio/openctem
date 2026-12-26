@@ -36,6 +36,8 @@ export interface AssetGroup {
 
   // Risk metrics
   riskScore: number
+  /** Assets no scan reached yet; only with a score of 0, absent = not known. */
+  neverScanned?: number
   findingCount: number
 
   // Timestamps
@@ -170,6 +172,8 @@ export interface GroupAsset {
   name: string
   status: string
   riskScore: number
+  /** When a scan last reached the asset (`at` null: never). */
+  lastScan?: { at?: string | null }
   findingCount: number
   lastSeen: string
   /** How the asset joined the group. Empty for a response without it. */
