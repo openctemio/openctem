@@ -381,6 +381,7 @@
   "scope.error.SCOPE_ENTRY_EXISTS": "Your organization already has this scope entry. Find it in the scope list instead of adding it again.",
   "scope.error.SCOPE_ENTRY_NEEDS_FULL_ACCESS": "Changing this entry needs access to all assets.",
   "scope.error.SCOPE_EXCLUSION_EXISTS": "Your organization already has this exclusion. Find it in the Out of scope list instead of adding it again.",
+  "scope.error.SCOPE_EXCLUSION_MATCH_TIMEOUT": "Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.",
   "scope.error.SCOPE_REQUEST_DELETE_INSTEAD": "This entry waits for approval. Delete it to take your request back.",
   "scope.error.SCOPE_SETTINGS_NEED_FULL_ACCESS": "Changing the scope settings needs access to all assets.",
   "scope.error.SCOPE_TARGET_TYPE_RETIRED": "This type cannot be a scope entry. Add the domain, address or network that serves it.",

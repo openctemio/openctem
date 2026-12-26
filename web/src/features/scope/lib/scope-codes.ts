@@ -227,6 +227,8 @@ export const SCOPE_ERROR_TEXT = {
     'Your organization already has this scope entry. Find it in the scope list instead of adding it again.',
   SCOPE_EXCLUSION_EXISTS:
     'Your organization already has this exclusion. Find it in the Out of scope list instead of adding it again.',
+  SCOPE_EXCLUSION_MATCH_TIMEOUT:
+    'Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.',
   PROVIDER_SHARED_RANGE:
     "This range is a provider's shared infrastructure, used by its other customers too. A review rule never adds it to scope.",
   PROVIDER_NOT_LISTED: 'No scope entry of this provider is waiting for an answer any more.',

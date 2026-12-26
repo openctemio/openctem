@@ -40,12 +40,13 @@ import (
 
 // ScopeCoverageRepository counts scope coverage of the inventory.
 type ScopeCoverageRepository struct {
-	db *DB
+	db           *DB
+	matchTimeout time.Duration
 }
 
 // NewScopeCoverageRepository creates the repository.
 func NewScopeCoverageRepository(db *DB) *ScopeCoverageRepository {
-	return &ScopeCoverageRepository{db: db}
+	return &ScopeCoverageRepository{db: db, matchTimeout: exclusionMatchTimeout}
 }
 
 // scopeCoverageAssetTypes are the stored internet-facing asset types (the EASM
@@ -225,6 +226,11 @@ func (r *ScopeCoverageRepository) ExclusionAssetCounts(ctx context.Context, tena
 }
 
 func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview bool, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
+	out, err := r.matchAll(ctx, tenantID, ds, items, preview, parts)
+	return out, readTimeoutAfter(ctx, readScopeMatches, r.matchTimeout, scopeapp.ErrExclusionMatchTimeout, err)
+}
+
+func (r *ScopeCoverageRepository) matchAll(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview bool, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
 	out := make([]scopeapp.ExclusionMatch, len(items))
 	if len(items) == 0 {
 		return out, nil
@@ -303,7 +309,7 @@ func exclusionMatchSQL(scopeCond string) string {
 func (r *ScopeCoverageRepository) countMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, kinds, patterns []string, findings bool, out []scopeapp.ExclusionMatch) error {
 	args := []any{tenantID.String(), pq.Array(kinds), pq.Array(patterns)}
 	sc, args := scopeClause("a.id", ds, args)
-	tx, err := beginRead(ctx, r.db.DB, exclusionMatchTimeout)
+	tx, err := beginRead(ctx, r.db.DB, r.matchTimeout)
 	if err != nil {
 		return err
 	}

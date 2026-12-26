@@ -918,6 +918,8 @@ func writeScopeEntryError(w http.ResponseWriter, err error) bool {
 		status = http.StatusForbidden
 	case errors.Is(err, shared.ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, shared.ErrQueryTimeout):
+		status = http.StatusServiceUnavailable
 	}
 	apierror.New(status, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	return true
@@ -1476,6 +1478,7 @@ func (h *ScopeHandler) ListExclusions(w http.ResponseWriter, r *http.Request) {
 // @Failure      400   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
 // @Failure      500   {object}  apierror.Error
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Security     BearerAuth
 // @Router       /scope/exclusions [post]
 func (h *ScopeHandler) CreateExclusion(w http.ResponseWriter, r *http.Request) {
@@ -1559,6 +1562,7 @@ func (h *ScopeHandler) GetExclusion(w http.ResponseWriter, r *http.Request) {
 // @Failure      500   {object}  apierror.Error
 // @Security     BearerAuth
 // @Failure      403  {object}  apierror.Error "Strict: takes an exclusion in effect out of effect or shortens it without the approval permission, or by its requester"
+// @Failure      503   {object}  apierror.Error  "SCOPE_EXCLUSION_MATCH_TIMEOUT: counting the matching assets ran out of time; nothing was saved"
 // @Router       /scope/exclusions/{id} [put]
 func (h *ScopeHandler) UpdateExclusion(w http.ResponseWriter, r *http.Request) {
 	exclusionID := chi.URLParam(r, "id")

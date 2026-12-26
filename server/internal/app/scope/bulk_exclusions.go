@@ -26,6 +26,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
+// CodeExclusionMatchTimeout is the error code of a count that ran out of time.
+const CodeExclusionMatchTimeout = "SCOPE_EXCLUSION_MATCH_TIMEOUT"
+
+// ErrExclusionMatchTimeout: counting the assets exclusions match ran out of
+// time. The count runs before anything is written, so nothing was saved.
+var ErrExclusionMatchTimeout = shared.NewDomainError(CodeExclusionMatchTimeout,
+	"Counting the matching assets took too long, so nothing was saved. Try again, or use a narrower exclusion.", shared.ErrQueryTimeout)
+
 // MaxBulkExclusions bounds one bulk request (as a bulk add).
 const MaxBulkExclusions = MaxBulkTargets
 

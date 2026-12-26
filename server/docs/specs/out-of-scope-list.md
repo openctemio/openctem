@@ -57,6 +57,9 @@ an inventory of 200,000 assets.
 - **R15.** With 200,000 assets, 5,000 rules and one rule that takes out 30,000 assets, the counts of a page of 25 rules
   arrive within 5 seconds and the list itself within 500 milliseconds on the reference machine.
 
+- **R16.** When counting what an exclusion matches runs out of time (15 seconds), saving or previewing it answers that
+  the count took too long, and nothing is saved.
+
 ## Acceptance scenarios
 
 1. **Sort by end date** (R7)
@@ -82,6 +85,11 @@ an inventory of 200,000 assets.
 7. **Another organization** (R6)
    - When a person asks for the count of another organization's rule
    - Then the answer leaves that id out
+
+8. **The count runs out of time** (R16)
+   - Given a count that does not finish in time
+   - When a person adds "Not ours" for one name or for many, or changes an exclusion to "Not ours"
+   - Then the answer is `503 SCOPE_EXCLUSION_MATCH_TIMEOUT`, no exclusion is added and the existing one is unchanged
 
 ## Permissions and isolation
 
@@ -123,4 +131,5 @@ None.
 | R6, R15 | `postgres`: `TestExclusionMatches_SameAsPatternMatch`, `TestHostSQL_ShortcutChangesNothing`, `TestExcludedByFilter`; `routes`: `TestScopeExclusionList_EndSortAndFilters_DB` |
 | R7, R8 | `routes`: `TestScopeExclusionList_EndSortAndFilters_DB` |
 | R11 | `scope` (domain): `TestCoveredExclusions` |
+| R16 | `routes`: `TestScopeExclusionSave_MatchTimeoutSavesNothing_DB`; `postgres`: `TestExclusionMatches_TimeoutIsNamed` |
 | R1 to R5, R9, R10, R12 | web, with the page |
