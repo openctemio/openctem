@@ -89,7 +89,7 @@ describe('ScanControls confirmations', () => {
       'Turn on the schedule of "Nightly recon"?'
     )
     expect(postMock).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Turn on schedule' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn schedule on' }))
     await waitFor(() => expect(postMock).toHaveBeenCalledWith('/api/v1/scans/s1/activate', {}))
   })
 
