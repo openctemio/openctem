@@ -168,7 +168,12 @@ export function useKnowledgeReaders(sourceId: string | null) {
   )
 }
 
-/** Reads the folders, the lists and the named file again after a change. */
+/**
+ * Reads the folders, the lists and the named file again after a change. A save
+ * may end after another organization was chosen: its cache is gone by then and
+ * SWR throws, though there is nothing left to read again. A failed read is not
+ * hidden here, the hook that reads shows it.
+ */
 export function useKnowledgeRefresh() {
   const { mutate } = useSWRConfig()
   return useCallback(
@@ -180,7 +185,7 @@ export function useKnowledgeRefresh() {
             key === `${BASE}/files` ||
             key.startsWith(`${BASE}/files?`) ||
             (fileId !== undefined && key.startsWith(fileUrl(fileId))))
-      ),
+      ).catch(() => undefined),
     [mutate]
   )
 }
