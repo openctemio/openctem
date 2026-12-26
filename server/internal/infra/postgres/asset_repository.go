@@ -178,6 +178,65 @@ func (r *AssetRepository) GetByIDs(ctx context.Context, tenantID shared.ID, ids 
 	return result, nil
 }
 
+// GetByIDsFollowingMerges is GetByID for many ids at once, keyed by the id
+// asked for: an id of an asset merged into another gives the surviving asset.
+// Everything stays inside the tenant, and a deleted asset is not returned.
+func (r *AssetRepository) GetByIDsFollowingMerges(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]*asset.Asset, error) {
+	found, err := r.GetByIDs(ctx, tenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[shared.ID]*asset.Asset, len(ids))
+	var missing []string
+	for _, id := range ids {
+		if a := found[id.String()]; a != nil {
+			out[id] = a
+		} else {
+			missing = append(missing, id.String())
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT a.alias_id::text, a.asset_id::text FROM asset_aliases a
+		JOIN assets t ON t.tenant_id = a.tenant_id AND t.id = a.asset_id AND t.deleted_at IS NULL
+		WHERE a.tenant_id = $1 AND a.alias_id = ANY($2::uuid[])`, tenantID.String(), pq.Array(missing))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read merged asset ids: %w", err)
+	}
+	defer rows.Close()
+	merged := map[shared.ID]shared.ID{}
+	survivors := make([]shared.ID, 0, len(missing))
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, fmt.Errorf("failed to scan a merged asset id: %w", err)
+		}
+		alias, err := shared.IDFromString(from)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read a merged asset id: %w", err)
+		}
+		survivor, err := shared.IDFromString(to)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read a surviving asset id: %w", err)
+		}
+		merged[alias] = survivor
+		survivors = append(survivors, survivor)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate merged asset ids: %w", err)
+	}
+	if found, err = r.GetByIDs(ctx, tenantID, survivors); err != nil {
+		return nil, err
+	}
+	for alias, survivor := range merged {
+		if a := found[survivor.String()]; a != nil {
+			out[alias] = a
+		}
+	}
+	return out, nil
+}
+
 // GetDisplayInfoByIDs returns id/name/type for the given assets of one tenant
 // in a single query. Unlike GetByID it skips the per-asset LATERAL finding
 // aggregate and the wide column list, which a caller that only labels rows

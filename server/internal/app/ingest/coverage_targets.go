@@ -3,9 +3,12 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 
 	"github.com/openctemio/contract/outcome"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -23,6 +26,40 @@ import (
 // came from a command that targeted one of targets.
 type coverageCandidateAssetRepo interface {
 	CoverageCandidateAssets(ctx context.Context, tenantID shared.ID, tool string, targets []string) ([]shared.ID, error)
+}
+
+// AssetBatchReader is implemented by the postgres asset repository: GetByID
+// for many ids, keyed by the id asked for.
+type AssetBatchReader interface {
+	GetByIDsFollowingMerges(ctx context.Context, tenantID shared.ID, ids []shared.ID) (map[shared.ID]*asset.Asset, error)
+}
+
+// judgedAssetsBatch is how many assets one query loads: each holds the whole
+// asset with its properties.
+const judgedAssetsBatch = 1000
+
+// judgedAssets loads the assets a run is judged on. When a batch cannot be
+// read it returns nothing: a run without covered assets closes nothing.
+func (s *Service) judgedAssets(ctx context.Context, tenantID shared.ID, ids []shared.ID) map[shared.ID]*asset.Asset {
+	out := make(map[shared.ID]*asset.Asset, len(ids))
+	batch, ok := s.assetRepo.(AssetBatchReader)
+	if !ok {
+		for _, id := range ids {
+			if a, err := s.assetRepo.GetByID(ctx, tenantID, id); err == nil && a != nil {
+				out[id] = a
+			}
+		}
+		return out
+	}
+	for part := range slices.Chunk(ids, judgedAssetsBatch) {
+		found, err := batch.GetByIDsFollowingMerges(ctx, tenantID, part)
+		if err != nil {
+			s.logger.Warn("coverage auto-resolve: the assets of the run could not be read, nothing is closed", "error", logger.SanitizeError(err))
+			return nil
+		}
+		maps.Copy(out, found)
+	}
+	return out
 }
 
 // resultTargetOutcomes returns the per-target outcomes a command result
@@ -170,6 +207,7 @@ func (s *Service) coveredRunAssets(ctx context.Context, tenantID, commandID shar
 		}
 	}
 	scope := newAlterScope(b)
+	assets := s.judgedAssets(ctx, tenantID, slices.Concat(touched, more))
 	out := make([]shared.ID, 0, len(touched)+len(more))
 	seen := make(map[shared.ID]bool, len(touched)+len(more))
 	keep := func(id shared.ID, ownHostOnly bool) {
@@ -177,8 +215,8 @@ func (s *Service) coveredRunAssets(ctx context.Context, tenantID, commandID shar
 			return
 		}
 		seen[id] = true
-		a, err := s.assetRepo.GetByID(ctx, tenantID, id)
-		if err != nil || a == nil || !scope.mayAlter(a) {
+		a := assets[id]
+		if a == nil || !scope.mayAlter(a) {
 			return
 		}
 		h, _ := parseLocator(a.Name())
