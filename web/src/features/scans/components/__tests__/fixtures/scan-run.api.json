@@ -29,7 +29,8 @@
       "findings_count": 3,
       "info_observations": 0,
       "findings_held": 0,
-      "findings_refused": 0
+      "findings_refused": 0,
+      "reports_not_saved": 0
     },
     {
       "id": "66666666-6666-4666-8666-666666666666",
@@ -44,7 +45,8 @@
       "findings_count": 0,
       "info_observations": 0,
       "findings_held": 0,
-      "findings_refused": 0
+      "findings_refused": 0,
+      "reports_not_saved": 0
     }
   ],
   "kind": "scan",
