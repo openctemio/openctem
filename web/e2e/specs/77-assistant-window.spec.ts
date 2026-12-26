@@ -88,7 +88,9 @@ for (const width of [1440, 1280, 768, 390]) {
     if (!phone) {
       const box = (await panel.boundingBox())!
       expect(box.width).toBe(400)
-      expect(Math.round(box.x + box.width)).toBe(width - 16)
+      // The page keeps room for its scrollbar; the window stands beside that.
+      const usable = await page.evaluate(() => document.documentElement.clientWidth)
+      expect(Math.round(box.x + box.width)).toBe(usable - 16)
       expect(box.y).toBeGreaterThanOrEqual(48 + 16)
       expect(await page.locator('[data-page-root]').boundingBox()).toEqual(before)
       await panel.getByRole('button', { name: 'Larger' }).click()
@@ -214,7 +216,9 @@ for (const width of [1440, 390]) {
     await page.goto('/findings')
     await page.waitForLoadState('networkidle')
     await expect(askButton(page)).toBeVisible()
-    const pager = page.locator('main [data-slot="data-table-pager"]')
+    const pager = page.locator(
+      width < 768 ? 'main [data-slot="phone-more-footer"]' : 'main [data-slot="data-table-pager"]'
+    )
     await expect(pager).toBeAttached()
     const content = page.locator('#content')
     expect(
