@@ -78,7 +78,7 @@ describe('the latest run in the scan panel', () => {
   })
 
   it.each([
-    [2, 1, 1, 'n/a', 'Shown after 3 finished runs'],
+    [2, 1, 1, 'Not yet', 'Shown after 3 finished runs'],
     [4, 3, 1, '75%', 'Partly done runs count as successful'],
     [0, 0, 0, 'No runs', null],
   ])('says why there is no success rate (%i runs)', (total, ok, failed, value, caption) => {

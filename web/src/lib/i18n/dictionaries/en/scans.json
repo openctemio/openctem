@@ -1893,7 +1893,6 @@
   "scans.list.emptyFiltered": "No scans match these filters",
   "scans.list.emptyFilteredHint": "Try removing a filter or clearing the search.",
   "scans.list.emptyHint": "Create one with New scan to scan once or on a schedule.",
-  "scans.list.notAvailable": "n/a",
   "scans.list.successRate": "Success rate",
   "scans.liveness.hintScanner": "This scan sweeps every address of its ranges. It can find the live hosts first and scan only those and the addresses your inventory knows.",
   "scans.liveness.hintWorkflow": "This scan sweeps every address of its ranges. Its workflow has a Host discovery step, so it can find the live hosts first and scan only those and the addresses your inventory knows.",

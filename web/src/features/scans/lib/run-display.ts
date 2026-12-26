@@ -148,7 +148,7 @@ export function successRateStat(
   if (counts.total === 0) return { value: t('scans.sheet.noRuns') }
   if (counts.successRate === null)
     return {
-      value: t('scans.list.notAvailable'),
+      value: t('scanDetail.fact.rateNotYet'),
       caption: t('scanDetail.fact.rateTooFew', undefined, { count: MIN_RUNS_FOR_RATE }),
     }
   return { value: `${counts.successRate}%`, caption: t('scanDetail.fact.rateNote') }
