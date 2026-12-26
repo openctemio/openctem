@@ -5,10 +5,10 @@ import type { LastModelChangeResponse } from '../types/settings.types'
 
 /** What the newest priority model did to the organization's open findings. */
 export function useLastModelChange(tenantIdOrSlug: string | undefined) {
-  const { data } = useSWR<LastModelChangeResponse>(
+  const { data, error, mutate } = useSWR<LastModelChangeResponse>(
     tenantIdOrSlug ? tenantEndpoints.lastModelChange() : null,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   )
-  return data?.change ?? null
+  return { change: data?.change ?? null, error: error as unknown, retry: () => void mutate() }
 }

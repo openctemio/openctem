@@ -12,6 +12,7 @@ import { PriorityClassBadge } from '@/features/findings/components/priority-clas
 import { assetDetailHref } from '@/features/findings/lib/asset-link'
 import {
   DataTable,
+  ErrorState,
   MetricStrip,
   SettingsBlock,
   SettingsSection,
@@ -34,11 +35,11 @@ const ALL_ASSETS_HREF = `/assets?${new URLSearchParams({
 /**
  * What the newest priority model did to the open findings, and the assets behind it
  * (API docs: architecture/scoring-versions.md, "Counted before the upgrade").
- * Nothing when no finding moved.
+ * Nothing when no finding moved; a failed read says so.
  */
 export function LastModelChangeSection({ tenantId }: { tenantId: string | undefined }) {
   const { t } = useTranslation()
-  const change = useLastModelChange(tenantId)
+  const { change, error, retry } = useLastModelChange(tenantId)
   const columns = useMemo<ColumnDef<ChangeAsset>[]>(
     () => [
       {
@@ -87,6 +88,14 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
     ],
     [t]
   )
+  if (!change && error) {
+    const title = t('riskScore.modelChange.titlePlain', 'Priority changes')
+    return (
+      <SettingsSection framed id="priority-model-change" title={title}>
+        <ErrorState title={title} error={error} onRetry={retry} />
+      </SettingsSection>
+    )
+  }
   if (!change) return null
   const p0Query = new URLSearchParams({
     p0_by_scoring_change: String(change.id),
@@ -136,7 +145,7 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
       }
     >
       <SettingsBlock divider={false}>
-        {/* metric-error-ok: the section is not drawn when its read fails */}
+        {/* metric-error-ok: a failed read is told above, in place of the figures */}
         <MetricStrip items={figures} />
         {!change.finished && (
           <p className="text-cap text-muted-foreground">
@@ -158,6 +167,8 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
               data={change.assets}
               getRowId={(a) => a.id}
               caption={assetsTitle}
+              error={error}
+              onRetry={retry}
               showToolbar={false}
               showSearch={false}
               showColumnToggle={false}
@@ -168,9 +179,13 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
                 <Link href={ALL_ASSETS_HREF}>
                   {change.limited
                     ? t('riskScore.modelChange.seeAllYours', 'See all')
-                    : t('riskScore.modelChange.seeAll', 'See all {count} assets', {
-                        count: change.assets_total,
-                      })}
+                    : t(
+                        'riskScore.modelChange.seeAll',
+                        'See all {count, plural, one {# asset} other {# assets}}',
+                        {
+                          count: change.assets_total,
+                        }
+                      )}
                 </Link>
               </Button>
             )}
