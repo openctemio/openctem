@@ -390,7 +390,10 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                     'mcp.consent.detailsDesc',
                     'Descriptions, addresses, code and recorded requests go to this application and its AI model, after known login data is removed.'
                   )}{' '}
-                  {t('mcp.details.warning', 'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.')}
+                  {t(
+                    'mcp.details.warning',
+                    'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.'
+                  )}
                 </p>
               </div>
             </div>

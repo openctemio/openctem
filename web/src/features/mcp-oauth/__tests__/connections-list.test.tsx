@@ -113,7 +113,10 @@ describe('ConnectionsList', () => {
     const onStopDetails = vi.fn(async () => {})
     render(
       <ConnectionsList
-        connections={[{ ...conn, finding_details: true }, { ...conn, id: 'g2' }]}
+        connections={[
+          { ...conn, finding_details: true },
+          { ...conn, id: 'g2' },
+        ]}
         isLoading={false}
         onRevoke={vi.fn()}
         onStopDetails={onStopDetails}

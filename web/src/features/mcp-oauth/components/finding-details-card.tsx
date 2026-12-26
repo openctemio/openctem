@@ -68,7 +68,10 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
               )}
             </p>
             <p className="text-muted-foreground text-sm">
-              {t('mcp.details.reconnect', 'People who are connected already have to connect again. The model under AI settings has its own switch.')}
+              {t(
+                'mcp.details.reconnect',
+                'People who are connected already have to connect again. The model under AI settings has its own switch.'
+              )}
             </p>
           </div>
           <Switch
@@ -95,7 +98,10 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         handleConfirm={() => save(true)}
       >
         <p className="text-muted-foreground text-sm">
-          {t('mcp.details.warning', 'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.')}
+          {t(
+            'mcp.details.warning',
+            'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.'
+          )}
         </p>
       </ConfirmDialog>
     </Card>
