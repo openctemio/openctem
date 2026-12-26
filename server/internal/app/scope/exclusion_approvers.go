@@ -13,8 +13,10 @@ import (
 
 // approversOfExclusions answers the organization's exclusion approvers and,
 // for each exclusion, those of them who can approve it: they see everything
-// it matches and did not ask for it. ok is false without a directory.
-func (s *Service) approversOfExclusions(ctx context.Context, tenantID shared.ID, exclusions []*scopedom.Exclusion) (all []scopedom.Approver, able [][]scopedom.Approver, ok bool, err error) {
+// it matches and did not ask for it. For those of which the reader misses some
+// (missing; nil to send notices, which no reader sees) only people with access
+// to all assets are named. ok is false without a directory.
+func (s *Service) approversOfExclusions(ctx context.Context, tenantID shared.ID, exclusions []*scopedom.Exclusion, missing []bool) (all []scopedom.Approver, able [][]scopedom.Approver, ok bool, err error) {
 	dir, ok := s.approvers.(ExclusionApproverDirectory)
 	if !ok {
 		return nil, nil, false, nil
@@ -25,7 +27,7 @@ func (s *Service) approversOfExclusions(ctx context.Context, tenantID shared.ID,
 	requesters := s.closingRequesters(ctx, tenantID, requesterScopes{}, exclusions)
 	reach, full := make([]entryReach, len(exclusions)), make([]bool, len(exclusions))
 	for i, e := range exclusions {
-		reach[i], full[i] = exclusionReach(e), requesters[i].waits
+		reach[i], full[i] = exclusionReach(e), requesters[i].waits || (missing != nil && missing[i])
 	}
 	able, err = s.approversOf(ctx, tenantID, reach, full, make([]bool, len(exclusions)), all)
 	if err != nil {
@@ -38,7 +40,8 @@ func (s *Service) approversOfExclusions(ctx context.Context, tenantID shared.ID,
 }
 
 // WaitingExclusionApprovers answers who can approve at least one of the
-// exclusions that wait, in the directory's order. waits is false when none
+// exclusions that wait, in the directory's order, as the caller may know it
+// (callerMissesSome). waits is false when none
 // of them waits, or when nobody can be named.
 func (s *Service) WaitingExclusionApprovers(ctx context.Context, tenantID string, exclusions []*scopedom.Exclusion) (people []scopedom.Approver, waits bool, err error) {
 	tid, err := shared.IDFromString(tenantID)
@@ -54,7 +57,11 @@ func (s *Service) WaitingExclusionApprovers(ctx context.Context, tenantID string
 	if len(pending) == 0 {
 		return nil, false, nil
 	}
-	all, able, ok, err := s.approversOfExclusions(ctx, tid, pending)
+	reach := make([]entryReach, len(pending))
+	for i, e := range pending {
+		reach[i] = exclusionReach(e)
+	}
+	all, able, ok, err := s.approversOfExclusions(ctx, tid, pending, s.callerMissesSome(ctx, tid, reach))
 	if err != nil || !ok {
 		return nil, false, err
 	}

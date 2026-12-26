@@ -28,6 +28,9 @@ already on the list but lifted or ended was called "already excluded", which is 
 - **R6.** The warning about a sensor's own addresses in a new scan stays until the exclusion is in effect.
 - **R7.** No text promises that nothing reaches what is out of scope. It says that no new scan starts, and that one that is
   already running may still finish: queued jobs are checked again when a sensor takes them, running ones are not.
+- **R8.** Whoever does not see every asset an entry reaches is told only of the approvers with access to all assets, for
+  targets and exclusions, in the answer, the list and a reminder. The answer is the same when nothing matches, so it does
+  not tell that a hidden asset exists. Others who can approve it still get the notice and can approve it.
 
 ## Acceptance scenarios
 
@@ -58,6 +61,10 @@ already on the list but lifted or ended was called "already excluded", which is 
    - Given a target range that covers a sensor's resolver
    - When its exclusion waits
    - Then the warning stays
+8. **A hidden asset is not told** (R8)
+   - Given a member who does not see an asset, an approver with limited access who does, and an entry for its exact name
+   - When the member asks for it, reads it, lists it or sends a reminder
+   - Then every answer equals the one for a name that matches nothing, and that approver can approve it
 
 ## Permissions and isolation
 
@@ -98,4 +105,5 @@ None.
 | R3 | web: `mark-out-of-scope-action.test.tsx`, `scope-exclusion-suggestions.test.tsx`, `edge-label.test.tsx` |
 | R4, R5 | web: `mark-out-of-scope-action.test.tsx` |
 | R6 | web: `targets-step.test.tsx` |
+| R8 | `routes`: `TestScopeTargetFullAccessApproval_TellsNothing_DB`, `TestScopeApprovers_ReaderLearnsNothing_DB` |
 | R7 | web: `edge-label.test.tsx`, `mark-out-of-scope-action.test.tsx` |
