@@ -51,6 +51,9 @@ const gateway: AISettings = {
   model: 'llama3',
   key: { set: true, last4: '6789' },
 }
+// jsdom has no layout: the popover takes its field for scrolled away and hides the list.
+const names = () => screen.queryAllByRole('option', { hidden: true }).map((o) => o.textContent)
+const pressSave = () => userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
 const openAdvanced = () => userEvent.click(screen.getByRole('button', { name: 'Advanced' }))
 
 describe('AI source', () => {
@@ -66,7 +69,6 @@ describe('AI source', () => {
     expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: /Own provider/ }))
     expect(screen.getByLabelText('API key')).toHaveAttribute('type', 'password')
-    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
   })
 
   it('shows a saved key only as set, last four and date, never the key', () => {
@@ -88,7 +90,15 @@ describe('AI source', () => {
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeEnabled()
   })
 
-  it('names only what is missing, at its field', async () => {
+  it('asks for provider, address, key and model, in this order', () => {
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    const order = ['Provider', 'Base URL', 'API key', 'Model'].map((l) => screen.getByLabelText(l))
+    order.slice(1).forEach((el, i) => {
+      expect(order[i].compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+  })
+
+  it('a fresh form is not red; a field left empty is, and only that one', async () => {
     render(
       <AISourceCard
         settings={{ ...base, source: 'own', provider: 'openai_compatible' }}
@@ -98,16 +108,30 @@ describe('AI source', () => {
     )
     const model = screen.getByLabelText('Model')
     const address = screen.getByLabelText('Base URL')
-    expect(model).toHaveAccessibleDescription(/Choose a model\./)
+    for (const field of [model, address]) expect(field).not.toBeInvalid()
+    await userEvent.click(address)
+    await userEvent.click(screen.getByLabelText('API key'))
     expect(address).toHaveAccessibleDescription(/Enter the base URL\./)
+    expect(model).not.toBeInvalid()
     await userEvent.type(address, 'https://llm.example.com/v1')
     expect(screen.queryByText('Enter the base URL.')).toBeNull()
     expect(address).not.toBeInvalid()
-    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
-    expect(model).toBeInvalid()
-    await userEvent.type(model, 'llama3')
-    expect(screen.queryByText('Choose a model.')).toBeNull()
-    expect(screen.getByRole('button', { name: /Save changes/ })).toBeEnabled()
+  })
+
+  it('Save with something missing saves nothing, names it and goes there', async () => {
+    render(<AISourceCard settings={base} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('radio', { name: /Own provider/ }))
+    expect(screen.queryByText('Choose a provider.')).toBeNull()
+    await pressSave()
+    expect(screen.getByText('Choose a provider.')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'OpenAI-compatible server' }))
+    await userEvent.type(screen.getByLabelText('Base URL'), 'https://llm.example.com/v1')
+    await pressSave()
+    expect(screen.getByLabelText('Model')).toHaveFocus()
+    expect(screen.getByLabelText('Model')).toHaveAccessibleDescription(/Choose a model\./)
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('says what happens to the key, at its field', async () => {
@@ -256,7 +280,10 @@ describe('AI source', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Google Gemini' }))
     expect(screen.getByText(/saved key belongs to the previous provider/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+    await pressSave()
+    expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
+    expect(screen.getByLabelText('API key')).toHaveFocus()
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('keeps the limits and the sign-in under Advanced, and sends only what changed', async () => {
@@ -290,15 +317,16 @@ describe('AI source', () => {
     const address = screen.getByLabelText('Base URL')
     await userEvent.clear(address)
     await userEvent.type(address, 'https://other.example.com/v1')
+    await userEvent.click(save())
     expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
-    expect(save()).toBeDisabled()
+    expect(update).not.toHaveBeenCalled()
     await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
-    expect(save()).toBeEnabled()
+    expect(screen.queryByText('Enter the key again.')).toBeNull()
     await userEvent.clear(screen.getByLabelText('API key'))
     await openAdvanced()
     await userEvent.click(screen.getByRole('combobox', { name: 'Sign-in' }))
     await userEvent.click(await screen.findByRole('option', { name: 'No key' }))
-    expect(save()).toBeEnabled()
+    expect(screen.queryByText('Enter the key again.')).toBeNull()
     expect(screen.getByLabelText('API key')).toBeDisabled()
   })
 
@@ -327,7 +355,10 @@ describe('AI source', () => {
 
     await userEvent.type(screen.getByLabelText('Base URL'), '/other')
     await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(screen.queryByText(/Enter the extra headers again/)).toBeNull()
+    await pressSave()
     expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
+    expect(update).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Change' }))
     expect(screen.getByLabelText('Header name 1')).toHaveValue('x-gateway-key')
@@ -370,6 +401,7 @@ describe('AI source', () => {
     expect(screen.getByText(/CN=Example Root, valid until/)).toBeInTheDocument()
     expect(screen.getByText(/CN=Old Root, expired on/)).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Certificate authority'), 'NEW')
+    await pressSave()
     expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
     await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
@@ -401,13 +433,17 @@ describe('AI source', () => {
     render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
     expect(await screen.findByText(/The address works/)).toBeInTheDocument()
-    const field = screen.getByLabelText('Model') as HTMLInputElement
-    const names = () => [...(field.list?.options ?? [])].map((o) => o.value)
+    const field = screen.getByLabelText('Model')
+    await userEvent.click(field)
     expect(names()).toEqual(['org/large', 'org/small'])
+    expect(testProvider).toHaveBeenCalledTimes(1)
     await userEvent.type(field, 'org/small')
     expect(field).toHaveValue('org/small')
     await userEvent.type(screen.getByLabelText('Base URL'), '/other')
+    // The saved key is not for this address: nothing is read.
+    await userEvent.click(field)
     expect(names()).toEqual([])
+    expect(testProvider).toHaveBeenCalledTimes(1)
   })
 
   it('takes the only model of the server, and says when a finding does not fit', async () => {
@@ -452,6 +488,59 @@ describe('AI source', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('reads the names with the values of the form, without a question, when the list is opened', async () => {
+    testProvider.mockResolvedValue({ ok: false, code: 'choose_model', models: ['a', 'b'] })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    const address = screen.getByLabelText('Base URL')
+    await userEvent.clear(address)
+    await userEvent.type(address, 'https://other.example.com/v1')
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    expect(testProvider).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(await screen.findByText('b')).toBeInTheDocument()
+    expect(testProvider).toHaveBeenCalledExactlyOnceWith({
+      provider: 'openai_compatible',
+      base_url: 'https://other.example.com/v1',
+      api_key: 'sk-fake-0123456789',
+      models_only: true,
+    })
+    expect(screen.getByLabelText('Model')).toHaveValue('llama3')
+  })
+
+  it.each([
+    ['auth_failed', /refused the key/],
+    ['blocked_address', /cannot be used/],
+    ['timeout', /did not answer in time/],
+  ])('says why there are no names, and takes a typed one: %s', async (code, text) => {
+    testProvider.mockResolvedValue({ ok: false, code, models: [] })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    const field = screen.getByLabelText('Model')
+    await userEvent.click(field)
+    expect(await screen.findByText(text)).toHaveTextContent(/You can still type the name\./)
+    await userEvent.type(field, 'mine')
+    expect(field).toHaveValue('mine')
+    expect(testProvider).toHaveBeenCalledTimes(1)
+  })
+
+  it('a removed key is not used to test or to read the names', async () => {
+    testProvider.mockResolvedValue({ ok: false, code: 'choose_model', models: [] })
+    render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Remove the saved key' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    expect(testProvider).toHaveBeenCalledWith(expect.objectContaining({ api_key: '' }))
+  })
+
+  it('a test that ends later keeps the name typed meanwhile', async () => {
+    let answer: (v: unknown) => void = () => {}
+    testProvider.mockReturnValue(new Promise((done) => (answer = done)))
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    await userEvent.type(screen.getByLabelText('Model'), 'mine')
+    answer({ ok: true, code: 'ok', model: 'only', models: ['only'] })
+    expect(await screen.findByText(/Connected/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Model')).toHaveValue('mine')
+  })
+
   it('disables Own provider when the platform forbids it, and warns when it was in use', () => {
     const { unmount } = render(
       <AISourceCard settings={{ ...base, own_provider_allowed: false }} canEdit onSaved={vi.fn()} />
@@ -494,7 +583,8 @@ describe('AI source', () => {
       expect(
         screen.getByText('Requests go to https://api.groq.com/openai/v1/chat/completions')
       ).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await pressSave()
+      expect(update).not.toHaveBeenCalled()
       await userEvent.type(screen.getByLabelText('API key'), 'gsk-fake-0123456789')
       await userEvent.click(screen.getByRole('button', { name: /Save changes/ }))
       await waitFor(() =>
@@ -527,11 +617,14 @@ describe('AI source', () => {
       await choose('Amazon Bedrock')
       expect(screen.getByText(/Only an API key works for now, and it can expire/)).toBeVisible()
       await userEvent.type(screen.getByLabelText('API key'), 'bedrock-fake-0123456789')
-      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      expect(screen.queryByText('Required.')).toBeNull()
+      await pressSave()
+      expect(update).not.toHaveBeenCalled()
       expect(screen.getByLabelText('AWS region')).toHaveAccessibleDescription(/Required\./)
       await userEvent.type(screen.getByLabelText('AWS region'), 'x.example.com/')
       expect(screen.getByText('Letters, digits and - only.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
+      await pressSave()
+      expect(update).not.toHaveBeenCalled()
       await userEvent.clear(screen.getByLabelText('AWS region'))
       await userEvent.type(screen.getByLabelText('AWS region'), 'eu-west-1')
       expect(

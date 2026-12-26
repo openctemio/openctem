@@ -196,3 +196,21 @@ func TestPlatformAITest_NamesTheFormat(t *testing.T) {
 		}
 	}
 }
+
+// models_only reaches the tester, and belongs to a test only.
+func TestPlatformAITest_ModelsOnly(t *testing.T) {
+	h, _ := aiHandler(t, &fakeGate{})
+	var got platformai.Platform
+	h.AI.SetTester(func(_ context.Context, p platformai.Platform) (platformai.TestAnswer, error) {
+		got = p
+		return platformai.TestAnswer{ChooseModel: true, Models: []string{"a", "b"}}, nil
+	})
+	rec := httptest.NewRecorder()
+	h.TestPlatformAI(rec, superAdminRequest(t, http.MethodPost, aiPath+"/test", `{"provider":"claude","api_key":"sk-fake-0123456789","models_only":true}`))
+	if rec.Code != http.StatusOK || !got.ModelsOnly || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := aiPut(t, h, `{"provider":"claude","models_only":true,"reason":"x","version":0}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a save takes it: %d", rec.Code)
+	}
+}

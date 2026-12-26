@@ -172,6 +172,9 @@ type Update struct {
 	Headers *map[string]string
 	// CAPEM: see tenant.AISettings.
 	CAPEM *string
+	// ModelsOnly lets Test read the names of the models and ask no question; Model
+	// plays no part. A save does not use it.
+	ModelsOnly bool
 }
 
 // headers settles the extra headers of next. SECURITY: their values are secrets
@@ -643,13 +646,16 @@ func (s *Service) Test(ctx context.Context, tenantID string, in Update, actx aud
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionAISettingsTested, audit.ResourceTypeTenant, tenantID).
 		WithMetadata("provider", string(next.Provider)).WithMetadata("base_url", llm.ShownAddress(next.BaseURL)).
 		WithMetadata("saved_values", in.APIKey == nil && next.ModelOverride == cur.ModelOverride && sameDestination(cur, next)).
-		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).
+		WithMetadata("ok", res.OK).WithMetadata("code", res.Code).WithMetadata("models_only", in.ModelsOnly).
 		WithMessage("The organization's own AI provider was tested"))
 	return res, nil
 }
 
 func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in Update) TestResult {
 	provider, baseURL, model := string(next.Provider), next.BaseURL, next.ModelOverride
+	if in.ModelsOnly {
+		model = ""
+	}
 	if !next.Provider.IsValid() || (model != "" && !validModel(model)) {
 		return TestResult{Code: TestNotConfigured}
 	}
@@ -703,7 +709,8 @@ func (s *Service) runTest(ctx context.Context, cur, next tenant.AISettings, in U
 	spec := llm.Spec{Provider: provider, Model: model, APIKey: key, BaseURL: baseURL,
 		SignIn: next.SignIn, Headers: headers, Roots: roots, AnswerTime: time.Duration(next.AnswerSeconds) * time.Second,
 		// SECURITY: a stored key or header is for the provider it was entered for.
-		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil)}
+		FindFormat: (key == "" || in.APIKey != nil) && (len(headers) == 0 || in.Headers != nil),
+		ModelsOnly: in.ModelsOnly}
 	cctx, cancel := context.WithTimeout(ctx, llm.CheckTime(spec))
 	defer cancel()
 	got, err := llm.Check(cctx, s.builder.BuildPlatformProvider, spec)
