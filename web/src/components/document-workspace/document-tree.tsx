@@ -12,6 +12,7 @@ import { ChevronRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { STATUS_TONE_TEXT } from '@/lib/status-colors'
 import { cn } from '@/lib/utils'
 import { toDisplayText } from '@/lib/untrusted-text'
 
@@ -37,7 +38,7 @@ export interface TreeFolder {
 
 const TONE: Record<StateTone, string> = {
   muted: 'text-muted-foreground',
-  warning: 'text-st-accepted-fg',
+  warning: STATUS_TONE_TEXT.accepted,
   destructive: 'text-destructive',
 }
 

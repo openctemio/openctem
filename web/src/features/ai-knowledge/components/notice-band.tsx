@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { STATUS_TONE_BG, STATUS_TONE_TEXT } from '@/lib/status-colors'
 import { cn } from '@/lib/utils'
 
 /** A line above the text: what happened, and what can be done about it. */
@@ -19,7 +20,7 @@ export function NoticeBand({
       role={tone === 'plain' ? 'note' : 'alert'}
       className={cn(
         'flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-dense',
-        tone === 'warning' && 'bg-st-accepted-bg text-st-accepted-fg',
+        tone === 'warning' && [STATUS_TONE_BG.accepted, STATUS_TONE_TEXT.accepted],
         tone === 'danger' && 'bg-tone-danger-bg text-tone-danger-fg',
         tone === 'plain' && 'bg-muted'
       )}

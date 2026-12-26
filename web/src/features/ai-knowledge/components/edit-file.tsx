@@ -20,6 +20,7 @@ import {
   readCopy,
   type StoredCopy,
 } from '@/components/document-workspace/lib/unsaved-copy'
+import { useCalm } from '@/components/document-workspace/lib/use-calm'
 import { TextCompare, useComparison } from '@/components/document-workspace/text-compare'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
@@ -208,6 +209,7 @@ export function EditFile({
     }
   }, [target])
 
+  const count = useCalm((text) => setKb(bytesOf(text)), doc.key)
   const change = useCallback(
     (text: string) => {
       const me = now.current
@@ -218,10 +220,10 @@ export function EditFile({
         calls.current.onTitle(doc.key, me.title)
       }
       setEmpty(text === '')
-      setKb(bytesOf(text))
+      count(text)
       saver.current?.edit(me.title, text)
     },
-    [doc.key, untitled]
+    [count, doc.key, untitled]
   )
 
   // What the text starts with: the editor comes later than the page.
@@ -381,7 +383,7 @@ export function EditFile({
         >
           {t(
             'settings.ai.knowledge.conflict.hint',
-            'Your text is not saved. Choose which one stays.'
+            'Your text is not saved until you choose which one stays.'
           )}
         </NoticeBand>
       )}
@@ -417,7 +419,7 @@ export function EditFile({
         >
           {t(
             'settings.ai.knowledge.copy.hint',
-            'It was kept in this browser. Undo brings back what is here now.'
+            'It was kept in this browser, and Undo brings back the current text.'
           )}
         </NoticeBand>
       )}
@@ -474,7 +476,7 @@ export function EditFile({
         <div className="flex items-center gap-2 border-b px-4 py-1.5 text-dense">
           <Label id={`folder-${doc.key}`}>{t('settings.ai.knowledge.move.to', 'Folder')}</Label>
           <Select value={doc.folderId} onValueChange={(id) => onFolder(doc.key, id)}>
-            <SelectTrigger aria-labelledby={`folder-${doc.key}`} className="w-auto min-w-40">
+            <SelectTrigger aria-labelledby={`folder-${doc.key}`} className="w-auto">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -548,9 +550,7 @@ export function EditFile({
           mode={mode}
           onMode={onMode}
           banner={banner}
-          whenEmpty={
-            <TemplateList onPick={(id) => putText(templateText(id, locale))} />
-          }
+          whenEmpty={<TemplateList onPick={(id) => putText(templateText(id, locale))} />}
         />
       )}
       {active && bar && !hidden ? (
@@ -631,7 +631,7 @@ export function EditFile({
           file && file.versions.length > 0
             ? t(
                 'settings.ai.knowledge.discardDesc',
-                'Its text is lost. The versions of the file stay.'
+                'Its text is lost, but the versions of the file stay.'
               )
             : t('settings.ai.knowledge.discardNew', 'The file has no version yet, so it goes too.')
         }

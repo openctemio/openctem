@@ -210,7 +210,7 @@ export function OpenFile(props: OpenFileProps) {
       >
         {t(
           'settings.ai.knowledge.closed.hint',
-          'Since {time}. Ask them, or a member of the folder’s teams.',
+          'Since {time}; ask them or a member of the folder’s teams.',
           {
             time: formatDateTime(file.draft.updated_at),
           }
@@ -362,7 +362,7 @@ export function OpenFile(props: OpenFileProps) {
         title={t('settings.ai.knowledge.history.replaceTitle', 'Replace the draft?')}
         desc={t(
           'settings.ai.knowledge.history.replaceDesc',
-          'Version {version} takes its place. The draft’s text is lost.',
+          'Version {version} takes its place, and the draft’s text is lost.',
           { version: restoring?.version ?? 0 }
         )}
         confirmText={t('settings.ai.knowledge.history.replace', 'Replace draft')}
@@ -449,10 +449,7 @@ function ReviewFile({
             'The text changed while you were reading'
           )}
         >
-          {t(
-            'settings.ai.knowledge.review.changedHint',
-            'This is the new text. Read it, then decide.'
-          )}
+          {t('settings.ai.knowledge.review.changedHint', 'Read the new text below, then decide.')}
         </NoticeBand>
       )}
       <NoticeBand
@@ -471,11 +468,13 @@ function ReviewFile({
         })}
       </NoticeBand>
       <VersionText fileId={file.id} version={waiting} />
-      <div className="border-t px-4 py-2 text-dense text-muted-foreground">
-        {t(
-          'settings.ai.knowledge.review.exact',
-          'Approving approves exactly the text, file name and folder shown here.'
-        )}
+      <div className="border-t px-4 py-2">
+        <p className="text-dense text-muted-foreground">
+          {t(
+            'settings.ai.knowledge.review.exact',
+            'Approving approves exactly the text, file name and folder shown here.'
+          )}
+        </p>
       </div>
       <ReasonConfirmDialog
         open={rejecting}
@@ -483,7 +482,7 @@ function ReviewFile({
         title={t('settings.ai.knowledge.review.rejectTitle', 'Reject this text?')}
         description={t(
           'settings.ai.knowledge.review.rejectDesc',
-          'The writer sees the reason beside the text. A version in use stays in use.'
+          'The writer sees the reason beside the text, and a version in use stays in use.'
         )}
         reasonLabel={t('settings.ai.knowledge.review.reason', 'What should change')}
         maxLength={500}
@@ -502,7 +501,7 @@ function ReviewFile({
         title={t('settings.ai.knowledge.review.heldTitle', 'Approve it anyway?')}
         desc={t(
           'settings.ai.knowledge.review.heldDesc',
-          'Some of this text reads like instructions to an AI. Approve only what is a plain fact.'
+          'Some of this text reads like instructions to an AI, so approve only plain facts.'
         )}
         confirmText={t('settings.ai.knowledge.review.approve', 'Approve')}
         audited

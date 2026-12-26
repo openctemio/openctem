@@ -61,7 +61,7 @@ export function FileFacts({
         {readers && readers.length > 0 && (
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="link" size="inline" className="text-dense font-normal">
+              <Button variant="link" size="inline" className="font-normal">
                 {t(
                   'settings.ai.knowledge.facts.readers',
                   '{count, plural, one {# AI agent reads this folder} other {# AI agents read this folder}}',

@@ -35,6 +35,7 @@ import {
 } from '@codemirror/view'
 
 import { applyMarkdownCommand, type MarkdownCommandId } from '@/lib/markdown-commands'
+import { statusToneVars } from '@/lib/status-colors'
 
 export interface CodeEditorHandle {
   command: (id: MarkdownCommandId) => void
@@ -107,6 +108,8 @@ const colours = ViewPlugin.fromClass(
   { decorations: (p) => p.decorations }
 )
 
+const amber = statusToneVars('accepted')
+
 const look = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--foreground)' },
   '&.cm-focused': { outline: 'none' },
@@ -129,8 +132,8 @@ const look = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted-foreground)' },
   '.cm-md-heading': { color: 'var(--signal-text)', fontWeight: '700' },
   '.cm-md-strong': { fontWeight: '700' },
-  '.cm-md-code': { color: 'var(--st-accepted-fg)' },
-  '.cm-md-mark': { color: 'var(--st-accepted-fg)' },
+  '.cm-md-code': { color: amber.fg },
+  '.cm-md-mark': { color: amber.fg },
 })
 
 /** Letters measured before a late font arrives would misplace the caret. */

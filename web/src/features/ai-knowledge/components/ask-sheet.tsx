@@ -26,7 +26,9 @@ import { EmptyState } from '@/features/shared'
 import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { useAIAgents } from '@/features/ai-triage/api/use-ai-agents'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { STATUS_TONE_TEXT } from '@/lib/status-colors'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
+import { cn } from '@/lib/utils'
 
 import { knowledge, type KnowledgeHit } from '../api/use-ai-knowledge'
 
@@ -156,7 +158,7 @@ export function AskSheet({
                     <p className="flex flex-wrap items-baseline justify-between gap-2 text-body font-medium">
                       <span className="min-w-0 break-words">{toDisplayText(h.document_title)}</span>
                       {h.draft && (
-                        <span className="text-cap text-st-accepted-fg">
+                        <span className={cn('text-cap', STATUS_TONE_TEXT.accepted)}>
                           {t('settings.ai.knowledge.state.draft', 'Draft')}
                         </span>
                       )}

@@ -395,11 +395,11 @@ describe('knowledge workspace', () => {
     })
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Add files' }))
-    await waitFor(() => expect(within(dialog).getAllByText('Saved as a draft')).toHaveLength(2))
+    await within(dialog).findByRole('button', { name: 'Done' })
+    expect(within(dialog).getAllByText('Saved as a draft')).toHaveLength(2)
     expect(within(dialog).getByText('Larger than 256 KB')).toBeInTheDocument()
     expect(within(dialog).getByText('Not UTF-8 text. Save it as UTF-8.')).toBeInTheDocument()
     expect(within(dialog).getByText(/facts an AI looks up/)).toBeInTheDocument()
-    await within(dialog).findByRole('button', { name: 'Done' })
     expect(sent('POST', '/files').map((c) => (c.body as { title: string }).title)).toEqual([
       'one.md',
       'two.txt',

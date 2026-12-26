@@ -58,6 +58,8 @@ const buttonVariants = cva(
         xs: 'size-control-xs',
         // A segment inside a bordered 32 track (36 below 768): ViewSwitcher.
         'icon-seg': 'size-control-seg max-md:size-control-touch-seg',
+        // The same segment with words in it.
+        seg: 'h-control-seg px-2.5 max-md:h-control-touch-seg',
       },
     },
     defaultVariants: {

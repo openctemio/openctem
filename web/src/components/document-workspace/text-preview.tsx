@@ -25,7 +25,7 @@ const LOOK = cn(
   'grid gap-4 [&>*]:min-w-0',
   '[&_.wmde-markdown]:bg-transparent! [&_.wmde-markdown]:font-sans! [&_.wmde-markdown]:text-body! [&_.wmde-markdown]:leading-relaxed! [&_.wmde-markdown]:text-foreground!',
   '[&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:border-0! [&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:pb-0! [&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:mb-2! [&_.wmde-markdown_:is(h1,h2,h3,h4,h5,h6)]:font-semibold!',
-  '[&_.wmde-markdown_h1]:text-xl! [&_.wmde-markdown_h2]:text-section! [&_.wmde-markdown_:is(h3,h4,h5,h6)]:text-body!',
+  '[&_.wmde-markdown_h1]:text-dialog! [&_.wmde-markdown_h2]:text-section! [&_.wmde-markdown_:is(h3,h4,h5,h6)]:text-body!',
   '[&_.wmde-markdown_:is(p,ul,ol,table,pre,blockquote)]:mb-3!',
   '[&_.wmde-markdown_ul]:list-disc! [&_.wmde-markdown_ol]:list-decimal! [&_.wmde-markdown_:is(ul,ol)]:ps-6!',
   '[&_.wmde-markdown_:is(th,td)]:border-border! [&_.wmde-markdown_:is(th,td)]:text-start! [&_.wmde-markdown_tr]:border-border! [&_.wmde-markdown_tr]:bg-transparent!',

@@ -1,12 +1,13 @@
 'use client'
 
-/** Two texts side by side, changed words marked; on a narrow screen one under the other. */
+/** Two texts side by side, changed words marked; in a narrow pane one under the other. */
 
 import { useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import { STATUS_TONE_BG } from '@/lib/status-colors'
 import { cn } from '@/lib/utils'
 
 import { diffLines, foldSame, type DiffRow, type DiffSide } from './lib/line-diff'
@@ -15,14 +16,14 @@ const AROUND = 3
 
 function Side({ side, changed, tone }: { side?: DiffSide; changed: boolean; tone: 'old' | 'new' }) {
   const { t } = useTranslation()
-  const fill = tone === 'old' ? 'bg-tone-danger-bg' : 'bg-st-resolved-bg'
+  const fill = tone === 'old' ? 'bg-tone-danger-bg' : STATUS_TONE_BG.resolved
   const word = tone === 'old' ? 'bg-destructive/20' : 'bg-success/20'
   return (
     <div
       className={cn(
         'flex min-w-0 gap-3 px-3 font-mono text-dense leading-6',
         changed && side && fill,
-        !side && 'bg-muted/40 max-md:hidden'
+        !side && 'bg-muted/40 @max-[45rem]:hidden'
       )}
     >
       <span aria-hidden className="w-8 shrink-0 select-none text-end text-muted-foreground">
@@ -52,10 +53,13 @@ function Side({ side, changed, tone }: { side?: DiffSide; changed: boolean; tone
 
 function Row({ row }: { row: DiffRow }) {
   return (
-    <div className="grid grid-cols-2 max-md:grid-cols-1">
+    <div className="grid grid-cols-2 @max-[45rem]:grid-cols-1">
       <Side side={row.left} changed={row.kind !== 'same'} tone="old" />
       <div
-        className={cn('min-w-0 border-s max-md:border-s-0', row.kind === 'same' && 'max-md:hidden')}
+        className={cn(
+          'min-w-0 border-s @max-[45rem]:border-s-0',
+          row.kind === 'same' && '@max-[45rem]:hidden'
+        )}
       >
         <Side side={row.right} changed={row.kind !== 'same'} tone="new" />
       </div>
@@ -106,8 +110,8 @@ export function TextCompare({
       />
     )
   return (
-    <div className="min-h-0 flex-1 overflow-auto" data-slot="text-compare">
-      <div className="sticky top-0 z-10 grid grid-cols-2 border-b bg-card text-dense font-semibold max-md:hidden">
+    <div className="@container min-h-0 flex-1 overflow-auto" data-slot="text-compare">
+      <div className="sticky top-0 z-10 grid grid-cols-2 border-b bg-card text-dense font-semibold @max-[45rem]:hidden">
         <span className="truncate px-3 py-1.5">{leftLabel}</span>
         <span className="truncate border-s px-3 py-1.5">{rightLabel}</span>
       </div>

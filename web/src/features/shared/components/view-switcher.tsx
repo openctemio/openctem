@@ -49,7 +49,6 @@ export function ViewSwitcher<T extends string>({
                 type="button"
                 variant={value === v ? 'secondary' : 'ghost'}
                 size="icon-seg"
-
                 aria-label={label}
                 aria-pressed={value === v}
                 onClick={() => onChange(v)}
@@ -64,8 +63,7 @@ export function ViewSwitcher<T extends string>({
             key={v}
             type="button"
             variant={value === v ? 'secondary' : 'ghost'}
-            size="sm"
-            className="h-full px-2.5"
+            size="seg"
             aria-pressed={value === v}
             onClick={() => onChange(v)}
           >

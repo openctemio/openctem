@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import type { CodeEditorHandle } from './code-editor'
 import { scrollTogether } from './lib/scroll-together'
 import { TextPreview } from './text-preview'
+import { useCalm } from './lib/use-calm'
 
 const CodeEditor = dynamic(() => loadPart(() => import('./code-editor')), {
   ssr: false,
@@ -109,6 +110,7 @@ export function DocumentEditor({
   const [text, setText] = useState(initialText)
   const [can, setCan] = useState({ undo: false, redo: false })
   const shownText = useDeferredValue(text)
+  const show = useCalm(setText, docKey)
 
   const [seenKey, setSeenKey] = useState(docKey)
   if (seenKey !== docKey) {
@@ -210,10 +212,12 @@ export function DocumentEditor({
               ref={setHandle}
               initialText={initialText}
               onChange={(v) => {
-                setText(v)
+                show(v)
                 onChange(v)
               }}
-              onHistory={setCan}
+              onHistory={(now) =>
+                setCan((was) => (was.undo === now.undo && was.redo === now.redo ? was : now))
+              }
               shortcuts={shortcuts}
               label={label}
               placeholder={placeholder}

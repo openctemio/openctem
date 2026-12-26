@@ -140,10 +140,7 @@ export function AddFilesDialog({
             )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'settings.ai.knowledge.add.desc',
-              'Each becomes a draft. AI reads none until approved.'
-            )}
+            {t('settings.ai.knowledge.add.desc', 'AI reads each file once it is approved.')}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">

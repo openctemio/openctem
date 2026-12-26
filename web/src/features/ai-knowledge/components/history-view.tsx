@@ -21,6 +21,7 @@ import { EmptyState, ErrorState } from '@/features/shared'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { formatDateTime } from '@/lib/app-locale'
+import { STATUS_TONE_TEXT } from '@/lib/status-colors'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 
@@ -305,7 +306,7 @@ export function VersionText({ fileId, version }: { fileId: string; version: Know
       className="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:px-4"
     >
       {notes.map((n, i) => (
-        <p key={i} className="mb-3 text-dense text-st-accepted-fg">
+        <p key={i} className={cn('mb-3 text-dense', STATUS_TONE_TEXT.accepted)}>
           {n}
         </p>
       ))}
@@ -348,7 +349,7 @@ function Compare({
   }
   const choice = (side: 'left' | 'right', aria: string) => (
     <Select value={pair[side]} onValueChange={(id) => onPair({ ...pair, [side]: id })}>
-      <SelectTrigger aria-label={aria} className="w-auto min-w-32">
+      <SelectTrigger aria-label={aria} className="w-auto">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

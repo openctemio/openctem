@@ -161,7 +161,7 @@ export function FolderDialog({
                     label: t('settings.ai.knowledge.folder.sensitive', 'Sensitive'),
                     hint: t(
                       'settings.ai.knowledge.folder.sensitiveHint',
-                      'Such as open weaknesses. Only AI agents allowed sensitive text read it.'
+                      'Such as open weaknesses; only AI agents allowed sensitive text read it.'
                     ),
                   },
                 ]}
@@ -180,8 +180,8 @@ export function FolderDialog({
             </Button>
           </DialogFooter>
         </form>
-        {prompt}
       </DialogContent>
+      {prompt}
     </Dialog>
   )
 }
@@ -254,8 +254,8 @@ export function RenameDialog({
             </Button>
           </DialogFooter>
         </form>
-        {prompt}
       </DialogContent>
+      {prompt}
     </Dialog>
   )
 }

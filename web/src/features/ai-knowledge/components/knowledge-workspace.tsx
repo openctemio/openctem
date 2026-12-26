@@ -445,7 +445,7 @@ function Workspace({ owner }: { owner: CopyOwner }) {
         <BookOpen aria-hidden className="size-6 text-muted-foreground" />
         <h2 className="text-section">
           {canManage
-            ? t('settings.ai.knowledge.start.title', 'Write what AI needs to know about this place')
+            ? t('settings.ai.knowledge.start.title', 'Write what AI should know')
             : t('settings.ai.knowledge.start.reader', 'There is nothing to read yet')}
         </h2>
         {canManage && (
