@@ -51,6 +51,12 @@ permissions (`internal/app/exposure/leaked_accounts.go`):
 - without `write` it cannot be added, changed or deleted there (403; one item of
   a bulk ingest is refused with its reason).
 
+The kind (`credential_leaked`) is wider than imported accounts. It also holds
+keys and passwords that detection rules find on the organization's own web pages,
+and secrets found in code. A person without `read` does not see those rows in
+the register either: a missing row does not mean that it was fixed. Secrets
+found in code are still listed as findings.
+
 Where a text is read by people whose permissions are not known, the account is
 not named: messages to channels and the audit entries of the register say
 "Leaked credential" and link to it, and the attack surface change feed leaves
