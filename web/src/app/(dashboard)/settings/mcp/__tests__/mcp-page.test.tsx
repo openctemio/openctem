@@ -35,6 +35,9 @@ vi.mock('@/context/tenant-provider', () => ({
 vi.mock('@/features/mcp-oauth/components/mcp-policy-card', () => ({
   McpPolicyCard: () => <div>policy card</div>,
 }))
+vi.mock('@/features/mcp-oauth/components/finding-details-card', () => ({
+  FindingDetailsCard: () => <div>details card</div>,
+}))
 vi.mock('@/features/mcp-oauth/components/approved-publishers-card', () => ({
   ApprovedPublishersCard: () => null,
 }))
@@ -61,6 +64,7 @@ vi.mock('@/features/mcp-oauth/api/connections', () => ({
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
   scopeOrgConnection: vi.fn(),
+  stopOrgDetails: vi.fn(),
 }))
 
 describe('AI assistants settings page', () => {
@@ -143,8 +147,10 @@ describe('AI assistants settings page', () => {
     role = 'owner'
     render(<MCPSettingsPage />)
     expect(screen.queryByText('policy card')).toBeNull()
+    expect(screen.queryByText('details card')).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Policy' }))
     expect(screen.getByText('policy card')).toBeInTheDocument()
+    expect(screen.getByText('details card')).toBeInTheDocument()
     expect(window.location.search).toBe('?tab=policy')
     await userEvent.click(screen.getByRole('tab', { name: 'Connect' }))
     expect(screen.queryByText('policy card')).toBeNull()
