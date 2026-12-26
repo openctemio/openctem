@@ -67,12 +67,12 @@ const sensor = {
   health: 'online',
 } as Sensor
 
-function renderTable() {
+function renderTable(assigned: Sensor = sensor) {
   return render(
     <ScanZoneTable
       zones={[zone]}
       coverageByZone={new Map()}
-      sensorsById={new Map([['s1', sensor]])}
+      sensorsById={new Map([['s1', assigned]])}
       onEdit={vi.fn()}
       onSensors={vi.fn()}
       onDelete={vi.fn()}
@@ -89,6 +89,21 @@ describe('ScanZoneTable', () => {
     expect(screen.getByText('+2')).toBeInTheDocument()
     expect(screen.getByText('hq-scanner')).toBeInTheDocument()
   })
+
+  it.each([
+    ['degraded', 'online', '1/1', 'Degraded'],
+    ['late', 'late', '1/1', 'Late'],
+    ['stale', 'error', '0/1', 'Refused'],
+  ] as const)(
+    'counts the sensors that can take work and names the state: %s, health %s',
+    (state, health, count, word) => {
+      renderTable({ ...sensor, state, health, work_refused: word === 'Refused' } as Sensor)
+      expect(screen.getByText(count).parentElement).toHaveTextContent(
+        `${count} sensors can take work`
+      )
+      expect(screen.getByTitle(`hq-scanner: ${word}`)).toHaveTextContent(`(${word})`)
+    }
+  )
 
   it('gives a read-only user no row actions', () => {
     perms.granted.add('sensors:zones:read')

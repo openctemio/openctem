@@ -121,6 +121,21 @@ describe('ZoneCoverageCard', () => {
     expect(within(list).getByText('No sensors assigned')).toBeInTheDocument()
   })
 
+  it('speaks of sensors that can take work, the figure it counts', () => {
+    const one = coverage().zones[0]
+    const { unmount } = renderCard(coverage({ zones: [{ ...one, assigned_sensors: 2 }] }))
+    expect(
+      screen.getByRole('heading', { name: 'Zones without usable sensors' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('zone-unhealthy-list')).toHaveTextContent('0 of 2 can take work')
+    unmount()
+
+    renderCard(coverage({ zones: [{ ...one, assigned_sensors: 2, healthy_sensors: 1 }] }))
+    expect(
+      screen.getByText('Every private and default zone has a sensor that can take work.')
+    ).toBeInTheDocument()
+  })
+
   it('shows only the counts without access to the asset inventory', () => {
     perms.granted = new Set()
     renderCard()
