@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 // The assistant's window and its button in the shell
@@ -85,7 +85,7 @@ function answering() {
 
 const theWindow = () => screen.queryByRole('region', { name: 'Ask' })
 async function openWindow() {
-  fireEvent.click(await screen.findByRole('button', { name: /^Ask/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Ask(,|$)/ }))
   return screen.findByRole('region', { name: 'Ask' })
 }
 const box = (w: HTMLElement) => within(w).getByRole('textbox') as HTMLTextAreaElement
@@ -96,6 +96,8 @@ function ask(w: HTMLElement, question: string) {
 const sent = (n: number) => JSON.parse((csrfFetch.mock.calls[n][1] as RequestInit).body as string)
 
 describe('assistant window', () => {
+  // The window's own file loads on demand: loaded here once, so no test waits for it.
+  beforeAll(() => import('../components/assistant-surface'), 60_000)
   beforeEach(() => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true, writable: true })
     address = `/findings/${A}`

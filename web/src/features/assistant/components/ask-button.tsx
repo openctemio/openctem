@@ -65,8 +65,8 @@ function Corner({
       <TooltipTrigger asChild>
         <Button
           ref={button}
-          size="icon"
-          className="fixed right-4 z-40 size-12 rounded-full shadow-overlay print:hidden"
+          size="icon-corner"
+          className="fixed right-4 z-40 shadow-overlay print:hidden"
           style={{ bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)` }}
           aria-label={label}
           aria-haspopup="dialog"
