@@ -51,6 +51,12 @@ const (
 	// in campaigns the person may add to (pentest:findings:write). Another
 	// campaign member confirms an AI draft, never its creator.
 	ScopePentestDraft Scope = "mcp:pentest.draft"
+	// ScopeWork lets an application work for the person without asking each
+	// time: comment, report a fix, file and withdraw their requests. The
+	// organization decides which of these still ask (docs/specs/agent-acts.md).
+	// Its own scope: a connection made before it goes on asking until its
+	// person allows it once.
+	ScopeWork Scope = "mcp:work"
 )
 
 // scopeInfo describes one scope.
@@ -97,6 +103,11 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	ScopePentestDraft: {
 		perms: []permission.Permission{permission.PentestFindingsWrite},
 		title: "Save pentest findings as drafts, each confirmed by another campaign member",
+		write: true,
+	},
+	ScopeWork: {
+		perms: []permission.Permission{permission.FindingsComment, permission.FindingsFixApply, permission.FindingsRequest, permission.FindingsWrite},
+		title: "Work for you: comment, report fixes, file and withdraw your requests",
 		write: true,
 	},
 	ScopeScopeRead: {

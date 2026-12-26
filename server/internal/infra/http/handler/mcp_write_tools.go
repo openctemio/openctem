@@ -21,12 +21,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
-// Write tools (RFC-062 §10). A write tool runs only for a connection a
-// person made (an OAuth token, never an oct_ key), only when the token
-// holds a write scope the organization allows, and only after the person
-// approved the exact action in the OpenCTEM web UI. The first call returns
-// where to approve; the second call, with the same arguments and the
-// confirmation id, runs the action once.
+// Write tools (docs/architecture/mcp-authorization.md, "Changes"). A write
+// tool runs only for a connection a person made (an OAuth token, never an
+// oct_ key) that holds a write scope the organization allows. Whether it runs
+// at once or the person confirms the exact action first is decided in
+// mcp_acts.go. To confirm, the first call returns where; the second, with the
+// same arguments and the confirmation id, runs the action once.
 
 // mcpConfirmer stores and consumes write-action confirmations
 // (*mcpoauthapp.Service).
@@ -60,6 +60,9 @@ func (h *MCPHandler) writeToolsUsable(ctx context.Context) bool {
 
 const maxMCPCommentLen = 4000
 
+// mcpConfirmationArg is the argument of every tool that may have to ask.
+const mcpConfirmationArg = `"confirmation_id":{"type":"string","description":"only after a confirmation_required answer: its confirmation_id, once the user confirmed"}`
+
 // summaryParamContent names the AI-written text in a confirmation summary's values.
 const summaryParamContent = "content"
 
@@ -74,17 +77,15 @@ func (h *MCPHandler) buildWriteTools() []mcpTool {
 		Name: "add_finding_comment",
 		Description: "Add an internal comment to a finding (visible to the organization's members, never sent to " +
 			"integrations). On a pentest finding the comment is team-only unless visibility is \"client\", which only " +
-			"the campaign lead or a reviewer may set; the client then reads it. Changes data: the first call returns a " +
-			"link where the user confirms the exact comment and its visibility in " + brand.Name() + "; after they confirm, call " +
-			"again with the same arguments plus confirmation_id.",
+			"the campaign lead or a reviewer may set; the client then reads it, so the user confirms it first.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"finding_id":{"type":"string","description":"finding UUID"},` +
 			`"content":{"type":"string","description":"comment text (plain text, at most 4000 characters)"},` +
 			`"visibility":{"type":"string","enum":["team","client"],"description":"pentest findings: team (default, the campaign team only) or client (the campaign client reads it too; lead or reviewer only)"},` +
-			`"confirmation_id":{"type":"string","description":"the id returned by the first call, once the user confirmed"}},` +
-			`"required":["finding_id","content"]}`),
+			mcpConfirmationArg + `},"required":["finding_id","content"]}`),
 		RequiredPerm: string(permission.FindingsComment),
 		Write:        true,
+		asks:         h.commentAsks,
 		prepare:      h.prepareAddFindingComment,
 		call:         h.toolAddFindingComment,
 	}}
@@ -121,6 +122,12 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 		return a, toolInputError{"visibility must be team or client"}
 	}
 	return a, nil
+}
+
+// commentAsks: what a pentest campaign's client will read, the person confirms.
+func (h *MCPHandler) commentAsks(_ context.Context, _ string, raw json.RawMessage) (bool, error) {
+	a, err := parseAddCommentArgs(raw)
+	return a.Visibility == string(vulnerability.CommentVisibilityClient), err
 }
 
 // prepareAddFindingComment checks the action and describes it for the
@@ -206,23 +213,17 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 		"visibility": string(c.Visibility())}, nil
 }
 
-// runWriteTool is the confirmation step in front of a write tool's
-// executor. It returns the result to send, or nil when the tool should run.
+// confirmAct is the confirmation step in front of a tool's executor. It returns the result to send, or nil when the tool should run.
 //
 // It also returns the canonical arguments the tool must run with: the
 // digest, the summary the person confirms and the executed action all come
 // from these same bytes, so no spelling of the arguments (a duplicate key,
 // or a key differing only in case, which encoding/json folds onto one
 // struct field) can show the person one action and run another.
-func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID string, raw json.RawMessage) (map[string]any, json.RawMessage, bool) {
+func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool *mcpTool, tenantID string, args map[string]any, canonical json.RawMessage) (map[string]any, json.RawMessage, bool) {
 	ctx := r.Context()
-	p := middleware.GetMCPPrincipal(ctx)
-	if p == nil || h.confirmer == nil {
-		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), nil, true
-	}
-	args, canonical, err := strictArgs(tool, raw)
-	if err != nil {
-		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
+	if h.confirmer == nil || tool.prepare == nil {
+		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this change needs the user's confirmation, which is not available here; do it in " + brand.Name() + "."}), nil, true
 	}
 	digest := mcpoauthapp.ArgsDigest(tool.Name, args)
 	if id, _ := args["confirmation_id"].(string); id != "" {

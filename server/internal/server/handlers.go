@@ -728,6 +728,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Proposal tools file requests another person decides; they need
 		// the person behind an OAuth connection.
 		mcpHandler.SetProposalTools(svc.Vulnerability, mcpDiscovery.Endpoints.Issuer)
+		if svc.FindingActions != nil && svc.Notification != nil && repos.ViaLabel != nil {
+			mcpHandler.SetActTools(handler.MCPActServices{Fixes: svc.FindingActions, Requests: svc.Vulnerability, Labels: repos.ViaLabel, Notifier: svc.Notification})
+		}
+		setMCPActLimits(mcpHandler, middleware.NewRedisAuthRateLimitBackend(deps.RedisClient, log), log)
 		if svc.Pentest != nil {
 			mcpHandler.SetPentestDraftTool(svc.Pentest, mcpDiscovery.Endpoints.Issuer)
 		}

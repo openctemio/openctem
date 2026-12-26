@@ -38,7 +38,7 @@ func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request,
 		if !p.HeldAll && !slices.Contains(p.Held, perm) {
 			continue
 		}
-		for _, s := range mcpoauth.ScopesFor(perm) {
+		for _, s := range scopesToAskFor(mcpPolicyOf(r.Context()).Scopes, perm) {
 			if !slices.Contains(needed, s) {
 				needed = append(needed, s)
 			}

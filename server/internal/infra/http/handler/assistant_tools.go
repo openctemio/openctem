@@ -10,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/aianalysis"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // The tool registry as the in-product assistant reads it. Design and the
@@ -157,6 +158,11 @@ func (s SessionTools) List(ctx context.Context) []SessionTool {
 		return nil
 	}
 	tenantID := middleware.GetTenantID(ctx)
+	ctx, err := s.h.withActs(ctx, tenantID)
+	if err != nil {
+		s.h.logger.Warn("assistant: organization policy", "error", logger.SanitizeError(err))
+		return nil
+	}
 	out := make([]SessionTool, 0, len(s.h.tools))
 	s.each(func(t *mcpTool) bool {
 		if sessionReadTool(t) && s.h.toolGate(ctx, tenantID, t) == nil {
@@ -177,6 +183,11 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 		return SessionToolResult{ErrorCode: SessionToolNotSession, ErrorMessage: "the assistant runs only on your own signed-in session"}
 	}
 	tenantID := middleware.GetTenantID(ctx)
+	ctx, err := s.h.withActs(ctx, tenantID)
+	if err != nil {
+		s.h.logger.Warn("assistant: organization policy", "error", logger.SanitizeError(err))
+		return SessionToolResult{ErrorCode: mcpErrUnavailable, ErrorMessage: "the organization's settings could not be read; try again", Retryable: true}
+	}
 	var tool *mcpTool
 	s.each(func(t *mcpTool) bool {
 		if t.Name == name && sessionReadTool(t) {

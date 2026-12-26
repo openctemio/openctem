@@ -183,12 +183,11 @@ func (s Settings) wayOf(g Group) Way {
 	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
 }
 
-// Blocks reports whether the settings take a permission away from an agent
-// that it could otherwise use. What no agent may ever use (the floor) is not
-// its answer: there the tools and scopes simply do not exist.
-func (s Settings) Blocks(perm string) bool {
+// BlocksReading reports whether the settings keep a kind of reading from an
+// agent. A change is not its answer: there Decide speaks.
+func (s Settings) BlocksReading(perm string) bool {
 	g, ok := GroupOf(perm)
-	return ok && rules[g].floor != WayNever && s.wayOf(g) == WayNever
+	return ok && rules[g].reads && s.wayOf(g) == WayNever
 }
 
 // ParseSettings reads the stored choice of an organization. Nothing stored is

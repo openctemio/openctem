@@ -93,17 +93,16 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-func TestBlocks(t *testing.T) {
+func TestBlocksReading(t *testing.T) {
 	s := ParseSettings("read_only", map[string]string{"read_pentest": "never"})
-	for perm, want := range map[string]bool{"findings:read": false, "pentest:findings:read": true, "findings:comment": true,
-		// Never possible anyway: the setting takes nothing away.
-		"findings:approve": false, "findings:new": false} {
-		if got := s.Blocks(perm); got != want {
+	for perm, want := range map[string]bool{"findings:read": false, "pentest:findings:read": true,
+		"findings:comment": false, "findings:approve": false, "findings:new": false} {
+		if got := s.BlocksReading(perm); got != want {
 			t.Errorf("%s: %v, want %v", perm, got, want)
 		}
 	}
-	if ParseSettings("", nil).Blocks("findings:comment") {
-		t.Error("an organization that chose nothing blocks comments")
+	if ParseSettings("", nil).BlocksReading("pentest:findings:read") {
+		t.Error("an organization that chose nothing keeps reading from AI")
 	}
 }
 
