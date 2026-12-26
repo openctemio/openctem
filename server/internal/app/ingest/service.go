@@ -473,6 +473,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 		return nil, shared.NewDomainError("INVALID_INPUT", "the report is not a valid CTIS 2.0 document",
 			withCause(shared.ErrValidation, err))
 	}
+	nameRunRepository(report, input.Options.Binding)
 	// properties carry no meaning in CTIS 2.0: the keys the stored model
 	// keeps come from typed members and the io.openctem extension.
 	adoptCTIS2Members(report, keepsOwnProperties(agt, input.Options))
@@ -605,6 +606,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	}
 	if holds != nil {
 		output.HeldAssetRefs, output.HeldFindings, output.HoldLost = holds.assetRefs, holds.findings, holds.lost
+		output.findingsLeft(sentFindings, holds.findings)
 	}
 	addRefusedItems(output, sent, holds, opts.RefusedItems)
 	if mismatched != nil {
@@ -818,6 +820,7 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			s.logger.Error("failed to process findings batch", "error", err)
 			// Continue with partial results
 		}
+		output.failedAsSent()
 		if output.retryErr != nil {
 			// A finding write failed for a transient reason: the findings
 			// it kept out are not rejected, the report runs again (the

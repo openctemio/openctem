@@ -543,6 +543,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	vulnHandler.SetFindingCorrelations(repos.FindingCorrelation)
 	vulnHandler.SetProvenanceLister(repos.Finding, svc.DataScope)
+	if svc.Suppression != nil {
+		vulnHandler.SetExceptionReader(svc.Suppression) // the exception short of approval behind an open finding
+	}
 	vulnHandler.SetPackageFixLister(repos.Finding)
 	vulnHandler.SetIntelFeeds(repos.ThreatIntel.EPSS(), repos.ThreatIntel.KEV())
 	// The approvals inbox names each requester from this tenant's members.
@@ -692,7 +695,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	if mcpHandler != nil && svc.Scope != nil {
 		// check_scope answers from the same scope authority a scan asks.
-		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), postgres.NewBountyProgramRepository(deps.DB))
+		mcpHandler.SetScopeCheck(svc.Scope, postgres.NewVerifiedDomainNameRepository(deps.DB), svc.BountyProgram)
 	}
 	mcpDiscovery := newMCPDiscovery(cfg, log)
 	if mcpHandler != nil {
@@ -867,6 +870,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h := handler.NewIntegrationHandler(svc.Integration, v, log)
 			// A sync of a Tenable.sc connector queues connector_sync (RFC-047).
 			h.SetTenableSCConnector(svc.TenableSC)
+			h.SetStoredRepositories(svc.Asset)
 			// "This platform": the installation's own connector.
 			h.SetBundledConnector(svc.BundledConnector)
 			return h
@@ -959,7 +963,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Compliance: handler.NewComplianceHandler(svc.Compliance, log),
 
 		// Attack Simulation & Control Testing
-		Simulation: handler.NewSimulationHandler(svc.Simulation, log),
+		Simulation: func() *handler.SimulationHandler {
+			h := handler.NewSimulationHandler(svc.Simulation, log)
+			h.SetAuditService(svc.Audit)
+			return h
+		}(),
 
 		// Threat Actor Intelligence
 		ThreatActor: handler.NewThreatActorHandler(svc.ThreatActor, v, log),

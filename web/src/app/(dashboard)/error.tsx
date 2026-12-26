@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { isOldTabError } from '@/lib/deployment-skew'
 import { RouteErrorCard } from '@/features/shared/components/route-error-card'
 
 interface ErrorProps {
@@ -14,6 +15,8 @@ interface ErrorProps {
  * connection is briefly interrupted (e.g. after tenant selection).
  */
 function isTransientError(error: Error): boolean {
+  // A file of the previous version stays gone: trying again only waits.
+  if (isOldTabError(error)) return false
   const message = error.message?.toLowerCase() || ''
   return (
     message.includes('input stream') ||
@@ -26,8 +29,7 @@ function isTransientError(error: Error): boolean {
     message.includes('unauthorized') ||
     message.includes('401') ||
     message.includes('token') ||
-    message.includes('authentication') ||
-    message.includes('chunk')
+    message.includes('authentication')
   )
 }
 

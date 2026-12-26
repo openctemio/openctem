@@ -44,6 +44,7 @@ var ciRoutePlaces = map[string][]permission.Permission{ //nolint:gochecknoglobal
 	"GET /api/v1/ci/pipelines":                                      {permission.CIRead},
 	"GET /api/v1/ci/pipelines/{id}":                                 {permission.CIRead},
 	"POST /api/v1/ci/pipelines/{id}/retire":                         {permission.CIWrite},
+	"GET /api/v1/ci/pipelines/{id}/retire-preview":                  {permission.CIWrite},
 	"GET /api/v1/ci/coverage":                                       {permission.CIRead},
 	"PUT /api/v1/ci/coverage/expectations/{id}":                     {permission.CIPolicy},
 	"DELETE /api/v1/ci/coverage/expectations/{id}":                  {permission.CIPolicy},

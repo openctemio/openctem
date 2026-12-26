@@ -18,7 +18,9 @@ export interface ExclusionPreviewItem extends ExclusionItem {
   sample: string[]
   /** Open findings on those assets: what a permanent not_ours or retired exclusion closes. */
   open_findings?: number
-  /** Of those, critical, P0 or KEV: closing them needs `confirmCritical`. */
+  /** Of those, kept open by a person. */
+  kept_open_findings?: number
+  /** Of the open findings, critical, P0 or KEV: closing them needs `confirmCritical`. */
   critical_findings?: number
   /** Limited data access and not an exact hostname or IP: a closing rule needs full data access. */
   closing_needs_full_access?: boolean
@@ -132,6 +134,13 @@ export function decideAttribution(assetIds: string[], state: 'rejected' | 'autom
 
 /** Most assets one status change takes. */
 export const MAX_BULK_STATUS = 100
+
+/** Archived or retired assets that were seen again stay hidden (at most 100). */
+export function keepAssetsHidden(assetIds: string[]) {
+  return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/keep-hidden', {
+    asset_ids: assetIds.slice(0, MAX_BULK_STATUS),
+  })
+}
 
 export function setAssetsStatus(assetIds: string[], status: 'active' | 'archived') {
   return post<{ updated: number; failed: number }>('/api/v1/assets/bulk/status', {

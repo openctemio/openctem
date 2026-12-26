@@ -293,6 +293,21 @@ type RepositoryExtensionRepository interface {
 	// GetByAssetIDs retrieves repository extensions for multiple asset IDs in a single query.
 	// Returns a map keyed by asset ID. Missing entries indicate no extension exists for that asset.
 	GetByAssetIDs(ctx context.Context, assetIDs []shared.ID) (map[shared.ID]*RepositoryExtension, error)
+
+	// KnownFacts reads what is known about the tenant's repositories, without
+	// the values the platform fills in when nobody said them.
+	KnownFacts(ctx context.Context, tenantID shared.ID, assetIDs []shared.ID) (map[shared.ID]RepositoryFacts, error)
+}
+
+// RepositoryFacts is what is known about a repository: each value came from
+// the code host, a signed token, a scan or a person. Empty means not known.
+type RepositoryFacts struct {
+	DefaultBranch string
+	// HostDefaultBranch is the default branch the code host names; a person
+	// may have chosen another one.
+	HostDefaultBranch string
+	Visibility        string
+	LastScannedAt     *time.Time
 }
 
 // DomainName is one domain condition of a Filter.

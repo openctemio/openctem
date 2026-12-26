@@ -45,3 +45,22 @@ func TestResult_ForWaiting(t *testing.T) {
 		t.Fatalf("a tier above single changed: %+v, want %+v", w, res)
 	}
 }
+
+// Nobody who changed what a waiting request matches signs it, whatever the
+// level says now; a third person does.
+func TestResult_ForWaiting_EditedByAnother(t *testing.T) {
+	requester, editor, third := shared.NewID(), shared.NewID(), shared.NewID()
+	w := Evaluate(Policy{}, Request{Kind: KindFalsePositive, RequesterID: requester, RequesterCanApprove: true, FPLevel: FPLevelOff,
+		Editors: []shared.ID{editor}, Approvers: []Candidate{{UserID: requester}, {UserID: editor}, {UserID: third}}}).ForWaiting()
+	if w.Tier != TierPeer || w.Required != 1 {
+		t.Fatalf("waiting: %+v", w)
+	}
+	for who, id := range map[string]shared.ID{"requester": requester, "editor": editor} {
+		if done, err := w.Sign(id, nil); err == nil || done {
+			t.Fatalf("the %s signs it", who)
+		}
+	}
+	if done, err := w.Sign(third, nil); err != nil || !done {
+		t.Fatalf("a third person cannot decide it: %v %v", done, err)
+	}
+}

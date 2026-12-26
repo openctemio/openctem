@@ -355,7 +355,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             <p className="text-sm text-muted-foreground">
               {t(
                 'admin.system.backupNotReported',
-                'No backup status is reported. Point the server at the backup job status file.'
+                'No backup has reported yet. Schedule the backup on the server and its result shows here.'
               )}
             </p>
           )}

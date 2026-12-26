@@ -38,6 +38,7 @@ import { useTranslation } from '@/context/i18n-provider'
 
 import { decideClosureProposals, refreshClosureReview, useClosureProposals } from '../api'
 import {
+  DISMISS_REASON_LABEL,
   DISMISS_REASONS,
   MAX_DECISION_BATCH,
   type ClosureProposal,
@@ -46,13 +47,6 @@ import {
 } from '../types'
 import { closureColumns } from './closure-columns'
 import { ClosureEvidence } from './closure-evidence'
-
-const REASON_LABEL: Record<DismissReason, string> = {
-  still_present_manual_check: 'Still there: checked by hand',
-  scan_not_trustworthy: 'The scan cannot be trusted',
-  wrong_asset: 'Wrong asset',
-  other: 'Other',
-}
 
 type Pending = { kind: 'confirm' | 'dismiss'; rows: ClosureProposal[] } | null
 
@@ -369,7 +363,7 @@ export function ReadyToCloseList({
                 <SelectContent>
                   {DISMISS_REASONS.map((r) => (
                     <SelectItem key={r} value={r}>
-                      {t(`findings.closureReview.reasons.${r}`, REASON_LABEL[r])}
+                      {t(`findings.closureReview.reasons.${r}`, DISMISS_REASON_LABEL[r])}
                     </SelectItem>
                   ))}
                 </SelectContent>

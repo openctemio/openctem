@@ -85,7 +85,7 @@ func classifyMCPError(err error) mcpError {
 	var re mcpRestrictedError
 	switch {
 	case errors.As(err, &ie):
-		return mcpError{Code: mcpErrInvalidArgument, Message: ie.msg}
+		return mcpError{Code: mcpErrInvalidArgument, Message: guardString(ie.msg, mcpMaxShortRunes)}
 	case errors.As(err, &re):
 		return mcpError{Code: mcpErrCampaignRestricted, Message: re.msg + mcpPolicyDecision()}
 	case errors.Is(err, shared.ErrNotFound):
@@ -99,12 +99,13 @@ func classifyMCPError(err error) mcpError {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		return mcpError{Code: mcpErrUnavailable, Message: "the call timed out; try again", Retryable: true}
 	default:
-		return mcpError{Code: mcpErrInternal, Message: "the server could not complete this call; try again later", Retryable: true}
+		return mcpError{Code: mcpErrInternal, Message: mcpInternalText, Retryable: true}
 	}
 }
 
 // domainMessage is the human part of a domain error ("validation error:
-// campaign_id must be ..." gives "campaign_id must be ...").
+// campaign_id must be ..." gives "campaign_id must be ..."), guarded like every
+// text a result carries: it can quote a name people wrote.
 func domainMessage(err error, fallback string) string {
 	msg := err.Error()
 	for _, prefix := range []string{shared.ErrValidation.Error() + ": ", shared.ErrForbidden.Error() + ": ", shared.ErrInvalidInput.Error() + ": ", shared.ErrConflict.Error() + ": "} {
@@ -116,7 +117,7 @@ func domainMessage(err error, fallback string) string {
 	if msg == "" || msg == shared.ErrValidation.Error() || msg == shared.ErrForbidden.Error() || msg == shared.ErrConflict.Error() {
 		return fallback
 	}
-	return msg
+	return guardString(msg, mcpMaxShortRunes)
 }
 
 // toolErrorResult is a failed tools/call result: isError with the typed

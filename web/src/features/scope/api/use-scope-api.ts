@@ -52,6 +52,7 @@ import type {
   BulkScopeTargetActionInput,
   BulkScopeTargetPreviewAction,
 } from './scope-api.types'
+import { isScopeEntryChanged } from '../lib/scope-codes'
 import { countsUnknown } from '../lib/status-counts'
 
 // ============================================
@@ -523,6 +524,19 @@ export function useCheckScopeApi() {
 // retries once, so callers only see the final result.
 // ============================================
 
+/**
+ * A change that was refused because somebody else changed the entry first:
+ * the lists are loaded again before the page says so.
+ */
+async function reloadIfChanged<T>(change: Promise<T>): Promise<T> {
+  try {
+    return await change
+  } catch (err) {
+    if (isScopeEntryChanged(err)) await invalidateScopeCache()
+    throw err
+  }
+}
+
 /** POST /scope/targets: an entry (approver) or a request (member). */
 export function createScopeTarget(input: CreateScopeTargetInput) {
   return post<ApiScopeTarget>(`${BASE_URL}/targets`, input)
@@ -539,7 +553,9 @@ export function createScopeTargetsBulk(input: BulkCreateScopeTargetsInput) {
 
 /** POST /scope/targets/{id}/approve (scope:approve, step-up). */
 export function approveScopeTarget(id: string) {
-  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/approve`, {})
+  return reloadIfChanged(
+    post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/approve`, {})
+  )
 }
 
 /**
@@ -549,7 +565,9 @@ export function approveScopeTarget(id: string) {
  * then; an authenticator code may still be sent, RFC-054 §7).
  */
 export function selfApproveScopeTarget(id: string, input: { reason: string; totp_code?: string }) {
-  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/self-approve`, input)
+  return reloadIfChanged(
+    post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/self-approve`, input)
+  )
 }
 
 /** POST /scope/targets/{id}/remind (scope:write): at most once an hour. */
@@ -565,18 +583,24 @@ export function remindScopeApprovers(id: string) {
  * intrusive probes for another period (RFC-054 §12.5).
  */
 export function attestScopeTarget(id: string) {
-  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/attest`, {})
+  return reloadIfChanged(
+    post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/attest`, {})
+  )
 }
 
 /** POST /scope/targets/{id}/reject (scope:approve). */
 export function rejectScopeTarget(id: string) {
-  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/reject`, {})
+  return reloadIfChanged(
+    post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/reject`, {})
+  )
 }
 
 /** POST /scope/targets/{id}/activate (widening) or /deactivate (narrowing). */
 export function setScopeTargetActive(id: string, active: boolean) {
   const action = active ? 'activate' : 'deactivate'
-  return post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/${action}`, {})
+  return reloadIfChanged(
+    post<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}/${action}`, {})
+  )
 }
 
 /** Most entries one bulk change takes (the server's limit). */
@@ -644,7 +668,9 @@ export function useScopeTargetProvidersApi(enabled = true, config?: SWRConfigura
 
 /** PUT /scope/targets/{id} */
 export function updateScopeTarget(id: string, input: UpdateScopeTargetInput) {
-  return put<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}`, input)
+  return reloadIfChanged(
+    put<ApiScopeTarget>(`${BASE_URL}/targets/${encodeURIComponent(id)}`, input)
+  )
 }
 
 /** POST /scope/targets/{id}/replace/preview: what a replacement would do; saves nothing. */
@@ -661,7 +687,9 @@ export function previewReplaceScopeTarget(id: string, input: ReplaceScopeTargetI
  * handles step-up).
  */
 export function replaceScopeTarget(id: string, input: ReplaceScopeTargetInput) {
-  return post<ApiScopeReplace>(`${BASE_URL}/targets/${encodeURIComponent(id)}/replace`, input)
+  return reloadIfChanged(
+    post<ApiScopeReplace>(`${BASE_URL}/targets/${encodeURIComponent(id)}/replace`, input)
+  )
 }
 
 // ============================================
@@ -677,17 +705,23 @@ export function createScopeExclusion(input: CreateScopeExclusionInput) {
 }
 
 export function updateScopeExclusion(id: string, input: UpdateScopeExclusionInput) {
-  return put<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}`, input)
+  return reloadIfChanged(
+    put<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}`, input)
+  )
 }
 
 export function decideScopeExclusion(id: string, approve: boolean) {
   const action = approve ? 'approve' : 'reject'
-  return post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+  return reloadIfChanged(
+    post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+  )
 }
 
 export function setScopeExclusionActive(id: string, active: boolean) {
   const action = active ? 'activate' : 'deactivate'
-  return post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+  return reloadIfChanged(
+    post<ApiScopeExclusion>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}/${action}`, {})
+  )
 }
 
 /**
@@ -704,7 +738,7 @@ export function setScopeExclusionTesting(id: string, input: SetExclusionTestingI
 }
 
 export function deleteScopeExclusion(id: string) {
-  return del<void>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}`)
+  return reloadIfChanged(del<void>(`${BASE_URL}/exclusions/${encodeURIComponent(id)}`))
 }
 
 // ============================================

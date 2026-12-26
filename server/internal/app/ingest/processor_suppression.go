@@ -2,7 +2,9 @@ package ingest
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -37,6 +39,27 @@ type SuppressionChecker interface {
 	ApplySuppression(ctx context.Context, findingID, ruleID shared.ID) error
 }
 
+// exceptionNeedsReader tells how many people an exception needs now
+// (*suppression.Service). A checker without it lets every approved exception
+// close what it matches.
+type exceptionNeedsReader interface {
+	RuleNeeds(ctx context.Context, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error)
+}
+
+var _ exceptionNeedsReader = (*suppression.Service)(nil)
+
+func exceptionNeeds(ctx context.Context, checker SuppressionChecker, tenantID shared.ID) (*approvalpolicy.RuleNeeds, error) {
+	r, ok := checker.(exceptionNeedsReader)
+	if !ok {
+		return nil, nil
+	}
+	needs, err := r.RuleNeeds(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("read the approval levels of the exceptions: %w", err)
+	}
+	return needs, nil
+}
+
 // SetSuppressionChecker wires approved suppression-rule enforcement into the
 // ingest finding path. Nil-safe: when unwired, findings are never suppressed at
 // ingest (prior behavior).
@@ -50,6 +73,11 @@ func (p *FindingProcessor) SetSuppressionChecker(checker SuppressionChecker) {
 // instead of appearing and then being closed on a later pass. It is never
 // marked resolved: a suppression is not a fix.
 //
+// A rule closes a finding only when it was approved by as many people as the
+// finding needs under the organization's level of now, judged on what facts
+// tells about it (nil facts: as serious as a finding can be). The next rule
+// that matches is tried otherwise.
+//
 // Active rules are loaded ONCE per batch (tenant-scoped), never per finding.
 // Returns a map of newFindings index -> matching rule id so the finding→rule
 // link can be recorded for audit AFTER the rows are persisted
@@ -61,6 +89,7 @@ func (p *FindingProcessor) applySuppressions(
 	tenantID shared.ID,
 	newFindings []*vulnerability.Finding,
 	snap *PolicySnapshot,
+	facts func(*vulnerability.Finding) approvalpolicy.Facts,
 ) map[int]shared.ID {
 	if p.suppressionChecker == nil || len(newFindings) == 0 {
 		return nil
@@ -70,18 +99,31 @@ func (p *FindingProcessor) applySuppressions(
 	// anything was written (an unloadable snapshot fails the ingest, it
 	// never turns suppression off). A batch outside an ingest loads them
 	// here and fails closed the same way: no rules read, no batch.
-	var rules []*suppression.Rule
+	var (
+		rules []*suppression.Rule
+		needs *approvalpolicy.RuleNeeds
+	)
 	if snap != nil && snap.loaded {
-		rules = snap.Suppression
+		rules, needs = snap.Suppression, snap.needs
 	} else {
 		var err error
 		if rules, err = p.suppressionChecker.ListActiveRules(ctx, tenantID); err != nil {
 			p.logger.Warn("failed to load active suppression rules", "error", err)
 			return nil
 		}
+		if len(rules) > 0 {
+			if needs, err = exceptionNeeds(ctx, p.suppressionChecker, tenantID); err != nil {
+				p.logger.Warn("suppression rules not applied", "error", err)
+				return nil
+			}
+		}
 	}
 	if len(rules) == 0 {
 		return nil
+	}
+
+	if facts == nil {
+		facts = func(*vulnerability.Finding) approvalpolicy.Facts { return approvalpolicy.UnknownFacts() }
 	}
 
 	decisions := make(map[int]shared.ID)
@@ -96,6 +138,9 @@ func (p *FindingProcessor) applySuppressions(
 			// Rule.Matches re-checks IsActive(), so a pending/rejected/expired
 			// rule can never suppress even if one slipped into the list.
 			if !rule.Matches(match) {
+				continue
+			}
+			if needs != nil && !rule.EnoughFor(*needs, facts(f)) {
 				continue
 			}
 			// resolvedBy nil = system disposition (no human actor); the rule

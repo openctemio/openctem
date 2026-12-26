@@ -60,6 +60,7 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 			  AND f.tenant_id = $1
 			  AND o.branch_id = $2
 			  AND o.status = 'open'
+			  AND NOT `+keptOpenSQL("f")+`
 			  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 			  AND o.last_seen_scan_id IS DISTINCT FROM $4
 		), reports AS MATERIALIZED (
@@ -123,7 +124,7 @@ var resolveFixedOnEveryCountingBranchSQL = `
 			JOIN repository_branches ob ON ob.id = oo.branch_id
 			WHERE oo.finding_id = f.id AND (oo.tenant_id = f.tenant_id) IS TRUE
 				AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
-		AND f.status IN ` + autoResolveFromSQL + `
+		AND ` + autoCloseableSQL("f") + `
 		AND f.source NOT IN ` + coverageProtectedSources + `
 		AND NOT ` + secretFindingSQL("f") + `
 	RETURNING f.id::text`

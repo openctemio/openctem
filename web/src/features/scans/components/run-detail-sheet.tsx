@@ -58,9 +58,10 @@ import { NamesHidden } from './names-hidden'
 import { RunSelectionFacts } from './selection-notes'
 import { RunTimeline } from './run-timeline'
 import { formatDateTime, formatNumber } from '@/lib/app-locale'
+import { loadPart } from '@/lib/deployment-skew'
 
 // Lazy: the run flow loads only when a workflow run is opened.
-const RunMap = dynamic(() => import('./run-map').then((m) => m.RunMap), {
+const RunMap = dynamic(() => loadPart(() => import('./run-map').then((m) => m.RunMap)), {
   ssr: false,
 })
 

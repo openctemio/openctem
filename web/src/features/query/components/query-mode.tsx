@@ -17,10 +17,13 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { queryApi, type ParseResult, type QueryEntity } from '../api/query-api'
 import { readBareCondition } from '../lib/bare-condition'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The editor (completion, checks) loads when a list first switches to Query
 // mode, not with the list.
-const QueryInput = lazy(() => import('./query-input').then((m) => ({ default: m.QueryInput })))
+const QueryInput = lazy(() =>
+  loadPart(() => import('./query-input').then((m) => ({ default: m.QueryInput })))
+)
 
 /** The URL param of a filter chips cannot show. */
 export const FQ_PARAM = 'fq'

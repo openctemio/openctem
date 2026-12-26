@@ -12,12 +12,13 @@ import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 
 import { EntryLanguageButton } from './entry-language-button'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The footer's language menu loads after the page renders: its menu code is
 // not part of the first download of every page without the app shell. Until
 // it is there the same button stands in its place.
 const EntryLanguageMenu = dynamic(
-  () => import('./entry-language-menu').then((m) => m.EntryLanguageMenu),
+  () => loadPart(() => import('./entry-language-menu').then((m) => m.EntryLanguageMenu)),
   { ssr: false, loading: () => <EntryLanguageButton /> }
 )
 

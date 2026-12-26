@@ -324,6 +324,17 @@ export function useSetCoverageExpectation() {
   )
 }
 
+/** What retiring a pipeline would close now (fetched while the dialog is open). */
+export function useRetirePipelinePreview(pipelineId: string | null) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ findings: number; kept_open: number }>(
+    currentTenant && pipelineId
+      ? `${CI_BASE}/pipelines/${encodeURIComponent(pipelineId)}/retire-preview`
+      : null,
+    (url: string) => get<{ findings: number; kept_open: number }>(url)
+  )
+}
+
 /** Retire a pipeline: the findings only it reported close as source retired. */
 export function useRetirePipeline() {
   const { currentTenant } = useTenant()

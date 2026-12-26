@@ -32,13 +32,10 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { OrgAvatar } from '@/components/layout/org-avatar'
 import { authErrorText } from '@/features/auth/lib/auth-error-codes'
 import { MfaSessionStep } from '@/features/auth/components/mfa-session-step'
-import {
-  localLogoutAction,
-  selectTenantAction,
-  type MfaPurpose,
-} from '@/features/auth/actions/local-auth-actions'
+import { selectTenantAction, type MfaPurpose } from '@/features/auth/actions/local-auth-actions'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { parseRetryAfter } from '@/lib/api/rate-limit-backoff'
+import { signOutOrSay } from '@/lib/sign-out'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   InvitationGrantsNotice,
@@ -120,13 +117,10 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
   const [declined, setDeclined] = useState(false)
 
   const [isPending, startTransition] = useTransition()
-  // Sign this session out, then open href (a same-origin path); a failed
-  // sign-out still goes there with a full page load.
+  // Sign this session out, then open href (a same-origin path).
   const signOutThenOpen = (href: string) =>
     startTransition(async () => {
-      await localLogoutAction(href).catch(() => {
-        window.location.href = href
-      })
+      await signOutOrSay(href)
     })
   const [isLoading, setIsLoading] = useState(true)
   const [token, setToken] = useState<string | null>(null)

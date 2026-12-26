@@ -109,13 +109,15 @@ func readableDataFlow(f *vulnerability.Finding) *DataFlowResponse {
 	return resp
 }
 
-// readableEvidence masks the code of a file excerpt; other evidence has its
-// own masking, with values a person may reveal.
-func readableEvidence(it evidencedom.Item) evidencedom.Item {
+// readableEvidence hides what the masking on receipt left in a stored item
+// (evidencedom.Shown) and masks the code of a file excerpt. sum is the hash of
+// the item that is returned.
+func readableEvidence(it evidencedom.Item) (out evidencedom.Item, sum string) {
+	it = evidencedom.Shown(it)
 	if it.File != nil {
 		f := *it.File
 		f.Snippet = codesecret.Mask(f.Snippet, f.Path)
 		it.File = &f
 	}
-	return it
+	return evidencedom.ReadableItem(it)
 }

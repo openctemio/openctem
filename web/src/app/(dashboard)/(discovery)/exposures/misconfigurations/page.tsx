@@ -28,11 +28,15 @@ import { useTenant } from '@/context/tenant-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { Settings2 } from 'lucide-react'
 import { formatNumber } from '@/lib/app-locale'
+import { loadPart } from '@/lib/deployment-skew'
 
-const AssetTypePie = dynamic(() => import('@/features/exposures/components/asset-type-pie'), {
-  ssr: false,
-  loading: () => <Skeleton className="h-[300px] w-full" />,
-})
+const AssetTypePie = dynamic(
+  () => loadPart(() => import('@/features/exposures/components/asset-type-pie')),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[300px] w-full" />,
+  }
+)
 
 export default function MisconfigurationsPage() {
   const { t } = useTranslation()

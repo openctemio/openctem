@@ -146,3 +146,13 @@ func TestProviders_SayWhyThereIsNoAnswer(t *testing.T) {
 		t.Error("a whole answer is cut")
 	}
 }
+
+// One byte more than is read, and no part of the answer is used.
+func TestCut_AnAnswerThatIsTooLong(t *testing.T) {
+	for more, want := range map[int]bool{-1: false, 0: false, 1: true} {
+		r := &CompletionResponse{StopReason: "end_turn", Content: strings.Repeat("a", MaxAnswer+more)}
+		if r.Cut() != want {
+			t.Errorf("%d bytes: cut %v", len(r.Content), r.Cut())
+		}
+	}
+}

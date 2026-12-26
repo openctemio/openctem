@@ -1,6 +1,7 @@
 package permission
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -77,21 +78,33 @@ func IsPrivilegedRole(perms []string, fullData bool) bool {
 // an outside person invited as a member needs neither the inviter's step-up
 // nor two-factor beyond the organization's own policies.
 func IsAboveMember(perms []string, fullData bool) bool {
-	if IsFullDataGrade(perms, fullData) {
+	if fullData {
 		return true
 	}
-	member := map[Permission]bool{}
-	for _, p := range memberBaseline() {
-		member[p] = true
-	}
+	above := AboveMemberPermissions()
 	for _, p := range perms {
-		for _, q := range privilegedPermissions {
-			if p == string(q) && !member[q] {
-				return true
-			}
+		if slices.Contains(above, p) {
+			return true
 		}
 	}
 	return false
+}
+
+// AboveMemberPermissions lists the permissions any one of which puts a role
+// above the built-in member role (IsAboveMember), for a query over many
+// members.
+func AboveMemberPermissions() []string {
+	member := memberBaseline()
+	var out []string
+	for _, p := range fullDataGrade {
+		out = append(out, string(p))
+	}
+	for _, p := range privilegedPermissions {
+		if !slices.Contains(member, p) {
+			out = append(out, string(p))
+		}
+	}
+	return out
 }
 
 // memberBaseline is the built-in member role's permissions.

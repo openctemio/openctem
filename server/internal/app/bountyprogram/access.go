@@ -14,6 +14,7 @@ package bountyprogram
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	bp "github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -169,4 +170,31 @@ func redact(p *bp.Program) *bp.Program {
 	return &bp.Program{ID: p.ID, TenantID: p.TenantID, Name: p.Name, Platform: p.Platform,
 		Visibility: p.Visibility, TermsText: p.TermsText, Status: p.Status, ScopeSource: p.ScopeSource,
 		TermsSHA256: p.TermsSHA256, GroupID: p.GroupID, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+}
+
+// UnknownProgramIDs lists the tenant's private programs the caller may not
+// know about: they are neither a member nor an owner of the organization. A
+// member who has not accepted the terms yet knows the program (a locked one is
+// listed by name), so HiddenProgramIDs has more.
+func (s *Service) UnknownProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error) {
+	if s.ownerCaller(ctx) {
+		return nil, nil
+	}
+	private, err := s.repo.PrivateProgramIDs(ctx, tenantID)
+	if err != nil || len(private) == 0 {
+		return nil, err
+	}
+	member, err := s.MemberProgramIDs(ctx, tenantID, actor)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(private), func(id shared.ID) bool { return slices.Contains(member, id) }), nil
+}
+
+// MemberProgramIDs lists the programs the person belongs to.
+func (s *Service) MemberProgramIDs(ctx context.Context, tenantID, person shared.ID) ([]shared.ID, error) {
+	if person.IsZero() {
+		return nil, nil
+	}
+	return s.repo.MemberProgramIDs(ctx, tenantID, person)
 }

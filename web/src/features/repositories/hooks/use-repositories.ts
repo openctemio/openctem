@@ -213,25 +213,12 @@ async function fetchSCMConnection(url: string): Promise<SCMConnection> {
   return transformSCMConnection(response)
 }
 
-async function fetchRepositoryBranches(url: string): Promise<Branch[]> {
-  const response = await get<{ data: Record<string, unknown>[]; total: number }>(url)
-  // API returns paginated result — extract data array and transform
-  if (response && 'data' in response && Array.isArray(response.data)) {
-    return response.data.map(transformBranchResponse)
-  }
-  // Fallback: API might return array directly
-  if (Array.isArray(response)) {
-    return (response as unknown as Record<string, unknown>[]).map(transformBranchResponse)
-  }
-  return []
-}
-
 function transformBranchResponse(b: Record<string, unknown>): Branch {
   return {
     id: (b.id as string) || '',
     assetId: (b.repository_id as string) || '',
     name: (b.name as string) || '',
-    type: ((b.branch_type as string) || 'other') as Branch['type'],
+    type: ((b.type as string) || 'other') as Branch['type'],
     isDefault: (b.is_default as boolean) || false,
     isProtected: (b.is_protected as boolean) || false,
     scanOnPush: (b.scan_on_push as boolean) || false,
@@ -242,6 +229,8 @@ function transformBranchResponse(b: Record<string, unknown>): Branch {
     lastCommitAt: b.last_commit_at as string | undefined,
     lastScanId: b.last_scan_id as string | undefined,
     lastScannedAt: b.last_scanned_at as string | undefined,
+    comparable: b.comparable as boolean | undefined,
+    notComparableReason: b.not_comparable_reason as string | undefined,
     scanStatus: ((b.scan_status as string) || 'not_scanned') as Branch['scanStatus'],
     qualityGateStatus: ((b.quality_gate_status as string) ||
       'not_computed') as Branch['qualityGateStatus'],
@@ -354,24 +343,74 @@ export function useRepositoryStats(config?: SWRConfiguration) {
   })
 }
 
-/**
- * Fetch branches for a repository
- * Only fetches if user has assets:read permission
- */
-export function useRepositoryBranches(assetId: string | null, config?: SWRConfiguration) {
+/** Up to 100 branches, the default one first, then by name (the server takes one sort field). */
+const BRANCH_LIST = { sort: '-is_default', per_page: '100' }
+
+/** The branches a repository page lists, with the server's total. */
+export function useRepositoryBranches(assetId: string | null) {
+  return useRepositoryBranchPage(assetId ?? '', BRANCH_LIST, !!assetId)
+}
+
+/** The branch scanned last; the answer's total counts every branch. */
+export const LATEST_BRANCH = { sort: '-last_scanned_at', per_page: '1' }
+
+/** One page of a repository's branches with the server's total, for a filter of the branch list. */
+export function useRepositoryBranchPage(
+  assetId: string,
+  params: Record<string, string>,
+  enabled = true
+) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
-  const canReadAssets = can(Permission.AssetsRead)
+  const url = `/api/v1/repositories/${encodeURIComponent(assetId)}/branches?${new URLSearchParams(params)}`
+  return useSWR<{ branches: Branch[]; total: number }>(
+    enabled && currentTenant && can(Permission.AssetsRead) ? url : null,
+    async (u: string) => {
+      const page = await get<{ data: Record<string, unknown>[]; total: number }>(u)
+      return { branches: (page.data ?? []).map(transformBranchResponse), total: page.total }
+    },
+    defaultConfig
+  )
+}
 
-  // Only fetch if user has permission
-  const shouldFetch = currentTenant && assetId && canReadAssets
+const PASSED_BRANCHES = { scan_status: 'passed', per_page: '1' }
 
-  const key = shouldFetch ? `/api/v1/repositories/${assetId}/branches` : null
+/**
+ * What a repository page says about all branches: the list, the branch scanned
+ * last and how many passed. A list that holds every branch answers all of it;
+ * only a longer one asks the server for the other two.
+ */
+export function useBranchFigures(assetId: string, enabled = true) {
+  const list = useRepositoryBranches(enabled ? assetId : null)
+  const more = !!list.data && list.data.total > list.data.branches.length
+  const last = useRepositoryBranchPage(assetId, LATEST_BRANCH, more)
+  const passed = useRepositoryBranchPage(assetId, PASSED_BRANCHES, more)
+  const newest = list.data?.branches
+    .filter((b) => b.lastScannedAt)
+    .sort((a, b) => Date.parse(b.lastScannedAt!) - Date.parse(a.lastScannedAt!))[0]
+  return {
+    list,
+    /** Whether `lastScannedAt` is known, also when it is that there was no scan. */
+    lastScanKnown: more ? !!last.data : !!list.data,
+    lastScannedAt: more ? last.data?.branches[0]?.lastScannedAt : newest?.lastScannedAt,
+    passed: more
+      ? passed.data?.total
+      : list.data?.branches.filter((b) => b.scanStatus === 'passed').length,
+    refresh: () => {
+      void list.mutate()
+      void last.mutate()
+      void passed.mutate()
+    },
+  }
+}
 
-  return useSWR<Branch[]>(key, fetchRepositoryBranches, {
-    ...defaultConfig,
-    ...config,
-  })
+/** The branch of exactly this name, or undefined when the repository has none. */
+export async function findBranch(assetId: string, name: string): Promise<Branch | undefined> {
+  const params = new URLSearchParams({ exact_name: name, per_page: '1' })
+  const page = await get<{ data: Record<string, unknown>[] }>(
+    `/api/v1/repositories/${encodeURIComponent(assetId)}/branches?${params}`
+  )
+  return page.data.map(transformBranchResponse).find((b) => b.name === name)
 }
 
 // ============================================

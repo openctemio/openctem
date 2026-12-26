@@ -188,6 +188,7 @@ func Decode(raw json.RawMessage) (Item, bool) {
 		if json.Unmarshal(raw, &generic) == nil {
 			delete(generic, "kind")
 			delete(generic, "sensitive")
+			delete(generic, "content_sha256") // taken before masking
 			if b, err := json.MarshalIndent(generic, "", "  "); err == nil {
 				it.Text = string(b)
 			}
@@ -517,6 +518,19 @@ func safeCut(s string, maxBytes int) string {
 }
 
 var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// toolHashLine is the tool's hash in the text of an unknown kind (Decode).
+var toolHashLine = regexp.MustCompile(`(?m)^  "content_sha256": "[^"\n]*",?\n`)
+
+// ReadableItem returns a stored item as a reader gets it, without a hash the
+// tool sent, and the hash of what is returned.
+func ReadableItem(it Item) (Item, string) {
+	it.ContentSHA256 = ""
+	if !IsKnownKind(it.Kind) {
+		it.Text = toolHashLine.ReplaceAllString(it.Text, "")
+	}
+	return it, Hash(it)
+}
 
 func cleanDigest(d string) string {
 	d = strings.ToLower(strings.TrimSpace(d))

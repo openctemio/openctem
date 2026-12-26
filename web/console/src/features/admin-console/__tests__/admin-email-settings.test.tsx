@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { toast } from 'sonner'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { saveEmailSettings, sendTestEmail } from '../api/use-email-settings'
 import { EmailSettingsForm } from '../components/email-settings-form'
@@ -95,6 +94,8 @@ describe('EmailSettingsForm', () => {
     render(<EmailSettingsForm settings={stored} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(sendTestEmail).toHaveBeenCalledTimes(1))
+    // The result stays on the page.
+    expect(await screen.findByRole('status')).toHaveTextContent('Test email sent to your address')
   })
 
   it('sends a pasted CA certificate, never shows the stored one and can remove it', async () => {
@@ -131,9 +132,7 @@ describe('EmailSettingsForm', () => {
     )
     render(<EmailSettingsForm settings={stored} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Send test' }))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/certificate is not trusted/))
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(/certificate is not trusted/)
   })
 
   it.each([
@@ -148,6 +147,6 @@ describe('EmailSettingsForm', () => {
     )
     render(<EmailSettingsForm settings={stored} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Send test' }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(text)))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
   })
 })

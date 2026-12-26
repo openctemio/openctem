@@ -19,6 +19,7 @@ import {
   SettingsSwitchRow,
 } from '@/features/shared'
 import type { EmailSettingsResponse } from '@/lib/api/generated'
+import { cn } from '@/lib/utils'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { isSecondApprovalNeeded } from '@console/lib/admin-api/second-approval'
 import { saveEmailSettings, sendTestEmail } from '../api/use-email-settings'
@@ -95,6 +96,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
   const rc = useReasonAndCode(confirmOpen)
   const [busy, setBusy] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -103,6 +105,7 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
     setClearPassword(false)
     setCaPem('')
     setClearCa(false)
+    setTestResult(null)
   }, [settings])
   useEffect(reset, [reset])
 
@@ -168,19 +171,27 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
 
   const test = async () => {
     setTesting(true)
+    setTestResult(null)
     try {
       await sendTestEmail()
-      toast.success(t('admin.email.testSent', 'Test e-mail sent to your address'))
+      setTestResult({
+        ok: true,
+        text: t('admin.email.testSent', 'Test e-mail sent to your address'),
+      })
     } catch (e) {
       const { reason, methods = '' } =
         e instanceof AdminApiError && e.details && typeof e.details === 'object'
           ? (e.details as { reason?: string; methods?: string })
           : {}
-      toast.error(
-        reason && TEST_REASONS.includes(reason)
-          ? t(`admin.email.testFailed.${reason}`, 'The test e-mail could not be sent', { methods })
-          : t('admin.email.testFailed', 'The test e-mail could not be sent')
-      )
+      setTestResult({
+        ok: false,
+        text:
+          reason && TEST_REASONS.includes(reason)
+            ? t(`admin.email.testFailed.${reason}`, 'The test e-mail could not be sent', {
+                methods,
+              })
+            : t('admin.email.testFailed', 'The test e-mail could not be sent'),
+      })
     } finally {
       setTesting(false)
     }
@@ -328,18 +339,31 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
         </SettingsBlock>
         {/* Shown only when it can run: e-mail on and the form saved. */}
         {canEdit && settings.enabled && !dirty && (
-          <SettingsRow
-            label={t('admin.email.sendTest', 'Send a test e-mail')}
-            hint={t(
-              'admin.email.sendTestHint',
-              'Sends an e-mail to your address with the saved settings. Save your changes first.'
+          <div>
+            <SettingsRow
+              label={t('admin.email.sendTest', 'Send a test e-mail')}
+              hint={t(
+                'admin.email.sendTestHint',
+                'Sends an e-mail to your address with the saved settings. Save your changes first.'
+              )}
+            >
+              <Button variant="outline" onClick={() => void test()} disabled={testing}>
+                {testing && <Loader2 className="animate-spin" aria-hidden />}
+                {t('admin.email.sendTestButton', 'Send test')}
+              </Button>
+            </SettingsRow>
+            {testResult && (
+              <p
+                role={testResult.ok ? 'status' : 'alert'}
+                className={cn(
+                  'pb-4 text-body',
+                  testResult.ok ? 'text-success' : 'text-destructive'
+                )}
+              >
+                {testResult.text}
+              </p>
             )}
-          >
-            <Button variant="outline" onClick={() => void test()} disabled={testing}>
-              {testing && <Loader2 className="animate-spin" aria-hidden />}
-              {t('admin.email.sendTestButton', 'Send test')}
-            </Button>
-          </SettingsRow>
+          </div>
         )}
       </SettingsSection>
       {canEdit && (

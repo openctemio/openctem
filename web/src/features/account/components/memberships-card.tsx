@@ -12,7 +12,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SettingsSection } from '@/features/shared'
 import { FieldError } from '@/features/shared/components/forms/field-error'
 import { useTranslation } from '@/context/i18n-provider'
-import { localLogoutAction, selectTenantAction } from '@/features/auth/actions/local-auth-actions'
+import { selectTenantAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 import { useCancelDeletion } from '@/features/auth/hooks/use-cancel-deletion'
 import { blockedReasonText } from '@/features/organization/lib/external-access'
 import type { TenantMembership } from '@/lib/api/user-tenant-types'
@@ -190,14 +191,14 @@ export function MembershipsCard({
                       </Button>
                     )}
                     {refusal === 'two_factor_sign_in' && (
-                      <Button onClick={() => void localLogoutAction('/login')}>
+                      <Button onClick={() => void signOutOrSay('/login')}>
                         {t('account.orgs.signInAgain', 'Sign in again')}
                       </Button>
                     )}
                     {refusal === 'sign_in_again' && (
                       <Button
                         onClick={() =>
-                          void localLogoutAction(`/login?org=${encodeURIComponent(m.slug)}`)
+                          void signOutOrSay(`/login?org=${encodeURIComponent(m.slug)}`)
                         }
                       >
                         {t('account.orgs.signInAgain', 'Sign in again')}
@@ -206,7 +207,7 @@ export function MembershipsCard({
                     {refusal === 'single_sign_on' && (
                       <Button
                         onClick={() =>
-                          void localLogoutAction(`/login?org=${encodeURIComponent(m.slug)}`)
+                          void signOutOrSay(`/login?org=${encodeURIComponent(m.slug)}`)
                         }
                       >
                         {t('account.orgs.signInSso', 'Sign in with single sign-on')}

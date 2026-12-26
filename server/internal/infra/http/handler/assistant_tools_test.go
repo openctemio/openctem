@@ -42,7 +42,7 @@ func newSessionToolsHandler(rec *stRecorder) *MCPHandler {
 	return &MCPHandler{
 		logger: logger.NewNop(),
 		tools: []mcpTool{
-			{Name: "finding_stats", RequiredPerm: "findings:read", call: read},
+			{Name: "finding_stats", RequiredPerm: "findings:read", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), call: read},
 			// A read tool nobody classed for the assistant stays out of it.
 			{Name: "unclassed", RequiredPerm: "findings:read", call: read},
 			{Name: "write_it", RequiredPerm: "findings:read", Write: true, call: read},

@@ -60,6 +60,7 @@ func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context
 				AND f.tenant_id = $1
 				AND o.branch_id = $2
 				AND o.status = 'open'
+				AND NOT `+keptOpenSQL("f")+`
 				AND `+ciToolMatchSQL+`
 				AND f.source = ANY($5::text[])
 				AND `+fmt.Sprintf(notSightedByRunSQL, "f.fingerprint")+`
@@ -107,7 +108,7 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 				AND `+oneDefaultBranchSQL("$2::uuid")+`
 				AND `+ciToolMatchSQL+`
 				AND f.source = ANY($6::text[])
-				AND f.status IN `+autoResolveFromSQL+`
+				AND `+autoCloseableSQL("f")+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND NOT `+secretFindingSQL("f")+`
 		), candidates AS MATERIALIZED (

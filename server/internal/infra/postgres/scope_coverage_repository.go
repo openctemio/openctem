@@ -230,13 +230,15 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 	}
 	args := []any{tenantID.String(), pq.Array(kinds), pq.Array(patterns)}
 	sc, args := scopeClause("a.id", ds, args)
-	open, critical := "0", "0"
+	open, critical, keptOpen := "0", "0", "0"
 	if preview {
 		open = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
 				   AND f.status IN ` + scopeEffectsOpenStatuses + `)`
 		critical = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
 				   AND f.status IN ` + scopeEffectsOpenStatuses + `
 				   AND (f.severity = 'critical' OR f.priority_class = 'P0' OR COALESCE(f.is_in_kev, false)))`
+		keptOpen = `(SELECT count(*) FROM findings f WHERE f.tenant_id = $1 AND f.asset_id = a.id
+				   AND f.status IN ` + scopeEffectsOpenStatuses + ` AND ` + keptOpenSQL("f") + `)`
 	}
 	//nolint:gosec // G202: the match, count and scope clauses are fixed SQL with numbered placeholders
 	rows, err := r.db.QueryContext(ctx, `
@@ -246,11 +248,12 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 			SELECT a.id, a.name, lower(a.name) AS lname, hh.host,
 				CASE WHEN pg_input_is_valid(hh.host, 'inet') THEN hh.host::inet END AS ip,
 				`+open+` AS open_findings,
-				`+critical+` AS critical_findings
+				`+critical+` AS critical_findings,
+				`+keptOpen+` AS kept_open_findings
 			FROM assets a CROSS JOIN LATERAL (SELECT `+assetHostSQL("a")+` AS host) hh
 			WHERE a.tenant_id = $1 AND a.deleted_at IS NULL`+sc+`
 		)
-		SELECT items.ord, count(inv.id), COALESCE(sum(inv.open_findings), 0), COALESCE(sum(inv.critical_findings), 0), COALESCE((array_agg(inv.name ORDER BY inv.name) FILTER (WHERE inv.id IS NOT NULL))[1:`+fmt.Sprint(maxExclusionSample)+`], '{}')
+		SELECT items.ord, count(inv.id), COALESCE(sum(inv.open_findings), 0), COALESCE(sum(inv.critical_findings), 0), COALESCE(sum(inv.kept_open_findings), 0), COALESCE((array_agg(inv.name ORDER BY inv.name) FILTER (WHERE inv.id IS NOT NULL))[1:`+fmt.Sprint(maxExclusionSample)+`], '{}')
 		FROM items
 		LEFT JOIN inv ON `+scopePatternMatchSQL("items.kind", "items.pattern", "inv.host", "inv.ip", "inv.lname")+`
 		GROUP BY items.ord
@@ -260,13 +263,13 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ord, n, open, critical int
+		var ord, n, open, critical, keptOpen int
 		var sample []string
-		if err := rows.Scan(&ord, &n, &open, &critical, pq.Array(&sample)); err != nil {
+		if err := rows.Scan(&ord, &n, &open, &critical, &keptOpen, pq.Array(&sample)); err != nil {
 			return nil, err
 		}
 		if ord >= 1 && ord <= len(out) {
-			out[ord-1] = scopeapp.ExclusionMatch{Matched: n, OpenFindings: open, CriticalFindings: critical, Sample: sample}
+			out[ord-1] = scopeapp.ExclusionMatch{Matched: n, OpenFindings: open, CriticalFindings: critical, KeptOpenFindings: keptOpen, Sample: sample}
 		}
 	}
 	if err := rows.Err(); err != nil {

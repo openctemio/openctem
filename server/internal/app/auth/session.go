@@ -237,7 +237,11 @@ func (s *SessionService) SignOutEverywhere(ctx context.Context, userID, exceptSe
 		if err != nil {
 			return res, fmt.Errorf("invalid user id: %w", err)
 		}
-		s.recovery.Run(ctx, uid)
+		if err := s.recovery.Run(ctx, uid); err != nil {
+			// Nothing else records this request, so the person is told and
+			// can ask again.
+			return res, err
+		}
 		res.APIKeysRevoked = s.recovery.RevokeAPIKeysIf(ctx, revokeAPIKeys, uid)
 	}
 	return res, nil

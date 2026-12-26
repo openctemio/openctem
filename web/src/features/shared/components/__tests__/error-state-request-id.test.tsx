@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { ApiClientError } from '@/lib/api/error-handler'
+import en from '@/lib/i18n/dictionaries/en/errors.json'
 import { ErrorState } from '../error-state'
 
 const copyToClipboard = vi.fn()
@@ -31,7 +33,14 @@ describe('ErrorState message', () => {
 
   it('explains a lost connection', () => {
     render(<ErrorState title="tasks" error={new TypeError('Failed to fetch')} onRetry={() => {}} />)
-    expect(screen.getByText(/server could not be reached/i)).toBeInTheDocument()
+    expect(screen.getByText(en['errors.network'])).toBeInTheDocument()
+  })
+
+  it('says a lost connection of the API client in the words of the toast', () => {
+    const error = new ApiClientError('raw text', 'NETWORK_ERROR', 0)
+    render(<ErrorState title="scans" error={error} onRetry={() => {}} />)
+    expect(screen.queryByText('raw text')).not.toBeInTheDocument()
+    expect(screen.getByText(en['errors.network'])).toBeInTheDocument()
   })
 
   it('keeps the server message for other errors', () => {

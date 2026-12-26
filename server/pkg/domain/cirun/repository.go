@@ -216,6 +216,9 @@ type CoverageRepository interface {
 	// id).
 	TokenRefusal(ctx context.Context, tenantID, id shared.ID) (*TokenRefusal, error)
 	MarkStaleSourceFindings(ctx context.Context, tenantID shared.ID, p *Pipeline) ([]shared.ID, error)
+	// RetirePreview counts what RetirePipeline would close now, and how many
+	// of those a person decided to keep open.
+	RetirePreview(ctx context.Context, tenantID shared.ID, p *Pipeline) (closes, keptOpen int, err error)
 	RetirePipeline(ctx context.Context, tenantID, pipelineID shared.ID, by *shared.ID, reason string, at time.Time) (*Pipeline, []shared.ID, error)
 }
 
@@ -356,7 +359,15 @@ type UnverifiedRefusal struct {
 	FirstSeen time.Time
 	LastSeen  time.Time
 	Count     int
+	// Audience and Repository are what the last refused token says, only for
+	// signed refusals of the organization's own CI server ("" otherwise).
+	// Text from outside, at most MaxRefusedTokenText bytes.
+	Audience   string
+	Repository string
 }
+
+// MaxRefusedTokenText bounds each text kept of a refused token.
+const MaxRefusedTokenText = 255
 
 // MaxUnverifiedRefusals bounds the records kept per tenant. A full tenant
 // takes no new record (existing ones keep counting) until a record has not

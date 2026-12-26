@@ -46,9 +46,11 @@ type ScopeHandler struct {
 }
 
 // HiddenPrograms lists the private programs whose entries the caller may
-// not see (*bountyprogram.Service, RFC-065 §15.3).
+// not see, and those the caller may not know about (*bountyprogram.Service,
+// RFC-065 §15.3). Both are required: a source that lacks one does not compile.
 type HiddenPrograms interface {
 	HiddenProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error)
+	UnknownProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error)
 }
 
 // SetHiddenPrograms wires the private-program filter of the scope views.
@@ -74,6 +76,20 @@ func (h *ScopeHandler) hiddenProgramIDs(r *http.Request) ([]string, error) {
 		out = append(out, id.String())
 	}
 	return out, nil
+}
+
+// withoutUnknownPrograms is the request's context for a scope answer: the
+// entries of a private program the caller does not belong to count as none.
+func (h *ScopeHandler) withoutUnknownPrograms(ctx context.Context, tenantID shared.ID) (context.Context, error) {
+	if h.programs == nil {
+		return ctx, nil
+	}
+	user, _ := shared.IDFromString(middleware.GetUserID(ctx))
+	unknown, err := h.programs.UnknownProgramIDs(ctx, tenantID, user)
+	if err != nil {
+		return nil, err
+	}
+	return scopeauth.WithoutPrograms(ctx, unknown), nil
 }
 
 // ScopeWaitStarter starts the scans saved to start when their scope is
@@ -1963,6 +1979,10 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	// no answer tells whether a name resolves. Fail closed: only a caller
 	// who holds a scan permission gets the routed answer.
 	scopeOnly := !scanCaller(ctx)
+	if ctx, err = h.withoutUnknownPrograms(ctx, tid); err != nil {
+		h.handleServiceError(w, "Scope check", err)
+		return
+	}
 	outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tid, Targets: req.Targets, AssetIDs: assetIDs,
 		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone, ScopeOnly: scopeOnly})
 	if err != nil {
@@ -2222,6 +2242,9 @@ func (h *ScopeHandler) bulkDeleteItems(
 			errs[id] = err.Error()
 			if errors.Is(err, scope.ErrEntryNeedsFullAccess) {
 				errs[id] = scope.ErrEntryNeedsFullAccess.Message
+			}
+			if errors.Is(err, scopedom.ErrEntryChanged) {
+				errs[id] = scopedom.ErrEntryChanged.Message
 			}
 		} else {
 			affected++

@@ -249,7 +249,7 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 		return nil, err
 	}
 	s.afterApplied(ctx, tid, in.UserID, []*vulnerability.Finding{f}, status)
-	s.announceSelfApproval(ctx, a, findingNameText(f), reason)
+	s.announceSelfApproval(ctx, a, channelName(f), channelNote(f, reason))
 	s.logger.Warn("finding request self-approved by the sole member", "approval_id", a.ID.String())
 	return &SelfApproveResult{Approval: a, EndShortened: shortened}, nil
 }

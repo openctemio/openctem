@@ -91,9 +91,33 @@ describe('approval summaries', () => {
     ).toBe('A second person approves every one. Every finding: Two approvers.')
   })
 
-  it('suppression rules: both kinds', () => {
-    expect(suppressionRuleSummary(t, { cells: none, defaults })).toBe(
-      'False positive rules: Standard: Peer review; High and Critical: Security review. Accepted risk rules: Standard: Peer review; High: Security review; Critical: Two approvers.'
+  it('suppression rules: each kind says what its own level asks', () => {
+    const off = { fpLevel: 'off', acceptLevel: 'off' } as const
+    expect(suppressionRuleSummary(t, off, { cells: none, defaults })).toBe(
+      'False positive rules: One person decides. Accepted risk rules: One person decides.'
+    )
+    // A class the organization made stricter still applies.
+    expect(
+      suppressionRuleSummary(t, off, {
+        cells: withCells({ 'rule_false_positive.critical': 'dual' }),
+        defaults,
+      })
+    ).toBe(
+      'False positive rules: One person decides; Critical: Two approvers. Accepted risk rules: One person decides.'
+    )
+    expect(
+      suppressionRuleSummary(t, { fpLevel: 'off', acceptLevel: 'all' }, { cells: none, defaults })
+    ).toBe(
+      'False positive rules: One person decides. Accepted risk rules: A second person approves every one; Standard: Peer review; High: Security review; Critical: Two approvers.'
+    )
+    expect(
+      suppressionRuleSummary(
+        t,
+        { fpLevel: 'high_and_above', acceptLevel: 'off' },
+        { cells: none, defaults }
+      )
+    ).toBe(
+      'False positive rules: A second person approves serious findings only; Standard: Peer review; High and Critical: Security review. Accepted risk rules: One person decides.'
     )
   })
 

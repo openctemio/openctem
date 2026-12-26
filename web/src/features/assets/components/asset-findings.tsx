@@ -27,11 +27,13 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailSheetFooter, EmptyState, ErrorState } from '@/features/shared'
 import { DetailCallout } from '@/features/shared/components/detail-sheet'
+import { seenAgainReason } from '@/features/shared/lib/out-of-scope'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import { SEVERITY_BADGE_SOFT, SEVERITY_TEXT_COLORS } from '@/lib/severity-colors'
 import { SEVERITY_LEVELS, normalizeSeverity } from '@/lib/severity'
 
 import type { Asset, AssetFinding } from '../types/asset.types'
+import { SeenAgainCallout } from './seen-again-callout'
 import { assetFindingsHref } from './service-cells/open-findings-link'
 import type { FindingStatus } from '@/features/findings/types'
 import { useFindingsApi, useFindingStatsApi } from '@/features/findings/api/use-findings-api'
@@ -138,6 +140,7 @@ export function AssetFindings({
     per_page: 50,
   })
   const outOfScope = !!response?.data?.some((f) => f.asset_out_of_scope)
+  const seenAgain = seenAgainReason(response?.data?.[0]?.asset?.out_of_scope_kind)
 
   const findings = React.useMemo<TabFinding[]>(() => {
     if (!response?.data) return []
@@ -229,6 +232,14 @@ export function AssetFindings({
         >
           {t('assets.findings.outOfScopeNote', 'Findings are kept, but not counted.')}
         </DetailCallout>
+      )}
+      {seenAgain && (
+        <SeenAgainCallout
+          assetId={assetId}
+          assetName={response?.data?.[0]?.asset?.name}
+          reason={seenAgain}
+          onDone={() => void mutate()}
+        />
       )}
       {/* Severity summary */}
       <div className="flex flex-wrap gap-2">

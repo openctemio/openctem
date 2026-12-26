@@ -25,6 +25,7 @@ engineering docs (API architecture, RFCs, CI/CD) are in
 | [finding-detail.md](finding-detail.md)                         | Finding page and drawer layout                                                        |
 | [findings-list.md](findings-list.md)                           | Findings list: selection, empty and error states, quick views, filters, saved views   |
 | [ui/activity-panel.md](ui/activity-panel.md)                   | Activity and comments panel                                                           |
+| [ui/secret-field.md](ui/secret-field.md)                       | The field for a key or a token                                                        |
 | [ui/verification-code-input.md](ui/verification-code-input.md) | Verification-code field and step-up dialog                                            |
 | [nav-coverage.md](nav-coverage.md)                             | No scaffold pages in the sidebar, and the test that enforces it                       |
 | [guides/API_INTEGRATION.md](guides/API_INTEGRATION.md)         | Calling the API from the console                                                      |

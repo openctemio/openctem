@@ -187,6 +187,7 @@ func (s *Service) routeInfoMatches(ctx context.Context, tenantID shared.ID, repo
 			left = append(left, report.Findings[i])
 		}
 	}
+	output.findingsLeft(len(report.Findings), sp.leaves)
 	report.Findings = left
 	output.addOutcome(ingestreceipt.OutcomeExposure, len(sp.leaves))
 	output.InfoObservations += len(sp.leaves)

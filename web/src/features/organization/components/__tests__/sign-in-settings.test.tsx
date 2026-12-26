@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -26,6 +26,11 @@ const settings: {
   etags: {},
 }
 
+let impactState: {
+  impact?: { connections: number; api_keys: number }
+  isError: boolean
+} = { isError: false }
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't1' } }) }))
 vi.mock('@/lib/permissions', async (importOriginal) => ({
@@ -40,6 +45,7 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
 vi.mock('../../api/use-tenant-settings', () => ({
   useTenantSettings: () => ({ settings, isLoading: false, isError: false, mutate: vi.fn() }),
   useUpdateSecuritySettings: () => ({ updateSecuritySettings: update, isUpdating: false }),
+  useTwoFactorImpact: () => impactState,
 }))
 vi.mock('../last-changed', () => ({ LastChanged: () => null }))
 vi.mock('../personal-accounts-card', () => ({
@@ -273,5 +279,73 @@ describe('Settings › Sign-in', () => {
     await toTab('Joining')
     expect(screen.getByLabelText('Approve new SSO members')).toBeDisabled()
     expect(screen.getByLabelText('Allowed email domains')).toBeDisabled()
+  })
+
+  describe('what a two-factor rule ends', () => {
+    const base = { ...settings.security }
+    beforeEach(() => {
+      settings.security = { ...base, mfa_required: false, mfa_required_for_admins: false }
+      impactState = { impact: { connections: 3, api_keys: 2 }, isError: false }
+    })
+    afterEach(() => {
+      settings.security = base
+    })
+    const save = async () => userEvent.setup().click(screen.getByRole('button', { name: /^Save/ }))
+
+    it('says nothing until the rule is turned on, then shows both numbers', async () => {
+      open()
+      expect(screen.queryByTestId('two-factor-impact')).toBeNull()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      const box = screen.getByTestId('two-factor-impact')
+      expect(box).toHaveTextContent('Saving ends 3 AI connections of members without two-factor.')
+      expect(box).toHaveTextContent('Also revoke their 2 API keys.')
+    })
+
+    it('keeps the API keys unless the box is ticked', async () => {
+      open()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      await save()
+      expect(update.mock.calls[0][0]).not.toHaveProperty('revoke_api_keys_without_factor')
+    })
+
+    it('revokes the API keys when the box is ticked', async () => {
+      open()
+      const user = userEvent.setup()
+      await user.click(screen.getByLabelText('Require for everyone'))
+      await user.click(screen.getByLabelText(/Also revoke their 2 API keys/))
+      await save()
+      expect(update.mock.calls[0][0]).toMatchObject({ revoke_api_keys_without_factor: true })
+    })
+
+    it('says what happens while the numbers are loading, in one notice read once', async () => {
+      impactState = { isError: false }
+      const view = open()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      const box = screen.getByTestId('two-factor-impact')
+      expect(box).toHaveTextContent('Saving ends the AI connections of members without two-factor.')
+      expect(box).not.toHaveTextContent(/Could not count them/)
+      expect(box).toHaveAttribute('role', 'status')
+      expect(box).toHaveAttribute('aria-busy', 'true')
+      // The number fills the same notice: nothing is added or announced twice.
+      impactState = { impact: { connections: 3, api_keys: 2 }, isError: false }
+      view.rerender(<SignInSettings />)
+      expect(screen.getByTestId('two-factor-impact')).toBe(box)
+      expect(box).toHaveAttribute('aria-busy', 'false')
+      expect(box.textContent?.match(/Saving ends/g)).toHaveLength(1)
+    })
+
+    it('says nothing when the rule ends nothing', async () => {
+      impactState = { impact: { connections: 0, api_keys: 0 }, isError: false }
+      open()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      expect(screen.queryByTestId('two-factor-impact')).toBeNull()
+    })
+
+    it('still says what happens when the numbers cannot be read', async () => {
+      impactState = { isError: true }
+      open()
+      await userEvent.setup().click(screen.getByLabelText('Require for everyone'))
+      expect(screen.getByTestId('two-factor-impact')).toHaveTextContent(/Could not count them/)
+    })
   })
 })

@@ -213,6 +213,13 @@ func (s *Service) DeleteExpectation(ctx context.Context, tenantID, assetID share
 // maxAuditedFindingIDs caps the finding ids written into one audit record.
 const maxAuditedFindingIDs = 200
 
+// RetirePreview counts the findings a retirement of the pipeline would close,
+// and how many of those a person decided to keep open. The caller has checked
+// the pipeline's repository is in its data scope.
+func (s *Service) RetirePreview(ctx context.Context, tenantID shared.ID, p *cirun.Pipeline) (closes, keptOpen int, err error) {
+	return s.repo.RetirePreview(ctx, tenantID, p)
+}
+
 // RetirePipeline retires a pipeline: it is hidden as retired and the open
 // findings only it reported close as "source retired" (audited, and each can
 // be reopened). Findings another source still observes are untouched. The
@@ -293,7 +300,11 @@ func (s *Service) rejudgeNewRepository(ctx context.Context, tenantID shared.ID, 
 		if err != nil {
 			return
 		}
-		if blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, id, group, project); err == nil && blocked {
+		sg := cirun.Sighting{Group: group, Project: project}
+		if t.Claims != nil {
+			sg.ProjectID = clip(t.Claims.RepositoryID, 64)
+		}
+		if blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, id, sg, false); err == nil && blocked.Blocked() {
 			*j = cirun.Rejudgement{State: cirun.RejudgeRefused, Reasons: []string{cirun.RefuseRepositoryBlocked}}
 		}
 	case cirun.RejudgeRefused:
