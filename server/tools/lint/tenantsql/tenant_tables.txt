@@ -239,6 +239,7 @@ ioc_matches
 iocs
 jira_change_entries
 jira_change_reads
+jira_own_comments
 jira_own_moves
 lifecycle_scheme_versions
 lifecycle_schemes

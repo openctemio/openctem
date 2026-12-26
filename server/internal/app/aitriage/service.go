@@ -1964,8 +1964,8 @@ func writeContext(b *strings.Builder, f *vulnerability.Finding, k known, allow f
 		}
 		fmt.Fprintf(b, "- **%s**: %s\n", fact.Name, v)
 	}
-	if allow(aipolicy.FieldFindingDataExposure) {
-		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", f.DataExposureRisk())
+	if risk := f.DataExposureRisk(); risk.Stated() && allow(aipolicy.FieldFindingDataExposure) {
+		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", risk)
 	}
 	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
 		fmt.Fprintf(b, "- **Compliance Frameworks**: %s\n", field(v))
@@ -2355,6 +2355,8 @@ type AIConfigInfo struct {
 	MonthlyTokenLimit int64 `json:"monthly_token_limit"`
 	// TokensUsedThisMonth is the platform AI tokens used this month
 	TokensUsedThisMonth int64 `json:"tokens_used_this_month"`
+	// BudgetResetsAt is when the monthly budget starts again (nil: none).
+	BudgetResetsAt *time.Time `json:"budget_resets_at,omitempty"`
 }
 
 // GetAIConfig returns the AI availability and configuration for a tenant.
@@ -2423,6 +2425,9 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 	if mode != tenant.AIModeDisabled && info.Reason == "" && s.budget != nil && s.budget.Enabled() {
 		if st, err := s.budget.Status(ctx, tid); err == nil {
 			info.MonthlyTokenLimit, info.TokensUsedThisMonth = st.Limit, st.Used
+			if st.Limit > 0 && !st.PeriodEnd.IsZero() {
+				info.BudgetResetsAt = &st.PeriodEnd
+			}
 			if st.Limit > 0 && st.Used >= st.Limit {
 				info.Reason = ConfigReasonBudgetExhausted
 			}
