@@ -1298,6 +1298,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if repos.SecurityOverview != nil {
 			overview.SetSwitchSources(repos.SecurityOverview, repos.SecurityOverview)
 		}
+		var scans securityoverview.ScanModeReader
+		if svc.ScanPolicy != nil {
+			scans = svc.ScanPolicy
+		}
+		var floor securityoverview.MFAFloorApplier
+		if svc.Tenant != nil {
+			floor = svc.Tenant
+		}
+		overview.SetPlatformPolicies(scans, floor)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {

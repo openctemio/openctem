@@ -449,7 +449,7 @@ tab icons, strip rules, chips, empty pagination, name column width).
 
 ### Graph pages
 
-Attack paths, Exposure chains and Exploration use `src/components/graph-page`:
+The paths to one asset (`/attack-paths?target=`) and Exploration use `src/components/graph-page`:
 
 - **Order**: the title row (`PageHeader`, with the Graph | List view switch and the page's primary action), one
   `GraphToolbar` (filters at the start; `GraphLegend`, `GraphNote` and other canvas actions at the end), then the
@@ -606,8 +606,8 @@ reference.
 - No cross-customer or industry benchmarks: a self-hosted platform has no
   honest population to compare with. Compare with the tenant's own trend or
   target.
-- Graph analytics (attack paths, exposure chains) lead with a ranked list of
-  choke points (paths × critical assets); the graph is one click away.
+- Graph analytics (attack paths) lead with a ranked list of the assets at risk;
+  the graph of one asset is one click away.
 - Colour a number only when it is a problem **and** greater than zero
   (`tone="danger"` / `text-destructive`). A zero is never coloured.
 
@@ -1326,6 +1326,13 @@ Every settings page is built from the same parts (`@/features/shared`):
   changes asks first. Never a save button per field. A setting that applies
   the moment it is switched does not use the bar: it says that it applies at
   once and confirms when it loosens protection.
+- **`SettingsSaveScope`** goes around the sections of a page that has more than
+  one save bar, or tabs: the sections keep their own `SettingsSaveBar` (with a
+  `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
+  its typed text. Save goes through the sections one at a time and stops at the
+  first that fails or is answered No; one wrong value saves nothing and is shown.
+  A section's `onSave` answers true once it is stored; a save that asks first uses
+  `useSaveQuestion`; `check` names what is missing.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on

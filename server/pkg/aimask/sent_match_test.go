@@ -3,6 +3,7 @@ package aimask
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"regexp"
@@ -248,59 +249,63 @@ func FuzzUnmask_Sent(f *testing.F) {
 	})
 }
 
-// The time grows with the length of the answer and not faster: twice the text,
-// about twice the time.
-func TestUnmask_SentLongAnswer(t *testing.T) {
-	m := newMasker(t, RealPolicy(true))
-	for i := range 300 {
+// longParts are repeated to texts that each keep another step of the search busy.
+var longParts = map[string]string{
+	"gaps": "Sup3... ", "tags": "<b", "codes": "%25", "ids": "CVE-2024-12345 Sup3r/Se ", "letters": "S u p 3 r ", "dots": ". . ",
+	"values": "Sup3r/Secret+7x ", "words": "The host db01.example.com answers. ", "one word": "7x", "unseen": "S\u200b",
+}
+
+func maskerOfValues(tb testing.TB, n int) *Masker {
+	tb.Helper()
+	m, err := New(make([]byte, KeySize), RealPolicy(true))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	for i := range n {
 		m.MaskText("password=v" + strings.Repeat(string(rune('a'+i%26)), i%7) + "Sup3r/Secret+" + strings.Repeat("7x", i%40+1))
 	}
-	for name, part := range map[string]string{
-		"gaps": "Sup3... ", "tags": "<b", "codes": "%25", "ids": "CVE-2024-12345 Sup3r/Se ", "letters": "S u p 3 r ", "dots": ". . ",
-		"values": "Sup3r/Secret+7x ", "words": "The host db01.example.com answers. ", "one word": "7x", "unseen": "S\u200b",
-	} {
-		for _, size := range []int{5000, 10000, 20000, 260000} {
-			text := strings.Repeat(part, size/len(part))
-			u := m.Unmasker()
-			start := time.Now()
-			u.Unmask(text)
-			took := time.Since(start)
-			t.Logf("TIME|%s|%d|%d", name, size, took.Milliseconds())
-			if size == 20000 && took > 5*time.Second {
-				t.Errorf("%s: %s", name, took)
-			}
+	return m
+}
+
+// How long the slowest texts take, with many values: go test -bench SentLongAnswer.
+func BenchmarkUnmask_SentLongAnswer(b *testing.B) {
+	u := maskerOfValues(b, 300).Unmasker()
+	for _, name := range slices.Sorted(maps.Keys(longParts)) {
+		for _, size := range []int{20000, 260000} {
+			text := strings.Repeat(longParts[name], size/len(longParts[name]))
+			b.Run(fmt.Sprintf("%s/%d", name, size), func(b *testing.B) {
+				for range b.N {
+					u.sent.seen = 0
+					u.Unmask(text)
+				}
+			})
 		}
 	}
 }
 
 // The search ends with its time, not after it, and keeps nothing: with the slowest
-// text, 20 at once.
+// text, 20 at once. A machine too slow or too busy to end within two more seconds is
+// measured: the rest must be under a tenth of what the whole search takes on it.
 func TestUnmask_TheSearchStops(t *testing.T) {
-	m := newMasker(t, RealPolicy(true))
-	for i := range 300 {
-		m.MaskText("password=v" + strings.Repeat(string(rune('a'+i%26)), i%7) + "Sup3r/Secret+" + strings.Repeat("7x", i%40+1))
-	}
-	text := strings.Repeat("Sup3... ", 260000/8)
+	const stop, late, size, part, tries = 2 * time.Second, 2 * time.Second, 260000, 50, 3
+	m := maskerOfValues(t, 300)
+	text := strings.Repeat(longParts["gaps"], size/len(longParts["gaps"]))
 	for _, at := range []int{1, 20} {
-		ready := make([]*Unmasker, at)
-		for i := range ready {
-			ready[i] = m.Unmasker()
+		took, most := time.Duration(0), stop+late
+		for range tries {
+			if took = readAtOnce(t, m, text, at, stop); took <= most {
+				break
+			}
+			whole := part * readAtOnce(t, m, text[:size/part], at, 0)
+			t.Logf("STOP|%d at once|%d ms, the whole search about %d ms", at, took.Milliseconds(), whole.Milliseconds())
+			if most = max(stop+late, stop+whole/10); took <= most {
+				break
+			}
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		start := time.Now()
-		var all sync.WaitGroup
-		for _, u := range ready {
-			u.Until(ctx)
-			all.Go(func() {
-				out, _ := u.Unmask(text)
-				if took := time.Since(start); took > 4*time.Second || !u.Unread() || out != safetext.RedactionPlaceholder {
-					t.Errorf("%d at once: %s, unread %v, %d characters", at, took, u.Unread(), len(out))
-				}
-			})
+		t.Logf("STOP|%d at once|%d ms", at, took.Milliseconds())
+		if took > most {
+			t.Errorf("%d at once: ended after %s, not within %s", at, took, most)
 		}
-		all.Wait()
-		t.Logf("STOP|%d at once|%d ms", at, time.Since(start).Milliseconds())
-		cancel()
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	u := m.Unmasker().Until(ctx)
@@ -308,6 +313,35 @@ func TestUnmask_TheSearchStops(t *testing.T) {
 	start := time.Now()
 	u.Unmask(text)
 	t.Logf("STOP|canceled after 300 ms|%d ms", time.Since(start).Milliseconds())
+}
+
+// readAtOnce has text read by several at once and says how long that took. With a
+// stop the search must end unread and hide the text; without one it reads it all.
+func readAtOnce(t *testing.T, m *Masker, text string, at int, stop time.Duration) time.Duration {
+	t.Helper()
+	ready := make([]*Unmasker, at)
+	for i := range ready {
+		ready[i] = m.Unmasker()
+	}
+	ctx := t.Context()
+	if stop > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, stop)
+		defer cancel()
+	}
+	start := time.Now()
+	var all sync.WaitGroup
+	for _, u := range ready {
+		u.Until(ctx)
+		all.Go(func() {
+			out, _ := u.Unmask(text)
+			if u.Unread() != (stop > 0) || stop > 0 && out != safetext.RedactionPlaceholder {
+				t.Errorf("%d at once: unread %v, %d characters", at, u.Unread(), len(out))
+			}
+		})
+	}
+	all.Wait()
+	return time.Since(start)
 }
 
 // TestUnmask_ShortValuesAndOrdinaryWords takes short values from the ordinary

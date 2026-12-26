@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ var mcpWriteToolAllowlist = map[string]string{
 // a per-call confirmation. A new one needs the same review: the request must
 // go through a flow whose four-eyes rule refuses the requester.
 var mcpProposalToolAllowlist = map[string]string{
-	"propose_finding_status": "findings:write; OAuth person only; files RequestApproval with RequestedVia " +
+	"propose_finding_status": "findings:write or findings:request, as the REST request route; OAuth person only; files RequestApproval with RequestedVia " +
 		"(ByAutomation, never decided alone); Approval.Approve and SelfApproveSolo refuse the requester; " +
 		"data scope and AI egress checked first; hidden characters rejected",
 	"draft_pentest_finding": "pentest:findings:write; OAuth person only; campaign membership, TLP and AI switch first; " +
@@ -55,7 +56,9 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 		}
 		// findings:write reaches an MCP token only through the proposal
 		// scope: a tool needing it must be a proposal tool.
-		if (tool.RequiredPerm == "findings:write" || tool.RequiredPerm == "pentest:findings:write") && !tool.Propose {
+		if slices.ContainsFunc(tool.perms(), func(p string) bool {
+			return p == "findings:write" || p == "findings:request" || p == "pentest:findings:write"
+		}) && !tool.Propose {
 			t.Errorf("tool %q needs a write permission but is not a proposal tool", tool.Name)
 		}
 	}
@@ -149,7 +152,7 @@ func TestMCPToolsListStatic(t *testing.T) {
 func allToolPerms(h *MCPHandler) []string {
 	var perms []string
 	for _, tool := range h.tools {
-		perms = append(perms, tool.RequiredPerm)
+		perms = append(perms, tool.perms()...)
 	}
 	for _, p := range h.prompts {
 		perms = append(perms, p.RequiredPerm)
