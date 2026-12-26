@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -24,12 +25,18 @@ func TestVisibleFindingCommand_HashesTheHiddenOnes_DB(t *testing.T) {
 		{`INSERT INTO commands (id, tenant_id, type, status, payload)
 			SELECT gen_random_uuid(), $1::uuid, 'validate', 'completed', jsonb_build_object('finding_id', md5($1::text || g)::uuid) FROM generate_series(1, 20000) g`,
 			[]any{f.tenant.String()}},
-		{`ANALYZE findings`, nil},
-		{`ANALYZE commands`, nil},
 	} {
 		if _, err := f.db.ExecContext(f.ctx, x.q, x.args...); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Only the owner of the tables gets statistics; for another role it is a warning.
+	if _, err := testdb.OpenMigrator(t).ExecContext(f.ctx, `ANALYZE findings; ANALYZE commands`); err != nil {
+		t.Fatal(err)
+	}
+	var known int
+	if err := f.db.QueryRowContext(f.ctx, `SELECT count(DISTINCT tablename) FROM pg_stats WHERE tablename IN ('findings', 'commands') AND attname = 'tenant_id'`).Scan(&known); err != nil || known != 2 {
+		t.Fatalf("statistics of %d tables, %v", known, err)
 	}
 	rows, err := f.db.QueryContext(f.ctx, `EXPLAIN SELECT count(*) FROM commands c WHERE c.tenant_id = $1::uuid AND `+
 		visibleFindingCommandSQL("c", "$1::uuid", "$2::uuid"), f.tenant.String(), shared.NewID().String())
