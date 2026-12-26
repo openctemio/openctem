@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestAgentLimitNarrowsEveryone(t *testing.T) {
+func TestAIAgentLimitNarrowsEveryone(t *testing.T) {
 	only := func(name string) func(string) bool { return func(p string) bool { return p == name } }
 	for name, ctx := range map[string]context.Context{
 		"member":        context.WithValue(context.Background(), FetchedPermissionsKey, []string{"findings:read", "findings:comment"}),
