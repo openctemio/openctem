@@ -95,6 +95,7 @@ export function FindingAIAnswer({ findingId, severity }: { findingId: string; se
       {aiOn && <FindingAiJob findingId={findingId} />}
       {(answer || failedTry) && (
         <DetailSection
+          id="ai-answer"
           title={t('findings.overviewTab.aiAnalysis', "The AI's answer")}
           icon={Bot}
           actions={

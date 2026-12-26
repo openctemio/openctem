@@ -123,6 +123,7 @@ describe('The AI answer on Overview', () => {
     renderTab()
     expect(await screen.findByText('Reachable from the internet; patch this week.')).toBeVisible()
     expect(screen.getByText("An's AI")).toBeInTheDocument()
+    expect(document.getElementById('ai-answer')).toHaveTextContent("The AI's answer")
     await userEvent.click(screen.getByRole('button', { name: 'Keep it as it is' }))
     expect(put).toHaveBeenCalledWith('/api/v1/findings/f1/ai-triage/look', { answer_id: 'tr1' })
   })
