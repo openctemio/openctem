@@ -43,7 +43,6 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/metrics"
-	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -220,7 +219,7 @@ func (s *Service) reportContractMismatch(ctx context.Context, agt *sensor.Sensor
 		body := fmt.Sprintf("<p>Tool <b>%s</b> (version %s) reported <b>%s</b>, which its descriptor does not declare. "+
 			"The results were ingested (they lie inside the job's targets). Fix the tool's descriptor in its next release.</p>",
 			htmlEscape(sanitizeContractLabel(tool)), htmlEscape(sanitizeContractLabel(c.Version)), htmlEscape(t))
-		safego.Go(s.logger, "ingest:contract-mismatch-notice", func() {
+		s.background("ingest:contract-mismatch-notice", func() {
 			nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
 			if err := s.mismatch.notifier.NotifyAdmins(nctx, subject, body); err != nil {

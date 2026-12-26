@@ -847,7 +847,11 @@ func run() int {
 		}
 	}
 	stopInternalAPI(internalAPI, log)
-	if err := server.Shutdown(shutdownCtx); err != nil {
+	err = server.Shutdown(shutdownCtx)
+	// Nothing sends results any more: let their audit events and totals reach the
+	// database, which closes when this function returns.
+	services.Ingest.StopBackground(shutdownCtx)
+	if err != nil {
 		log.Error("shutdown error", "error", err)
 		return 1
 	}
