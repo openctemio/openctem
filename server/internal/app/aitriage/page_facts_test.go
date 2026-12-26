@@ -85,6 +85,20 @@ func TestPrompt_NobodySaidIsNotKnown(t *testing.T) {
 	require.NotContains(t, p, "ransomware")
 }
 
+// Every new finding holds "none" without anybody having said so.
+func TestPrompt_DataExposureOnlyWhenSomebodySaidIt(t *testing.T) {
+	h := newEgressHarness(t)
+	f := h.finding(t, vulnerability.FindingSourceDAST, nil)
+	analyze(t, h, f)
+	require.NotContains(t, strings.ToLower(h.llm.last.UserPrompt), "data exposure")
+
+	h = newEgressHarness(t)
+	f = h.finding(t, vulnerability.FindingSourceDAST, nil)
+	require.NoError(t, f.SetDataExposureRisk(vulnerability.DataExposureRiskHigh))
+	analyze(t, h, f)
+	require.Contains(t, h.llm.last.UserPrompt, "**Data Exposure Risk**: high\n")
+}
+
 // People write names of rules: the reason is data, in a fence and masked.
 func TestPrompt_PriorityReasonIsData(t *testing.T) {
 	h := newEgressHarness(t)

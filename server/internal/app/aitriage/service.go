@@ -1964,8 +1964,8 @@ func writeContext(b *strings.Builder, f *vulnerability.Finding, k known, allow f
 		}
 		fmt.Fprintf(b, "- **%s**: %s\n", fact.Name, v)
 	}
-	if allow(aipolicy.FieldFindingDataExposure) {
-		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", f.DataExposureRisk())
+	if risk := f.DataExposureRisk(); risk.Stated() && allow(aipolicy.FieldFindingDataExposure) {
+		fmt.Fprintf(b, "- **Data Exposure Risk**: %s\n", risk)
 	}
 	if v := strings.Join(f.ComplianceImpact(), ", "); v != "" && allowID(aipolicy.FieldFindingCompliance, v) {
 		fmt.Fprintf(b, "- **Compliance Frameworks**: %s\n", field(v))
