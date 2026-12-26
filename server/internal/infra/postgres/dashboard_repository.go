@@ -896,7 +896,7 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 		summary.RegressionRatePct = float64(summary.RegressionCount) * 100.0 / float64(totalResolved)
 	}
 
-	if summary.OpenChange, err = r.openChange(ctx, tenantID, scope, days); err != nil {
+	if summary.OpenChange, summary.OpenChangeKnownSince, err = r.openChange(ctx, tenantID, scope, days); err != nil {
 		return nil, err
 	}
 
@@ -949,29 +949,37 @@ func (r *DashboardRepository) GetExecutiveSummary(ctx context.Context, tenantID 
 // (today included) began: the sum of the daily net changes, over the same facts,
 // asset rule, data scope and campaign rule as the dashboard's widgets. Nil when
 // the facts cannot answer: not built yet, or the read includes program assets.
-func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*int, error) {
+func (r *DashboardRepository) openChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, days int) (*int, *time.Time, error) {
 	if shared.ProgramAssetsIncluded(ctx) {
-		return nil, nil //nolint:nilnil // nil is "not measured"
+		return nil, nil, nil // nil is "not measured"
 	}
 	facts := NewDashboardWidgetRepository(&DB{DB: r.db})
 	built, err := facts.FactsBuiltAt(ctx, tenantID)
 	if err != nil || built == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	read := dashboard.ReadScope{TenantID: tenantID, Assets: scope}
 	if v, ok := shared.FindingViewerOf(ctx); ok && !v.Admin {
 		read.CampaignViewer = &v.UserID
 	}
 	to := time.Now().UTC()
-	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", to.AddDate(0, 0, -(days-1)), to)
+	from := to.AddDate(0, 0, -(days - 1))
+	rows, err := facts.Days(ctx, read, dashboard.WidgetFilter{}, "", from, to)
 	if err != nil {
-		return nil, fmt.Errorf("open change: %w", err)
+		return nil, nil, fmt.Errorf("open change: %w", err)
 	}
 	net := 0
 	for _, d := range rows {
 		net += int(d.NetDelta)
 	}
-	return &net, nil
+	since, err := facts.ChangeKnownSince(ctx, tenantID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if since != nil && from.Format(time.DateOnly) > since.UTC().Format(time.DateOnly) {
+		since = nil // recorded for the whole period
+	}
+	return &net, since, nil
 }
 
 // GetMTTRAnalytics returns MTTR breakdown by severity, priority class, and overall.

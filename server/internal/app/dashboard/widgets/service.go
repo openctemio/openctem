@@ -165,6 +165,12 @@ type WidgetValue struct {
 	Window *Window `json:"window,omitempty"`
 	// PreviousReason says why a previous-period figure is missing.
 	PreviousReason string `json:"previous_reason,omitempty"`
+	// ChangeKnownSince is set when the figure follows the open count back to a
+	// day on which reopened and held findings were not yet recorded: the change
+	// is complete from this time on.
+	ChangeKnownSince *time.Time `json:"change_known_since,omitempty"`
+	// changesFrom is the first day of the daily flow the figure was built from.
+	changesFrom time.Time
 
 	Scalar   *ScalarValue   `json:"scalar,omitempty"`
 	Ratio    *RatioValue    `json:"ratio,omitempty"`
@@ -523,7 +529,11 @@ func (s *Service) widget(ctx context.Context, i int, w dashboard.Widget, factsRe
 			return v
 		}
 	}
-	if err := s.metric(ctx, &v, m, spec, scope); err != nil {
+	err := s.metric(ctx, &v, m, spec, scope)
+	if err == nil {
+		err = s.markChangeKnown(ctx, &v, scope.TenantID)
+	}
+	if err != nil {
 		reason := ReasonFailed
 		if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 			reason = ReasonTimeout
@@ -535,6 +545,22 @@ func (s *Service) widget(ctx context.Context, i int, w dashboard.Widget, factsRe
 		v.Levers, v.Brief, v.KPIs, v.Posture = nil, nil, nil, nil
 	}
 	return v
+}
+
+// markChangeKnown says from when the change of the open count is complete, when
+// the figure reaches back further.
+func (s *Service) markChangeKnown(ctx context.Context, v *WidgetValue, tenantID shared.ID) error {
+	if v.changesFrom.IsZero() {
+		return nil
+	}
+	since, err := s.facts.ChangeKnownSince(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if since != nil && !v.changesFrom.After(*since) {
+		v.ChangeKnownSince = since
+	}
+	return nil
 }
 
 //nolint:cyclop // one branch per metric kind and shape
@@ -676,7 +702,7 @@ func (s *Service) count(ctx context.Context, v *WidgetValue, f dashboard.WidgetF
 		if err != nil {
 			return err
 		}
-		v.Window = &win
+		v.Window, v.changesFrom = &win, win.from
 	}
 	if compare && (!traceable || len(gb) > 1) {
 		v.PreviousReason = ReasonNoHistoryForBy
@@ -806,9 +832,12 @@ func (s *Service) duration(ctx context.Context, v *WidgetValue, f dashboard.Widg
 
 // Keys of the flow figures, in a series, its totals and the weekly brief.
 const (
-	flowOpened = "opened"
-	flowFixed  = "fixed"
-	flowNet    = "net"
+	flowOpened   = "opened"
+	flowFixed    = "fixed"
+	flowNet      = "net"
+	flowReopened = "reopened"
+	flowHeld     = "held"
+	flowReleased = "released"
 )
 
 func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFilter, win Window, compare bool, scope dashboard.ReadScope) error {
@@ -816,6 +845,7 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	if compare {
 		from = win.prevFrom
 	}
+	v.changesFrom = from
 	days, err := s.facts.Days(ctx, scope, f, "", from, win.to)
 	if err != nil {
 		return err
@@ -823,21 +853,27 @@ func (s *Service) flow(ctx context.Context, v *WidgetValue, f dashboard.WidgetFi
 	ends := bucketEnds(win.from, win.to, win.Bucket)
 	opened, fixed := flows(days, win.from, ends)
 	sv := &SeriesValue{Bucket: win.Bucket, Series: []SeriesLine{{Key: flowOpened, Points: opened}, {Key: flowFixed, Points: fixed}},
-		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}}
+		Totals: map[string]int64{flowOpened: 0, flowFixed: 0, flowReopened: 0, flowHeld: 0, flowReleased: 0, flowNet: 0}}
 	if compare {
-		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowNet: 0}
+		sv.PreviousTotals = map[string]int64{flowOpened: 0, flowFixed: 0, flowReopened: 0, flowHeld: 0, flowReleased: 0, flowNet: 0}
 	}
 	for _, d := range days {
 		day := dayOf(d.Day)
 		if !day.Before(win.from) {
 			sv.Totals[flowOpened] += d.Opened
 			sv.Totals[flowFixed] += d.Fixed
-			// The change of the open count: a finding accepted or marked as a
-			// false alarm leaves it too, so it is not opened minus fixed.
+			sv.Totals[flowReopened] += d.Reopened
+			sv.Totals[flowHeld] += d.Held
+			sv.Totals[flowReleased] += d.Released
+			// The change of the open count: accepted, false alarm, held and
+			// reopened findings change it too, so it is not opened minus fixed.
 			sv.Totals[flowNet] += d.NetDelta
 		} else if compare {
 			sv.PreviousTotals[flowOpened] += d.Opened
 			sv.PreviousTotals[flowFixed] += d.Fixed
+			sv.PreviousTotals[flowReopened] += d.Reopened
+			sv.PreviousTotals[flowHeld] += d.Held
+			sv.PreviousTotals[flowReleased] += d.Released
 			sv.PreviousTotals[flowNet] += d.NetDelta
 		}
 	}
@@ -851,6 +887,7 @@ func (s *Service) openSeries(ctx context.Context, v *WidgetValue, f dashboard.Wi
 	if err != nil {
 		return err
 	}
+	v.changesFrom = win.from
 	days, err := s.facts.Days(ctx, scope, f, by, win.from, win.to)
 	if err != nil {
 		return err
