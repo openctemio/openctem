@@ -187,6 +187,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
+| `78-finding-ai-contributions.spec.ts` | Findings filter "AI took part" and the Activity panel of a finding an AI worked on, at 1440 and 390 with screenshots |
 
 <!-- prettier-ignore-end -->
 

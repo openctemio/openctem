@@ -241,7 +241,8 @@ findings=$({
   done
   # One web finding with the proof nuclei sends (an HTTP exchange, then its
   # curl item) for the drawer evidence spec (31-finding-drawer-evidence). The
-  # Authorization value must arrive masked; no other spec reads it.
+  # Authorization value must arrive masked. The AI contributions below are on it
+  # too (78-finding-ai-contributions); no other spec reads it.
   jq -nc '{
     type: "vulnerability", title: "E2E evidence 01", severity: "low",
     rule_id: "e2e-evidence-01", asset_ref: "a1", description: "e2e evidence",
@@ -635,6 +636,51 @@ SELECT :'tid'::uuid, f::uuid,
   FROM unnest(string_to_array(:'ids', ',')) AS f
 ON CONFLICT DO NOTHING;
 SQL
+
+log "AI contributions on one finding (its history and the AI took part filter)"
+# What the owner did through two connected applications: a change and a comment
+# by one with a short name, a comment by one with a long name nobody vouches
+# for. Written straight into the tables, because connecting an application
+# needs a consent in the browser; begin_via_label sets the label the way the
+# API does.
+AI_ROWS=$(docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v tid="$TENANT_ID" -v uid="$OWNER_ID" <<'SQL'
+CREATE TEMP TABLE ai_seed AS
+  SELECT id AS fid, uuid_generate_v7() AS c1, uuid_generate_v7() AS c2
+    FROM findings WHERE tenant_id = :'tid'::uuid AND title = 'E2E evidence 01';
+CREATE TEMP TABLE ai_label (id uuid);
+BEGIN;
+INSERT INTO ai_label
+SELECT begin_via_label(:'tid'::uuid, 'connected', :'uid'::uuid, 'e2e-assistant', 'Claude', 'assistant.example.com', true, false);
+INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source, created_at)
+SELECT :'tid'::uuid, fid, 'severity_changed', 'user', :'uid'::uuid,
+       '{"old_severity":"medium","new_severity":"low"}', 'api', now() - interval '3 hours'
+  FROM ai_seed;
+INSERT INTO finding_comments (id, tenant_id, finding_id, author_id, content, created_at, updated_at)
+SELECT c1, :'tid'::uuid, fid, :'uid'::uuid, 'The theme preview answers without a session.',
+       now() - interval '2 hours', now() - interval '2 hours'
+  FROM ai_seed;
+INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source, created_at)
+SELECT :'tid'::uuid, fid, 'comment_added', 'user', :'uid'::uuid,
+       jsonb_build_object('comment_id', c1, 'content', 'The theme preview answers without a session.'), 'api', now() - interval '2 hours'
+  FROM ai_seed;
+COMMIT;
+BEGIN;
+INSERT INTO ai_label
+SELECT begin_via_label(:'tid'::uuid, 'connected', :'uid'::uuid, 'e2e-desktop', 'Desktop assistant of the platform team', '', false, false);
+INSERT INTO finding_comments (id, tenant_id, finding_id, author_id, content, created_at, updated_at)
+SELECT c2, :'tid'::uuid, fid, :'uid'::uuid, 'Checked again after the update.',
+       now() - interval '1 hour', now() - interval '1 hour'
+  FROM ai_seed;
+INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_id, changes, source, created_at)
+SELECT :'tid'::uuid, fid, 'comment_added', 'user', :'uid'::uuid,
+       jsonb_build_object('comment_id', c2, 'content', 'Checked again after the update.'), 'api', now() - interval '1 hour'
+  FROM ai_seed;
+COMMIT;
+SELECT count(*) FROM finding_activities a JOIN ai_label l ON l.id = a.via_id JOIN ai_seed s ON s.fid = a.finding_id;
+SQL
+)
+[[ "$AI_ROWS" == 3 ]] || { log "AI contributions: $AI_ROWS of 3 labeled entries"; exit 1; }
 
 log "exception rules in every state (the /exceptions list)"
 # Rules of all three types in every status the page draws: pending (two, one

@@ -195,7 +195,12 @@ import {
   visibleFrom,
 } from '@/features/findings/lib/list-columns'
 import { viewChanges } from '@/features/saved-views/lib/view-changes'
-import { viewFields, viewFilters, withFilter } from '@/features/findings/filters/model'
+import {
+  viewFields,
+  viewFilters,
+  withFilter,
+  type FieldContract,
+} from '@/features/findings/filters/model'
 import { findingsEmptyKind, practiceKnownToHoldFindings } from '@/features/findings/lib/empty-kind'
 import {
   FINDINGS_EXPORT_COLUMN_LABELS,
@@ -468,6 +473,10 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
 // ============================================
 
 type FacetSeverity = SeverityLevel
+
+/** The "AI took part" filter as the API's contract describes it. */
+const VIA_FIELD: FieldContract = { name: 'via', type: 'string', ops: ['eq'] }
+
 const PAGE_SIZES = [10, 20, 30, 50, 100]
 // A refused read shows no row, whatever an earlier answer left on screen.
 const NO_FINDINGS: Finding[] = []
@@ -2058,6 +2067,14 @@ function FindingsContent() {
         )}
         checked={mineActive}
         onCheckedChange={(v) => setMineFilter(v ? 'true' : 'false')}
+      />
+      {/* Also here: a phone has no Add filter. */}
+      <FacetToggle
+        label={t('findings.filter.field.via', 'AI took part')}
+        checked={searchParams.get('via') === 'any'}
+        onCheckedChange={(v) =>
+          replaceUrlSearch(withFilter(searchParams, VIA_FIELD, 'eq', v ? ['any'] : []))
+        }
       />
       <FacetSection
         title={t('findings.facet.severity', 'Severity')}

@@ -22,7 +22,8 @@ history says who answers for it and what did the work.
 - **R6.** The folded row ("5 changes by ...") and the one-line summary on the page name the AI too, in words.
 - **R7.** A change that arrives live is shown once its label is known, never as a person's own act first.
 - **R8.** The application's name is text it chose itself: shown as text, with hidden characters visible.
-- **R9.** *AI took part* is offered in Add filter of the findings list and applies with one click.
+- **R9.** *AI took part* is offered in Add filter of the findings list and applies with one click. A phone has no Add
+  filter: there it is a switch in the Filters sheet.
 
 ## Permissions and organizations
 
@@ -41,7 +42,8 @@ shows none. A label of another organization cannot be read or filtered by.
 | R6 | a folded run and the summary | `finding-activity-via.test.tsx` |
 | R7 | a live entry of a person before and after the read | `use-finding-activity-feed.test.tsx` |
 | R8 | a name with markup or a text-direction character | `via-line.test.tsx` |
-| R9 | pick the filter, read its chip | `filter-ui.test.tsx`, `model.test.ts` |
+| R9 | pick the filter, read its chip; the switch on a phone | `filter-ui.test.tsx`, `model.test.ts`, `filters-page.test.tsx` |
+| R1, R6, R9 | from the filter to the Activity panel at 1440 and 390: nothing overlaps or is cut | `78-finding-ai-contributions.spec.ts` |
 | Refusal | no label in the answer: no line, no mark, also when old details carry a name | `finding-activity-via.test.tsx` |
 
 ## Out of scope

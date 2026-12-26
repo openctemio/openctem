@@ -1,0 +1,134 @@
+import type { Page, TestInfo } from '@playwright/test'
+import { test, expect } from '../fixtures/authenticated-page'
+import { isFindingsList } from '../helpers/findings-list'
+import { findBreaks, formatBreaks } from '../helpers/text-breaks'
+
+/**
+ * What an AI did for a person (server/docs/specs/via-in-history.md): the
+ * finding's Activity panel names the person first, then the application, with
+ * one mark, and the findings list filters by "AI took part" from Add filter
+ * and, on a phone, from the Filters sheet.
+ *
+ * Seeded by web/e2e/ci/seed.sh on "E2E evidence 01": one change and two
+ * comments through two applications, the second with a long name nobody
+ * vouches for. At 1440 and 390 wide nothing overlaps, is cut or scrolls
+ * sideways. Every state is attached as a screenshot. Read-only.
+ */
+
+const TITLE = 'E2E evidence 01'
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  // On disk under test-results/, and in the report.
+  const path = info.outputPath(`${name}.png`)
+  await page.screenshot({ path, animations: 'disabled' })
+  await info.attach(name, { path, contentType: 'image/png' })
+}
+
+/** Text that overlaps, is cut or is broken inside a word, and sideways scroll. */
+async function defects(page: Page, scope: string) {
+  const { overlaps, clipped, brokenWords } = await findBreaks(page, { scope })
+  const out = formatBreaks({
+    overlaps,
+    clipped,
+    brokenWords,
+    mixedRows: [],
+    untranslated: [],
+    emptyLabels: [],
+    lopsided: [],
+  })
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  )
+  if (sideways > 0) out.push(`page scrolls sideways by ${sideways}px`)
+  return out
+}
+
+/** The mark stands on the text line: it makes no line taller and stays inside its entry. */
+async function markDefects(page: Page) {
+  return page.getByTestId('via-line').evaluateAll((lines) =>
+    lines.flatMap((line) => {
+      const mark = line.querySelector('[data-testid="ai-badge"]')
+      if (!mark) return [`no mark: ${line.textContent}`]
+      const lineHeight = parseFloat(getComputedStyle(line).lineHeight)
+      const m = mark.getBoundingClientRect()
+      const entry = line.closest('li')!.getBoundingClientRect()
+      const out: string[] = []
+      if (m.height > lineHeight) out.push(`mark ${m.height}px high on a ${lineHeight}px line`)
+      if (m.left < entry.left - 0.5 || m.right > entry.right + 0.5) {
+        out.push(`mark leaves its entry: ${line.textContent}`)
+      }
+      return out
+    })
+  )
+}
+
+for (const size of [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'phone', width: 390, height: 844 },
+]) {
+  test(
+    `AI contributions of a finding, from the filter to the Activity panel (${size.name})`,
+    { tag: ['@findings'] },
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: size.width, height: size.height })
+      await page.goto('/findings')
+      await page.waitForLoadState('networkidle')
+
+      // The filter.
+      const filtered = page.waitForResponse(
+        (r) =>
+          isFindingsList(r.url()) && new URL(r.url()).searchParams.get('via') === 'any' && r.ok(),
+        { timeout: 45_000 }
+      )
+      if (size.name === 'desktop') {
+        await page.getByRole('button', { name: /add filter/i }).click()
+        const picker = page.getByRole('dialog', { name: /add filter/i })
+        const option = picker.getByRole('option', { name: 'AI took part' })
+        await option.scrollIntoViewIfNeeded({ timeout: 20_000 })
+        await shot(page, info, `${size.name}-1-add-filter`)
+        await option.click()
+        await expect(picker).toBeHidden()
+      } else {
+        await page.getByRole('button', { name: /^filters/i }).click()
+        const sheet = page.getByRole('dialog', { name: 'Finding filters' })
+        await sheet.getByRole('switch', { name: 'AI took part' }).click()
+        await shot(page, info, `${size.name}-1-filters`)
+        expect(await defects(page, '[role="dialog"]'), 'filter sheet').toEqual([])
+        await page.keyboard.press('Escape')
+        await expect(sheet).toBeHidden()
+      }
+      await expect(page).toHaveURL(/[?&]via=any(&|$)/)
+      const list = (await (await filtered).json()) as { data?: { id: string; title: string }[] }
+      expect(list.data?.map((f) => f.title)).toEqual([TITLE])
+      await expect(
+        page.getByTestId('filter-chip').filter({ hasText: 'AI took part' })
+      ).toBeVisible()
+      await expect(page.getByText(TITLE).filter({ visible: true }).first()).toBeVisible()
+      await shot(page, info, `${size.name}-2-list`)
+      expect(await defects(page, 'main'), 'findings list').toEqual([])
+
+      // The finding and its Activity panel.
+      await page.goto(`/findings/${list.data![0].id}`)
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+        timeout: 30_000,
+      })
+      const trigger = page.getByRole('button', { name: /^Activity, / })
+      await trigger.scrollIntoViewIfNeeded()
+      await expect(trigger).toContainText('via Desktop assistant of the platform team')
+      await shot(page, info, `${size.name}-3-finding`)
+      await trigger.click()
+      const panel = page.getByRole('dialog', { name: /Activity/ })
+      await panel.getByRole('radio', { name: 'All' }).click()
+      const lines = panel.getByTestId('via-line')
+      await expect(lines).toHaveCount(3, { timeout: 30_000 })
+      await expect(lines.filter({ hasText: 'via Claude' })).toHaveCount(2)
+      const longName = lines.filter({ hasText: 'via Desktop assistant of the platform team' })
+      await expect(longName).toHaveCount(1)
+      await expect(longName).toContainText('AI application, not verified')
+      await lines.first().scrollIntoViewIfNeeded()
+      await shot(page, info, `${size.name}-4-activity`)
+      expect(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
+      expect(await markDefects(page)).toEqual([])
+    }
+  )
+}
