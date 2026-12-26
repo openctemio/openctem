@@ -590,11 +590,11 @@ func (r *AIKnowledgeRepository) ApproveVersion(ctx context.Context, d aiknowledg
 		if doc.Quarantined && !d.AckQuarantine {
 			return aiknowledge.ErrNeedsAck
 		}
-		n, err := approvePendingVersions(ctx, tx, d.TenantID, folder, d.By, d.AckQuarantine, []shared.ID{d.VersionID}, d.Digest)
+		approved, err := approveVersion(ctx, tx, folder, d)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if !approved {
 			return aiknowledge.ErrTextChanged
 		}
 		// An older version still waiting would bring old text back later.

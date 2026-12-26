@@ -312,57 +312,32 @@ func injected(title string, chunks []kdom.Chunk) bool {
 	return false
 }
 
-// Approve approves a source and its pending document versions. When the
-// organization asks a second person (HighRiskSecondApprover), the approver
-// must not be the author of the source or of a pending version unless they
-// are the organization owner; otherwise the author may approve. Either way
-// an author's own approval is recorded as a self-approval.
-// Quarantined versions need ackQuarantine.
-func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarantine bool, actx auditapp.AuditContext) (*kdom.Source, error) {
+// Approve lets AI agents read a source's approved texts, for a new source or
+// one that was off. It approves no text: each waiting version is approved on
+// its own, by the digest of what was read (ApproveFile). When the organization
+// asks a second person, the author of a new source cannot approve it unless
+// they are the organization owner; an author's own approval is recorded as one.
+func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) (*kdom.Source, error) {
 	if err := a.valid(); err != nil {
 		return nil, err
 	}
-	src, docs, err := s.GetSource(ctx, a.TenantID, id)
+	src, err := s.repo.GetSource(ctx, a.TenantID, id)
 	if err != nil {
 		return nil, err
 	}
-	self := src.Status == kdom.SourcePending && src.CreatedBy != nil && *src.CreatedBy == a.UserID
-	quarantined, pending := 0, 0
-	// The versions the four-eyes check below looked at: the decision is
-	// limited to exactly these, so a version added after this read (even by
-	// the approver) is never approved by this call.
-	seen := make([]shared.ID, 0, len(docs))
-	for _, d := range docs {
-		if d.Status != kdom.DocumentPending {
-			continue
-		}
-		seen = append(seen, d.ID)
-		pending++
-		if d.WrittenBy(a.UserID) {
-			self = true
-		}
-		if d.Quarantined {
-			quarantined++
-		}
-	}
-	// The author approves their own knowledge only as the owner, or when the
-	// organization does not ask a second person (the default). The approval
-	// is recorded as self_approved either way.
-	if self && !a.Owner && s.secondPersonRequired(ctx, a.TenantID) {
-		return nil, ErrSelfApproval
-	}
-	if quarantined > 0 && !ackQuarantine {
-		return nil, ErrQuarantineAck
-	}
-	if src.Status == kdom.SourceApproved && pending == 0 {
+	if src.Status == kdom.SourceApproved {
 		return nil, kdom.ErrNotPending
 	}
-	from := []kdom.SourceStatus{kdom.SourcePending, kdom.SourceApproved, kdom.SourceDisabled}
-	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, "", ackQuarantine, seen); err != nil {
+	self := src.Status == kdom.SourcePending && src.CreatedBy != nil && *src.CreatedBy == a.UserID
+	if self && !s.allowSelf(ctx, a) {
+		return nil, ErrSelfApproval
+	}
+	from := []kdom.SourceStatus{kdom.SourcePending, kdom.SourceDisabled}
+	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, ""); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceApproved, id, src.Name, "Knowledge source approved for AI agents",
-		map[string]any{"versions": pending, "quarantined_acknowledged": quarantined, "self_approved": self})
+		map[string]any{"self_approved": self, "waiting": src.PendingDocuments})
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
@@ -396,7 +371,7 @@ func (s *Service) Reject(ctx context.Context, a Actor, id shared.ID, reason stri
 		to = kdom.SourceApproved
 		err = s.repo.RejectPending(ctx, a.TenantID, id, a.UserID, reason)
 	} else {
-		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason, false, nil)
+		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason)
 	}
 	if err != nil {
 		return nil, err
@@ -417,7 +392,7 @@ func (s *Service) Disable(ctx context.Context, a Actor, id shared.ID, actx audit
 		return nil, err
 	}
 	if err := s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourceApproved, kdom.SourcePending},
-		kdom.SourceDisabled, a.UserID, false, "", false, nil); err != nil {
+		kdom.SourceDisabled, a.UserID, false, ""); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceDisabled, id, src.Name, "Knowledge source disabled", nil)

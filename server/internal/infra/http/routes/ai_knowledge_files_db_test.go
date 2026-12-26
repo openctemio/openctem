@@ -51,7 +51,7 @@ func knowledgeRoutes(t *testing.T) (*sensitiveHarness, knowledgeCall, func(map[s
 	return h, do, str
 }
 
-// Scenario 27: approving a folder approves no text, and a folder that is on
+// Scenario 28: approving a folder approves no text, and a folder that is on
 // again serves only what was approved before.
 func TestKnowledgeFolderApprovalApprovesNoText_DB(t *testing.T) {
 	h, do, str := knowledgeRoutes(t)
