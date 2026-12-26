@@ -63,7 +63,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | Tool | Permission | Returns |
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note` |
-| `get_finding` (`finding_id`) | `findings:read` | one finding |
+| `get_finding` (`finding_id`, `include`) | `findings:read` | one finding; with `include` also its description, location or evidence, when that is allowed ([details of a finding](#details-of-a-finding)) |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
@@ -423,6 +423,36 @@ bearer token:
 | Guides, `about_connection`, download | `internal/infra/http/handler/mcp_guide.go`, `mcp_skills_handler.go`, `internal/app/skillpack` |
 | Write tools | `internal/infra/http/handler/mcp_write_tools.go` |
 | Pentest queries (member-scoped paging, report selection, member campaigns) | `internal/app/compliance/pentest_queries.go`, `internal/infra/postgres/pentest_campaign_stats.go` (`GetWorkCountsByIDs`) |
+
+## Details of a finding
+
+Specification: [mcp-finding-details.md](../specs/mcp-finding-details.md). Without this an application reads the title, the
+severity and the state of a finding. With it, `get_finding` can add three parts, only those the call names:
+`include: ["description", "location", "evidence"]`.
+
+All of this must be true at the time of the call; `details_available` says whether it is:
+
+| Condition | Else `left_out` says |
+|---|---|
+| The organization's switch is on (`POST /api/v1/mcp-access/settings/finding-details`, second factor, off by default; `DELETE` turns it off) | `off` |
+| The application is verified and did not sign in with a terminal code | `unverified_application` |
+| The person agreed on the consent page after the switch was last turned on | `not_consented` |
+| The connection is no `oct_` key | `api_key` |
+
+The grant keeps the time of the switch the person agreed under. A switch that was turned off and on again has another time, so
+every person is asked again.
+
+`internal/app/findingdetails` builds the parts. Requests, answers and output come from `aievidence.ForOutside`, so login data goes
+by the same rules as for the platform's own AI. On top of that every text loses secrets, e-mail addresses, telephone numbers and
+the form of Markdown links, and addresses lose user, password, query values and fragment. A leaked secret gives its place only.
+Pentest, red team and bug bounty findings give nothing here. Host names stay readable, and no rule finds everything: that is why
+the switch is off by default.
+
+A connection reads at most 60 findings with details in an hour and a person 300 in a day (`MCP_FINDING_DETAILS_PER_HOUR`,
+`MCP_FINDING_DETAILS_PER_DAY`), counted by each API process. The entry `mcp.tool_called` in the audit log names the parts that went
+(`details_sent`), those that did not (`details_left_out`) and those that give orders (`details_suspicious`), never a text.
+
+The reason a person typed for a priority follows the same conditions in `explain_finding_priority`.
 
 ## Planned (not yet shipped)
 

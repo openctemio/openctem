@@ -138,7 +138,7 @@ func (r *MCPOAuthRepository) CreateRequest(ctx context.Context, req *mcpoauth.Au
 }
 
 const mcpRequestSelect = `SELECT r.id, r.redirect_uri, r.state, r.code_challenge, r.resource, r.scopes, r.status,
-	r.user_id, r.tenant_id, r.granted_scopes, r.code_expires_at, r.grant_id, r.full_data, r.second_factor, r.created_at, r.expires_at, r.pending_client,
+	r.user_id, r.tenant_id, r.granted_scopes, r.code_expires_at, r.grant_id, r.full_data, r.finding_details, r.second_factor, r.created_at, r.expires_at, r.pending_client,
 	r.flow, r.poll_interval_seconds, r.requester_ip, r.requester_ua,
 	c.id, c.client_id, c.kind, c.tenant_id, c.name, c.redirect_uris,
 	c.metadata_fetched_at, c.metadata_expires_at, c.blocked_at, c.created_at
@@ -160,9 +160,10 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 		ccreated                     sql.NullTime
 		flow                         string
 		interval                     int
+		details                      sql.NullTime
 	)
 	err := row.Scan(&id, &req.RedirectURI, &req.State, &req.CodeChallenge, &req.Resource, pq.Array(&scopes), &status,
-		&userID, &tenantID, pq.Array(&granted), &codeExpires, &grantID, &req.FullData, &req.SecondFactor, &req.CreatedAt, &req.ExpiresAt, &pending,
+		&userID, &tenantID, pq.Array(&granted), &codeExpires, &grantID, &req.FullData, &details, &req.SecondFactor, &req.CreatedAt, &req.ExpiresAt, &pending,
 		&flow, &interval, &req.RequesterIP, &req.RequesterUserAgent,
 		&cid, &cclient, &ckind, &ctenant, &cname, pq.Array(&curis),
 		&cfetched, &cexpires, &cblocked, &ccreated)
@@ -170,6 +171,7 @@ func scanMCPRequest(row rowScanner) (*mcpoauth.AuthRequest, error) {
 		return nil, err
 	}
 	req.ID = shared.MustIDFromString(id)
+	req.FindingDetails = details.Time
 	req.Flow = mcpoauth.Flow(flow)
 	req.PollInterval = time.Duration(interval) * time.Second
 	req.Status = mcpoauth.RequestStatus(status)
@@ -241,16 +243,16 @@ func (r *MCPOAuthRepository) ClaimRequest(ctx context.Context, id, userID shared
 }
 
 // ApproveRequest implements mcpoauth.Repository.
-func (r *MCPOAuthRepository) ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []mcpoauth.Scope, fullData bool, secondFactor, codeHash string, codeExpiresAt, now time.Time) error {
+func (r *MCPOAuthRepository) ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []mcpoauth.Scope, allowed mcpoauth.Allowed, secondFactor, codeHash string, codeExpiresAt, now time.Time) error {
 	const q = `
 		UPDATE mcp_oauth_requests
 		   SET status = 'approved', tenant_id = $3, granted_scopes = $4, code_hash = NULLIF($5, ''),
 		       code_expires_at = CASE WHEN $5 = '' THEN NULL ELSE $6::timestamptz END,
 		       client_ref = $8, pending_client = NULL, full_data = $9, approved_at = clock_timestamp(),
-		       second_factor = $10
+		       second_factor = $10, finding_details = $11
 		 WHERE id = $1 AND user_id = $2 AND status = 'pending' AND expires_at > $7`
 	res, err := r.db.ExecContext(ctx, q, id.String(), userID.String(), tenantID.String(),
-		pq.Array(scopeStrings(granted)), codeHash, codeExpiresAt, now, clientRef.String(), fullData, secondFactor)
+		pq.Array(scopeStrings(granted)), codeHash, codeExpiresAt, now, clientRef.String(), allowed.FullData, secondFactor, detailsTime(allowed.FindingDetails))
 	if err != nil {
 		return fmt.Errorf("approve mcp authorization request: %w", err)
 	}
@@ -297,11 +299,11 @@ func (r *MCPOAuthRepository) GetApprovedCode(ctx context.Context, codeHash strin
 func (r *MCPOAuthRepository) RedeemRequest(ctx context.Context, requestID shared.ID, g *mcpoauth.Grant, tokens ...mcpoauth.Token) error {
 	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
 		const qg = `
-			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, flow, approved_at, second_factor)
-			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor
+			INSERT INTO mcp_oauth_grants (id, tenant_id, user_id, client_ref, resource, scopes, created_at, expires_at, dpop_jkt, full_data, finding_details, flow, approved_at, second_factor)
+			SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text[], $7::timestamptz, $8::timestamptz, NULLIF($9::text, ''), $10::boolean, $13::timestamptz, $11::text, COALESCE(r.approved_at, r.created_at), r.second_factor
 			  FROM mcp_oauth_requests r WHERE r.id = $12`
 		if _, err := tx.ExecContext(ctx, qg, g.ID.String(), g.TenantID.String(), g.UserID.String(), g.Client.ID.String(),
-			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FullData, flowOrCode(g.Flow), requestID.String()); err != nil {
+			g.Resource, pq.Array(scopeStrings(g.Scopes)), g.CreatedAt, g.ExpiresAt, g.DPoPJKT, g.FullData, flowOrCode(g.Flow), requestID.String(), detailsTime(g.FindingDetails)); err != nil {
 			return fmt.Errorf("insert mcp grant: %w", err)
 		}
 		// A second presentation waits here for the first, then finds the
@@ -373,7 +375,7 @@ func approvedBeforeChange(alias string) string {
 }
 
 const mcpGrantSelectCols = `SELECT g.id, g.tenant_id, g.user_id, g.resource, g.scopes, g.created_at, g.last_used_at,
-	COALESCE(g.last_used_ip, ''), g.expires_at, g.revoked_at, COALESCE(g.revoked_reason, ''), COALESCE(g.dpop_jkt, ''), g.full_data, g.flow, g.second_factor, ` + mcpClientColumns
+	COALESCE(g.last_used_ip, ''), g.expires_at, g.revoked_at, COALESCE(g.revoked_reason, ''), COALESCE(g.dpop_jkt, ''), g.full_data, g.finding_details, g.flow, g.second_factor, ` + mcpClientColumns
 
 func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 	var (
@@ -384,14 +386,16 @@ func scanMCPGrantWithUse(row rowScanner) (*mcpoauth.Grant, bool, error) {
 		cid, ctenant                 sql.NullString
 		ckind, flow                  string
 		cfetched, cexpires, cblocked sql.NullTime
+		details                      sql.NullTime
 	)
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
-		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor,
+		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &details, &flow, &g.SecondFactor,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
 		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, &used, &g.Superseded); err != nil {
 		return nil, false, err
 	}
 	g.ID = shared.MustIDFromString(id)
+	g.FindingDetails = details.Time
 	g.Flow = mcpoauth.Flow(flow)
 	g.TenantID = shared.MustIDFromString(tenantID)
 	g.UserID = shared.MustIDFromString(userID)
@@ -491,6 +495,22 @@ func (r *MCPOAuthRepository) SetGrantScoped(ctx context.Context, tenantID, grant
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// StopGrantDetails implements mcpoauth.Repository.
+func (r *MCPOAuthRepository) StopGrantDetails(ctx context.Context, tenantID, grantID shared.ID) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE mcp_oauth_grants SET finding_details = NULL
+		 WHERE id = $1 AND tenant_id = $2 AND finding_details IS NOT NULL AND revoked_at IS NULL`, grantID.String(), tenantID.String())
+	if err != nil {
+		return false, fmt.Errorf("stop details of mcp grant: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func detailsTime(t time.Time) sql.NullTime {
+	return sql.NullTime{Time: t.Truncate(time.Microsecond), Valid: !t.IsZero()}
 }
 
 // TouchGrant implements mcpoauth.Repository. At most one write a minute per

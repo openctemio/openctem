@@ -48,7 +48,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **What is taken out**
 
-- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`.
+- **R13.** Login data goes first, by the rules of [AI evidence](ai-evidence.md) R4 to R8, with no setting that brings it back. What cannot be cleaned with certainty is left out, with its reason: `off`, `not_consented`, `unverified_application`, `unsafe`, `login`, `cut`, `other_page`, `secret_finding`, `not_shared`, `none`, `api_key`, `unavailable`.
 - **R14.** Description, advice, address and lines of code pass the same secret filter. E-mail addresses and telephone numbers are masked in every part. User name, password, query values and fragment of an address are removed.
 - **R15.** Host names and addresses stay readable. The consent page says so.
 - **R16.** Limits: description 4,000 characters, lines of code 60, request 3 KB, answer 4,800 bytes, output 3 KB, package 1 KB. The part around the match is kept, a cut is marked.
@@ -56,7 +56,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **Orders hidden in a page**
 
-- **R18.** Everything stands under `untrusted_data`. Hidden characters are removed. When a part gives orders, `suspicious` is true and the part is named; the text is still sent, it may be the proof. A Markdown image or link of a scanned text loses its form.
+- **R18.** Everything stands under `untrusted_data`. Hidden characters are removed. When a part gives orders, `suspicious` names it; the text is still sent, it may be the proof. A Markdown image or link of a scanned text loses its form.
 
 **What people are told**
 
@@ -97,7 +97,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 ## Data
 
 - `finding_details` in the MCP policy of the organization: on, by whom, when. JSON, no migration.
-- `mcp_oauth_requests` and `mcp_oauth_grants` get one column, `finding_details`, false for everything that exists.
+- `mcp_oauth_requests` and `mcp_oauth_grants` get one column, `finding_details`: the time of the switch the person agreed under, empty for everything that exists. So a switch turned off and on again asks again.
 
 ## Out of scope
 

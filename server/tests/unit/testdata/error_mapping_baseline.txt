@@ -299,7 +299,6 @@ hand-map internal/infra/http/handler/mcp_clients_handler.go:MCPClientsHandler.Cr
 hand-map internal/infra/http/handler/mcp_oauth.go:MCPOAuthHandler.consentError 1
 hand-map internal/infra/http/handler/mcp_propose_tools.go:MCPHandler.toolDraftPentestFinding 1
 hand-map internal/infra/http/handler/mcp_results.go:classifyMCPError 5
-hand-map internal/infra/http/handler/mcp_settings_handler.go:MCPSettingsHandler.Update 2
 hand-map internal/infra/http/handler/mcp_write_tools.go:MCPHandler.prepareAddFindingComment 2
 hand-map internal/infra/http/handler/mcp_write_tools.go:commentVisibilityRefusal 1
 hand-map internal/infra/http/handler/membership_leave_handler.go:UserHandler.LeaveMembership 1

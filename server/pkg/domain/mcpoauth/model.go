@@ -109,6 +109,8 @@ type AuthRequest struct {
 	// FullData: the person chose, at consent, to let the connection read
 	// all organization data (needs a full-data role and a fresh step-up).
 	FullData bool
+	// FindingDetails is the choice of the same name (Grant.FindingDetails).
+	FindingDetails time.Time
 	// Device flow only: the hashes of the device code (polled by the client)
 	// and of the user code (typed by the person), the polling interval, and
 	// the address and user agent the request came from.
@@ -148,9 +150,10 @@ type Grant struct {
 	// FullData: the connection may read all organization data while its
 	// user still holds a full-data role (re-checked on every request).
 	FullData bool
-	// FindingDetails: the person let the connection read the details of
-	// findings. The organization's switch is checked on every request.
-	FindingDetails bool
+	// FindingDetails: when the organization's switch was turned on under
+	// which the person let the connection read the details of findings; zero
+	// when they did not. The switch is checked on every request.
+	FindingDetails time.Time
 	// Flow is how the grant was obtained (FlowCode or FlowDevice).
 	Flow Flow
 }
@@ -243,6 +246,13 @@ const (
 	DeviceReused DevicePoll = "reused"
 )
 
+// Allowed is what a person chose at consent beyond the scopes; the fields are
+// those of Grant.
+type Allowed struct {
+	FullData       bool
+	FindingDetails time.Time
+}
+
 // Repository persists clients, authorization requests, grants and tokens.
 // Every token and code argument is a hash.
 type Repository interface {
@@ -261,10 +271,10 @@ type Repository interface {
 	// ApproveRequest moves a pending request claimed by userID to approved
 	// and stores the code hash. clientRef is the stored client the request
 	// now points to (a pending metadata-document client is stored first).
-	// fullData records the person's choice to let the grant read all
-	// organization data. A device request has no code: codeHash is "" and
-	// the device code redeems the approval instead.
-	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, fullData bool, secondFactor, codeHash string, codeExpiresAt, now time.Time) error
+	// allowed records what the person chose beyond the scopes. A device
+	// request has no code: codeHash is "" and the device code redeems the
+	// approval instead.
+	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, allowed Allowed, secondFactor, codeHash string, codeExpiresAt, now time.Time) error
 	// ClaimDeviceRequest binds the pending, unexpired device request whose
 	// user code hashes to userCodeHash to userID and returns it. A request
 	// claimed by someone else, or none, is ErrNotFound. A device request
@@ -311,6 +321,9 @@ type Repository interface {
 	// SetGrantScoped turns a live grant that may read all organization
 	// data back into a scoped one and reports whether a grant changed.
 	SetGrantScoped(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
+	// StopGrantDetails takes the details of findings from a live grant and
+	// reports whether a grant changed.
+	StopGrantDetails(ctx context.Context, tenantID, grantID shared.ID) (bool, error)
 	// TouchGrant records the last use of a grant.
 	TouchGrant(ctx context.Context, tenantID, grantID shared.ID, ip string, now time.Time) error
 }

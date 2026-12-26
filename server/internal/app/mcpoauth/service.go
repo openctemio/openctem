@@ -345,7 +345,10 @@ type ConsentView struct {
 	// FullDataAvailable: the person's role has full organization data
 	// access, so the page may offer "Allow access to all organization data".
 	FullDataAvailable bool
-	ExpiresAt         time.Time
+	// FindingDetailsAvailable: the organization lets this application read
+	// the details of findings when the person allows it here.
+	FindingDetailsAvailable bool
+	ExpiresAt               time.Time
 	// Device flow: a terminal asked with a user code. The page shows where
 	// the request came from and when, and never calls the client verified.
 	Flow               mcpoauth.Flow
@@ -396,6 +399,7 @@ func (s *Service) ConsentRequest(ctx context.Context, requestID, userID, tenantI
 	}
 	s.consentPublisherState(ctx, view, pol, req.Client, tenantID, all, held)
 	view.FullDataAvailable = s.holdsFullData(ctx, tenantID, userID, all)
+	view.FindingDetailsAvailable = !s.detailsUnder(pol, req.Client, tenantID, req.Flow).IsZero()
 	if req.Flow == mcpoauth.FlowDevice {
 		s.deviceConsentView(view, req, pol)
 	}
@@ -470,6 +474,12 @@ func (s *Service) holdsFullDataNow(ctx context.Context, tenantID, userID shared.
 // read all organization data. That choice needs a full-data role now and a
 // fresh step-up, and is audited; the grant then has shorter lifetimes.
 func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID shared.ID, fullData bool, actor Actor) (string, error) {
+	return s.ApproveChoice(ctx, requestID, userID, tenantID, Choice{FullData: fullData}, actor)
+}
+
+// ApproveChoice is ApproveAccess with every choice of the consent page.
+func (s *Service) ApproveChoice(ctx context.Context, requestID, userID, tenantID shared.ID, choice Choice, actor Actor) (string, error) {
+	fullData := choice.FullData
 	now := s.now()
 	req, err := s.repo.ClaimRequest(ctx, requestID, userID, now)
 	if err != nil || req.Client.BlockedAt != nil {
@@ -492,6 +502,12 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 	}
 	if device && fullData {
 		return "", ErrDeviceFullData
+	}
+	allowed := mcpoauth.Allowed{FullData: fullData}
+	if choice.FindingDetails {
+		if allowed.FindingDetails = s.detailsUnder(pol, req.Client, tenantID, req.Flow); allowed.FindingDetails.IsZero() {
+			return "", ErrDetailsNotAvailable
+		}
 	}
 	all, held, err := s.permissions.HeldPermissions(ctx, tenantID, userID)
 	if err != nil {
@@ -544,7 +560,7 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 		}
 		codeHash = s.hash(code)
 	}
-	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, fullData, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
+	if err := s.repo.ApproveRequest(ctx, req.ID, userID, tenantID, req.Client.ID, granted, allowed, proof, codeHash, now.Add(mcpoauth.CodeTTL), now); err != nil {
 		return "", ErrConsentUnavailable
 	}
 	s.logAudit(ctx, tenantID.String(), userID.String(), actor,
@@ -555,7 +571,8 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 			WithMetadata("client_kind", string(req.Client.Kind)).
 			WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 			WithMetadata("scopes", mcpoauth.Join(granted)).
-			WithMetadata("full_data", fullData), req))
+			WithMetadata("full_data", fullData).
+			WithMetadata("finding_details", choice.FindingDetails), req))
 	if fullData {
 		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
 			auditapp.NewSuccessEvent(auditdom.ActionMCPFullDataAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
@@ -565,6 +582,14 @@ func (s *Service) ApproveAccess(ctx context.Context, requestID, userID, tenantID
 				WithMetadata("client_host", clientHost(req.Client)).
 				WithMetadata("redirect_host", mcpoauth.RedirectHost(req.RedirectURI)).
 				WithMetadata("full_data", true))
+	}
+	if choice.FindingDetails {
+		s.logAudit(ctx, tenantID.String(), userID.String(), actor,
+			auditapp.NewSuccessEvent(auditdom.ActionMCPDetailsAllowed, auditdom.ResourceTypeMCPGrant, req.ID.String()).
+				WithResourceName(req.Client.Name).
+				WithMessage("Details and evidence of findings allowed for "+req.Client.Name).
+				WithMetadata("client_id", req.Client.ClientID).
+				WithMetadata("client_host", clientHost(req.Client)))
 	}
 	if device {
 		// Nothing to send the browser to: the terminal picks the grant up.
@@ -733,6 +758,9 @@ func (s *Service) issueGrant(ctx context.Context, req *mcpoauth.AuthRequest, jkt
 		ExpiresAt: now.Add(min(mcpoauth.MaxLifetime(fullData), grantLifetime(pol))),
 		DPoPJKT:   jkt,
 		FullData:  fullData,
+	}
+	if s.detailsAccess(pol, req.Client, *req.TenantID, req.Flow, req.FindingDetails) == DetailsAllowed {
+		grant.FindingDetails = req.FindingDetails
 	}
 	resp, tokens, err := s.newTokens(grant, now)
 	if err != nil {
@@ -1051,6 +1079,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, raw, ip string, d
 		HeldAll:     all,
 		Held:        held,
 		FullData:    fullData,
+		Details:     s.detailsAccess(pol, grant.Client, grant.TenantID, grant.Flow, grant.FindingDetails),
 	}, nil
 }
 

@@ -48,6 +48,7 @@ const (
 	mcpErrInternal         = "internal_error"
 	mcpErrResultTooLarge   = "result_too_large"
 	mcpErrConflict         = "conflict"
+	mcpErrRateLimited      = "rate_limited"
 )
 
 // mcpPolicyDecision ends every refusal that comes from a platform policy
@@ -83,7 +84,10 @@ type mcpError struct {
 func classifyMCPError(err error) mcpError {
 	var ie toolInputError
 	var re mcpRestrictedError
+	var le mcpLimitedError
 	switch {
+	case errors.As(err, &le):
+		return mcpError{Code: mcpErrRateLimited, Message: le.Error(), Retryable: true}
 	case errors.As(err, &ie):
 		return mcpError{Code: mcpErrInvalidArgument, Message: guardString(ie.msg, mcpMaxShortRunes)}
 	case errors.As(err, &re):

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -22,6 +23,15 @@ func (m *memMCPSettings) GetMCPSettings(context.Context, string) (*tenant.MCPSet
 func (m *memMCPSettings) UpdateMCPSettings(_ context.Context, _ string, s tenant.MCPSettings, _ auditapp.AuditContext) (*tenant.MCPSettings, error) {
 	m.s = s
 	return &s, nil
+}
+
+func (m *memMCPSettings) SetMCPFindingDetails(_ context.Context, _ string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error) {
+	m.s.FindingDetails = nil
+	if on {
+		m.s.FindingDetails = &tenant.MCPFindingDetails{At: time.Now(), By: actx.ActorID}
+	}
+	c := m.s
+	return &c, nil
 }
 
 // The terminal sign-in switch: a PUT that names it sets it; a PUT from a

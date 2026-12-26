@@ -217,7 +217,7 @@ type MCPHandler struct {
 	people        mcpPersonReader
 	// details backs include of get_finding (SetFindingDetails).
 	details                       mcpDetailsReader
-	detailsPerHour, detailsPerDay int
+	detailsPerHour, detailsPerDay *tenantRateLimiter
 }
 
 // mcpFullDataRoles is the data-scope enforcer's person-level role fact
@@ -469,13 +469,14 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		callArgs = canonical
 	}
 
+	ctx, details := withDetailsNote(ctx)
 	text, terr := h.callTool(ctx, tenantID, tool, callArgs)
 	if terr != nil {
-		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, len(text))
+		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultFailure, true, len(text), details.pairs()...)
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
 		return
 	}
-	h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultSuccess, false, len(text))
+	h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultSuccess, false, len(text), details.pairs()...)
 	h.writeResult(w, req.ID, toolResult(string(text), false))
 }
 

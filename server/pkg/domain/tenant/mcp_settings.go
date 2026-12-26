@@ -133,6 +133,14 @@ func (t *Tenant) UpdateMCPSettings(s MCPSettings) error {
 		return err
 	}
 	settings := t.TypedSettings()
+	s.FindingDetails = settings.MCP.FindingDetails
 	settings.MCP = s
+	return t.UpdateSettings(settings)
+}
+
+// SetMCPFindingDetails turns the details switch on (at, by) or, with nil, off.
+func (t *Tenant) SetMCPFindingDetails(d *MCPFindingDetails) error {
+	settings := t.TypedSettings()
+	settings.MCP.FindingDetails = d
 	return t.UpdateSettings(settings)
 }

@@ -11,11 +11,14 @@ import (
 	"strings"
 	"testing"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	findingapp "github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 const detailsTenant = "018f5a1e-0000-7000-8000-000000000001"
@@ -244,5 +247,54 @@ func TestSessionTools_RefuseDetails(t *testing.T) {
 	r := h.SessionTools(req.WithContext(ctx)).Call(ctx, "get_finding", json.RawMessage(withAll))
 	if r.ErrorCode != "invalid_argument" || len(d.parts) != 0 {
 		t.Fatalf("%+v, %d reads", r, len(d.parts))
+	}
+}
+
+// typedReason is a priority a person set, with the reason they typed.
+type typedReason struct{}
+
+func (typedReason) ExplainFinding(_ context.Context, _, fid shared.ID) (*findingapp.PriorityExplanation, error) {
+	return &findingapp.PriorityExplanation{FindingID: fid.String(), Source: "manual", Reason: "the board asked", StoredReason: "the board asked",
+		ComputedReason: "in KEV", Override: &findingapp.PriorityOverride{}}, nil
+}
+
+func TestExplainPriority_TypedReasonFollowsTheDetails(t *testing.T) {
+	h, _, _ := detailsHandler(t, vulnerability.FindingSourceDAST)
+	h.priority = typedReason{}
+	for a, want := range map[mcpoauthapp.DetailsAccess]bool{mcpoauthapp.DetailsAllowed: true, mcpoauthapp.DetailsOff: false, mcpoauthapp.DetailsNotConsented: false, "key": false} {
+		out, failed := callAs(t, h, a, "explain_finding_priority", `{`+findingArg+`}`)
+		text := out["text"].(string)
+		if failed || strings.Contains(text, "the board asked") != want || !strings.Contains(text, "in KEV") || !strings.Contains(text, "manual") {
+			t.Errorf("%q: %s", a, text)
+		}
+	}
+}
+
+// The audit entry says which parts went and which did not, never a text.
+func TestGetFinding_DetailsAreAudited(t *testing.T) {
+	h, _, d := detailsHandler(t, vulnerability.FindingSourceDAST)
+	rec := &fakeAuditRepo{}
+	h.SetAuditService(auditapp.NewAuditService(rec, logger.NewNop()))
+	d.out.LeftOut = []findingdetails.LeftOut{{Part: "output", Reason: findingdetails.ReasonLogin}}
+	d.out.Suspicious = []string{"response"}
+	callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll)
+	callAs(t, h, mcpoauthapp.DetailsOff, "get_finding", withAll)
+	callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", `{`+findingArg+`}`)
+	if len(rec.logs) != 3 {
+		t.Fatalf("%d audit entries", len(rec.logs))
+	}
+	for i, want := range []map[string]any{
+		{"details_sent": "description,location,request,response", "details_left_out": "output:login", "details_suspicious": "response"},
+		{"details_sent": nil, "details_left_out": "description:off,location:off,evidence:off", "details_suspicious": nil},
+		{"details_sent": nil, "details_left_out": nil, "details_suspicious": nil},
+	} {
+		for k, v := range want {
+			if got := rec.logs[i].Metadata()[k]; got != v {
+				t.Errorf("entry %d, %s: %v, want %v", i, k, got, v)
+			}
+		}
+		if all, _ := json.Marshal(rec.logs[i].Metadata()); strings.Contains(string(all), "Admin") || strings.Contains(string(all), "without a password") {
+			t.Errorf("entry %d holds a text: %s", i, all)
+		}
 	}
 }

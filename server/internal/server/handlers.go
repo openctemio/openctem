@@ -59,6 +59,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/commandlog"
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
 	explorationapp "github.com/openctemio/openctem/server/internal/app/exploration"
+	"github.com/openctemio/openctem/server/internal/app/findingdetails"
 	"github.com/openctemio/openctem/server/internal/app/findingimport"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/jira"
@@ -663,6 +664,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// The scope notice names the organization's asset total only to a
 		// person whose role reads all of it in the web console.
 		mcpHandler.SetFullDataRoles(svc.DataScope)
+		mcpHandler.SetFindingDetails(findingdetails.NewService(repos.FindingEvidence), cfg.MCP.DetailsPerHour, cfg.MCP.DetailsPerDay)
 		mcpAuth = apiKeyAuth.Handler
 	}
 	// The organization MCP policy applies to oct_ keys on the MCP endpoint

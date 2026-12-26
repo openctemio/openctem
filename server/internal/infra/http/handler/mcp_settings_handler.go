@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
@@ -21,6 +22,7 @@ import (
 type MCPSettingsStore interface {
 	GetMCPSettings(ctx context.Context, tenantID string) (*tenant.MCPSettings, error)
 	UpdateMCPSettings(ctx context.Context, tenantID string, ms tenant.MCPSettings, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
+	SetMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 }
 
 // MCPSettingsHandler serves /api/v1/mcp-access/settings: the organization's
@@ -62,7 +64,14 @@ type MCPSettingsResponse struct {
 	DeviceFlowAllowed bool `json:"device_flow_allowed"`
 	// MaxTLP: the most restrictive TLP of a pentest campaign AI
 	// applications may read (clear, green, amber, amber_strict, red).
-	MaxTLP               string         `json:"max_tlp"`
+	MaxTLP string `json:"max_tlp"`
+	// FindingDetails: verified applications may read descriptions, places and
+	// evidence of findings when their person agrees; since when, and the id
+	// of who turned it on. Changed only with POST and DELETE
+	// .../settings/finding-details.
+	FindingDetails       bool           `json:"finding_details"`
+	FindingDetailsSince  *time.Time     `json:"finding_details_since,omitempty"`
+	FindingDetailsBy     string         `json:"finding_details_by,omitempty"`
 	EffectiveRefreshDays int            `json:"effective_refresh_days"`
 	PlatformClientHosts  []string       `json:"platform_client_hosts"`
 	AvailableScopes      []MCPScopeInfo `json:"available_scopes"`
@@ -91,6 +100,10 @@ func (h *MCPSettingsHandler) response(s tenant.MCPSettings) MCPSettingsResponse 
 		DeviceFlowAllowed:   !s.DeviceFlowDisabled,
 		MaxTLP:              s.AIMaxTLP(),
 		PlatformClientHosts: h.trustedHosts,
+	}
+	if d := s.FindingDetails; d != nil {
+		at := d.At
+		out.FindingDetails, out.FindingDetailsSince, out.FindingDetailsBy = true, &at, d.By
 	}
 	if out.ClientHosts == nil {
 		out.ClientHosts = []string{}
@@ -166,19 +179,56 @@ func (h *MCPSettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
 		return
 	}
-	saved, err := h.store.UpdateMCPSettings(ctx, middleware.GetTenantID(ctx), s, auditapp.AuditContext{
-		ActorID: middleware.GetUserID(ctx), ActorIP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
-	})
+	saved, err := h.store.UpdateMCPSettings(ctx, middleware.GetTenantID(ctx), s, mcpSettingsActor(r))
+	h.saved(w, saved, err)
+}
+
+func mcpSettingsActor(r *http.Request) auditapp.AuditContext {
+	return auditapp.AuditContext{
+		ActorID: middleware.GetUserID(r.Context()), ActorIP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
+	}
+}
+
+// AllowFindingDetails serves POST /api/v1/mcp-access/settings/finding-details.
+// @Summary      Let AI applications read details of findings
+// @Description  Lets verified AI applications read the description, place and evidence of findings through get_finding, on connections whose person agrees on the consent page after this moment. Login data is removed first; what cannot be cleaned is left out. Off by default, and separate from what the platform's own AI may read. Turning it off and on again asks every person again. Owners and administrators; needs a recent sign-in; audited critical, and owners and administrators are told.
+// @Tags         MCP
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  MCPSettingsResponse
+// @Failure      409  {object}  apierror.Error
+// @Router       /mcp-access/settings/finding-details [post]
+func (h *MCPSettingsHandler) AllowFindingDetails(w http.ResponseWriter, r *http.Request) {
+	h.setFindingDetails(w, r, true)
+}
+
+// StopFindingDetails serves DELETE /api/v1/mcp-access/settings/finding-details.
+// @Summary      Stop AI applications from reading details of findings
+// @Description  Counts from the next request of every connection. One click, no recent sign-in. Owners and administrators; audited.
+// @Tags         MCP
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  MCPSettingsResponse
+// @Failure      409  {object}  apierror.Error
+// @Router       /mcp-access/settings/finding-details [delete]
+func (h *MCPSettingsHandler) StopFindingDetails(w http.ResponseWriter, r *http.Request) {
+	h.setFindingDetails(w, r, false)
+}
+
+func (h *MCPSettingsHandler) setFindingDetails(w http.ResponseWriter, r *http.Request, on bool) {
+	saved, err := h.store.SetMCPFindingDetails(r.Context(), middleware.GetTenantID(r.Context()), on, mcpSettingsActor(r))
+	h.saved(w, saved, err)
+}
+
+// saved answers a write of the policy.
+func (h *MCPSettingsHandler) saved(w http.ResponseWriter, saved *tenant.MCPSettings, err error) {
+	//errmap:ok the store's conflict names no next step for the person
+	if errors.Is(err, shared.ErrConflict) {
+		apierror.Conflict("The settings changed meanwhile; reload and try again").WriteJSON(w)
+		return
+	}
 	if err != nil {
-		switch {
-		case errors.Is(err, shared.ErrValidation):
-			apierror.BadRequest(easmValidationMessage(err)).WriteJSON(w)
-		case errors.Is(err, shared.ErrConflict):
-			apierror.Conflict("The settings changed meanwhile; reload and try again").WriteJSON(w)
-		default:
-			h.logger.Error("mcp settings: write", "error", logger.SanitizeError(err))
-			apierror.InternalServerError("failed to save the settings").WriteJSON(w)
-		}
+		apierror.WriteServiceError(w, h.logger, err, "Settings")
 		return
 	}
 	writeJSON(w, http.StatusOK, h.response(*saved))

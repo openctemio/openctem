@@ -133,6 +133,7 @@ var stepUpCoreRoutes = []string{
 	"POST /api/v1/organization/settings/ai/masking/real-data",
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets",
 	"POST /api/v1/organization/settings/ai/masking/evidence",
+	"POST /api/v1/mcp-access/settings/finding-details",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys",
 	"POST /api/v1/service-accounts/{id}/api-keys",

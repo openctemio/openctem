@@ -301,8 +301,12 @@ type consentRequestResponse struct {
 	Scopes          []consentScopeResponse `json:"scopes"`
 	// FullDataAvailable: the person's role has full organization data
 	// access, so the page offers "Allow access to all organization data".
-	FullDataAvailable bool      `json:"full_data_available"`
-	ExpiresAt         time.Time `json:"expires_at"`
+	FullDataAvailable bool `json:"full_data_available"`
+	// FindingDetailsAvailable: the organization lets this application read
+	// descriptions, places and evidence of findings when the person allows
+	// it here.
+	FindingDetailsAvailable bool      `json:"finding_details_available"`
+	ExpiresAt               time.Time `json:"expires_at"`
 	// Flow is "code" (the application sent the browser here) or "device"
 	// (a terminal showed a code the person typed in).
 	Flow string `json:"flow"`
@@ -320,6 +324,10 @@ type approveConsentRequest struct {
 	// FullData allows the connection to read all organization data. Needs a
 	// full-data role and a fresh step-up. Default false.
 	FullData bool `json:"full_data"`
+	// FindingDetails lets the connection read descriptions, places and
+	// evidence of findings. 403 when finding_details_available is false.
+	// Default false.
+	FindingDetails bool `json:"finding_details"`
 }
 
 type consentDecisionResponse struct {
@@ -380,7 +388,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 		ClientHost: view.ClientHost, RedirectHost: view.RedirectHost, RedirectURI: view.RedirectURI,
 		LoopbackOnly: view.LoopbackOnly, ExpiresAt: view.ExpiresAt, Verified: view.Verified, Blocked: view.Blocked,
 		Requestable: view.Requestable, CanAllow: view.CanAllow, AccessRequested: view.AccessRequested,
-		FullDataAvailable: view.FullDataAvailable, Flow: string(view.Flow),
+		FullDataAvailable: view.FullDataAvailable, FindingDetailsAvailable: view.FindingDetailsAvailable, Flow: string(view.Flow),
 	}
 	if out.Flow == "" {
 		out.Flow = string(mcpoauth.FlowCode)
@@ -399,7 +407,7 @@ func (h *MCPOAuthHandler) GetConsentRequest(w http.ResponseWriter, r *http.Reque
 
 // ApproveConsent serves POST /api/v1/oauth/requests/{id}/approve.
 // @Summary      Allow an AI application to connect
-// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
+// @Description  Records the signed-in user's approval in the session's organization and returns the address the browser goes to: the application's registered redirect URI with a single-use authorization code, the state and the issuer. Scopes the user holds nothing for are not granted. The optional body field full_data allows the connection to read all organization data: it needs a role with full data access and a fresh step-up, and the connection then lives shorter. The optional body field finding_details lets it read descriptions, places and evidence of findings, only while the organization allows that for this application. For a terminal sign-in (device flow) redirect_to is empty, the terminal receives its tokens when it next polls, and full_data is refused. Approving always needs a recent sign-in. Audited.
 // @Tags         MCP
 // @Produce      json
 // @Security     BearerAuth
@@ -423,7 +431,8 @@ func (h *MCPOAuthHandler) ApproveConsent(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	to, err := h.svc.ApproveAccess(r.Context(), requestID, userID, tenantID, body.FullData, oauthActor(r))
+	to, err := h.svc.ApproveChoice(r.Context(), requestID, userID, tenantID,
+		mcpoauthapp.Choice{FullData: body.FullData, FindingDetails: body.FindingDetails}, oauthActor(r))
 	if err != nil {
 		h.consentError(w, err)
 		return
@@ -551,6 +560,8 @@ func (h *MCPOAuthHandler) consentError(w http.ResponseWriter, err error) {
 		apierror.Forbidden("Your organization does not allow signing in a terminal with a code").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrDeviceFullData):
 		apierror.Forbidden("Access to all organization data cannot be given to a terminal sign-in").WriteJSON(w)
+	case errors.Is(err, mcpoauthapp.ErrDetailsNotAvailable):
+		apierror.Forbidden("Your organization does not let this application read details of findings now. Reload the page and try again").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrFullDataNotAllowed):
 		apierror.Forbidden("Your role does not have access to all organization data").WriteJSON(w)
 	case errors.Is(err, mcpoauthapp.ErrAccessRequestLimit):

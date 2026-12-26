@@ -180,9 +180,11 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			call:         h.toolListFindings,
 		},
 		{
-			Name:         "get_finding",
-			Description:  "Get a single finding by its ID, scoped to this tenant." + mcpUntrustedHint,
-			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
+			Name: "get_finding",
+			Description: "Get a single finding by its ID, scoped to this tenant. details_available says whether include can " +
+				"add its description, location and evidence; a part that does not come is in left_out with the reason." + mcpUntrustedHint,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"},` +
+				`"include":{"type":"array","items":{"type":"string","enum":["description","location","evidence"]},"description":"parts to add, only those you need"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetFinding,
 		},
@@ -473,6 +475,10 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if err != nil {
 		return nil, err
 	}
+	parts, err := detailsAsked(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
 	// Scoped read: the key owner's data-scope + pentest membership apply.
 	f, err := h.findings.GetFindingWithScope(ctx, tenantID, id, actingUser(ctx), callerIsAdmin(ctx))
 	if err != nil {
@@ -481,7 +487,11 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	return untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{"finding_id": id}), nil
+	out := untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{"finding_id": id})
+	if err := h.addDetails(ctx, f, parts, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // findingAssetName names f's asset for its display title. The person may read
@@ -676,7 +686,7 @@ func (h *MCPHandler) toolExplainPriority(ctx context.Context, tenantID string, r
 		return nil, err
 	}
 	// reason and rule_name are written by people in the tenant.
-	return untrustedResult(exp, map[string]any{"finding_id": id}), nil
+	return untrustedResult(h.withoutTypedReason(ctx, f, exp), map[string]any{"finding_id": id}), nil
 }
 
 // toolListFindingTransitions lists the key owner's allowed moves of one

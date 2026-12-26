@@ -29,6 +29,15 @@ const (
 	// ActionMCPFullDataRemoved records a connection turned back to the
 	// person's own data scope.
 	ActionMCPFullDataRemoved Action = "mcp_grant.full_data_removed"
+	// ActionMCPDetailsAllowed records a person letting a connection read the
+	// details of findings; ActionMCPDetailsRemoved its end.
+	ActionMCPDetailsAllowed Action = "mcp_grant.details_allowed"
+	ActionMCPDetailsRemoved Action = "mcp_grant.details_removed"
+	// ActionMCPDetailsSwitchedOn records the organization letting verified
+	// AI applications read the details of findings; ActionMCPDetailsSwitchedOff
+	// its end.
+	ActionMCPDetailsSwitchedOn  Action = "mcp_settings.details_on"
+	ActionMCPDetailsSwitchedOff Action = "mcp_settings.details_off"
 	// ActionMCPSettingsUpdated records a change of the organization's MCP
 	// policy (RFC-062 §8).
 	ActionMCPSettingsUpdated Action = "mcp_settings.updated"
@@ -74,6 +83,12 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,
+	ActionMCPDetailsAllowed:   SeverityHigh,
+	ActionMCPDetailsRemoved:   SeverityMedium,
+
+	ActionMCPDetailsSwitchedOn:  SeverityCritical,
+	ActionMCPDetailsSwitchedOff: SeverityMedium,
+
 	ActionMCPClientRegistered: SeverityMedium,
 	ActionMCPClientDeleted:    SeverityMedium,
 	ActionMCPActionRequested:  SeverityLow,

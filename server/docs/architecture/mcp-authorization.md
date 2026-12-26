@@ -248,7 +248,8 @@ tool error.
 `mcp_grant.code_reused`, `mcp_grant.refresh_reused` (the person also gets a notice), `mcp_grant.revoked`
 (with `reason`, also when a refresh finds that the policy, the membership, the credentials or the two-factor rule ended it),
 `mcp_grant.proof_refused` (a real code or token without its PKCE verifier or DPoP key; one entry an hour for each, none for a code or token that does not exist),
-`mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`, and
+`mcp_grant.full_data_allowed`, `mcp_grant.full_data_removed`,
+`mcp_grant.details_allowed`, `mcp_grant.details_removed`, `mcp_settings.details_on`, `mcp_settings.details_off`, and
 every `mcp.tool_called` carries `full_data` and `auth_method`, `grant_id`, `client_id` and
 `client_name` for token requests.
 
@@ -268,6 +269,7 @@ organization settings (`tenant.MCPSettings`), audited as
 | Field | Default | Effect |
 |---|---|---|
 | `enabled` | on | off: every MCP request of the organization (tokens and `oct_` keys) and every consent is refused |
+| `finding_details` | off | on: verified applications may read descriptions, places and evidence of findings when their person agrees ([details of a finding](mcp-server.md#details-of-a-finding)). Own address and second factor; saving the policy never changes it |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
 | `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is never granted by default: the application asks for it by name, the member approves it, each write runs only after the person confirms it in the console, within their own permissions |

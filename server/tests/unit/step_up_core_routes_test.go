@@ -54,6 +54,7 @@ var stepUpCoreRoutes = map[string]string{
 	"POST /api/v1/organization/settings/ai/masking/real-data":         "lets unmasked finding data leave for the organization's AI model",
 	"POST /api/v1/organization/settings/ai/masking/real-data/secrets": "lets secret values leave for the organization's AI model",
 	"POST /api/v1/organization/settings/ai/masking/evidence":          "lets what scanners recorded leave for the organization's AI model",
+	"POST /api/v1/mcp-access/settings/finding-details":                "lets details and evidence of findings leave to connected AI applications",
 	// Long-lived credentials for the API.
 	"POST /api/v1/api-keys/":                      "mints a personal API key that outlives the session",
 	"POST /api/v1/service-accounts/{id}/api-keys": "mints a service-account API key that outlives the session",

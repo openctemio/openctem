@@ -3250,6 +3250,44 @@ func (s *TenantService) UpdateMCPSettings(
 	return &out, nil
 }
 
+// SetMCPFindingDetails turns on or off that verified AI applications may read
+// the description, place and evidence of findings. Turning it on asks every
+// person again: a connection allowed under an earlier switch does not count.
+// A switch that already is that way stays as it is.
+func (s *TenantService) SetMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+	changed := false
+	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
+		changed = (t.TypedSettings().MCP.FindingDetails != nil) != on
+		if !changed {
+			return nil
+		}
+		if !on {
+			return t.SetMCPFindingDetails(nil)
+		}
+		return t.SetMCPFindingDetails(&tenantdom.MCPFindingDetails{At: time.Now().UTC().Truncate(time.Microsecond), By: actx.ActorID})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := t.TypedSettings().MCP
+	if !changed {
+		return &out, nil
+	}
+	actx.TenantID = tenantID
+	if !on {
+		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPDetailsSwitchedOff, audit.ResourceTypeTenant, tenantID).
+			WithMessage("Connected AI applications no longer read details and evidence of findings").
+			WithSeverity(audit.SeverityMedium))
+		return &out, nil
+	}
+	const title, what = "AI applications may read details of findings",
+		"details and evidence of findings may go to AI applications members connect, when each member agrees; login data is removed first"
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPDetailsSwitchedOn, audit.ResourceTypeTenant, tenantID).
+		WithMetadata("loosened", true).WithMessage(title+": "+what).WithSeverity(audit.SeverityCritical))
+	s.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.mcp_details_allowed", title, what, "/settings/mcp")
+	return &out, nil
+}
+
 // AllowMCPClientHost adds a publisher host to the organization's MCP policy
 // (the hosts whose client metadata documents count as verified) in one
 // settings-section write, and audits the change. A host already listed is

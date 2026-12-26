@@ -184,6 +184,10 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	// What a new key of a service account would read: the account is read by
 	// tenant and id first, and another organization's answers 404.
 	"GET /api/v1/service-accounts/{id}/api-keys/reach": "test: TestServiceAccountKeyReach_DB",
+	// Taking the details of findings from a connected application: read and
+	// changed by tenant and id, another organization's connection is not found.
+	"POST /api/v1/mcp-access/my-connections/{id}/without-details": "test: TestFindingDetails_CanBeTakenBack",
+	"POST /api/v1/mcp-access/connections/{id}/without-details":    "test: TestFindingDetails_CanBeTakenBack",
 	// A finding's ticket route: another organization's finding answers 404
 	// (data-scope guard), tested for both the saved table and draft routes.
 	"GET /api/v1/findings/{id}/ticket-options": "test: TestTicketOptions_ScopeAndPermission_DB",

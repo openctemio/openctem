@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/mcpoauth"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	mcpoauthdom "github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -22,8 +24,8 @@ func detailsOn(at time.Time) tenantdom.MCPSettings {
 	return tenantdom.MCPSettings{FindingDetails: &tenantdom.MCPFindingDetails{At: at, By: "owner"}}
 }
 
-// connect approves with the choice and returns an access token.
-func (h *harness) connect(user shared.ID, c mcpoauth.Choice) (string, error) {
+// choose approves with the choice and returns an access token.
+func (h *harness) choose(user shared.ID, c mcpoauth.Choice) (string, error) {
 	h.t.Helper()
 	to, err := h.svc.ApproveChoice(context.Background(), mustStart(h.t, h), user, shared.MustIDFromString(h.tenant), c, mcpoauth.Actor{})
 	if err != nil {
@@ -49,9 +51,9 @@ func (h *harness) wantDetails(token string, want mcpoauth.DetailsAccess) {
 }
 
 func TestFindingDetails_NeedTheSwitchAndANewConsent(t *testing.T) {
-	h := newHarness(t)
+	h := newFullDataEnv(t)
 	user := h.member(h.tenant, "owner")
-	old, err := h.connect(user, mcpoauth.Choice{})
+	old, err := h.choose(user, mcpoauth.Choice{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,17 +63,20 @@ func TestFindingDetails_NeedTheSwitchAndANewConsent(t *testing.T) {
 	// read nothing more.
 	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
 	h.wantDetails(old, mcpoauth.DetailsNotConsented)
-	plain, err := h.connect(user, mcpoauth.Choice{})
+	plain, err := h.choose(user, mcpoauth.Choice{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.wantDetails(plain, mcpoauth.DetailsNotConsented)
 
-	chosen, err := h.connect(user, mcpoauth.Choice{FindingDetails: true})
+	chosen, err := h.choose(user, mcpoauth.Choice{FindingDetails: true})
 	if err != nil {
 		t.Fatalf("approve with details: %v", err)
 	}
 	h.wantDetails(chosen, mcpoauth.DetailsAllowed)
+	if h.audit.find(auditdom.ActionMCPDetailsAllowed) == nil {
+		t.Error("the consent is not in the audit log")
+	}
 
 	// Off counts from the next call; on again asks the person again.
 	h.policies[h.tenant] = tenantdom.MCPSettings{}
@@ -83,12 +88,12 @@ func TestFindingDetails_NeedTheSwitchAndANewConsent(t *testing.T) {
 func TestFindingDetails_CannotBeChosenWhileOff(t *testing.T) {
 	h := newHarness(t)
 	user := h.member(h.tenant, "owner")
-	if _, err := h.connect(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
+	if _, err := h.choose(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
 		t.Fatalf("approve with details while the switch is off: %v", err)
 	}
 	// The switch of another organization has no effect here.
 	h.policies[h.other] = detailsOn(time.Now().Add(-time.Minute))
-	if _, err := h.connect(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
+	if _, err := h.choose(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
 		t.Fatalf("approve with the switch of another organization: %v", err)
 	}
 }
@@ -100,7 +105,7 @@ func TestFindingDetails_OnlyVerifiedApplications(t *testing.T) {
 	pol := detailsOn(time.Now().Add(-time.Minute))
 	pol.ClientHosts = []string{"assistant.example"}
 	h.policies[h.tenant] = pol
-	tok, err := h.connect(user, mcpoauth.Choice{FindingDetails: true})
+	tok, err := h.choose(user, mcpoauth.Choice{FindingDetails: true})
 	if err != nil {
 		t.Fatalf("approve with a listed host: %v", err)
 	}
@@ -110,7 +115,60 @@ func TestFindingDetails_OnlyVerifiedApplications(t *testing.T) {
 	pol.ClientHosts, pol.AnyClient = nil, true
 	h.policies[h.tenant] = pol
 	h.wantDetails(tok, mcpoauth.DetailsUnverified)
-	if _, err := h.connect(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
+	if _, err := h.choose(user, mcpoauth.Choice{FindingDetails: true}); !errors.Is(err, mcpoauth.ErrDetailsNotAvailable) {
 		t.Fatalf("an unverified application was given details: %v", err)
+	}
+}
+
+// The list says which connection reads details, and it can be taken back
+// without ending the connection, by its person or an administrator only.
+func TestFindingDetails_CanBeTakenBack(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	tenant := shared.MustIDFromString(h.tenant)
+	user, admin, stranger := h.member(h.tenant, "owner"), h.member(h.tenant, "admin"), h.member(h.tenant, "member", "findings:read")
+	h.policies[h.tenant] = detailsOn(time.Now().Add(-time.Minute))
+	for _, by := range []struct {
+		who     shared.ID
+		asAdmin bool
+	}{{user, false}, {admin, true}} {
+		tok, err := h.choose(user, mcpoauth.Choice{FindingDetails: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := h.principal(tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := shared.MustIDFromString(p.GrantID)
+		reads := func() bool {
+			list, err := h.svc.ListConnections(ctx, tenant, &user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range list {
+				if c.ID == p.GrantID {
+					return c.FindingDetails
+				}
+			}
+			t.Fatal("the connection is not in the list")
+			return false
+		}
+		if !reads() {
+			t.Error("the list does not say that the connection reads details")
+		}
+		if err := h.svc.StopDetails(ctx, tenant, id, stranger, false, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
+			t.Errorf("another person took it back: %v", err)
+		}
+		if err := h.svc.StopDetails(ctx, shared.MustIDFromString(h.other), id, admin, true, mcpoauth.Actor{}); !errors.Is(err, mcpoauthdom.ErrNotFound) {
+			t.Errorf("another organization took it back: %v", err)
+		}
+		if err := h.svc.StopDetails(ctx, tenant, id, by.who, by.asAdmin, mcpoauth.Actor{}); err != nil {
+			t.Fatal(err)
+		}
+		h.wantDetails(tok, mcpoauth.DetailsNotConsented)
+		if reads() {
+			t.Error("the list still says that the connection reads details")
+		}
 	}
 }
