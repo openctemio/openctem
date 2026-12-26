@@ -45,8 +45,12 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
         </SettingsRow>
       ))}
       {change.assets.length > 0 && (
-        <SettingsRow wide label={t('riskScore.modelChange.assets', 'Assets that caused it')}>
-          <ul className="space-y-1 text-sm">
+        <SettingsRow
+          wide
+          className="@[45rem]:items-start"
+          label={t('riskScore.modelChange.assets', 'Assets that caused it')}
+        >
+          <ul className="w-full min-w-0 space-y-1 text-sm">
             {change.assets.map((a) => (
               <li key={a.id} className="flex items-center gap-2">
                 <PriorityClassBadge
@@ -60,7 +64,7 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
                 >
                   {a.name}
                 </Link>
-                <span className="tabular-nums text-muted-foreground">
+                <span className="shrink-0 tabular-nums text-muted-foreground">
                   {t('riskScore.impact.findingCount', '{count} findings', {
                     count: a.open_findings,
                   })}
