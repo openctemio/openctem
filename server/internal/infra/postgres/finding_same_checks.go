@@ -37,7 +37,7 @@ const (
 //     rollover members: ids and bookkeeping;
 //   - targets, target_types, selectors, cidr_mode, skipped, uncovered and
 //     resolved targets, and every *_target_count: which targets, judged by
-//     PlaceCovered from the job's own list;
+//     RunPlaces from the job's own list;
 //   - scan_zone_id, zone_split, zone_routing, sensor_routing, routing_tags:
 //     where it runs;
 //   - step_params, scanner_config, rule_sources: already written into the
@@ -49,7 +49,7 @@ const (
 // member of the job itself, and those are compared.
 
 // jobNotCheckKeys are the members of a job that do not say what it checks:
-// ids, targets (judged by PlaceCovered), limits, and what only the platform
+// ids, targets (judged by RunPlaces), limits, and what only the platform
 // reads. Every other member is compared, one added later included, so a
 // member missing here keeps findings open and never closes one.
 var jobNotCheckKeys = strings.Fields(`
@@ -164,7 +164,7 @@ type coverageCandidate struct {
 }
 
 // splitByPlace returns the candidates whose place the run looked at again
-// (ingestreport.PlaceCovered) and the others.
+// (ingestreport.RunPlaces) and the others.
 func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, in []coverageCandidate) (same, other []shared.ID, err error) {
 	if len(in) == 0 {
 		return nil, nil, nil
@@ -224,8 +224,9 @@ func (r *FindingRepository) splitByPlace(ctx context.Context, tenantID shared.ID
 	if err != nil {
 		return nil, nil, err
 	}
+	places := ingestreport.NewRunPlaces(earlier, q.CoveredTargets, excluded)
 	for _, c := range in {
-		if !apart[c.id] && ingestreport.PlaceCovered(c.place, earlier[c.scan], q.CoveredTargets, excluded) {
+		if !apart[c.id] && places.Covered(c.place, c.scan) {
 			same = append(same, c.id)
 		} else {
 			other = append(other, c.id)

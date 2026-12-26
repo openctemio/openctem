@@ -75,7 +75,7 @@ that last saw the finding with the job of this run
   slow answer. Named by neither job they are the default of both; named by one only
   they cannot be compared. For a tool without a template release, the
   tool and rule versions must match.
-- **The same place** (`ingestreport.PlaceCovered`). Every target of the earlier
+- **The same place** (`ingestreport.RunPlaces`). Every target of the earlier
   job that could have found the finding must be covered again: scheme, host,
   port and path. A scan of `:8443` says nothing about `:443`. An address the job
   was told to leave out was not looked at. Neither was a name found through a
