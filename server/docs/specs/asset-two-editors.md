@@ -28,6 +28,7 @@ saved value of a person disappears unless another person saw it and replaced it.
    - Then low stays, the second person reads "Someone else changed this to Low",
      and saving again stores high
 2. **Different fields** (R1, R4)
+   - Given two open forms of one asset
    - When one saves a description and the other a criticality
    - Then both are stored
 3. **A scan in between** (R4)
@@ -58,7 +59,15 @@ empty one). 409 `ASSET_CHANGED`, details `asset_id` and `current`.
 ## Out of scope
 
 - Tags: an edit adds and removes tags, so two edits do not collide.
-- The fields of one asset type (`properties`): merged key by key, not compared.
+- The fields of one asset type (`properties`): only the changed ones are sent and
+  merged key by key; two people who change the same one are not told.
+- Setting the criticality of selected assets, and adding or removing a tag in
+  the list: they send the one value the person chose, which is a decision, not a
+  copy of an old value.
+- An edit of another field that lands in the few milliseconds between the read
+  and the write of an edit: the update writes every column of its copy, so that
+  other edit is still overwritten. Scenario 2 holds for two open forms, not for
+  that moment. Only a compared field is safe there (scenario 4).
 
 ## Open questions
 
@@ -72,4 +81,5 @@ empty one). 409 `ASSET_CHANGED`, details `asset_id` and `current`.
 |---|---|
 | R2, R4 | `internal/infra/postgres` `TestAssetTwoEditors_DB` |
 | R2, R5 | `tests/unit` asset handler tests |
-| R1, R3 | web `asset-conflict.test.ts`, `asset-edit-conflict.test.tsx` |
+| R2 isolation | `internal/infra/http/routes` `TestAssetTwoEditors_IsolationAndScope` |
+| R1, R3 | web `asset-conflict.test.ts`, `asset-edit-conflict.test.tsx`, `external-page.test.tsx`, `type-form.test.ts` |

@@ -503,7 +503,7 @@ Future versions will maintain backward compatibility where possible.
 - When a named field holds another value now, nothing of the edit is stored and the answer is 409 `ASSET_CHANGED` with the current values. It is checked before anything is applied or sent for approval, and again inside the `UPDATE` on the locked row, so a change that lands between the read and the write is not lost.
 - Only the named fields are compared: a scan, or an edit of another field, never refuses a person. There is no version number of the whole asset for that reason.
 - Without `expected` an edit works as before. An asset of another organization or outside the data scope answers 404 before anything is compared.
-- The form shows the current value at the field and keeps what was typed; saving again replaces it (`web/src/features/assets/lib/asset-conflict.ts`). Spec: [two people editing one asset](../specs/asset-two-editors.md).
+- The form shows the current value at the field and keeps what was typed; saving again replaces it (`web/src/features/assets/hooks/use-asset-edit.ts`, used by the inventory form and the external attack surface form). Spec: [two people editing one asset](../specs/asset-two-editors.md).
 
 ## Asset tags
 
