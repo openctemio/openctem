@@ -462,11 +462,11 @@ func (h *MCPHandler) listFindingsAsPage(ctx context.Context, tenantID string, a 
 
 // queryFindings runs the findings list as the caller, without what AI
 // applications may not read.
-func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (pagination.Result[*vulnerability.Finding], filterspec.Spec, error) {
+func (h *MCPHandler) queryFindings(ctx context.Context, tenantID string, a findingListArgs) (pagination.Result[*vulnerability.Finding], *filterspec.Spec, error) {
 	var none pagination.Result[*vulnerability.Finding]
 	q, err := a.values()
 	if err != nil {
-		return none, filterspec.Spec{}, err
+		return none, nil, err
 	}
 	spec, err := filterspec.ParseValues(q, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict, NoAliases: true})
 	if err != nil {
