@@ -274,11 +274,9 @@ describe('Proxies page', () => {
     await waitFor(() =>
       expect(saveEndpoints).toHaveBeenCalledWith('p1', 'socks5://••••@10.0.0.5:1080#dc1')
     )
-    expect(updatePool).toHaveBeenCalledWith('p1', {
-      name: 'Corp egress',
-      description: '',
-      strategy: 'sticky',
-    })
+    // Only the list changed, so only the list is sent.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(updatePool).not.toHaveBeenCalled()
   })
 
   it('creates the default pool off when none exists, from the empty state', async () => {

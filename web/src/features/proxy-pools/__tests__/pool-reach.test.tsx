@@ -314,6 +314,20 @@ describe('the pool dialog', () => {
     expect(updatePool.mock.calls[0][1]).not.toHaveProperty('carries')
   })
 
+  it('sends only the fields the person changed', async () => {
+    const { unmount } = open(pool())
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePool).toHaveBeenCalledWith('p2', { name: 'renamed' }))
+    unmount()
+
+    updatePool.mockClear()
+    open(pool())
+    fireEvent.click(screen.getByLabelText('Enabled'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePool).toHaveBeenCalledWith('p2', { enabled: false }))
+  })
+
   it('asks again when the added proxy may be outside, and sends the answer with the list', async () => {
     const confirm = new ApiClientError('x', 'PROXY_POOL_REACH_CONFIRM', 409)
     for (const asDefault of [false, true]) {
@@ -338,8 +352,9 @@ describe('the pool dialog', () => {
       await waitFor(() =>
         expect(saveList).toHaveBeenLastCalledWith('p2', 'http://198.51.100.9:3128', 'all')
       )
-      await waitFor(() => expect(updatePool).toHaveBeenCalled())
-      expect(updatePool.mock.calls[0][1]).not.toHaveProperty('carries')
+      // Nothing but the list changed.
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      expect(updatePool).not.toHaveBeenCalled()
       unmount()
     }
   })

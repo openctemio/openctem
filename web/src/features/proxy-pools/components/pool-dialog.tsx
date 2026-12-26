@@ -39,7 +39,7 @@ import { describeProxyError, isInvalidEndpointError, isReachConfirmError } from 
 import { hasNoProxyLines } from '../lib/endpoints-text'
 import { maskPasteText } from '../lib/mask'
 import { suggestsInternet } from '../lib/reach'
-import type { ProxyPool, ProxyReach, ProxyStrategy } from '../types'
+import type { ProxyPool, ProxyReach, ProxyStrategy, UpdateProxyPoolRequest } from '../types'
 import { PasteListField } from './paste-list-field'
 import { ReachField } from './reach-field'
 import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
@@ -152,11 +152,13 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
         })
       } else {
         const changeList = text !== maskPasteText(pool.endpoints_text)
-        const fields = {
-          name: name.trim(),
-          description: description.trim(),
-          strategy,
-          ...(asDefault ? {} : { enabled }),
+        // Only what changed here: another person may have changed the rest
+        // while the dialog was open.
+        const fields: UpdateProxyPoolRequest = {
+          ...(name.trim() !== pool.name ? { name: name.trim() } : {}),
+          ...(description.trim() !== pool.description ? { description: description.trim() } : {}),
+          ...(strategy !== pool.strategy ? { strategy } : {}),
+          ...(!asDefault && enabled !== pool.enabled ? { enabled } : {}),
           // With a changed list the answer goes with the list.
           ...(answer && !changeList ? { carries: answer } : {}),
         }
@@ -170,7 +172,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
         } else {
           // The list first: it is the request most likely to be rejected.
           if (changeList) await saveList()
-          await updateProxyPool(pool.id, fields)
+          if (Object.keys(fields).length > 0) await updateProxyPool(pool.id, fields)
         }
       }
       await invalidateProxyPools()

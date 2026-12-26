@@ -218,3 +218,56 @@ func TestProxyPools_RevisionNeverGoesBack_DB(t *testing.T) {
 		}
 	}
 }
+
+// Two people read the pool, then both change it: each change stores only what
+// it sent, so nothing the other one changed is set back.
+func TestProxyPools_ChangeStoresOnlyItsFields_DB(t *testing.T) {
+	db := testdb.PrivateDatabase(t, "proxy_pool_fields", carriesDir)
+	repo := NewProxyPoolRepository(&DB{DB: db})
+	ctx := context.Background()
+	tenant := shared.MustIDFromString(carriesTenant(t, db))
+	id := shared.MustIDFromString(carriesPool(t, db, tenant.String(), "p"))
+	read := func() *proxypool.Pool {
+		t.Helper()
+		p, err := repo.GetPool(ctx, tenant, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	name, text, priority, off, on := "renamed", "why", proxypool.StrategyPriority, false, true
+	type change struct {
+		name, description, strategy *string
+		enabled, isDefault          *bool
+	}
+	// Each pair is made from the same read; at the end every change is there.
+	for _, pair := range [][2]change{
+		{{enabled: &off}, {name: &name}},
+		{{isDefault: &on}, {description: &text}},
+		{{strategy: &priority}, {description: &text}},
+	} {
+		first, second := read(), read()
+		for i, p := range []*proxypool.Pool{first, second} {
+			c := pair[i]
+			err := p.Update(c.name, c.description, c.strategy, c.enabled, c.isDefault)
+			if err == nil {
+				err = repo.UpdatePool(ctx, p)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := read()
+		if c := pair[0]; c.enabled != nil && got.Enabled {
+			t.Error("one person switched the pool off, the other renamed it: it is on again")
+		} else if c.isDefault != nil && !got.IsDefault {
+			t.Error("another change took back the organization default")
+		} else if c.strategy != nil && got.Strategy != priority {
+			t.Error("another change took back the strategy")
+		}
+	}
+	got := read()
+	if got.Name != name || got.Description != text || got.Enabled || !got.IsDefault || got.Strategy != priority {
+		t.Errorf("after all changes = %+v", got)
+	}
+}

@@ -72,6 +72,8 @@ once, and jobs should follow the answer.
   known, and that this does not prove a fix.
 - **R19.** R17 and R18 compare as R9 and R10 do: public targets are not
   compared, and nothing changes in an organization that never had a proxy pool.
+- **R21.** A change to a pool stores only the fields it sends, and the console
+  sends only the fields the person changed.
 
 ## Acceptance scenarios
 
@@ -142,6 +144,9 @@ once, and jobs should follow the answer.
 29. **Never a pool** (R19): Then nothing changes, also without recorded paths.
 30. **Still there** (R17): Given another path, when the retest finds the problem
     again, then the finding is still vulnerable.
+32. **Switched off meanwhile** (R21): Given two people opened a pool, when one
+    switches it off and the other renames it, then it has the new name and stays
+    off.
 
 ## Permissions and isolation
 
@@ -209,3 +214,4 @@ once, and jobs should follow the answer.
 | R15 | `TestProxyPoolReachNotices_DB`, `TestNotifyUnanswered` |
 | R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB`, `TestProxyPools_ListCheckedAgainstAnotherAnswer_DB` |
 | R17, R18, R19 | `TestRetestDB_AnotherNetworkPathProvesNoFix` |
+| R21 | `TestProxyPools_ChangeStoresOnlyItsFields_DB`, `web/src/features/proxy-pools/__tests__/pool-reach.test.tsx` |

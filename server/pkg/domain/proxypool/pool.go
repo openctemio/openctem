@@ -106,6 +106,7 @@ type Pool struct {
 	CarriesSetAt *time.Time
 	CarriesSetBy *shared.ID
 	answered     bool        // SetCarries was called on this value
+	changes      Changes     // what Update set on this value
 	Endpoints    []*Endpoint // priority order; filled by the repository
 	// AssignedSensors is how many sensors name the pool; filled by the
 	// repository.
@@ -141,6 +142,7 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 			return invalid("name must be 1 to %d characters", MaxNameLength)
 		}
 		p.Name = n
+		p.changes.Name = &n
 	}
 	if description != nil {
 		d := strings.TrimSpace(*description)
@@ -148,6 +150,7 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 			return invalid("description must be at most %d characters", MaxDescriptionLength)
 		}
 		p.Description = d
+		p.changes.Description = &d
 	}
 	if strategy != nil {
 		if *strategy != StrategySticky && *strategy != StrategyPriority {
@@ -156,13 +159,13 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 		if p.Strategy != "" && p.Strategy != *strategy {
 			p.Revision++
 		}
-		p.Strategy = *strategy
+		p.Strategy, p.changes.Strategy = *strategy, strategy
 	}
 	if enabled != nil {
-		p.Enabled = *enabled
+		p.Enabled, p.changes.Enabled = *enabled, enabled
 	}
 	if isDefault != nil {
-		p.IsDefault = *isDefault
+		p.IsDefault, p.changes.IsDefault = *isDefault, isDefault
 	}
 	p.UpdatedAt = time.Now().UTC()
 	return nil
@@ -182,6 +185,17 @@ func (p *Pool) SetCarries(carries string, by *shared.ID) error {
 	p.answered = true
 	return nil
 }
+
+// Changes is what Update set on a pool, nil for a field it left alone.
+type Changes struct {
+	Name, Description, Strategy *string
+	Enabled, IsDefault          *bool
+}
+
+// Changes returns what Update set on this value: only that is stored, so a
+// change to a pool read earlier never sets back another field changed
+// meanwhile.
+func (p *Pool) Changes() Changes { return p.changes }
 
 // CarriesAnswered reports whether SetCarries was called on this value: only
 // then is the answer stored, so another change to a pool read earlier never

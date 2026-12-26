@@ -49,19 +49,22 @@ func (r *ProxyPoolRepository) CreatePool(ctx context.Context, p *proxypool.Pool)
 	return mapProxyPoolWriteError(err)
 }
 
-// UpdatePool writes the pool's own fields; where it leads only when a person
-// answered in this change. The revision never goes back, and a change to what
-// jobs see gets a revision of its own, whatever was stored since p was read.
+// UpdatePool writes only the fields this change set (Changes), and where the
+// pool leads only when a person answered in it. The revision never goes back,
+// and a change to what jobs see gets a revision of its own, whatever was
+// stored since p was read.
 func (r *ProxyPoolRepository) UpdatePool(ctx context.Context, p *proxypool.Pool) error {
+	c := p.Changes()
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE proxy_pools
-		SET name = $3, description = $4, enabled = $5, is_default = $6, strategy = $7, updated_at = $9,
-			revision = GREATEST($8, revision + CASE WHEN strategy <> $7::varchar OR ($13 AND carries <> $10) THEN 1 ELSE 0 END),
+		SET name = COALESCE($3, name), description = COALESCE($4, description), enabled = COALESCE($5, enabled),
+			is_default = COALESCE($6, is_default), strategy = COALESCE($7::varchar, strategy), updated_at = $9,
+			revision = GREATEST($8, revision + CASE WHEN strategy <> COALESCE($7::varchar, strategy) OR ($13 AND carries <> $10) THEN 1 ELSE 0 END),
 			carries = CASE WHEN $13 THEN $10 ELSE carries END,
 			carries_set_at = CASE WHEN $13 THEN $11::timestamptz ELSE carries_set_at END,
 			carries_set_by = CASE WHEN $13 THEN $12::uuid ELSE carries_set_by END
 		WHERE tenant_id = $1 AND id = $2`,
-		p.TenantID.String(), p.ID.String(), p.Name, p.Description, p.Enabled, p.IsDefault, p.Strategy, p.Revision, p.UpdatedAt,
+		p.TenantID.String(), p.ID.String(), c.Name, c.Description, c.Enabled, c.IsDefault, c.Strategy, p.Revision, p.UpdatedAt,
 		p.Carries, p.CarriesSetAt, nullIDString(p.CarriesSetBy), p.CarriesAnswered())
 	if err != nil {
 		return mapProxyPoolWriteError(err)
