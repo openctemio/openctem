@@ -76,6 +76,8 @@ describe('globals.css page width rules', () => {
       'grid-template-columns:minmax(var(--page-form-aside),1fr)minmax(0,var(--page-form-rows));'
     )
     expect(css).toContain("[data-rows='table']")
+    // The title and the first row's first line stand on one line.
+    expect(css).toContain('align-items: first baseline;')
   })
 
   it('gives no field a maximum width: its section, card or dialog owns the edges', () => {

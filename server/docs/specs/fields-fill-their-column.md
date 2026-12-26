@@ -28,7 +28,8 @@ on single pages:
   takes the whole line. A field grid never ends in an empty column.
 - **R4. Title beside the fields** from a main area of 68rem (a 1366 or 1440 px window
   with the sidebar; the width at which the rows beside the title still draw a setting on
-  one line): title and explanation in 18rem at the start, the rows in the rest. Below
+  one line): title and explanation in 18rem at the start, the rows in the rest, the
+  title and the first line of the rows on one baseline. Below
   that the title stands above the rows. A section whose rows are a table keeps its
   title above at every width: the table needs the whole width.
 - **R5. Very wide windows.** A field alone on its line is at most 60rem long, one of

@@ -42,6 +42,8 @@ export function ClosingModeSection() {
     // The page's form width keeps the switch rows' switch beside the text.
     <SettingsSection
       framed
+      // First on its page, under the page header: no line above it.
+      className="border-t-0 pt-0"
       id="closing-mode"
       title={t('settings.closing.title', 'Closing findings')}
       description={t(

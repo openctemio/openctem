@@ -185,6 +185,9 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         const parts = Array.from(control.querySelectorAll('*')).filter(shown)
         if (!parts.some((p) => p.matches(`${FIELD},button,a[data-slot=button],[role=switch]`)))
           continue
+        // Under its text (a phone, the logo's buttons), not beside it.
+        if (control.getBoundingClientRect().top >= row.children[0].getBoundingClientRect().bottom)
+          continue
         const gap =
           content(row).right - Math.max(...parts.map((p) => p.getBoundingClientRect().right))
         if (gap > 2)

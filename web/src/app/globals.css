@@ -716,7 +716,9 @@
       display: grid;
       grid-template-columns: minmax(var(--page-form-aside), 1fr) minmax(0, var(--page-form-rows));
       column-gap: var(--sp-8);
-      align-items: start;
+      /* The title and the first line beside it stand on one line, whatever
+         their sizes and the first row's padding. */
+      align-items: first baseline;
     }
     [data-page-width='form']
       :is([data-slot='settings-section'], [data-slot='danger-zone']):not(
