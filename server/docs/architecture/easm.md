@@ -140,7 +140,7 @@ API connector already uses (`pkg/httpsec`).
 | `/attack-surface/external` | Partial: client-side over the first 100 assets; the "Expiring certs" card is always 0 |
 | `/assets/{domains,certificates,ip-addresses,websites,services}` | Real lists over `/assets?types=`; certificates without `not_after` show as valid; websites without a status show 200 |
 | `/assets/changes` (Activity: inventory changes, and value changes with `?view=values`) | Real |
-| `/attack-paths`, `/exposure-chains`, `/exposures` | Real |
+| `/attack-paths`, `/exposures` | Real |
 | `/exposures/{vulnerabilities,secrets,code,misconfigurations}` | Partial: side cards show tenant-wide numbers |
 | `/scope`, `/scoping` | Real |
 

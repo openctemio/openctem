@@ -261,6 +261,12 @@ describe('the Ticket field mapping list moved into Ticketing', () => {
     expect(pageExists('/settings/integrations/ticketing')).toBe(true)
   })
 
+  it('leads the former exposure chains page to the attack paths list', () => {
+    expect(redirectOnce('/exposure-chains')).toBe('/attack-paths')
+    expect(redirectOnce('/exposure-chains?q=vpn')).toBe('/attack-paths?q=vpn')
+    expect(redirectOnce('/attack-paths?target=a1&view=list')).toBeNull()
+  })
+
   it('opens what stored alerts linked to at addresses without a page', () => {
     expect(redirectOnce(`/exposures/${SAMPLE_ID}?org=o1`)).toBe(
       `/exposures?exposure=${SAMPLE_ID}&org=o1`

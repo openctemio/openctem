@@ -70,7 +70,7 @@ var catalog = map[Scope]scopeInfo{ //nolint:gochecknoglobals // fixed scope tabl
 	},
 	ScopePathsRead: {
 		perms: []permission.Permission{permission.AttackPathsRead},
-		title: "Read attack paths and exposure chains",
+		title: "Read attack paths",
 	},
 	ScopeComplianceRead: {
 		perms: []permission.Permission{permission.ComplianceFrameworksRead},

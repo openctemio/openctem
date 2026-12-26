@@ -29,7 +29,7 @@ you run it on your own server.
 |---|---|
 | ![Attack surface overview with a posture grade](docs/assets/readme/attack-surface.png) | ![Findings list ranked by priority, with due dates](docs/assets/readme/findings.png) |
 | **Know what you expose.** Internet-facing assets, what is new, and a grade that says what to fix to raise it. | **One list of findings.** From many scanners and imports, without duplicates, with known-exploited flags and due dates. |
-| ![Exposure chains ranked by urgency](docs/assets/readme/exposure-chains.png) | ![Fix plan with tasks ranked by risk removed](docs/assets/readme/remediation.png) |
+| ![Attack paths ranked by urgency](docs/assets/readme/exposure-chains.png) | ![Fix plan with tasks ranked by risk removed](docs/assets/readme/remediation.png) |
 | **See the way in.** Possible paths from an entry point on the internet to an asset with a dangerous finding. | **Fix what counts.** Tasks ranked by the risk each one removes. A finding closes when a re-test confirms the fix. |
 
 *The screenshots use a made-up organization and example domains.*

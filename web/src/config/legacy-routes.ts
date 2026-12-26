@@ -299,6 +299,13 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   },
 ]
 
+/** Prioritization pages that were merged. */
+export const LEGACY_PRIORITIZATION_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
+  // Exposure chains and Attack paths became one page: the chains are its first
+  // page, the graph is the detail of one asset (?target=).
+  { source: '/exposure-chains', destination: '/attack-paths', permanent: true },
+]
+
 /**
  * A section whose pages all live one level down has no page of its own, and
  * its bare path (typed, or the address trimmed by hand) answered 404. It lands
@@ -320,6 +327,7 @@ export const LEGACY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   ...LEGACY_DISCOVERY_ROUTE_REDIRECTS,
   ...LEGACY_ORPHAN_ROUTE_REDIRECTS,
   ...LEGACY_CI_ROUTE_REDIRECTS,
+  ...LEGACY_PRIORITIZATION_ROUTE_REDIRECTS,
   ...SECTION_PARENT_REDIRECTS,
 ]
 

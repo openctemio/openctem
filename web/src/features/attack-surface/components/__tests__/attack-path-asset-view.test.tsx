@@ -1,8 +1,8 @@
 /**
- * /attack-paths: the flow canvas, the list view (default on a phone), the
+ * /attack-paths?target=ID, every path to one asset: the flow canvas, the list view (default on a phone), the
  * hover and keyboard model, choke points whose counts equal the lists they
  * open, the score breakdown, steps outside the viewer's access, the states
- * (loading, error, no relationships, no target, no path) and axe.
+ * (loading, error, no path) and axe.
  */
 import axe from 'axe-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -40,16 +40,15 @@ vi.mock('@/features/remediation-hub/components/add-findings-to-task-dialog', () 
 
 const chains = vi.fn()
 const detail = vi.fn()
-vi.mock('@/features/attack-surface', async (orig) => ({
-  ...(await orig<typeof import('@/features/attack-surface')>()),
+vi.mock('../../hooks/use-exposure-chains', () => ({
   useExposureChains: () => chains(),
 }))
-vi.mock('@/features/attack-surface/hooks/use-attack-path-detail', async (orig) => ({
-  ...(await orig<typeof import('@/features/attack-surface/hooks/use-attack-path-detail')>()),
+vi.mock('../../hooks/use-attack-path-detail', async (orig) => ({
+  ...(await orig<typeof import('../../hooks/use-attack-path-detail')>()),
   useAttackPathDetail: (id: string | null) => detail(id),
 }))
 
-import AttackPathsPage from '../attack-paths/page'
+import { AttackPathAssetView } from '../attack-path-asset-view'
 
 const chainsOk = {
   chains: {
@@ -107,9 +106,9 @@ beforeEach(() => {
   push.mockReset()
 })
 
-describe('/attack-paths view', () => {
-  it('asks for the first target; the title stays the page name, the path is named over the graph', () => {
-    render(<AttackPathsPage />)
+describe('every path to one asset', () => {
+  it('reads the asset of the address; the title stays the page name, the path is named over the graph', () => {
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(detail).toHaveBeenCalledWith('asset-n0')
     expect(screen.getByRole('heading', { level: 1, name: 'Attack paths' })).toBeInTheDocument()
     expect(document.querySelector('[data-slot=graph-selection]')).toHaveTextContent(
@@ -121,20 +120,20 @@ describe('/attack-paths view', () => {
 
   it('draws every path by default, the shortest one in Shortest mode', () => {
     search = new URLSearchParams('paths=shortest')
-    const { unmount } = render(<AttackPathsPage />)
+    const { unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
     const canvas = screen.getByTestId('attack-path-canvas')
     expect(within(canvas).getAllByTestId('flow-node')).toHaveLength(3)
     expect(within(canvas).getByTestId('flow-internet')).toBeInTheDocument()
     unmount()
     search = new URLSearchParams()
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(
       within(screen.getByTestId('attack-path-canvas')).getAllByTestId('flow-node')
     ).toHaveLength(4)
   })
 
   it('switches the path mode through the URL', async () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     await userEvent.click(screen.getByRole('button', { name: /Paths: All/ }))
     await userEvent.click(await screen.findByRole('menuitemradio', { name: /Shortest/ }))
     expect(replace).toHaveBeenCalledWith(expect.stringContaining('paths=shortest'), {
@@ -144,7 +143,7 @@ describe('/attack-paths view', () => {
 
   it('lights the routes through a hovered node and dims the rest', () => {
     search = new URLSearchParams('paths=all')
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const ci = nodeBtn(/Hop[\s\S]*ci-runner-3/)
     fireEvent.mouseEnter(ci)
     expect(ci).toHaveAttribute('data-state', 'lit')
@@ -156,7 +155,7 @@ describe('/attack-paths view', () => {
 
   it('moves the focus along the edges with the arrow keys, one tab stop', () => {
     search = new URLSearchParams('paths=all')
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const nodes = within(screen.getByTestId('attack-path-canvas')).getAllByTestId('flow-node')
     expect(nodes.filter((n) => n.tabIndex === 0)).toHaveLength(1)
     const entry = nodeBtn(/Entry point[\s\S]*vpn-gw-hq/)
@@ -174,7 +173,7 @@ describe('/attack-paths view', () => {
 
   it('opens the detail of a step over the page with Enter or a click, findings one link away', () => {
     search = new URLSearchParams('paths=all')
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const jewel = nodeBtn(/Crown jewel[\s\S]*billing-db/)
     act(() => jewel.focus())
     fireEvent.keyDown(jewel, { key: 'Enter' })
@@ -194,7 +193,7 @@ describe('/attack-paths view', () => {
   })
 
   it('keeps the legend and the scoring note in the toolbar, not over the graph', () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const bar = screen.getByRole('toolbar', { name: 'Attack path filters' })
     expect(within(bar).getByRole('combobox', { name: 'Target asset' })).toBeInTheDocument()
     fireEvent.click(within(bar).getByRole('button', { name: 'Legend' }))
@@ -205,7 +204,7 @@ describe('/attack-paths view', () => {
 
   it('cycles the selected path with the square brackets and the score card', () => {
     search = new URLSearchParams('paths=all')
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.getByText('Path 1 of 2')).toBeInTheDocument()
     fireEvent.keyDown(nodeBtn(/Entry point[\s\S]*vpn-gw-hq/), { key: ']' })
     expect(screen.getByText('Path 2 of 2')).toBeInTheDocument()
@@ -215,7 +214,7 @@ describe('/attack-paths view', () => {
   })
 
   it('ranks choke points, and each findings count equals the list its link opens', () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const list = screen.getByTestId('choke-points')
     const rows = within(list).getAllByRole('listitem')
     expect(rows[0]).toHaveTextContent('Fix CVE-2026-30112 on vpn-gw-hq')
@@ -228,7 +227,7 @@ describe('/attack-paths view', () => {
   })
 
   it('shows the score of the selected path as a breakdown with finding links', () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const card = screen.getByTestId('path-score')
     expect(within(card).getByRole('link', { name: 'CVE-2026-30112' })).toHaveAttribute(
       'href',
@@ -241,7 +240,7 @@ describe('/attack-paths view', () => {
   })
 
   it('creates a task for the first choke point', () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     fireEvent.click(screen.getByTestId('choke-task'))
     expect(screen.getByTestId('task-dialog')).toHaveTextContent('f-vpn')
   })
@@ -251,7 +250,7 @@ describe('/attack-paths view', () => {
     const first = d.chokePoints[0].node
     d.nodes = d.nodes.map((n) => (n.key === first ? { ...n, finding: null } : n))
     detail.mockReturnValue(ok(d))
-    const { unmount } = render(<AttackPathsPage />)
+    const { unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
     const button = screen.getByTestId('choke-task')
     // Never a filled action that cannot be pressed.
     expect(button).toBeEnabled()
@@ -261,7 +260,7 @@ describe('/attack-paths view', () => {
     const none = mockupDetail()
     none.nodes = none.nodes.map((n) => ({ ...n, finding: null }))
     detail.mockReturnValue(ok(none))
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.queryByTestId('choke-task')).toBeNull()
   })
 
@@ -272,14 +271,14 @@ describe('/attack-paths view', () => {
       isLoading: true,
       mutate: vi.fn(),
     })
-    const { unmount } = render(<AttackPathsPage />)
+    const { unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
     const loading = document.querySelector('[data-slot=page-header] h1')?.textContent
     const lineLoading = document.querySelector(
       '[data-slot=page-header] p, [data-slot=page-header] .mt-1'
     )?.textContent
     unmount()
     detail.mockReturnValue(ok())
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(document.querySelector('[data-slot=page-header] h1')?.textContent).toBe(loading)
     expect(
       document.querySelector('[data-slot=page-header] p, [data-slot=page-header] .mt-1')
@@ -288,7 +287,7 @@ describe('/attack-paths view', () => {
   })
 
   it('lists every mark the graph draws in the legend', async () => {
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     await userEvent.click(screen.getByTestId('graph-legend-trigger'))
     const legend = await screen.findByTestId('attack-path-legend')
     for (const label of [
@@ -305,13 +304,13 @@ describe('/attack-paths view', () => {
 
   it('opens the list view from the switcher and by default on a phone', () => {
     search = new URLSearchParams('view=list')
-    const { unmount } = render(<AttackPathsPage />)
+    const { unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.getByTestId('attack-path-list')).toBeInTheDocument()
     expect(screen.queryByTestId('attack-path-canvas')).not.toBeInTheDocument()
     unmount()
     search = new URLSearchParams('paths=shortest')
     mobile = true
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     const list = screen.getByTestId('attack-path-list')
     expect(screen.queryByTestId('attack-path-canvas')).not.toBeInTheDocument()
     expect(within(list).getByText('Shortest path')).toBeInTheDocument()
@@ -333,7 +332,7 @@ describe('/attack-paths view', () => {
     d.paths[0] = { ...d.paths[0], likelihood: null }
     d.chokePoints = d.chokePoints.filter((c) => c.node !== 'n2')
     detail.mockReturnValue(ok(d))
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(nodeBtn(/Hop[\s\S]*Outside your access/)).toBeInTheDocument()
     expect(screen.getByTestId('path-likelihood')).toHaveTextContent('Withheld')
     expect(screen.queryByText(/^Likelihood /)).not.toBeInTheDocument()
@@ -341,16 +340,16 @@ describe('/attack-paths view', () => {
 
   it('has no axe violations on the canvas or the list view', async () => {
     search = new URLSearchParams('paths=all')
-    const { container, unmount } = render(<AttackPathsPage />)
+    const { container, unmount } = render(<AttackPathAssetView targetId="asset-n0" />)
     expect(await violations(container)).toEqual([])
     unmount()
     search = new URLSearchParams('view=list')
-    const list = render(<AttackPathsPage />)
+    const list = render(<AttackPathAssetView targetId="asset-n0" />)
     expect(await violations(list.container)).toEqual([])
   }, 30000)
 })
 
-describe('/attack-paths states', () => {
+describe('every path to one asset: states', () => {
   it('shows a skeleton while loading', () => {
     detail.mockReturnValue({
       detail: undefined,
@@ -358,7 +357,7 @@ describe('/attack-paths states', () => {
       isLoading: true,
       mutate: vi.fn(),
     })
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.getByTestId('attack-path-loading')).toBeInTheDocument()
   })
 
@@ -369,57 +368,11 @@ describe('/attack-paths states', () => {
       isLoading: false,
       mutate: vi.fn(),
     })
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.getByText(/Couldn't load attack paths/i)).toBeInTheDocument()
   })
 
-  it('shows an error state when the targets fail to load', () => {
-    chains.mockReturnValue({
-      chains: undefined,
-      error: new Error('boom'),
-      isLoading: false,
-      mutate: vi.fn(),
-    })
-    detail.mockReturnValue({
-      detail: undefined,
-      error: undefined,
-      isLoading: false,
-      mutate: vi.fn(),
-    })
-    render(<AttackPathsPage />)
-    expect(screen.getByText(/Couldn't load attack paths/i)).toBeInTheDocument()
-    expect(detail).toHaveBeenCalledWith(null)
-  })
-
-  it('says when there are no relationships yet', () => {
-    chains.mockReturnValue({
-      ...chainsOk,
-      chains: { summary: { ...chainsOk.chains.summary, hasRelationshipData: false }, chains: [] },
-    })
-    detail.mockReturnValue({
-      detail: undefined,
-      error: undefined,
-      isLoading: false,
-      mutate: vi.fn(),
-    })
-    render(<AttackPathsPage />)
-    expect(screen.getByText('No relationship data yet')).toBeInTheDocument()
-  })
-
-  it('says when no path reaches a dangerous asset', () => {
-    chains.mockReturnValue({ ...chainsOk, chains: { ...chainsOk.chains, chains: [] } })
-    detail.mockReturnValue({
-      detail: undefined,
-      error: undefined,
-      isLoading: false,
-      mutate: vi.fn(),
-    })
-    render(<AttackPathsPage />)
-    expect(screen.getByText('No path reaches a dangerous asset')).toBeInTheDocument()
-  })
-
-  it('says when no path reaches the chosen asset, honouring a target from the URL', () => {
-    search = new URLSearchParams('target=asset-lone')
+  it('says when no path reaches the asset, even one that is not in the list', () => {
     detail.mockReturnValue(
       ok({
         ...mockupDetail(),
@@ -430,14 +383,29 @@ describe('/attack-paths states', () => {
         totalPaths: 0,
       })
     )
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-lone" />)
     expect(detail).toHaveBeenCalledWith('asset-lone')
     expect(screen.getByText('No path from the internet reaches lone-box')).toBeInTheDocument()
   })
 
+  it('leads back to the list, and still shows the paths when the list cannot be read', () => {
+    chains.mockReturnValue({
+      chains: undefined,
+      error: new Error('boom'),
+      isLoading: false,
+      mutate: vi.fn(),
+    })
+    render(<AttackPathAssetView targetId="asset-n0" />)
+    expect(screen.getByRole('link', { name: 'Back to list' })).toHaveAttribute(
+      'href',
+      '/attack-paths'
+    )
+    expect(screen.getByTestId('attack-path-canvas')).toBeInTheDocument()
+  })
+
   it('says how many paths are shown when there are more', () => {
     detail.mockReturnValue(ok({ ...mockupDetail(), totalPaths: 30 }))
-    render(<AttackPathsPage />)
+    render(<AttackPathAssetView targetId="asset-n0" />)
     expect(screen.getByTestId('paths-capped')).toHaveTextContent('Showing 2 of 30 paths')
   })
 })

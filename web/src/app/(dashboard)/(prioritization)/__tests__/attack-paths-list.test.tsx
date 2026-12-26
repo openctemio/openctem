@@ -286,6 +286,15 @@ describe('/attack-paths list: search and filter', () => {
   })
 })
 
+describe('/attack-paths with a target', () => {
+  it('opens every path to that asset, as old links did', async () => {
+    answer(many(2))
+    open('?target=d1')
+    expect(await screen.findByRole('link', { name: 'Back to list' })).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('/api/v1/attack-surface/attack-paths/d1')
+  })
+})
+
 describe('/attack-paths list: states', () => {
   it('reads and shows the list with only the right to read paths', async () => {
     granted = ['attack_surface:paths:read']

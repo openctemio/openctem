@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The shared parts of a graph page (attack paths, exposure chains, exploration,
+ * The shared parts of a graph page (attack paths, exploration,
  * the scan workflow editor): under the page's title row, one toolbar, then the
  * graph filling the rest of the window. The legend and the scoring notes open
  * from the toolbar as popovers, and the detail of a node opens as a sheet over
