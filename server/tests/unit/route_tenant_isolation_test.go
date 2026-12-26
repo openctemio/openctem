@@ -260,6 +260,7 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
 	"PUT /api/v1/admin/tenants/{tenantId}/ai-budget":                     "test: TestAdminAIBudget_Routes_DB",
 	"DELETE /api/v1/admin/tenants/{tenantId}/ai-budget":                  "test: TestAdminAIBudget_Routes_DB",
+	"PUT /api/v1/findings/{id}/ai-triage/look":                           "test: TestAIQuestionRoutes_DB",
 	"DELETE /api/v1/findings/{id}/ai-triage/waiting":                     "test: TestAIQueueRoutes_WhoMayDoWhat_DB",
 	"GET /api/v1/sla-policies/{id}/default-preview":                      "test: TestSLADefaultPreview_DB",
 	"PUT /api/v1/ai/agents/{id}/executor":                                "test: TestAIWorker_ChangeExecutor_DB",

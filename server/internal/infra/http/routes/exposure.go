@@ -663,6 +663,8 @@ func registerAICheckRoutes(router Router, h *handler.AICheckHandler, authMiddlew
 // - POST /api/v1/findings/ai-triage - Request AI triage for several findings, all or none
 // - POST /api/v1/findings/ai-triage/bulk - the same under its retired path
 // - DELETE /api/v1/findings/{id}/ai-triage/request - Take one's own request back
+// - GET /api/v1/findings/ai-triage/requests - One's own questions of the last 30 days
+// - PUT /api/v1/findings/{id}/ai-triage/look - Looked at an answer, the finding stays as it is
 // - DELETE /api/v1/findings/ai-triage/requests - Take all of one's own back
 // - DELETE /api/v1/findings/{id}/ai-triage/waiting - Cancel a waiting run (administrators)
 // - GET, PUT /api/v1/organization/settings/ai/queue - Figures and pause (administrators)
@@ -681,16 +683,20 @@ func registerAITriageRoutes(
 	// runs after tenant extraction so it can read the tenant.
 	tenantMiddlewares := append(buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware), moduleGate)
 
-	// AI triage routes - tenant from JWT token
+	// AI triage routes - tenant from JWT token. Whoever may open the finding reads
+	// what an AI wrote about it, as a colleague's comment.
 	router.Group("/api/v1/findings/{id}/ai-triage", func(r Router) {
 		// Get latest triage result (must be before /{triageId} to avoid conflicts)
-		r.GET("/", h.GetTriageResult, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/", h.GetTriageResult, middleware.Require(permission.FindingsRead))
 
 		// Get triage history (must be before /{triageId} to avoid conflicts)
-		r.GET("/history", h.ListTriageHistory, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/history", h.ListTriageHistory, middleware.Require(permission.FindingsRead))
 
 		// Get specific triage result by ID
-		r.GET("/{triageId}", h.GetTriageResultByID, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/{triageId}", h.GetTriageResultByID, middleware.Require(permission.FindingsRead))
+
+		// A person looked at an answer and leaves the finding as it is.
+		r.PUT("/look", h.LookAtAnswer, middleware.Require(permission.FindingsWrite))
 
 		r.DELETE("/request", h.CancelRequest, middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))
 		r.DELETE("/waiting", h.CancelRun, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
@@ -701,6 +707,8 @@ func registerAITriageRoutes(
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 	router.POST("/api/v1/findings/ai-triage", h.RequestBulkTriage,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.FindingsBulkUpdate, permission.AITriageTrigger))...)
+	router.GET("/api/v1/findings/ai-triage/requests", h.ListOwnQuestions,
+		with(middleware.Require(permission.FindingsRead))...)
 	router.DELETE("/api/v1/findings/ai-triage/requests", h.CancelRequests,
 		with(middleware.RequireAll(permission.FindingsWrite, permission.AITriageTrigger))...)
 

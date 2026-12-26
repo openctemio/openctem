@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aitriage"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -21,6 +23,10 @@ const (
 	aiErrQueueFullOrg    apierror.Code = "AI_QUEUE_FULL_ORG"
 	// aiErrRunStarted: a run that began is not taken back.
 	aiErrRunStarted apierror.Code = "AI_RUN_STARTED"
+	// aiErrRepeatLimit: the finding was asked about again as often as a day allows.
+	aiErrRepeatLimit apierror.Code = "AI_REPEAT_LIMIT"
+	// aiErrAnswerReplaced: a newer answer is there than the one looked at.
+	aiErrAnswerReplaced apierror.Code = "AI_ANSWER_REPLACED"
 )
 
 // QueueFullDetails are the numbers of a refused request.
@@ -29,10 +35,25 @@ type QueueFullDetails struct {
 	Limit   int `json:"limit"`
 }
 
+// RepeatLimitDetails say how often a day allows, and until when.
+type RepeatLimitDetails struct {
+	Limit int       `json:"limit"`
+	Until time.Time `json:"until"`
+}
+
 // writeQueueError answers the errors of the queue; false: it is none of them.
 func writeQueueError(w http.ResponseWriter, err error) bool {
 	var full *aitriagedom.QueueFullError
+	var repeat *aitriagedom.RepeatLimitError
 	switch {
+	case errors.As(err, &repeat):
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(time.Until(repeat.Until).Seconds()))))
+		apierror.New(http.StatusTooManyRequests, aiErrRepeatLimit, "The AI was asked again about this finding as often as one day allows, and nothing has changed. The last answer still holds.").
+			WithDetails(RepeatLimitDetails{Limit: repeat.Limit, Until: repeat.Until}).WriteJSON(w)
+	case errors.Is(err, aitriagedom.ErrAnswerReplaced):
+		apierror.New(http.StatusConflict, aiErrAnswerReplaced, "There is a newer answer. Look at that one.").WriteJSON(w)
+	case errors.Is(err, aitriagedom.ErrPersonNeeded):
+		apierror.Forbidden("Only a signed-in person can do this").WriteJSON(w)
 	case errors.As(err, &full):
 		code, text := aiErrQueueFullOrg, "Your organization has as many AI analyses waiting as it may. Try again when some are done."
 		if full.Person {

@@ -387,7 +387,8 @@ levels.
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
-| `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and pentest campaign. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
+| `GET /api/v1/ai/runs/{id}` | `findings:read` + `ai_triage:read`; the subject in the caller's scope and, for a pentest finding, on the team of its campaign (not its client) |
+| `GET /api/v1/findings/{id}/ai/runs` | `findings:read`, the same checks. Without `ai_triage:read` what was sent and what it cost is left out. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 
 ## Tests

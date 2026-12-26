@@ -47,6 +47,7 @@
   "auditLog.action.ai_settings.real_secrets_allowed": "Secret values allowed for your AI model",
   "auditLog.action.ai_settings.tested": "AI settings tested",
   "auditLog.action.ai_settings.updated": "AI settings updated",
+  "auditLog.action.ai_triage.answer_looked": "Looked at an AI answer",
   "auditLog.action.ai_triage.budget_exhausted": "AI triage budget exhausted",
   "auditLog.action.ai_triage.bulk_requested": "AI triage bulk requested",
   "auditLog.action.ai_triage.canceled": "AI triage canceled",

@@ -971,13 +971,15 @@ func (r *AIChecks) KeepVerdict(ctx context.Context, tenant, run shared.ID, v aic
 	// A worker whose claim ended does not write over the one that has the run now.
 	claim, _ := aitriage.ClaimOf(ctx)
 	res, err := r.q.db.ExecContext(ctx, `
-		INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, why, reasons, missing, second, cut, first_verdict, question_version, answered_by, second_answered_by)
-		SELECT r.id, r.tenant_id, $4, NULLIF($5, ''), $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, '') FROM ai_triage_results r
+		INSERT INTO ai_triage_verdicts (run_id, tenant_id, verdict, why, reasons, missing, second, cut, first_verdict, question_version, answered_by, second_answered_by, asked_as)
+		SELECT r.id, r.tenant_id, $4, NULLIF($5, ''), $6, $7, NULLIF($8, ''), $9, NULLIF($10, ''), NULLIF($11, ''), NULLIF($12, ''), NULLIF($13, ''),
+		       (SELECT a.name FROM findings f JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id WHERE f.tenant_id = r.tenant_id AND f.id = r.finding_id)
+		FROM ai_triage_results r
 		WHERE r.tenant_id = $1 AND r.id = $2 AND r.claims = $3 AND r.status = 'processing'
 		ON CONFLICT (run_id) DO UPDATE SET verdict = EXCLUDED.verdict, why = EXCLUDED.why, reasons = EXCLUDED.reasons,
 			missing = EXCLUDED.missing, second = EXCLUDED.second, cut = EXCLUDED.cut,
 			first_verdict = EXCLUDED.first_verdict, question_version = EXCLUDED.question_version, answered_by = EXCLUDED.answered_by,
-			second_answered_by = EXCLUDED.second_answered_by, created_at = now()`,
+			second_answered_by = EXCLUDED.second_answered_by, asked_as = EXCLUDED.asked_as, created_at = now()`,
 		tenant.String(), run.String(), claim.Claim, string(v.Verdict), string(v.Why), reasons, missing, string(v.Second), cut,
 		string(v.First), v.Question, v.Model, v.SecondModel)
 	if err != nil {

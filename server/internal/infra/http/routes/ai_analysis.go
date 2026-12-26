@@ -20,8 +20,9 @@ import (
 //   - pausing, and attesting (with a recent sign-in): ai_triage:read on the route, and in the service
 //     an accountable owner, or service_accounts:manage (pause) or an
 //     administrator (attest);
-//   - runs: findings:read and ai_triage:read, and the caller's data scope on
-//     the run's subject in the service;
+//   - the runs of a finding: findings:read, as a colleague's comment; what was sent
+//     and what it cost only with ai_triage:read. One run with all of it: both.
+//     The caller's data scope on the run's subject in the service;
 //   - asking for an analysis: findings:read and ai_triage:trigger, the
 //     finding in the caller's scope, rate-limited; the AI agent does what
 //     both it and the caller may do.
@@ -61,7 +62,7 @@ func registerAIAnalysisRoutes(router Router, h *handler.AIAnalysisHandler, authM
 	}
 	analyzeChecks = append(analyzeChecks, middleware.RequireAll(permission.FindingsRead, permission.AITriageTrigger))
 	router.Group("/api/v1/findings/{id}/ai", func(r Router) {
-		r.GET("/runs", h.ListFindingRuns, middleware.RequireAll(permission.FindingsRead, permission.AITriageRead))
+		r.GET("/runs", h.ListFindingRuns, middleware.Require(permission.FindingsRead))
 		r.POST("/analyze", h.AnalyzeFinding, analyzeChecks...)
 	}, gated...)
 }

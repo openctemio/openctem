@@ -2313,6 +2313,7 @@ a personal address, or be a work domain nobody has verified.
 | `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags`, `/assets/bulk/keep-hidden` | bypass | out-of-scope ids skipped (counted as failed) |
 | `POST /assets/bulk/reactivate` | new | a deleted asset has no scope rows: a restricted member restores only what they deleted themselves; any other id is `not_found` |
 | `POST /approvals/{id}/{approve,reject,cancel}`; `GET /approvals` | bypass | 404 / list, total and status counts filtered in SQL |
+| `GET /findings/ai-triage/requests` | n/a | only the caller's own questions, and of these only findings in scope and in campaigns open to them, decided in the query for rows and counts |
 | `POST /findings/ai-triage/bulk`; `GET /findings/{id}/ai-triage/{triageId}` | bypass | out-of-scope ids reported as not found; a result is checked against its own finding |
 | `GET /exploration/leads`, `/{id}`, open, approve, reject | new | a lead is seen and changed only when its subject asset is in scope (list filtered in SQL; by id 404; per-lead `not_found` in bulk results) |
 | `GET /exposures`, `/exposures/{id}`, `/{id}/history`, state changes, delete | **bypass** | list filtered; by-id 404. An exposure with no asset is hidden from restricted members |
@@ -3124,7 +3125,7 @@ from a custom role to deny that one action.
 | `assets:import` | `POST /assets/import/csv`, `POST /findings/imports` (with `findings:write`) | `assets:write` |
 | `scans:execute` | `POST /scans/{id}/trigger`, `POST /scans/quick` | `scans:write` / `assets:write` |
 | `scans:workflows:execute` | `POST /scan-workflows/{id}/runs` | `scans:workflows:write` |
-| `ai_triage:read` | `GET /findings/{id}/ai-triage*`, `GET /findings/ai-triage/config` | `findings:read` |
+| `ai_triage:read` | `GET /findings/ai-triage/config`, `GET /ai/runs/{id}`, `GET /ai/agents*`, reading AI checks (`GET /findings/ai-checks*`). **Not** for an AI's answer on a finding: whoever may open the finding reads it, as a colleague's comment (`GET /findings/{id}/ai-triage*`, `GET /findings/{id}/ai/runs` without what was sent and what it cost, `GET /findings/ai-triage/requests` with `findings:read`; `PUT /findings/{id}/ai-triage/look` with `findings:write`, a signed-in person). A pentest campaign's client gets none of it, as of the team's comments | `findings:read` |
 | `ai_triage:trigger` | `POST /findings/{id}/ai-triage`, `POST /findings/ai-triage/bulk` (deprecated, sunset 2027-01-15; also `findings:bulk_update`). Both work only once an organization administrator turned AI triage on (`PUT /tenants/{tenant}/settings/ai`, team admin, `settings:write`, step-up) | `findings:write` |
 | `findings:exposures:read` | `GET /exposures`, `/{id}`, `/stats`, `/{id}/history` | `findings:read` |
 | `findings:exposures:write` | `POST /exposures`, `/ingest` | `findings:write` |

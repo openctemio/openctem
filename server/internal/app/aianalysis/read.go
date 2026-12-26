@@ -9,9 +9,10 @@ import (
 )
 
 // campaignScope is the pentest campaign's part of who may read a finding: the
-// caller of the request is in the finding's campaign, or it has none.
+// caller of the request is on the team of the finding's campaign, not its client,
+// or it has none.
 type campaignScope interface {
-	AssertFindingCampaign(ctx context.Context, tenantID, findingID shared.ID) error
+	AssertAIAnswer(ctx context.Context, tenantID, findingID shared.ID) error
 }
 
 var _ campaignScope = (*datascope.Enforcer)(nil)
@@ -29,5 +30,5 @@ func (s *Service) assertReader(ctx context.Context, tenantID, viewerID, findingI
 	if err := s.scope.AssertFindingForUser(ctx, tenantID, viewerID, findingID); err != nil {
 		return err
 	}
-	return campaigns.AssertFindingCampaign(ctx, tenantID, findingID)
+	return campaigns.AssertAIAnswer(ctx, tenantID, findingID)
 }

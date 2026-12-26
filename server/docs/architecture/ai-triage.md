@@ -371,6 +371,27 @@ claims a run, so nothing is claimed that cannot be sent.
 - **Upgrade**: rows that waited before the queue are taken up once. A task the
   older version left in the job queue only wakes the worker; the row decides.
 
+## What becomes of a question
+
+Spec: [ai-question-results.md](../specs/ai-question-results.md).
+
+- **Who reads an answer**: whoever may open the finding, with `findings:read`, as the
+  comment of a colleague. The client of a pentest campaign gets none of it
+  (`Enforcer.AssertAIAnswer`, in lists `aiAnswerVisibleCond`). What was sent and what it
+  cost needs `ai_triage:read`.
+- **Whose AI**: the person who asked first is responsible for the run. The answer
+  (`given_by`), the list and the audit entry name them. An AI is never an assignee.
+- **One state**: where a finding stands with the AI is decided in one piece of SQL
+  (`aiAnswerState`), for the finding, the list and the notice.
+- **One's own questions**: `GET /findings/ai-triage/requests`, the last 30 days, only
+  findings the person may open now.
+- **Looked**: `PUT /findings/{id}/ai-triage/look` keeps who looked first
+  (`ai_answer_looks`). It changes nothing on the finding.
+- **Notice**: who asked is told once in the bell when a run ends; more of them add to
+  the unread notice. It names no finding.
+- **Repeats**: "Ask again" on unchanged content at most 3 times a finding and day,
+  then 429 `AI_REPEAT_LIMIT`.
+
 ## Retries
 
 A run is tried up to three times. A try that only waited is none of them.

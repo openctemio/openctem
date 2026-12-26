@@ -2228,12 +2228,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Creates, edits, task adds and removals, status changes and deletes go
 	// to audit_logs.
 	s.RemediationCampaign.SetAuditLogger(s.Audit)
-	s.RemediationCampaign.SetAssigneeChecker(repos.AccessControl) // a campaign owner must be an active member (21b C2)
+	// An AI helps the person who holds the work and never holds it.
+	people := assignablePeople{members: repos.AccessControl, ai: repos.AIAnalysis}
+	s.RemediationCampaign.SetAssigneeChecker(people) // a campaign owner must be an active member (21b C2)
 	// Remediation tasks (RFC-098): who fixes an action and by when; state,
 	// deadline and counters derived from the member findings.
 	s.RemediationTask = remediation.NewTaskService(repos.RemediationTask, log)
 	s.RemediationTask.SetDataScope(s.DataScope)
-	s.RemediationTask.SetAssigneeChecker(repos.AccessControl)
+	s.RemediationTask.SetAssigneeChecker(people)
 	// An owner who cannot see the task's findings: the picker explains it and naming one needs findings:assign.
 	s.RemediationTask.SetOwnerAccess(repos.RemediationOwnerAccess)
 	s.RemediationTask.SetAuditLogger(s.Audit)
@@ -3518,6 +3520,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		s.AITriage.SetRequesterRights(s.AIRequesterRights)
 		s.AIQueueWorker = aitriage.NewQueueWorker(s.AITriage, s.aiQueue, log)
 		s.AITriage.SetQueue(s.aiQueue, s.AIQueueWorker.Wake)
+		s.AITriage.SetAnswers(postgres.NewAIAnswers(&postgres.DB{DB: deps.DB}))
 		checks := postgres.NewAIChecks(&postgres.DB{DB: deps.DB})
 		evidence := aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings)
 		s.AITriage.SetCheckQuestions(checks, checkEvidence{allowed: evidence, evidence: evidence, parameter: checks})
@@ -3987,6 +3990,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		log,
 	)
 	s.Notification.SetDataScope(s.DataScope)
+	if s.AITriage != nil {
+		s.AITriage.SetBell(s.Notification)
+	}
 	if s.AIChecks != nil {
 		db := &postgres.DB{DB: deps.DB}
 		bell := aicheckapp.NewBell(postgres.NewAIChecks(db), s.Notification, postgres.NewMemberLifecycleRepository(db), log)

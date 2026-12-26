@@ -371,7 +371,11 @@ func (s *AITriageService) endRun(ctx context.Context, c aitriagedom.ClaimedRun, 
 // announceFailure tells the finding's page about a run the queue ended.
 func (s *AITriageService) announceFailure(ctx context.Context, tenantID, resultID shared.ID) {
 	r, err := s.triageRepo.GetByID(ctx, tenantID, resultID)
-	if err != nil || s.triageBroadcaster == nil {
+	if err != nil {
+		return
+	}
+	s.tellAskers(ctx, tenantID, r.FindingID(), resultID, true)
+	if s.triageBroadcaster == nil {
 		return
 	}
 	s.triageBroadcaster.BroadcastTriage("triage:"+r.FindingID().String(), map[string]any{

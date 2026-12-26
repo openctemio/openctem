@@ -212,6 +212,7 @@
   "findings.aiTriage.requestError.AI_POLICY_RESTRICTED": "Your organization’s AI data policy keeps this finding away from AI (pentest campaign above the TLP limit for AI, or AI turned off for the campaign).",
   "findings.aiTriage.requestError.AI_QUEUE_FULL_ORG": "Your organization already has as many requests waiting as it may have. Try again later.",
   "findings.aiTriage.requestError.AI_QUEUE_FULL_PERSON": "You already have as many requests waiting as one person may have. Wait for some of them, then try again.",
+  "findings.aiTriage.requestError.AI_REPEAT_LIMIT": "The AI was asked again about this finding three times today, and nothing has changed. The last answer still holds.",
   "findings.aiTriage.requestError.AI_USE_CASE_OFF": "AI triage is turned off for this organization. An owner or administrator turns it on in Settings > AI > Use cases.",
   "findings.aiTriage.requestError.CONFLICT": "An analysis is already running for this finding.",
   "findings.aiTriage.requestError.RATE_LIMIT_EXCEEDED": "Too many AI triage requests. Wait a minute and try again.",

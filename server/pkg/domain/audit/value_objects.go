@@ -951,6 +951,7 @@ const (
 	ActionAITriageNeedsReview     Action = "ai_triage.needs_review"     // validator flagged output
 	ActionAITriageBudgetExhausted Action = "ai_triage.budget_exhausted" // tenant hit monthly token ceiling
 	ActionAITriageCanceled        Action = "ai_triage.canceled"         // a waiting request was taken back
+	ActionAITriageLooked          Action = "ai_triage.answer_looked"    // a person looked at an answer and left the finding as it is
 	ActionAIQueuePaused           Action = "ai_triage.queue_paused"     // an administrator stopped the AI work
 	ActionAIQueueContinued        Action = "ai_triage.queue_continued"
 
@@ -1144,7 +1145,7 @@ func (a Action) IsValid() bool {
 		ActionIngestVEXDryRun, ActionIngestVEXApplied,
 		ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAITriageLooked, ActionAIQueuePaused, ActionAIQueueContinued,
 		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
 		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided,
 		ActionCampaignCreated, ActionCampaignUpdated, ActionCampaignStatusChanged, ActionCampaignDeleted,
@@ -1284,7 +1285,7 @@ func (a Action) Category() string {
 		return "ingest"
 	case ActionAITriageRequested, ActionAITriageStarted, ActionAITriageCompleted, ActionAITriageFailed,
 		ActionAITriageBulk, ActionAITriageRateLimit, ActionAITriageTokenLimit, ActionAITriageNeedsReview,
-		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAIQueuePaused, ActionAIQueueContinued,
+		ActionAITriageBudgetExhausted, ActionAITriageCanceled, ActionAITriageLooked, ActionAIQueuePaused, ActionAIQueueContinued,
 		ActionAICheckCreated, ActionAICheckStarted, ActionAICheckRun, ActionAICheckChanged, ActionAICheckPaused,
 		ActionAICheckContinued, ActionAICheckStopped, ActionAICheckTakenOver, ActionAICheckFinished, ActionAICheckDecided:
 		return "ai_triage"

@@ -126,6 +126,15 @@ type TriageResultResponse struct {
 	// LastAnswer is the last completed result while this one, the latest, waits,
 	// runs or failed (latest result only).
 	LastAnswer *TriageResultResponse `json:"last_answer,omitempty"`
+	// State is where the finding stands with the AI (latest result only). The
+	// answer agrees with the finding or differs from it, or there is none yet.
+	State string `json:"state,omitempty" enums:"waiting,on_hold,working,no_answer,differs_scanner,differs_person,waits_approval,looked,agrees,closed,cannot_tell,older"`
+	// NeedsLook: the answer differs and nobody has looked or decided since.
+	NeedsLook bool `json:"needs_look,omitempty"`
+	// Look says who looked at the answer and left the finding as it is.
+	Look *aitriage.LookView `json:"look,omitempty"`
+	// GivenBy is the person whose AI this is; left out when nobody asked.
+	GivenBy *aitriage.GiverView `json:"given_by,omitempty"`
 }
 
 // =============================================================================
@@ -315,7 +324,7 @@ func (h *AITriageHandler) ListTriageHistory(w http.ResponseWriter, r *http.Reque
 // RequestBulkTriage handles POST /api/v1/findings/ai-triage, and the retired
 // POST /api/v1/findings/ai-triage/bulk.
 // @Summary      Ask AI triage for several findings
-// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code. Needs findings:write, findings:bulk_update and ai_triage:trigger.
+// @Description  Up to 100 findings the caller may see. All of them are accepted or none. The answer names each finding: queued, joined (an analysis of it waits or runs already), unchanged (the last result still holds; send again to ask the model anyway) or failed with a code (repeat_limit: asked again three times today while nothing has changed). Needs findings:write, findings:bulk_update and ai_triage:trigger.
 // @Tags         Findings
 // @Accept       json
 // @Produce      json
@@ -448,6 +457,10 @@ func (h *AITriageHandler) toTriageResponse(r *aitriage.TriageResultResponse) Tri
 		NotFiled:                r.NotFiled,
 		Answer:                  r.Answer,
 		Waiting:                 r.Waiting,
+		State:                   r.State,
+		NeedsLook:               r.NeedsLook,
+		Look:                    r.Look,
+		GivenBy:                 r.GivenBy,
 	}
 	if r.CompletedAt != nil {
 		resp.CompletedAt = r.CompletedAt.Format("2006-01-02T15:04:05Z")

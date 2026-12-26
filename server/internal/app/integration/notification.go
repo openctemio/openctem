@@ -248,18 +248,8 @@ func (s *NotificationService) Notify(ctx context.Context, params notificationdom
 
 	// Sanitize URL to prevent open redirects and path traversal.
 	// Only allow clean relative paths (e.g., "/findings/123").
-	if params.URL != "" {
-		if !strings.HasPrefix(params.URL, "/") ||
-			strings.HasPrefix(params.URL, "//") ||
-			strings.Contains(params.URL, "..") {
-			params.URL = ""
-		}
-	}
-	// The link names its organization, so a member of several organizations
-	// who opens it while another one is selected lands on it (pkg/weblink).
-	if params.URL != "" && !params.TenantID.IsZero() {
-		params.URL = weblink.WithOrg(params.URL, params.TenantID.String())
-	}
+	params.URL = noticeURL(params.URL, params.TenantID)
+	params.MergedURL = noticeURL(params.MergedURL, params.TenantID)
 
 	// A message the store would refuse never costs the notice: it is sent
 	// with its English title and body only, which the web shows as before.
@@ -287,6 +277,19 @@ func (s *NotificationService) Notify(ctx context.Context, params notificationdom
 	)
 
 	return nil
+}
+
+// noticeURL keeps a clean relative path ("" for anything else) and names its
+// organization in it, so a member of several organizations who opens it while
+// another one is selected lands on it (pkg/weblink).
+func noticeURL(url string, tenantID shared.ID) string {
+	if !strings.HasPrefix(url, "/") || strings.HasPrefix(url, "//") || strings.Contains(url, "..") {
+		return ""
+	}
+	if tenantID.IsZero() {
+		return url
+	}
+	return weblink.WithOrg(url, tenantID.String())
 }
 
 // coalescingStore folds a notice into the unread one it repeats

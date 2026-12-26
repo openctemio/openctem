@@ -51,6 +51,8 @@ func TestAITriageRoutes_FollowTheModule(t *testing.T) {
 		{http.MethodPost, "/api/v1/findings/ai-triage/bulk"},
 		{http.MethodPost, "/api/v1/findings/ai-triage"},
 		{http.MethodDelete, "/api/v1/findings/ai-triage/requests"},
+		{http.MethodGet, "/api/v1/findings/ai-triage/requests"},
+		{http.MethodPut, finding + "/look"},
 		{http.MethodDelete, finding + "/request"},
 		{http.MethodDelete, finding + "/waiting"},
 		{http.MethodGet, "/api/v1/organization/settings/ai/queue"},

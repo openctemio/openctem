@@ -234,6 +234,8 @@ and can decide a group of equal findings in one step.
   named so, is not asked again in this check, and does not count as a failing connection.
 - **R44.** Findings on assets that are out of scope and hidden from the lists are left out from the start, and
   counted and named like the others. One whose asset is hidden later is left out before its turn.
+- **R58.** Equal findings share one answer. At a finding of another asset it names no other asset, and
+  "together with" counts what the reader may open: [ai-question-results.md](ai-question-results.md) R9.
 - **R34.** A person can give a check hours of the day, for example 19:00 to 07:00 in the
   organization's time zone. Outside them nothing new is asked. Without them it runs day and night.
 - **R35.** The person and the administrators are told at once (bell, and e-mail where it is on) when a check

@@ -212,6 +212,7 @@
   "findings.aiTriage.requestError.AI_POLICY_RESTRICTED": "Chính sách dữ liệu AI của tổ chức không cho gửi phát hiện này tới AI (chiến dịch pentest vượt giới hạn TLP cho AI, hoặc AI đã bị tắt cho chiến dịch).",
   "findings.aiTriage.requestError.AI_QUEUE_FULL_ORG": "Tổ chức đã có số yêu cầu đang chờ bằng mức tối đa. Hãy thử lại sau.",
   "findings.aiTriage.requestError.AI_QUEUE_FULL_PERSON": "Bạn đã có số yêu cầu đang chờ bằng mức tối đa cho một người. Hãy đợi bớt rồi thử lại.",
+  "findings.aiTriage.requestError.AI_REPEAT_LIMIT": "Hôm nay AI đã được hỏi lại ba lần về finding này và chưa có gì thay đổi. Câu trả lời gần nhất vẫn dùng được.",
   "findings.aiTriage.requestError.AI_USE_CASE_OFF": "Phân loại bằng AI đang tắt cho tổ chức này. Chủ sở hữu hoặc quản trị viên bật lại trong Cài đặt > AI > Trường hợp sử dụng.",
   "findings.aiTriage.requestError.CONFLICT": "Phát hiện này đang được phân tích.",
   "findings.aiTriage.requestError.RATE_LIMIT_EXCEEDED": "Quá nhiều yêu cầu phân loại bằng AI. Hãy đợi một phút rồi thử lại.",
