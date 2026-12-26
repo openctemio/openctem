@@ -64,7 +64,7 @@ func TestMCPStatus_OnlyOnOrOff(t *testing.T) {
 		}}
 		rec := httptest.NewRecorder()
 		NewMCPSettingsHandler(store, []string{"platform.example.com"}, logger.NewNop()).
-			Status(rec, httptest.NewRequest(http.MethodGet, "/api/v1/mcp-access/status", nil))
+			Status(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/mcp-access/status", nil))
 		want := `{"enabled":true}`
 		if off {
 			want = `{"enabled":false}`
