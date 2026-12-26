@@ -1,5 +1,8 @@
 # UI style contract
 
+Why the console looks and behaves the way it does is in the
+[design principles](ui/design-principles.md). Read them first.
+
 One way to build each kind of screen. Every page follows these rules; a
 deviation needs a reason written next to it in code. The Findings page
 (`src/app/(dashboard)/findings/page.tsx`) is the reference implementation of a
@@ -495,7 +498,7 @@ tab icons, strip rules, chips, empty pagination, name column width).
 
 ### Graph pages
 
-Attack paths, Exposure chains and Exploration use `src/components/graph-page`:
+The paths to one asset (`/attack-paths?target=`) and Exploration use `src/components/graph-page`:
 
 - **Order**: the title row (`PageHeader`, with the Graph | List view switch and the page's primary action), one
   `GraphToolbar` (filters at the start; `GraphLegend`, `GraphNote` and other canvas actions at the end), then the
@@ -655,8 +658,8 @@ reference.
 - No cross-customer or industry benchmarks: a self-hosted platform has no
   honest population to compare with. Compare with the tenant's own trend or
   target.
-- Graph analytics (attack paths, exposure chains) lead with a ranked list of
-  choke points (paths × critical assets); the graph is one click away.
+- Graph analytics (attack paths) lead with a ranked list of the assets at risk;
+  the graph of one asset is one click away.
 - Colour a number only when it is a problem **and** greater than zero
   (`tone="danger"` / `text-destructive`). A zero is never coloured.
 

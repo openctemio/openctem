@@ -189,6 +189,7 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `77-scan-by-tag-or-filter.spec.ts` | A scan's targets by tag or filter: count, save, and the rule on the scan's page |
 | `sibling-holds-still.spec.ts` | Switching between the pages of a section moves nothing they share: title, main button, tabs, view switch, search row |
 | `sibling-lead-scope.spec.ts` | The numbers in the lead rows are the totals of the lists a member can open |
+| `78-ai-work-start.spec.ts` | AI work from the browser: choose findings, set the limit on the estimate screen, start the trial |
 
 <!-- prettier-ignore-end -->
 

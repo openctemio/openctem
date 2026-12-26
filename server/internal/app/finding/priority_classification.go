@@ -966,6 +966,13 @@ func (s *PriorityClassificationService) buildPriorityContext(
 			f.DataExposureRisk() == vulnerability.DataExposureRiskCritical,
 		HasComplianceImpact: len(f.ComplianceImpact()) > 0,
 	}
+	// The stored reachability is this classifier's own last answer (persistReachability is its only writer),
+	// not evidence. It stands in only while the asset or its attack paths cannot be read; otherwise the answer
+	// is worked out anew, so it follows an asset that turned private and the inputs a preview proposes.
+	derived := a != nil && reachable != nil
+	if derived {
+		ctx.IsReachable, ctx.ReachableFromCount = false, 0
+	}
 
 	if a != nil {
 		// Effective (business-aligned) criticality: the MAX of the asset's own
@@ -1050,6 +1057,10 @@ func (s *PriorityClassificationService) buildPriorityContext(
 		if hasOwner != nil && !hasOwner[a.ID()] {
 			ctx.AssetUnowned = true
 		}
+	}
+
+	if derived {
+		ctx.IsReachable = ctx.IsInternetAccessible
 	}
 
 	// Nothing says whether an attacker can reach this finding: the asset's

@@ -88,6 +88,7 @@ type Filter struct {
 	Severities      []Severity  // Filter by severities
 	States          []State     // Filter by states
 	Sources         []string    // Filter by sources
+	SourceKinds     []string    // Leaked credentials: the kind of source, whatever the source is called
 	Search          *string     // Full-text search across title and description
 	FirstSeenAfter  *int64      // Filter by first seen after (unix timestamp)
 	FirstSeenBefore *int64      // Filter by first seen before (unix timestamp)
@@ -131,6 +132,13 @@ func (f Filter) WithSeverities(severities ...Severity) Filter {
 // WithStates adds a states filter.
 func (f Filter) WithStates(states ...State) Filter {
 	f.States = states
+	return f
+}
+
+// WithSourceKinds filters leaked credentials by kind of source (data_breach,
+// stealer_log). A source stored under its full text still matches that text.
+func (f Filter) WithSourceKinds(kinds ...string) Filter {
+	f.SourceKinds = kinds
 	return f
 }
 
@@ -178,6 +186,7 @@ func (f Filter) IsEmpty() bool {
 		len(f.Severities) == 0 &&
 		len(f.States) == 0 &&
 		len(f.Sources) == 0 &&
+		len(f.SourceKinds) == 0 &&
 		f.Search == nil &&
 		f.DataScope == nil &&
 		f.FirstSeenAfter == nil &&
