@@ -157,7 +157,10 @@ ai_runs.subject_row_version
 ai_runs.triggered_by
 ai_triage_budgets.block_threshold_pct
 ai_triage_budgets.warn_threshold_pct
+ai_triage_marks.automation_cause
+ai_triage_marks.responsible
 ai_triage_results.analysis_summary
+ai_triage_results.automation_cause
 ai_triage_results.business_impact
 ai_triage_results.claimed_until
 ai_triage_results.completed_at
@@ -178,6 +181,7 @@ ai_triage_results.related_cves
 ai_triage_results.related_cwes
 ai_triage_results.remediation_steps
 ai_triage_results.requested_by
+ai_triage_results.responsible
 ai_triage_results.risk_score
 ai_triage_results.severity_assessment
 ai_triage_results.severity_justification
@@ -495,6 +499,7 @@ automations.disabled_reason
 automations.last_run_at
 automations.last_run_id
 automations.last_run_status
+automations.owner_refused_at
 automations.published_version_id
 automations.tags
 bounty_program_channels.created_by

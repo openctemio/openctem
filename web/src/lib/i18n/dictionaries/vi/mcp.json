@@ -267,7 +267,7 @@
   "mcp.scope.findings.short": "Phát hiện",
   "mcp.scope.findings.title": "Đọc phát hiện, lỗ hổng, mức ưu tiên và nhóm khắc phục",
   "mcp.scope.paths.short": "Đường tấn công",
-  "mcp.scope.paths.title": "Đọc đường tấn công và chuỗi phơi nhiễm",
+  "mcp.scope.paths.title": "Đọc đường tấn công",
   "mcp.scope.pentest.short": "Pentest",
   "mcp.scope.pentest.title": "Đọc chiến dịch pentest, phát hiện, kiểm tra lại và mẫu",
   "mcp.scope.pentestDraft.short": "Bản nháp pentest",
