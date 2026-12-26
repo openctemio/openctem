@@ -83,9 +83,14 @@ const SKIP_REASON: Record<string, [string, string]> = {
   'held:daily_cap': ['automations.skip.heldDailyCap', 'over the daily issue limit'],
   'held:finding_held': ['automations.skip.heldFinding', 'waiting for verification'],
   'held:waiting_status': ['automations.skip.heldWaitingStatus', 'waiting for its status'],
+  'held:ai_daily_limit': ['automations.skip.heldAILimit', 'asked the AI often enough today'],
 }
 
 const VALIDATION: Record<string, [string, string]> = {
+  AI_ASKS_ITSELF: [
+    'automations.validate.code.AI_ASKS_ITSELF',
+    'The end of an AI run starts this automation and it asks the AI again. Remove one of the two.',
+  ],
   UNSUPPORTED_TYPE: [
     'automations.validate.code.UNSUPPORTED_TYPE',
     'This step uses a type the platform no longer runs.',

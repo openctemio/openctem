@@ -39,6 +39,7 @@ vi.mock('@/features/shared/hooks/use-route-gate', () => ({
       : { allowed: true, reason: '' },
 }))
 vi.mock('@/lib/api/workflow-hooks', () => ({
+  useWorkflow: () => ({ data: undefined }),
   useWorkflows: () => ({
     data: {
       items: [

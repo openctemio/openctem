@@ -401,9 +401,14 @@ event:
   (`trigger_config.allow_automation_triggers: true`). This is off by default;
 - starts nothing beyond depth 3;
 - starts an automation at most once per subject in 10 minutes (the subject
-  cooldown). AI-triage events have the same cooldown, because a triage
-  request made by an automation comes back as a triage event the guard cannot
-  trace.
+  cooldown). AI-triage events always have the same cooldown.
+
+An AI run an automation asked for keeps the cause while it waits and runs, so its
+`ai_triage_completed` or `ai_triage_failed` event carries it. There another automation
+needs `allow_automation_triggers` only when it asks the AI itself, and an automation that
+asks the AI runs at most once in a chain. Automations together
+ask about one finding at most 3 times a day
+([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 Two automations that undo each other therefore stop after at most four
 levels instead of looping. A refused start is logged with its reason
@@ -413,10 +418,12 @@ levels instead of looping. A refused start is logged with its reason
 
 When the latest 20 finished runs of an automation all failed, the platform
 switches it off (`is_active = false`, audited as a deactivation with reason
-`consecutive_failures`). Records of throttled events are not counted. Someone
-must fix the automation and switch it on again. Run statistics are written on
-the automation as it is stored when the run ends, so a switch-off made while a
-run executed is not undone.
+`consecutive_failures`) and tells every administrator. They are told earlier, at the
+first refused run, when a step is refused because of the owner; the automation's page
+says why. Records of throttled
+events are not counted. Someone must fix the automation and switch it on again.
+Run statistics are written on the automation as it is stored when the run ends,
+so a switch-off made while a run executed is not undone.
 
 Code: `pkg/domain/automation/run_limits.go` (the values),
 `internal/app/automation/loop_guard.go` (the loop guard),

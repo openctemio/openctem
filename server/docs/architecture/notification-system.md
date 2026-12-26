@@ -862,7 +862,10 @@ Organization: Example Corp
 Each channel then escapes for its target, labels and the template's literal
 text included: Telegram HTML (`html.EscapeString`, URLs inside values
 defanged), Slack mrkdwn (`&`, `<`, `>`), Teams markdown links (`[`, `]`,
-`\`), `html/template` for e-mail. Golden files per provider
+`\`), `html/template` for e-mail. A message without a card (a test message, or
+the message step of an automation) is escaped the same way, and the addresses in
+its title, body and fields are defanged in chat and e-mail; the link field of the
+step is a button. Golden files per provider
 (`internal/infra/notifier/testdata/golden`) and an injection corpus
 (markup, mentions, disguised links, bidi overrides, braces inside values)
 cover every renderer.
