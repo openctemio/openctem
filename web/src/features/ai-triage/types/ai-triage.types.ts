@@ -66,8 +66,17 @@ export interface AITriageResult {
   notFiled?: string
   /** One of three answers with its quotes; absent for older results. */
   answer?: CheckAnswer
-  /** Rough seconds until the answer of a waiting run, once they are known. */
-  waitSeconds?: number
+  /** Where a run stands that has not ended, as far as the server knows. */
+  waiting?: {
+    /** The reader waits for it, and can take their request back. */
+    mine?: boolean
+    /** Runs of the organization that go before it. */
+    ahead?: number
+    /** Rough seconds until the answer. */
+    aboutSeconds?: number
+    /** Why it stands still: paused, budget_exhausted, provider_away. */
+    reason?: string
+  }
   /** The last completed analysis while this one, the latest, is not completed. */
   lastAnswer?: AITriageResult
 }

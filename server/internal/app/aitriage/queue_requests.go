@@ -132,30 +132,23 @@ func (s *AITriageService) inputHash(ctx context.Context, tenantID shared.ID, f *
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// Field names of the messages to the finding's page and of the audit entries.
+// Field names of the audit entries and of a queued answer.
 const (
-	keyType      = "type"
-	keyTriage    = "triage"
 	keyFindingID = "finding_id"
-	keyTenantID  = "tenant_id"
 	keyStatus    = "status"
 	keyResultID  = "triage_result_id"
-	keyErrorCode = "error_code"
 	keyScope     = "scope"
-
-	eventFailed = "triage_failed"
 )
 
-// announceWaiting tells the finding's page that a run waits.
-func (s *AITriageService) announceWaiting(tenantID, findingID, run shared.ID) {
+// announceChanged tells the finding's page that something changed about its AI
+// work. SECURITY: the event carries no state, model or error; the page reads
+// them through the normal route, which checks the reader's rights then.
+func (s *AITriageService) announceChanged(tenantID, findingID shared.ID) {
 	if s.triageBroadcaster == nil {
 		return
 	}
 	s.triageBroadcaster.BroadcastTriage("triage:"+findingID.String(), map[string]any{
-		keyType: "triage_pending",
-		keyTriage: map[string]any{
-			"id": run.String(), keyFindingID: findingID.String(), keyTenantID: tenantID.String(), keyStatus: string(aitriagedom.TriageStatusPending),
-		},
+		"type": "ai.changed", "id": findingID.String(),
 	}, tenantID.String())
 }
 

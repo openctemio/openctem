@@ -72,6 +72,7 @@ import { FindingCodeLocation, codeLocationOf } from './finding-code-location'
 import { FindingIssueGroupSection } from './finding-issue-group-section'
 import { FindingIdentitySection } from './finding-identity-section'
 import { formatDate, formatDateTime } from '@/lib/app-locale'
+import { FindingAiJob } from '@/features/ai-triage/components/finding-ai-job'
 import { FindingAIReviewSection } from './finding-ai-review-section'
 
 interface OverviewTabProps {
@@ -139,6 +140,7 @@ export function OverviewTab({ finding, scannerOutput = true }: OverviewTabProps)
 
   return (
     <DetailSections>
+      <FindingAiJob findingId={finding.id} />
       {(triage || failedTry) && (
         <AITriageSummary data={triage} failedTry={failedTry} findingId={finding.id} />
       )}
