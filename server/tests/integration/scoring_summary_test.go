@@ -308,9 +308,15 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The page reads "all" as no condition on the practice; the API has no such value.
+	query := link.Query()
+	if got := query.Get("practice"); got != "all" {
+		t.Errorf("the link shows practice %q, so the page would leave findings out", got)
+	}
+	query.Del("practice")
 	list := func(tenant shared.ID) map[string]bool {
 		t.Helper()
-		spec, err := filterspec.ParseValues(link.Query(), vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
+		spec, err := filterspec.ParseValues(query, vulnerability.FindingFields, filterspec.Options{Unknown: filterspec.UnknownStrict})
 		if err != nil {
 			t.Fatalf("link %s: %v", got[0].URL, err)
 		}
