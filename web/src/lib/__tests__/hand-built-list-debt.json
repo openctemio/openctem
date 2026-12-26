@@ -16,7 +16,6 @@
   "console/src/features/admin-console/components/organization-modules-panel.tsx": 1,
   "console/src/features/admin-console/components/support-session-view.tsx": 2,
   "features/ai-triage/components/ai-agents-section.tsx": 1,
-  "features/ai-triage/components/ai-knowledge-section.tsx": 1,
   "features/assets/components/inventory/inventory-networks.tsx": 1,
   "features/assets/components/property-value.tsx": 1,
   "features/components/components/component-detail-view.tsx": 2,

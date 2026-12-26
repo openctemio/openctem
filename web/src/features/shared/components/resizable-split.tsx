@@ -31,6 +31,10 @@ export interface ResizableSplitProps {
   minWidth?: number
   /** Widest start pane as a fraction of the row. */
   maxFraction?: number
+  /** Both panes take the height of their parent and scroll on their own. */
+  fill?: boolean
+  /** Folds the start pane away; the detail keeps its state. */
+  hideStart?: boolean
   /** Accessible name of the handle ("Resize the path tree"). */
   handleLabel?: string
   className?: string
@@ -64,6 +68,8 @@ export function ResizableSplit({
   defaultWidth = 320,
   minWidth = 224,
   maxFraction = 0.5,
+  fill = false,
+  hideStart = false,
   handleLabel,
   className,
   'data-testid': testId,
@@ -154,16 +160,23 @@ export function ResizableSplit({
       ref={rowRef}
       data-slot="resizable-split"
       data-testid={testId}
-      className={cn('grid min-w-0 items-start', className)}
-      style={{ gridTemplateColumns: `${shown}px 0.75rem minmax(0,1fr)` }}
+      className={cn('grid min-w-0', fill ? 'h-full' : 'items-start', className)}
+      style={{
+        gridTemplateColumns: hideStart ? 'minmax(0,1fr)' : `${shown}px 0.75rem minmax(0,1fr)`,
+      }}
     >
-      <div data-slot="resizable-split-start" className="min-w-0">
+      <div
+        data-slot="resizable-split-start"
+        hidden={hideStart}
+        className={cn('min-w-0', fill && 'min-h-0')}
+      >
         {start}
       </div>
       {/* The handle is the gap between the panes: a thin line that thickens on
           hover and focus, and a 12px target to grab. */}
       <div
         role="separator"
+        hidden={hideStart}
         aria-orientation="vertical"
         aria-label={handleLabel ?? t('common.resizePanes', 'Resize panes')}
         aria-valuemin={minWidth}
@@ -175,7 +188,11 @@ export function ResizableSplit({
         onDoubleClick={() => commit(defaultWidth)}
         data-slot="resizable-split-handle"
         className={cn(
-          'group/handle sticky top-[calc(var(--app-header-h,3.5rem)+0.5rem)] flex h-[calc(100dvh-var(--app-header-h,3.5rem)-2rem)] min-h-64 cursor-col-resize touch-none justify-center outline-none',
+          'group/handle cursor-col-resize touch-none justify-center outline-none',
+          !hideStart && 'flex',
+          fill
+            ? 'h-full [&>span]:bg-border'
+            : 'sticky top-[calc(var(--app-header-h,3.5rem)+0.5rem)] h-[calc(100dvh-var(--app-header-h,3.5rem)-2rem)] min-h-64',
           'focus-visible:[&>span]:bg-ring'
         )}
       >
@@ -184,7 +201,7 @@ export function ResizableSplit({
           className="h-full w-px rounded-full bg-transparent transition-colors group-hover/handle:w-0.5 group-hover/handle:bg-border"
         />
       </div>
-      <div data-slot="resizable-split-detail" className="min-w-0">
+      <div data-slot="resizable-split-detail" className={cn('min-w-0', fill && 'min-h-0')}>
         {children}
       </div>
     </div>

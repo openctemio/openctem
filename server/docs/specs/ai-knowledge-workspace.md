@@ -210,4 +210,6 @@ Server, on a real database: `ai_knowledge_files_db_test.go` in `internal/infra/p
 | 26 (server) | `TestKnowledgeFiles_ManyFilesAndVersions` |
 | 27 | `TestKnowledgeFiles_DeletingSparesAnUnseenDraft` |
 | 28 | `TestKnowledgeFolderApprovalApprovesNoText_DB`, `TestAIKnowledge_ApproveRacingAddDocument` |
-| 16, 17, 18, 19, 22 | with the page |
+| 16, 17, 18, 22 (page), also 3, 10, 12, 21, 23, 26 | `web/src/features/ai-knowledge/components/__tests__/knowledge-workspace.test.tsx` |
+| 17, 22 (saving) | `draft-saver.test.ts`, `unsaved-copy.test.ts` in `web/src/components/document-workspace/lib/__tests__` |
+| 19 | `web/src/components/ui/markdown-preview-xss.test.tsx`, `web/src/lib/sanitize-markdown.test.ts` |

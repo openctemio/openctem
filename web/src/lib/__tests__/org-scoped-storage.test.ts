@@ -28,6 +28,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
+  // The organization and the person are in the key; also dropped on a switch.
+  'src/components/document-workspace/lib/unsaved-copy.ts': 'org-keyed',
   'src/lib/logo-storage.ts': 'org-keyed',
   'src/lib/permission-storage.ts': 'org-keyed',
   // Addresses only, each with the organization it was shown in.

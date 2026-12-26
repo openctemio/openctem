@@ -1,8 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef } from 'react'
+import { useRouter } from 'next/navigation'
+import { BookOpen } from 'lucide-react'
+import Link from '@/components/link'
 
 import { Main } from '@/components/layout'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import { AIActivityCard } from '@/features/ai-triage/components/ai-activity-card'
@@ -11,7 +15,6 @@ import { AIAutonomyCard } from '@/features/ai-triage/components/ai-autonomy-card
 import { AIAutoTriageCard } from '@/features/ai-triage/components/ai-auto-triage-card'
 import { AIButtonNotice } from '@/features/ai-triage/components/ai-button-notice'
 import { AIConsentCard } from '@/features/ai-triage/components/ai-consent-card'
-import { AIKnowledgeSection } from '@/features/ai-triage/components/ai-knowledge-section'
 import { AIMaskingSection } from '@/features/ai-triage/components/ai-masking-section'
 import { AISourceCard } from '@/features/ai-triage/components/ai-source-card'
 import { AIStatusStrip, type AISettingsTab } from '@/features/ai-triage/components/ai-status-strip'
@@ -36,11 +39,12 @@ const ANCHOR_TAB: Record<string, AISettingsTab> = {
   'ai-autonomy': 'use-cases',
   'ai-auto-triage': 'features',
   'ai-agents': 'features',
-  'ai-knowledge': 'knowledge',
   'ai-usage': 'limits',
   'ai-masking': 'limits',
   'ai-activity': 'activity',
 }
+
+const KNOWLEDGE_URL = '/settings/ai/knowledge'
 
 /**
  * Settings > AI: a status strip, then the tabs (the tab is in the URL).
@@ -48,9 +52,9 @@ const ANCHOR_TAB: Record<string, AISettingsTab> = {
  * (api docs: architecture/ai-triage.md). Use cases: per kind of AI result,
  * whether it waits for a person or applies on its own and how much data is
  * sent (architecture/ai-use-cases.md). Features: automatic triage and the
- * AI agents (architecture/ai-analysis.md). Knowledge: the sources AI agents
- * cite. Limits and data: use against the limit and the masking of what is
- * sent (architecture/ai-context-masking.md). Activity: the latest AI events
+ * AI agents (architecture/ai-analysis.md). Limits and data: use against the
+ * limit and the masking of what is sent (architecture/ai-context-masking.md).
+ * Knowledge has its own page. Activity: the latest AI events
  * from the audit log. Each part is its own section component; tabs that read
  * data mount only when open. Until an owner or administrator turns it on, no
  * finding content is sent to an AI provider.
@@ -73,11 +77,10 @@ export default function AISettingsPage() {
       'provider',
       'use-cases',
       'features',
-      ...(canReadKnowledge ? (['knowledge'] as const) : []),
       'limits',
       ...(canReadAudit ? (['activity'] as const) : []),
     ],
-    [canReadKnowledge, canReadAudit]
+    [canReadAudit]
   )
   const tab: AISettingsTab = available.includes(urlTab as AISettingsTab)
     ? (urlTab as AISettingsTab)
@@ -88,6 +91,12 @@ export default function AISettingsPage() {
   // tab after they switch tabs. A tab that is not available yet (permissions
   // still loading) leaves the ref unset, so the effect retries when it is.
   const hashHandled = useRef(false)
+  // Knowledge was a tab here: its links lead to its own page.
+  const router = useRouter()
+  useEffect(() => {
+    if (urlTab === 'knowledge' || window.location.hash === '#ai-knowledge')
+      router.replace(KNOWLEDGE_URL)
+  }, [router, urlTab])
   useEffect(() => {
     if (hashHandled.current) return
     const target = ANCHOR_TAB[window.location.hash.slice(1)]
@@ -116,7 +125,16 @@ export default function AISettingsPage() {
             'settings.ai.description',
             'Decide whether this organization’s findings may be sent to an AI provider for triage.'
           )}
-        />
+        >
+          {canReadKnowledge && (
+            <Button asChild variant="outline">
+              <Link href={KNOWLEDGE_URL}>
+                <BookOpen aria-hidden />
+                {t('settings.ai.knowledge.title', 'Knowledge')}
+              </Link>
+            </Button>
+          )}
+        </PageHeader>
 
         {!canEdit && (
           <ReadOnlyNotice
@@ -143,11 +161,6 @@ export default function AISettingsPage() {
               {t('settings.ai.tabs.useCases', 'Use cases')}
             </TabsTrigger>
             <TabsTrigger value="features">{t('settings.ai.tabs.features', 'Features')}</TabsTrigger>
-            {available.includes('knowledge') && (
-              <TabsTrigger value="knowledge">
-                {t('settings.ai.tabs.knowledge', 'Knowledge')}
-              </TabsTrigger>
-            )}
             <TabsTrigger value="limits">
               {t('settings.ai.tabs.limits', 'Limits and data')}
             </TabsTrigger>
@@ -197,12 +210,6 @@ export default function AISettingsPage() {
               <AIAgentsSection />
             </PageStack>
           </TabsContent>
-
-          {available.includes('knowledge') && (
-            <TabsContent value="knowledge">
-              <AIKnowledgeSection />
-            </TabsContent>
-          )}
 
           <TabsContent value="limits">
             <PageStack>

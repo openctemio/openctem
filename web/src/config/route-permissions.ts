@@ -704,6 +704,11 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.TeamUpdate,
     module: Module.AITriage,
   },
+  // Reading is open to whoever may read knowledge; writing is checked per action.
+  '/settings/ai/knowledge': {
+    permission: Permission.AIKnowledgeRead,
+    module: Module.AITriage,
+  },
   // MCP access is issued as API keys (oct_ keys).
   '/settings/mcp': {
     permission: Permission.ApiKeysRead,
