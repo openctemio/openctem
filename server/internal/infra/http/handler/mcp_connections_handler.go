@@ -22,6 +22,8 @@ import (
 type MCPConnectionsHandler struct {
 	svc *mcpoauthapp.Service
 	log *logger.Logger
+	// changed is SetConfirmationCheck.
+	changed ConfirmationCheck
 }
 
 // NewMCPConnectionsHandler builds the handler.

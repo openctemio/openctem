@@ -12,8 +12,14 @@ import { useTenant } from '@/context/tenant-provider'
 import { hasServerText, messageOf, serverText } from '@/lib/server-text'
 import { toDisplayBlock } from '@/lib/untrusted-text'
 
-import { decideConfirmation, fetchConfirmation, type McpConfirmation } from '../api/confirmations'
+import {
+  type ConfirmationChange,
+  decideConfirmation,
+  fetchConfirmation,
+  type McpConfirmation,
+} from '../api/confirmations'
 import { isRequestId } from '../api/consent'
+import { describeFix, FixChanged, FixSummary } from './confirm-fix'
 
 /**
  * Confirms a change an AI application asked to make (RFC-062 §10). The
@@ -28,6 +34,7 @@ export function ConfirmView({ id }: { id: string | null }) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
   const [error, setError] = useState<'load' | 'notOpen' | null>(null)
+  const [changed, setChanged] = useState<ConfirmationChange | null>(null)
   const valid = isRequestId(id)
   const errorText =
     error === 'load'
@@ -56,10 +63,11 @@ export function ConfirmView({ id }: { id: string | null }) {
     if (!valid) return
     setBusy(true)
     setError(null)
-    const ok = await decideConfirmation(id, approve)
+    const answer = await decideConfirmation(id, approve)
     setBusy(false)
-    if (ok) setDone(approve ? 'approved' : 'denied')
-    else setError('notOpen')
+    if (answer === 'done') setDone(approve ? 'approved' : 'denied')
+    else if (answer === 'not_open') setError('notOpen')
+    else setChanged(answer)
   }
 
   if (!valid)
@@ -116,7 +124,9 @@ export function ConfirmView({ id }: { id: string | null }) {
     )
   }
   const open = item.status === 'pending' && !item.expired
-  const action = describeAction(item, t, locale)
+  const fix = describeFix(item)
+  const action = fix ? null : describeAction(item, t, locale)
+  const whole = fix !== null || action !== null
 
   return (
     <EntryCard>
@@ -133,8 +143,14 @@ export function ConfirmView({ id }: { id: string | null }) {
           }
         )}
       />
-      {action ? <ActionSummary {...action} /> : <pre className={PRE}>{item.summary}</pre>}
-      {action || !open ? (
+      {fix ? (
+        <FixSummary fix={fix} />
+      ) : action ? (
+        <ActionSummary {...action} />
+      ) : (
+        <pre className={PRE}>{item.summary}</pre>
+      )}
+      {changed ? null : whole || !open ? (
         <EntryBanner tone="warn">
           {t(
             'mcp.confirm.warning',
@@ -156,6 +172,7 @@ export function ConfirmView({ id }: { id: string | null }) {
             : t('mcp.confirm.alreadyDecided', 'This request was already answered.')}
         </EntryBanner>
       )}
+      {changed && <FixChanged change={changed} />}
       {error && (
         <EntryBanner tone="danger" role="alert">
           {errorText}
@@ -165,7 +182,7 @@ export function ConfirmView({ id }: { id: string | null }) {
         <Button variant="outline" disabled={busy || !open} onClick={() => void decide(false)}>
           {t('mcp.confirm.refuse', 'Refuse')}
         </Button>
-        {action && (
+        {whole && !changed && (
           <Button variant="signal" disabled={busy || !open} onClick={() => void decide(true)}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {t('mcp.confirm.confirm', 'Confirm')}
@@ -224,7 +241,6 @@ const FIELDS = ['finding', 'severity', 'content', 'client_visible']
 /** The changes this page can show whole; each names what it does in its text. */
 const CODES = new Set([
   'mcp.add_finding_comment',
-  'mcp.report_fix',
   'mcp.propose_finding_status.false_positive',
   'mcp.propose_finding_status.accepted',
   'mcp.withdraw_request.false_positive',

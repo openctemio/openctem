@@ -52,8 +52,13 @@ function useGroupText() {
         }
       case 'comment':
         return {
-          name: t('mcp.acts.group.comment', 'Comment and report fixes'),
-          hint: t('mcp.acts.group.comment.hint', 'A reported fix is checked before it closes'),
+          name: t('mcp.acts.group.comment', 'Comment'),
+          hint: t('mcp.acts.group.comment.hint', 'What a pentest client reads asks first'),
+        }
+      case 'fix':
+        return {
+          name: t('mcp.acts.group.fix', 'Report fixes'),
+          hint: t('mcp.acts.group.fix.hint', 'Can start checks and update tickets'),
         }
       case 'request':
         return {
@@ -173,7 +178,7 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
               label: t('mcp.acts.mode.normal', 'Ask before what is hard to take back'),
               hint: t(
                 'mcp.acts.mode.normal.hint',
-                'Reading, comments, reported fixes and requests happen at once.'
+                'Reading, comments and requests happen at once.'
               ),
             },
             {
@@ -191,7 +196,7 @@ export function AIActsForm({ acts, canEdit }: { acts: AIActs; canEdit: boolean }
         <p className="text-muted-foreground text-cap">
           {t(
             'mcp.acts.floor',
-            'Scanning, deleting, sending data out and changing many at once always ask. Approving, passwords and administration are done here only.'
+            'Reporting fixes, scanning, deleting, sending data out and changing many at once always ask. Approving, passwords and administration are done here only.'
           )}
         </p>
       </fieldset>

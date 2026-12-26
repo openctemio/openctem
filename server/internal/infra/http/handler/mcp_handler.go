@@ -159,6 +159,9 @@ type mcpTool struct {
 	Write bool
 	// prepare checks a write action and describes it for the person.
 	prepare func(ctx context.Context, tenantID string, args json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error)
+	// changed compares what the person was shown (the values of the summary)
+	// with what is true now; nil: the tool checks it itself when it runs.
+	changed func(ctx context.Context, tenantID string, shown map[string]any) (*ConfirmationChange, error)
 	// Propose marks a tool whose result is a pending request another person
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.

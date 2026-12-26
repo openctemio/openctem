@@ -34,6 +34,28 @@ func (r *TicketingSyncSettingsRepository) Get(ctx context.Context, tenantID, int
 	return st, nil
 }
 
+// AnyTicketFollows reports whether a connection of the organization moves
+// tickets with their findings.
+func (r *TicketingSyncSettingsRepository) AnyTicketFollows(ctx context.Context, tenantID shared.ID) (bool, error) {
+	var on bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticketing_sync_settings WHERE tenant_id = $1 AND ticket_follows_finding)`, tenantID.String()).Scan(&on); err != nil {
+		return false, fmt.Errorf("read ticketing sync settings: %w", err)
+	}
+	return on, nil
+}
+
+// AnyIssueAt reports whether a connection of the organization files the issue
+// of a finding that waited for it when the finding reaches the status.
+func (r *TicketingSyncSettingsRepository) AnyIssueAt(ctx context.Context, tenantID shared.ID, status string) (bool, error) {
+	var on bool
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM ticket_create_policies WHERE tenant_id = $1 AND create_from_status = $2)`, tenantID.String(), status).Scan(&on); err != nil {
+		return false, fmt.Errorf("read ticket create policies: %w", err)
+	}
+	return on, nil
+}
+
 // SetFindingFollowsTicket stores the switch. When it goes from off to on, the
 // reading state starts over from now in the same transaction (and a round
 // still running for the time before loses its lease).

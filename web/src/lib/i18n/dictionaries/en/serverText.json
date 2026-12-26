@@ -292,7 +292,6 @@
   "serverText.mcp.draft_pentest_finding": "Save the pentest finding “{finding}” ({severity} severity) as a draft:",
   "serverText.mcp.propose_finding_status.accepted": "Request that the risk of the finding “{finding}” ({severity} severity) is accepted:",
   "serverText.mcp.propose_finding_status.false_positive": "Request that the finding “{finding}” ({severity} severity) is marked as a false positive:",
-  "serverText.mcp.report_fix": "Say that the finding “{finding}” ({severity} severity) is fixed:",
   "serverText.mcp.text_label": "Text",
   "serverText.mcp.withdraw_request.accepted": "Withdraw your request to accept the risk of the finding “{finding}” ({severity} severity). It said:",
   "serverText.mcp.withdraw_request.false_positive": "Withdraw your request to mark the finding “{finding}” ({severity} severity) as a false positive. It said:",

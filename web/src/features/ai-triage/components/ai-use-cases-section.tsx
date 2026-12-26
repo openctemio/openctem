@@ -235,6 +235,14 @@ export function AIUseCasesSection({
                       <p className="text-sm text-muted-foreground">
                         {t(`settings.ai.useCases.modeHint.${d.mode}`, MODE_FALLBACK[d.mode].hint)}
                       </p>
+                      {auto && it.use_case === 'triage' && data?.confirm_is_followed && (
+                        <p className="text-sm">
+                          {t(
+                            'settings.ai.useCases.follows',
+                            'This can also update tickets and start your automations.'
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">

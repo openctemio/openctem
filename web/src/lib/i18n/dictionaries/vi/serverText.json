@@ -292,7 +292,6 @@
   "serverText.mcp.draft_pentest_finding": "Lưu phát hiện pentest “{finding}” (mức độ {severity}) thành nháp:",
   "serverText.mcp.propose_finding_status.accepted": "Gửi yêu cầu chấp nhận rủi ro của phát hiện “{finding}” (mức độ {severity}):",
   "serverText.mcp.propose_finding_status.false_positive": "Gửi yêu cầu đánh dấu phát hiện “{finding}” (mức độ {severity}) là báo sai:",
-  "serverText.mcp.report_fix": "Báo phát hiện “{finding}” (mức độ {severity}) đã sửa:",
   "serverText.mcp.text_label": "Nội dung",
   "serverText.mcp.withdraw_request.accepted": "Rút yêu cầu chấp nhận rủi ro của phát hiện “{finding}” (mức độ {severity}) của bạn. Nội dung yêu cầu:",
   "serverText.mcp.withdraw_request.false_positive": "Rút yêu cầu đánh dấu phát hiện “{finding}” (mức độ {severity}) là báo sai của bạn. Nội dung yêu cầu:",

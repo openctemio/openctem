@@ -435,6 +435,7 @@
   "settings.ai.useCases.downgraded": "Mọi người đã bác bỏ {overrides} trong {decisions} kết quả gần nhất, nên kết quả lại chờ người duyệt. Hãy kiểm tra lý do trước khi bật lại tự áp dụng.",
   "settings.ai.useCases.downgradedTitle": "Đã chuyển về Gợi ý",
   "settings.ai.useCases.fixedRules": "Tự áp dụng không bao giờ đổi mức độ nghiêm trọng, không tự giảm rủi ro và không áp dụng kết quả bị gắn cờ cần xem lại: báo sai vẫn thành yêu cầu phê duyệt. Dữ liệu chưa phân loại không bao giờ được gửi, và bí mật bị lộ không bao giờ gửi đoạn mã.",
+  "settings.ai.useCases.follows": "Việc này cũng có thể cập nhật phiếu việc và chạy các tự động hóa của bạn.",
   "settings.ai.useCases.minConfidence": "Độ tin cậy tối thiểu để tự áp dụng",
   "settings.ai.useCases.minConfidenceHint": "Từ {min} đến {max}. Kết quả thấp hơn vẫn là gợi ý.",
   "settings.ai.useCases.minConfidenceOnlyAuto": "Chỉ dùng ở chế độ Tự áp dụng.",

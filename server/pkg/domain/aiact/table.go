@@ -47,15 +47,19 @@ var permissionsOf = map[Group][]string{ //nolint:gochecknoglobals // fixed table
 	},
 	GroupComment: {
 		"findings:comment",
+	},
+	GroupFix: {
 		"findings:fix_apply",
 	},
 	GroupRequest: {
 		"findings:request",
-		"findings:severity",
 		"findings:write",
 	},
-	GroupStatus: {
+	GroupAssign: {
 		"findings:assign",
+	},
+	GroupStatus: {
+		"findings:severity",
 		"findings:status",
 		"findings:triage",
 	},

@@ -44,6 +44,7 @@ type FindingActionsService struct {
 	logger          *logger.Logger
 	lifecycles      LifecycleSchemes // organization lifecycles (RFC-110); nil = the platform alone
 	statusEffects   StatusEffects    // side effects of applied status moves; nil = proof-of-fix only
+	followers       MoveFollowers    // what the organization made follow a move (fix_plan.go)
 }
 
 // SetStatusEffects wires the shared side effects of a status change
@@ -444,17 +445,6 @@ func (s *FindingActionsService) BulkFixApplied(
 		return &BulkFixAppliedResult{}, nil
 	}
 
-	// Preload user's group IDs (1 query — avoid N+1)
-	userGroupIDs, err := s.groupRepo.ListGroupIDsByUser(ctx, tid, uid)
-	if err != nil {
-		s.logger.Warn("failed to load user groups", "error", err)
-		userGroupIDs = nil
-	}
-	groupIDSet := make(map[shared.ID]bool, len(userGroupIDs))
-	for _, gid := range userGroupIDs {
-		groupIDSet[gid] = true
-	}
-
 	// Fetch all findings first to preload related data
 	result := &BulkFixAppliedResult{ByCVE: make(map[string]int)}
 	assetSet := make(map[shared.ID]bool)
@@ -462,7 +452,7 @@ func (s *FindingActionsService) BulkFixApplied(
 
 	// Collect all findings (cap already checked at 1000)
 	allFindings := make([]*vulnerability.Finding, 0, int(count))
-	const batchSize = 100
+	const batchSize = fixPageSize
 	// pagination.New is (page, perPage) — page is 1-based. Walk pages, not
 	// offsets (an earlier version passed (batchSize, offset), which clamped
 	// perPage and skewed OFFSET, fetching the wrong rows).
@@ -475,21 +465,8 @@ func (s *FindingActionsService) BulkFixApplied(
 		allFindings = append(allFindings, findings.Data...)
 	}
 
-	// Preload finding→group assignments (1 batch query, not N+1)
-	findingIDs := make([]shared.ID, len(allFindings))
-	for i, f := range allFindings {
-		findingIDs[i] = f.ID()
-	}
-	findingGroupMap, err := s.accessCtrlRepo.BatchListFindingGroupIDs(ctx, tid, findingIDs)
-	if err != nil {
-		s.logger.Warn("failed to batch load finding groups", "error", err)
-		findingGroupMap = make(map[shared.ID][]shared.ID)
-	}
-
-	// Preload the assets this user owns (1 query). asset_owners is the only
-	// owner store: a primary or secondary user owner of the asset is "the
-	// asset owner" for this check.
-	ownedAssets := s.assetsOwnedBy(ctx, tid, uid, allFindings)
+	// Whose findings they are, in three queries for all of them.
+	mine := s.fixableBy(ctx, tid, uid, allFindings)
 
 	// Process findings with preloaded data (all auth checks in-memory). The
 	// transition engine decides each claim, with whose finding it is as a
@@ -503,7 +480,7 @@ func (s *FindingActionsService) BulkFixApplied(
 	claimIDs := make([]shared.ID, 0, len(allFindings))
 	for _, f := range allFindings {
 		facts := transitionFactsOf(f)
-		facts.CanClaimFix = s.canMarkFixApplied(uid, groupIDSet, findingGroupMap, ownedAssets, f)
+		facts.CanClaimFix = mine[f.ID()]
 		if actionAllowed(ctx, cands, f, facts, actor, vulnerability.FindingStatusFixApplied, input.Note) != nil {
 			result.Skipped++
 			continue

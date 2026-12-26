@@ -66,6 +66,9 @@ type AIUseCaseResponse struct {
 // AIUseCasesResponse lists every use case in display order.
 type AIUseCasesResponse struct {
 	Items []AIUseCaseResponse `json:"items"`
+	// ConfirmIsFollowed: when the AI confirms a finding by itself, the
+	// organization's tickets or automations follow.
+	ConfirmIsFollowed bool `json:"confirm_is_followed"`
 }
 
 // UpdateAIUseCaseRequest replaces one use case's settings.
@@ -104,7 +107,7 @@ func (h *AISettingsHandler) useCases(w http.ResponseWriter, r *http.Request) (AI
 
 // ListUseCases handles GET /api/v1/organization/settings/ai/use-cases
 // @Summary      Read the AI use case settings
-// @Description  For triage, remediation steps and summary: the mode (off, suggest, auto_apply) and the mode in force (off while AI is turned off), the most sensitive data class sent, the minimum confidence to apply on its own, and the last automatic downgrade. Anyone with settings:read.
+// @Description  For triage, remediation steps and summary: the mode (off, suggest, auto_apply) and the mode in force (off while AI is turned off), the most sensitive data class sent, the minimum confidence to apply on its own, and the last automatic downgrade. confirm_is_followed says whether tickets or automations of the organization follow when the AI confirms a finding by itself. Anyone with settings:read.
 // @Tags         Tenants
 // @Produce      json
 // @Security     BearerAuth
@@ -124,7 +127,19 @@ func (h *AISettingsHandler) ListUseCases(w http.ResponseWriter, r *http.Request)
 	for _, v := range list {
 		out.Items = append(out.Items, toAIUseCaseResponse(v))
 	}
+	if tid, err := shared.IDFromString(tenantID); err == nil && h.followed != nil {
+		if out.ConfirmIsFollowed, err = h.followed(r.Context(), tid); err != nil {
+			h.fail(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// SetConfirmFollowers sets who answers whether something follows when the AI
+// confirms a finding by itself.
+func (h *AISettingsHandler) SetConfirmFollowers(f func(ctx context.Context, tenantID shared.ID) (bool, error)) {
+	h.followed = f
 }
 
 // UpdateUseCase handles PUT /api/v1/organization/settings/ai/use-cases/{use_case}

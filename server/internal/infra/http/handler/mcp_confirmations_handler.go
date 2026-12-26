@@ -25,7 +25,8 @@ type MCPConfirmation struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 	// SummaryCode is the summary as a stable code (mcp.add_finding_comment)
 	// that the web words in the reader's language, with SummaryParams as its
-	// values (finding, severity, content, client_visible). Absent on older
+	// values (finding, severity, content, client_visible; for mcp.report_fix the
+	// count, the ids by severity, examples and what follows). Absent on older
 	// confirmations: Summary is the text to show.
 	SummaryCode   string         `json:"summary_code,omitempty"`
 	SummaryParams map[string]any `json:"summary_params,omitempty"`
@@ -73,6 +74,17 @@ func (h *MCPConnectionsHandler) decide(w http.ResponseWriter, r *http.Request, a
 		apierror.NotFound("Confirmation").WriteJSON(w)
 		return
 	}
+	if approve && h.changed != nil {
+		c, err := h.stillAsShown(r.Context(), tenantID, userID, id)
+		if err != nil {
+			h.confirmationError(w, err)
+			return
+		}
+		if c != nil {
+			apierror.New(http.StatusConflict, codeConfirmationChanged, "This changed since the page opened, so nothing was done.").WithDetails(c).WriteJSON(w)
+			return
+		}
+	}
 	if err := h.svc.DecideConfirmation(r.Context(), tenantID, userID, id, approve, oauthActor(r)); err != nil {
 		h.confirmationError(w, err)
 		return
@@ -82,12 +94,13 @@ func (h *MCPConnectionsHandler) decide(w http.ResponseWriter, r *http.Request, a
 
 // ApproveConfirmation serves POST /api/v1/mcp-access/confirmations/{id}/approve.
 // @Summary      Confirm a write action
-// @Description  Allows the AI application to run this exact action once, within five minutes. Audited.
+// @Description  Allows the AI application to run this exact action once, within five minutes. Audited. Refused with 409 CONFIRMATION_CHANGED when what the page showed is no longer true; details say what changed, and nothing is done.
 // @Tags         MCP
 // @Security     BearerAuth
 // @Param        id   path  string  true  "Confirmation id"
 // @Success      204
 // @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error{details=ConfirmationChange}
 // @Router       /mcp-access/confirmations/{id}/approve [post]
 func (h *MCPConnectionsHandler) ApproveConfirmation(w http.ResponseWriter, r *http.Request) {
 	h.decide(w, r, true)

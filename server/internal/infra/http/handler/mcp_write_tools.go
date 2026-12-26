@@ -33,6 +33,8 @@ import (
 type mcpConfirmer interface {
 	RequestConfirmationWith(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, msg *mcpoauthapp.SummaryMessage, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error)
 	UseConfirmation(ctx context.Context, p *mcpoauthapp.Principal, id, tool, digest string) error
+	// GetConfirmation returns what the person was shown.
+	GetConfirmation(ctx context.Context, tenantID, userID, id shared.ID) (*mcpoauthapp.ConfirmationView, error)
 }
 
 // mcpFindingCommenter adds a comment to a finding (*finding.VulnerabilityService).
@@ -233,6 +235,9 @@ func (h *MCPHandler) confirmAct(r *http.Request, p *mcpoauthapp.Principal, tool 
 					"other arguments. Call again without confirmation_id to get a new confirmation link."}), nil, true
 			}
 			h.logger.Warn("mcp confirmation use failed", "error", logger.SanitizeError(err))
+			return toolErrorResult(classifyMCPError(err)), nil, true
+		}
+		if err := h.stillAsShown(ctx, p, tool, id); err != nil {
 			return toolErrorResult(classifyMCPError(err)), nil, true
 		}
 		return nil, canonical, false

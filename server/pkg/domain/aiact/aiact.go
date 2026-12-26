@@ -72,7 +72,9 @@ const (
 	GroupReadCompliance Group = "read_compliance"
 	GroupReadPentest    Group = "read_pentest"
 	GroupComment        Group = "comment"
+	GroupFix            Group = "fix"
 	GroupRequest        Group = "request"
+	GroupAssign         Group = "assign"
 	GroupStatus         Group = "status"
 	GroupTasks          Group = "tasks"
 	GroupPentestDraft   Group = "pentest_draft"
@@ -93,7 +95,9 @@ type rule struct {
 	floor Way // what no setting goes below
 }
 
-// rules are the shipped way and the floor of every group.
+// rules are the shipped way and the floor of every group. What can start a
+// scan, change a ticket or run an automation has the floor ask: a fix, a
+// status, a task, a pentest result, an asset.
 var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupReadFindings:   {reads: true, way: WayRun, floor: WayRun},
 	GroupReadAssets:     {reads: true, way: WayRun, floor: WayRun},
@@ -103,10 +107,12 @@ var rules = map[Group]rule{ //nolint:gochecknoglobals // fixed table
 	GroupComment:        {way: WayRun, floor: WayRun},
 	GroupRequest:        {way: WayRun, floor: WayRun},
 	GroupPentestDraft:   {way: WayRun, floor: WayRun},
-	GroupStatus:         {way: wayPerson, floor: WayRun},
-	GroupTasks:          {way: WayAsk, floor: WayRun},
-	GroupPentestResult:  {way: WayAsk, floor: WayRun},
-	GroupAssets:         {way: WayAsk, floor: WayRun},
+	GroupAssign:         {way: wayPerson, floor: WayRun},
+	GroupFix:            {way: WayAsk, floor: WayAsk},
+	GroupStatus:         {way: WayAsk, floor: WayAsk},
+	GroupTasks:          {way: WayAsk, floor: WayAsk},
+	GroupPentestResult:  {way: WayAsk, floor: WayAsk},
+	GroupAssets:         {way: WayAsk, floor: WayAsk},
 	GroupScans:          {way: WayAsk, floor: WayAsk},
 	GroupBulk:           {way: WayAsk, floor: WayAsk},
 	GroupExport:         {way: WayAsk, floor: WayAsk},
@@ -227,7 +233,7 @@ func Choices(in []Group) []Choice {
 // easy to take back, then what is not.
 var order = []Group{ //nolint:gochecknoglobals // fixed list
 	GroupReadFindings, GroupReadAssets, GroupReadScans, GroupReadCompliance, GroupReadPentest,
-	GroupComment, GroupRequest, GroupPentestDraft, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
+	GroupComment, GroupRequest, GroupPentestDraft, GroupAssign, GroupFix, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
 	GroupScans, GroupBulk, GroupExport, GroupDelete, GroupDecide, GroupSecrets, GroupAdmin,
 }
 
