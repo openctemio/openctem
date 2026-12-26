@@ -67,4 +67,4 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R3, R4 | `internal/server`: `TestMCP_RequestKeepsTwoPeopleAndDataScope` |
 | R5 | `internal/infra/http/handler`: `TestProposeForAPersonWhoMayOnlyAskForADecision`; `pkg/domain/mcpoauth`: `TestScopesFor` |
 | R6 | `internal/infra/http/handler`: `TestProposeAsksForTheScopeOfWhoeverMayRequest` |
-| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAgentRouteListRefusesMistakes` |
+| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAIAgentRouteListRefusesMistakes` |
