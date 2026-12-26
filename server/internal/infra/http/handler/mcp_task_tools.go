@@ -143,7 +143,7 @@ func (h *MCPHandler) toolListTasks(ctx context.Context, tenantID string, raw jso
 	for _, t := range res.Data {
 		rows = append(rows, h.toTaskDTO(t, tenantID))
 	}
-	return untrustedResult(map[string]any{"tasks": rows}, pageMeta(page, res.Total)), nil
+	return untrustedResult(map[string]any{fieldTasks: rows}, pageMeta(page, res.Total)), nil
 }
 
 type mcpTaskFindingDTO struct {
@@ -189,8 +189,8 @@ func (h *MCPHandler) toolGetTask(ctx context.Context, tenantID string, raw json.
 	if err != nil {
 		return nil, err
 	}
-	data := map[string]any{"task": h.toTaskDTO(t, tenantID)}
-	meta := map[string]any{"task_id": id, "details_available": false, "left_out": []string{fieldDescription, "notes"}}
+	data := map[string]any{findingPartTask: h.toTaskDTO(t, tenantID)}
+	meta := map[string]any{fieldTaskID: id, "details_available": false, fieldLeftOut: []string{fieldDescription, fieldNotes}}
 	if h.work.Tickets != nil {
 		links, err := h.work.Tickets.TaskLinks(ctx, tid, taskID)
 		if err != nil {
@@ -228,11 +228,16 @@ const (
 	pollConfirmationSeconds = 5
 )
 
-// What get_status answers about, and a field name it shares.
+// What get_status answers about, and fields several answers share.
 const (
 	statusKindRequest      = "request"
 	statusKindConfirmation = "confirmation"
 	fieldExpiresAt         = "expires_at"
+	fieldKind              = "kind"
+	fieldLeftOut           = "left_out"
+	fieldNotes             = "notes"
+	fieldTaskID            = "task_id"
+	fieldTasks             = "tasks"
 )
 
 type getStatusArgs struct {
@@ -271,7 +276,7 @@ func (h *MCPHandler) requestStatus(ctx context.Context, tenantID, id string) (an
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	out := map[string]any{"kind": statusKindRequest, statusKindRequest: toFindingRequest(ap, actingUser(ctx)), aiCheckFindingID: ap.FindingID.String(),
+	out := map[string]any{fieldKind: statusKindRequest, statusKindRequest: toFindingRequest(ap, actingUser(ctx)), aiCheckFindingID: ap.FindingID.String(),
 		"finding_status": string(f.Status())}
 	if u := h.findingURL(ctx, tenantID, ap.FindingID.String()); u != "" {
 		out["console_url"] = u
@@ -296,7 +301,7 @@ func (h *MCPHandler) confirmationStatus(ctx context.Context, id string) (any, er
 	if c.Expired && c.Status != mcpoauth.ConfirmationUsed && c.Status != mcpoauth.ConfirmationDenied {
 		status = "expired"
 	}
-	out := map[string]any{"kind": statusKindConfirmation, "id": c.ID, "tool": c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
+	out := map[string]any{fieldKind: statusKindConfirmation, "id": c.ID, mcpAuditTool: c.Tool, argStatus: status, fieldExpiresAt: c.ExpiresAt}
 	switch status {
 	case string(mcpoauth.ConfirmationPending):
 		out["poll_after_seconds"] = pollConfirmationSeconds
