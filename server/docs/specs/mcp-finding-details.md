@@ -15,8 +15,8 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
 **The switch of the organization**
 
-- **R1.** "Send details and evidence of findings to connected AI applications" is off for every organization, also after an upgrade. It is read for every call. When it cannot be read, nothing is sent and the rest of the answer still comes.
-- **R2.** It is separate from the evidence switch of the platform's own AI (per model connection). Neither changes the other, and each text names the other.
+- **R1.** "Allow details and evidence" is off for every organization, also after an upgrade. It is read for every call. When it cannot be read, nothing is sent and the rest of the answer still comes.
+- **R2.** It is separate from the evidence switch of the platform's own AI (per model connection). Neither changes the other. The text of this one names the other; the text of the other names the address its data goes to.
 - **R3.** An owner or administrator with `settings:write` turns it on, with a fresh second factor whatever the rule of the organization. The same people turn it off with one click. API keys and MCP connections can do neither.
 - **R4.** It has its own address. `PUT /api/v1/mcp-access/settings` replaces the policy and leaves the switch as it is. `GET` shows it, with who turned it on and when.
 
@@ -33,7 +33,7 @@ Unlike the AI inside the platform, we do not know which model or company reads t
 
   | Kind | `description` (with advice) | `location` | `evidence` |
   |---|---|---|---|
-  | Web, outside surface, network, host | yes | address, port | request and answer, output |
+  | Web, outside surface, network, host | yes | address | request and answer, output |
   | Code, infrastructure code | yes | file, line | lines of code, output |
   | Dependency, container | yes | file, address | package, installed and repaired version |
   | Leaked secret | no | file, line | never, also not the line |
