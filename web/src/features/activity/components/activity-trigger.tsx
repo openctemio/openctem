@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ActivityItem } from '../types'
 import { markdownSnippet, sortChronological } from '../lib/activity-feed'
+import { actorText } from '../lib/actor-text'
 import { ActivityTime } from './activity-items'
 
 export interface ActivityTriggerProps {
@@ -106,24 +107,23 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
           ? t('activity.trigger.eventsOne', '{count} event', { count: 1 })
           : t('activity.trigger.eventsMany', '{count} events', { count: eventCount }))
 
+    const who = (i: ActivityItem) => actorText(t, i.actor)
     // The snippet line: the latest comment, else the latest change.
     let preview: React.ReactNode = null
     let previewText = ''
     if (latestComment && latestComment.kind === 'comment') {
-      previewText = `${latestComment.actor.name}: ${markdownSnippet(latestComment.body, 120)}`
+      previewText = `${who(latestComment)}: ${markdownSnippet(latestComment.body, 120)}`
       preview = (
         <>
-          <span className="font-medium text-foreground">{latestComment.actor.name}</span>
+          <span className="font-medium text-foreground">{who(latestComment)}</span>
           <span>: {markdownSnippet(latestComment.body, 120)}</span>
         </>
       )
     } else if (latest && latest.kind === 'event') {
-      previewText = latest.actor.name
+      previewText = who(latest)
       preview = (
         <>
-          {latest.actor.name && (
-            <span className="font-medium text-foreground">{latest.actor.name} </span>
-          )}
+          {who(latest) && <span className="font-medium text-foreground">{who(latest)} </span>}
           <span>{latest.summary}</span>
         </>
       )

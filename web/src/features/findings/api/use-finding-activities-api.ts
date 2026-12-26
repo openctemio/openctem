@@ -10,6 +10,7 @@ import useSWRInfinite, { type SWRInfiniteConfiguration } from 'swr/infinite'
 import { get } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
 import type { Activity, ActivityType } from '../types'
+import { readVia, type ApiVia } from '@/features/shared/lib/via'
 import { retestActivity } from '../lib/retest-activity'
 
 // ============================================
@@ -30,6 +31,8 @@ export interface ApiFindingActivity {
   changes: Record<string, unknown>
   source?: string
   source_metadata?: Record<string, unknown>
+  /** The AI or API key that wrote it, and for whom. */
+  via?: ApiVia
   created_at: string
 }
 
@@ -146,6 +149,7 @@ function mapActivity(api: ApiFindingActivity): Activity {
     actor,
     content: retest?.content ?? content,
     metadata,
+    via: readVia(api.via),
     previousValue,
     newValue,
     reason,

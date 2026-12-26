@@ -106,11 +106,8 @@ describe('pentest comment visibility in the feed', () => {
       type: 'comment',
       actor: jamie,
       content: 'drafted',
-      metadata: {
-        activityType: 'comment_added',
-        comment_id: 'c1',
-        client_name: 'Desktop assistant',
-      },
+      via: { kind: 'connected', name: 'Desktop assistant' },
+      metadata: { activityType: 'comment_added', comment_id: 'c1' },
       createdAt: '2026-05-11T11:00:00Z',
     },
   ]
@@ -142,7 +139,10 @@ describe('pentest comment visibility in the feed', () => {
         .filter((i) => i.kind === 'comment')
         .map((i) => [i.kind === 'comment' ? i.commentId : '', i])
     )
-    expect(byId.c1).toMatchObject({ visibility: 'team', via: 'Desktop assistant' })
+    expect(byId.c1).toMatchObject({
+      visibility: 'team',
+      actor: { via: { name: 'Desktop assistant' } },
+    })
     expect(byId.c2).toMatchObject({ visibility: 'client' })
   })
 

@@ -43,6 +43,7 @@ import type {
   ActivityTone,
 } from '@/features/activity/types'
 import type { ApiCommentReaction, ApiFindingComment } from '../api/finding-api.types'
+import { readVia, type ApiVia } from '@/features/shared/lib/via'
 import { defaultLocale, getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 import { appLocale } from '@/lib/app-locale'
 import { formatLocalized } from '@/lib/format-date'
@@ -99,6 +100,17 @@ function aiAgentOf(a: Activity): { name: string; accountable: string[] } | undef
   return { name, accountable }
 }
 
+/** Who answers for what an AI or an API key did, and the label of it. */
+function labeledActor(
+  via: ApiVia,
+  known: { id?: string; name?: string },
+  t: ActivityT
+): ActivityActor {
+  const name =
+    known.name || via.person?.name || (via.former_member ? t('actor.former', 'Former member') : '')
+  return { id: known.id, name, kind: 'user', via }
+}
+
 export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
   const t = str(a.metadata?.actorType)
   // Scanners and integrations come through as actor_type with no person
@@ -114,10 +126,21 @@ export function findingActor(a: Activity, tr: ActivityT = enT): ActivityActor {
     return { name, kind: t === 'integration' ? 'integration' : 'system' }
   }
   if (a.actor === 'ai' || t === 'ai') {
+    // The person who gave it the work comes first; without one, the agent.
+    if (a.via?.person?.name) return labeledActor(a.via, {}, tr)
     const ai = aiAgentOf(a)
     if (ai) return { name: ai.name, kind: 'ai', ai }
     // Rows written before AI agents carried their provenance.
     return { name: tr('activity.aiAssistant', 'AI assistant'), kind: 'ai' }
+  }
+  if (a.via) {
+    // The API mapper names an entry without a person "Unknown User".
+    const known = a.actor.id !== 'unknown'
+    return labeledActor(
+      a.via,
+      known ? { id: a.actor.id, name: a.actor.name || a.actor.email } : {},
+      tr
+    )
   }
   return {
     id: a.actor.id,
@@ -470,7 +493,11 @@ export function toActivityReactions(list: ApiCommentReaction[] | undefined): Act
   }))
 }
 
-export function commentToItem(c: ApiFindingComment, t: ActivityT = enT): ActivityCommentItem {
+export function commentToItem(
+  c: ApiFindingComment,
+  t: ActivityT = enT,
+  via: ApiVia | undefined = readVia(c.via)
+): ActivityCommentItem {
   const edited =
     c.edited ??
     (!!c.updated_at && new Date(c.updated_at).getTime() - new Date(c.created_at).getTime() > 1000)
@@ -479,11 +506,13 @@ export function commentToItem(c: ApiFindingComment, t: ActivityT = enT): Activit
     id: `comment-${c.id}`,
     commentId: c.id,
     at: c.created_at,
-    actor: {
-      id: c.author_id,
-      name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
-      kind: 'user',
-    },
+    actor: via
+      ? labeledActor(via, { id: c.author_id, name: c.author_name || c.author_email }, t)
+      : {
+          id: c.author_id,
+          name: c.author_name || c.author_email || t('findings.activity.actor.someone', 'Someone'),
+          kind: 'user',
+        },
     body: c.content,
     internal: !!c.is_internal,
     editedAt: edited ? c.updated_at : undefined,
@@ -534,7 +563,6 @@ function activityToComment(a: Activity, opts: FindingActivityItemOptions): Activ
         ? 'client'
         : 'team'
       : undefined,
-    via: str(a.metadata?.client_name),
     // The API stores a 100-character preview when it has no full text.
     truncated: !a.metadata?.content && !!a.metadata?.preview,
   }
@@ -554,12 +582,11 @@ export function toFindingActivityItems(
 ): ActivityItem[] {
   const out: ActivityItem[] = []
   const haveComments = Array.isArray(comments)
-  // The AI client that wrote a comment (MCP) is on its activity row only.
-  const via = new Map<string, string>()
+  // A comment older than labels has one on its activity row only.
+  const via = new Map<string, ApiVia>()
   for (const a of activities) {
     const id = str(a.metadata?.comment_id)
-    const client = str(a.metadata?.client_name)
-    if (id && client) via.set(id, client)
+    if (id && a.via) via.set(id, a.via)
   }
   for (const a of activities) {
     const raw = str(a.metadata?.activityType)
@@ -606,10 +633,8 @@ export function toFindingActivityItems(
     // A status change also writes a comment row; its note is the event's detail.
     for (const c of comments!) {
       if (c.is_status_change) continue
-      const item = commentToItem(c, opts.t)
+      const item = commentToItem(c, opts.t, readVia(c.via) ?? via.get(c.id))
       if (opts.visibility) item.visibility = c.visibility === 'client' ? 'client' : 'team'
-      const client = via.get(c.id)
-      if (client) item.via = client
       out.push(item)
     }
   }

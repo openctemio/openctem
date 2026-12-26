@@ -7,7 +7,13 @@
  * rows to elements.
  */
 
-import type { ActivityCommentItem, ActivityEventItem, ActivityFilter, ActivityItem } from '../types'
+import type {
+  ActivityActor,
+  ActivityCommentItem,
+  ActivityEventItem,
+  ActivityFilter,
+  ActivityItem,
+} from '../types'
 import { formatDate } from '@/lib/app-locale'
 import { englishText, type Translate } from './translate'
 
@@ -98,6 +104,8 @@ export interface BuildFeedOptions {
   viewerId?: string
   /** Keys of folded runs the viewer has opened. */
   expanded?: ReadonlySet<string>
+  /** How a folded run names an actor (`actorText`); the plain name without it. */
+  actorText?: (actor: ActivityActor) => string
 }
 
 /**
@@ -119,7 +127,10 @@ export function buildFeedRows(items: readonly ActivityItem[], opts: BuildFeedOpt
     const key = run[0].id
     if (fold && run.length >= COLLAPSE_RUN_MIN && !opts.expanded?.has(key)) {
       const actors: string[] = []
-      for (const e of run) if (!actors.includes(e.actor.name)) actors.push(e.actor.name)
+      for (const e of run) {
+        const who = opts.actorText?.(e.actor) ?? e.actor.name
+        if (!actors.includes(who)) actors.push(who)
+      }
       rows.push({ type: 'collapsed', key, items: run, actors })
     } else {
       for (const e of run) rows.push({ type: 'event', key: e.id, item: e })

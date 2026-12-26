@@ -49,6 +49,10 @@ visible from every tab.
 - **Comments are the feed;** a property change is one muted line
   ("Jamie changed status from Todo to In Progress · 2h"), and long runs of
   system events fold into "N hidden items · Load more".
+- **What an AI did for a person reads as the person first:** "Le Ha, via
+  Claude" and one mark, through the shared `ViaLine`. The label is `via` of the
+  API record, never guessed from other fields. A folded run and the summary say
+  it in words (`actorText`). An API key is named and has no AI mark.
 - **A filter over the activity** (All · Comments · Changes); what people read
   most is the comments.
 - **The composer sits at the bottom of the feed;** edited comments say

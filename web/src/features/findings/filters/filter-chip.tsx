@@ -8,6 +8,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { FieldEditor } from './field-editor'
 import {
   isEditableField,
+  onlyChoice,
   type ActiveFilter,
   type FieldContract,
   type FilterContract,
@@ -53,6 +54,8 @@ export function useChipText() {
     if (field.type === 'boolean') {
       return `${name}: ${toDisplayText(valueLabel(field, filter.values[0] ?? ''), 80)}`
     }
+    // "AI took part" is the whole filter.
+    if (onlyChoice(field)?.[0] === filter.values[0]) return name
     const shown = filter.values.map((v) => toDisplayText(valueLabel(field, v), 80))
     const list =
       shown.length > 3 ? `${shown.slice(0, 3).join(', ')} +${shown.length - 3}` : shown.join(', ')

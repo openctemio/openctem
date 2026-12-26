@@ -12,7 +12,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  Bot,
   ChevronDown,
   Copy,
   Eye,
@@ -42,11 +41,13 @@ import { SafeExternalLink } from '@/components/safe-external-link'
 import { cn } from '@/lib/utils'
 import type { ActivityActor, ActivityCommentItem, ActivityEventItem, ActivityTone } from '../types'
 import { collapsedLabel, dayLabel } from '../lib/activity-feed'
+import { actorText } from '../lib/actor-text'
 import { QUICK_REACTIONS, type ReactionViewer } from '../lib/reactions'
 import { ReactionPicker, ReactionPills } from './comment-reactions'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { AIBadge } from '@/features/shared/components/ai-badge'
+import { ViaLine } from '@/features/shared/components/via-line'
 import { confirmName } from '@/lib/confirm-name'
 import { formatDateTime } from '@/lib/app-locale'
 import { initials } from '@/lib/initials'
@@ -77,15 +78,17 @@ export const COMMENT_MARKDOWN = cn(
 export function actorInitials(actor: ActivityActor): string {
   if (actor.kind === 'system') return 'SY'
   if (actor.kind === 'ai') return 'AI'
-  return initials(actor.name)
+  return initials(actor.name || actor.via?.name || '')
 }
 
 /**
- * The actor's name. An AI agent renders as the shared AIBadge with its
- * accountable owners; an AI row without provenance reads "AI assistant".
+ * The actor's name. What an AI or an API key did for a person renders as the
+ * shared ViaLine; an AI agent alone as the shared AIBadge with its accountable
+ * owners; an AI row without provenance reads "AI assistant".
  */
 export function ActorName({ actor }: { actor: ActivityActor }) {
   const { t } = useTranslation()
+  if (actor.via) return <ViaLine person={actor.name} via={actor.via} />
   if (actor.ai) {
     return <AIBadge source="ai_agent" name={actor.ai.name} accountable={actor.ai.accountable} />
   }
@@ -161,7 +164,7 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
       </span>
       <div className="min-w-0 flex-1 text-sm">
         <p className="break-words text-muted-foreground">
-          {item.actor.name && (
+          {(item.actor.name || item.actor.via) && (
             <span className="font-medium text-foreground">
               <ActorName actor={item.actor} />{' '}
             </span>
@@ -337,7 +340,9 @@ export function CommentCard({
 
   return (
     <article
-      aria-label={t('activity.item.commentBy', 'Comment by {name}', { name: item.actor.name })}
+      aria-label={t('activity.item.commentBy', 'Comment by {name}', {
+        name: actorText(t, item.actor),
+      })}
       data-activity-comment={item.id}
       className={cn(
         'group/comment relative rounded-lg border bg-card px-3 pt-2.5 pb-3 shadow-xs',
@@ -348,13 +353,16 @@ export function CommentCard({
       )}
     >
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pe-16">
-        <Avatar className="size-6">
-          <AvatarFallback className="text-[10px] font-medium">
-            {actorInitials(item.actor)}
-          </AvatarFallback>
-        </Avatar>
-        <span className="truncate text-sm font-medium">
-          <ActorName actor={item.actor} />
+        {/* One group: a long name wraps beside the avatar, not under it. */}
+        <span className="flex max-w-full min-w-0 items-start gap-2">
+          <Avatar className="size-6">
+            <AvatarFallback className="text-[10px] font-medium">
+              {actorInitials(item.actor)}
+            </AvatarFallback>
+          </Avatar>
+          <span className={cn('min-w-0 py-0.5 text-sm font-medium', !item.actor.via && 'truncate')}>
+            <ActorName actor={item.actor} />
+          </span>
         </span>
         <ActivityTime at={item.at} />
         {item.editedAt && !isPending && (
@@ -406,19 +414,6 @@ export function CommentCard({
                 { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
               )}
             />
-          </span>
-        )}
-        {item.via && (
-          <span
-            data-testid="comment-via"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title={t(
-              'findings.commentVisibility.viaHint',
-              'Written by an AI client acting for this person, after they confirmed it.'
-            )}
-          >
-            <Bot className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.via', 'via {client}', { client: item.via })}
           </span>
         )}
         {item.internal && (

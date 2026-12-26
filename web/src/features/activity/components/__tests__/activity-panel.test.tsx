@@ -349,7 +349,7 @@ describe('Pentest comment visibility', () => {
           ...(base[4] as Extract<ActivityItem, { kind: 'comment' }>),
           internal: false,
           visibility: 'team',
-          via: 'Desktop assistant',
+          actor: { ...base[4].actor, via: { kind: 'connected', name: 'Desktop assistant' } },
         },
       ],
     })
@@ -359,7 +359,7 @@ describe('Pentest comment visibility', () => {
       'Client can see'
     )
     expect(within(dialog).getByTestId('comment-visibility-team')).toHaveTextContent('Team only')
-    expect(within(dialog).getByTestId('comment-via')).toHaveTextContent('via Desktop assistant')
+    expect(within(dialog).getByTestId('via-line')).toHaveTextContent('via Desktop assistant')
   })
 
   it('sends team-only by default and client-visible when the lead turns it on', async () => {
