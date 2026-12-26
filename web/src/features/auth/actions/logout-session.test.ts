@@ -20,7 +20,8 @@ vi.mock('@/lib/cookies-server', () => ({
 }))
 
 import { env } from '@/lib/env'
-import { localLogoutAction } from './local-auth-actions'
+import { removeServerCookie } from '@/lib/cookies-server'
+import { endCurrentSessionAction, localLogoutAction } from './local-auth-actions'
 
 async function signOut() {
   await expect(localLogoutAction()).rejects.toThrow('NEXT_REDIRECT')
@@ -54,5 +55,30 @@ describe('localLogoutAction ends the server session', () => {
     await signOut()
 
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('endCurrentSessionAction', () => {
+  afterEach(() => {
+    jar.clear()
+    vi.unstubAllGlobals()
+    vi.mocked(removeServerCookie).mockClear()
+  })
+
+  it.each([
+    ['confirmed', 200, true],
+    ['not confirmed', 503, false],
+  ])('says whether the API ended the session: %s', async (_label, status, ended) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status }))
+    )
+    jar.set(env.auth.refreshCookieName, 'refresh-abc')
+
+    expect(await endCurrentSessionAction()).toBe(ended)
+    // The browser is signed out either way.
+    expect(removeServerCookie).toHaveBeenCalledWith(env.auth.cookieName)
+    expect(removeServerCookie).toHaveBeenCalledWith(env.auth.refreshCookieName)
   })
 })

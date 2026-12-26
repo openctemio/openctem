@@ -633,6 +633,10 @@ The connection test of both pages ([requirements](../specs/ai-model-list-and-win
   of several the person chooses. The name can always be typed; Azure has no list, because it would not hold the names of
   the deployments. The list is read like a question is sent: same address rules, sign-in and certificate authority, no
   redirect. Only names that could be saved are kept, at most 500.
+- can **read only the names** ([requirements](../specs/ai-model-field.md)): with `models_only` no question goes to a model,
+  so it costs nothing. The field "Model" of both forms does this once, when its list is opened, and again on request. It
+  is a test in every other way: permission, confirmation, address rules, stored key, limit of tries and audit event
+  (`models_only` in the row).
 - checks at an own address **whether a typical finding fits**, with a second question of about 3,000 tokens. Some
   servers cut a question that is too long without an error; the number of tokens they report shows it. `window` is
   `fits`, `too_small` or `not_checked` (the server reports no tokens, or did not answer in time). A real question also

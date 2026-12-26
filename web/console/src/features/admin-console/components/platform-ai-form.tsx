@@ -23,12 +23,13 @@ import {
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
 import { FieldError } from '@/features/shared/components/forms/field-error'
+import { AIFormatTaken, AITestNotes } from '@/features/shared/components/ai-connection-test'
 import {
-  AIFormatTaken,
-  AIModelNames,
-  AITestNotes,
+  AIModelField,
   useAIModels,
-} from '@/features/shared/components/ai-connection-test'
+  type AIModelsAnswer,
+} from '@/features/shared/components/ai-model-field'
+import { useShownErrors } from '@/features/shared/lib/use-shown-errors'
 import {
   changedOptions,
   connectionDraft,
@@ -146,7 +147,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     }
   })
   const showSavedChoice = choice.reset
-  const serverModels = useAIModels(provider, baseUrl)
+  const errors = useShownErrors()
+  const hideErrors = errors.reset
 
   // The provider the form starts from: the saved one, or the first offered
   // when none is saved yet. Compared against it, a fresh form is not dirty.
@@ -168,7 +170,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     setFormat('')
     setTested(undefined)
     showSavedChoice()
-  }, [settings, showSavedChoice])
+    hideErrors()
+  }, [settings, showSavedChoice, hideErrors])
   useEffect(reset, [reset])
 
   const compat = isOwnAddress(provider)
@@ -207,23 +210,23 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     headers.headers !== undefined ||
     key !== '' ||
     clearKey
-  // A server at one's own address: what is missing is named at its field.
-  const noModel = enabled && compat && model.trim() === ''
-  const noAddress = enabled && compat && baseUrl.trim() === ''
-  const incomplete =
-    enabled &&
-    (!provider ||
-      model.trim() === '' ||
-      (compat ? baseUrl.trim() === '' || keyAgain || headersAgain : !willHaveKey))
+  // What platform AI needs before it can be on.
+  const missing = {
+    provider: enabled && !provider,
+    address: enabled && compat && baseUrl.trim() === '',
+    key: enabled && provider !== '' && (compat ? keyAgain : !willHaveKey),
+    model: enabled && model.trim() === '',
+  }
+  const headersMissing = enabled && headersAgain
+  const incomplete = Object.values(missing).some(Boolean) || headersMissing
 
-  // What a test needs, turned on or not.
-  const untestable =
-    !provider ||
-    !validDraft(advanced) ||
-    // A server at an own address says itself which models it has.
-    (compat
-      ? baseUrl.trim() === '' || keyAgain || headersAgain
-      : model.trim() === '' || !willHaveKey)
+  /** What reading the models needs, turned on or not. */
+  const reachable =
+    provider !== '' &&
+    validDraft(advanced) &&
+    (compat ? baseUrl.trim() !== '' && !keyAgain && !headersAgain : willHaveKey)
+  // A server at an own address says itself which models it has.
+  const testable = reachable && (compat || model.trim() !== '')
 
   /** The connection on the page, to save and to test. */
   const connection = () => ({
@@ -237,6 +240,18 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     api_key: secretPatch(key, clearKey),
   })
 
+  const readModels = async (): Promise<AIModelsAnswer> => {
+    try {
+      const res = await testPlatformAI({ ...connection(), model: '', models_only: true })
+      return { models: res.models ?? [] }
+    } catch (e) {
+      return { problem: problemText(t, e) }
+    }
+  }
+  /** What is typed stays, also what was typed while the server answered. */
+  const fillModel = (name: string) => setModel((was) => (was.trim() === '' ? name : was))
+  const serverModels = useAIModels(connection(), readModels, fillModel)
+
   const test = async () => {
     setTesting(true)
     setTestFailed('')
@@ -246,7 +261,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
       const res = await testPlatformAI(connection())
       setTested(res)
       serverModels.keep(res.models)
-      if (res.model && model.trim() === '') setModel(res.model)
+      if (res.model) fillModel(res.model)
       if (!res.choose_model) toast.success(t('admin.ai.testOk', 'The provider answered'))
     } catch (e) {
       serverModels.keep(modelsOf(e))
@@ -257,6 +272,27 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
     } finally {
       setTesting(false)
     }
+  }
+
+  /** Asks for the reason, or says what is missing. */
+  const startSave = () => {
+    if (!incomplete) {
+      setConfirmOpen(true)
+      return
+    }
+    errors.showAll()
+    const at = missing.provider
+      ? 'provider'
+      : missing.address
+        ? choice.preset
+          ? 'part'
+          : 'base-url'
+        : missing.key
+          ? 'key'
+          : missing.model
+            ? 'model'
+            : ''
+    if (at) document.getElementById(`${id}-${at}`)?.focus()
   }
 
   const save = async (reason: string) => {
@@ -340,105 +376,127 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
         />
         <SettingsBlock>
           <SettingsFieldGrid>
-            <SettingsField id={`${id}-provider`} label={t('admin.ai.provider', 'Provider')}>
-              {(control) => (
-                <Select value={choice.value} onValueChange={choice.pick} disabled={!editable}>
-                  <SelectTrigger {...control}>
-                    <SelectValue placeholder={t('admin.ai.providerPick', 'Choose a provider')} />
-                  </SelectTrigger>
-                  <AIProviderOptions
-                    providers={settings.providers}
-                    label={(p) => (PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p)}
-                  />
-                </Select>
-              )}
-            </SettingsField>
-            <SettingsField
-              id={`${id}-model`}
-              label={t('admin.ai.model', 'Model')}
-              error={noModel ? t('settings.ai.source.modelMissing', 'Choose a model.') : undefined}
-            >
-              {(control) => (
-                <>
-                  <Input
-                    {...control}
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    disabled={!editable}
-                    autoComplete="off"
-                    spellCheck={false}
-                    list={serverModels.listId}
-                  />
-                  <AIModelNames from={serverModels} />
-                </>
-              )}
-            </SettingsField>
-            <SecretField
-              label={t('admin.ai.key', 'API key')}
-              isSet={settings.key_set && !targetChanged}
-              value={key}
-              onChange={setKey}
-              clear={clearKey}
-              onClear={setClearKey}
-              disabled={!editable || noKey}
-              help={
-                settings.key_set && targetChanged
-                  ? t(
-                      'admin.ai.keyNewProvider',
-                      'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
-                    )
-                  : compat
-                    ? t(
-                        'admin.ai.keyOptional',
-                        'Optional for this provider: a server inside your network may not need a key.'
-                      )
-                    : t(
-                        'admin.ai.keyHelp',
-                        'Write-only: encrypted on the server and never shown again.'
-                      )
-              }
-            />
-            <AIPresetFields
-              id={id}
-              choice={choice}
-              model={model}
-              required={enabled}
-              disabled={!editable}
-              className="flex flex-col gap-1.5"
-            />
-            {compat && !choice.preset && (
+            <div className="min-w-0" {...errors.watch('provider')}>
               <SettingsField
-                id={`${id}-base-url`}
-                label={t('admin.ai.baseUrl', 'Base URL')}
+                id={`${id}-provider`}
+                label={t('admin.ai.provider', 'Provider')}
                 error={
-                  noAddress
-                    ? t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')
+                  missing.provider && errors.shown('provider')
+                    ? t('settings.ai.source.providerMissing', 'Choose a provider.')
                     : undefined
-                }
-                hint={
-                  requestAddress(provider, baseUrl, model)
-                    ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
-                        address: requestAddress(provider, baseUrl, model),
-                      })
-                    : t(
-                        'admin.ai.baseUrlHelp',
-                        "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
-                      )
                 }
               >
                 {(control) => (
-                  <Input
-                    {...control}
-                    type="url"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    disabled={!editable}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
+                  <Select value={choice.value} onValueChange={choice.pick} disabled={!editable}>
+                    <SelectTrigger {...control}>
+                      <SelectValue placeholder={t('admin.ai.providerPick', 'Choose a provider')} />
+                    </SelectTrigger>
+                    <AIProviderOptions
+                      providers={settings.providers}
+                      label={(p) => (PROVIDER_LABEL[p] ? t(...PROVIDER_LABEL[p]) : p)}
+                    />
+                  </Select>
                 )}
               </SettingsField>
+            </div>
+            {choice.preset && (
+              <div className="min-w-0" {...errors.watch('address')}>
+                <AIPresetFields
+                  id={id}
+                  choice={choice}
+                  model={model}
+                  required={enabled && errors.shown('address')}
+                  disabled={!editable}
+                  className="flex flex-col gap-1.5"
+                />
+              </div>
             )}
+            {compat && !choice.preset && (
+              <div className="min-w-0" {...errors.watch('address')}>
+                <SettingsField
+                  id={`${id}-base-url`}
+                  label={t('admin.ai.baseUrl', 'Base URL')}
+                  error={
+                    missing.address && errors.shown('address')
+                      ? t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')
+                      : undefined
+                  }
+                  hint={
+                    requestAddress(provider, baseUrl, model)
+                      ? t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                          address: requestAddress(provider, baseUrl, model),
+                        })
+                      : t(
+                          'admin.ai.baseUrlHelp',
+                          "The server's API root, for example https://llm.example.com/v1. Works with Azure OpenAI, vLLM, Ollama, LiteLLM, OpenRouter and gateways."
+                        )
+                  }
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="url"
+                      value={baseUrl}
+                      onChange={(e) => setBaseUrl(e.target.value)}
+                      disabled={!editable}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
+                </SettingsField>
+              </div>
+            )}
+            <div className="min-w-0" {...errors.watch('key')}>
+              <SecretField
+                id={`${id}-key`}
+                label={t('admin.ai.key', 'API key')}
+                isSet={settings.key_set && !targetChanged}
+                value={key}
+                onChange={setKey}
+                clear={clearKey}
+                onClear={setClearKey}
+                disabled={!editable || noKey}
+                error={
+                  missing.key && errors.shown('key')
+                    ? keyAgain
+                      ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                      : t('settings.ai.source.keyMissing', 'Enter the API key.')
+                    : undefined
+                }
+                help={
+                  settings.key_set && targetChanged
+                    ? t(
+                        'admin.ai.keyNewProvider',
+                        'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
+                      )
+                    : compat
+                      ? t(
+                          'admin.ai.keyOptional',
+                          'Optional for this provider: a server inside your network may not need a key.'
+                        )
+                      : t(
+                          'admin.ai.keyHelp',
+                          'Write-only: encrypted on the server and never shown again.'
+                        )
+                }
+              />
+            </div>
+            <div className="min-w-0" {...errors.watch('model')}>
+              <AIModelField
+                id={`${id}-model`}
+                label={t('admin.ai.model', 'Model')}
+                value={model}
+                onChange={setModel}
+                models={serverModels}
+                ready={reachable}
+                disabled={!editable}
+                error={
+                  missing.model && errors.shown('model')
+                    ? t('settings.ai.source.modelMissing', 'Choose a model.')
+                    : undefined
+                }
+              />
+            </div>
             <SettingsField
               id={`${id}-allowed-models`}
               label={t('admin.ai.allowedModels', 'Allowed models')}
@@ -468,19 +526,12 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
             savedHeaders={savedHeaders}
             authorities={settings.authorities}
           />
-          {incomplete && (!compat || keyAgain || headersAgain) && (
+          {headersMissing && errors.shown('headers') && (
             <p className="text-dense text-destructive" role="alert">
-              {keyAgain
-                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : headersAgain
-                  ? t(
-                      'settings.aiConnection.headersAgain',
-                      'Enter the extra headers again, or remove them, under Advanced.'
-                    )
-                  : t(
-                      'admin.ai.incomplete',
-                      'Choose a provider and a model and set its key to turn platform AI on.'
-                    )}
+              {t(
+                'settings.aiConnection.headersAgain',
+                'Enter the extra headers again, or remove them, under Advanced.'
+              )}
             </p>
           )}
         </SettingsBlock>
@@ -501,10 +552,10 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
           <SettingsRow
             label={t('admin.ai.test', 'Test the connection')}
             hint={
-              // Said above already while platform AI is on.
-              keyAgain && !incomplete
+              // Once, when the form above says it already.
+              keyAgain && !(missing.key && errors.shown('key'))
                 ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : headersAgain && !incomplete
+                : headersAgain && !(headersMissing && errors.shown('headers'))
                   ? t(
                       'settings.aiConnection.headersAgain',
                       'Enter the extra headers again, or remove them, under Advanced.'
@@ -515,7 +566,7 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
                     )
             }
           >
-            <Button variant="outline" onClick={() => void test()} disabled={testing || untestable}>
+            <Button variant="outline" onClick={() => void test()} disabled={testing || !testable}>
               {testing && <Loader2 className="animate-spin" aria-hidden />}
               {t('admin.ai.testButton', 'Test')}
             </Button>
@@ -579,8 +630,8 @@ export function PlatformAIForm({ settings, canEdit, onSaved }: PlatformAIFormPro
       {canEdit && !locked && (
         <SettingsSaveBar
           dirty={dirty}
-          saveDisabled={incomplete || !validDraft(advanced)}
-          onSave={() => setConfirmOpen(true)}
+          saveDisabled={!validDraft(advanced)}
+          onSave={startSave}
           onDiscard={reset}
         />
       )}
