@@ -37,6 +37,9 @@ the same words, and an AI review is visible in the list and can be filtered.
   says whether Signals is shown.
 - **R5.** On a narrow frame the table drops Signals, then Why, then Due, then
   Severity.
+- **R24.** A phone card's first line is priority, severity and time left; its
+  last line is the id, the status and the exploit mark. Nothing the card said
+  before is lost.
 
 ### U3: less clutter
 
@@ -162,6 +165,7 @@ Vietnamese together.
 | R2, R4 | `web/src/features/findings/lib/__tests__/list-columns.test.ts` |
 | R3 | `list-columns.test.ts` (the line under the title) |
 | R5 | `list-columns.test.ts` (narrow frame), `web/e2e/specs/30-findings-triage-and-views.spec.ts` |
+| R24 | `web/src/features/findings/components/__tests__/finding-phone-card.test.tsx`, `web/e2e/specs/63-findings-phone-cards.spec.ts` |
 | R6 to R11 | `finding-row-menu` permission matrix, findings list e2e at 1440 and 390 px |
 | R12 to R14 | vocabulary test over the label sources, literal-text ratchet |
 | R15 to R17 | masked-value test (nothing clear before Show), permission test |
