@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { KeyValueList } from '@/features/shared'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { invalidateProxyPools, updateProxyPool, useScannerAddresses } from '../api/use-proxy-pools'
@@ -142,11 +143,11 @@ export function AssignPoolDialog({
             )}
           </DialogBody>
           <DialogFooter className="sm:flex-wrap">
-            {failed && (
-              <p role="alert" className="text-sm text-destructive max-sm:order-last sm:basis-full">
-                {failed}
-              </p>
-            )}
+            <FieldError
+              id="assign-pool-error"
+              error={failed}
+              className="max-sm:order-last sm:basis-full"
+            />
             <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
               {t('common.cancel', 'Cancel')}
             </Button>
