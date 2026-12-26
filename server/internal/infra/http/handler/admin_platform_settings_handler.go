@@ -1012,6 +1012,15 @@ type UpdatePlatformAIRequest struct {
 	Version int     `json:"version"`
 }
 
+// TestPlatformAIRequest is what a connection test uses instead of the stored values.
+type TestPlatformAIRequest struct {
+	UpdatePlatformAIRequest
+	// ModelsOnly reads the names of the provider's models and asks no model a
+	// question; model and allowed_models play no part. The answer has choose_model, and
+	// no models when the server has no list.
+	ModelsOnly bool `json:"models_only"`
+}
+
 func (h *AdminPlatformSettingsHandler) aiResponse(ctx context.Context, s platformai.Settings) PlatformAIResponse {
 	allow, policyVersion := true, 0
 	if p, err := h.AI.GetOrgPolicy(ctx); err == nil {
@@ -1201,11 +1210,11 @@ type TestPlatformAIResponse struct {
 
 // TestPlatformAI sends one minimal request with the values of the form.
 // @Summary      Test the platform AI connection
-// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
+// @Description  Sends one short question to the provider, whether or not platform AI is on, and reads which models it has; a server at an own address also gets one long question, and needs no model to be tested. With models_only it reads only the names of the models and sends no question. No finding data is sent. It works with the values of the body, checked like a save and not stored (enabled, reason and version are not used), or with the stored ones when there is no body. The stored key and extra headers go only to the destination they were entered for; for another one they are needed again. When it fails, details.problem names what is wrong and details.models the models of the server when it lacks the one asked for and details.format the provider that answers at an own address when the one sent does not (not searched with a stored key or header); the provider's answer is not returned. Super admin with a confirmation, which later tests in its window do not ask again. At most 3 tests at once, then one every 5 seconds. Audited.
 // @Tags         Admin System
 // @Accept       json
 // @Produce      json
-// @Param        request  body      UpdatePlatformAIRequest  false  "Values to test"
+// @Param        request  body      TestPlatformAIRequest  false  "Values to test"
 // @Success      200  {object}  TestPlatformAIResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error
@@ -1220,11 +1229,12 @@ func (h *AdminPlatformSettingsHandler) TestPlatformAI(w http.ResponseWriter, r *
 	}
 	var in *platformai.Input
 	if r.ContentLength != 0 {
-		var req UpdatePlatformAIRequest
+		var req TestPlatformAIRequest
 		if !decodeSettingUpTo(w, r, &req, maxAISettingsBody) {
 			return
 		}
 		typed := req.input()
+		typed.ModelsOnly = req.ModelsOnly
 		in = &typed
 	}
 	extendWriteTime(w, llm.MaxCheckTime)
