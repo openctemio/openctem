@@ -130,18 +130,6 @@ export function ScanRunsTab({ notices }: { notices?: ReactNode }) {
   )
 }
 
-/** A filter value with its count at the row's end (the phone filter sheet). */
-function CountedLabel({ label, count }: { label: string; count?: number }) {
-  return (
-    <span className="flex min-w-0 items-center justify-between gap-2">
-      <span className="min-w-0 truncate">{label}</span>
-      {count !== undefined && (
-        <span className="shrink-0 tabular-nums text-muted-foreground">{formatNumber(count)}</span>
-      )}
-    </span>
-  )
-}
-
 function ScanRunsTable({ notices }: { notices?: ReactNode }) {
   const { t } = useTranslation()
   // One list per route (/scans/runs), so plain page / per_page / sort and
@@ -573,50 +561,14 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
 
   // Filters are single-valued in the list's URL, so each section behaves like
   // a radio group: ticking an option replaces the previous one, unticking
-  // returns to the default. `withSelects`: the phone sheet also holds Origin
-  // and Status (the toolbar's two selects), with the counters of the metric
-  // strip; the Add filter popover holds only what the toolbar does not
-  // already show.
-  const facetPanel = (withSelects: boolean) => (
+  // returns to the default. `inSheet`: Clear all of the phone sheet also
+  // resets Origin and Status, which the toolbar lends to the sheet's top
+  // (never drawn here as well: it would show twice).
+  const facetPanel = (inSheet: boolean) => (
     <FacetPanel
-      activeCount={withSelects ? activeFiltersCount : chipList.length}
-      onClearAll={withSelects ? clearFilters : clearChipFilters}
+      activeCount={inSheet ? activeFiltersCount : chipList.length}
+      onClearAll={inSheet ? clearFilters : clearChipFilters}
     >
-      {withSelects && (
-        <FacetSection
-          title={t('scans.runs.filterOrigin')}
-          selectedCount={originFilter !== DEFAULT_RUN_ORIGIN ? 1 : 0}
-        >
-          {RUN_ORIGIN_FILTERS.map((f) => (
-            <FacetOption
-              key={f.value}
-              label={t(`scans.runOriginFilter.${f.value}`)}
-              checked={originFilter === f.value}
-              onCheckedChange={(on) => setFilter('origin', on ? f.value : DEFAULT_RUN_ORIGIN)}
-            />
-          ))}
-        </FacetSection>
-      )}
-      {withSelects && (
-        <FacetSection
-          title={t('scans.runs.colStatus')}
-          selectedCount={statusFilter !== 'all' ? 1 : 0}
-        >
-          {RUN_STATUS_FILTERS.filter((f) => f.value !== 'all').map((f) => (
-            <FacetOption
-              key={f.value}
-              label={
-                <CountedLabel
-                  label={t(`scans.runStatus.${f.value}`)}
-                  count={statusCount(f.value)}
-                />
-              }
-              checked={statusFilter === f.value}
-              onCheckedChange={(on) => setStatus(on ? f.value : 'all')}
-            />
-          ))}
-        </FacetSection>
-      )}
       <FacetSection
         title={t('scans.runs.kind', 'Kind')}
         selectedCount={kindFilter !== 'all' ? 1 : 0}
@@ -667,7 +619,7 @@ function ScanRunsTable({ notices }: { notices?: ReactNode }) {
   const toolbarStart = (
     <>
       <AddFilterPanel>{facetPanel(false)}</AddFilterPanel>
-      {!isPhone && selects}
+      {selects}
     </>
   )
 
