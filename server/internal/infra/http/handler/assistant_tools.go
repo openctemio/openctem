@@ -186,6 +186,7 @@ var areaNames = map[string]string{
 	string(permission.ScopeRead):                "scope",
 	string(permission.AttackPathsRead):          "attack paths",
 	string(permission.ComplianceFrameworksRead): "compliance",
+	string(permission.RemediationRead):          "remediation tasks",
 	string(permission.PentestCampaignsRead):     "pentest campaigns",
 	string(permission.PentestFindingsRead):      "pentest findings",
 	string(permission.PentestRetestsRead):       "pentest retests",
