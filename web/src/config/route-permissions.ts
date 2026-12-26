@@ -74,10 +74,6 @@ export const routePermissions: Record<string, RoutePermissionConfig> = {
     permission: Permission.AssetsRead,
     module: Module.AttackSurface,
   },
-  '/exposure-chains': {
-    permission: Permission.AttackPathsRead,
-    module: Module.AttackSurface,
-  },
   '/attack-paths': {
     permission: Permission.AttackPathsRead,
     module: Module.AttackSurface,

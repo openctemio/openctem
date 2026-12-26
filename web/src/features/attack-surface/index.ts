@@ -16,7 +16,7 @@ export type {
 } from './hooks/use-attack-path-detail'
 
 // Components
-export { PathGraph, EASMOverview } from './components'
+export { EASMOverview } from './components'
 export { useEASMSummary } from './hooks/use-easm-summary'
 export { EASMReviewQueue } from './components/easm-review-queue'
 export { EASMDecidePanel } from './components/easm-decide-panel'
@@ -33,7 +33,6 @@ export { usePosture } from './hooks/use-posture'
 export { EASMDiscovery } from './components/easm-discovery'
 export { AttackSurfaceSectionTabs } from './components/attack-surface-section-tabs'
 export { useEASMReviewQueue, useDecideReviewBatch } from './hooks/use-easm-review'
-export type { PathGraphNode, PathGraphPath, PathNodeRole } from './components'
 
 export { useExposureChains } from './hooks/use-exposure-chains'
 export type {

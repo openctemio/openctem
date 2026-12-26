@@ -51,7 +51,6 @@ import {
   Zap,
   // Template & Secret Store icons
   // Attack path icons
-  Route,
   Waypoints,
   // CTEM section-header icons (sidebar-07 collapsible group headers)
   Goal,
@@ -388,15 +387,10 @@ const coreSidebarData: SidebarData = {
       cluster: 'cycle',
       items: [
         {
-          title: 'Exposure chains',
-          url: '/exposure-chains',
-          icon: Route,
-          permission: Permission.AttackPathsRead,
-          module: 'attack_surface',
-        },
-        {
           title: 'Attack paths',
           url: '/attack-paths',
+          // The page's former name still finds it.
+          keywords: ['exposure chains'],
           icon: Waypoints,
           permission: Permission.AttackPathsRead,
           module: 'attack_surface',

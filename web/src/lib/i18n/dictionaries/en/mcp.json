@@ -267,7 +267,7 @@
   "mcp.scope.findings.short": "Findings",
   "mcp.scope.findings.title": "Read findings, vulnerabilities, priorities and remediation groups",
   "mcp.scope.paths.short": "Attack paths",
-  "mcp.scope.paths.title": "Read attack paths and exposure chains",
+  "mcp.scope.paths.title": "Read attack paths",
   "mcp.scope.pentest.short": "Pentest",
   "mcp.scope.pentest.title": "Read pentest campaigns, findings, retests and templates",
   "mcp.scope.pentestDraft.short": "Pentest drafts",

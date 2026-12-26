@@ -157,12 +157,12 @@ async function fetchPathDetail(url: string): Promise<AttackPathDetail> {
   return transformPathDetail(await get<PathDetailResponse>(url))
 }
 
-/** The attack paths to one asset; no request without a target or assets:read. */
+/** The attack paths to one asset; no request without a target or attack_surface:paths:read. */
 export function useAttackPathDetail(assetId: string | null | undefined) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
   const key =
-    currentTenant && can(Permission.AssetsRead) && assetId
+    currentTenant && can(Permission.AttackPathsRead) && assetId
       ? `/api/v1/attack-surface/attack-paths/${encodeURIComponent(assetId)}`
       : null
   const { data, error, isLoading, mutate } = useSWR<AttackPathDetail>(key, fetchPathDetail, {

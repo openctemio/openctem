@@ -61,6 +61,23 @@ describe('NavPinned current row', () => {
     expect(link).not.toHaveAttribute('data-current')
   })
 
+  it('a pin of a page that moved shows the page it moved to, once', () => {
+    vi.mocked(usePathname).mockReturnValue('/assets')
+    pins = [{ kind: 'page', ref: '/exposure-chains' }]
+    const { unmount } = renderPins()
+    expect(screen.getByRole('link', { name: 'Attack paths' })).toHaveAttribute(
+      'href',
+      '/attack-paths'
+    )
+    unmount()
+    pins = [
+      { kind: 'page', ref: '/exposure-chains' },
+      { kind: 'page', ref: '/attack-paths' },
+    ]
+    renderPins()
+    expect(screen.getAllByRole('link', { name: 'Attack paths' })).toHaveLength(1)
+  })
+
   it('a pin elsewhere is neither filled nor current', () => {
     vi.mocked(usePathname).mockReturnValue('/assets')
     pins = [{ kind: 'page', ref: '/findings' }]
