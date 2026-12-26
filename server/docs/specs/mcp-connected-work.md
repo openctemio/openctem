@@ -137,10 +137,6 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R3, R4 | `internal/server`: `TestMCP_RequestKeepsTwoPeopleAndDataScope` |
 | R5 | `internal/infra/http/handler`: `TestProposeForAPersonWhoMayOnlyAskForADecision`; `pkg/domain/mcpoauth`: `TestScopesFor` |
 | R6 | `internal/infra/http/handler`: `TestProposeAsksForTheScopeOfWhoeverMayRequest` |
-<<<<<<< HEAD
-| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAIAgentRouteListRefusesMistakes` |
-||||||| b0c947a07c
-<<<<<<< HEAD
 | R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAIAgentRouteListRefusesMistakes` |
 | R9, R10, R11, R12 | `internal/server`: `TestMCP_FindingPartsStayInsideWhatTheCallerMayRead` |
 | R10 to R13 | `internal/infra/http/handler`: `TestGetFindingReadsNoPartOfAHiddenFinding`, `TestGetFindingNamesWhatItLeavesOut`, `TestGetFindingKeepsTheRestWhenAPartFails` |
@@ -149,15 +145,3 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R19, R20, R21 | `internal/server`: `TestMCP_TasksStayInsideWhatTheCallerMayRead`, `TestMCP_TasksHaveTheirOwnScope`; `internal/infra/http/handler`: `TestListTasksArguments` |
 | R22, R23 | `internal/server`: `TestMCP_StatusOfARequest`, `TestMCP_StatusOfAConfirmationIsForItsConnection` |
 | R24, R25 | `internal/infra/http/handler`: `TestNegotiateProtocol`, `TestProtocolHeader` |
-||||||| 2a4d3e997c
-<<<<<<< HEAD
-||||||| b0c947a07c
-=======
-||||||| 8abc3e8afc
-| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAIAgentRouteListRefusesMistakes` |
-=======
-| R7, R8 | `internal/infra/http/handler`: `TestEveryRouteHasAnAIAgentDecision`, `TestAIAgentRouteListRefusesMistakes` |
->>>>>>> fix/mcp-request-permission
-=======
->>>>>>> feat/mcp-tasks-status
->>>>>>> feat/mcp-read-work
