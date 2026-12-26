@@ -35,6 +35,7 @@ vi.mock('next/navigation', () => ({
 import { useEffect } from 'react'
 import { SWRConfig, useSWRConfig } from 'swr'
 import { bindEpochMutate } from '@/lib/swr-mutate'
+import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import { Answer } from '../components/answer'
 import { AssistantCorner } from '../components/assistant-corner'
 import { AssistantProvider } from '../components/assistant-provider'
@@ -123,8 +124,8 @@ describe('assistant panel', () => {
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
   })
 
-  it.each(['no_model', 'ai_off', 'assistant_off'] as const)(
-    'shows nothing to a member while it is not set up (%s)',
+  it.each(['no_model', 'ai_off', 'assistant_off', 'no_ai_access'] as const)(
+    'shows nothing to a member who cannot ask (%s)',
     async (reason) => {
       show({ enabled: false, reason, can_configure: false })
       await waitFor(() => expect(get).toHaveBeenCalled())
@@ -515,6 +516,19 @@ describe('assistant panel', () => {
     expect(JSON.parse(csrfFetch.mock.calls[1][1].body)).toEqual({ question: 'b' })
   })
 
+  it.each([
+    ['14 days and a half', 14.5],
+    ['a day and a half', 1.5],
+    ['late by two days and a half', -2.5],
+  ])('tells the time left as the findings list does: %s', async (_name, days) => {
+    const due = new Date(Date.now() + days * 86_400_000).toISOString()
+    const answer = await showAnswer({ citations: [{ ...finding(1), row: true, due }] })
+    const list = render(<SlaDueChip status="on_track" deadline={due} />).container
+    const words = list.querySelector('[data-slot=sla-countdown]')!.lastChild!.textContent!
+    expect(words).toMatch(/\d+ (day|hour)/)
+    expect(within(answer).getByTestId('assistant-rows').textContent).toContain(words)
+  })
+
   it('does not show a failed read as a read', async () => {
     const answer = await showAnswer({
       steps: [{ tool: 'get_finding', error: 'invalid_argument' }, { tool: 'finding_stats' }],
@@ -561,7 +575,7 @@ describe('assistant panel', () => {
     expect(within(answer).queryByTestId('assistant-sources')).toBeNull()
     expect(
       within(answer)
-        .getByRole('link', { name: 'Open these 30 findings in the list' })
+        .getByRole('link', { name: 'Open all 30 findings in the list' })
         .getAttribute('href')
     ).toBe('/findings?state=open')
   })
