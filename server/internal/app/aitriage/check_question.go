@@ -42,6 +42,8 @@ type QuestionEvidence struct {
 	// Missing says why a part is not there: "off" (the switch of the connection),
 	// "class" (the data level), or another reason.
 	Missing map[aipolicy.Field]string
+	// Recorded counts what is stored, sent or not. nil: that cannot be told.
+	Recorded func(ctx context.Context) (int, error)
 }
 
 // EvidenceReader reads it. An error means that nothing may be sent.
@@ -70,16 +72,23 @@ var errNoVerdicts = errors.New("AI check: the answers cannot be stored")
 // check does, so it never takes over a check's answer.
 const checkInput = "check:"
 
+// readEvidence reads what a scanner recorded about the finding, as far as the
+// connection may get it. An error means that nothing may be sent.
+func (s *AITriageService) readEvidence(ctx context.Context, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection) (QuestionEvidence, error) {
+	if s.evidence == nil {
+		return QuestionEvidence{}, nil
+	}
+	hosts, err := s.assetNames(ctx, f.TenantID(), f)
+	if err != nil {
+		return QuestionEvidence{}, err
+	}
+	return s.evidence.ForQuestion(ctx, f, conn, ceiling, hosts)
+}
+
 func (s *AITriageService) questionOf(ctx context.Context, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, m *aimask.Masker) (*aiquestion.Question, QuestionEvidence, error) {
-	var e QuestionEvidence
-	if s.evidence != nil {
-		hosts, err := s.assetNames(ctx, f.TenantID(), f)
-		if err != nil {
-			return nil, e, err
-		}
-		if e, err = s.evidence.ForQuestion(ctx, f, conn, ceiling, hosts); err != nil {
-			return nil, e, err
-		}
+	e, err := s.readEvidence(ctx, f, ceiling, conn)
+	if err != nil {
+		return nil, e, err
 	}
 	q, err := aiquestion.New(aiquestion.Input{Finding: f, Ceiling: ceiling, Masker: m, Evidence: e.Texts, Notes: e.Notes,
 		Suspicious: e.Suspicious, Parameter: e.Parameter, Enough: e.Enough})
@@ -132,7 +141,7 @@ func (s *AITriageService) answerCheck(ctx context.Context, run *aitriagedom.Tria
 	if a.Verdict != aicheck.CannotTell && aicheck.AskTwice(string(f.Severity()), f.IsInKEV()) {
 		// The same question again: nothing in it tells of the first answer. It is
 		// built anew, so that it is masked by the setting as it is now.
-		again, err := s.newTriageMasker(ctx, run.TenantID(), f, ceiling, conn)
+		again, _, err := s.newTriageMasker(ctx, run.TenantID(), f, ceiling, conn)
 		if err != nil {
 			s.logger.Error("AI check: masking not available for the second question", "error", err, "result_id", run.ID().String())
 			return fail(FailInternal)
@@ -181,7 +190,7 @@ func (s *AITriageService) groundFor(ctx context.Context, f *vulnerability.Findin
 		return nil, aitriagedom.NotFiledNoEvidence
 	}
 	// Masked by the setting as it is now.
-	m, err := s.newTriageMasker(ctx, f.TenantID(), f, ceiling, conn)
+	m, _, err := s.newTriageMasker(ctx, f.TenantID(), f, ceiling, conn)
 	if err != nil {
 		s.logger.Error("AI triage: masking not available for the evidence", "error", err, "finding_id", f.ID().String())
 		return nil, aitriagedom.NotFiledNoAnswer
@@ -302,7 +311,7 @@ func (s *AITriageService) describe(ctx context.Context, tenantID shared.ID, f *v
 	} else if err != nil {
 		return it, err
 	}
-	m, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
+	m, _, err := s.maskerWithKey(ctx, tenantID, f, ceiling, conn, make([]byte, aimask.KeySize))
 	if err != nil {
 		return it, err
 	}

@@ -191,3 +191,38 @@ func TestEASMSummaryTopRisksGroupIdenticalIssues(t *testing.T) {
 		t.Errorf("scoped top risks = %+v", s.TopRisks)
 	}
 }
+
+// A public service is exposed whether or not a source also set the flag; a
+// private, archived or another organization's one is not counted.
+func TestEASMSummary_ExposedServicesByTheOneRule_DB(t *testing.T) {
+	db := openSensorDB(t)
+	ctx := context.Background()
+	tenant, other := seedTestTenant(ctx, t, db), seedTestTenant(ctx, t, db)
+	now := time.Now().UTC()
+	for name, c := range map[string]struct {
+		tenant   shared.ID
+		exposure string
+		flag     bool
+		status   string
+	}{
+		"192.0.2.1:443": {tenant, "public", false, "active"},
+		"192.0.2.2:443": {tenant, "unknown", true, "active"},
+		"192.0.2.3:443": {tenant, "public", true, "active"},
+		"192.0.2.4:443": {tenant, "private", false, "active"},
+		"192.0.2.5:443": {tenant, "public", false, "archived"},
+		"192.0.2.6:443": {other, "public", false, "active"},
+	} {
+		id := seedSurfaceAsset(ctx, t, db, c.tenant, name, "service", now)
+		if _, err := db.ExecContext(ctx, `UPDATE assets SET exposure = $2, is_internet_accessible = $3, status = $4 WHERE id = $1`,
+			id, c.exposure, c.flag, c.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := NewEASMSummaryRepository(&DB{DB: db}).Summary(ctx, tenant, nil, now, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.ExposedServices != 3 {
+		t.Errorf("%d exposed services, want 3", d.ExposedServices)
+	}
+}

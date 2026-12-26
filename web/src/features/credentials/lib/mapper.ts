@@ -33,7 +33,10 @@ const severityToRiskScore: Record<string, number> = {
  * own instead of riding on an asset's property schema.
  */
 export interface CredentialLeakDetails {
+  /** The kind of source (data_breach, stealer_log); the page translates it. */
   source: string
+  /** What the source is called (a breach service, a feed), or empty. */
+  sourceName: string
   username: string
   /** When the leak happened (details.breach_date), empty when the import did not say. */
   leakDate: string
@@ -79,6 +82,20 @@ function breachDateOf(details: Record<string, unknown>): string {
   return Number.isNaN(new Date(day).getTime()) ? '' : day
 }
 
+/**
+ * The kind and the name of a leak's source. The API says them apart; a row
+ * from an older server has both in one text ("data_breach - HIBP").
+ */
+export function leakSourceOf(credential: ApiCredential): { kind: string; name: string } {
+  const text = credential.source ?? ''
+  if (credential.source_type)
+    return { kind: credential.source_type, name: credential.source_name ?? '' }
+  const cut = text.indexOf(' - ')
+  return cut > 0
+    ? { kind: text.slice(0, cut), name: text.slice(cut + 3) }
+    : { kind: text, name: '' }
+}
+
 /** A credential leak shaped like an asset row, so the shared table components render it. */
 export type CredentialLeakRow = Omit<Asset, 'metadata'> & { metadata: CredentialLeakDetails }
 
@@ -97,7 +114,7 @@ export function mapCredentialToAsset(credential: ApiCredential): CredentialLeakR
   // The Asset view model requires them, so defaults belong here rather than in a
   // hand-written type that simply asserted they are always present.
   const credType = credential.credential_type ?? ''
-  const source = credential.source ?? ''
+  const source = leakSourceOf(credential)
   const severity = credential.severity ?? ''
   const state = credential.state ?? ''
   const firstSeen = credential.first_seen_at ?? ''
@@ -107,7 +124,7 @@ export function mapCredentialToAsset(credential: ApiCredential): CredentialLeakR
     id: credential.id ?? '',
     type: 'credential',
     name: credential.identifier ?? '',
-    description: `${credType} from ${source}`,
+    description: `${credType} from ${source.name || source.kind}`,
     // The severity as the API returned it; info has no asset-criticality twin.
     criticality: severity === 'info' || !severity ? 'none' : (severity as CriticalityLevel),
     status: stateToStatus[state] || 'active',
@@ -121,7 +138,8 @@ export function mapCredentialToAsset(credential: ApiCredential): CredentialLeakR
       ? { [severity]: 1 }
       : {},
     metadata: {
-      source,
+      source: source.kind,
+      sourceName: source.name,
       username: username || email,
       leakDate: breachDateOf(details),
       severity,
