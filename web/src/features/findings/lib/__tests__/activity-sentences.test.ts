@@ -11,7 +11,7 @@ import { en } from '@/lib/i18n/dictionaries/en'
 import { vi as viDict } from '@/lib/i18n/dictionaries/vi'
 import { mapActivity } from '../../api/use-finding-activities-api'
 import { activityReasonText } from '../activity-reasons'
-import { describeFindingEvent } from '../finding-activity-items'
+import { describeFindingEvent, toFindingActivityItems } from '../finding-activity-items'
 
 const SERVER = resolve(process.cwd(), '../server')
 const tEn = (k: string, f?: string, v?: TranslateVars) => translate(en, k, f, v, 'en')
@@ -142,6 +142,8 @@ describe('finding timeline', () => {
     const inVi = describeFindingEvent(entry(type), tVi)
     expect(inEn, type).not.toBeNull()
     expect(inEn!.summary).not.toMatch(/_/)
+    // The neutral sentence is for types of a newer server only.
+    expect(inEn!.summary, type).not.toBe('changed this finding')
     if (type.includes('_')) expect(inEn!.summary).not.toBe(type.replace(/_/g, ' '))
     // Retest and evidence entries are still English only (retest-activity.ts).
     if (!/^(retest_|evidence_revealed)/.test(type)) expect(inVi!.summary).not.toBe(inEn!.summary)
@@ -173,7 +175,34 @@ describe('finding timeline', () => {
     expect(describeFindingEvent(entry('resolved', { reason: 'brand_new_code' }), tEn)!.detail).toBe(
       undefined
     )
-    expect(describeFindingEvent(entry('brand_new_type'), tEn)).toBeNull()
     expect(activityReasonText('Fixed in build 12', tEn)).toBe('Fixed in build 12')
   })
+
+  it.each([
+    ['English', tEn, 'changed this finding'],
+    ['Vietnamese', tVi, 'đã thay đổi phát hiện này'],
+  ])('keeps an entry of a type it does not know, in %s', (_, t, sentence) => {
+    const items = toFindingActivityItems(
+      [entry('brand_new_type', { reason: 'brand_new_code' })],
+      [],
+      { t }
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      kind: 'event',
+      at: '2026-12-26T07:15:54Z',
+      summary: sentence,
+    })
+    expect(items[0].actor.name).toBeTruthy()
+    expect(JSON.stringify(items)).not.toMatch(/brand.new/)
+  })
+
+  it.each(['retest_requested', 'retest_completed', 'evidence_revealed'])(
+    'keeps a %s entry that has no text',
+    (type) => {
+      const bare = { ...entry(type), type: 'verified' as const, content: undefined }
+      bare.metadata = { activityType: type }
+      expect(toFindingActivityItems([bare], [], { t: tEn })).toHaveLength(1)
+    }
+  )
 })

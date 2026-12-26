@@ -132,9 +132,10 @@ panel also reads the first page once a minute (`use-newest-activities.ts`):
 
 Every entry is a sentence in the reader's language. The server's codes are
 worded in `features/findings/lib/finding-activity-items.ts` (entry types) and
-`activity-reasons.ts` (reasons); a code without a sentence shows nothing, and
-`activity-sentences.test.ts` reads the server's sources and fails when it can
-write one that has none.
+`activity-reasons.ts` (reasons). An entry of an unknown type stays in the
+history as "changed this finding", with its actor and time; an unknown reason is
+left out. `activity-sentences.test.ts` reads the server's sources and fails when
+it can write a code that has no sentence of its own.
 
 New items never move what you are reading. At the bottom, the feed follows
 them; scrolled up, a floating **"N new ↓"** pill appears instead. A polite live

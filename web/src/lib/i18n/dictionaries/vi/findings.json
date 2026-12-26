@@ -23,6 +23,7 @@
   "findings.activity.event.assignedTo": "đã giao cho {who}",
   "findings.activity.event.autoReopened": "đã mở lại (một lượt quét thấy lại)",
   "findings.activity.event.autoResolved": "đã tự động đóng (lượt quét mới nhất không còn thấy)",
+  "findings.activity.event.changedFinding": "đã thay đổi phát hiện này",
   "findings.activity.event.commentDeleted": "đã xóa một bình luận",
   "findings.activity.event.decisionKept": "đã xem lại quyết định và giữ nguyên",
   "findings.activity.event.decisionReview": "đã đề nghị xem lại quyết định",

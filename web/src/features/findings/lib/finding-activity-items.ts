@@ -234,7 +234,8 @@ function keptOpenEvent(m: Record<string, unknown>, t: ActivityT): EventText | nu
   }
 }
 
-/** The one-line wording of a finding event, without the actor. */
+/** The one-line wording of a finding event, without the actor. Null only for an
+ * edited comment, which says so itself. */
 export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText | null {
   const raw = str(a.metadata?.activityType) ?? a.type
   const m = a.metadata ?? {}
@@ -629,17 +630,12 @@ export function describeFindingEvent(a: Activity, t: ActivityT = enT): EventText
         detail: reason,
       }
     }
-    case 'evidence_revealed':
-    case 'retest_requested':
-    case 'retest_completed': {
-      // Worded where the API answer is read (retest-activity.ts).
-      const said = str(a.content)
-      return said ? { icon: RefreshCw, summary: said } : null
-    }
     default: {
-      // A type this version does not know: its own text, never the code.
-      const said = str(a.content)
-      return said ? { icon: RefreshCw, summary: said } : null
+      // Retest and evidence entries bring their text (retest-activity.ts). A type
+      // without one is still history: it gets a neutral sentence, never the code.
+      const summary =
+        str(a.content) ?? t('findings.activity.event.changedFinding', 'changed this finding')
+      return { icon: RefreshCw, summary }
     }
   }
 }

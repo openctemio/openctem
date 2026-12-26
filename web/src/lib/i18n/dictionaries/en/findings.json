@@ -23,6 +23,7 @@
   "findings.activity.event.assignedTo": "assigned it to {who}",
   "findings.activity.event.autoReopened": "reopened it (found again in a scan)",
   "findings.activity.event.autoResolved": "resolved it automatically (not found in the latest scan)",
+  "findings.activity.event.changedFinding": "changed this finding",
   "findings.activity.event.commentDeleted": "deleted a comment",
   "findings.activity.event.decisionKept": "looked at the decision again and kept it",
   "findings.activity.event.decisionReview": "asked a person to look at the decision again",
