@@ -63,6 +63,18 @@ async function markDefects(page: Page) {
   )
 }
 
+/** A comment's time that wraps starts under the name, not under the avatar. */
+async function strayTimes(page: Page) {
+  return page.locator('article header').evaluateAll((headers) =>
+    headers.flatMap((h) => {
+      const name = h.querySelector('[data-testid="via-line"]')?.getBoundingClientRect()
+      const time = h.querySelector('time')?.getBoundingClientRect()
+      if (!name || !time) return [`no name or time: ${h.textContent}`]
+      return time.left < name.left - 0.5 ? [`time left of the name: ${h.textContent}`] : []
+    })
+  )
+}
+
 for (const size of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'phone', width: 390, height: 844 },
@@ -137,6 +149,11 @@ for (const size of [
       await lines.first().scrollIntoViewIfNeeded()
       await shot(page, info, `${size.name}-4-activity`)
       expect.soft(await defects(page, '[role="dialog"]'), 'Activity panel').toEqual([])
+      expect.soft(await strayTimes(page)).toEqual([])
+      // The reaction buttons, as a person with a mouse sees them.
+      await panel.getByRole('article').last().hover()
+      await shot(page, info, `${size.name}-5-actions`)
+      expect.soft(await defects(page, '[role="dialog"]'), 'comment actions').toEqual([])
       expect.soft(await markDefects(page)).toEqual([])
     }
   )

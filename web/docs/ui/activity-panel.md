@@ -94,6 +94,9 @@ cross-spawn ReDoS · 3 comments
 
 - A person's comment is a **card**: avatar, name, time, "edited", the
   Internal badge, the body, attachments, reactions.
+  Whatever wraps in the header starts under the name, not under the avatar. With
+  a mouse the action bar stands in the space above the text and never covers it;
+  on touch only "⋯" stands on the card's edge, and the header keeps room for it.
 - Everything else (status, severity and assignee changes, scan detections, SLA
   warnings, AI triage, ticket links) is **one line** with a small icon, worded
   without jargon: "Status Confirmed → In progress", "Trivy recorded this

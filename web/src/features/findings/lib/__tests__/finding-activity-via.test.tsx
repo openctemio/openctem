@@ -143,6 +143,40 @@ describe('who wrote a comment', () => {
   })
 })
 
+describe('the header of a comment with a long name', () => {
+  const card = () => {
+    const c = comment({ via: { ...claude, name: 'Desktop assistant of the platform team' } })
+    const item = toFindingActivityItems([], [c])[0] as ActivityCommentItem
+    render(<CommentCard item={item} onToggleReaction={vi.fn()} />)
+    return screen.getByRole('article')
+  }
+
+  it('the time wraps under the name, not under the avatar', () => {
+    const header = card().querySelector('header')!
+    const [avatar, words] = Array.from(header.children)
+    expect(header.children).toHaveLength(2)
+    expect(avatar).toHaveTextContent('LH')
+    expect(words).toContainElement(screen.getByTestId('via-line'))
+    expect(words).toContainElement(header.querySelector('time'))
+  })
+
+  it('a long name without an application wraps too, it is not cut', () => {
+    const name = 'someone-with-a-very-long-address@example.com'
+    const item = toFindingActivityItems([], [comment({ author_name: name })])[0]
+    render(<CommentCard item={item as ActivityCommentItem} />)
+    expect(screen.getByText(name)).toHaveClass('break-words')
+    expect(screen.getByText(name)).not.toHaveClass('truncate')
+  })
+
+  it('with a mouse the action bar stands above the text; on touch the header keeps room for it', () => {
+    const article = card()
+    const bar = article.querySelector('[data-slot="comment-actions"]')!
+    expect(bar).toContainElement(screen.getByRole('button', { name: 'Add reaction' }))
+    expect(bar).toHaveClass('[@media(hover:hover)]:bottom-full', '[@media(hover:hover)]:top-auto')
+    expect(article.querySelector('header')).toHaveClass('pe-16', '[@media(hover:hover)]:pe-0')
+  })
+})
+
 describe('the short forms name the AI in words', () => {
   const run = [1, 2, 3, 4, 5].map((n) =>
     event(status({ id: `a${n}`, via: claude, createdAt: `2026-05-11T10:0${n}:00Z` }))

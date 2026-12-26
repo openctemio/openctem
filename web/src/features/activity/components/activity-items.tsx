@@ -352,89 +352,93 @@ export function CommentCard({
         className
       )}
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pe-16">
-        {/* One group: a long name wraps beside the avatar, not under it. */}
-        <span className="flex max-w-full min-w-0 items-start gap-2">
-          <Avatar className="size-6">
-            <AvatarFallback className="text-cap font-medium">
-              {actorInitials(item.actor)}
-            </AvatarFallback>
-          </Avatar>
-          <span className={cn('min-w-0 py-0.5 text-sm font-medium', !item.actor.via && 'truncate')}>
+      {/* On touch the end keeps room for "⋯"; with a mouse the bar stands above. */}
+      <header className="flex min-w-0 items-start gap-2 pe-16 [@media(hover:hover)]:pe-0">
+        <Avatar className="size-6">
+          <AvatarFallback className="text-cap font-medium">
+            {actorInitials(item.actor)}
+          </AvatarFallback>
+        </Avatar>
+        {/* One column beside the avatar: whatever wraps starts under the name. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="max-w-full min-w-0 py-0.5 text-sm font-medium break-words">
             <ActorName actor={item.actor} />
           </span>
-        </span>
-        <ActivityTime at={item.at} />
-        {item.editedAt && !isPending && (
-          <span
-            className="text-xs text-muted-foreground"
-            title={t('activity.item.editedAt', 'Edited {time}', {
-              time: formatDateTime(new Date(item.editedAt)),
-            })}
-          >
-            {`, ${t('activity.item.edited', 'edited')}`}
-          </span>
-        )}
-        {item.visibility === 'client' && (
-          <span
-            data-testid="comment-visibility-client"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info"
-            title={t(
-              'findings.commentVisibility.clientHint',
-              'The campaign client reads this comment.'
-            )}
-          >
-            <Eye className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.client', 'Client can see')}
-          </span>
-        )}
-        {item.visibility === 'team' && (
-          <span
-            data-testid="comment-visibility-team"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            title={t(
-              'findings.commentVisibility.teamHint',
-              'Only the campaign team reads this comment; the client does not.'
-            )}
-          >
-            <Users className="h-3 w-3" aria-hidden />
-            {t('findings.commentVisibility.team', 'Team only')}
-          </span>
-        )}
-        {item.fromTracker && (
-          <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
-            <Tag
-              icon={Link2}
-              label={t('activity.item.fromTracker', 'From {tracker}', {
-                tracker: item.fromTracker.name,
+          <ActivityTime at={item.at} />
+          {item.editedAt && !isPending && (
+            <span
+              className="text-xs text-muted-foreground"
+              title={t('activity.item.editedAt', 'Edited {time}', {
+                time: formatDateTime(new Date(item.editedAt)),
               })}
+            >
+              {`, ${t('activity.item.edited', 'edited')}`}
+            </span>
+          )}
+          {item.visibility === 'client' && (
+            <span
+              data-testid="comment-visibility-client"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-[11px] font-medium text-info"
               title={t(
-                'activity.item.fromTrackerHint',
-                'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
-                { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+                'findings.commentVisibility.clientHint',
+                'The campaign client reads this comment.'
               )}
-            />
-          </span>
-        )}
-        {item.internal && (
-          <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"
-            title={t(
-              'activity.item.internalTitle',
-              'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
-            )}
-          >
-            <Lock className="h-3 w-3" aria-hidden />
-            {t('activity.item.internal', 'Internal')}
-          </span>
-        )}
+            >
+              <Eye className="h-3 w-3" aria-hidden />
+              {t('findings.commentVisibility.client', 'Client can see')}
+            </span>
+          )}
+          {item.visibility === 'team' && (
+            <span
+              data-testid="comment-visibility-team"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+              title={t(
+                'findings.commentVisibility.teamHint',
+                'Only the campaign team reads this comment; the client does not.'
+              )}
+            >
+              <Users className="h-3 w-3" aria-hidden />
+              {t('findings.commentVisibility.team', 'Team only')}
+            </span>
+          )}
+          {item.fromTracker && (
+            <span data-testid="comment-from-tracker" className="inline-flex shrink-0">
+              <Tag
+                icon={Link2}
+                label={t('activity.item.fromTracker', 'From {tracker}', {
+                  tracker: item.fromTracker.name,
+                })}
+                title={t(
+                  'activity.item.fromTrackerHint',
+                  'Copied from {tracker} {key}. Secrets and e-mail addresses are masked. It cannot be edited here.',
+                  { tracker: item.fromTracker.name, key: item.fromTracker.issueKey ?? '' }
+                )}
+              />
+            </span>
+          )}
+          {item.internal && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"
+              title={t(
+                'activity.item.internalTitle',
+                'Internal: only people in your organization see it. Never sent to Jira or other integrations.'
+              )}
+            >
+              <Lock className="h-3 w-3" aria-hidden />
+              {t('activity.item.internal', 'Internal')}
+            </span>
+          )}
+        </div>
       </header>
 
-      {/* Hover / focus action bar. Touch screens (no hover) keep only "⋯". */}
+      {/* Hover / focus action bar, in the space above the text: it never covers
+          the name. Touch screens (no hover) keep only "⋯", on the edge. */}
       {!editing && hasMenu && (
         <div
+          data-slot="comment-actions"
           className={cn(
-            'absolute -top-3 end-2 flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-sm transition-opacity',
+            'absolute -top-3 end-2 [@media(hover:hover)]:top-auto [@media(hover:hover)]:bottom-full [@media(hover:hover)]:-mb-2.5',
+            'flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-sm transition-opacity',
             'opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100',
             pickerOpen && 'opacity-100',
             '[@media(hover:none)]:opacity-100'
