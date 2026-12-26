@@ -72,6 +72,7 @@ import {
   useRelatedCredentialsApi,
   useCredentialEnumsApi,
   buildCredentialsEndpoint,
+  leakSourceOf,
   mapCredentialsToAssets,
   CredentialIdentityGroups,
   invalidateCredentialsCache,
@@ -88,6 +89,7 @@ import {
   CredentialStatusCell,
   credentialSeverityLabel,
   credentialSourceLabel,
+  credentialSourceText,
   type CredentialStatus,
   credentialStatusLabel,
   credentialTypeLabel,
@@ -353,7 +355,7 @@ export default function CredentialsPage() {
       cell: ({ row }) => (
         <CellText>
           {row.original.metadata.source ? (
-            sourceLabel(row.original.metadata.source)
+            credentialSourceText(t, row.original.metadata.source, row.original.metadata.sourceName)
           ) : (
             <span className="text-muted-foreground">—</span>
           )}
@@ -509,6 +511,10 @@ export default function CredentialsPage() {
             accessor: (c) => c.description ?? '',
           },
           { header: t('credentials.col.source', 'Source'), accessor: (c) => c.metadata.source },
+          {
+            header: t('credentials.csv.sourceName', 'Source name'),
+            accessor: (c) => c.metadata.sourceName,
+          },
           {
             header: t('credentials.col.username', 'Username'),
             accessor: (c) => c.metadata.username,
@@ -1050,7 +1056,11 @@ export default function CredentialsPage() {
                   label={t('credentials.col.source', 'Source')}
                   value={
                     selectedCredential.metadata.source
-                      ? sourceLabel(selectedCredential.metadata.source)
+                      ? credentialSourceText(
+                          t,
+                          selectedCredential.metadata.source,
+                          selectedCredential.metadata.sourceName
+                        )
                       : undefined
                   }
                 />
@@ -1098,6 +1108,7 @@ function CredentialLine({
   children?: ReactNode
 }) {
   const { t } = useTranslation()
+  const source = leakSourceOf(cred)
   return (
     <button
       type="button"
@@ -1114,7 +1125,7 @@ function CredentialLine({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Badge variant="outline" className="text-xs">
-            {cred.source ? t(`credentials.source.${cred.source}`, cred.source) : ''}
+            {source.kind ? credentialSourceText(t, source.kind, source.name) : ''}
           </Badge>
           <SeverityBadge severity={asSeverity(cred.severity)} />
         </div>
