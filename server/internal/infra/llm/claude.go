@@ -139,15 +139,18 @@ func (p *ClaudeProvider) Complete(ctx context.Context, req CompletionRequest) (*
 	}
 	content := contentBuilder.String()
 
+	usage := claudeResp.Usage
+	input := usage.InputTokens + usage.CacheRead.orZero() + usage.CacheWritten.orZero()
 	res := &CompletionResponse{
 		Content:          content,
-		PromptTokens:     claudeResp.Usage.InputTokens,
-		CompletionTokens: claudeResp.Usage.OutputTokens,
-		TotalTokens:      claudeResp.Usage.InputTokens + claudeResp.Usage.OutputTokens,
+		PromptTokens:     input,
+		CompletionTokens: usage.OutputTokens,
+		TotalTokens:      input + usage.OutputTokens,
 		Model:            plainName(claudeResp.Model),
 		FinishReason:     claudeResp.StopReason,
 		StopReason:       claudeResp.StopReason,
 	}
+	res.cached(usage.CacheRead, usage.CacheWritten)
 	res.countTokens(req)
 	if len(claudeResp.Content) == 0 && claudeResp.StopReason == "" {
 		return res, fmt.Errorf("%w: %s: no answer in the response", ErrInvalidResponse, p.Name())
@@ -186,9 +189,12 @@ type contentBlock struct {
 	Text string `json:"text,omitempty"`
 }
 
+// claudeUsage: InputTokens leaves out what was read from the cache or written to it.
 type claudeUsage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	InputTokens  int   `json:"input_tokens"`
+	CacheRead    count `json:"cache_read_input_tokens"`
+	CacheWritten count `json:"cache_creation_input_tokens"`
+	OutputTokens int   `json:"output_tokens"`
 }
 
 // call is what every request of the connection goes with.

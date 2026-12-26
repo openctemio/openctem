@@ -164,6 +164,11 @@ func (st stored) testable() bool {
 	return st.usable() || (llm.OwnAddress(st.Provider) && st.BaseURL != "")
 }
 
+// listable reports settings the names of the models can be read with.
+func (st stored) listable() bool {
+	return st.testable() || (st.Provider != "" && !llm.OwnAddress(st.Provider) && st.KeyEncrypted != "")
+}
+
 // Platform is the configuration the AI client uses.
 type Platform = llm.Spec
 
@@ -321,6 +326,9 @@ type Input struct {
 	// Headers are the extra headers of an own address: nil keeps the stored
 	// ones, any other value replaces them all (an empty one removes them).
 	Headers *map[string]string
+	// ModelsOnly lets Test read the names of the models and ask no question; Model and
+	// AllowedModels play no part. A save does not use it.
+	ModelsOnly bool
 	// onlyTested: nothing is saved, so the model may still be missing.
 	onlyTested bool
 }
@@ -638,7 +646,14 @@ func (s *Service) plan(ctx context.Context, in Input) (plan, error) {
 	if next.Enabled && headersDropped {
 		return plan{}, ErrHeadersAgain
 	}
-	if next.Enabled && !next.usable() && (!in.onlyTested || !next.testable()) {
+	enough := next.usable
+	switch {
+	case in.onlyTested && in.ModelsOnly:
+		enough = next.listable
+	case in.onlyTested:
+		enough = next.testable
+	}
+	if next.Enabled && !enough() {
 		return plan{}, errIncomplete
 	}
 	switch {
@@ -776,7 +791,7 @@ func (s *Service) Test(ctx context.Context, actor *admin.AdminUser, in *Input, i
 		Method: http.MethodPost, Path: "/api/v1/admin/settings/ai/test",
 		// SECURITY: never the key, a header's value or a certificate.
 		Details: map[string]any{"provider": tried.Provider, "model": tried.Model, detailBaseURL: llm.ShownAddress(tried.BaseURL),
-			"allow_private": tried.AllowPrivate, "saved_values": saved, "result": outcome},
+			"allow_private": tried.AllowPrivate, "saved_values": saved, "models_only": in != nil && in.ModelsOnly, "result": outcome},
 	}, ip, userAgent)
 	return answer, err
 }
@@ -797,6 +812,9 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 		// goes to another destination and a missing one is said.
 		try := *in
 		try.Enabled, try.onlyTested = true, true
+		if try.ModelsOnly {
+			try.Model, try.AllowedModels = "", nil
+		}
 		pl, err := s.plan(ctx, try)
 		if err != nil {
 			typed := Platform{BaseURL: try.BaseURL, AllowPrivate: try.AllowPrivate}
@@ -816,7 +834,8 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 		saved = !pl.keyChanged && pl.prev.Model == st.Model && pl.prev.sameDestination(st)
 	}
 	shown := Platform{Provider: st.Provider, Model: st.Model, BaseURL: st.BaseURL, AllowPrivate: st.AllowPrivate}
-	if !st.testable() {
+	modelsOnly := in != nil && in.ModelsOnly
+	if !st.testable() && (!modelsOnly || !st.listable()) {
 		return shown, saved, ErrNotConfigured
 	}
 	p, err := s.open(st)
@@ -826,6 +845,7 @@ func (s *Service) toTest(ctx context.Context, in *Input) (Platform, bool, error)
 	}
 	// SECURITY: a stored key or header is for the provider it was entered for.
 	p.FindFormat = (typedKey || p.APIKey == "") && (typedHeaders || len(p.Headers) == 0)
+	p.ModelsOnly = modelsOnly
 	return p, saved, nil
 }
 
