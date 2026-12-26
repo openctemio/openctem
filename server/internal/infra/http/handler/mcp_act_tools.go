@@ -336,13 +336,14 @@ func noticeCount(m *notificationdom.Message, key string) int {
 	return 0
 }
 
-// scopesToAskFor names the scopes that would let the caller use perm: the one
-// that lets an application work without asking each time, or, where the
-// organization does not offer it, the older ones.
-func scopesToAskFor(offered []string, perm string) []mcpoauth.Scope {
+// scopesToAskFor names the scopes that would let the caller use perm. For a
+// tool that changes something itself (write) it is the one that lets an
+// application work without asking each time; where the organization does not
+// offer that, and for every other tool, the narrower ones.
+func scopesToAskFor(offered []string, perm string, write bool) []mcpoauth.Scope {
 	all := mcpoauth.ScopesFor(perm)
 	work := slices.Contains(all, mcpoauth.ScopeWork)
-	if work && (len(offered) == 0 || slices.Contains(offered, string(mcpoauth.ScopeWork))) {
+	if write && work && (len(offered) == 0 || slices.Contains(offered, string(mcpoauth.ScopeWork))) {
 		return []mcpoauth.Scope{mcpoauth.ScopeWork}
 	}
 	return slices.DeleteFunc(all, func(s mcpoauth.Scope) bool { return s == mcpoauth.ScopeWork })

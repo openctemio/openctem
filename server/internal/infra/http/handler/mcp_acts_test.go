@@ -47,11 +47,15 @@ func TestScopesToAskFor(t *testing.T) {
 		"offered":                {[]string{string(work)}, work},
 		"only the older offered": {[]string{string(comment)}, comment},
 	} {
-		if got := scopesToAskFor(c.offered, "findings:comment"); len(got) != 1 || got[0] != c.want {
+		if got := scopesToAskFor(c.offered, "findings:comment", true); len(got) != 1 || got[0] != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	if got := scopesToAskFor(nil, "findings:read"); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsRead {
+	// A request another person decides runs at once with its own, narrower scope.
+	if got := scopesToAskFor(nil, "findings:request", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsPropose {
+		t.Errorf("filing a request: %v", got)
+	}
+	if got := scopesToAskFor(nil, "findings:read", false); len(got) != 1 || got[0] != mcpoauth.ScopeFindingsRead {
 		t.Errorf("reading: %v", got)
 	}
 }

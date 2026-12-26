@@ -108,7 +108,7 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 				t.Errorf("tool %q looks like a privileged decision (%q); MCP never decides approvals", tool.Name, b)
 			}
 		}
-		if tool.Write && tool.RequiredPerm != "findings:comment" {
+		if tool.Write && !slices.Contains([]string{"findings:comment", "findings:fix_apply", "findings:write"}, tool.RequiredPerm) {
 			t.Errorf("write tool %q needs a reviewed permission list", tool.Name)
 		}
 	}

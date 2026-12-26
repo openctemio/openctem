@@ -17,6 +17,12 @@ func WithAIAgentLimit(ctx context.Context, blocked func(permission string) bool)
 	return context.WithValue(ctx, aiAgentLimitKey{}, blocked)
 }
 
+// KeptFromAIAgents reports whether the organization keeps permission from
+// the agent that ctx belongs to, whatever its person holds.
+func KeptFromAIAgents(ctx context.Context, permission string) bool {
+	return aiAgentBlocked(ctx, permission)
+}
+
 func aiAgentBlocked(ctx context.Context, permission string) bool {
 	blocked, ok := ctx.Value(aiAgentLimitKey{}).(func(string) bool)
 	return ok && blocked(permission)

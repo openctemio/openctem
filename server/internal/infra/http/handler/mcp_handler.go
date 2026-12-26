@@ -354,7 +354,12 @@ func (h *MCPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, err := h.withActs(r.Context(), tenantID)
 	if err != nil {
 		h.logger.Warn("mcp: organization policy", "error", logger.SanitizeError(err))
-		h.writeError(w, req.ID, rpcInternalError, "the organization's settings could not be read; try again")
+		const msg = "the organization's settings could not be read; try again"
+		if req.Method == "tools/call" { // a result, so that the model reads why
+			h.writeResult(w, req.ID, toolErrorResult(mcpError{Code: mcpErrInternal, Message: msg, Retryable: true}))
+			return
+		}
+		h.writeError(w, req.ID, rpcInternalError, msg)
 		return
 	}
 	r = r.WithContext(ctx)
@@ -473,7 +478,7 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 	// caller of the registry runs (toolGate); MCP adds the scope challenge.
 	if terr := h.toolGate(ctx, tenantID, tool); terr != nil {
 		h.auditToolCall(r, tenantID, tool, p.Arguments, auditdom.ResultDenied, true, 0)
-		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.perms()...) {
+		if terr.Code == mcpErrPermissionDenied && h.writeScopeChallenge(w, r, req.ID, tool.Write, tool.perms()...) {
 			return
 		}
 		h.writeResult(w, req.ID, toolErrorResult(*terr))
@@ -546,6 +551,11 @@ func (h *MCPHandler) toolGate(ctx context.Context, tenantID string, tool *mcpToo
 		return &mcpError{Code: mcpErrModuleDisabled, Message: mcpModuleNotEnabled}
 	}
 	if !tool.permitted(ctx) {
+		// No new access would help with what the organization keeps from AI.
+		if slices.ContainsFunc(tool.perms(), func(p string) bool { return middleware.KeptFromAIAgents(ctx, p) }) {
+			e := actOffError()
+			return &e
+		}
 		return &mcpError{Code: mcpErrPermissionDenied,
 			Message: "this connection lacks the permission this tool needs (" + strings.Join(tool.perms(), " or ") + "); reconnect with that access or ask an administrator." + mcpPolicyDecision()}
 	}

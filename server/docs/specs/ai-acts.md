@@ -22,7 +22,8 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **R5.** Every permission belongs to one kind. The build fails for one that does not, and at run time it is not possible.
 - **R6.** Changing the choice needs an administrator and the same recent sign-in as the policy for AI applications. It is
   audited with the old and new value and holds from the next call.
-- **R7.** A setting that this version does not know counts as not possible.
+- **R7.** A setting that this version does not know counts as not possible. What an organization keeps from AI is refused with
+  `ai_act_off`, never with a request for more access: no access would help.
 
 ### Saying "fixed", withdrawing, commenting
 
