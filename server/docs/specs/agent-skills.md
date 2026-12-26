@@ -71,7 +71,7 @@ The subset of R2:
 | Requirement | Test |
 |---|---|
 | R1, R2 | `internal/infra/http/handler`: `TestSkillsKeepTheCommonSubset`, `TestSkillFormatCheck_FindsEachMistake` |
-| R3 | `internal/infra/http/handler`: `TestSkillsMatchTools`, `TestSkillToolCheck_FindsEachMistake` |
+| R3 | `internal/infra/http/handler`: `TestSkillsMatchTools`, `TestSkillsReadFieldsThatExist`, `TestSkillToolCheck_FindsEachMistake` |
 | R4, R5 | `internal/infra/http/handler`: `TestSkillsMatchTools`, `TestCheckCVESkill_NeverSaysNotAffected` |
 | R6 | `internal/infra/http/handler`: `TestSkillsPackage`; `scripts/skills_manifest_test.py` |
 | R7 | `internal/infra/http/handler`: `TestSkillsPackage` |

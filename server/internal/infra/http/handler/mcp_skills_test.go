@@ -17,6 +17,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,7 +25,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 )
 
 // skillsRoot is the package folder, from this directory.
@@ -382,6 +385,52 @@ func TestSkillsMatchTools(t *testing.T) {
 	for _, s := range loadSkills(t) {
 		for _, p := range checkSkillTools(h, results, s) {
 			t.Error(p)
+		}
+	}
+}
+
+// skillRows are the row types of the tools the skills read, with the fields the
+// skills tell an application to use. A word of a skill can also be an argument
+// of the same name, so TestSkillsMatchTools alone does not see that a field of
+// the answer got another name.
+var skillRows = []struct {
+	tool   string
+	row    any
+	fields []string
+}{
+	{toolNameListFindings, mcpFindingDTO{}, []string{"id", "display_title", "status", "kev", "priority_class", "sla_status", "asset_out_of_scope"}},
+	{"explain_finding_priority", finding.PriorityExplanation{}, []string{"reason", "factors", "stale"}},
+	{"list_active_cves", mcpCVERow{}, []string{"cve_id", "has_fix", "fixed_versions", "remediations", "exploit_maturity", "internet_facing_assets", "past_sla"}},
+	{toolNameGetAsset, covdom.Entry{}, []string{"last_success_at", "gap", "reason"}},
+	{"my_work", mcpCampaignSummaryDTO{}, []string{"next_action"}},
+}
+
+func rowFieldNames(t reflect.Type, out map[string]bool) {
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Anonymous && f.Type.Kind() == reflect.Struct {
+			rowFieldNames(f.Type, out)
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		out[name] = true
+	}
+}
+
+func TestSkillsReadFieldsThatExist(t *testing.T) {
+	var text strings.Builder
+	for _, s := range loadSkills(t) {
+		text.WriteString(s.files[skillFile])
+	}
+	for _, r := range skillRows {
+		names := map[string]bool{}
+		rowFieldNames(reflect.TypeOf(r.row), names)
+		for _, f := range r.fields {
+			if !names[f] {
+				t.Errorf("a skill reads %s of %s, whose rows have no such field", f, r.tool)
+			}
+			if !strings.Contains(text.String(), "`"+f+"`") {
+				t.Errorf("no skill reads %s of %s any more; take it out of skillRows", f, r.tool)
+			}
 		}
 	}
 }
