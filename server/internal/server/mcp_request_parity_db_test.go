@@ -31,8 +31,8 @@ func newMCPRequestRig(t *testing.T) *mcpPermRig {
 }
 
 type mcpPerson struct {
-	id         shared.ID
-	web, agent string // a session token and an MCP access token
+	id       shared.ID
+	web, app string // a session token and an MCP access token
 }
 
 // person adds a member with a built-in role who may see assetIn, with a web
@@ -61,7 +61,7 @@ func (r *mcpPermRig) person(tenant shared.ID, slug, roleSlug string, scopes ...m
 		r.t.Fatal(err)
 	}
 	p.web = tok.AccessToken
-	p.agent = r.connect(tenant, p.id, scopes...)
+	p.app = r.connect(tenant, p.id, scopes...)
 	return p
 }
 
@@ -88,9 +88,9 @@ func (r *mcpPermRig) connect(tenant, user shared.ID, scopes ...mcpoauth.Scope) s
 	return raw
 }
 
-func (r *mcpPermRig) agentCall(p mcpPerson, tool string, args map[string]any) (int, string) {
+func (r *mcpPermRig) appCall(p mcpPerson, tool string, args map[string]any) (int, string) {
 	r.t.Helper()
-	return r.call(p.agent, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+	return r.call(p.app, http.MethodPost, "/api/v1/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": tool, "arguments": args}})
 }
 
@@ -136,30 +136,30 @@ func TestMCP_RequestThroughAnApplicationEqualsTheWeb(t *testing.T) {
 			p := r.person(r.tenantA, r.slugA, c.role, both...)
 			web, agent := r.seedFinding(r.tenantA, r.assetIn), r.seedFinding(r.tenantA, r.assetIn)
 			webCode, webBody := r.call(p.web, http.MethodPost, "/api/v1/findings/"+web+"/approvals", body)
-			_, out := r.agentCall(p, "propose_finding_status", args(agent))
+			_, out := r.appCall(p, "propose_finding_status", args(agent))
 			if got := webCode == http.StatusCreated; got != c.may {
 				t.Fatalf("web: %d %.300s, want allowed %v", webCode, webBody, c.may)
 			}
 			if got := strings.Contains(out, `\"status\":\"proposed\"`); got != c.may {
 				t.Fatalf("application: %.400s, want allowed %v", out, c.may)
 			}
-			fromWeb, fromAgent := r.requests(web), r.requests(agent)
+			fromWeb, fromApp := r.requests(web), r.requests(agent)
 			if !c.may {
-				if len(fromWeb)+len(fromAgent) != 0 {
-					t.Fatalf("filed without the right: %v %v", fromWeb, fromAgent)
+				if len(fromWeb)+len(fromApp) != 0 {
+					t.Fatalf("filed without the right: %v %v", fromWeb, fromApp)
 				}
 				return
 			}
-			if len(fromWeb) != 1 || len(fromAgent) != 1 {
-				t.Fatalf("requests: web %v, application %v", fromWeb, fromAgent)
+			if len(fromWeb) != 1 || len(fromApp) != 1 {
+				t.Fatalf("requests: web %v, application %v", fromWeb, fromApp)
 			}
 			// The same request, which also names the application.
-			if fromAgent[0].via == "" || fromWeb[0].via != "" || fromAgent[0].by != p.id.String() {
-				t.Fatalf("web %+v, application %+v", fromWeb[0], fromAgent[0])
+			if fromApp[0].via == "" || fromWeb[0].via != "" || fromApp[0].by != p.id.String() {
+				t.Fatalf("web %+v, application %+v", fromWeb[0], fromApp[0])
 			}
-			fromAgent[0].via = ""
-			if fromAgent[0] != fromWeb[0] || fromAgent[0].status != "pending" {
-				t.Fatalf("web %+v, application %+v: want equal and pending", fromWeb[0], fromAgent[0])
+			fromApp[0].via = ""
+			if fromApp[0] != fromWeb[0] || fromApp[0].status != "pending" {
+				t.Fatalf("web %+v, application %+v: want equal and pending", fromWeb[0], fromApp[0])
 			}
 			var status string
 			if err := r.db.QueryRowContext(context.Background(), `SELECT status FROM findings WHERE id = $1`, agent).Scan(&status); err != nil || status == "false_positive" {
@@ -169,12 +169,12 @@ func TestMCP_RequestThroughAnApplicationEqualsTheWeb(t *testing.T) {
 			for _, st := range []string{"in_progress", "fix_applied", "resolved"} {
 				a := args(agent)
 				a["status"] = st
-				if _, out := r.agentCall(p, "propose_finding_status", a); !strings.Contains(out, "invalid_argument") {
+				if _, out := r.appCall(p, "propose_finding_status", a); !strings.Contains(out, "invalid_argument") {
 					t.Errorf("%s: %.300s", st, out)
 				}
 			}
 			for name, hidden := range map[string]string{"other organization": r.findingB, "missing": shared.NewID().String()} {
-				if _, out := r.agentCall(p, "propose_finding_status", args(hidden)); !strings.Contains(out, "not_found") {
+				if _, out := r.appCall(p, "propose_finding_status", args(hidden)); !strings.Contains(out, "not_found") {
 					t.Errorf("%s: %.300s", name, out)
 				}
 			}
@@ -196,11 +196,11 @@ func TestMCP_RequestKeepsTwoPeopleAndDataScope(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsPropose)
 	args := map[string]any{"finding_id": r.findingOut, "status": "false_positive", "closure_reason": "detection_error", "justification": "x"}
-	if _, out := r.agentCall(p, "propose_finding_status", args); !strings.Contains(out, "not_found") || len(r.requests(r.findingOut)) != 0 {
+	if _, out := r.appCall(p, "propose_finding_status", args); !strings.Contains(out, "not_found") || len(r.requests(r.findingOut)) != 0 {
 		t.Fatalf("outside the data scope: %.300s", out)
 	}
 	args["finding_id"] = r.findingIn
-	_, out := r.agentCall(p, "propose_finding_status", args)
+	_, out := r.appCall(p, "propose_finding_status", args)
 	var rpc struct {
 		Result struct {
 			Content []struct{ Text string } `json:"content"`
@@ -217,17 +217,17 @@ func TestMCP_RequestKeepsTwoPeopleAndDataScope(t *testing.T) {
 	}
 	// Not even as the organization's only approver: the owner's own request
 	// through an application waits for a second person.
-	owner := mcpPerson{id: r.userA, web: r.tokenA, agent: r.connect(r.tenantA, r.userA, mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsPropose)}
+	owner := mcpPerson{id: r.userA, web: r.tokenA, app: r.connect(r.tenantA, r.userA, mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsPropose)}
 	other := r.seedFinding(r.tenantA, r.assetIn)
 	args["finding_id"] = other
 	// The owner sees every finding on the web; the application gets no
 	// administrator bypass and sees only what the owner was given.
-	if _, out := r.agentCall(owner, "propose_finding_status", args); !strings.Contains(out, "not_found") {
+	if _, out := r.appCall(owner, "propose_finding_status", args); !strings.Contains(out, "not_found") {
 		t.Fatalf("administrator bypass through an application: %.400s", out)
 	}
 	r.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`,
 		r.userA.String(), r.tenantA.String(), r.assetIn)
-	if _, out := r.agentCall(owner, "propose_finding_status", args); !strings.Contains(out, "approval_id") {
+	if _, out := r.appCall(owner, "propose_finding_status", args); !strings.Contains(out, "approval_id") {
 		t.Fatalf("propose: %.400s", out)
 	}
 	var id string
