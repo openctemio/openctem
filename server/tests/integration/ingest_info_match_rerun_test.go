@@ -24,6 +24,7 @@ import (
 	easmapp "github.com/openctemio/openctem/server/internal/app/easm"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/sensorresult"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -317,7 +318,8 @@ func TestIngestStop_AuditEventUnderWayIsWritten(t *testing.T) {
 	g, _ := newRerunRig(t, &flakyFindings{})
 	tn := g.newTenant("nuclei")
 	j := g.job(tn)
-	hold, err := g.db.BeginTx(t.Context(), nil)
+	// The role of the application may not lock the table; the owner of the schema may.
+	hold, err := testdb.OpenMigrator(t).BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
