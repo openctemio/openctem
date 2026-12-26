@@ -3854,6 +3854,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A second person approves an author's knowledge only when the
 	// organization asks for one (research note 549 OD-7).
 	s.AIKnowledge.SetSecondApproverPolicy(s.Tenant)
+	s.AIKnowledge.SetEncryptor(s.Encryptor)
 	if s.AIExecutor != nil {
 		s.AIExecutor.SetAIAgents(s.AIAnalysis)
 		s.AIExecutor.SetKnowledge(s.AIKnowledge)

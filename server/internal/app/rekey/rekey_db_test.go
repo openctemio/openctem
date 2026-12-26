@@ -76,6 +76,10 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	exec(`INSERT INTO edge_links (tenant_id, name, link_id, mailbox, sign_seed_enc, decrypt_key_enc)
 		VALUES ($1, 'edge', decode('00112233445566778899aabbccddeeff', 'hex'), 'bucket-a', $2, $3)`,
 		tenantID, put("edge_links.sign_seed_enc", "edge-sign-seed"), put("edge_links.decrypt_key_enc", "edge-decrypt-key"))
+	exec(`WITH s AS (INSERT INTO ai_knowledge_sources (tenant_id, name) VALUES ($1, 'rekey') RETURNING id)
+		INSERT INTO ai_knowledge_drafts (tenant_id, lineage_id, source_id, title, content_enc, bytes, authors)
+		SELECT $1, gen_random_uuid(), s.id, 'draft', $2, 5, '{}' FROM s`,
+		tenantID, put("ai_knowledge_drafts.content_enc", "unsent"))
 	exec(`INSERT INTO ai_mask_maps (tenant_id, run_id, key_enc, map_enc, expires_at) VALUES ($1, gen_random_uuid(), $2, $3, now() + interval '1 day')`,
 		tenantID, put("ai_mask_maps.key_enc", "bWFzay1rZXk="), put("ai_mask_maps.map_enc", `{"tokens":{"HOST_ABC2DE":"db01"}}`))
 	exec(`INSERT INTO users (id, email) VALUES ($1, 'rekey@example.com')`, userID)
@@ -247,6 +251,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"tool_source_keys.key_enc":                                       `SELECT key_enc FROM tool_source_keys`,
 		"edge_links.sign_seed_enc":                                       `SELECT sign_seed_enc FROM edge_links`,
 		"edge_links.decrypt_key_enc":                                     `SELECT decrypt_key_enc FROM edge_links`,
+		"ai_knowledge_drafts.content_enc":                                `SELECT content_enc FROM ai_knowledge_drafts`,
 		"ai_mask_maps.key_enc":                                           `SELECT key_enc FROM ai_mask_maps`,
 		"ai_mask_maps.map_enc":                                           `SELECT map_enc FROM ai_mask_maps`,
 		"integrations.credentials_encrypted":                             `SELECT credentials_encrypted FROM integrations`,
