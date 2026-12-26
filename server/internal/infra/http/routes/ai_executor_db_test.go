@@ -7,6 +7,7 @@ package routes
 // carries the AI provenance; the model sees masked values only.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -93,6 +94,9 @@ func (f aiScriptedFactory) CreateProviderForTenant(string, tenant.AISettings) (l
 
 type aiFixedInputs struct {
 	host string
+	// exposure of the asset; "" is private.
+	exposure string
+	reachErr error
 	// seen, when set, collects the connection each run was built for.
 	seen *[]tenant.AIConnection
 	// policy, when set, is the masker policy of a connection.
@@ -108,7 +112,15 @@ func (i aiFixedInputs) BundleInput(_ context.Context, tenantID shared.ID, f *vul
 		p = i.policy(conn)
 	}
 	return aibundle.Input{TenantID: tenantID, Finding: f, Ceiling: ceiling, Policy: p, RunKey: key,
-		Asset: &aibundle.Asset{Name: i.host, Type: "host", Identifiers: []string{i.host}}}, nil
+		Asset: i.asset()}, nil
+}
+
+func (i aiFixedInputs) asset() *aibundle.Asset {
+	return &aibundle.Asset{Name: i.host, Type: "host", Exposure: cmp.Or(i.exposure, "private"), Identifiers: []string{i.host}}
+}
+
+func (i aiFixedInputs) InternetReach(_ context.Context, _ shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error) {
+	return aibundle.InternetReach(f, i.asset()), i.reachErr
 }
 
 const aiExecHost = "db01.payroll.example.com"
@@ -123,6 +135,21 @@ type aiExecHarness struct {
 	// other answers instead of model when set.
 	other    llm.Provider
 	useCases *postgres.TenantAISettingsRepository
+	// inputs is the asset as the platform knows it.
+	inputs aiFixedInputs
+}
+
+// useInputs changes what the platform knows about the asset.
+func (h *aiExecHarness) useInputs(i aiFixedInputs) { h.inputs = i }
+
+type aiInputsOf struct{ h *aiExecHarness }
+
+func (i aiInputsOf) BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, key []byte) (aibundle.Input, error) {
+	return i.h.inputs.BundleInput(ctx, tenantID, f, ceiling, conn, key)
+}
+
+func (i aiInputsOf) InternetReach(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error) {
+	return i.h.inputs.InternetReach(ctx, tenantID, f)
 }
 
 // useModel lets another model answer.
@@ -176,8 +203,9 @@ func newAIExecHarness(t *testing.T) *aiExecHarness {
 		t.Fatal(err)
 	}
 	maps := aimaskmap.NewStore(postgres.NewAIMaskMapRepository(db), cipher, time.Hour)
+	out.inputs = aiFixedInputs{host: aiExecHost}
 	out.executor = aianalysis.NewBuiltinExecutor(postgres.NewFindingRepository(db), finding.AIAgentCommands{Findings: h.svc},
-		aiExecSettings{}, aiModelOf{out}, aiFixedInputs{host: aiExecHost},
+		aiExecSettings{}, aiModelOf{out}, aiInputsOf{out},
 		aibundle.NewBuilder(aipolicy.New(nil, nil)), maps, aianalysis.ExecutorConfig{MaxTokens: 500}, logger.NewNop())
 	out.executor.SetAIAgents(out.aiAgents)
 	// The organization's use case settings, read from the database at every
@@ -349,7 +377,7 @@ func TestAIExecutor_TriageAIAgentActsWithinItsPreset_DB(t *testing.T) {
 	// Lowering severity is always a request, even for a triage AI agent.
 	f2 := h.findingFor(a, "high")
 	h.model.reply = `{"suggestions":[
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"false"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err = h.analyze(a, f2, "triage.v1")
 	if err != nil {
@@ -475,7 +503,7 @@ func TestAIExecutor_NeverOverwritesAConcurrentChange_DB(t *testing.T) {
 	f := h.findingFor(a, "high")
 	h.model.during = func() { h.exec(`UPDATE findings SET severity = 'medium' WHERE id = $1`, f) }
 	h.model.reply = `{"suggestions":[
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"false"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err := h.analyze(a, f, "triage.v1")
 	if err != nil {
@@ -504,7 +532,7 @@ func TestAIExecutor_OnDemandRunFilesNoRiskLoweringRequest_DB(t *testing.T) {
 	f := h.findingFor(a, "high")
 	h.model.reply = `{"suggestions":[
  {"kind":"verdict","payload":{"verdict":"likely_false_positive","reason":"Test fixture only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.file","quote":"tests/fixtures/tls.conf:3"}]},
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"false"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 	d, err := h.analyzeOnDemand(a, f, "triage.v1")
 	if err != nil {

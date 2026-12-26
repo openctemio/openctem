@@ -56,7 +56,8 @@ func (r checkEvidence) ForQuestion(ctx context.Context, f *vulnerability.Finding
 		return aitriage.QuestionEvidence{}, err
 	}
 	out := aitriage.QuestionEvidence{Notes: e.Notes(ceiling), Suspicious: e.Suspicious, GroupKey: e.GroupKey,
-		Enough: func(code bool) (bool, []aipolicy.Field) { return e.FalsePositivePossible(f, code) }}
+		Enough:   func(code bool) (bool, []aipolicy.Field) { return e.FalsePositivePossible(f, code) },
+		Recorded: func(ctx context.Context) (int, error) { return r.evidence.CountRecorded(ctx, f) }}
 	out.Missing = make(map[aipolicy.Field]string, len(e.Missing))
 	for _, m := range e.Missing {
 		out.Missing[m.Field] = string(m.Reason)

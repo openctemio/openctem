@@ -3,6 +3,7 @@ package aitriage
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -368,6 +369,7 @@ const (
 	notFiledKey = "not_filed"
 	inputKey    = "input_hash"
 	answerKey   = "answer"
+	heldKey     = "severity_needs_person"
 )
 
 func (r *TriageResult) note(key, value string) {
@@ -384,6 +386,18 @@ func (r *TriageResult) SetInput(hash string) { r.note(inputKey, hash) }
 func (r *TriageResult) Input() string {
 	s, _ := r.metadata[inputKey].(string)
 	return s
+}
+
+// NoteLowerSeverity notes why the proposed severity waits for a person.
+func (r *TriageResult) NoteLowerSeverity(why []string) { r.note(heldKey, strings.Join(why, ",")) }
+
+// SeverityNeedsPerson is what NoteLowerSeverity noted.
+func (r *TriageResult) SeverityNeedsPerson() []string {
+	s, _ := r.metadata[heldKey].(string)
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }
 
 // SetAnswer notes the answer of the press, as its reader wrote it.

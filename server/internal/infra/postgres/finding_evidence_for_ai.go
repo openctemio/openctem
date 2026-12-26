@@ -68,6 +68,25 @@ func (r *FindingEvidenceRepository) ForAI(ctx context.Context, tenantID shared.I
 	return out, nil
 }
 
+// CountForAI is how many pieces of evidence are stored for one finding of the
+// tenant, without those of a retest; the output of the scanner is one. A finding
+// of another tenant has none.
+func (r *FindingEvidenceRepository) CountForAI(ctx context.Context, tenantID, findingID shared.ID) (int, error) {
+	facts := map[shared.ID]evidencedom.ForAI{}
+	if err := r.forAIFacts(ctx, tenantID, []string{findingID.String()}, facts); err != nil {
+		return 0, err
+	}
+	var n int
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM finding_evidence
+		WHERE tenant_id = $1 AND finding_id = $2 AND retest_id IS NULL`, tenantID.String(), findingID.String()).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count finding evidence: %w", err)
+	}
+	if facts[findingID].Output != "" {
+		n++
+	}
+	return n, nil
+}
+
 func (r *FindingEvidenceRepository) forAIFacts(ctx context.Context, tenantID shared.ID, ids []string, out map[shared.ID]evidencedom.ForAI) error {
 	rows, err := r.db.QueryContext(ctx, forAIFactsSQL, tenantID.String(), pq.Array(ids))
 	if err != nil {

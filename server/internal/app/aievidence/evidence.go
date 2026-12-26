@@ -78,6 +78,8 @@ type Evidence struct {
 	Missing []Missing
 	// Others is how many more requests and answers are stored.
 	Others int
+	// Recorded is how many pieces of evidence are stored; nil: not looked up.
+	Recorded *int
 	// Suspicious: a text gives orders or hides characters.
 	Suspicious bool
 	// GroupKey is the same for findings whose evidence differs only in the
@@ -96,6 +98,8 @@ var Fields = []aipolicy.Field{
 // that is not the organization's is not in the answer.
 type Store interface {
 	ForAI(ctx context.Context, tenantID shared.ID, findingIDs []shared.ID) (map[shared.ID]evidencedom.ForAI, error)
+	// CountForAI is how many pieces are stored for one finding.
+	CountForAI(ctx context.Context, tenantID, findingID shared.ID) (int, error)
 }
 
 // Policies reads the switch.
@@ -144,6 +148,16 @@ func (s *Service) ForFinding(ctx context.Context, f *vulnerability.Finding, conn
 		return Evidence{}, err
 	}
 	return out[f.ID()], nil
+}
+
+// CountRecorded is how many pieces of evidence are stored for the finding, whether
+// or not they may be sent.
+func (s *Service) CountRecorded(ctx context.Context, f *vulnerability.Finding) (int, error) {
+	n, err := s.store.CountForAI(ctx, f.TenantID(), f.ID())
+	if err != nil {
+		return 0, fmt.Errorf("evidence: count the records: %w", err)
+	}
+	return n, nil
 }
 
 // ForFindings returns what may go to conn about findings of one organization,

@@ -70,48 +70,54 @@ const (
 	FieldFindingDataExposure Field = "finding.data_exposure"
 	FieldFindingCompliance   Field = "finding.compliance"
 	FieldFindingKEV          Field = "finding.kev"
+	FieldFindingRansomware   Field = "finding.kev_ransomware"
 	FieldFindingEPSS         Field = "finding.epss"
 	FieldFindingPriority     Field = "finding.priority"
-	FieldAssetName           Field = "asset.name"
-	FieldAssetType           Field = "asset.type"
-	FieldAssetCriticality    Field = "asset.criticality"
-	FieldAssetEnvironment    Field = "asset.environment"
-	FieldAssetExposure       Field = "asset.exposure"
+	// FieldFindingPriorityReason is text that people can write (names of rules,
+	// business units), unlike the class.
+	FieldFindingPriorityReason Field = "finding.priority_reason"
+	FieldAssetName             Field = "asset.name"
+	FieldAssetType             Field = "asset.type"
+	FieldAssetCriticality      Field = "asset.criticality"
+	FieldAssetEnvironment      Field = "asset.environment"
+	FieldAssetExposure         Field = "asset.exposure"
 )
 
 // fieldClasses is the one registry of field classes, shared by the bundle
 // builder and every AI caller. A field missing here is tenant-only (never
 // sent).
 var fieldClasses = map[Field]Class{
-	FieldFindingCVE:          ClassPublic,
-	FieldFindingCWE:          ClassPublic,
-	FieldFindingOWASP:        ClassPublic,
-	FieldFindingKEV:          ClassPublic,
-	FieldFindingEPSS:         ClassPublic,
-	FieldFindingTitle:        ClassInternal,
-	FieldFindingDescription:  ClassInternal,
-	FieldFindingSeverity:     ClassInternal,
-	FieldFindingCVSS:         ClassInternal,
-	FieldFindingSource:       ClassInternal,
-	FieldFindingTool:         ClassInternal,
-	FieldFindingFile:         ClassInternal,
-	FieldFindingExposure:     ClassInternal,
-	FieldFindingDataExposure: ClassInternal,
-	FieldFindingCompliance:   ClassInternal,
-	FieldFindingPriority:     ClassInternal,
-	FieldAssetName:           ClassInternal,
-	FieldAssetType:           ClassInternal,
-	FieldAssetCriticality:    ClassInternal,
-	FieldAssetEnvironment:    ClassInternal,
-	FieldAssetExposure:       ClassInternal,
-	FieldFindingPackage:      ClassInternal,
-	FieldFindingAdvice:       ClassInternal,
-	FieldFindingSnippet:      ClassRestricted,
-	FieldFindingContext:      ClassRestricted,
-	FieldFindingMessage:      ClassRestricted, // it quotes code
-	FieldFindingRequest:      ClassRestricted,
-	FieldFindingResponse:     ClassRestricted,
-	FieldFindingOutput:       ClassRestricted,
+	FieldFindingCVE:            ClassPublic,
+	FieldFindingCWE:            ClassPublic,
+	FieldFindingOWASP:          ClassPublic,
+	FieldFindingKEV:            ClassPublic,
+	FieldFindingRansomware:     ClassPublic,
+	FieldFindingEPSS:           ClassPublic,
+	FieldFindingTitle:          ClassInternal,
+	FieldFindingDescription:    ClassInternal,
+	FieldFindingSeverity:       ClassInternal,
+	FieldFindingCVSS:           ClassInternal,
+	FieldFindingSource:         ClassInternal,
+	FieldFindingTool:           ClassInternal,
+	FieldFindingFile:           ClassInternal,
+	FieldFindingExposure:       ClassInternal,
+	FieldFindingDataExposure:   ClassInternal,
+	FieldFindingCompliance:     ClassInternal,
+	FieldFindingPriority:       ClassInternal,
+	FieldFindingPriorityReason: ClassInternal,
+	FieldAssetName:             ClassInternal,
+	FieldAssetType:             ClassInternal,
+	FieldAssetCriticality:      ClassInternal,
+	FieldAssetEnvironment:      ClassInternal,
+	FieldAssetExposure:         ClassInternal,
+	FieldFindingPackage:        ClassInternal,
+	FieldFindingAdvice:         ClassInternal,
+	FieldFindingSnippet:        ClassRestricted,
+	FieldFindingContext:        ClassRestricted,
+	FieldFindingMessage:        ClassRestricted, // it quotes code
+	FieldFindingRequest:        ClassRestricted,
+	FieldFindingResponse:       ClassRestricted,
+	FieldFindingOutput:         ClassRestricted,
 }
 
 // ClassOf is a field's class; an unregistered field is tenant-only.

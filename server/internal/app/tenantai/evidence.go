@@ -22,6 +22,7 @@ import (
 // EvidenceSource builds the evidence of a finding (*aievidence.Service).
 type EvidenceSource interface {
 	ForFinding(ctx context.Context, f *vulnerability.Finding, conn tenant.AIConnection, ceiling aipolicy.Class, hosts []string) (aievidence.Evidence, error)
+	CountRecorded(ctx context.Context, f *vulnerability.Finding) (int, error)
 }
 
 // EvidenceInput names the connection the person confirmed.
