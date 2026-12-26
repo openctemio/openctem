@@ -106,6 +106,30 @@ func (f *folders) opensDraft(a Actor, d *kdom.Draft) bool {
 	return f.open(a, d.SourceID) || d.WrittenBy(a.UserID)
 }
 
+// openDrafts lists the files with a draft in a folder, when the person may open
+// every one of them.
+func (s *Service) openDrafts(ctx context.Context, a Actor, sourceID shared.ID) ([]shared.ID, error) {
+	f, err := s.folders(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.repo.ListDrafts(ctx, a.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	var out []shared.ID
+	for _, d := range list {
+		if d.SourceID != sourceID {
+			continue
+		}
+		if !f.opensDraft(a, d) {
+			return nil, ErrDraftHidden
+		}
+		out = append(out, d.FileID)
+	}
+	return out, nil
+}
+
 // file assembles a file from its versions (newest first) and draft.
 func (f *folders) file(v Viewer, id shared.ID, versions []*kdom.Document, draft *kdom.Draft, allowSelf bool) *File {
 	out := &File{ID: id}
@@ -473,6 +497,14 @@ func (s *Service) editable(ctx context.Context, a Actor, id shared.ID) (*OpenFil
 	return file, src, err
 }
 
+// draftRevision is the draft the person was allowed to open (0: none).
+func (f *OpenFile) draftRevision() int {
+	if f.Draft == nil {
+		return 0
+	}
+	return f.Draft.Revision
+}
+
 // SaveDraftInput is a draft as its writer has it. Revision is the one it was
 // opened at (0: the file has no draft yet).
 type SaveDraftInput struct {
@@ -631,15 +663,11 @@ func (s *Service) Move(ctx context.Context, a Actor, id, to shared.ID, actx audi
 	if err != nil {
 		return err
 	}
-	rev := 0
-	if file.Draft != nil {
-		rev = file.Draft.Revision
-	}
 	dest, err := s.repo.GetSource(ctx, a.TenantID, to)
 	if err != nil {
 		return err
 	}
-	if err := s.repo.MoveFile(ctx, a.TenantID, id, to, a.UserID, rev); err != nil {
+	if err := s.repo.MoveFile(ctx, a.TenantID, id, to, a.UserID, file.draftRevision()); err != nil {
 		return err
 	}
 	s.logFile(ctx, actx, audit.ActionAIKnowledgeDocumentMoved, dest, id, "Knowledge file moved; it waits for approval again",
@@ -714,11 +742,11 @@ func (s *Service) version(ctx context.Context, tenantID, id, versionID shared.ID
 
 // DeleteFile deletes a file with its versions and its draft.
 func (s *Service) DeleteFile(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) error {
-	_, src, err := s.editable(ctx, a, id)
+	file, src, err := s.editable(ctx, a, id)
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteFile(ctx, a.TenantID, id); err != nil {
+	if err := s.repo.DeleteFile(ctx, a.TenantID, id, file.draftRevision()); err != nil {
 		return err
 	}
 	s.logFile(ctx, actx, audit.ActionAIKnowledgeDocumentDeleted, src, id, "Knowledge document deleted", nil)

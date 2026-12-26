@@ -150,16 +150,27 @@ func (r *AIKnowledgeRepository) UpdateSourceText(ctx context.Context, tenantID, 
 	return nil
 }
 
-// DeleteSource removes a source; its documents, chunks and teams cascade.
-func (r *AIKnowledgeRepository) DeleteSource(ctx context.Context, tenantID, id shared.ID) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM ai_knowledge_sources WHERE tenant_id = $1 AND id = $2`, tenantID, id)
-	if err != nil {
-		return fmt.Errorf("delete knowledge source: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return aiknowledge.ErrSourceNotFound
-	}
-	return nil
+// DeleteSource removes a source; its documents, chunks, drafts and teams
+// cascade. A draft that is not among drafts refuses it.
+func (r *AIKnowledgeRepository) DeleteSource(ctx context.Context, tenantID, id shared.ID, drafts []shared.ID) error {
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		if _, _, err := lockFolder(ctx, tx, tenantID, id); err != nil {
+			return err
+		}
+		var unseen bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ai_knowledge_drafts
+			WHERE tenant_id = $1 AND source_id = $2 AND NOT (lineage_id = ANY($3::uuid[])))`,
+			tenantID, id, pq.Array(idTexts(drafts))).Scan(&unseen); err != nil {
+			return fmt.Errorf("check knowledge drafts: %w", err)
+		}
+		if unseen {
+			return aiknowledge.ErrDraftChanged
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ai_knowledge_sources WHERE tenant_id = $1 AND id = $2`, tenantID, id); err != nil {
+			return fmt.Errorf("delete knowledge source: %w", err)
+		}
+		return nil
+	})
 }
 
 func sourceStatusStrings(in []aiknowledge.SourceStatus) []string {
@@ -414,16 +425,6 @@ func (r *AIKnowledgeRepository) GetDocument(ctx context.Context, tenantID, id sh
 		return nil, fmt.Errorf("get knowledge document: %w", err)
 	}
 	return d, nil
-}
-
-// DeleteDocument removes every version of the document's lineage and its
-// draft (chunks cascade; run citations keep ids and digests only).
-func (r *AIKnowledgeRepository) DeleteDocument(ctx context.Context, tenantID, id shared.ID) error {
-	d, err := r.GetDocument(ctx, tenantID, id)
-	if err != nil {
-		return err
-	}
-	return r.DeleteFile(ctx, tenantID, d.LineageID)
 }
 
 // Search returns the best approved chunks the AI agent may see: approved

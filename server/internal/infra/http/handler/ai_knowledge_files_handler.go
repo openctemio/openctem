@@ -413,7 +413,7 @@ func (h *AIKnowledgeHandler) DeleteFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.svc.DeleteFile(r.Context(), a, id, actx); err != nil {
-		h.fail(w, err)
+		h.failFile(w, r, a, id, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

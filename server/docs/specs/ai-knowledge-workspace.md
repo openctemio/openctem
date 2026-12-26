@@ -21,8 +21,10 @@ Server
 - **R2.** Only people with `ai_knowledge:manage` see drafts. In a team folder a draft is open only to members of the
   folder's teams, to people who wrote in it, and to the organization owner. Others learn who works on a draft and
   since when, so that they know whom to ask. They do not get its name, size or text, a search gives no sign of it, also
-  not by a count, and they cannot replace, send, move or delete it. The text of a draft is stored encrypted with the
-  server's key.
+  not by a count, and they cannot replace, send, move or delete it, also not with its folder, and
+  not when it was started a moment ago. One exception, on purpose: names in a folder are unique (R8), so a person who
+  gives a file the name of a closed draft is told that the name is taken, not which file has it or whose it is. The text
+  of a draft is stored encrypted with the server's key.
 - **R3.** Saving states the revision it started from. Another revision answers a conflict naming who saved and when.
   Nothing is overwritten.
 - **R4.** Sending turns the draft into the next version, which waits for approval. The version in use keeps serving.
@@ -124,6 +126,8 @@ Page
 25. **A row changed in the database** (R28). A changed name, text or passage, an added passage, and a waiting version set to
     approved by hand are not served.
 26. **Growth** (R29). The tree and the history with 0, a few and 300 files, and with 200 versions of one file.
+27. **An unseen draft survives** (R2). Given somebody deletes a file or a folder, when a colleague starts a closed draft
+    in it at that moment, then nothing is deleted and the answer says that the draft changed.
 
 ## Permissions and isolation
 
@@ -200,4 +204,5 @@ Server, on a real database: `ai_knowledge_files_db_test.go` in `internal/infra/p
 | 24 | `TestKnowledgeFiles_TwoApproversAtOnce` |
 | 25 | `TestKnowledgeFiles_ChangedRowIsNotServed` |
 | 26 (server) | `TestKnowledgeFiles_ManyFilesAndVersions` |
+| 27 | `TestKnowledgeFiles_DeletingSparesAnUnseenDraft` |
 | 16, 17, 18, 19, 22 | with the page |

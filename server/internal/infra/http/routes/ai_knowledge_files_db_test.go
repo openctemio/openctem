@@ -96,6 +96,13 @@ func TestKnowledgeFileRoutes_DB(t *testing.T) {
 		t.Fatalf("conflict details: %v", c)
 	}
 
+	// A taken name is all the answer tells: not which file has it, nor whose.
+	c = do("POST", "/files", `{"source_id":"`+folder+`","title":"hosts","text":""}`, admin2, 409, "AI_KNOWLEDGE_NAME_TAKEN")
+	delete(c, "request_id")
+	if len(c) != 3 || c["error"] == nil || c["code"] == nil || c["message"] != "A file with this name exists in the folder." {
+		t.Fatalf("a taken name: %v", c)
+	}
+
 	// Scenarios 15 and 18: bytes that are not text, and one byte too many.
 	do("POST", "/files", `{"source_id":"`+folder+`","title":"Latin","text":"caf`+"\xe9"+`"}`, admin, 400, "AI_KNOWLEDGE_NOT_TEXT")
 	do("POST", "/sources/"+folder+"/documents", `{"title":"Latin","text":"caf`+"\xe9"+`"}`, admin, 400, "AI_KNOWLEDGE_NOT_TEXT")

@@ -399,7 +399,8 @@ func (s *Service) Disable(ctx context.Context, a Actor, id shared.ID, actx audit
 	return s.repo.GetSource(ctx, a.TenantID, id)
 }
 
-// DeleteSource deletes a source with every document.
+// DeleteSource deletes a source with every document and draft. A draft in it
+// that the person may not open refuses the deletion.
 func (s *Service) DeleteSource(ctx context.Context, a Actor, id shared.ID, actx auditapp.AuditContext) error {
 	if err := a.valid(); err != nil {
 		return err
@@ -408,7 +409,11 @@ func (s *Service) DeleteSource(ctx context.Context, a Actor, id shared.ID, actx 
 	if err != nil {
 		return err
 	}
-	if err := s.repo.DeleteSource(ctx, a.TenantID, id); err != nil {
+	drafts, err := s.openDrafts(ctx, a, id)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.DeleteSource(ctx, a.TenantID, id, drafts); err != nil {
 		return err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceDeleted, id, src.Name, "Knowledge source deleted", nil)

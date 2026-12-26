@@ -508,13 +508,8 @@ func (r *AIKnowledgeRepository) MoveFile(ctx context.Context, tenantID, fileID, 
 		} else if now != from {
 			return aiknowledge.ErrStateChanged
 		}
-		var rev int
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(revision), 0) FROM ai_knowledge_drafts
-			WHERE tenant_id = $1 AND lineage_id = $2`, tenantID, fileID).Scan(&rev); err != nil {
-			return fmt.Errorf("check knowledge draft: %w", err)
-		}
-		if rev != draftRevision {
-			return aiknowledge.ErrDraftChanged
+		if err := sameDraft(ctx, tx, tenantID, fileID, draftRevision); err != nil {
+			return err
 		}
 		titles, err := fileTitles(ctx, tx, tenantID, fileID)
 		if err != nil {
@@ -550,6 +545,20 @@ func (r *AIKnowledgeRepository) MoveFile(ctx context.Context, tenantID, fileID, 
 		}
 		return nil
 	})
+}
+
+// sameDraft refuses a change when the file's draft is not the one the person
+// was allowed to open (0: none). The folder is locked, so none can appear.
+func sameDraft(ctx context.Context, tx *sql.Tx, tenantID, fileID shared.ID, revision int) error {
+	var rev int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(max(revision), 0) FROM ai_knowledge_drafts
+		WHERE tenant_id = $1 AND lineage_id = $2`, tenantID, fileID).Scan(&rev); err != nil {
+		return fmt.Errorf("check knowledge draft: %w", err)
+	}
+	if rev != revision {
+		return aiknowledge.ErrDraftChanged
+	}
+	return nil
 }
 
 func fileTitles(ctx context.Context, tx *sql.Tx, tenantID, fileID shared.ID) ([]string, error) {
@@ -665,9 +674,12 @@ func (r *AIKnowledgeRepository) RejectVersion(ctx context.Context, d aiknowledge
 }
 
 // DeleteFile removes every version of a file and its draft.
-func (r *AIKnowledgeRepository) DeleteFile(ctx context.Context, tenantID, fileID shared.ID) error {
+func (r *AIKnowledgeRepository) DeleteFile(ctx context.Context, tenantID, fileID shared.ID, draftRevision int) error {
 	return r.inTx(ctx, func(tx *sql.Tx) error {
 		if _, _, _, err := lockFile(ctx, tx, tenantID, fileID); err != nil {
+			return err
+		}
+		if err := sameDraft(ctx, tx, tenantID, fileID, draftRevision); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM ai_knowledge_drafts WHERE tenant_id = $1 AND lineage_id = $2`, tenantID, fileID); err != nil {
