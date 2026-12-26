@@ -1,5 +1,8 @@
 # UI style contract
 
+Why the console looks and behaves the way it does is in the
+[design principles](ui/design-principles.md). Read them first.
+
 One way to build each kind of screen. Every page follows these rules; a
 deviation needs a reason written next to it in code. The Findings page
 (`src/app/(dashboard)/findings/page.tsx`) is the reference implementation of a
