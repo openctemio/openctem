@@ -72,7 +72,7 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 - **What follows a "fixed".** The same as in the console: the check of that one finding on its own target, inside the scope and
   scan rules of the organization, and the status of a linked ticket where the organization turned that on. The note is not sent
   to the ticket. So a wrong "fixed" can start a check and move a ticket, at most as often as the limit in R12 allows. An
-  organization that does not want this sets the kind that holds comments and "fixed" to ask. A check that finds nothing left may
+  organization that does not want this sets the kind "Comment and report fixes" to ask. A check that finds nothing left may
   close the finding; what the AI said never does.
 - **What is not proven.** Whether a fix exists: a person can say "fixed" wrongly too. A person who muted system notices sees
   the change in the finding's history and in the activity of their applications, not as a notice.
