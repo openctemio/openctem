@@ -19,8 +19,10 @@ Server
 - **R1.** A file has at most one draft, saved on the server. Several people may work on it in turn. A draft is never
   retrieved: not by a run, not by another person's preview, not by an export.
 - **R2.** Only people with `ai_knowledge:manage` see drafts. In a team folder a draft is open only to members of the
-  folder's teams, to people who wrote in it, and to the organization owner. Others learn that a draft exists, nothing
-  more, and cannot replace, send or move it.
+  folder's teams, to people who wrote in it, and to the organization owner. Others learn who works on a draft and
+  since when, so that they know whom to ask. They do not get its name, size or text, a search gives no sign of it, also
+  not by a count, and they cannot replace, send, move or delete it. The text of a draft is stored encrypted with the
+  server's key.
 - **R3.** Saving states the revision it started from. Another revision answers a conflict naming who saved and when.
   Nothing is overwritten.
 - **R4.** Sending turns the draft into the next version, which waits for approval. The version in use keeps serving.
@@ -43,6 +45,13 @@ Server
 - **R14.** Limits count drafts: 256 KB a file, 50 MB and 2,000 files an organization.
 - **R15.** Each change has an audit entry with ids, version and size, never text. Autosaving writes one entry when a
   person starts on a draft, not one for each save.
+- **R27.** An approval is given to the exact text a person read. Reading a version returns a digest over its folder,
+  name, text and the passages cut from it; approving names that digest. The server compares it with the stored
+  rows and approves in one statement, under the folder's lock. Otherwise it answers that the text changed while it
+  was read, and names the version to read now. No route changes a version after it was sent.
+- **R28.** AI reads a passage only from a version whose digest, computed again in the statement that chooses the
+  passages, is the approved one. The file then says that its text is not the approved one. Versions approved before the
+  digest was recorded have none and keep serving until their next approval.
 
 Page
 
@@ -51,8 +60,12 @@ Page
 - **R17.** *New file* opens an empty page or a template and nothing else is asked when a folder exists. A folder asks
   two questions: who may read it, and how sensitive the text is.
 - **R18.** Write, Split and Preview, with line numbers, Markdown colours and scrolling together. Tab leaves the editor.
+  With 256 KB in 5,000 lines, 95 of 100 letters show within 50 ms on a desktop and on a phone slowed four times; Enter
+  within 50 ms on a desktop and 100 ms on that phone.
 - **R19.** Text is saved without pressing anything. When saving fails, the text stays in this browser until it is
-  saved, and is offered again. Signing out or changing organization removes that copy.
+  saved, and is offered again. The copy belongs to one person in one organization. It is removed once saved, at sign-out,
+  when the organization changes and after 7 days at most. A text that seems to hold a credential is not copied: the page
+  then says that the text is only on this screen.
 - **R20.** The page says what is saved, which version is in use, who reads it and how large it is.
 - **R21.** Several `.md` and `.txt` files can be added at once; each shows its own result. An existing name becomes a
   draft of that file, never a silent replacement.
@@ -62,6 +75,9 @@ Page
 - **R25.** The preview loads nothing from another site: a picture in the text shows as its description and address.
 - **R26.** This page takes documents only. A `SKILL.md` is not added; the page says that documents are facts an AI looks
   up, not instructions it follows.
+- **R29.** The page is made to grow. With no file it is one place to start. Folders fold, with their number of files and
+  how many wait; a folder shows 50 files and then *Show more*, a search looks at all of them. The history shows
+  the version in use, what waits and the newest 20, then *Show more*. Nothing on the page counts on a small number.
 - **R24.** A phone shows the list, then the file at full width. Everything works by keyboard and screen reader.
 
 ## Acceptance scenarios
@@ -98,6 +114,16 @@ Page
 19. **Pictures** (R25). A text with `![x](https://example.com/a.png)` is previewed without a request to that host.
 20. **Approving one of two** (R7). With two files waiting in a folder, approving one leaves the other waiting, and a
     new version of an approved file is not covered by the old approval.
+21. **A colleague's closed draft** (R2). Given a draft in a team folder, when a colleague outside the team opens the
+    file or searches for a word of it, then the page names who works on it and the search finds nothing.
+22. **A password in a text that is not saved** (R19). With the connection gone, no copy is kept in the browser, and the
+    page says so.
+23. **Changed while it was read** (R27). The text, the name, the folder or a passage changes after the approver opened the
+    version, also under the same version number: approving answers that the text changed, and nothing is approved.
+24. **Two approvers at once** (R27). One approval is done and recorded once; the other person is told it was decided.
+25. **A row changed in the database** (R28). A changed name, text or passage, an added passage, and a waiting version set to
+    approved by hand are not served.
+26. **Growth** (R29). The tree and the history with 0, a few and 300 files, and with 200 versions of one file.
 
 ## Permissions and isolation
 
@@ -113,8 +139,8 @@ Page
 
 ## Data
 
-- Migration: table `ai_knowledge_drafts`; on `ai_knowledge_documents` the columns `content` and `rejected_reason`
-  (nullable) and `authors` (default empty). No row is changed.
+- Migration: table `ai_knowledge_drafts` (the text encrypted, and covered by the key rotation); on `ai_knowledge_documents` the columns `content`, `rejected_reason` and
+  `approved_digest` (nullable) and `authors` (default empty). No row is changed.
 - Existing data: unchanged. `authors` empty means the creator is the only author.
 - Size: at most 2,000 files an organization; the file list is one query without text.
 
@@ -123,16 +149,17 @@ Page
 `/api/v1/ai/knowledge`: `GET /files?q=`, `POST /files`, `GET|DELETE /files/{id}`, `GET /files/{id}/versions/{version_id}`,
 `PUT|DELETE /files/{id}/draft`, `POST /files/{id}/{send,rename,move,restore,approve,reject}`,
 `GET /sources/{id}/readers`; `POST /preview` takes `draft_file_ids` and works without an AI agent (organization
-folders, normal text); `POST /sources/{id}/approve` takes `folder_only`. Existing routes keep working.
+folders, normal text). Existing routes keep working.
 
 States: Draft, Waiting, Held back, Rejected, In use, Off. Folder questions: "Who may read it?" Everyone in the
 organization / Only some teams. "How sensitive is the text?" Normal / Sensitive.
 
-**The editor is a plain text field** with a coloured copy of the text and line numbers behind it, not an editor
-library. It keeps what the browser gives for nothing: undo, input methods for Vietnamese, spelling, phone selection,
-screen readers and a Tab key that leaves the field. It adds no dependency and needs no exception in the content
-security policy. An editor library (measured: 114 KB compressed, 124 KB with comparison) would mostly bring back what the
-browser already does here.
+**The editor is an editor library** (CodeMirror 6: state, view and commands), with our own colours for Markdown instead of
+its language packages. A plain text field over a coloured copy of the text was built and measured first, and
+lost: with 256 KB in 5,000 lines it was slower at every place in the text, on a desktop and on a slowed phone, and the
+copy drifted from the text when the font arrived late. The library draws only the lines on screen and has one layer, so
+nothing can drift. It is loaded with this page only. Tab leaves the editor. Because only visible lines are in the page,
+finding in the file is ours and not the browser's.
 
 ## Out of scope
 
@@ -149,4 +176,27 @@ browser already does here.
 
 ## Tests
 
-Filled in by the pull requests that deliver them.
+Server, on a real database: `ai_knowledge_files_db_test.go` in `internal/infra/postgres` and in
+`internal/infra/http/routes`.
+
+| Scenario | Test |
+|---|---|
+| 1, 2 | `TestKnowledgeFiles_DraftReachesOnlyItsWriter` |
+| 3 | `TestKnowledgeFiles_TwoPeopleSave`, `TestKnowledgeFileRoutes_DB` |
+| 4, 11 | `TestKnowledgeFiles_SendThenApprove` |
+| 5 | `TestKnowledgeFiles_CredentialStaysInTheDraft` |
+| 6 | `TestKnowledgeFiles_EveryWriterIsAnAuthor` |
+| 7 | `TestKnowledgeFiles_MovingEndsTheApproval` |
+| 8 | `TestKnowledgeFiles_RenamingNeedsApproval` |
+| 9, 14 | `TestKnowledgeFiles_RestoreAndRebuild` |
+| 10, 20 | `TestKnowledgeFiles_DecideOneOfTwo` |
+| 12 | `TestKnowledgeFiles_ReaderSeesTextInUse`, `TestKnowledgeFileRoutes_DB` |
+| 13 | `TestKnowledgeFiles_OtherOrganization`, `TestKnowledgeFileRoutes_DB` |
+| 15 | `TestKnowledgeFiles_Limits` |
+| 18 (text check) | `TestKnowledgeFileRoutes_DB` |
+| 21 | `TestKnowledgeFiles_HiddenDraftNamesItsWriter`, `TestKnowledgeFiles_DraftSealedAndNotSearchable` |
+| 23 | `TestKnowledgeFiles_ApprovalIsForTheTextRead`, `TestKnowledgeFileRoutes_DB` |
+| 24 | `TestKnowledgeFiles_TwoApproversAtOnce` |
+| 25 | `TestKnowledgeFiles_ChangedRowIsNotServed` |
+| 26 (server) | `TestKnowledgeFiles_ManyFilesAndVersions` |
+| 16, 17, 18, 19, 22 | with the page |
