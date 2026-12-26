@@ -141,6 +141,15 @@ type UpdateAISettingsRequest struct {
 	CAPEM *string `json:"ca_pem"`
 }
 
+// TestAISettingsRequest is what a connection test uses instead of the stored values.
+type TestAISettingsRequest struct {
+	UpdateAISettingsRequest
+	// ModelsOnly reads the names of the provider's models and asks no model a
+	// question; "model" plays no part. The code is choose_model, also when the server
+	// has no list (models is empty then).
+	ModelsOnly bool `json:"models_only"`
+}
+
 // TestAIConnectionResponse is the result of a connection test.
 type TestAIConnectionResponse struct {
 	OK bool `json:"ok"`
@@ -219,17 +228,17 @@ func (h *AISettingsHandler) fail(w http.ResponseWriter, err error) {
 	}
 }
 
-func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request) (UpdateAISettingsRequest, bool) {
-	var req UpdateAISettingsRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAISettingsBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+// decode reads a body into req, a pointer to a request struct.
+func (h *AISettingsHandler) decode(w http.ResponseWriter, r *http.Request, req any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAISettingsBody)).Decode(req); err != nil && !errors.Is(err, io.EOF) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
-		return req, false
+		return false
 	}
 	if err := h.validator.Validate(req); err != nil {
 		apierror.BadRequest("Invalid request: check the field lengths and the source").WriteJSON(w)
-		return req, false
+		return false
 	}
-	return req, true
+	return true
 }
 
 // Get handles GET /api/v1/organization/settings/ai
@@ -272,8 +281,8 @@ func (h *AISettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}
-	req, ok := h.decode(w, r)
-	if !ok {
+	var req UpdateAISettingsRequest
+	if !h.decode(w, r, &req) {
 		return
 	}
 	v, err := h.store.Save(r.Context(), tenantID, req.update(), h.actx(r))
@@ -286,12 +295,12 @@ func (h *AISettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Test handles POST /api/v1/organization/settings/ai/test
 // @Summary      Test the organization's own AI provider
-// @Description  Calls the provider from the server with a short question (at an own address also a long one, no finding data) and reads which models it has, using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
+// @Description  Calls the provider from the server with a short question (at an own address also a long one, no finding data) and reads which models it has, using the values in the body over the stored ones; the stored key is used only when the provider, base URL and sign-in are the stored ones. With models_only it reads only the names of the models and sends no question. Answers ok or a fixed error code, never the provider's text. At most a few tests a minute per organization. Owners and administrators.
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        body body UpdateAISettingsRequest false "Values to test"
+// @Param        body body TestAISettingsRequest false "Values to test"
 // @Success      200  {object}  TestAIConnectionResponse
 // @Failure      403  {object}  apierror.Error
 // @Failure      429  {object}  apierror.Error
@@ -302,12 +311,14 @@ func (h *AISettingsHandler) Test(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}
-	req, ok := h.decode(w, r)
-	if !ok {
+	var req TestAISettingsRequest
+	if !h.decode(w, r, &req) {
 		return
 	}
 	extendWriteTime(w, llm.MaxCheckTime)
-	res, err := h.store.Test(r.Context(), tenantID, req.update(), h.actx(r))
+	in := req.update()
+	in.ModelsOnly = req.ModelsOnly
+	res, err := h.store.Test(r.Context(), tenantID, in, h.actx(r))
 	if err != nil {
 		h.fail(w, err)
 		return

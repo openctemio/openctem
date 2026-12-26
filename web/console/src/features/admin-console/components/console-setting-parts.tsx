@@ -90,6 +90,8 @@ export function SettingChangedLine({ change }: { change: SettingChange }) {
 }
 
 export interface SecretFieldProps {
+  /** Id of the control, to move the focus to it. */
+  id?: string
   label: string
   /** A value is stored (it is never shown). */
   isSet: boolean
@@ -119,7 +121,7 @@ export function SecretField(p: SecretFieldProps) {
   const typing = replacing || p.value !== ''
   const stored = t('admin.settings.secretStored', 'Stored, never shown')
   return (
-    <SettingsField label={p.label} hint={p.help} error={p.error}>
+    <SettingsField id={p.id} label={p.label} hint={p.help} error={p.error}>
       {(control) =>
         p.disabled ? (
           <p
