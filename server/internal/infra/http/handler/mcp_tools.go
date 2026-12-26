@@ -686,7 +686,7 @@ func (h *MCPHandler) toolExplainPriority(ctx context.Context, tenantID string, r
 		return nil, err
 	}
 	// reason and rule_name are written by people in the tenant.
-	return untrustedResult(h.withoutTypedReason(ctx, f, exp), map[string]any{"finding_id": id}), nil
+	return untrustedResult(h.withoutTypedReason(ctx, f, exp), map[string]any{aiCheckFindingID: id}), nil
 }
 
 // toolListFindingTransitions lists the key owner's allowed moves of one
