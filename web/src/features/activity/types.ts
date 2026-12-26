@@ -96,6 +96,10 @@ export interface ActivityEventItem {
   summary: ReactNode
   /** An optional second line (a reason, an AI recommendation). */
   detail?: ReactNode
+  /** The entry says an AI answered: a page that shows the answer links to it. */
+  aiAnswer?: boolean
+  /** Opens what the entry is about; the panel closes first. */
+  onOpen?: () => void
 }
 
 export type ActivityItem = ActivityCommentItem | ActivityEventItem

@@ -26,6 +26,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/ai-checks/api/use-visit.ts': 'org-keyed',
   'src/features/assets/hooks/use-last-visit.ts': 'org-keyed',
   'src/features/attack-surface/components/easm-decide-panel.tsx': 'org-keyed',
+  // The ids of the AI answers after which the person kept the severity: ids only.
+  'src/features/findings/hooks/use-ai-severity-suggestion.ts': 'org-keyed',
   'src/features/organization/hooks/use-tenant-logo.ts': 'org-keyed',
   'src/features/scans/hooks/use-new-scan-draft.ts': 'org-keyed',
   'src/lib/logo-storage.ts': 'org-keyed',

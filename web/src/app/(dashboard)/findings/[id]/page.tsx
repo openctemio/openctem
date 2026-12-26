@@ -28,7 +28,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { findingStatusesInCategory } from '@/features/findings/types/finding.types'
 import { useParams, useRouter } from 'next/navigation'
 import { useSWRConfig } from 'swr'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import {
   AlertTriangle,
@@ -68,6 +68,7 @@ import {
 } from '@/features/findings/api/use-finding-verification'
 import { useFindingActivityFeed } from '@/features/findings/hooks/use-finding-activity-feed'
 import { useFindingTriage } from '@/features/findings/hooks/use-finding-triage'
+import { useAISeveritySuggestion } from '@/features/findings/hooks/use-ai-severity-suggestion'
 import { useFindingEvidenceCount } from '@/features/findings/hooks/use-finding-evidence-count'
 import type { FindingDetail } from '@/features/findings/types'
 import { toFindingDetail, findingShortName } from '@/features/findings/lib/finding-detail'
@@ -77,6 +78,7 @@ import { isBreach, daysUntil } from '@/features/sla/lib/sla'
 import {
   DataFlowTab,
   EvidenceTab,
+  FindingAIAnswer,
   FindingApprovalBand,
   FindingDecisionReviewBand,
   FindingExceptionBand,
@@ -195,7 +197,7 @@ export default function FindingDetailPage() {
     mutate: mutateFinding,
   } = useFindingPageApi(id, { onError: () => {} })
 
-  const handleTriageCompleted = () => {
+  const refreshTriage = () => {
     if (id) mutate(getTriageCacheKey(id))
     mutateFinding()
   }
@@ -211,13 +213,21 @@ export default function FindingDetailPage() {
     // Nothing else is requested until the finding itself loaded: a bad link
     // costs one request, not three.
     enabled: !!finding,
-    onTriageActivity: handleTriageCompleted,
+    onTriageActivity: refreshTriage,
   })
+  // A run the button saw starting or ending (its own channel, or polling) also
+  // wrote to the timeline: read it, whether or not the feed's channel said so.
+  const handleTriageCompleted = () => {
+    refreshTriage()
+    void feed.refresh()
+  }
 
   const triage = useFindingTriage(
     finding ?? { id, status: 'new', severity: 'medium', assignee: undefined },
     { onStatusChange: () => void mutateFinding(), onAssigneeChange: () => void mutateFinding() }
   )
+
+  const aiSeverity = useAISeveritySuggestion(finding?.id ?? null, triage.severity)
 
   // The Evidence tab's number counts every source the tab shows.
   const evidenceTabCount = useFindingEvidenceCount(finding)
@@ -245,6 +255,13 @@ export default function FindingDetailPage() {
     'details',
   ].filter((key) => TAB_LABEL[key])
   const [tab, setTab] = useDetailTab('tab', tabs)
+  // The Severity line and the activity entry lead to the AI's answer.
+  const [showAnswer, setShowAnswer] = useState(false)
+  const openAIAnswer = useCallback(() => {
+    setTab('overview')
+    setShowAnswer(true)
+  }, [setTab])
+  const answerShown = useCallback(() => setShowAnswer(false), [])
 
   if (isLoading) {
     return (
@@ -322,6 +339,7 @@ export default function FindingDetailPage() {
           <FindingHeader
             finding={finding}
             status={triage.status}
+            onTriageRequested={() => void feed.refresh()}
             onTriageCompleted={handleTriageCompleted}
             onStatusMove={triage.changeStatus}
           />
@@ -331,7 +349,12 @@ export default function FindingDetailPage() {
               className={DETAIL_RAIL}
             >
               <div className="max-md:rounded-lg max-md:border max-md:bg-card max-md:px-3">
-                <FindingProperties finding={finding} triage={triage} />
+                <FindingProperties
+                  finding={finding}
+                  triage={triage}
+                  aiSeverity={aiSeverity && !aiSeverity.kept ? aiSeverity.severity : undefined}
+                  onOpenAIAnswer={openAIAnswer}
+                />
               </div>
               <FindingActivityView
                 className="mt-4"
@@ -339,6 +362,7 @@ export default function FindingDetailPage() {
                 findingId={id}
                 subject={finding.title}
                 shortcut
+                onOpenAIAnswer={openAIAnswer}
               />
             </aside>
 
@@ -407,6 +431,13 @@ export default function FindingDetailPage() {
                 <TabsContent value="overview">
                   <DetailSectionList>
                     <FindingWhyItMatters finding={finding} flat />
+                    <FindingAIAnswer
+                      finding={finding}
+                      triage={triage}
+                      suggestion={aiSeverity}
+                      reveal={showAnswer}
+                      onRevealed={answerShown}
+                    />
                     <FindingFixCard
                       finding={finding}
                       flat

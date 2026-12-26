@@ -119,7 +119,8 @@ export function buildFeedRows(items: readonly ActivityItem[], opts: BuildFeedOpt
     const key = run[0].id
     if (fold && run.length >= COLLAPSE_RUN_MIN && !opts.expanded?.has(key)) {
       const actors: string[] = []
-      for (const e of run) if (!actors.includes(e.actor.name)) actors.push(e.actor.name)
+      for (const e of run)
+        if (e.actor.name && !actors.includes(e.actor.name)) actors.push(e.actor.name)
       rows.push({ type: 'collapsed', key, items: run, actors })
     } else {
       for (const e of run) rows.push({ type: 'event', key: e.id, item: e })

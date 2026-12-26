@@ -6,7 +6,7 @@
  * drift apart.
  */
 
-import { forwardRef } from 'react'
+import { forwardRef, useMemo } from 'react'
 import { useCanMutate } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -18,6 +18,7 @@ import {
   useFindingActivityFeed,
   type FindingActivityFeed,
 } from '../hooks/use-finding-activity-feed'
+import type { ActivityItem } from '@/features/activity/types'
 import type { Activity } from '../types'
 
 export interface FindingActivityProps {
@@ -64,17 +65,39 @@ export const FindingActivity = forwardRef<EntityActivityHandle, FindingActivityP
   }
 )
 
+/** Only the newest answer is on the page, so only its entry is a link. */
+export function linkNewestAIAnswer(items: ActivityItem[], onOpen: () => void): ActivityItem[] {
+  let newest: ActivityItem | undefined
+  for (const i of items) {
+    if (i.kind === 'event' && i.aiAnswer && (!newest || i.at > newest.at)) newest = i
+  }
+  return newest ? items.map((i) => (i === newest ? { ...i, onOpen } : i)) : items
+}
+
 export interface FindingActivityViewProps extends Omit<
   FindingActivityProps,
   'enabled' | 'fromFinding' | 'onTriageActivity'
 > {
   /** The page already runs `useFindingActivityFeed` (it also needs the raw activities). */
   feed: FindingActivityFeed
+  /** The page shows the AI's answer: the newest "finished AI triage" leads there. */
+  onOpenAIAnswer?: () => void
 }
 
 export const FindingActivityView = forwardRef<EntityActivityHandle, FindingActivityViewProps>(
   function FindingActivityView(
-    { feed, findingId, subject, urlParam, legacyTab, shortcut, readOnly, pentest, className },
+    {
+      feed,
+      findingId,
+      subject,
+      urlParam,
+      legacyTab,
+      shortcut,
+      readOnly,
+      pentest,
+      className,
+      onOpenAIAnswer,
+    },
     ref
   ) {
     const { t } = useTranslation()
@@ -89,12 +112,17 @@ export const FindingActivityView = forwardRef<EntityActivityHandle, FindingActiv
       useCanMutate('POST /api/v1/pentest/findings/{id}/comments') && !readOnly
     const canComment = pentest ? canPentestComment : canManageFinding
 
+    const items = useMemo(
+      () => (onOpenAIAnswer ? linkNewestAIAnswer(feed.items, onOpenAIAnswer) : feed.items),
+      [feed.items, onOpenAIAnswer]
+    )
+
     return (
       <EntityActivity
         ref={ref}
         entityKey={`finding:${findingId}`}
         subject={subject}
-        items={feed.items}
+        items={items}
         total={feed.total}
         loading={feed.loading}
         error={feed.error}
@@ -103,6 +131,7 @@ export const FindingActivityView = forwardRef<EntityActivityHandle, FindingActiv
         loadingOlder={feed.loadingOlder}
         onLoadOlder={feed.loadOlder}
         live={feed.live}
+        onPanelOpen={feed.onPanelOpen}
         composer={
           canComment
             ? {

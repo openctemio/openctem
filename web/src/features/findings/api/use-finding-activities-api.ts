@@ -92,7 +92,7 @@ function mapActivityType(apiType: string): ActivityType {
 /**
  * Map API activity to frontend Activity type
  */
-function mapActivity(api: ApiFindingActivity): Activity {
+export function mapActivity(api: ApiFindingActivity): Activity {
   const actorType = api.actor_type
   const actor =
     actorType === 'system'
@@ -182,7 +182,9 @@ export function useFindingActivitiesInfinite(
 
   const { data, error, isLoading, isValidating, size, setSize, mutate } =
     useSWRInfinite<ApiFindingActivityListResponse>(getKey, fetchActivities, {
-      revalidateFirstPage: false,
+      // Opening the feed again reads the newest entries, never only what an
+      // earlier visit left in the cache.
+      revalidateFirstPage: true,
       revalidateOnFocus: false,
       revalidateOnReconnect: true,
       ...config,

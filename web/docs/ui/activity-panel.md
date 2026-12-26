@@ -115,6 +115,20 @@ otherwise All. Sending a comment while on Changes switches to All so you see it.
 
 ### Live updates
 
+"Live" shows only while the server has confirmed the subscription of this
+finding's channel; a refused subscription reads as offline. Opening the panel
+reads the newest page again, and so does a subscription that comes back after a
+gap (what was sent meanwhile is not repeated). While the panel is open it also
+reads the first page once a minute: scanner, deadline and rule jobs write
+entries in bulk without announcing each one.
+
+Every entry is a sentence in the reader's language. The server's codes are
+worded in `features/findings/lib/finding-activity-items.ts` (entry types) and
+`activity-reasons.ts` (reasons); a code without a sentence shows nothing, and
+`activity-sentences.test.ts` reads the server's sources and fails when it can
+write one that has none. The newest "finished AI triage" entry leads to the
+answer on the finding's Overview tab.
+
 New items never move what you are reading. At the bottom, the feed follows
 them; scrolled up, a floating **"N new ↓"** pill appears instead. A polite live
 region announces "N new activity items" to screen readers.

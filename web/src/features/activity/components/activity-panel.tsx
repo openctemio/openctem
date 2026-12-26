@@ -639,7 +639,7 @@ export function ActivityPanel({
             if (row.type === 'event') {
               return (
                 <li key={row.key} style={style}>
-                  <EventRow item={row.item} />
+                  <EventRow item={row.item} onLeave={() => onOpenChange(false)} />
                 </li>
               )
             }

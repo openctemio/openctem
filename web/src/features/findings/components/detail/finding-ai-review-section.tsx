@@ -22,7 +22,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { usePermissionsSafe } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 
-const STATE_FALLBACK: Record<AIReviewState, string> = {
+export const STATE_FALLBACK: Record<AIReviewState, string> = {
   waiting: 'Waiting for AI',
   reviewing: 'AI reviewing',
   changed: 'Changed by AI',
@@ -46,16 +46,8 @@ const KIND_FALLBACK: Record<string, string> = {
   remediation_steps: 'Remediation steps',
 }
 
-/**
- * The AI review beside a finding's status (api docs: architecture/ai-analysis.md):
- * the latest AI agent run, who ran it and where, and what became of each of
- * its suggestions. Everything shown is a code or a name; the AI agent's own
- * text is in its comments. The status itself stays a person's: this section
- * never blocks or replaces it. Shown only with ai_triage:read (no request is
- * sent without it) and when the finding has a run.
- */
-export function FindingAIReviewSection({ findingId }: { findingId: string }) {
-  const { t } = useTranslation()
+/** The AI review of a finding, or null: none yet, AI off, or not readable. */
+export function useFindingAIReview(findingId: string) {
   // Safe outside a permission provider (no permission: no request).
   const { hasPermission } = usePermissionsSafe()
   const canRead = hasPermission(Permission.AITriageRead)
@@ -66,7 +58,20 @@ export function FindingAIReviewSection({ findingId }: { findingId: string }) {
   const { data: aiConfig } = useSWR<AIConfig>(AI_CONFIG_ENDPOINT, null)
   const aiOn = !!aiConfig && aiConfig.mode !== 'disabled' && aiConfig.reason !== 'not_enabled'
   const { data: runs } = useFindingAIRuns(findingId, canRead && aiOn)
-  const review = useMemo(() => aiReviewOf(runs), [runs])
+  return useMemo(() => aiReviewOf(runs), [runs])
+}
+
+/**
+ * The AI review beside a finding's status (api docs: architecture/ai-analysis.md):
+ * the latest AI agent run, who ran it and where, and what became of each of
+ * its suggestions. Everything shown is a code or a name; the AI agent's own
+ * text is in its comments. The status itself stays a person's: this section
+ * never blocks or replaces it. Shown only with ai_triage:read (no request is
+ * sent without it) and when the finding has a run.
+ */
+export function FindingAIReviewSection({ findingId }: { findingId: string }) {
+  const { t } = useTranslation()
+  const review = useFindingAIReview(findingId)
   if (!review) return null
   const { run } = review
   const accountable = run.accountable.map((o) => o.name).filter(Boolean)

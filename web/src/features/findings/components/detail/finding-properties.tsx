@@ -26,7 +26,7 @@ import {
 } from '@/features/shared/components/detail'
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { RelativeTime } from '@/features/shared/components/relative-time'
-import { daysUntil, isBreach } from '@/features/sla/lib/sla'
+import { daysUntil, isPastDeadline, isBreach } from '@/features/sla/lib/sla'
 import { cn } from '@/lib/utils'
 import type { FindingDetail } from '../../types'
 import type { FindingTriage } from '../../hooks/use-finding-triage'
@@ -74,12 +74,14 @@ export function SlaDue({
   if (!deadline)
     return <span className="text-muted-foreground">{t('findings.properties.noSla', 'No SLA')}</span>
   const days = daysUntil(deadline)
-  const late = days !== null && days < 0
+  const late = days !== null && isPastDeadline(deadline)
   const rel =
     days === null
       ? ''
       : days === 0
-        ? t('findings.properties.dueToday', 'due today')
+        ? late
+          ? t('findings.properties.overdueToday', 'overdue since today')
+          : t('findings.properties.dueToday', 'due today')
         : late
           ? Math.abs(days) === 1
             ? t('findings.properties.overdueOne', '{count} day overdue', { count: 1 })
@@ -208,6 +210,9 @@ export interface FindingPropertiesProps {
    * (in its menu).
    */
   hideTriage?: boolean
+  /** The AI suggests this severity instead; the line leads to its answer. */
+  aiSeverity?: string
+  onOpenAIAnswer?: () => void
   className?: string
 }
 
@@ -216,6 +221,8 @@ export function FindingProperties({
   triage,
   readOnly,
   hideTriage,
+  aiSeverity,
+  onOpenAIAnswer,
   className,
 }: FindingPropertiesProps) {
   const { t, locale } = useTranslation()
@@ -330,6 +337,17 @@ export function FindingProperties({
                 canRescore={!locked && canRescore}
                 onRestore={triage.restoreSeverity}
               />
+              {aiSeverity && onOpenAIAnswer && (
+                <button
+                  type="button"
+                  onClick={onOpenAIAnswer}
+                  className="mt-0.5 block rounded-sm text-start text-xs text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {t('findings.aiAnswer.suggests', 'AI suggests {severity}', {
+                    severity: t(`severity.${aiSeverity}`, aiSeverity),
+                  })}
+                </button>
+              )}
             </PropertyRow>
           </>
         )}

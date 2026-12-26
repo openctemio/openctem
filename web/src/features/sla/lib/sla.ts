@@ -58,15 +58,24 @@ export function isBreach(status?: string | null): boolean {
 }
 
 /**
- * Whole days between now and an SLA deadline. Positive = days remaining,
- * negative = days past due. Returns null when the deadline is missing/invalid.
+ * Calendar days between today and an SLA deadline, in the viewer's own
+ * calendar (the one the date beside it is written in): a deadline at 02:05
+ * tomorrow is one day away at any hour of today. Negative = days past.
+ * Returns null when the deadline is missing/invalid.
  */
 export function daysUntil(deadline?: string | null): number | null {
   if (!deadline) return null
   const d = new Date(deadline)
   if (isNaN(d.getTime())) return null
-  const ms = d.getTime() - Date.now()
-  return Math.round(ms / 86_400_000)
+  const now = new Date()
+  // UTC of the local calendar date: a day of 23 or 25 hours still counts as one.
+  const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
+  return Math.round((day(d) - day(now)) / 86_400_000)
+}
+
+/** Whether an SLA deadline lies in the past, to the minute it fell. */
+export function isPastDeadline(deadline: string): boolean {
+  return new Date(deadline).getTime() < Date.now()
 }
 
 /**
@@ -118,7 +127,7 @@ export const AGING_BUCKETS: AgingBucket[] = [
 /** Which aging bucket a breached finding falls in, by its deadline. Null if not overdue. */
 export function agingBucketFor(deadline?: string | null): AgingBucket | null {
   const days = daysUntil(deadline)
-  if (days === null || days >= 0) return null
-  const overdue = Math.abs(days)
+  if (days === null || new Date(deadline!).getTime() >= Date.now()) return null
+  const overdue = Math.max(1, Math.abs(days))
   return AGING_BUCKETS.find((b) => overdue >= b.min && (b.max === null || overdue <= b.max)) ?? null
 }

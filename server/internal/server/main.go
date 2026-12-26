@@ -565,11 +565,7 @@ func run() int {
 		bridge := websocket.NewRedisBridge(redisClient.Client(), services.WebSocketHub, &websocket.BridgeConfig{
 			Logger: log,
 		})
-		go func() {
-			if err := bridge.Start(wsCtx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("websocket bridge stopped with error", "error", err)
-			}
-		}()
+		go bridge.Run(wsCtx, 0)
 		log.Info("websocket redis bridge started")
 	}
 	if services.ModuleChangeBus != nil {

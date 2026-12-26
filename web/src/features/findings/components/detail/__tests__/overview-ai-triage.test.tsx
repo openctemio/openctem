@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { FindingDetail } from '../../../types'
@@ -18,6 +18,10 @@ globalThis.ResizeObserver ??= class {
 vi.mock('@/lib/api/client', () => ({
   get: (...a: unknown[]) => get(...a),
   post: (...a: unknown[]) => post(...a),
+}))
+vi.mock('@/lib/permissions', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions')>()),
+  useCanMutate: () => perms.includes('findings:severity'),
 }))
 vi.mock('@/hooks/use-websocket', () => ({ useTriageChannel: () => ({ isSubscribed: false }) }))
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
@@ -47,7 +51,27 @@ vi.mock('../../../api/use-finding-groups', () => ({ useRelatedCVEs: () => ({ dat
 // The "last seen in" line fetches receipts on its own (receipt-summary.test.tsx).
 vi.mock('../../receipt-summary', () => ({ FindingLastSeenIn: () => null }))
 
-const { OverviewTab } = await import('../overview-tab')
+const { FindingAIAnswer } = await import('../finding-ai-answer')
+const { useAISeveritySuggestion } = await import('../../../hooks/use-ai-severity-suggestion')
+const { useTriageResult } = await import('@/features/ai-triage/api')
+const changeSeverity = vi.fn()
+const scrollIntoView = vi.fn()
+Element.prototype.scrollIntoView = scrollIntoView
+
+function Answer({ finding: f }: { finding: FindingDetail }) {
+  const { mutate } = useTriageResult(f.id)
+  const suggestion = useAISeveritySuggestion(f.id, f.severity)
+  return (
+    <>
+      <FindingAIAnswer
+        finding={f}
+        triage={{ severity: f.severity as never, changeSeverity }}
+        suggestion={suggestion}
+      />
+      <button type="button" data-testid="read-again" onClick={() => void mutate()} />
+    </>
+  )
+}
 
 function finding(): FindingDetail {
   return {
@@ -89,9 +113,13 @@ const triage = {
 const renderTab = () =>
   render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <OverviewTab finding={finding()} />
+      <Answer finding={finding()} />
     </SWRConfig>
   )
+
+/** The block is one line until someone asks for the reasons. */
+const openReasons = async () =>
+  userEvent.click(await screen.findByRole('button', { name: 'Show reasons' }))
 
 describe('Overview AI analysis', () => {
   beforeEach(() => {
@@ -102,7 +130,10 @@ describe('Overview AI analysis', () => {
   it('comes from the AI triage endpoint and survives 25 newer activities', async () => {
     perms = ['ai_triage:read']
     renderTab()
-    expect(await screen.findByText('Reachable from the internet; patch this week.')).toBeVisible()
+    await openReasons()
+    expect(
+      (await screen.findAllByText('Reachable from the internet; patch this week.')).length
+    ).toBeGreaterThan(0)
     expect(screen.getByText('81 / 100')).toBeInTheDocument()
     expect(screen.getByText('20%')).toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/api/v1/findings/f1/ai-triage')
@@ -116,12 +147,95 @@ describe('Overview AI analysis', () => {
     expect(screen.queryByText('AI analysis')).toBeNull()
   })
 
-  it('is not shown while the analysis has not completed', async () => {
+  it('is one line until asked: the answer in words, the AI mark, "Show reasons"', async () => {
+    perms = ['ai_triage:read']
+    renderTab()
+    const answer = await screen.findByText('Reachable from the internet; patch this week.')
+    const line = answer.closest('[data-slot="ai-answer-line"]') as HTMLElement
+    // 44 px plus the border: the proof of the fix stays above the fold.
+    expect(line).toHaveClass('sm:h-11', 'sm:flex-nowrap')
+    expect(within(line).getByTestId('ai-badge')).toBeInTheDocument()
+    expect(screen.queryByText('Risk score')).toBeNull()
+    await userEvent.click(within(line).getByRole('button', { name: 'Show reasons' }))
+    expect(screen.getByText('Risk score')).toBeVisible()
+    expect(within(line).getByRole('button', { name: 'Hide reasons' })).toBeInTheDocument()
+  })
+
+  it('says that the AI is working, and that the person may leave', async () => {
     perms = ['ai_triage:read']
     get.mockResolvedValue({ ...triage, status: 'processing' })
     renderTab()
-    await waitFor(() => expect(get).toHaveBeenCalled())
-    expect(screen.queryByText('AI analysis')).toBeNull()
+    expect(await screen.findByRole('status')).toHaveTextContent('You can leave this page')
+  })
+
+  describe('when a run that was going ends', () => {
+    const finish = async (before?: () => void) => {
+      perms = ['ai_triage:read']
+      get.mockResolvedValue({ ...triage, id: 'tr-run', status: 'processing' })
+      renderTab()
+      await screen.findByRole('status')
+      before?.()
+      get.mockResolvedValue({ ...triage, id: 'tr-run' })
+      // The page reads the answer again when the run ends. A plain click event:
+      // no pointer or key, so it is not the person acting.
+      act(() => screen.getByTestId('read-again').click())
+      await screen.findByText('Reachable from the internet; patch this week.')
+    }
+
+    it('brings the answer into view', async () => {
+      await finish()
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
+
+    it('leaves the page where it is when the person moved on', async () => {
+      await finish(() => void window.dispatchEvent(new Event('wheel')))
+      expect(scrollIntoView).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('when the AI suggests another severity', () => {
+    const differs = { ...triage, id: 'tr-differs', severity_assessment: 'medium' }
+    const both = ['ai_triage:read', 'findings:severity']
+    beforeEach(() => {
+      window.localStorage.clear()
+      changeSeverity.mockReset()
+    })
+
+    it('says so in words and changes it only through the normal act', async () => {
+      perms = both
+      get.mockResolvedValue(differs)
+      renderTab()
+      await openReasons()
+      expect(
+        (
+          await screen.findAllByText(
+            'The AI suggests Medium, the scanner says High. Nothing was changed.'
+          )
+        )[0]
+      ).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Change to Medium' }))
+      expect(changeSeverity).toHaveBeenCalledWith('medium')
+      expect(post).not.toHaveBeenCalled()
+    })
+
+    it('keeps the severity without asking the server for anything', async () => {
+      perms = both
+      get.mockResolvedValue(differs)
+      renderTab()
+      await openReasons()
+      await userEvent.click(await screen.findByRole('button', { name: 'Keep High' }))
+      expect(screen.queryByRole('button', { name: 'Change to Medium' })).toBeNull()
+      expect(post).not.toHaveBeenCalled()
+    })
+
+    it('offers nothing to a reader who may not change the severity', async () => {
+      perms = ['ai_triage:read']
+      get.mockResolvedValue(differs)
+      renderTab()
+      await openReasons()
+      await screen.findAllByText(/The AI suggests Medium/)
+      expect(screen.queryByRole('button', { name: /Medium|High/ })).toBeNull()
+    })
   })
 
   // server/docs/specs/ai-triage-failed-try.md
@@ -145,8 +259,9 @@ describe('Overview AI analysis', () => {
       perms = all
       api({ ...failed, last_answer: triage })
       renderTab()
+      await openReasons()
       const line = await screen.findByText(/A newer AI triage failed on Sep 5.*refused the key/)
-      const shown = screen.getByText(answer)
+      const shown = screen.getAllByText(answer).at(-1)!
       expect(line.compareDocumentPosition(shown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(screen.getByText(/^Sep 1/)).toBeVisible()
     })
@@ -155,6 +270,7 @@ describe('Overview AI analysis', () => {
       perms = all
       api(failed)
       renderTab()
+      await openReasons()
       expect(await screen.findByText(/^AI triage failed on Sep 5.*refused the key/)).toBeVisible()
       expect(screen.queryByText('Risk score')).toBeNull()
     })
@@ -163,6 +279,7 @@ describe('Overview AI analysis', () => {
       perms = all
       api({ ...failed, error_code: 'dial tcp 192.0.2.1' })
       renderTab()
+      await openReasons()
       expect(await screen.findByText(/Something went wrong on our side/)).toBeVisible()
       expect(screen.queryByText(/dial tcp/)).toBeNull()
     })
@@ -172,6 +289,7 @@ describe('Overview AI analysis', () => {
       api({ ...failed, last_answer: triage })
       post.mockResolvedValue({ job_id: 'j1', status: 'pending' })
       renderTab()
+      await openReasons()
       await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
       await waitFor(() =>
         expect(post).toHaveBeenCalledWith(
@@ -185,6 +303,7 @@ describe('Overview AI analysis', () => {
       perms = ['ai_triage:read']
       api({ ...failed, last_answer: triage })
       renderTab()
+      await openReasons()
       expect(await screen.findByText(/refused the key/)).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     })
@@ -198,8 +317,9 @@ describe('Overview AI analysis', () => {
       perms = all
       api({ ...latest, last_answer: triage })
       renderTab()
-      expect(await screen.findByText(answer)).toBeVisible()
-      expect(screen.queryByText(/failed/)).toBeNull()
+      await openReasons()
+      expect((await screen.findAllByText(answer)).length).toBeGreaterThan(0)
+      expect(screen.queryByText(/failed/i)).toBeNull()
     })
   })
 })

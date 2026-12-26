@@ -162,6 +162,42 @@ describe('ActivityPanel', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('tells its page each time it opens, so the page can read the newest state', async () => {
+    const user = userEvent.setup()
+    const onPanelOpen = vi.fn()
+    renderActivity({ onPanelOpen })
+    expect(onPanelOpen).not.toHaveBeenCalledWith(true)
+    await user.click(screen.getByRole('button', { name: /^Activity, 2 comments/ }))
+    await screen.findByRole('dialog', { name: /Activity/ })
+    expect(onPanelOpen).toHaveBeenLastCalledWith(true)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(onPanelOpen).toHaveBeenLastCalledWith(false))
+  })
+
+  it('an entry that leads somewhere on the page goes there and closes the panel', async () => {
+    setUrl('?activity=open')
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderActivity({
+      items: [
+        {
+          kind: 'event',
+          id: 'ai1',
+          at: ago(5),
+          actor: { name: 'AI', kind: 'system' },
+          icon: ArrowRightLeft,
+          summary: 'finished AI triage, suggests High',
+          onOpen,
+        },
+        ...items(),
+      ],
+    })
+    await user.click(await screen.findByRole('radio', { name: 'All' }))
+    await user.click(await screen.findByRole('button', { name: /finished AI triage/ }))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('is open on arrival with ?activity=open', async () => {
     setUrl('?activity=open')
     renderActivity()

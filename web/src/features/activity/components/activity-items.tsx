@@ -146,7 +146,14 @@ export function UnreadDivider() {
 // System events
 // ---------------------------------------------------------------------------
 
-export function EventRow({ item }: { item: ActivityEventItem }) {
+export function EventRow({
+  item,
+  onLeave,
+}: {
+  item: ActivityEventItem
+  /** Called before the entry opens something else (the panel closes). */
+  onLeave?: () => void
+}) {
   const Icon = item.icon
   return (
     <div className="flex gap-2.5 px-1" data-activity-event={item.id}>
@@ -166,7 +173,21 @@ export function EventRow({ item }: { item: ActivityEventItem }) {
               <ActorName actor={item.actor} />{' '}
             </span>
           )}
-          {item.summary} <ActivityTime at={item.at} className="ms-2" />
+          {item.onOpen ? (
+            <button
+              type="button"
+              className="rounded-sm text-start text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              onClick={() => {
+                onLeave?.()
+                item.onOpen?.()
+              }}
+            >
+              {item.summary}
+            </button>
+          ) : (
+            item.summary
+          )}{' '}
+          <ActivityTime at={item.at} className="ms-2" />
         </p>
         {item.detail && (
           <div className="mt-0.5 text-xs break-words text-muted-foreground">{item.detail}</div>

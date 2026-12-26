@@ -10,7 +10,7 @@
  *   through the pentest routes, open to every campaign member).
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { del, get, post, put } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
@@ -46,6 +46,9 @@ export interface UseFindingActivityFeedOptions {
   pentest?: boolean
 }
 
+/** How often an open panel reads its first page again. */
+const FEED_REFRESH_MS = 60_000
+
 const TRIAGE: ActivityType[] = ['ai_triage', 'ai_triage_failed']
 
 export function commentsKey(findingId: string) {
@@ -73,6 +76,7 @@ export function useFindingActivityFeed(
   const { currentTenant } = useTenant()
   const { t } = useTranslation()
   const id = enabled && findingId ? findingId : null
+  const [open, setOpen] = useState(false)
 
   const {
     activities: fetched,
@@ -83,7 +87,9 @@ export function useFindingActivityFeed(
     loadMore,
     error: activitiesError,
     mutate: mutateActivities,
-  } = useFindingActivitiesInfinite(id)
+    // Many server paths (scanner, deadlines, rules) write an entry without
+    // announcing it: a slow read brings those while the panel is open.
+  } = useFindingActivitiesInfinite(id, undefined, { refreshInterval: open ? FEED_REFRESH_MS : 0 })
 
   const {
     data: commentList,
@@ -103,6 +109,10 @@ export function useFindingActivityFeed(
     },
     onEvent: (e) => {
       if (e.type === 'reactions_updated') void mutateComments()
+    },
+    onResubscribed: () => {
+      void mutateActivities()
+      void mutateComments()
     },
   })
 
@@ -126,6 +136,17 @@ export function useFindingActivityFeed(
     await Promise.all([mutateActivities(), mutateComments()])
     clearActivities()
   }, [mutateActivities, mutateComments, clearActivities])
+
+  /** Opening the panel always reads the newest state. */
+  const onPanelOpen = useCallback(
+    (next: boolean) => {
+      setOpen(next)
+      if (!next || !id) return
+      void mutateActivities()
+      void mutateComments()
+    },
+    [id, mutateActivities, mutateComments]
+  )
 
   const sendComment = useCallback(
     async (body: string, opts: { internal: boolean; clientVisible?: boolean }) => {
@@ -209,6 +230,7 @@ export function useFindingActivityFeed(
     loadingOlder: !!isLoadingMore,
     loadOlder: loadMore,
     live: liveStatus,
+    onPanelOpen,
     sendComment,
     editComment,
     deleteComment,
