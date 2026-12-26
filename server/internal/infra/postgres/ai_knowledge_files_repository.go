@@ -175,13 +175,16 @@ func (r *AIKnowledgeRepository) UserNames(ctx context.Context, tenantID shared.I
 
 // SearchFiles finds files by name or by text. Drafts are not searched here:
 // their text is encrypted, and who may read them is the service's decision.
+// The lateral join reads the passages file by file; an EXISTS here makes the
+// planner read the passages of every organization.
 func (r *AIKnowledgeRepository) SearchFiles(ctx context.Context, tenantID shared.ID, query string, inUseOnly bool) ([]shared.ID, error) {
 	like := "%" + escapeLikePattern(query) + "%"
 	return r.queryIDs(ctx, "search knowledge files", `
 		SELECT DISTINCT d.lineage_id FROM ai_knowledge_documents d
+		LEFT JOIN LATERAL (SELECT true AS found FROM ai_knowledge_chunks c
+		    WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND (c.title ILIKE $3 OR c.body ILIKE $3) LIMIT 1) c ON true
 		WHERE d.tenant_id = $1 AND (d.status = 'approved' OR (NOT $2 AND d.status IN ('pending', 'rejected')))
-		  AND (d.title ILIKE $3 OR EXISTS (SELECT 1 FROM ai_knowledge_chunks c
-		       WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND (c.title ILIKE $3 OR c.body ILIKE $3)))
+		  AND (d.title ILIKE $3 OR c.found)
 		LIMIT 5000`, tenantID, inUseOnly, like)
 }
 
