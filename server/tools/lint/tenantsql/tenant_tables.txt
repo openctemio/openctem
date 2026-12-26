@@ -14,6 +14,7 @@ ai_check_questions
 ai_checks
 ai_knowledge_chunks
 ai_knowledge_documents
+ai_knowledge_drafts
 ai_knowledge_source_teams
 ai_knowledge_sources
 ai_mask_maps
@@ -378,6 +379,7 @@ tenant_sensor_products
 tenant_tool_configs
 tenant_tool_settings
 tenant_wordlists
+tenants_with_proxy_pools
 threat_actors
 threat_alert_assets
 threat_alert_queue

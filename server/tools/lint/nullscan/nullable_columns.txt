@@ -111,10 +111,15 @@ ai_checks.taken_over_by
 ai_checks.try_at
 ai_connection_tries.answered
 ai_knowledge_chunks.search
+ai_knowledge_documents.approved_digest
+ai_knowledge_documents.content
 ai_knowledge_documents.created_by
 ai_knowledge_documents.decided_at
 ai_knowledge_documents.decided_by
 ai_knowledge_documents.quarantine_reason
+ai_knowledge_documents.rejected_reason
+ai_knowledge_drafts.created_by
+ai_knowledge_drafts.updated_by
 ai_knowledge_sources.created_by
 ai_knowledge_sources.decided_at
 ai_knowledge_sources.decided_by
@@ -619,6 +624,8 @@ commands.instance_scan_zone_id
 commands.is_platform_job
 commands.last_progress_at
 commands.lease_expires_at
+commands.network_path
+commands.network_path_epoch
 commands.payload
 commands.pinned_sensor_id
 commands.priority
@@ -1641,7 +1648,10 @@ proxy_endpoints.last_failure_at
 proxy_endpoints.last_ok_at
 proxy_endpoints.last_quarantined_at
 proxy_endpoints.quarantined_until
+proxy_pools.carries_set_at
+proxy_pools.carries_set_by
 proxy_pools.created_by
+proxy_pools.reach_notice_at
 proxy_sensor_assignments.pool_id
 proxy_sensor_assignments.updated_by
 public_programs.removed_at

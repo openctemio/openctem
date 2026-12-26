@@ -3854,6 +3854,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A second person approves an author's knowledge only when the
 	// organization asks for one (research note 549 OD-7).
 	s.AIKnowledge.SetSecondApproverPolicy(s.Tenant)
+	s.AIKnowledge.SetEncryptor(s.Encryptor)
 	if s.AIExecutor != nil {
 		s.AIExecutor.SetAIAgents(s.AIAnalysis)
 		s.AIExecutor.SetKnowledge(s.AIKnowledge)
@@ -4440,6 +4441,9 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.Tenant.SetLifecycleNotifier(s.Notification)
 	if s.APIKey != nil {
 		s.APIKey.SetExpiryNotifier(s.Notification)
+	}
+	if s.ProxyPool != nil {
+		s.ProxyPool.EnableReachNotices(repos.ProxyPool, s.Notification)
 	}
 	// Teams on invitations: checked for the inviter, applied at acceptance.
 	s.Tenant.SetInvitationTeams(s.Group)

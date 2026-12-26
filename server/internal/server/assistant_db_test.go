@@ -433,6 +433,41 @@ func TestAssistant_TheListLinkShowsWhatWasCounted(t *testing.T) {
 	}
 }
 
+// A count names no record, and its link names the filter: once the person may no
+// longer read findings, a reopened conversation shows neither.
+func TestAssistant_TheListLinkGoesWithThePermission(t *testing.T) {
+	r := newAssistantRig(t)
+	conv := r.start("member")
+	r.model.script(callTool("finding_stats", nil), answerWith("Some are open."))
+	if a, _ := r.ask("member", conv, "How many are open?"); len(a.Citations) != 0 || !strings.HasPrefix(a.Steps[0].List, "/findings?") {
+		t.Fatalf("answer %+v", a)
+	}
+	r.model.script(callTool("list_assets", nil), answerWith("Assets are there."))
+	r.ask("member", conv, "And assets?")
+
+	reopen := func() string {
+		t.Helper()
+		status, body := r.call(r.tokens["member"], http.MethodGet, "/api/v1/assistant/conversations/"+conv, nil)
+		if status != http.StatusOK {
+			t.Fatalf("reopen = %d %.300s", status, body)
+		}
+		return body
+	}
+	if body := reopen(); !strings.Contains(body, "/findings?") || strings.Contains(body, `"hidden":true`) {
+		t.Fatalf("with the permission: %.600s", body)
+	}
+	r.exec(`DELETE FROM role_permissions WHERE permission_id = 'findings:read'
+		AND role_id = (SELECT role_id FROM user_roles WHERE user_id = $1)`, r.users["member"].String())
+	r.services.PermCache.Invalidate(context.Background(), r.tenantA.String(), r.users["member"].String())
+	body := reopen()
+	if strings.Contains(body, "/findings?") || strings.Contains(body, "Some are open.") || strings.Count(body, `"hidden":true`) != 1 {
+		t.Errorf("without the permission: %.600s", body)
+	}
+	if !strings.Contains(body, "How many are open?") || !strings.Contains(body, "Assets are there.") {
+		t.Errorf("the question and the other answer stay: %.600s", body)
+	}
+}
+
 // R21, scenario 32: only a checked filter without typed text reaches the model.
 func TestAssistant_ThePageFilterIsChecked(t *testing.T) {
 	r := newAssistantRig(t)
