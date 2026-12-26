@@ -27,7 +27,7 @@ func (s *Service) approversOfExclusions(ctx context.Context, tenantID shared.ID,
 	requesters := s.closingRequesters(ctx, tenantID, requesterScopes{}, exclusions)
 	reach, full := make([]entryReach, len(exclusions)), make([]bool, len(exclusions))
 	for i, e := range exclusions {
-		reach[i], full[i] = exclusionReach(e), requesters[i].waits || (missing != nil && missing[i])
+		reach[i], full[i] = exclusionReach(e), requesters[i].waits || (len(missing) > 0 && missing[i])
 	}
 	able, err = s.approversOf(ctx, tenantID, reach, full, make([]bool, len(exclusions)), all)
 	if err != nil {
