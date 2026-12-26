@@ -270,7 +270,6 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	fx.newModel(t)
 	events, box := &capturePriorityEvents{}, &captureOutbox{}
 	fx.cls.SetChangePublisher(events)
-	fx.cls.SetPriorityFloodGuard(finding.NewPriorityFloodGuard(finding.PriorityFloodConfig{}))
 	fx.recl.SetSummaryPublisher(finding.NewOutboxScoringSummaryPublisher(box, nil))
 
 	tid, other := fx.newTenant(t), fx.newTenant(t)
@@ -290,6 +289,8 @@ func TestScoringModelChange_200NewP0(t *testing.T) {
 	if err := fx.scoring.EnqueueAssets(t.Context(), tid, []shared.ID{aid}, scoring.ReasonAssetChange); err != nil {
 		t.Fatal(err)
 	}
+	// The budget of single messages is full again: the rule above spent it.
+	fx.cls.SetPriorityFloodGuard(finding.NewPriorityFloodGuard(finding.PriorityFloodConfig{}))
 	singles, sent := events.intoP0(tid), len(box.forTenant(tid))
 	fx.drain(t, aid)
 
