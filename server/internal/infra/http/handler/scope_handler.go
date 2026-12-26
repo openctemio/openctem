@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -492,7 +493,7 @@ func (h *ScopeHandler) addExclusionAccess(r *http.Request, outs []*ScopeExclusio
 	caller := middleware.GetUserID(r.Context())
 	for i := range outs {
 		if werr == nil {
-			outs[i].NeedsFullAccess = waits[i].Waits
+			outs[i].NeedsFullAccess, outs[i].NeedsConfirm = waits[i].Waits, waits[i].Confirm
 			outs[i].HiddenAddress = waits[i].HiddenAddress && exclusions[i].CreatedBy() == caller
 		}
 		outs[i].ChangeAccess = string(scope.ChangeNone)
@@ -660,6 +661,9 @@ type ScopeExclusionResponse struct {
 	// HiddenAddress: it waits because it also covers an asset on an address of
 	// the name that its requester cannot see. Told to the requester only.
 	HiddenAddress bool `json:"hidden_address,omitempty"`
+	// NeedsConfirm: no approval is needed any more, but it would close findings
+	// and waits until a person puts it into effect.
+	NeedsConfirm bool `json:"needs_confirm,omitempty"`
 	// Approval: who can approve it while it waits. Set in the answer to a
 	// change of this one exclusion, not in the list.
 	Approval *ExclusionApprovalResponse `json:"approval,omitempty"`
@@ -765,6 +769,24 @@ type CreateScopeExclusionRequest struct {
 	// ConfirmCritical confirms closing open critical, P0 or KEV findings
 	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
 	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// ConfirmExclusionRequest is the optional body of putting an exclusion into
+// effect (approve, activate).
+type ConfirmExclusionRequest struct {
+	// ConfirmCritical confirms closing open critical, P0 or KEV findings
+	// (else 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS).
+	ConfirmCritical bool `json:"confirm_critical,omitempty"`
+}
+
+// decodeConfirmExclusion reads the optional confirm; no body is no confirm.
+func decodeConfirmExclusion(w http.ResponseWriter, r *http.Request) (confirmed, ok bool) {
+	var req ConfirmExclusionRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return false, false
+	}
+	return req.ConfirmCritical, true
 }
 
 // SetExclusionTestingRequest sets how a path exclusion may be tested.
@@ -1656,11 +1678,12 @@ func (h *ScopeHandler) DeleteExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ApproveExclusion handles POST /api/v1/scope/exclusions/{id}/approve
 // @Summary      Approve scope exclusion
-// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion.
+// @Description  Approve a pending scope exclusion; it takes effect immediately. Requires attack_surface:scope:exclusions:approve. The requester cannot approve their own exclusion. 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error "The caller requested this exclusion (separation of duties)"
@@ -1674,11 +1697,15 @@ func (h *ScopeHandler) ApproveExclusion(w http.ResponseWriter, r *http.Request) 
 	tenantID := middleware.MustGetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID)
+	exclusion, err := h.service.ApproveExclusion(r.Context(), exclusionID, tenantID, userID, confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return
@@ -1725,11 +1752,12 @@ func (h *ScopeHandler) RejectExclusion(w http.ResponseWriter, r *http.Request) {
 
 // ActivateExclusion handles POST /api/v1/scope/exclusions/{id}/activate
 // @Summary      Activate scope exclusion
-// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409).
+// @Description  Put an approved scope exclusion back into effect. A pending or rejected exclusion cannot be activated (409). 409 EXCLUSION_CLOSES_CRITICAL_FINDINGS when it would close open critical, P0 or KEV findings now (details critical_findings); resend with confirm_critical.
 // @Tags         Scope
 // @Accept       json
 // @Produce      json
 // @Param        id   path      string  true  "Exclusion ID"
+// @Param        request  body  ConfirmExclusionRequest  false  "Confirm"
 // @Success      200  {object}  ScopeExclusionResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
@@ -1741,11 +1769,15 @@ func (h *ScopeHandler) ActivateExclusion(w http.ResponseWriter, r *http.Request)
 	exclusionID := chi.URLParam(r, "id")
 	tenantID := middleware.MustGetTenantID(r.Context())
 
+	confirmed, ok := decodeConfirmExclusion(w, r)
+	if !ok {
+		return
+	}
 	before, ok := h.exclusionBefore(w, r, tenantID, exclusionID)
 	if !ok {
 		return
 	}
-	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()))
+	exclusion, err := h.service.ActivateExclusion(r.Context(), exclusionID, tenantID, middleware.GetUserID(r.Context()), confirmed)
 	if err != nil {
 		h.handleServiceError(w, "Scope exclusion", err)
 		return

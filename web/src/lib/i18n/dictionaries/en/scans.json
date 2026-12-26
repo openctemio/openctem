@@ -122,6 +122,8 @@
   "scans.approvalSettings.confirmTitle": "Change scan approval?",
   "scans.approvalSettings.disabled": "Off",
   "scans.approvalSettings.enabled": "Enabled",
+  "scans.approvalSettings.exclusionsReview": "Review",
+  "scans.approvalSettings.exclusionsWaiting": "{count, plural, one {# out-of-scope entry still waits} other {# out-of-scope entries still wait}}: they may close critical findings, so a person has to confirm them.",
   "scans.approvalSettings.forced": "In force: {mode}, set by your platform administrator.",
   "scans.approvalSettings.forcedNote": "Your organization chose {chosen}. It applies if the platform administrator stops enforcing {mode}.",
   "scans.approvalSettings.inForce": "In force: {mode}.",
