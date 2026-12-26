@@ -1470,6 +1470,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.AssetGroup = asset.NewAssetGroupService(repos.AssetGroup, log)
 	s.AssetGroup.SetDataScope(s.DataScope)
+	s.AssetGroup.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Groups that fill themselves: rules, member sources and history. Asset
 	// changes ask for the tenant's rule groups to be evaluated again
 	// (debounced); the periodic controller is the safety net.
@@ -1726,6 +1727,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	s.Exposure = exposure.NewExposureService(repos.Exposure, repos.ExposureStateHistory, log)
 	s.Exposure.SetDataScope(s.DataScope)
+	s.Exposure.SetAnyScan(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 	// Analyst severity override: stored on the exposure, audited.
 	s.Exposure.SetSeverityStore(repos.Exposure)
 	s.Exposure.SetItemReader(repos.Exposure)
@@ -2269,6 +2271,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.RemediationSuggest.SetKeyRederiver(remediationKeys)
 	s.BusinessUnit = asset.NewBusinessUnitService(repos.BusinessUnit, repos.Asset, log)
 	s.BusinessUnit.SetDataScope(s.DataScope)
+	s.BusinessUnit.SetNeverScanned(postgres.NewAssetLastScanRepository(&postgres.DB{DB: deps.DB}))
 
 	s.Compliance = compliance.NewComplianceService(
 		repos.ComplianceFramework, repos.ComplianceControl,
@@ -2338,6 +2341,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)

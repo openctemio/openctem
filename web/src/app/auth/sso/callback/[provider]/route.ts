@@ -14,7 +14,7 @@ import { cookies } from 'next/headers'
 import type { NextRequest } from 'next/server'
 
 import { bindingCookieName } from '@/features/auth/lib/browser-binding'
-import { SSO_LINK_INTENT_COOKIE } from '@/features/auth/lib/oauth-cookies'
+import { SSO_LINK_INTENT_COOKIE, SSO_REAUTH_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { loginErrorCodeFor } from '@/features/auth/lib/auth-error-codes'
 import { loginErrorHref } from '@/features/auth/lib/login-error'
 import { handleSSOCallback } from '@/features/sso/actions/sso-auth-actions'
@@ -52,8 +52,14 @@ export async function GET(
   // Read the organization and the return path before the callback clears them.
   const cookieStore = await cookies()
   const orgSlug = cookieStore.get('sso_org')?.value || ''
-  const org = orgSlug ? { org: orgSlug } : undefined
   const redirectTo = validateRedirectUrl(cookieStore.get('sso_redirect')?.value, '/')
+  // Signing in again to confirm an action: the person is still signed in, so
+  // the sign-in page must open for that alone, with the way back.
+  const reauth = cookieStore.get(SSO_REAUTH_COOKIE)?.value === '1'
+  const back = {
+    ...(orgSlug && { org: orgSlug }),
+    ...(reauth && { reauth: '1', ...(redirectTo !== '/' && { redirect: redirectTo }) }),
+  }
 
   // Linking the organization's sign-in to the signed-in account (Account >
   // Security): the link route finishes it, so hand over before anything here
@@ -71,27 +77,28 @@ export async function GET(
   const clearAttempt = () => {
     cookieStore.delete('sso_state')
     cookieStore.delete('sso_redirect')
+    cookieStore.delete(SSO_REAUTH_COOKIE)
     cookieStore.delete(bindingCookieName('sso'))
   }
   if (!isValidProvider(provider)) {
     clearAttempt()
-    redirect(loginErrorHref('invalid_provider', org))
+    redirect(loginErrorHref('invalid_provider', back))
   }
   // error_description is the provider's free text: never echo it on /login.
   if (search.get('error')) {
     clearAttempt()
-    redirect(loginErrorHref('provider_error', org))
+    redirect(loginErrorHref('provider_error', back))
   }
   if (!code || !state) {
     clearAttempt()
-    redirect(loginErrorHref('missing_params', org))
+    redirect(loginErrorHref('missing_params', back))
   }
 
   const result = await handleSSOCallback(provider, code, state)
   if (!result.success) {
     // The API's code picks the message (waiting for approval, not a member,
     // no seat, ...), never its text.
-    redirect(loginErrorHref(loginErrorCodeFor(result.code), org))
+    redirect(loginErrorHref(loginErrorCodeFor(result.code), back))
   }
   cookieStore.delete('sso_org')
   redirect(redirectTo)

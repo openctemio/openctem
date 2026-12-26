@@ -772,7 +772,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		// Assets & Components
 		Component:        handler.NewComponentHandler(svc.Component, svc.SBOMImport, v, log),
 		VEXStatement:     handler.NewVEXStatementHandler(svc.VEX, log),
-		AssetGroup:       handler.NewAssetGroupHandler(svc.AssetGroup, v, log).SetAuditService(svc.Audit),
+		AssetGroup:       handler.NewAssetGroupHandler(svc.AssetGroup, v, log).SetAuditService(svc.Audit).SetLastScans(postgres.NewAssetLastScanRepository(deps.DB)),
 		AssetType:        handler.NewAssetTypeHandler(svc.AssetType, v, log),
 		Scope:            handler.NewScopeHandler(svc.Scope, v, log),
 		BountyProgram:    handler.NewBountyProgramHandler(svc.BountyProgram, svc.Audit, log),
@@ -873,6 +873,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			h.SetStoredRepositories(svc.Asset)
 			// "This platform": the installation's own connector.
 			h.SetBundledConnector(svc.BundledConnector)
+			h.SetUndelivered(postgres.NewOutboxRepository(deps.DB))
 			return h
 		}(),
 		DefectDojo: handler.NewDefectDojoHandler(svc.DefectDojoSync, log),
@@ -1149,6 +1150,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Program asset flags on asset responses (RFC-065 §16.5).
 	handlers.Asset.SetProgramFlags(postgres.NewProgramAssetFlagRepository(deps.DB))
 	handlers.Asset.SetLiveness(postgres.NewAssetLivenessRepository(deps.DB))
+	handlers.Asset.SetLastScans(postgres.NewAssetLastScanRepository(deps.DB))
 	if svc.ActiveGate != nil {
 		// Triage fields on list rows: the dispatcher's own gate (research/124).
 		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope, svc.ActiveGate)
@@ -1298,6 +1300,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		if repos.SecurityOverview != nil {
 			overview.SetSwitchSources(repos.SecurityOverview, repos.SecurityOverview)
 		}
+		var scans securityoverview.ScanModeReader
+		if svc.ScanPolicy != nil {
+			scans = svc.ScanPolicy
+		}
+		var floor securityoverview.MFAFloorApplier
+		if svc.Tenant != nil {
+			floor = svc.Tenant
+		}
+		overview.SetPlatformPolicies(scans, floor)
 		handlers.SecurityOverview = handler.NewSecurityOverviewHandler(overview, log)
 	}
 	if svc.IdleWorkspaces != nil {

@@ -488,8 +488,12 @@ func (h *ScopeHandler) addExclusionAccess(r *http.Request, outs []*ScopeExclusio
 	if werr != nil {
 		h.logger.Warn("scope exclusion approval", "error", logger.SanitizeError(werr))
 	}
+	caller := middleware.GetUserID(r.Context())
 	for i := range outs {
-		outs[i].NeedsFullAccess = werr == nil && waits[i]
+		if werr == nil {
+			outs[i].NeedsFullAccess = waits[i].Waits
+			outs[i].HiddenAddress = waits[i].HiddenAddress && exclusions[i].CreatedBy() == caller
+		}
 		outs[i].ChangeAccess = string(scope.ChangeNone)
 		if err == nil {
 			outs[i].ChangeAccess = string(access[i])
@@ -645,13 +649,16 @@ type ScopeExclusionResponse struct {
 	TestingChangedBy string     `json:"testing_changed_by,omitempty"`
 	TestingChangedAt *time.Time `json:"testing_changed_at,omitempty"`
 	// ChangeAccess is what the caller's view of the assets lets them do to
-	// the exclusion, permissions aside: all, or none (it needs access to all
-	// assets).
-	ChangeAccess string `json:"change_access,omitempty" enums:"all,none"`
+	// the exclusion, permissions aside: all, own_pending (they requested it and
+	// may remove it while it waits), or none (it needs access to all assets).
+	ChangeAccess string `json:"change_access,omitempty" enums:"all,own_pending,none"`
 	// NeedsFullAccess: it waits for approval by somebody with access to all
 	// assets, because it would close findings and whoever requested it does
 	// not see every asset it matches.
 	NeedsFullAccess bool `json:"needs_full_access,omitempty"`
+	// HiddenAddress: it waits because it also covers an asset on an address of
+	// the name that its requester cannot see. Told to the requester only.
+	HiddenAddress bool `json:"hidden_address,omitempty"`
 }
 
 // CreateTargetResponseWithWarnings wraps a target response with overlap warnings.

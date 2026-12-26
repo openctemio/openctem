@@ -205,17 +205,17 @@ const maxExclusionSample = 10
 // tenant), with up to ten names. Results are in item order. One statement,
 // and one each for resolvingNames and otherNameMatches.
 func (r *ScopeCoverageRepository) ExclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem) ([]scopeapp.ExclusionMatch, error) {
-	return r.exclusionMatches(ctx, tenantID, ds, items, true, true)
+	return r.exclusionMatches(ctx, tenantID, ds, items, true, scopeapp.MatchParts{OtherNames: true, ResolvingNames: true})
 }
 
 // ExclusionMatchCounts is ExclusionMatches without the findings of the assets
-// and the targets of a whole site (all 0), and with the other names only if
-// asked: what decides who may change an entry.
-func (r *ScopeCoverageRepository) ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, otherNames bool) ([]scopeapp.ExclusionMatch, error) {
-	return r.exclusionMatches(ctx, tenantID, ds, items, false, otherNames)
+// and the targets of a whole site (all 0), and with the parts asked for: what
+// decides who may change an entry.
+func (r *ScopeCoverageRepository) ExclusionMatchCounts(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
+	return r.exclusionMatches(ctx, tenantID, ds, items, false, parts)
 }
 
-func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview, otherNames bool) ([]scopeapp.ExclusionMatch, error) {
+func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID shared.ID, ds *shared.DataScope, items []scopeapp.BulkExclusionItem, preview bool, parts scopeapp.MatchParts) ([]scopeapp.ExclusionMatch, error) {
 	out := make([]scopeapp.ExclusionMatch, len(items))
 	if len(items) == 0 {
 		return out, nil
@@ -275,10 +275,12 @@ func (r *ScopeCoverageRepository) exclusionMatches(ctx context.Context, tenantID
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := r.resolvingNames(ctx, tenantID, ds, kinds, patterns, out); err != nil {
-		return nil, err
+	if parts.ResolvingNames {
+		if err := r.resolvingNames(ctx, tenantID, ds, kinds, patterns, out); err != nil {
+			return nil, err
+		}
 	}
-	if otherNames {
+	if parts.OtherNames {
 		if err := r.otherNameMatches(ctx, tenantID, ds, kinds, patterns, out); err != nil {
 			return nil, err
 		}

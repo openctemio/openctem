@@ -19,10 +19,11 @@ type fakeRepo struct {
 	saved []runlog.Entry
 	q     *runlog.Query
 	match []runlog.Match
-	cov   []runlog.ToolCoverage
-	covQ  runlog.CoverageQuery
+	cov   []runlog.ToolCoverage // the tasks in every window
+	span  [2]time.Time          // the window whose jobs were read
 	jobs  []runlog.JobMatch
 	left  int
+	more  bool   // the window holds jobs that were not read
 	slow  string // the read that is stopped for time
 }
 
@@ -33,13 +34,28 @@ func (f *fakeRepo) stop(read string) error {
 	return nil
 }
 
-func (f *fakeRepo) Jobs(context.Context, shared.ID, runlog.Query) ([]runlog.JobMatch, int, error) {
-	return slices.Clone(f.jobs), f.left, f.stop("jobs")
+func (f *fakeRepo) Jobs(_ context.Context, _ shared.ID, qs []runlog.Query, _ []runlog.WindowJob) ([]runlog.JobMatch, []runlog.WindowJob, error) {
+	out := slices.Clone(f.jobs)
+	for i := range out {
+		out[i].Held = slices.Repeat(out[i].Held, len(qs))
+	}
+	return out, slices.Repeat([]runlog.WindowJob{{Claimed: &time.Time{}, Running: true}}, f.left), f.stop("jobs")
 }
 
-func (f *fakeRepo) Coverage(_ context.Context, _ shared.ID, q runlog.CoverageQuery) ([]runlog.ToolCoverage, error) {
-	f.covQ = q
-	return f.cov, f.stop("coverage")
+func (f *fakeRepo) Coverage(context.Context, shared.ID, shared.ID) ([]runlog.ToolCoverage, error) {
+	return f.cov, nil
+}
+
+func (f *fakeRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+	f.span = [2]time.Time{from, to}
+	out := []runlog.WindowJob{}
+	for _, c := range f.cov {
+		for i := range c.Tasks {
+			out = append(out, runlog.WindowJob{ID: shared.NewID(), Tool: c.Tool, Claimed: &from, Ended: &to,
+				Unrecorded: i < c.Unrecorded, UnknownSource: i < c.UnknownSource})
+		}
+	}
+	return out, f.more, f.stop("window")
 }
 
 func (f *fakeRepo) Save(_ context.Context, e runlog.Entry) (bool, error) {
@@ -51,9 +67,9 @@ func (f *fakeRepo) ListForRun(context.Context, shared.ID, shared.ID, int, int) (
 	return runlog.RunPage{}, nil
 }
 
-func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, q runlog.Query) ([]runlog.Match, error) {
-	f.q = &q
-	return f.match, f.stop("lookup")
+func (f *fakeRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	f.q = &qs[0]
+	return slices.Repeat([]runlog.Found{{Matches: f.match, Total: len(f.match)}}, len(qs)), f.stop("lookup")
 }
 
 type fakeSubjects struct {
@@ -207,8 +223,8 @@ func TestLookup_Answer(t *testing.T) {
 			if err != nil || res.Answer != c.want || res.Limited == c.all {
 				t.Fatalf("answer %+v %v, want %s", res, err, c.want)
 			}
-			if !repo.covQ.Addr || !repo.covQ.From.Equal(repo.q.From) || !repo.covQ.To.Equal(repo.q.To) {
-				t.Fatalf("coverage asked for %+v, lookup for %+v", repo.covQ, repo.q)
+			if !repo.span[0].Equal(repo.q.From) || !repo.span[1].Equal(repo.q.To) {
+				t.Fatalf("jobs read for %v, lookup for %+v", repo.span, repo.q)
 			}
 		})
 	}
@@ -218,7 +234,7 @@ func TestLookup_Answer(t *testing.T) {
 // targets decide whether the answer may be no.
 func TestLookup_JobTargets(t *testing.T) {
 	job := func(tool string, held runlog.Held) runlog.JobMatch {
-		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: tool}, Held: held, Status: "completed"}
+		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: tool}, Held: []runlog.Held{held}, Status: "completed"}
 	}
 	fid := shared.NewID()
 	for _, c := range []struct {
@@ -250,14 +266,14 @@ func TestLookup_JobTargets(t *testing.T) {
 
 // A read stopped for time is "not recorded", never an error and never no.
 func TestLookup_TooSlow(t *testing.T) {
-	for _, read := range []string{"lookup", "coverage", "jobs"} {
+	for _, read := range []string{"lookup", "window", "jobs"} {
 		got, err := NewService(&fakeRepo{slow: read}, nil).Lookup(context.Background(), shared.NewID(),
 			LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
 		if err != nil || got.Answer != AnswerNotRecorded || !got.Incomplete || got.From.IsZero() {
 			t.Errorf("%s stopped: %+v %v", read, got, err)
 		}
 	}
-	got, err := NewService(&fakeRepo{slow: "coverage", match: []runlog.Match{{Kind: runlog.MatchTarget}}}, nil).
+	got, err := NewService(&fakeRepo{slow: "window", match: []runlog.Match{{Kind: runlog.MatchTarget}}}, nil).
 		Lookup(context.Background(), shared.NewID(), LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
 	if err != nil || got.Answer != AnswerYes {
 		t.Errorf("a recorded match stands: %+v %v", got, err)
@@ -273,7 +289,7 @@ func TestLookup_TooSlow(t *testing.T) {
 // or not such a task had, or may have had, the host among its targets.
 func TestLookup_FindingTasksLeaveNoTrace(t *testing.T) {
 	job := func(held runlog.Held) runlog.JobMatch {
-		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: "nuclei"}, Held: held}
+		return runlog.JobMatch{Task: runlog.Task{CommandID: shared.NewID(), Tool: "nuclei"}, Held: []runlog.Held{held}}
 	}
 	plain := job(runlog.HeldUnknown)
 	fid := shared.NewID()
@@ -298,5 +314,217 @@ func TestLookup_FindingTasksLeaveNoTrace(t *testing.T) {
 	}
 	if got := ask(fakeSubjects{err: errors.New("db down")}, job(runlog.HeldYes)); len(got.Matches) != 0 || got.Unplaced != 0 || got.Answer != AnswerNotRecorded {
 		t.Errorf("subjects that cannot be read: %+v", got)
+	}
+}
+
+// Many questions keep their order and their own window; equal ones are asked
+// once, and one that cannot be asked is named.
+func TestLookupMany(t *testing.T) {
+	ctx, tenant, to := context.Background(), shared.NewID(), time.Unix(1_800_000_000, 0)
+	ask := func(subject string, from, to time.Time) LookupInput {
+		return LookupInput{Subject: subject, From: from, To: to, IncludeFindingTasks: true}
+	}
+	at := func(h int) time.Time { return to.Add(time.Duration(h) * time.Hour) }
+	repo := &windowRepo{jobs: []runlog.WindowJob{
+		{ID: shared.NewID(), Tool: "naabu", Claimed: ptr(at(-10)), Ended: ptr(at(-9)), Unrecorded: true},
+	}}
+	got, err := NewService(repo, nil).LookupMany(ctx, tenant, []LookupInput{
+		ask("a.example.com", at(-3), at(-2)), ask("b.example.com", at(-10), at(-8)), ask("A.example.com.", at(-3), at(-2)),
+	})
+	if err != nil || len(got) != 3 || repo.asked != 2 {
+		t.Fatalf("%+v %v, %d asked", got, err, repo.asked)
+	}
+	for i, want := range []string{AnswerNo, AnswerNotRecorded, AnswerNo} {
+		if got[i].Answer != want {
+			t.Errorf("question %d: %s, want %s", i, got[i].Answer, want)
+		}
+	}
+	if !repo.span[0].Equal(at(-10)) || !repo.span[1].Equal(at(-2)) {
+		t.Errorf("jobs read for %v", repo.span)
+	}
+
+	var bad *QuestionError
+	if _, err := NewService(repo, nil).LookupMany(ctx, tenant, []LookupInput{ask("a.example.com", at(-3), at(-2)), ask("a b", at(-3), at(-2))}); !errors.As(err, &bad) || bad.Index != 1 || !errors.Is(err, ErrLookupSubject) {
+		t.Errorf("a question that cannot be read: %v", err)
+	}
+	many := slices.Repeat([]LookupInput{ask("a.example.com", at(-3), at(-2))}, MaxLookupQuestions+1)
+	// The largest list, spread evenly, each row its time plus and minus a margin.
+	spread := func(over, margin time.Duration) []LookupInput {
+		out := make([]LookupInput, MaxLookupQuestions)
+		for i := range out {
+			mid := to.Add(-over * time.Duration(i) / time.Duration(len(out)-1))
+			out[i] = ask("a.example.com", mid.Add(-margin), mid.Add(margin))
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		in   []LookupInput
+		want error
+	}{
+		"none":              {nil, ErrLookupCount},
+		"too many":          {many, ErrLookupCount},
+		"as many as may be": {many[1:], nil},
+		"months apart":      {[]LookupInput{many[0], ask("a.example.com", at(-9000), at(-8999))}, nil},
+		"rows of one day":   {spread(24*time.Hour, 5*time.Minute), nil},
+		"rows of 90 days":   {spread(90*24*time.Hour, 5*time.Minute), nil},
+		"rows of a year":    {spread(365*24*time.Hour, time.Hour), nil},
+		"long times":        {[]LookupInput{ask("a.example.com", at(-1440), at(0)), ask("b.example.com", at(-3000), at(-2000))}, ErrLookupSpan},
+	} {
+		if _, err := NewService(repo, nil).LookupMany(ctx, tenant, c.in); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+	// One question that leaves out tasks about findings: all do.
+	in := []LookupInput{ask("a.example.com", at(-3), at(-2)), {Subject: "c.example.com", From: at(-3), To: at(-2)}}
+	if got, err := NewService(repo, nil).LookupMany(ctx, tenant, in); err != nil || !got[0].Limited || !got[1].Limited {
+		t.Errorf("one caller, two rights: %+v %v", got, err)
+	}
+}
+
+func ptr(t time.Time) *time.Time { return &t }
+
+// windowRepo holds only jobs in a window.
+type windowRepo struct {
+	fakeRepo
+	jobs  []runlog.WindowJob
+	asked int
+}
+
+func (f *windowRepo) Lookup(ctx context.Context, tenantID shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	f.asked = len(qs)
+	return f.fakeRepo.Lookup(ctx, tenantID, qs)
+}
+
+func (f *windowRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+	f.span = [2]time.Time{from, to}
+	return slices.Clone(f.jobs), false, nil
+}
+
+// savingRepo holds one job whose run log is saved after the first read.
+type savingRepo struct {
+	fakeRepo
+	reads int
+}
+
+func (f *savingRepo) saved() bool { f.reads++; return f.reads > 1 }
+
+func (f *savingRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	if f.saved() {
+		return slices.Repeat([]runlog.Found{{Matches: []runlog.Match{{Kind: runlog.MatchSource}}, Total: 1}}, len(qs)), nil
+	}
+	return make([]runlog.Found, len(qs)), nil
+}
+
+func (f *savingRepo) Window(_ context.Context, _ shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
+	return []runlog.WindowJob{{ID: shared.NewID(), Tool: "nuclei", Claimed: &from, Ended: &to, Unrecorded: !f.saved()}}, false, nil
+}
+
+// A run log saved between two reads of a lookup never makes the answer no.
+func TestLookup_RunLogSavedMeanwhile(t *testing.T) {
+	got, err := NewService(&savingRepo{}, nil).Lookup(context.Background(), shared.NewID(),
+		LookupInput{Subject: "198.51.100.7", IncludeFindingTasks: true})
+	if err != nil || got.Answer == AnswerNo {
+		t.Fatalf("the scan's own address: %s %v, %d tasks", got.Answer, err, got.Tasks)
+	}
+}
+
+// More jobs than one lookup reads: no answer is no, and a match stands.
+func TestLookup_MoreJobsThanRead(t *testing.T) {
+	recorded := []runlog.ToolCoverage{{Tool: "nuclei", Tasks: 1}}
+	for want, match := range map[string][]runlog.Match{AnswerNotRecorded: nil, AnswerYes: {{Kind: runlog.MatchTarget}}} {
+		got, err := NewService(&fakeRepo{cov: recorded, more: true, match: match}, nil).Lookup(context.Background(), shared.NewID(),
+			LookupInput{Subject: "app.example.com", IncludeFindingTasks: true})
+		if err != nil || got.Answer != want || !got.Incomplete {
+			t.Errorf("%s, incomplete %v, %v; want %s", got.Answer, got.Incomplete, err, want)
+		}
+	}
+}
+
+// heldRepo holds every read of the jobs until it is let go.
+type heldRepo struct {
+	fakeRepo
+	in, out chan struct{}
+}
+
+func (f *heldRepo) Window(ctx context.Context, _ shared.ID, _, _ time.Time) ([]runlog.WindowJob, bool, error) {
+	f.in <- struct{}{}
+	select {
+	case <-f.out:
+		return nil, false, nil
+	case <-ctx.Done():
+		return nil, false, ctx.Err()
+	}
+}
+
+func (f *heldRepo) Lookup(_ context.Context, _ shared.ID, qs []runlog.Query) ([]runlog.Found, error) {
+	return make([]runlog.Found, len(qs)), nil
+}
+
+// A lookup past the bound of its organization, or of the process, is refused at
+// once, for one question and for many; an ended one gives its place back.
+func TestLookup_AtOnce(t *testing.T) {
+	repo := &heldRepo{in: make(chan struct{}, 100), out: make(chan struct{})}
+	svc := NewService(repo, nil)
+	a, b, c := shared.NewID(), shared.NewID(), shared.NewID()
+	ended := make(chan error, 100)
+	ask := func(tenant shared.ID) {
+		go func() {
+			_, err := svc.Lookup(context.Background(), tenant, LookupInput{Subject: "app.example.com"})
+			ended <- err
+		}()
+	}
+	refused := func(tenant shared.ID, why string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		_, one := svc.Lookup(ctx, tenant, LookupInput{Subject: "app.example.com"})
+		_, many := svc.LookupMany(ctx, tenant, []LookupInput{{Subject: "app.example.com"}, {Subject: "192.0.2.1"}})
+		if !errors.Is(one, ErrLookupBusy) || !errors.Is(many, ErrLookupBusy) {
+			t.Errorf("%s: %v, %v; want busy", why, one, many)
+		}
+	}
+	running := func(n int) {
+		t.Helper()
+		for range n {
+			select {
+			case <-repo.in:
+			case err := <-ended:
+				t.Fatalf("a lookup ended early: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("a lookup did not start")
+			}
+		}
+	}
+	for range 2 {
+		ask(a)
+	}
+	running(2)
+	refused(a, "a third of one organization")
+	for range 2 {
+		ask(b)
+	}
+	running(2)
+	refused(c, "a fifth of all")
+	if _, err := svc.Lookup(context.Background(), c, LookupInput{Subject: "not a host"}); !errors.Is(err, ErrLookupSubject) {
+		t.Errorf("a wrong question while busy: %v", err)
+	}
+	for range 4 {
+		repo.out <- struct{}{}
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		ask(a)
+	}
+	running(2)
+	close(repo.out)
+	for range 2 {
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if svc.lookups != 0 || len(svc.running) != 0 {
+		t.Errorf("places left behind: %d, %v", svc.lookups, svc.running)
 	}
 }

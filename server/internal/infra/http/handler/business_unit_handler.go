@@ -88,6 +88,17 @@ func (h *BusinessUnitHandler) Get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toBUResp(bu))
 }
 
+// GetNeverScanned counts, per business unit, the assets no scan reached yet:
+// AssetGroupHandler.GetNeverScanned for units.
+func (h *BusinessUnitHandler) GetNeverScanned(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleError(w, err)
+		return
+	}
+	writeNeverScanned(w, counts)
+}
+
 // Update updates a business unit.
 func (h *BusinessUnitHandler) Update(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())

@@ -294,6 +294,7 @@ shows as a failed `scope-effects` run in the controller metrics; the state keeps
 | Symptom | Cause | Fix |
 |---|---|---|
 | The exclusion shows "Pending" | Strict scan approval: exclusions need an approver other than you | Ask an exclusion approver, or decide on Scoping > Approvals |
+| A permanent Not ours or Retired exclusion waits for someone with access to all assets | It covers an asset you cannot see, for example on an address of the name | Someone with access to all assets approves it. Until then you can remove your request. **Do not scan** takes effect at once unless Strict asks for an approver |
 | A range scan skipped an address you did not exclude | The platform deny list (loopback, metadata, link-local ranges) | Nothing to fix: those are never scanned |
 | A port scan of a name found only web ports | An address behind the name is not in scope (section 4) | Add the address or its prefix to scope |
 | A name behind a CDN is no longer scanned | Its edge address was added to out of scope (section 5) | Re-include the address, or keep it excluded and accept that the names behind it are not scanned |

@@ -34,6 +34,7 @@ import { useTenantModules } from '@/features/integrations/api/use-tenant-modules
 import {
   MITRE_TACTICS,
   OWASP_TO_MITRE,
+  findMitreTactic,
   getMitreTechnique,
   getMitreTacticForTechnique,
   type MitreTactic,
@@ -59,6 +60,12 @@ type CoverageSource = 'all' | 'pentest' | 'simulation'
 // ============================================
 // Coverage computation
 // ============================================
+
+/** The matrix column of a simulation: its tactic (slug, id or name), else its technique's. */
+function simulationTactic(sim: SimulationTechniqueCount): MitreTactic | undefined {
+  if (!sim.technique_id) return undefined
+  return findMitreTactic(sim.tactic) ?? getMitreTacticForTechnique(sim.technique_id)
+}
 
 function buildCoverageMap(
   findings: FindingTechniqueCount[],
@@ -134,11 +141,9 @@ function buildCoverageMap(
   // Map simulations via direct mitre_technique_id
   if (source === 'all' || source === 'simulation') {
     for (const sim of simulations) {
-      if (!sim.technique_id || !sim.tactic) continue
-      const tactic = MITRE_TACTICS.find(
-        (t) => t.name.toLowerCase() === sim.tactic.toLowerCase() || t.id === sim.tactic
-      )
-      if (!tactic) continue
+      const tactic = simulationTactic(sim)
+      // One that never ran has exercised nothing.
+      if (!tactic || !sim.last_result) continue
       upsert(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id, {
         simulationCount: sim.count,
         bypassed: sim.last_result === 'bypassed' ? sim.count : 0,
@@ -374,10 +379,7 @@ export default function MitreCoveragePage() {
     }
     // Add simulation techniques not already in the map
     for (const sim of simulations) {
-      if (!sim.technique_id || !sim.tactic) continue
-      const tactic = MITRE_TACTICS.find(
-        (t) => t.name.toLowerCase() === sim.tactic.toLowerCase() || t.id === sim.tactic
-      )
+      const tactic = simulationTactic(sim)
       if (!tactic) continue
       addTechnique(tactic.id, sim.technique_id, sim.technique_name || sim.technique_id)
     }
@@ -399,14 +401,18 @@ export default function MitreCoveragePage() {
         if (cell && cell.findingCount + cell.simulationCount > 0) {
           covered++
         }
-        bypassed += cell?.bypassed ?? 0
-        detected += cell?.detected ?? 0
       }
+    }
+    // Counted from the simulations, not the matrix: one whose technique has no
+    // column here still ran.
+    for (const sim of source === 'pentest' ? [] : simulations) {
+      if (sim.last_result === 'bypassed') bypassed += sim.count
+      if (sim.last_result === 'detected' || sim.last_result === 'prevented') detected += sim.count
     }
 
     const coverage = totalTechniques > 0 ? Math.round((covered / totalTechniques) * 100) : 0
     return { covered, totalTechniques, coverage, bypassed, detected }
-  }, [coverageMap, enrichedTacticTechniques])
+  }, [coverageMap, enrichedTacticTechniques, simulations, source])
 
   const handleRefresh = () => {
     void refreshFindings()

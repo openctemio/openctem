@@ -2,7 +2,7 @@
  * An organization whose single sign-on is SAML gets a button on the sign-in
  * page; it visits the connection's login address (full page).
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
@@ -21,6 +21,12 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), loading: vi.fn(), dismiss: vi.fn() },
 }))
 
+const endCurrentSession = vi.hoisted(() => vi.fn())
+vi.mock('@/features/auth/actions/local-auth-actions', async (orig) => ({
+  ...(await orig<typeof import('@/features/auth/actions/local-auth-actions')>()),
+  endCurrentSessionAction: endCurrentSession,
+}))
+
 const assign = vi.fn()
 const realLocation = window.location
 const CONNECTION = '0b6f8f0e-1111-4222-8333-444455556666'
@@ -28,6 +34,8 @@ const CONNECTION = '0b6f8f0e-1111-4222-8333-444455556666'
 describe('LoginForm SAML sign-in', () => {
   beforeEach(() => {
     assign.mockReset()
+    endCurrentSession.mockReset()
+    endCurrentSession.mockResolvedValue(true)
     initiateSSOLogin.mockReset()
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -50,13 +58,18 @@ describe('LoginForm SAML sign-in', () => {
     await user.click(screen.getByRole('button', { name: 'Continue with single sign-on' }))
     expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login`)
     expect(initiateSSOLogin).not.toHaveBeenCalled()
+    expect(endCurrentSession).not.toHaveBeenCalled()
   })
 
   it('asks the identity provider to authenticate again in step-up mode', async () => {
     const user = userEvent.setup({ delay: null })
     render(<LoginForm orgSlug="acme" reauth />)
     await user.click(screen.getByRole('button', { name: 'Continue with single sign-on' }))
-    expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?reauth=1`)
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(`/api/v1/auth/saml/${CONNECTION}/login?reauth=1`)
+    )
+    // SAML answers past the web app: the former session ends before leaving.
+    expect(endCurrentSession).toHaveBeenCalledTimes(1)
   })
 
   it('encodes the connection key in the address', async () => {

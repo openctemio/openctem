@@ -11,6 +11,7 @@
  * coverage card.
  */
 
+import { assetRiskScan } from '@/features/shared/lib/risk-scan'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -591,7 +592,13 @@ export default function ExternalSurfacePage() {
         meta: { kind: 'risk' },
         header: t('attackSurface.external.col.risk', 'Risk'),
         enableSorting: false,
-        cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
+        cell: ({ row }) => (
+          <RiskScoreBadge
+            score={row.original.riskScore}
+            scan={assetRiskScan(row.original)}
+            size="sm"
+          />
+        ),
       },
       {
         id: 'findings',

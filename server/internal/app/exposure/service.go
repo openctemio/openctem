@@ -47,9 +47,20 @@ type ExposureService struct {
 	severities SeverityStore
 	audit      *auditapp.AuditService
 	// items reads the Exposure Items view (nil: not wired).
-	items  exposuredom.ItemReader
+	items exposuredom.ItemReader
+	// scans says whether anything was scanned yet (nil: not reported).
+	scans  AnyScanReader
 	logger *logger.Logger
 }
+
+// AnyScanReader reports whether any scan or report reached the tenant
+// (*postgres.AssetLastScanRepository).
+type AnyScanReader interface {
+	AnyScan(ctx context.Context, tenantID shared.ID) (bool, error)
+}
+
+// SetAnyScan wires the reader.
+func (s *ExposureService) SetAnyScan(r AnyScanReader) { s.scans = r }
 
 // SetDataScope wires the Layer 2 data-scope enforcer.
 func (s *ExposureService) SetDataScope(e *datascope.Enforcer) { s.dataScope = e }
@@ -991,6 +1002,15 @@ func (s *ExposureService) GetExposureStats(ctx context.Context, tenantID string)
 		"active_count":      st.ByState[exposuredom.StateActive.String()] + st.ByState[exposuredom.StateInProgress.String()],
 		"in_progress_count": st.ByState[exposuredom.StateInProgress.String()],
 		"resolved_count":    st.ByState[exposuredom.StateResolved.String()],
+	}
+	// "No exposures" is good news only once something was scanned. An
+	// unreadable answer is left out: the console then claims neither.
+	if s.scans != nil {
+		if any, err := s.scans.AnyScan(ctx, parsedTenantID); err != nil {
+			s.logger.Warn("whether anything was scanned not read", "error", err)
+		} else {
+			stats["scanned"] = any
+		}
 	}
 	// MTTR only when at least one resolved event has a timestamp to average.
 	if st.HasMTTR {
