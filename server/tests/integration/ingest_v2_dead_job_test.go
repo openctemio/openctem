@@ -32,10 +32,11 @@ func TestIngestV2_DeadJobFailsItsReport(t *testing.T) {
 
 	seg := tn.segment("semgrep", true, v2Finding{rule: "r1", assetRef: "repo"})
 	rep := r.open(tn, ctis.NewReportID(), seg)
+	// The segment arrives while the report still takes segments; then saving starts.
+	r.put(tn, rep, 0, seg)
 	if _, err := r.db.ExecContext(ctx, `UPDATE ingest_reports SET command_id = $2, state = 'processing' WHERE id = $1`, rep.ID.String(), command.String()); err != nil {
 		t.Fatal(err)
 	}
-	r.put(tn, rep, 0, seg)
 	job, err := r.jobs.GetV2Segment(ctx, rep.ID, 0)
 	if err != nil {
 		t.Fatal(err)
