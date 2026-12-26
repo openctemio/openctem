@@ -43,11 +43,14 @@ install()
  * Whether the person has already moved on to something else. Focus goes back in
  * a timer after the surface has left, and on a busy page a click is handled
  * before that timer. Taking the focus then would close what the click opened.
- * Something that only holds the opener (a dialog around it) is not "else".
+ * The leaving surface itself, and something that only holds the opener (a dialog
+ * around it), are not "else".
  */
-function focusIsElsewhere() {
+function focusIsElsewhere(leaving: EventTarget | null) {
   const active = document.activeElement
-  return !!active && active !== document.body && !(lastOpener && active.contains(lastOpener))
+  if (!active || active === document.body) return false
+  if (leaving instanceof Node && leaving.contains(active)) return false
+  return !(lastOpener && active.contains(lastOpener))
 }
 
 /**
@@ -60,7 +63,7 @@ function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
     handler?.(event)
     if (event.defaultPrevented) return
-    if (focusIsElsewhere()) {
+    if (focusIsElsewhere(event.target)) {
       event.preventDefault()
       return
     }
