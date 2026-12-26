@@ -91,6 +91,9 @@ type myRequestDTO struct {
 	ConsoleURL   string `json:"console_url,omitempty"`
 }
 
+// argCursor is the time the next call sends as since.
+const argCursor = "cursor"
+
 // myWorkAnswer collects the parts of one answer.
 type myWorkAnswer struct {
 	meta, data  map[string]any
@@ -115,7 +118,7 @@ func (h *MCPHandler) toolMyWork(ctx context.Context, tenantID string, raw json.R
 	if err != nil {
 		return nil, err
 	}
-	out := &myWorkAnswer{meta: map[string]any{"cursor": now.Format(time.RFC3339)}, data: map[string]any{}}
+	out := &myWorkAnswer{meta: map[string]any{argCursor: now.Format(time.RFC3339)}, data: map[string]any{}}
 	if err := h.workFindings(ctx, tenantID, user, since, out); err != nil {
 		return nil, err
 	}
@@ -251,7 +254,7 @@ func (h *MCPHandler) workTasks(ctx context.Context, tenantID string, out *myWork
 	}
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return toolInputError{"invalid tenant"}
+		return toolInputError{msgInvalidTenant}
 	}
 	res, err := h.listTasks(ctx, tid, remediationapp.ListTasksInput{Mine: true,
 		Filter: remediationdom.TaskFilter{States: remediationdom.OpenTaskStates()}}, pagination.Pagination{Page: 1, PerPage: myWorkRows})

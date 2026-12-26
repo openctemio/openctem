@@ -89,8 +89,13 @@ var findingParts = []string{ //nolint:gochecknoglobals // fixed list
 	findingPartPriority, findingPartMoves, findingPartRequests, findingPartRetests, findingPartTicket, findingPartTask,
 }
 
+const (
+	fieldDescription = "description"
+	msgInvalidTenant = "invalid tenant"
+)
+
 // findingDetails are the names a client may ask for that are never sent.
-var findingDetails = []string{"description", "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
+var findingDetails = []string{fieldDescription, "location", "evidence", "comments", "history"} //nolint:gochecknoglobals // fixed list
 
 const mcpGetFindingDescription = "Get one finding by its ID: title, severity, status, priority, deadline and a link to its page. include adds " +
 	"parts: priority (why it has its priority), moves (the status changes the user may make), requests (decisions asked " +
@@ -250,7 +255,7 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	}
 	dto := toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil))
 	dto.ConsoleURL = h.findingURL(ctx, tenantID, dto.ID)
-	meta := map[string]any{"finding_id": id, "details_available": false, "details_reason": "off"}
+	meta := map[string]any{aiCheckFindingID: id, "details_available": false, "details_reason": "off"}
 	if len(details) > 0 {
 		meta["left_out"] = details
 	}
