@@ -37,7 +37,7 @@ describe('When AI has to ask', () => {
     show()
     expect(screen.getByRole('radiogroup', { name: 'When AI has to ask' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /hard to take back/ })).toBeChecked()
-    expect(screen.queryByText('Comment and report fixes')).toBeNull()
+    expect(screen.queryByText('Comment')).toBeNull()
     expect(screen.getByText('As chosen above')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
   })
@@ -53,9 +53,7 @@ describe('When AI has to ask', () => {
     show({ ...acts, groups: acts.groups.map((g, i) => (i === 1 ? { ...g, set: 'ask' } : g)) })
     expect(screen.getByText('1 set differently')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
-    expect(screen.getByRole('combobox', { name: 'Comment and report fixes' })).toHaveTextContent(
-      'Asks first'
-    )
+    expect(screen.getByRole('combobox', { name: 'Comment' })).toHaveTextContent('Asks first')
     expect(screen.getByRole('combobox', { name: /Findings/ })).toHaveTextContent('At once')
     // A kind this page has no words for is still there to be set.
     expect(screen.getByRole('combobox', { name: 'a new kind' })).toBeInTheDocument()
@@ -65,7 +63,7 @@ describe('When AI has to ask', () => {
     show(acts, false)
     expect(screen.getByRole('radio', { name: /Read only/ })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /Kinds of work/ }))
-    expect(screen.getByRole('combobox', { name: 'Comment and report fixes' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Comment' })).toBeDisabled()
   })
 
   it('speaks Vietnamese', () => {

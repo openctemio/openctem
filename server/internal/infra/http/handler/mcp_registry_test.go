@@ -23,7 +23,8 @@ import (
 var mcpWriteToolAllowlist = map[string]string{
 	"add_finding_comment": "findings:comment; OAuth person only; exact text confirmed in the web page; " +
 		"hidden characters rejected; client visibility needs lead or reviewer; runs at once with mcp:work, except for the client",
-	"report_fix": "findings:fix_apply; OAuth person only; one finding, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
+	"report_fix": "findings:fix_apply; OAuth person only; 1 to 200 findings, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
+		"always confirmed in the web page, and only while it is as shown; " +
 		"never closes: fix_applied stays open until verified; the person is told; hidden characters rejected",
 	"withdraw_request": "findings:write or findings:request, as the REST route; OAuth person only; the requester's own request (CancelApproval); " +
 		"at once only when this application filed it, else confirmed; the finding does not change; the person is told",

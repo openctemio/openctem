@@ -128,6 +128,10 @@ func newFullMCP() *MCPHandler {
 // fakeActs are services nobody calls: they only switch the tools on.
 type fakeActs struct{}
 
+func (fakeActs) PlanFix(context.Context, string, string, []string) (*finding.FixPlan, error) {
+	return &finding.FixPlan{}, nil
+}
+
 func (fakeActs) BulkFixApplied(context.Context, string, string, finding.BulkFixAppliedInput) (*finding.BulkFixAppliedResult, error) {
 	return &finding.BulkFixAppliedResult{}, nil
 }

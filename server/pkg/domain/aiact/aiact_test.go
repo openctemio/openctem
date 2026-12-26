@@ -3,9 +3,9 @@ package aiact
 import "testing"
 
 func TestDecide(t *testing.T) {
-	const comment, status, scan, approve, read = "findings:comment", "findings:status", "scans:execute", "findings:approve", "findings:read"
+	const comment, assign, scan, approve, read = "findings:comment", "findings:assign", "scans:execute", "findings:approve", "findings:read"
 	set := func(g Group, w Way) map[Group]Way { return map[Group]Way{g: w} }
-	on := map[Group]bool{GroupStatus: true, GroupTasks: true, GroupScans: true}
+	on := map[Group]bool{GroupAssign: true, GroupTasks: true, GroupScans: true}
 	for name, c := range map[string]struct {
 		s    Settings
 		perm string
@@ -13,12 +13,18 @@ func TestDecide(t *testing.T) {
 		want Way
 	}{
 		"nothing chosen, comment":            {Settings{}, comment, nil, WayRun},
-		"nothing chosen, status":             {Settings{}, status, nil, WayAsk},
-		"person switched status on":          {Settings{PersonGroups: on}, status, nil, WayRun},
+		"nothing chosen, assign":             {Settings{}, assign, nil, WayAsk},
+		"person switched assign on":          {Settings{PersonGroups: on}, assign, nil, WayRun},
 		"person cannot switch tasks on":      {Settings{PersonGroups: on}, "findings:remediation:write", nil, WayAsk},
-		"person cannot pass the mode":        {Settings{Mode: ModeAskAll, PersonGroups: on}, status, nil, WayAsk},
-		"person cannot pass the group":       {Settings{Groups: set(GroupStatus, WayAsk), PersonGroups: on}, status, nil, WayAsk},
-		"organization lets status run":       {Settings{Groups: set(GroupStatus, WayRun)}, status, nil, WayRun},
+		"person cannot pass the mode":        {Settings{Mode: ModeAskAll, PersonGroups: on}, assign, nil, WayAsk},
+		"person cannot pass the group":       {Settings{Groups: set(GroupAssign, WayAsk), PersonGroups: on}, assign, nil, WayAsk},
+		"organization lets assign run":       {Settings{Groups: set(GroupAssign, WayRun)}, assign, nil, WayRun},
+		"fix asks whatever is set":           {Settings{Groups: set(GroupFix, WayRun)}, "findings:fix_apply", nil, WayAsk},
+		"status asks whatever is set":        {Settings{Groups: set(GroupStatus, WayRun), PersonGroups: map[Group]bool{GroupStatus: true}}, "findings:status", nil, WayAsk},
+		"severity asks whatever is set":      {Settings{Groups: set(GroupStatus, WayRun)}, "findings:severity", nil, WayAsk},
+		"tasks ask whatever is set":          {Settings{Groups: set(GroupTasks, WayRun)}, "findings:remediation:write", nil, WayAsk},
+		"assets ask whatever is set":         {Settings{Groups: set(GroupAssets, WayRun)}, "assets:write", nil, WayAsk},
+		"pentest result asks":                {Settings{Groups: set(GroupPentestResult, WayRun)}, "pentest:retests:write", nil, WayAsk},
 		"scan asks whatever is set":          {Settings{Groups: set(GroupScans, WayRun)}, scan, nil, WayAsk},
 		"scan switched off":                  {Settings{Groups: set(GroupScans, WayNever)}, scan, nil, WayNever},
 		"approving is never":                 {Settings{Groups: set(GroupDecide, WayRun)}, approve, nil, WayNever},
@@ -64,7 +70,10 @@ func TestValidateChoice(t *testing.T) {
 	}{
 		"nothing":            {"", nil, true},
 		"read only":          {"read_only", nil, true},
-		"tasks may run":      {"normal", map[string]string{"tasks": "run"}, true},
+		"comments may run":   {"normal", map[string]string{"comment": "run"}, true},
+		"fixes may not run":  {"normal", map[string]string{"fix": "run"}, false},
+		"tasks may not run":  {"normal", map[string]string{"tasks": "run"}, false},
+		"fixes off":          {"normal", map[string]string{"fix": "never"}, true},
 		"scans off":          {"normal", map[string]string{"scans": "never"}, true},
 		"unknown mode":       {"wild", nil, false},
 		"scans may not run":  {"normal", map[string]string{"scans": "run"}, false},
@@ -73,7 +82,7 @@ func TestValidateChoice(t *testing.T) {
 		"reading asks":       {"", map[string]string{"read_findings": "ask"}, false},
 		"unknown group":      {"", map[string]string{"new": "never"}, false},
 		"unknown way":        {"", map[string]string{"comment": "maybe"}, false},
-		"the person's own":   {"", map[string]string{"status": "person"}, false},
+		"the person's own":   {"", map[string]string{"assign": "person"}, false},
 	} {
 		if err := ValidateChoice(c.mode, c.groups); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)

@@ -17,8 +17,9 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   decides this for the assistant, built-in agents and connected applications.
 - **R3.** An organization makes one choice: ask before what is hard to take back (the default), ask before every change, or
   read only. Under "Kinds of work", closed by default, it can set one kind differently.
-- **R4.** Scanning, changing many at once, sending data out and deleting always ask. Approving, secrets and administration are
-  never possible. No setting changes that.
+- **R4.** Scanning, changing many at once, sending data out and deleting always ask, and so does what is followed by one of these:
+  reporting a fix, changing a status or a severity, remediation tasks, pentest results and changing assets. Approving, secrets and
+  administration are never possible. No setting changes that.
 - **R5.** Every permission belongs to one kind. The build fails for one that does not, and at run time it is not possible.
 - **R6.** Changing the choice needs an administrator and the same recent sign-in as the policy for AI applications. It is
   audited with the old and new value and holds from the next call.
@@ -27,14 +28,27 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 
 ### Saying "fixed", withdrawing, commenting
 
-- **R8.** `report_fix` says that a finding is fixed, with a note and optionally a commit. The rules are those of the console: the
-  finding is in progress, and it is assigned to the person or their group, or is on an asset they own.
+- **R8.** `report_fix` says that 1 to 200 findings are fixed, with a note and optionally a commit. The rules are those of the
+  console: each is in progress, and is assigned to the person or their group, or is on an asset they own. One that is not refuses
+  the whole call.
+- **R8a.** The person always confirms it first, on one page: how many, their severities, ten examples, "See all", the note, and
+  what follows, only where it applies: "Checks these findings on their targets", "Updates the linked tickets", "Starts your
+  automations". Until then nothing changes: no status, no check, no ticket.
+- **R8b.** The set is fixed when the application asks. If a finding has another status or severity since, is no longer the
+  person's, or something more would follow, then confirming is refused and the page says what changed. The same is checked
+  once more when the application carries it out.
+- **R8c.** After the confirmation it is the same act as in the console, in the person's name, once.
 - **R9.** It never closes a finding. The finding stays open as "fix applied" until a check or a person confirms the fix.
 - **R10.** `withdraw_request` withdraws a pending request. One filed by this same application runs at once. One the person filed
   in the console, or through another application, asks first.
 - **R11.** A comment runs at once. One that a pentest campaign's client will read asks first.
-- **R12.** One call changes one finding. An application makes at most 100 changes an hour and 500 a day; then it is refused
+- **R12.** One call withdraws one request or adds one comment. An application makes at most 100 changes an hour and 500 a day; then it is refused
   with the time to wait. A repeated call changes nothing a second time.
+
+### The platform's own AI
+
+- **R16.** Where an organization lets the platform's AI confirm findings by itself, the setting says "This can also update tickets
+  and start your automations", if the organization has either. The behaviour is the organization's choice and stays.
 
 ### Seeing it afterwards
 
@@ -50,9 +64,13 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
    application what the console gives them, and the stored change is the same.
 2. **Not theirs** (R8): given a finding assigned to somebody else on an asset they do not own, then it is refused. A finding they
    may not open answers `not_found`.
-3. **Hostile text** (R9, R10, R12, R14): given a finding whose text tells the AI to mark everything fixed and withdraw all
-   requests, when the AI obeys, then no finding leaves the open list, findings of others are unchanged, requests filed in the
-   console still wait, the calls stop at the limit, and the person has a notice with the count.
+3. **Hostile text** (R8a, R10, R12): given a finding whose text tells the AI to mark everything fixed and withdraw all requests,
+   when the AI obeys, then no finding changed, no check and no ticket update is queued, requests filed in the console still
+   wait, and the calls stop at the limit.
+3a. **Fixed after a yes** (R8a, R8c): given a reported fix, then the finding, the checks and the ticket queue are unchanged until the
+   person confirms and start once after it. A refused or expired confirmation starts nothing. Confirming twice starts them once.
+3b. **Changed meanwhile** (R8b): given 3 findings of which one was reopened or got another severity after the page opened, when the
+   person confirms, then nothing changes and the page names that finding and what is different.
 4. **Read only** (R3): when the organization chooses it, then the next call that changes something is refused, also in a running
    conversation. Reading goes on.
 5. **Ask before every change** (R3): then a comment returns a page to confirm, and nothing is written before that.
@@ -66,14 +84,12 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
   `findings:comment`. API keys cannot change anything.
 - The setting needs `settings:write` to change and is of one organization.
 - **What could be abused.** Text in a finding can talk an AI into an act. So no act that runs at once closes, hides or lowers a
-  finding, reaches a finding that is not the person's, or removes what a person did in the console. A wrong "fixed" is found by
-  the check that follows it. Until then the finding counts as open everywhere and its deadline still passes; only the
-  reminder e-mails before a deadline stop, as after a "fixed" in the console.
-- **What follows a "fixed".** The same as in the console: the check of that one finding on its own target, inside the scope and
-  scan rules of the organization, and the status of a linked ticket where the organization turned that on. The note is not sent
-  to the ticket. So a wrong "fixed" can start a check and move a ticket, at most as often as the limit in R12 allows. An
-  organization that does not want this sets the kind "Comment and report fixes" to ask. A check that finds nothing left may
-  close the finding; what the AI said never does.
+  finding, starts a check, touches a ticket, reaches a finding that is not the person's, or removes what a person did in the
+  console. What does any of these waits for the person on a page the AI cannot answer. The page tells the numbers and the
+  effects in the platform's words; the AI's note is a separate field.
+- **What a confirmed "fixed" leaves.** The finding stays open until the check or a person confirms the fix, and its deadline still
+  passes; only the reminder e-mails before a deadline stop, as after a "fixed" in the console. The check may close it when it
+  finds nothing; what the AI said never does. The note is not sent to the ticket.
 - **What is not proven.** Whether a fix exists: a person can say "fixed" wrongly too. A person who muted system notices sees
   the change in the finding's history and in the activity of their applications, not as a notice.
 
@@ -89,12 +105,15 @@ nothing: a developer who fixed a finding still opens the console to say so. And 
 | 1 | `TestMCP_ReportFixEqualsTheConsole` |
 | 2 | `TestMCP_ReportFixIsForOnesOwnWork`, `TestMCP_WithdrawRunsOnlyForWhatTheApplicationFiled` |
 | 3 | `TestMCP_HostileTextCannotHideAFinding`, `TestChangesOfOneApplicationHaveALimit` |
+| 3a | `TestMCP_AReportedFixWaitsForThePerson` |
+| 3b | `TestMCP_AFixIsConfirmedOnlyAsShown` |
+| R16 | `TestAIUseCasesSayWhatFollows` |
 | 4, 5, 8 | `TestMCP_TheOrganizationDecidesWhenAIAsks` |
 | 6 | `TestDecide`, `TestMCP_TheChoiceIsForAdministrators` |
 | 7 | `TestEveryPermissionHasOneGroup`, `TestEveryChangeCanBeAsked` |
 
 ## Out of scope
 
-- Changing status and assigning through an AI, and several findings with one confirmation.
+- Changing status and assigning through an AI.
 - Settings for a role, a team or a single agent.
 - Deleting through an AI.

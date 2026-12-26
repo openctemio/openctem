@@ -38,6 +38,10 @@ func (f *fakeConfirmer) UseConfirmation(_ context.Context, _ *mcpoauthapp.Princi
 	return mcpoauth.ErrConfirmationRequired
 }
 
+func (f *fakeConfirmer) GetConfirmation(context.Context, shared.ID, shared.ID, shared.ID) (*mcpoauthapp.ConfirmationView, error) {
+	return &mcpoauthapp.ConfirmationView{}, nil
+}
+
 type fakeCommenter struct {
 	added []finding.AddFindingCommentInput
 	// pentest and visErr drive CommentVisibilityFor.

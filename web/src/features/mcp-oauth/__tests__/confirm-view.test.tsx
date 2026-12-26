@@ -164,7 +164,6 @@ describe('ConfirmView', () => {
   })
 
   it.each([
-    ['report_fix', 'Say that the finding \u201cSQLi\u201d (High severity) is fixed:'],
     [
       'propose_finding_status.false_positive',
       'Request that the finding \u201cSQLi\u201d (High severity) is marked as a false positive:',
@@ -196,6 +195,91 @@ describe('ConfirmView', () => {
     expect(await screen.findByText(lead)).toBeInTheDocument()
     expect(screen.getByLabelText('Text')).toHaveTextContent('a text')
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  const ids = Array.from({ length: 60 }, (_, i) => `id-${i}`)
+  const fix = {
+    ...pending,
+    tool: 'report_fix',
+    summary_code: 'mcp.report_fix',
+    summary_params: {
+      count: 60,
+      by_severity: { high: ids.slice(1), critical: ids.slice(0, 1) },
+      examples: ids.slice(0, 10).map((id, i) => ({
+        id,
+        title: `<b>Finding ${i}</b>`,
+        severity: i === 0 ? 'critical' : 'high',
+      })),
+      content: 'patched',
+      checks: true,
+      tickets: false,
+      automations: true,
+    } as Record<string, unknown>,
+  }
+  const answers = (item: unknown, more: (url: string) => Response) =>
+    fetchFn.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).endsWith(ID)
+        ? new Response(JSON.stringify(item), { status: 200 })
+        : more(String(input))
+    )
+
+  it('shows how many findings are reported fixed, ten of them and what follows', async () => {
+    answers(fix, (url) => {
+      const asked = new URL(url, 'http://x').searchParams.get('id')?.split(',') ?? []
+      const data = asked.map((id) => ({ id, title: `loaded ${id}`, severity: 'high' }))
+      return new Response(JSON.stringify({ data }), { status: 200 })
+    })
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByText('Say that 60 findings are fixed')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Severities' })).toHaveTextContent('Critical1High59')
+    const list = screen.getByRole('list', { name: 'Findings' })
+    expect(list.children).toHaveLength(10)
+    expect(list).toHaveTextContent('<b>Finding 0</b>')
+    expect(screen.getByText('Checks these findings on their targets')).toBeInTheDocument()
+    expect(screen.getByText('Starts your automations')).toBeInTheDocument()
+    expect(screen.queryByText('Updates the linked tickets')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'See all 60' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more (10 left)' }))
+    await waitFor(() => expect(list.children).toHaveLength(60))
+    expect(screen.queryByRole('button', { name: /Show more|See all/ })).toBeNull()
+  })
+
+  it('says what changed when the findings are no longer as shown', async () => {
+    const details = {
+      count: 12,
+      findings: [{ id: 'id-1', title: 'Finding 1', reason: 'severity', now: 'critical' }],
+      follows: ['tickets'],
+    }
+    answers(
+      fix,
+      () => new Response(JSON.stringify({ code: 'CONFIRMATION_CHANGED', details }), { status: 409 })
+    )
+    render(<ConfirmView id={ID} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('nothing was done')
+    expect(alert).toHaveTextContent('Finding 1: Has another severity')
+    expect(alert).toHaveTextContent('And 11 more')
+    expect(alert).toHaveTextContent('New: Updates the linked tickets')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(screen.queryByText('Confirmed')).toBeNull()
+  })
+
+  it.each([
+    ['a number that does not add up', { count: 61 }],
+    ['a value this page does not know', { emails: true }],
+    ['no word on the checks', { checks: undefined }],
+    ['a severity nobody knows', { by_severity: { worst: ids } }],
+  ])('cannot confirm a fix with %s', async (_, odd) => {
+    answers(
+      { ...fix, summary_params: { ...fix.summary_params, ...odd } },
+      () => new Response(null, { status: 500 })
+    )
+    render(<ConfirmView id={ID} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('cannot show the change in full')
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
   })
 
   it('cannot confirm an expired request', async () => {
