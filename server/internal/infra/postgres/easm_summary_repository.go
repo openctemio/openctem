@@ -10,6 +10,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/internal/app/easm"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -135,7 +136,7 @@ func (r *EASMSummaryRepository) Summary(ctx context.Context, tenantID shared.ID,
 	sc, args = scopeClause("a.id", scope, args)
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT count(*) FROM assets a
-		WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.asset_type = 'service' AND a.is_internet_accessible AND a.status <> 'archived' AND NOT out_of_scope_hides(a.out_of_scope_kind)`+MetricsInventorySQL(ctx, "a.id")+sc,
+		WHERE a.deleted_at IS NULL AND a.tenant_id = $1 AND a.asset_type = 'service' AND `+asset.InternetFacingSQL("a")+` AND a.status <> 'archived' AND NOT out_of_scope_hides(a.out_of_scope_kind)`+MetricsInventorySQL(ctx, "a.id")+sc,
 		args...).Scan(&out.ExposedServices); err != nil {
 		return nil, fmt.Errorf("easm exposed services: %w", err)
 	}
