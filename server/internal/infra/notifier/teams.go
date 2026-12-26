@@ -161,7 +161,7 @@ func (c *TeamsClient) buildMessage(msg Message) teamsMessage {
 		Items: []teamsBody{
 			{
 				Type:   "TextBlock",
-				Text:   fmt.Sprintf("%s %s", emoji, teamsEscape(msg.Title)),
+				Text:   fmt.Sprintf("%s %s", emoji, teamsEscape(chatValue(msg.Title))),
 				Weight: "Bolder",
 				Size:   "Medium",
 				Wrap:   true,
@@ -173,7 +173,7 @@ func (c *TeamsClient) buildMessage(msg Message) teamsMessage {
 	if msg.Body != "" {
 		body = append(body, teamsBody{
 			Type: "TextBlock",
-			Text: teamsEscape(msg.Body),
+			Text: teamsEscape(chatValue(msg.Body)),
 			Wrap: true,
 		})
 	}
@@ -183,8 +183,8 @@ func (c *TeamsClient) buildMessage(msg Message) teamsMessage {
 		facts := make([]teamsFact, 0, len(msg.Fields))
 		for key, value := range msg.Fields {
 			facts = append(facts, teamsFact{
-				Title: teamsEscape(key),
-				Value: teamsEscape(value),
+				Title: teamsEscape(chatValue(key)),
+				Value: teamsEscape(chatValue(value)),
 			})
 		}
 		body = append(body, teamsBody{

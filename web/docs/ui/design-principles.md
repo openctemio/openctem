@@ -80,6 +80,8 @@ Before a change to many things the page says how many it touches. What can be un
 offers Undo. An error says how to fix it. Nothing typed is ever lost. A second
 check of identity comes only where the risk is real.
 
+Escape, a click outside and the X ask first, and only when something was typed; Cancel is a decision and closes at once.
+
 _Ask: what happens to a person who clicks the wrong thing here?_
 
 ### 9. The same thing looks the same everywhere

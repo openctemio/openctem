@@ -18,11 +18,11 @@
  *     <FormStack>...fields...</FormStack>
  *   </FormDialog>
  *
- * With `dirty`, closing (X, Escape, a click outside, Cancel) asks before the
- * changes are dropped. While `submitting`, the dialog cannot be closed.
+ * Closing by X, Escape or a click outside asks before typed text is dropped.
+ * With `dirty` (the form knows of changes no field shows) Cancel asks too. While `submitting`, the dialog cannot be closed.
  */
 
-import { useId, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, type FormEvent, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { useTranslation } from '@/context/i18n-provider'
+import { hasUnsavedInputIn } from '@/lib/unsaved-input'
 import { useDiscardPrompt } from './leave-guard'
 
 export interface FormDialogProps {
@@ -74,7 +75,10 @@ export interface FormDialogProps {
   requestId?: string | null
   /** At the start of the footer row (a secondary action such as "Test"). */
   footerStart?: ReactNode
-  /** Unsaved changes exist: closing asks first. */
+  /**
+   * Unsaved changes exist: closing asks first. Left out, the fields on screen
+   * answer (typed text counts; a choice or a chip does not).
+   */
   dirty?: boolean
   'data-testid'?: string
 }
@@ -96,13 +100,14 @@ export function FormDialog({
   error,
   requestId,
   footerStart,
-  dirty = false,
+  dirty,
   'data-testid': testId,
 }: FormDialogProps) {
   const { t } = useTranslation()
   const reasonId = useId()
+  const content = useRef<HTMLDivElement>(null)
   const { requestClose, prompt } = useDiscardPrompt(
-    () => dirty,
+    () => dirty ?? hasUnsavedInputIn(content.current),
     () => onOpenChange(false)
   )
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -119,7 +124,7 @@ export function FormDialog({
         else if (!submitting) requestClose()
       }}
     >
-      <DialogContent size={size} data-testid={testId}>
+      <DialogContent ref={content} size={size} guardUnsaved={false} data-testid={testId}>
         <DialogHeader>
           <DialogTitle className="text-dialog">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -134,7 +139,12 @@ export function FormDialog({
               </div>
             )}
             {cancelLabel !== null && (
-              <Button type="button" variant="ghost" onClick={requestClose} disabled={submitting}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={dirty === undefined ? () => onOpenChange(false) : requestClose}
+                disabled={submitting}
+              >
                 {cancelLabel ?? t('common.cancel')}
               </Button>
             )}

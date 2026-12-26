@@ -447,8 +447,9 @@ active member with `findings:write` and `ai_triage:trigger`, the finding in thei
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
@@ -593,6 +594,8 @@ Entra ID are not supported yet. Such a key can expire: runs then stop with
 - **JSON in a code fence** is read when the fence is the whole answer.
 - **Tokens not reported** are estimated from what was sent and received, so the
   monthly limit still holds.
+- **Cached tokens** are part of the input tokens in every format, also in the Claude format, where the provider
+  reports them beside the input ([ai-cached-tokens.md](../specs/ai-cached-tokens.md)).
 - **An answer counts only whole.** An error inside a 200, a finish reason we do not
   know and a body that breaks off are not answers.
 - **Certificate authority** (`ca_pem`, in both settings pages): PEM certificates

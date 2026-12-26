@@ -229,6 +229,15 @@ export interface Workflow {
   pending_version?: WorkflowPendingVersion | null
   /** A run pauses after this many changes; above the default the rule is high risk. */
   max_changes_per_run?: number
+  /** Why a step of the live version is refused. Only on the single-automation answers. */
+  owner_problem?: WorkflowOwnerProblem
+}
+
+export interface WorkflowOwnerProblem {
+  reason: 'no_owner' | 'left' | 'lacks_permission'
+  permission?: string
+  node_key: string
+  step_name?: string
 }
 
 export interface WorkflowPublishedVersion {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, SettingsSaveBar, SettingsSection } from '@/features/shared'
@@ -30,11 +30,14 @@ export function ClosingModeSection() {
   )
   const [status, setStatus] = useState<ClosingModeFormStatus>({ dirty: false, submitting: false })
   const [resetKey, setResetKey] = useState(0)
+  const answer = useRef<(saved: boolean) => void>(undefined)
+  const onResult = useCallback((saved: boolean) => answer.current?.(saved), [])
   const onStatusChange = useCallback((s: ClosingModeFormStatus) => setStatus(s), [])
-  const onSaved = useCallback(() => {
-    void mutate()
-    void mutateSettings()
-  }, [mutate, mutateSettings])
+  const onSaved = useCallback(
+    // The form is saving until it shows the saved values.
+    () => Promise.all([mutate(), mutateSettings()]),
+    [mutate, mutateSettings]
+  )
 
   if (!canManage) return null
 
@@ -68,13 +71,20 @@ export function ClosingModeSection() {
           onSaved={onSaved}
           formId={FORM_ID}
           onStatusChange={onStatusChange}
+          onResult={onResult}
         />
       )}
       {data && !error && (
         <SettingsSaveBar
+          label={t('settings.closing.title', 'Closing findings')}
           dirty={status.dirty}
           saving={status.submitting}
-          form={FORM_ID}
+          onSave={() =>
+            new Promise<boolean>((done) => {
+              answer.current = done
+              document.querySelector<HTMLFormElement>(`#${FORM_ID}`)?.requestSubmit()
+            })
+          }
           onDiscard={() => {
             // A fresh form shows the saved values again.
             setResetKey((k) => k + 1)

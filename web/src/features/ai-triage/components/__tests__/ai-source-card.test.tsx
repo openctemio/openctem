@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { SettingsSaveScope } from '@/features/shared/components/settings-save-scope'
 import { AISourceCard } from '../ai-source-card'
 import type { AISettings } from '../../api/use-ai-settings'
 
@@ -119,17 +120,21 @@ describe('AI source', () => {
   })
 
   it('Save with something missing saves nothing, names it and goes there', async () => {
-    render(<AISourceCard settings={base} canEdit onSaved={vi.fn()} />)
+    render(
+      <SettingsSaveScope>
+        <AISourceCard settings={base} canEdit onSaved={vi.fn()} />
+      </SettingsSaveScope>
+    )
     await userEvent.click(screen.getByRole('radio', { name: /Own provider/ }))
     expect(screen.queryByText('Choose a provider.')).toBeNull()
     await pressSave()
     expect(screen.getByText('Choose a provider.')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveFocus())
     await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
     await userEvent.click(await screen.findByRole('option', { name: 'OpenAI-compatible server' }))
     await userEvent.type(screen.getByLabelText('Base URL'), 'https://llm.example.com/v1')
     await pressSave()
-    expect(screen.getByLabelText('Model')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Model')).toHaveFocus())
     expect(screen.getByLabelText('Model')).toHaveAccessibleDescription(/Choose a model\./)
     expect(update).not.toHaveBeenCalled()
   })
@@ -271,18 +276,25 @@ describe('AI source', () => {
 
   it('an unsaved provider change needs a new key (the saved key is not carried over)', async () => {
     render(
-      <AISourceCard
-        settings={{ ...base, source: 'own', provider: 'openai', key: { set: true, last4: '6789' } }}
-        canEdit
-        onSaved={vi.fn()}
-      />
+      <SettingsSaveScope>
+        <AISourceCard
+          settings={{
+            ...base,
+            source: 'own',
+            provider: 'openai',
+            key: { set: true, last4: '6789' },
+          }}
+          canEdit
+          onSaved={vi.fn()}
+        />
+      </SettingsSaveScope>
     )
     await userEvent.click(screen.getByRole('combobox', { name: 'Provider' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Google Gemini' }))
     expect(screen.getByText(/saved key belongs to the previous provider/)).toBeInTheDocument()
     await pressSave()
     expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
-    expect(screen.getByLabelText('API key')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('API key')).toHaveFocus())
     expect(update).not.toHaveBeenCalled()
   })
 

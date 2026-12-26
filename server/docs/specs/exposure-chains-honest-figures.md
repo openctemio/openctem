@@ -65,6 +65,6 @@ asset itself had been breached.
 
 | Requirement | Test |
 |---|---|
-| R1, R4, R5 | `web/src/app/(dashboard)/(prioritization)/__tests__/attack-pages-states.test.tsx` |
+| R1, R4, R5 | `web/src/app/(dashboard)/(prioritization)/__tests__/attack-paths-list.test.tsx` |
 | R2, R3 | `internal/app/attack/chain_figures_test.go` |
 | R6 | `web/src/lib/i18n/__tests__/known-exploited-wording.test.ts` |
