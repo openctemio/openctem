@@ -26,7 +26,7 @@ follows the same rule, and the change of rule is fair to the people who get the 
   exploited cap counts from the same day. A finding recorded after the change counts from its detection, as before.
 - **R7.** A new model sends one summary per organization and no message per finding, moves to P0 included.
   A summary with a new P0 is critical, says in its title how many findings became P0, and links to the list of
-  exactly those findings, whatever their state is by the time it is opened. It is sent when every open finding of the organization has been
+  exactly those findings, whatever their state is by the time it is opened, compliance findings included. It is sent when every open finding of the organization has been
   ranked by the new model, or one hour after the last one when some cannot be ranked. When more findings move
   after it, one second summary follows, with the new totals. It is the last: from then on a finding that becomes
   P0 sends its own message like on any day, so a finding that is never ranked cannot keep the change open.

@@ -44,7 +44,7 @@ describe('last change of the priority model', () => {
     )
     expect(screen.getByRole('link', { name: 'New P0: 3' })).toHaveAttribute(
       'href',
-      '/findings?p0_by_scoring_change=42&state=all'
+      '/findings?p0_by_scoring_change=42&practice=all&state=all'
     )
     expect(screen.queryByText(/whole organization|you can see/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Still running/)).not.toBeInTheDocument()
