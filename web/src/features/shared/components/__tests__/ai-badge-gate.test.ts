@@ -19,6 +19,7 @@ const RENDER_AI_ACTORS = [
   'features/activity/components/activity-items.tsx',
   'features/findings/components/ai-proposal-badge.tsx',
   'features/ai-triage/components/triage-result-card.tsx',
+  'features/shared/components/via-line.tsx',
 ]
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -42,6 +43,19 @@ describe('AI badge gate', () => {
     })
     expect(missing).toEqual([])
   })
+
+  it('only the shared line writes "a person, via an AI"', () => {
+    const own = [join('shared', 'components', 'via-line.tsx'), join('shared', 'lib', 'via.ts')]
+    const offenders = walk(SRC).filter(
+      (f) =>
+        !f.includes(join('lib', 'i18n')) &&
+        !own.some((o) => f.endsWith(o)) &&
+        /components\.via\./.test(readFileSync(f, 'utf8'))
+    )
+    expect(offenders.map((f) => relative(SRC, f))).toEqual([])
+    const feed = readFileSync(join(SRC, 'features/activity/components/activity-items.tsx'), 'utf8')
+    expect(feed).toMatch(/<ViaLine\b/)
+  }, 60_000)
 
   it('only the shared badge writes the AI badge labels', () => {
     const labels = /['"`](Suggested|Proposed) by AI\b/
