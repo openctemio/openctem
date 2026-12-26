@@ -763,13 +763,13 @@ const lastModelChangeAssets = 20
 // open findings, nil when it has not ranked any. The counts are the
 // organization's; only assets in scope are named and counted (nil: all).
 func (r *ScoringRepository) LastModelChange(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*scoring.LastModelChange, error) {
-	var c scoring.LastModelChange
+	c := scoring.LastModelChange{Limited: scope != nil}
 	err := r.db.QueryRowContext(ctx, `
-		SELECT c.created_at, i.notified_at IS NOT NULL, i.findings_checked, i.findings_changed,
+		SELECT c.id, c.created_at, i.notified_at IS NOT NULL, i.findings_checked, i.findings_changed,
 			i.findings_raised, i.raised_to_p0, i.findings_lowered, i.deadlines_tightened
 		FROM scoring_change_impacts i JOIN scoring_changes c ON c.id = i.scoring_change_id
 		WHERE i.tenant_id = $1 AND c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $2`,
-		tenantID.String(), scoring.PriorityModelVersion).Scan(&c.At, &c.Finished, &c.Checked, &c.Changed,
+		tenantID.String(), scoring.PriorityModelVersion).Scan(&c.ChangeID, &c.At, &c.Finished, &c.Checked, &c.Changed,
 		&c.Raised, &c.RaisedToP0, &c.Lowered, &c.DeadlinesTightened)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil //nolint:nilnil // no change is an answer, not an error

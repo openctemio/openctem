@@ -11,7 +11,7 @@
   many and links to the list of exactly these (new findings filter `p0_by_scoring_change`). The summary of a change
   to your own scoring settings has the same link.
 - A scoring change sends an organization at most two summaries. After the second, each new P0 has its own message again.
-- Settings, Risk scoring shows what changed and which assets caused it.
+- The end of Settings, Risk scoring shows what changed and which assets caused it, and links to the new P0 findings.
 - **Upgrade note:** the migration step prints how many findings will move, before it changes anything. Migration
   `priority_queue_internet_flag` replaces a trigger on `assets`, `scoring_change_p0_findings` adds an empty table
   and a column with a default; no data changes and the API need not stop.

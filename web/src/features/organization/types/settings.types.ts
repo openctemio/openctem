@@ -332,6 +332,10 @@ export interface PriorityImpact {
 /** GET /settings/risk-scoring/last-model-change; null when no finding was ranked by it yet. */
 export interface LastModelChangeResponse {
   change: {
+    /** The scoring change, for the findings filter `p0_by_scoring_change`. */
+    id: number
+    /** The reader does not see every asset: the counts are the organization's, the list is theirs. */
+    limited: boolean
     at: string
     finished: boolean
     findings_checked: number

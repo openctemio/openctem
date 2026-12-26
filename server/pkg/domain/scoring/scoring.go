@@ -209,7 +209,8 @@ type SummarySender func(ctx context.Context, tx *sql.Tx, s ChangeSummary) error
 // LastModelChange is what the newest priority model did to an organization's
 // open findings.
 type LastModelChange struct {
-	At time.Time
+	ChangeID int64
+	At       time.Time
 	// Finished: every finding is ranked and the summary is out.
 	Finished bool
 	ChangeImpact
@@ -218,6 +219,9 @@ type LastModelChange struct {
 	// Both hold only what the caller may see.
 	Assets      []ModelChangeAsset
 	AssetsTotal int
+	// Limited: the caller does not see every asset of the organization, so
+	// the list can hold fewer than the counts say.
+	Limited bool
 }
 
 // ModelChangeAsset is one asset behind a model change.

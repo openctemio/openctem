@@ -298,9 +298,12 @@ or removes it (a test refuses to forget it).
 
 After the upgrade, Settings, Risk scoring shows an administrator what the model
 did (`GET /tenants/{tenant}/settings/risk-scoring/last-model-change`,
-`settings:read`): the counts of `scoring_change_impacts` and up to 20 assets
-behind it, most urgent first. Assets outside the reader's data scope are
-neither named nor counted.
+`settings:read`): the counts of `scoring_change_impacts` and the assets behind
+it, most urgent first, then most findings: five at once, up to 20 on demand.
+It is the last section of the page; the summary of a new model says so. The
+number of new P0 links to the list of these findings. The counts are the
+organization's; assets outside the reader's data scope are neither named nor
+counted, and `limited` tells the page to say that to such a reader.
 
 ## History
 

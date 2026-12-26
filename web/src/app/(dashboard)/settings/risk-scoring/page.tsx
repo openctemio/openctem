@@ -206,7 +206,6 @@ export default function ScoringConfigurationPage() {
 
   return (
     <SettingsPage title={title} description={description}>
-      <LastModelChangeSection tenantId={tenantId} />
       {presets && presets.length > 0 && (
         <PresetsSection presets={presets} current={config.preset} onSelect={onPreset} />
       )}
@@ -222,6 +221,7 @@ export default function ScoringConfigurationPage() {
         onRecalculate={() => setConfirmRecalc(true)}
         showPriorityRules={mayPriorityRules && priorityRulesOn}
       />
+      <LastModelChangeSection tenantId={tenantId} />
       <SettingsSaveBar
         dirty={dirty}
         saving={isUpdating}

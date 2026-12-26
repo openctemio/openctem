@@ -104,6 +104,9 @@ func (p *OutboxScoringSummaryPublisher) PublishScoringSummaryInTx(ctx context.Co
 			"state":                              {vulnerability.FindingLensAll},
 		}.Encode()
 	}
+	if s.Source == "platform_model" {
+		body += " Administrators find the assets behind it at the end of Settings, Risk scoring."
+	}
 	params := outbox.EnqueueParams{
 		TenantID:      s.TenantID,
 		EventType:     string(integration.EventTypeScoringChangeApplied),

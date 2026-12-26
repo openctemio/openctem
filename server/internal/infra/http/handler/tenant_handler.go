@@ -3696,6 +3696,8 @@ func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Reques
 		OpenFindings int    `json:"open_findings"`
 	}
 	type change struct {
+		ID                 int64         `json:"id"`
+		Limited            bool          `json:"limited"`
 		At                 time.Time     `json:"at"`
 		Finished           bool          `json:"finished"`
 		Checked            int           `json:"findings_checked"`
@@ -3716,7 +3718,7 @@ func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		if c != nil {
-			resp.Change = &change{At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
+			resp.Change = &change{ID: c.ChangeID, Limited: c.Limited, At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
 				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
 				Assets: make([]changeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
 			for _, a := range c.Assets {
