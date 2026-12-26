@@ -65,6 +65,7 @@ import {
   type AssetSearchFilters,
   type CreateAssetInput,
 } from '@/features/assets'
+import { useAssetEdit } from '@/features/assets/hooks/use-asset-edit'
 import { fetchAllAssets } from '@/features/assets/hooks/use-assets'
 import { ipAddresses } from '@/features/assets/lib/service-facts'
 import { propertyValue } from '@/features/asset-types/lib/property-schema'
@@ -188,6 +189,29 @@ const EMPTY_FORM: FormState = {
   ipAddress: '',
   port: '',
   notes: '',
+}
+
+/** The fields of the form that are properties of the asset. */
+const PROPERTY_FIELDS = [
+  ['ipAddress', 'ip_addresses'],
+  ['port', 'port'],
+  ['parentDomain', 'parent_domain'],
+] as const
+
+/** What the edit form shows for an asset. */
+function formOf(a: Asset): FormState {
+  const parentDomain = propertyValue(a.metadata, 'parent_domain')
+  const port = propertyValue(a.metadata, 'port')
+  return {
+    name: a.name,
+    type: (CREATE_TYPES as readonly string[]).includes(a.type)
+      ? (a.type as FormState['type'])
+      : 'subdomain',
+    parentDomain: typeof parentDomain === 'string' ? parentDomain : '',
+    ipAddress: ipOf(a) || '',
+    port: port != null ? String(port) : '',
+    notes: a.description || '',
+  }
 }
 
 /** A count from the assets API: one row is fetched, only `total` is used. */
@@ -330,6 +354,9 @@ export default function ExternalSurfacePage() {
   // The name as a name of its type (a host name for a domain): said under
   // the field, by the form's own check or from the API's refusal.
   const [nameError, setNameError] = useState<string | null>(null)
+  // Said under the notes: someone else changed them while the form was open.
+  const [notesError, setNotesError] = useState<string | null>(null)
+  const { save, changedMeanwhile } = useAssetEdit(editAsset)
   const refuseName = (problem: NameProblem) => {
     setNameError(nameProblemText(t, problem))
     document.getElementById('ext-name')?.focus()
@@ -403,24 +430,19 @@ export default function ExternalSurfacePage() {
     }
     setSubmitting(true)
     try {
-      // A field the person cleared is sent as an explicit null (and the notes
-      // as an empty string): leaving it out would keep the old value, since
-      // the server merges properties.
-      const metadata: AssetMetadata = { ...metadataFromForm() }
-      const was = {
-        ip_addresses: ipOf(editAsset),
-        port: propertyValue(editAsset.metadata, 'port'),
-        parent_domain: propertyValue(editAsset.metadata, 'parent_domain'),
+      // Only a field the person changed is sent; one they cleared as an
+      // explicit null (and the notes as an empty string), since the server
+      // merges properties and would keep the old value.
+      const shown = formOf(editAsset)
+      const typed: Record<string, unknown> = { ...metadataFromForm() }
+      const metadata: Record<string, unknown> = {}
+      for (const [field, key] of PROPERTY_FIELDS) {
+        if (formData[field] !== shown[field]) metadata[key] = typed[key] ?? null
       }
-      for (const key of ['ip_addresses', 'port', 'parent_domain'] as const) {
-        if (was[key] != null && was[key] !== '' && !(key in metadata)) {
-          ;(metadata as Record<string, unknown>)[key] = null
-        }
-      }
-      await updateAsset(editAsset.id, {
-        name: formData.name,
+      await save(editAsset, {
+        name: formData.name.trim(),
         description: formData.notes,
-        metadata,
+        ...(Object.keys(metadata).length > 0 ? { metadata: metadata as AssetMetadata } : {}),
       })
       toast.success(t('attackSurface.external.updated', 'External asset updated.'))
       setEditAsset(null)
@@ -430,6 +452,13 @@ export default function ExternalSurfacePage() {
       const refused = nameProblemFromError(e)
       if (refused) {
         refuseName(refused)
+        return
+      }
+      const changed = changedMeanwhile(e)
+      if (changed) {
+        setNameError(changed.name ?? null)
+        setNotesError(changed.description ?? null)
+        document.getElementById(changed.name ? 'ext-name' : 'ext-notes')?.focus()
         return
       }
       toast.error(
@@ -457,19 +486,9 @@ export default function ExternalSurfacePage() {
   }
 
   const openEdit = useCallback((a: Asset) => {
-    const parentDomain = propertyValue(a.metadata, 'parent_domain')
-    const port = propertyValue(a.metadata, 'port')
-    setFormData({
-      name: a.name,
-      type: (CREATE_TYPES as readonly string[]).includes(a.type)
-        ? (a.type as FormState['type'])
-        : 'subdomain',
-      parentDomain: typeof parentDomain === 'string' ? parentDomain : '',
-      ipAddress: ipOf(a) || '',
-      port: port != null ? String(port) : '',
-      notes: a.description || '',
-    })
+    setFormData(formOf(a))
     setNameError(null)
+    setNotesError(null)
     setEditAsset(a)
   }, [])
 
@@ -855,8 +874,13 @@ export default function ExternalSurfacePage() {
           id="ext-notes"
           placeholder={t('attackSurface.external.form.optional', 'Optional')}
           value={formData.notes}
-          onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+          onChange={(e) => {
+            setNotesError(null)
+            setFormData({ ...formData, notes: e.target.value })
+          }}
+          {...fieldErrorProps('ext-notes', notesError).control}
         />
+        <FieldError {...fieldErrorProps('ext-notes', notesError).message} />
       </div>
     </div>
   )
@@ -877,6 +901,7 @@ export default function ExternalSurfacePage() {
                 size="sm"
                 onClick={() => {
                   setNameError(null)
+                  setNotesError(null)
                   setIsCreateOpen(true)
                 }}
               >
