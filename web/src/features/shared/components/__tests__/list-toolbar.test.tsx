@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ListToolbar } from '../list-toolbar'
 import { ListSearch, ListSearchModeSwitch } from '../list-search'
@@ -399,6 +399,74 @@ describe('ListToolbar slots', () => {
     const sheet = await screen.findByRole('dialog')
     const host = sheet.querySelector('[data-slot="filter-sheet-tokens"]') as HTMLElement
     expect(host.textContent).toContain('State: Open')
+  })
+
+  it('lends its tokens once to the facet sheet, also when something else opens the sheet', async () => {
+    const user = userEvent.setup()
+    function Page() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <ListToolbar
+            search={{ value: '', onChange: () => {}, placeholder: 'Search things' }}
+            filterToggle={{
+              open: false,
+              onToggle: () => {},
+              onOpenSheet: () => setOpen(true),
+              activeCount: 0,
+              controlsId: 'panel',
+              sheetOnly: true,
+            }}
+            start={<button type="button">State: Open</button>}
+          />
+          <button type="button" onClick={() => setOpen(true)}>
+            Show the filter panel
+          </button>
+          <FilterSheet open={open} onOpenChange={setOpen} title="Finding filters">
+            <p>facets</p>
+          </FilterSheet>
+        </>
+      )
+    }
+    render(<Page />)
+    await user.click(screen.getByRole('button', { name: 'Show the filter panel' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getAllByRole('button', { name: 'State: Open' })).toHaveLength(1)
+  })
+
+  it('does not lend tokens to the sheet of another toolbar', async () => {
+    const user = userEvent.setup()
+    function Page() {
+      const [open, setOpen] = useState(false)
+      const toggle = (name: string, onOpenSheet: () => void) => ({
+        open: false,
+        onToggle: () => {},
+        onOpenSheet,
+        activeCount: 0,
+        controlsId: name,
+        sheetOnly: true,
+      })
+      return (
+        <>
+          <ListToolbar
+            search={{ value: '', onChange: () => {}, placeholder: 'First list' }}
+            filterToggle={toggle('first', () => {})}
+            start={<button type="button">State: Open</button>}
+          />
+          <ListToolbar
+            search={{ value: '', onChange: () => {}, placeholder: 'Second list' }}
+            filterToggle={toggle('second', () => setOpen(true))}
+          />
+          <FilterSheet open={open} onOpenChange={setOpen} title="Second filters">
+            <p>facets</p>
+          </FilterSheet>
+        </>
+      )
+    }
+    render(<Page />)
+    await user.click(screen.getAllByRole('button', { name: 'Filters' })[1])
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).queryByRole('button', { name: 'State: Open' })).toBeNull()
   })
 
   it('has the same boxes with and without a chips row, so the first chip moves nothing', () => {

@@ -7,14 +7,14 @@
  * can read the scope.
  */
 import * as React from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const perms = vi.hoisted(() => ({ scope: true }))
 const workflow = vi.hoisted(() => ({ value: undefined as unknown }))
 const coreAddrs = vi.hoisted(() => ({ value: undefined as unknown }))
-const excluded = vi.hoisted(() => ({ calls: [] as unknown[] }))
+const excluded = vi.hoisted(() => ({ calls: [] as unknown[], status: 'active' }))
 
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
@@ -29,7 +29,7 @@ vi.mock('@/features/assets/api/triage-api', () => ({
   createExclusions: async (items: { pattern: string }[], opts: unknown) => {
     excluded.calls.push({ items, opts })
     return {
-      results: items.map((i) => ({ ...i, result: 'created' })),
+      results: items.map((i) => ({ ...i, result: 'created', status: excluded.status })),
       created: items.length,
       existing: 0,
       refused: 0,
@@ -113,6 +113,7 @@ describe('TargetsStep', () => {
     workflow.value = undefined
     coreAddrs.value = undefined
     excluded.calls = []
+    excluded.status = 'active'
     rangeBits.value = 16
   })
 
@@ -154,6 +155,28 @@ describe('TargetsStep', () => {
       },
     ])
     expect(screen.queryByTestId('core-infra-warning')).not.toBeInTheDocument()
+  })
+
+  it('keeps the warning while the exclusion waits for approval: scans can still reach it', async () => {
+    const user = userEvent.setup()
+    excluded.status = 'pending'
+    coreAddrs.value = {
+      items: [
+        {
+          sensor_id: 's1',
+          sensor_name: 'x',
+          addresses: [{ address: '10.0.0.53', role: 'resolver' }],
+        },
+      ],
+    }
+    render(<Harness initial={withTargets(['10.0.0.0/24'])} />)
+    await user.click(
+      within(screen.getByTestId('core-infra-warning')).getByRole('button', {
+        name: 'Exclude these',
+      })
+    )
+    await waitFor(() => expect(excluded.calls).toHaveLength(1))
+    expect(screen.getByTestId('core-infra-warning')).toHaveTextContent('10.0.0.53')
   })
 
   it('shows no core infrastructure warning when no target covers it', () => {
