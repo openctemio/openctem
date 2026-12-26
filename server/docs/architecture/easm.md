@@ -36,7 +36,8 @@ surface uses that one rule, never one column alone: `asset.InternetFacing` /
 the API field `internet_facing` on an asset (the `internet_facing` list filter
 and the `by_internet_facing` stats facet). The inventory strip and facet, the
 asset drawer, Crown jewels, the attack surface overview
-(`internet_facing_assets`, `critical_internet_facing_assets`), the freshness
+(`internet_facing_assets`, `critical_internet_facing_assets`), the exposed
+services of the EASM summary, filters and groups of custom queries, the freshness
 importance rule, program metrics and software matches all read it.
 
 "Newly exposed" is one computation too: the state-history changes that made an
@@ -140,7 +141,7 @@ API connector already uses (`pkg/httpsec`).
 | `/attack-surface/external` | Partial: client-side over the first 100 assets; the "Expiring certs" card is always 0 |
 | `/assets/{domains,certificates,ip-addresses,websites,services}` | Real lists over `/assets?types=`; certificates without `not_after` show as valid; websites without a status show 200 |
 | `/assets/changes` (Activity: inventory changes, and value changes with `?view=values`) | Real |
-| `/attack-paths`, `/exposure-chains`, `/exposures` | Real |
+| `/attack-paths`, `/exposures` | Real |
 | `/exposures/{vulnerabilities,secrets,code,misconfigurations}` | Partial: side cards show tenant-wide numbers |
 | `/scope`, `/scoping` | Real |
 

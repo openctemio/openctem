@@ -110,6 +110,28 @@ func TestTelegram_UntrustedTextCannotFormLinksOrTags(t *testing.T) {
 	require.Equal(t, "https://app.openctem.test/findings/123", req.ReplyMarkup.InlineKeyboard[0][0].URL)
 }
 
+// Slack and Teams turn a bare URL into a link. In a plain message the title, the
+// body and the fields are defanged like the values of a card; the message's own
+// link stays clickable.
+func TestChat_URLsInAPlainMessageAreNotAutolinked(t *testing.T) {
+	m := attackerMessage()
+	m.Title, m.Body = "see https://evil.example/t", "open https://evil.example/b or mailto:a@evil.example"
+	m.Fields = map[string]string{"https://evil.example/k": "https://evil.example/v"}
+	for name, out := range map[string]string{
+		"slack": marshal(t, (&SlackClient{}).buildMessage(m)),
+		"teams": marshal(t, (&TeamsClient{}).buildMessage(m)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NotContains(t, out, "https://evil")
+			require.NotContains(t, out, "mailto:a")
+			for _, end := range []string{"t", "b", "k", "v"} {
+				require.Contains(t, out, "//evil.example/"+end, "the address can still be read")
+			}
+			require.Contains(t, out, `"url":"https://app.openctem.test/findings/123"`)
+		})
+	}
+}
+
 // The email notifier renders through html/template, so markup in finding
 // content is escaped. This pins that behavior.
 func TestEmail_UntrustedTextIsHTMLEscaped(t *testing.T) {

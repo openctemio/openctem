@@ -21,7 +21,7 @@ import { useAIConfig } from '@/features/ai-triage/api/use-ai-triage-api'
 import { useAIMasking } from '@/features/ai-triage/api/use-ai-masking'
 import { useAISettings } from '@/features/ai-triage/api/use-ai-settings'
 import { useTenantModules } from '@/features/integrations/api/use-tenant-modules'
-import { PageHeader, ReadOnlyNotice, PageStack } from '@/features/shared'
+import { PageHeader, ReadOnlyNotice, PageStack, SettingsSaveScope } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useCanMutate, useHasPermission } from '@/lib/permissions'
 
@@ -52,7 +52,8 @@ const ANCHOR_TAB: Record<string, AISettingsTab> = {
  * cite. Limits and data: use against the limit and the masking of what is
  * sent (architecture/ai-context-masking.md). Activity: the latest AI events
  * from the audit log. Each part is its own section component; tabs that read
- * data mount only when open. Until an owner or administrator turns it on, no
+ * data mount when first opened and stay, so typed text is
+ * kept; one save bar serves every tab. Until an owner or administrator turns it on, no
  * finding content is sent to an AI provider.
  */
 export default function AISettingsPage() {
@@ -136,87 +137,93 @@ export default function AISettingsPage() {
           onTab={setUrlTab}
         />
 
-        <Tabs value={tab} onValueChange={setUrlTab}>
-          <TabsList>
-            <TabsTrigger value="provider">{t('settings.ai.tabs.provider', 'Provider')}</TabsTrigger>
-            <TabsTrigger value="use-cases">
-              {t('settings.ai.tabs.useCases', 'Use cases')}
-            </TabsTrigger>
-            <TabsTrigger value="features">{t('settings.ai.tabs.features', 'Features')}</TabsTrigger>
-            {available.includes('knowledge') && (
-              <TabsTrigger value="knowledge">
-                {t('settings.ai.tabs.knowledge', 'Knowledge')}
+        <SettingsSaveScope>
+          <Tabs value={tab} onValueChange={setUrlTab}>
+            <TabsList>
+              <TabsTrigger value="provider">
+                {t('settings.ai.tabs.provider', 'Provider')}
               </TabsTrigger>
-            )}
-            <TabsTrigger value="limits">
-              {t('settings.ai.tabs.limits', 'Limits and data')}
-            </TabsTrigger>
-            {available.includes('activity') && (
-              <TabsTrigger value="activity">
-                {t('settings.ai.tabs.activity', 'Activity')}
+              <TabsTrigger value="use-cases">
+                {t('settings.ai.tabs.useCases', 'Use cases')}
               </TabsTrigger>
-            )}
-          </TabsList>
+              <TabsTrigger value="features">
+                {t('settings.ai.tabs.features', 'Features')}
+              </TabsTrigger>
+              {available.includes('knowledge') && (
+                <TabsTrigger value="knowledge">
+                  {t('settings.ai.tabs.knowledge', 'Knowledge')}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="limits">
+                {t('settings.ai.tabs.limits', 'Limits and data')}
+              </TabsTrigger>
+              {available.includes('activity') && (
+                <TabsTrigger value="activity">
+                  {t('settings.ai.tabs.activity', 'Activity')}
+                </TabsTrigger>
+              )}
+            </TabsList>
 
-          <TabsContent value="provider">
-            <PageStack>
-              <AIButtonNotice settings={settings.data} config={config.data} canEdit={canEdit} />
-              <AIConsentCard
-                settings={settings.data}
-                isLoading={settings.isLoading}
-                error={settings.error}
-                canEdit={canEdit}
-                onSaved={async (next) => {
-                  await settings.mutate(next, { revalidate: false })
-                  await config.mutate()
-                }}
-              />
-              {settings.data && (
-                <AISourceCard
+            <TabsContent keep value="provider">
+              <PageStack>
+                <AIButtonNotice settings={settings.data} config={config.data} canEdit={canEdit} />
+                <AIConsentCard
                   settings={settings.data}
+                  isLoading={settings.isLoading}
+                  error={settings.error}
                   canEdit={canEdit}
                   onSaved={async (next) => {
                     await settings.mutate(next, { revalidate: false })
                     await config.mutate()
                   }}
                 />
-              )}
-            </PageStack>
-          </TabsContent>
-
-          <TabsContent value="use-cases">
-            <PageStack>
-              <AIUseCasesSection canEdit={canEdit} aiEnabled={enabled} />
-              <AIAutonomyCard canEdit={canEdit} />
-            </PageStack>
-          </TabsContent>
-
-          <TabsContent value="features">
-            <PageStack>
-              <AIAutoTriageCard canEdit={canEdit} aiEnabled={enabled} />
-              <AIAgentsSection />
-            </PageStack>
-          </TabsContent>
-
-          {available.includes('knowledge') && (
-            <TabsContent value="knowledge">
-              <AIKnowledgeSection />
+                {settings.data && (
+                  <AISourceCard
+                    settings={settings.data}
+                    canEdit={canEdit}
+                    onSaved={async (next) => {
+                      await settings.mutate(next, { revalidate: false })
+                      await config.mutate()
+                    }}
+                  />
+                )}
+              </PageStack>
             </TabsContent>
-          )}
 
-          <TabsContent value="limits">
-            <PageStack>
-              <AIUsageCard config={config.data} />
-              <AIMaskingSection canEdit={canEdit} />
-            </PageStack>
-          </TabsContent>
-
-          {available.includes('activity') && (
-            <TabsContent value="activity">
-              <AIActivityCard />
+            <TabsContent keep value="use-cases">
+              <PageStack>
+                <AIUseCasesSection canEdit={canEdit} aiEnabled={enabled} />
+                <AIAutonomyCard canEdit={canEdit} />
+              </PageStack>
             </TabsContent>
-          )}
-        </Tabs>
+
+            <TabsContent keep value="features">
+              <PageStack>
+                <AIAutoTriageCard canEdit={canEdit} aiEnabled={enabled} />
+                <AIAgentsSection />
+              </PageStack>
+            </TabsContent>
+
+            {available.includes('knowledge') && (
+              <TabsContent value="knowledge">
+                <AIKnowledgeSection />
+              </TabsContent>
+            )}
+
+            <TabsContent keep value="limits">
+              <PageStack>
+                <AIUsageCard config={config.data} />
+                <AIMaskingSection canEdit={canEdit} />
+              </PageStack>
+            </TabsContent>
+
+            {available.includes('activity') && (
+              <TabsContent value="activity">
+                <AIActivityCard />
+              </TabsContent>
+            )}
+          </Tabs>
+        </SettingsSaveScope>
       </PageStack>
     </Main>
   )

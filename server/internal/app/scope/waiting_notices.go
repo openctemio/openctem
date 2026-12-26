@@ -163,7 +163,7 @@ func (s *Service) tellExclusionsWait(ctx context.Context, exclusions []*scopedom
 	if s.inApp == nil {
 		return
 	}
-	all, able, ok, err := s.approversOfExclusions(ctx, tid, exclusions)
+	all, able, ok, err := s.approversOfExclusions(ctx, tid, exclusions, nil)
 	if err != nil {
 		s.logger.Warn("scope exclusion approvers", "error", logger.SanitizeError(err))
 		return
