@@ -43,11 +43,11 @@ person overrode the class, the decision fields report that override
     "is_internet_accessible": true,
     "is_network_accessible": false,
     "on_open_threat_path": true,
-    "reachable_from_count": 1,
+    "reachable_from_count": 1,      // 1 means at least one
     "internet_reach": {             // the answer to give a person
       "state": "reachable",         // reachable, not_reachable, unknown
       "reasons": ["asset_public"],  // asset_public, asset_reached, scanner, entry_point, asset_private, asset_isolated
-      "entry_points": 1
+                                    // "entry_points": a number, only when they were counted (2 or more)
     },
     "asset_criticality": "high",
     "asset_exposure": "public",

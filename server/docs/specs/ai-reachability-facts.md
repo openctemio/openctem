@@ -16,7 +16,8 @@ who reads the page, and "nobody said" is never told as "no".
 - **R1.** One rule says whether a finding can be reached from the internet. It has three answers:
   reachable, not reachable, not known. Every AI prompt and the priority explanation use it.
 - **R2.** Reachable: the asset is public, a source reached the asset or a scanner the finding from the internet, or the
-  finding is on an attack path from an entry point. The answer names each reason.
+  finding is on an attack path from an entry point. The answer names each reason. It names a number of entry points only when
+  they were counted: a stored 0 or 1 is "an entry point".
 - **R3.** Not reachable: only when the asset is marked private or isolated and nothing says the opposite. A
   stored "false" of a scanner is the same as no word from it, so it gives "not known".
 - **R4.** The prompts of the analysis, of AI agents and of the second question also hold, when they are known: known
@@ -24,7 +25,7 @@ who reads the page, and "nobody said" is never told as "no".
   What is not known is left out. The reason of the priority goes to the analysis and to AI agents, as untrusted text,
   because people can write it. The second question holds no free text, so it does not get the reason.
 - **R5.** Each of these facts has a data class and is left out above the ceiling of the use case. The risk score of the asset
-  is not sent.
+  is not sent: it is the platform's own calculation from the same facts, so the AI would count them twice.
 - **R6.** A lower severity can rest on reachability only when the answer is "not reachable", quoted whole.
 - **R7.** The analysis gets the recorded evidence the way the questions of AI checks get it: the same reader, switch,
   data class, cleaning, limits and masking. When none is sent, the prompt says how many items are recorded and that the AI must
@@ -98,12 +99,6 @@ who reads the page, and "nobody said" is never told as "no".
 
 - The priority classes and how they are computed.
 - The risk score of the asset in a prompt.
-
-## Open questions
-
-| Question | Answer |
-|---|---|
-| May the risk score of the asset be sent? | Open |
 
 ## Tests
 

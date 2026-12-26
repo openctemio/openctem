@@ -227,7 +227,7 @@ func internetReach(f *vulnerability.Finding, a *asset.Asset, pctx vulnerability.
 	}
 	if pctx.IsInternetAccessible && out.State != vulnerability.InternetReachable {
 		out = vulnerability.InternetReach{State: vulnerability.InternetReachable,
-			Reasons: []vulnerability.InternetReachReason{vulnerability.ReachEntryPoint}, EntryPoints: max(pctx.ReachableFromCount, 1)}
+			Reasons: []vulnerability.InternetReachReason{vulnerability.ReachEntryPoint}, EntryPoints: vulnerability.CountedEntryPoints(pctx.ReachableFromCount)}
 	}
 	return out
 }

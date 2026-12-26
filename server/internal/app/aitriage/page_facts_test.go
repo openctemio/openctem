@@ -61,14 +61,16 @@ func TestPrompt_TellsWhatThePageShows(t *testing.T) {
 	f.SetReachability(true, 1)
 	f.SetIsInKEV(true)
 	f.SetEPSSScore(0.94)
-	f.SetPriorityClassification(vulnerability.PriorityP0, "In CISA KEV")
+	f.SetPriorityClassification(vulnerability.PriorityP0, "In CISA KEV (known exploited) and reachable (from 1 entry points)")
 	analyze(t, h, f)
 	p := h.llm.last.UserPrompt
 	require.NotContains(t, p, "**: false")
-	for _, want := range []string{"**Reachable from the internet**: reachable (the asset is public; reachable from 1 entry point)\n",
+	for _, want := range []string{"**Reachable from the internet**: reachable (the asset is public; reachable from an entry point)\n",
 		"**Known to be exploited**: yes\n", "**Used by ransomware**: yes\n", "0.9400\n", "**Current priority (P0 is the most urgent)**: P0\n", "**Criticality of the asset**: critical\n"} {
 		require.Contains(t, p, want)
 	}
+	require.Contains(t, p, "In CISA KEV (known exploited) and reachable<")
+	require.NotContains(t, p, "1 entry point", "nobody counted them")
 	require.NotContains(t, strings.ToLower(p), "risk score", "the risk score of the asset is not sent")
 }
 

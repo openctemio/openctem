@@ -2,6 +2,7 @@ package aibundle
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/aipolicy"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -17,6 +18,10 @@ type Fact struct {
 	// Written: people can write it, so it is untrusted text and is masked.
 	Written bool
 }
+
+// uncounted takes a number nobody counted out of the classifier's reason
+// (vulnerability.CountedEntryPoints).
+var uncounted = strings.NewReplacer("reachable (from 0 entry points)", "reachable", "reachable (from 1 entry points)", "reachable")
 
 // Facts are what every AI prompt about a finding holds, within its data class. A
 // fact that is not known is left out: "no" is never said for "nobody said". The
@@ -39,7 +44,7 @@ func Facts(f *vulnerability.Finding, a *Asset, ransomware bool) []Fact {
 	}
 	if pc := f.PriorityClass(); pc != nil {
 		add(aipolicy.FieldFindingPriority, "Current priority (P0 is the most urgent)", string(*pc), false)
-		add(aipolicy.FieldFindingPriorityReason, "Reason of the priority", f.PriorityClassReason(), true)
+		add(aipolicy.FieldFindingPriorityReason, "Reason of the priority", uncounted.Replace(f.PriorityClassReason()), true)
 	}
 	if a != nil {
 		add(aipolicy.FieldAssetCriticality, "Criticality of the asset", a.Criticality, false)
