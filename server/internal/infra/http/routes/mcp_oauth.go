@@ -66,6 +66,11 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
 		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
+	// When AI has to ask (docs/specs/agent-acts.md).
+	router.Group("/api/v1/mcp-access/acts", func(r Router) {
+		r.GET("/", h.GetActs, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
+		r.PUT("/", h.UpdateActs, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+	}, tenantMiddlewares...)
 }
 
 // registerMCPConnectionRoutes mounts the connected applications of RFC-062

@@ -6,6 +6,7 @@ package aiact
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -188,6 +189,46 @@ func (s Settings) wayOf(g Group) Way {
 func (s Settings) BlocksReading(perm string) bool {
 	g, ok := GroupOf(perm)
 	return ok && rules[g].reads && s.wayOf(g) == WayNever
+}
+
+// Choice is one kind of work as the settings page shows it: what counts under
+// each mode, and what an organization may set.
+type Choice struct {
+	Group   Group
+	Reads   bool
+	ByMode  map[Mode]Way
+	Allowed []Way
+}
+
+// Choices describes the kinds of work of in that an organization may set, in
+// a fixed order.
+func Choices(in []Group) []Choice {
+	out := []Choice{}
+	for _, g := range order {
+		r := rules[g]
+		if !slices.Contains(in, g) || r.floor == WayNever {
+			continue
+		}
+		c := Choice{Group: g, Reads: r.reads, ByMode: map[Mode]Way{}}
+		for _, m := range []Mode{ModeNormal, ModeAskAll, ModeReadOnly} {
+			c.ByMode[m] = Settings{Mode: m}.wayOf(g)
+		}
+		for _, w := range []Way{WayRun, WayAsk, WayNever} {
+			if ValidateChoice("", map[string]string{string(g): string(w)}) == nil {
+				c.Allowed = append(c.Allowed, w)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// order is how the kinds of work are listed: reading first, then what is
+// easy to take back, then what is not.
+var order = []Group{ //nolint:gochecknoglobals // fixed list
+	GroupReadFindings, GroupReadAssets, GroupReadScans, GroupReadCompliance, GroupReadPentest,
+	GroupComment, GroupRequest, GroupPentestDraft, GroupStatus, GroupTasks, GroupPentestResult, GroupAssets,
+	GroupScans, GroupBulk, GroupExport, GroupDelete, GroupDecide, GroupSecrets, GroupAdmin,
 }
 
 // ParseSettings reads the stored choice of an organization. Nothing stored is

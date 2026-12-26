@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -10,7 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/authzdoc"
+	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
 // mcpTwin names the REST routes that return (or change) the same data as an
@@ -88,6 +93,8 @@ var mcpToolTwins = map[string]mcpTwin{
 	"list_finding_templates": {routes: []string{rTemplates}},
 	"add_finding_comment":    {routes: []string{"POST /api/v1/findings/{id}/comments"}},
 	"propose_finding_status": {routes: []string{"POST /api/v1/findings/{id}/approvals"}},
+	"report_fix":             {routes: []string{"POST /api/v1/findings/actions/fix-applied"}},
+	"withdraw_request":       {routes: []string{"POST /api/v1/approvals/{id}/cancel"}},
 	"draft_pentest_finding":  {routes: []string{"POST /api/v1/pentest/campaigns/{id}/findings"}},
 }
 
@@ -114,8 +121,23 @@ func newFullMCP() *MCPHandler {
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
 	h.SetPentestDraftTool(&fakeDrafter{}, "https://openctem.example")
+	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	return h
 }
+
+// fakeActs are services nobody calls: they only switch the tools on.
+type fakeActs struct{}
+
+func (fakeActs) BulkFixApplied(context.Context, string, string, finding.BulkFixAppliedInput) (*finding.BulkFixAppliedResult, error) {
+	return &finding.BulkFixAppliedResult{}, nil
+}
+func (fakeActs) CancelApproval(context.Context, finding.CancelApprovalInput) (*vulnerability.Approval, error) {
+	return nil, shared.ErrNotFound
+}
+func (fakeActs) RequestFiledBy(context.Context, shared.ID, shared.ID, shared.ID, string) (bool, error) {
+	return false, nil
+}
+func (fakeActs) Notify(context.Context, notificationdom.NotificationParams) error { return nil }
 
 // TestMCPToolsAndPromptsMatchTheirRESTRoutes: every tool and prompt names its
 // REST routes and asks for what they ask for. A new one without an entry

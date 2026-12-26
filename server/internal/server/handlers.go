@@ -691,6 +691,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 			// Pentest campaigns above the organization's TLP limit for AI
 			// applications never reach an AI client.
 			mcpHandler.SetAIPolicy(mcpPolicies)
+			mcpSettings.SetActGroups(mcpHandler.ActGroups)
 		}
 	}
 	if mcpHandler != nil && svc.Scope != nil {

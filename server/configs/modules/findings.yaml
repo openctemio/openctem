@@ -19,6 +19,8 @@
     - list_remediation_groups
     - my_work
     - get_status
+    - report_fix
+    - withdraw_request
   jobs:
     - ApprovalExpirationController
     # Ends AI worker runs past their deadline whatever the ai_triage

@@ -22,7 +22,11 @@ import (
 //     approval request through the transition engine; it never decides one.
 var mcpWriteToolAllowlist = map[string]string{
 	"add_finding_comment": "findings:comment; OAuth person only; exact text confirmed in the web page; " +
-		"hidden characters rejected; client visibility needs lead or reviewer",
+		"hidden characters rejected; client visibility needs lead or reviewer; runs at once with mcp:work, except for the client",
+	"report_fix": "findings:fix_apply; OAuth person only; one finding, in progress, the person's own (BulkFixApplied checks assignee, group, owner); " +
+		"never closes: fix_applied stays open until verified; the person is told; hidden characters rejected",
+	"withdraw_request": "findings:write or findings:request, as the REST route; OAuth person only; the requester's own request (CancelApproval); " +
+		"at once only when this application filed it, else confirmed; the finding does not change; the person is told",
 }
 
 // mcpProposalToolAllowlist is the complete set of proposal tools: they file
@@ -54,11 +58,11 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 				t.Errorf("tool %q is both a proposal and a confirmed write", tool.Name)
 			}
 		}
-		// findings:write reaches an MCP token only through the proposal
-		// scope: a tool needing it must be a proposal tool.
+		// findings:write reaches an MCP token only through the scopes for
+		// requests: a tool needing it files one, or withdraws one.
 		if slices.ContainsFunc(tool.perms(), func(p string) bool {
 			return p == "findings:write" || p == "findings:request" || p == "pentest:findings:write"
-		}) && !tool.Propose {
+		}) && !tool.Propose && tool.Name != "withdraw_request" {
 			t.Errorf("tool %q needs a write permission but is not a proposal tool", tool.Name)
 		}
 	}
@@ -68,8 +72,7 @@ func TestMCPProposalToolAllowlist(t *testing.T) {
 }
 
 func TestMCPWriteToolAllowlist(t *testing.T) {
-	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
-	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
+	h := newFullMCP()
 	var got []string
 	for _, tool := range h.tools {
 		if tool.Write {
@@ -95,6 +98,7 @@ func TestMCPCanRequestButNeverApprove(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{}, &fakePentestReader{})
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	h.SetProposalTools(&fakeApprovalRequester{}, "https://openctem.example")
+	h.SetActTools(MCPActServices{Fixes: fakeActs{}, Requests: fakeActs{}, Labels: fakeActs{}, Notifier: fakeActs{}})
 	banned := []string{"approve", "reject", "decide", "accept", "false_positive", "fp_", "delete", "remove",
 		"launch", "scan_start", "run_scan", "integration", "confirm", "grant", "revoke", "role"}
 	for _, tool := range h.tools {

@@ -130,3 +130,34 @@ func TestValidateChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestChoices(t *testing.T) {
+	all := make([]Group, 0, len(rules))
+	for g := range rules {
+		all = append(all, g)
+	}
+	if len(order) != len(rules) {
+		t.Fatalf("%d kinds of work are listed, there are %d", len(order), len(rules))
+	}
+	got := map[Group]Choice{}
+	for _, c := range Choices(all) {
+		got[c.Group] = c
+	}
+	for _, g := range []Group{GroupDecide, GroupSecrets, GroupAdmin} {
+		if _, shown := got[g]; shown {
+			t.Errorf("%s can be set", g)
+		}
+	}
+	if c := got[GroupComment]; c.ByMode[ModeNormal] != WayRun || c.ByMode[ModeAskAll] != WayAsk || c.ByMode[ModeReadOnly] != WayNever || len(c.Allowed) != 3 {
+		t.Errorf("comments: %+v", c)
+	}
+	if c := got[GroupScans]; len(c.Allowed) != 2 || c.Allowed[0] != WayAsk {
+		t.Errorf("scans may run without asking: %+v", c)
+	}
+	if c := got[GroupReadAssets]; !c.Reads || len(c.Allowed) != 2 || c.Allowed[1] != WayNever {
+		t.Errorf("reading assets: %+v", c)
+	}
+	if len(Choices([]Group{GroupComment})) != 1 {
+		t.Error("a kind nobody uses is listed")
+	}
+}

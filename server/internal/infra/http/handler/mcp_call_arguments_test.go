@@ -202,6 +202,7 @@ func TestMCPSchemasNameEveryArgument(t *testing.T) {
 		"search_assets": assetSearchArgs{}, "get_asset": getAssetArgs{}, "list_campaigns": listCampaignsArgs{},
 		"list_campaign_findings": campaignFindingsArgs{}, "my_work": myWorkArgs{}, "list_retests": pageArgs{},
 		"list_finding_templates": templateListArgs{}, "draft_pentest_finding": draftPentestArgs{}, "add_finding_comment": addCommentArgs{},
+		"report_fix": reportFixArgs{},
 	}
 	for _, tool := range h.tools {
 		a, ok := args[tool.Name]
