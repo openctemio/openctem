@@ -132,6 +132,9 @@ areas:
     - web/src/features/findings/**
     - web/src/features/exposures/**
     - web/src/app/(dashboard)/findings/**
+    - web/src/features/ai-checks/**
+    - web/src/app/(dashboard)/ai-work/**
+    - server/internal/app/aicheck/**
     - web/src/lib/i18n/dictionaries/en/findings.json
     - web/src/lib/i18n/dictionaries/en/findingApprovals.json
     - web/src/lib/i18n/dictionaries/en/findingLifecycle.json
