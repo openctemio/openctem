@@ -1137,6 +1137,7 @@
   "findings.filter.field.notification_group_id": "In notification",
   "findings.filter.field.observation": "Observation",
   "findings.filter.field.out_of_scope": "Out of scope",
+  "findings.filter.field.p0_by_scoring_change": "Became P0 in scoring change",
   "findings.filter.field.pending_approval": "Pending approval",
   "findings.filter.field.priority_class": "Priority",
   "findings.filter.field.related_to": "Related to",

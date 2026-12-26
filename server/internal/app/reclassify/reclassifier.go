@@ -228,7 +228,7 @@ func (r *Reclassifier) requeue(ctx context.Context, tenantID shared.ID, items []
 // scoring change that queued it, also when the asset was cut off: what it
 // changed is stored, and the next pass sees those findings unchanged.
 func (r *Reclassifier) recordImpact(ctx context.Context, it scoring.QueueItem, impact scoring.ChangeImpact) error {
-	if it.ScoringChangeID == nil || *it.ScoringChangeID <= 0 || impact == (scoring.ChangeImpact{}) {
+	if it.ScoringChangeID == nil || *it.ScoringChangeID <= 0 || impact.Empty() {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterPassTimeout)
@@ -411,7 +411,7 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 		}
 		for _, f := range r.saveAll(ctx, tenantID, changed, &failed) {
 			computed = append(computed, f.ID())
-			tallyChange(&impact, before[f.ID()], snapshotOf(f))
+			tallyChange(&impact, f.ID(), before[f.ID()], snapshotOf(f))
 		}
 		if len(page) < r.perPage {
 			break
@@ -461,13 +461,14 @@ func snapshotOf(f *vulnerability.Finding) classSnapshot {
 
 // tallyChange counts one persisted change: a class move (a lower class string
 // is a higher priority: P0 < P3) and a deadline that moved earlier.
-func tallyChange(im *scoring.ChangeImpact, before, after classSnapshot) {
+func tallyChange(im *scoring.ChangeImpact, id shared.ID, before, after classSnapshot) {
 	if before.class != after.class && before.class != "" {
 		im.Changed++
 		if after.class < before.class {
 			im.Raised++
 			if after.class == string(vulnerability.PriorityP0) {
 				im.RaisedToP0++
+				im.P0 = append(im.P0, id)
 			}
 		} else {
 			im.Lowered++

@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
+	"strconv"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
@@ -49,6 +51,13 @@ func NewOutboxScoringSummaryPublisher(o TxOutboxEnqueuer, log *logger.Logger) *O
 	return &OutboxScoringSummaryPublisher{outbox: o, logger: log.With("service", "scoring-summary")}
 }
 
+func countFindings(n int) string {
+	if n == 1 {
+		return "1 finding"
+	}
+	return strconv.Itoa(n) + " findings"
+}
+
 // scoringSourceLabel names what changed, for the notification text (the
 // server renders it outside the web app, so it is English).
 func scoringSourceLabel(source string) string {
@@ -85,14 +94,24 @@ func (p *OutboxScoringSummaryPublisher) PublishScoringSummaryInTx(ctx context.Co
 	}
 	body := fmt.Sprintf("%d of %d open findings changed priority: %d moved up (%d to P0), %d moved down. %d SLA deadlines moved earlier. Closed findings and past reports are unchanged.",
 		s.Changed, s.Checked, s.Raised, s.RaisedToP0, s.Lowered, s.DeadlinesTightened)
+	title, link := fmt.Sprintf("Scoring changed (%s): %s changed priority", scoringSourceLabel(s.Source), countFindings(s.Changed)), "/findings?sort=-priority"
+	if s.RaisedToP0 > 0 {
+		// The list of exactly these findings, also those fixed since.
+		title = fmt.Sprintf("Scoring changed (%s): %s became P0", scoringSourceLabel(s.Source), countFindings(s.RaisedToP0))
+		link = "/findings?" + url.Values{
+			"p0_by_scoring_change": {strconv.FormatInt(s.ChangeID, 10)},
+			"state":                {vulnerability.FindingLensAll},
+			"informational":        {"true"},
+		}.Encode()
+	}
 	params := outbox.EnqueueParams{
 		TenantID:      s.TenantID,
 		EventType:     string(integration.EventTypeScoringChangeApplied),
 		AggregateType: "scoring_change",
-		Title:         fmt.Sprintf("Scoring changed (%s): %d findings changed priority", scoringSourceLabel(s.Source), s.Changed),
+		Title:         title,
 		Body:          body,
 		Severity:      severity,
-		URL:           "/findings?sort=-priority",
+		URL:           link,
 		Metadata: map[string]any{
 			"scoring_change_id":   s.ChangeID,
 			"source":              s.Source,

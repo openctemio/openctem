@@ -132,6 +132,13 @@ type ChangeImpact struct {
 	RaisedToP0         int // of those, now P0
 	Lowered            int // moved to a lower priority
 	DeadlinesTightened int // SLA deadlines that moved earlier
+	// P0 names the findings of RaisedToP0, for the list the summary links to.
+	P0 []shared.ID
+}
+
+// Empty tells that nothing was recomputed or moved.
+func (c ChangeImpact) Empty() bool {
+	return c.Checked == 0 && c.Changed == 0 && c.DeadlinesTightened == 0
 }
 
 // Add sums o into c.
@@ -142,6 +149,7 @@ func (c *ChangeImpact) Add(o ChangeImpact) {
 	c.RaisedToP0 += o.RaisedToP0
 	c.Lowered += o.Lowered
 	c.DeadlinesTightened += o.DeadlinesTightened
+	c.P0 = append(c.P0, o.P0...)
 }
 
 // ChangeSummary is the one notification a scoring change sends a tenant

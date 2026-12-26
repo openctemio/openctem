@@ -108,6 +108,7 @@
   "queryFields.findings.observation": "Lượt quét gần nhất còn thấy (present) hay không (stale)",
   "queryFields.findings.open_on_branch_id": "Mã định danh của nhánh mà phát hiện còn mở",
   "queryFields.findings.out_of_scope": "Phát hiện bị ẩn vì tài sản không phải của tổ chức, đã ngừng hoặc đã lưu trữ: exclude (mặc định), only hoặc include",
+  "queryFields.findings.p0_by_scoring_change": "Số của lần đổi cách chấm điểm đã đưa nó lên P0",
   "queryFields.findings.pending_approval": "Thay đổi trạng thái đang chờ duyệt",
   "queryFields.findings.practice": "Mảng bảo mật: aspm, infra, cloud, external…",
   "queryFields.findings.priority_class": "Mức ưu tiên sửa từ P0 (trước nhất) đến P3",

@@ -326,9 +326,17 @@ func (r *ScoringRepository) StampVersion(ctx context.Context, tenantID shared.ID
 }
 
 // RecordImpact adds a pass's counts to the change's summary row of the
-// tenant.
+// tenant, and in the same statement the findings it made P0, which the
+// summary links to.
 func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID, changeID int64, im scoring.ChangeImpact) error {
 	const q = `
+		WITH p0 AS (
+			INSERT INTO scoring_change_p0_findings (tenant_id, scoring_change_id, finding_id)
+			SELECT f.tenant_id, c.id, f.id FROM scoring_changes c
+			JOIN findings f ON f.tenant_id = $2 AND f.id = ANY($9::uuid[])
+			WHERE c.id = $1 AND (c.tenant_id = $2 OR c.tenant_id IS NULL)
+			ON CONFLICT DO NOTHING
+		)
 		INSERT INTO scoring_change_impacts (scoring_change_id, tenant_id, findings_checked, findings_changed,
 			findings_raised, raised_to_p0, findings_lowered, deadlines_tightened)
 		SELECT c.id, $2, $3, $4, $5, $6, $7, $8 FROM scoring_changes c
@@ -343,8 +351,12 @@ func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID
 			notified_at = CASE WHEN EXCLUDED.findings_changed + EXCLUDED.deadlines_tightened > 0
 				THEN NULL ELSE scoring_change_impacts.notified_at END,
 			updated_at = now()`
+	p0 := make([]string, len(im.P0))
+	for i, id := range im.P0 {
+		p0[i] = id.String()
+	}
 	if _, err := r.db.ExecContext(ctx, q, changeID, tenantID.String(), im.Checked, im.Changed,
-		im.Raised, im.RaisedToP0, im.Lowered, im.DeadlinesTightened); err != nil {
+		im.Raised, im.RaisedToP0, im.Lowered, im.DeadlinesTightened, pq.Array(p0)); err != nil {
 		return fmt.Errorf("record scoring change impact: %w", err)
 	}
 	return nil

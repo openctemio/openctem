@@ -7,8 +7,11 @@
   reports stay as they are.
 - Due dates: the earlier of the old date and the new period counted from the day of the change. A finding
   without a due date gets one counted from that day, never one that has passed.
-- Each organization gets one summary, critical when a finding became P0, and no message per finding.
+- Each organization gets one summary and no message per finding. When findings became P0 it is critical, says how
+  many and links to the list of exactly these (new findings filter `p0_by_scoring_change`). The summary of a change
+  to your own scoring settings has the same link.
 - Settings, Risk scoring shows what changed and which assets caused it.
 - **Upgrade note:** the migration step prints how many findings will move, before it changes anything. Migration
-  `priority_queue_internet_flag` replaces a trigger on `assets`; no data changes and the API need not stop.
+  `priority_queue_internet_flag` replaces a trigger on `assets`, `scoring_change_p0_findings` adds an empty table;
+  no data changes and the API need not stop.
 - Docs: server/docs/architecture/scoring-versions.md

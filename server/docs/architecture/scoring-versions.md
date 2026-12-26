@@ -335,8 +335,11 @@ The worker adds the pass's counts to `scoring_change_impacts` (per tenant and
 change: findings checked, changed, raised, raised to P0, lowered, deadlines
 moved earlier) and, once no asset of that change is left in the tenant's
 queue, sends **one** `scoring_change_applied` notification: "Scoring changed
-(<what>): N findings changed priority", with the counts in the body and the
-metadata. Its severity follows the most urgent movement (critical when a
+(<what>): N findings changed priority", or "N findings became P0" when there
+are any, with the counts in the body and the metadata. The findings that became
+P0 are stored with the counts (`scoring_change_p0_findings`), and the message
+links to exactly them (list filter `p0_by_scoring_change`, inside the reader's
+organization and data scope, whatever their state is by then). Its severity follows the most urgent movement (critical when a
 finding became P0, high when one rose or a deadline moved earlier), so the
 channel's severity filter still applies; the event is on by default and
 migration `scoring_change_impacts` turns it on for every channel that already
