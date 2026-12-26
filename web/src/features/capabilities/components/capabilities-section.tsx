@@ -325,7 +325,7 @@ export function CapabilitiesSection() {
   return (
     <PageStack>
       <PageHeader
-        title={t('scans.capabilities.title', 'Capabilities')}
+        title={t('scans.capabilities.title', 'Tool capabilities')}
         description={t(
           'scans.capabilities.description',
           'What tools can do. Add custom capabilities for your own tools.'

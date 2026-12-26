@@ -112,7 +112,7 @@ export default function AISettingsPage() {
     <Main>
       <PageStack width="form">
         <PageHeader
-          title={t('settings.ai.title', 'AI')}
+          title={t('settings.ai.title', 'AI settings')}
           description={t(
             'settings.ai.description',
             'Decide whether this organization’s findings may be sent to an AI provider for triage.'

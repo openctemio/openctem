@@ -114,6 +114,11 @@ describe('mergeSettingsGroups', () => {
     const s = settings()
     expect(mergeSettingsGroups(s, [{ group: 'organization', grant: 'g', item }], off)).toBe(s)
   })
+  it('puts a page written for the old Approvals group in Organization', () => {
+    const out = mergeSettingsGroups(settings(), [{ group: 'approvals', grant: 'g', item }], on)
+    expect(out.map((g) => g.id)).toEqual(['organization'])
+    expect(out[0].items.map((i) => i.id)).toEqual(['general', 'extra'])
+  })
   it('refuses an unknown group, a duplicate id and a duplicate url', () => {
     expect(() =>
       mergeSettingsGroups(settings(), [{ group: 'nope', grant: 'g', item }], on)

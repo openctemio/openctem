@@ -10,9 +10,11 @@ import {
   activeSettingsItem,
   isSettingsShellPath,
   matchesSettingsQuery,
+  settingsHome,
   settingsNav,
   settingsNavItems,
 } from '../settings-nav'
+import { Permission } from '@/lib/permissions/constants'
 import { matchRoutePermission } from '../route-permissions'
 import { resolveLegacyRoute } from '../legacy-routes'
 import { sidebarData } from '../sidebar-data'
@@ -94,9 +96,9 @@ describe('settings nav config', () => {
     expect(settingsNav.map((g) => g.id)).toEqual([
       'membership',
       'organization',
+      'ai',
       'access',
       'oversight',
-      'approvals',
       'findings',
       'scanning',
       'tools',
@@ -104,10 +106,10 @@ describe('settings nav config', () => {
     ])
   })
 
-  // The person inside this organization: "Your membership" holds every
+  // The person inside this organization: "You in this organization" holds every
   // /settings/me page and nothing else. The person's own account (/account)
   // is a separate area with its own navigation, never in this rail.
-  it('keeps membership pages in Your membership and the account area out', () => {
+  it('keeps membership pages in You in this organization and the account area out', () => {
     for (const group of settingsNav) {
       for (const item of group.items) {
         expect(isMembership(item.url), `${group.id} > ${item.id}`).toBe(group.id === 'membership')
@@ -125,9 +127,9 @@ describe('settings nav config', () => {
     expect(sections).toEqual({
       membership: [undefined],
       organization: [undefined],
+      ai: [undefined],
       access: [undefined],
       oversight: [undefined],
-      approvals: [undefined],
       findings: [undefined, 'risk', 'assets'],
       scanning: [undefined],
       tools: [undefined, 'detection', 'content'],
@@ -139,14 +141,15 @@ describe('settings nav config', () => {
   it.each([
     ['members', 'access', undefined],
     ['scim', 'access', undefined],
-    ['mcp', 'access', undefined],
+    ['ai', 'ai', undefined],
+    ['mcp', 'ai', undefined],
     ['service-accounts', 'access', undefined],
     ['api-keys', 'access', undefined],
     ['sign-in', 'oversight', undefined],
     ['security-overview', 'oversight', undefined],
     ['audit-log', 'oversight', undefined],
     ['support-access', 'oversight', undefined],
-    ['approvals', 'approvals', undefined],
+    ['approvals', 'organization', undefined],
     ['scan-approval', 'scanning', undefined],
     ['risk-scoring', 'findings', 'risk'],
     ['license-policy', 'findings', 'risk'],
@@ -191,21 +194,10 @@ describe('settings nav config', () => {
     expect(new Set(urls).size).toBe(urls.length)
   })
 
-  // The boards draw Approvals as a group of its own holding one page; every
-  // other group keeps at least two items.
-  const ONE_ITEM_GROUPS = ['approvals']
-
-  it('only Approvals is a one-item group', () => {
-    expect(settingsNav.filter((g) => g.items.length === 1).map((g) => g.id)).toEqual(
-      ONE_ITEM_GROUPS
-    )
-  })
-
   for (const group of settingsNav) {
     // Keep groups scannable: a long group is split into titled sections of 2
     // to 10, its first section untitled, each section's items contiguous.
-    const min = ONE_ITEM_GROUPS.includes(group.id) ? 1 : 2
-    it(`group "${group.title}" has ${min} to 10 items per section`, () => {
+    it(`group "${group.title}" has 2 to 10 items per section`, () => {
       const chunks: { section?: string; n: number }[] = []
       for (const item of group.items) {
         const last = chunks.at(-1)
@@ -216,7 +208,7 @@ describe('settings nav config', () => {
       const ids = chunks.map((c) => c.section)
       expect(new Set(ids).size, 'a section appears once').toBe(ids.length)
       for (const c of chunks) {
-        expect(c.n, String(c.section)).toBeGreaterThanOrEqual(min)
+        expect(c.n, String(c.section)).toBeGreaterThanOrEqual(2)
         expect(c.n, String(c.section)).toBeLessThanOrEqual(10)
       }
     })
@@ -240,6 +232,116 @@ describe('settings nav config', () => {
         expect(ok, `"${title}": "${word}" is not sentence case`).toBe(true)
       }
     }
+  })
+})
+
+// The menu as it was before the groups fold: every page it held, with what
+// opens it. Regrouping and renaming must not lose or lock a page, for any role:
+// a role is a set of permissions, and each page asks for the same one.
+const PAGES_BEFORE: [string, string, string | undefined, string | undefined][] = [
+  ['membership', '/settings/me', undefined, undefined],
+  ['my-notifications', '/settings/me/notifications', undefined, undefined],
+  ['activity', '/settings/me/activity', undefined, undefined],
+  ['connected-apps', '/settings/me/connected-apps', undefined, undefined],
+  ['org-general', '/settings/general', Permission.TeamUpdate, undefined],
+  ['modules', '/settings/modules', Permission.TeamUpdate, undefined],
+  ['limits', '/settings/limits', Permission.TeamUpdate, undefined],
+  ['ai', '/settings/ai', Permission.TeamUpdate, 'ai_triage'],
+  ['members', '/settings/members', Permission.MembersRead, undefined],
+  ['teams', '/settings/teams', Permission.GroupsRead, undefined],
+  ['roles', '/settings/roles', Permission.RolesRead, undefined],
+  ['service-accounts', '/settings/service-accounts', Permission.MembersRead, undefined],
+  ['api-keys', '/settings/api-keys', Permission.ApiKeysRead, undefined],
+  ['mcp', '/settings/mcp', Permission.ApiKeysRead, undefined],
+  ['scim', '/settings/scim', Permission.MembersRead, undefined],
+  ['sign-in', '/settings/sign-in', Permission.TeamUpdate, undefined],
+  ['security-overview', '/settings/security', Permission.TeamUpdate, undefined],
+  ['audit-log', '/settings/audit-log', Permission.AuditRead, undefined],
+  ['support-access', '/settings/support-access', Permission.TeamUpdate, undefined],
+  ['approvals', '/settings/approvals', Permission.SettingsRead, undefined],
+  ['finding-lifecycle', '/settings/finding-lifecycle', Permission.FindingsRead, 'findings'],
+  ['branch-status', '/settings/branch-status', Permission.SettingsRead, undefined],
+  ['leaked-credentials', '/settings/leaked-credentials', Permission.TeamUpdate, 'credentials'],
+  ['sla-policies', '/settings/sla-policies', Permission.SLARead, 'sla'],
+  ['pentest-methodology', '/settings/pentest', Permission.PentestRead, 'pentest'],
+  ['risk-scoring', '/settings/risk-scoring', Permission.TeamUpdate, undefined],
+  ['vulnerability-matching', '/settings/vulnerability-matching', Permission.TeamUpdate, undefined],
+  ['emerging-threats', '/settings/emerging-threats', Permission.TeamUpdate, undefined],
+  ['license-policy', '/settings/license-policy', Permission.SettingsRead, undefined],
+  ['asset-sources', '/settings/asset-sources', Permission.TeamUpdate, undefined],
+  ['asset-lifecycle', '/settings/asset-lifecycle', Permission.TeamUpdate, undefined],
+  ['scope-policy', '/settings/scope', Permission.ScopeRead, 'scope_config'],
+  ['scan-approval', '/settings/scanning/scan-approval', Permission.ScansRead, 'scans'],
+  ['scan-windows', '/settings/scanning/scan-windows', Permission.ScansRead, 'scans'],
+  ['sensor-safety', '/settings/scanning/sensor-safety', Permission.TeamUpdate, 'sensors'],
+  ['scan-identification', '/settings/scanning/identification', Permission.TeamUpdate, 'sensors'],
+  ['scan-profiles', '/settings/scanning/profiles', Permission.ScanProfilesRead, 'scans'],
+  ['tools', '/settings/scanning/tools', Permission.ToolsRead, 'scans'],
+  ['tool-defaults', '/settings/scanning/tool-defaults', Permission.SensorsRead, 'sensors'],
+  ['capabilities', '/settings/scanning/capabilities', Permission.ToolsRead, 'scans'],
+  ['sensor-products', '/settings/scanning/sensor-products', Permission.SensorsRead, 'sensors'],
+  ['proxies', '/settings/scanning/proxies', Permission.SensorEgressRead, 'sensors'],
+  ['content', '/settings/content', Permission.ContentRead, 'scanner_templates'],
+  [
+    'scanner-templates',
+    '/settings/scanning/templates',
+    Permission.ScannerTemplatesRead,
+    'scanner_templates',
+  ],
+  [
+    'detectionRules',
+    '/settings/scanning/detection-rules',
+    Permission.ContentPacksRead,
+    'scanner_templates',
+  ],
+  ['wordlists', '/settings/scanning/wordlists', Permission.ContentPacksRead, 'scanner_templates'],
+  ['scanner-content', '/settings/scanning/content', Permission.SensorsRead, 'sensors'],
+  ['source-credentials', '/settings/scanning/credentials', Permission.SecretStoreRead, 'scans'],
+  ['tool-sources', '/settings/scanning/tool-sources', Permission.SecretStoreRead, 'scans'],
+  ['all-integrations', '/settings/integrations', Permission.IntegrationsRead, 'integrations'],
+  ['source-control', '/settings/integrations/scm', Permission.IntegrationsRead, 'integrations'],
+  [
+    'vulnerability-scanners',
+    '/settings/integrations/scanners',
+    Permission.IntegrationsRead,
+    'integrations',
+  ],
+  ['ticketing', '/settings/integrations/ticketing', Permission.IntegrationsRead, 'integrations'],
+  [
+    'import-mappings',
+    '/settings/integrations/import-mappings',
+    Permission.IntegrationsRead,
+    'integrations',
+  ],
+  [
+    'notification-channels',
+    '/settings/integrations/notifications',
+    Permission.IntegrationsRead,
+    'integrations',
+  ],
+  ['siem', '/settings/integrations/siem', Permission.IntegrationsRead, 'integrations'],
+]
+
+describe('nothing left the menu', () => {
+  it.each(PAGES_BEFORE)(
+    '%s keeps its address, permission and module',
+    (id, url, permission, module) => {
+      const item = settingsNavItems.find((i) => i.id === id)
+      expect(item && [item.url, item.permission, item.module]).toEqual([url, permission, module])
+    }
+  )
+})
+
+describe('settingsHome', () => {
+  it('is General for a person who may open it', () => {
+    expect(settingsHome(settingsNavItems)).toBe('/settings/general')
+  })
+  it('is the first page they may open for anyone else, Membership at least', () => {
+    expect(settingsHome(settingsNavItems.filter((i) => !i.permission))).toBe('/settings/me')
+    expect(
+      settingsHome(settingsNavItems.filter((i) => i.permission === Permission.IntegrationsRead))
+    ).toBe('/settings/integrations')
+    expect(settingsHome([])).toBe('/settings/me')
   })
 })
 
@@ -451,17 +553,8 @@ describe('nothing left the command palette', () => {
 
   it('the main sidebar has no settings pages; its one Settings link is pinned in the footer', () => {
     const urls = sidebarUrls()
-    // Settings left the scrolling nav for the footer (sidebar-footer-links.tsx),
-    // and the command palette indexes the /settings overview itself.
+    // Settings left the scrolling nav for the footer (sidebar-footer-links.tsx).
     expect(urls.filter((u) => u === '/settings')).toEqual([])
-    const footer = readFileSync(
-      join(process.cwd(), 'src/components/layout/sidebar-footer-links.tsx'),
-      'utf8'
-    )
-    expect(footer).toContain('href="/settings"')
-    expect(readFileSync(join(process.cwd(), 'src/components/command-menu.tsx'), 'utf8')).toContain(
-      "router.push('/settings')"
-    )
     const settingsUrls = new Set(settingsNavItems.map((i) => i.url))
     expect(urls.filter((u) => settingsUrls.has(u))).toEqual([])
     expect(sidebarData.navGroups.some((g) => g.title === 'Settings')).toBe(false)

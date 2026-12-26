@@ -58,7 +58,7 @@
   "findingApprovals.fpLevel.title": "Dương tính giả",
   "findingApprovals.group.action": "Yêu cầu ngoại lệ",
   "findingApprovals.group.appliedAlone": "Đã áp dụng ngoại lệ",
-  "findingApprovals.group.appliedAloneDesc": "{count} phát hiện do bạn tự quyết định, theo Cài đặt > Phê duyệt. Quyết định được ghi lại và kiểm toán.",
+  "findingApprovals.group.appliedAloneDesc": "{count} phát hiện do bạn tự quyết định, theo Cài đặt > Quy tắc phê duyệt. Quyết định được ghi lại và kiểm toán.",
   "findingApprovals.group.appliedDesc": "{count} phát hiện đã chuyển sang {kind}.",
   "findingApprovals.group.approveAll": "Phê duyệt {count} phát hiện",
   "findingApprovals.group.approveConfirmDesc": "Đây là lượt duyệt cuối cần thiết: {count} phát hiện còn trong nhóm chuyển sang trạng thái được yêu cầu ngay bây giờ.",

@@ -326,7 +326,7 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
 
 - API: `/api/v1/assistant` (status, conversations, messages as server-sent
   events, cancel) and `/api/v1/organization/settings/ai/assistant`.
-- Pages: the Ask panel; Organization settings > AI >
+- Pages: the Ask panel; Settings > AI >
   Assistant.
 - Defaults: off, `internal`, prompts not kept, 30 days, 30 questions an hour and
   200 a day.

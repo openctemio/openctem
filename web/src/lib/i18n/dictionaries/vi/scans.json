@@ -312,7 +312,7 @@
   "scans.capabilities.tab.platform": "Nền tảng",
   "scans.capabilities.table.emptyDesc": "Không có năng lực nào khớp với bộ lọc hiện tại.",
   "scans.capabilities.table.emptyTitle": "Chưa có năng lực nào",
-  "scans.capabilities.title": "Năng lực",
+  "scans.capabilities.title": "Khả năng của công cụ",
   "scans.capabilities.toast.created": "Đã tạo năng lực \"{name}\"",
   "scans.capabilities.toast.deleteFailed": "Không thể xóa khả năng",
   "scans.capabilities.toast.deleted": "Đã xóa khả năng \"{name}\"",

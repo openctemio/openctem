@@ -58,7 +58,7 @@
   "findingApprovals.fpLevel.title": "False positive",
   "findingApprovals.group.action": "Request exception",
   "findingApprovals.group.appliedAlone": "Exception applied",
-  "findingApprovals.group.appliedAloneDesc": "{count, plural, one {# finding} other {# findings}} decided by you alone, as Settings > Approvals allows. The decision is recorded and audited.",
+  "findingApprovals.group.appliedAloneDesc": "{count, plural, one {# finding} other {# findings}} decided by you alone, as Settings > Approval rules allows. The decision is recorded and audited.",
   "findingApprovals.group.appliedDesc": "{count, plural, one {# finding} other {# findings}} moved to {kind}.",
   "findingApprovals.group.approveAll": "Approve {count, plural, one {# finding} other {# findings}}",
   "findingApprovals.group.approveConfirmDesc": "This is the last approval needed: {count, plural, one {the # finding still in the group changes} other {the # findings still in the group change}} to the requested status now.",

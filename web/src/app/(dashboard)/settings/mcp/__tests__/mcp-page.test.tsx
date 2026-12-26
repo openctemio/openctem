@@ -115,7 +115,7 @@ describe('AI assistants settings page', () => {
 
   it('shows a member only how to connect, with a link to their connections', () => {
     render(<MCPSettingsPage />)
-    expect(screen.getByText('AI assistants (MCP)')).toBeInTheDocument()
+    expect(screen.getByText('Outside AI apps (MCP)')).toBeInTheDocument()
     // No page tabs for a member: the only tab strip is the per-client setup.
     expect(screen.queryByRole('tab', { name: 'Policy' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Connect' })).toBeNull()

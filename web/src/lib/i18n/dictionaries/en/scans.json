@@ -312,7 +312,7 @@
   "scans.capabilities.tab.platform": "Platform",
   "scans.capabilities.table.emptyDesc": "No capabilities match the current filters.",
   "scans.capabilities.table.emptyTitle": "No capabilities",
-  "scans.capabilities.title": "Capabilities",
+  "scans.capabilities.title": "Tool capabilities",
   "scans.capabilities.toast.created": "Capability \"{name}\" created",
   "scans.capabilities.toast.deleteFailed": "Could not delete the capability",
   "scans.capabilities.toast.deleted": "Capability \"{name}\" deleted",
