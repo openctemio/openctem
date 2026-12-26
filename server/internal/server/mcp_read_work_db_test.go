@@ -97,7 +97,7 @@ func TestMCP_MyWorkEqualsTheInbox(t *testing.T) {
 	}
 	task := r.seedTaskFor(mine, p.id.String(), "patch the server")
 
-	_, body := r.agentCall(p, "my_work", map[string]any{})
+	_, body := r.appCall(p, "my_work", map[string]any{})
 	var got struct {
 		Waiting     json.RawMessage `json:"waiting"`
 		Total       int64           `json:"waiting_total"`
@@ -160,11 +160,11 @@ func TestMCP_MyWorkEqualsTheInbox(t *testing.T) {
 
 	// Once decided it leaves the open ones, and since narrows the decided ones.
 	r.exec(`UPDATE finding_status_approvals SET status = 'rejected', rejected_by = $2, rejected_at = now() - interval '2 days' WHERE finding_id = $1`, mine, r.userA.String())
-	_, body = r.agentCall(p, "my_work", map[string]any{})
+	_, body = r.appCall(p, "my_work", map[string]any{})
 	if out := toolText(t, body); !strings.Contains(out, `"requests_open":[]`) || !strings.Contains(out, `"status":"rejected"`) {
 		t.Errorf("a decided request: %.1500s", out)
 	}
-	_, body = r.agentCall(p, "my_work", map[string]any{"since": got.Cursor})
+	_, body = r.appCall(p, "my_work", map[string]any{"since": got.Cursor})
 	if out := toolText(t, body); !strings.Contains(out, `"requests_decided":[]`) {
 		t.Errorf("since: %.1500s", out)
 	}
@@ -177,12 +177,12 @@ func TestMCP_ListFindingsCountsWhatThePageLeavesOut(t *testing.T) {
 	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, closed)
 	hidden := r.seedFinding(r.tenantA, r.assetOut)
 	r.exec(`UPDATE findings SET status = 'resolved', resolved_at = now() WHERE id = $1`, hidden)
-	_, body := r.agentCall(p, "list_findings", map[string]any{})
+	_, body := r.appCall(p, "list_findings", map[string]any{})
 	out := toolText(t, body)
 	if strings.Contains(out, closed) || !strings.Contains(out, r.findingIn) || !strings.Contains(out, `"closed":1`) {
 		t.Errorf("the default list: %.1500s", out)
 	}
-	_, body = r.agentCall(p, "list_findings", map[string]any{"state": "closed"})
+	_, body = r.appCall(p, "list_findings", map[string]any{"state": "closed"})
 	if out := toolText(t, body); !strings.Contains(out, closed) || strings.Contains(out, hidden) {
 		t.Errorf("state=closed: %.1500s", out)
 	}

@@ -22,7 +22,7 @@ func TestMCP_TasksStayInsideWhatTheCallerMayRead(t *testing.T) {
 	hidden := r.seedTaskFor(r.findingOut, other.id.String(), "hidden-title")
 	r.exec(`UPDATE remediation_tasks SET description = 'private words' WHERE tenant_id = $1`, r.tenantA.String())
 	call := func(tool string, args map[string]any) string {
-		_, body := r.agentCall(p, tool, args)
+		_, body := r.appCall(p, tool, args)
 		return toolText(t, body)
 	}
 	if out := call("list_tasks", map[string]any{}); !strings.Contains(out, mine) || strings.Contains(out, second) || strings.Contains(out, hidden) || !strings.Contains(out, `"total":1`) {
@@ -55,7 +55,7 @@ func TestMCP_TasksStayInsideWhatTheCallerMayRead(t *testing.T) {
 func TestMCP_TasksHaveTheirOwnScope(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead)
-	code, body := r.agentCall(p, "list_tasks", map[string]any{})
+	code, body := r.appCall(p, "list_tasks", map[string]any{})
 	if code != http.StatusForbidden || !strings.Contains(body, "mcp:tasks.read") {
 		t.Errorf("without the scope: %d %.500s", code, body)
 	}
@@ -77,7 +77,7 @@ func TestMCP_StatusOfARequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := func(who mcpPerson, id string) string {
-		_, body := r.agentCall(who, "get_status", map[string]any{"kind": "request", "id": id})
+		_, body := r.appCall(who, "get_status", map[string]any{"kind": "request", "id": id})
 		return toolText(t, body)
 	}
 	if out := ask(p, id); !strings.Contains(out, `"status":"pending"`) || !strings.Contains(out, `"poll_after_seconds":900`) || strings.Contains(out, "private words") {
@@ -101,7 +101,7 @@ func TestMCP_StatusOfARequest(t *testing.T) {
 func TestMCP_StatusOfAConfirmationIsForItsConnection(t *testing.T) {
 	r := newMCPRequestRig(t)
 	p := r.person(r.tenantA, r.slugA, "fixer", mcpoauth.ScopeFindingsRead, mcpoauth.ScopeFindingsComment)
-	_, body := r.agentCall(p, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "looks real"})
+	_, body := r.appCall(p, "add_finding_comment", map[string]any{"finding_id": r.findingIn, "content": "looks real"})
 	var asked struct {
 		ID string `json:"confirmation_id"`
 	}
@@ -109,14 +109,14 @@ func TestMCP_StatusOfAConfirmationIsForItsConnection(t *testing.T) {
 		t.Fatalf("no confirmation: %.600s", body)
 	}
 	status := func(who mcpPerson) string {
-		_, body := r.agentCall(who, "get_status", map[string]any{"kind": "confirmation", "id": asked.ID})
+		_, body := r.appCall(who, "get_status", map[string]any{"kind": "confirmation", "id": asked.ID})
 		return toolText(t, body)
 	}
 	if out := status(p); !strings.Contains(out, `"status":"pending"`) || strings.Contains(out, "looks real") {
 		t.Errorf("pending: %.600s", out)
 	}
 	// Another application of the same person.
-	if out := status(mcpPerson{id: p.id, agent: r.connect(r.tenantA, p.id, mcpoauth.ScopeFindingsRead)}); !strings.Contains(out, "not_found") {
+	if out := status(mcpPerson{id: p.id, app: r.connect(r.tenantA, p.id, mcpoauth.ScopeFindingsRead)}); !strings.Contains(out, "not_found") {
 		t.Errorf("another connection: %.600s", out)
 	}
 	r.exec(`UPDATE mcp_action_confirmations SET status = 'approved' WHERE id = $1`, asked.ID)
