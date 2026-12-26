@@ -36,9 +36,9 @@ on single pages:
   60rem or more puts its label and help in the first half and the control in the
   second. The rows stop growing at 96rem and the title column takes the rest, so the
   page keeps the same two edges as every other page.
-- **R6. Text keeps its measure** (40rem). The help under a field is as wide as the
+- **R7. Text keeps its measure** (40rem). The help under a field is as wide as the
   field, so a one-line hint does not break early beside free room.
-- **R7. Nothing else changes:** no field, fact, wording or colour; below 768 px the
+- **R8. Nothing else changes:** no field, fact, wording or colour; below 768 px the
   pages look as before; the page's own edges stay the same on every page.
 
 ## Acceptance scenarios
@@ -55,7 +55,7 @@ on single pages:
 3. **A dialog** (R1)
    - Given the dialog that creates an SLA policy
    - Then every full-size field spans the dialog's body.
-4. **A narrow window** (R7)
+4. **A narrow window** (R8)
    - Given a 390 px window
    - Then the page does not scroll sideways and each field takes the full width.
 
@@ -85,4 +85,4 @@ None.
 |---|---|
 | R1, R2, R3 | `web/e2e/specs/75-field-edges-detector.spec.ts` (the check itself), `web/e2e/specs/75h-field-edges.spec.ts` (the pages) |
 | R1, R3, R4, R5 | `web/src/features/shared/components/__tests__/page-widths.test.tsx`, `settings-kit.test.tsx` |
-| R5, R7 | `web/e2e/specs/75h-field-edges.spec.ts` at 1440, 1920, 2560 and 390 px |
+| R5, R8 | `web/e2e/specs/75h-field-edges.spec.ts` at 1440, 1920, 2560 and 390 px |
