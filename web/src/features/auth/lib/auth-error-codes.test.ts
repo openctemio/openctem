@@ -71,6 +71,7 @@ describe('loginErrorCodeFor', () => {
     expect(loginErrorCodeFor('SSO_DOMAIN_NOT_ALLOWED')).toBe('domain_not_allowed')
     expect(loginErrorCodeFor('ACCOUNT_LINK_REQUIRED')).toBe('link_required')
     expect(loginErrorCodeFor('SSO_REQUIRED')).toBe('sso_required')
+    expect(loginErrorCodeFor('SSO_SIGN_IN_NOT_FRESH')).toBe('not_fresh')
     expect(loginErrorCodeFor('SSO_DIFFERENT_METHOD')).toBe('different_method')
     expect(loginErrorCodeFor('USE_ADMIN_CONSOLE')).toBe('use_console')
     expect(loginErrorCodeFor('EMAIL_UNVERIFIED_AT_IDP')).toBe('email_unverified_at_idp')
