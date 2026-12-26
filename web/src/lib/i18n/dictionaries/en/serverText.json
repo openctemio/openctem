@@ -138,6 +138,8 @@
   "serverText.coverage.readiness.tool_not_allowed": "the sensors' policy does not allow its tool",
   "serverText.coverage.unreachable.body": "{count, plural, one {# asset} other {# assets}} did not answer {capability} from your sensors; they are checked again on a widening schedule. {action}",
   "serverText.coverage.unreachable.title": "Coverage: {capability} targets unreachable",
+  "serverText.credentials.reveal_limit.body": "One person showed {limit, plural, one {# leaked password} other {# leaked passwords}} in {minutes, plural, one {# minute} other {# minutes}} and was stopped. The audit log says who and which accounts.",
+  "serverText.credentials.reveal_limit.title": "Many leaked passwords shown",
   "serverText.easm.digest.body": "{lines}",
   "serverText.easm.digest.change.cert_changed": "- new certificate: {name}",
   "serverText.easm.digest.change.cert_expiring": "- expiring certificate: {name}",
