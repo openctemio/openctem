@@ -483,6 +483,7 @@
   "settings.aiConnection.headersKeep": "Giữ các header đã lưu",
   "settings.aiConnection.headersRemoved": "Sẽ bị xóa khi lưu.",
   "settings.aiConnection.headersSaved": "Đã lưu: {names}",
+  "settings.aiConnection.modelListDenied": "Khóa này không được phép xem danh sách mô hình. Hãy nhập tên mô hình.",
   "settings.aiConnection.modelNotListed": "Không có trong danh sách của nhà cung cấp này. Bạn vẫn dùng được.",
   "settings.aiConnection.modelsFound": "Số mô hình để chọn: {count}.",
   "settings.aiConnection.modelsList": "Mô hình",

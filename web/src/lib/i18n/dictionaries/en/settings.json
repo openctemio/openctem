@@ -483,6 +483,7 @@
   "settings.aiConnection.headersKeep": "Keep the saved ones",
   "settings.aiConnection.headersRemoved": "Removed when you save.",
   "settings.aiConnection.headersSaved": "Saved: {names}",
+  "settings.aiConnection.modelListDenied": "This key may not list the models. Enter the name of the model.",
   "settings.aiConnection.modelNotListed": "Not in the list of this provider. You can still use it.",
   "settings.aiConnection.modelsFound": "Models to choose from: {count}.",
   "settings.aiConnection.modelsList": "Models",

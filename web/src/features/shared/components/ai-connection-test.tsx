@@ -20,10 +20,15 @@ export function AITestNotes({
     chooseModel &&
       (tested.models?.length
         ? t('settings.ai.source.test.choose_model', 'The address works. Choose a model.')
-        : t(
-            'settings.aiConnection.noModelList',
-            'The server does not list its models. Enter the name of the model.'
-          )),
+        : tested.list_denied
+          ? t(
+              'settings.aiConnection.modelListDenied',
+              'This key may not list the models. Enter the name of the model.'
+            )
+          : t(
+              'settings.aiConnection.noModelList',
+              'The server does not list its models. Enter the name of the model.'
+            )),
     tested.window === 'too_small' &&
       t(
         'settings.aiConnection.windowTooSmall',
