@@ -204,7 +204,7 @@ The list
 ## The page
 
 The title with one sentence, the toolbar when R27 asks for it, and the list. With no asset the list gives way to one short
-message: "Nothing urgent is reachable from the internet" when relationships are known, "No relationships yet" when none are.
+message: "Nothing urgent reachable from the internet" when relationships are known, "No relationships yet" when none are.
 Without relationships but with assets directly on the internet, one line says that longer paths need relationships.
 
 On a phone each row is a card and the detail opens as a sheet from the bottom.

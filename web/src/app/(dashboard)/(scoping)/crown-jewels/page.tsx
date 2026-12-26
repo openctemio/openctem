@@ -891,7 +891,7 @@ export default function CrownJewelsPage() {
               >
                 {t(
                   'crownJewels.sheet.reachableDesc',
-                  'This drives its risk. See the possible paths to it in Attack paths.'
+                  'This drives its risk: see the possible paths to it in Attack paths.'
                 )}
               </DetailCallout>
             )}

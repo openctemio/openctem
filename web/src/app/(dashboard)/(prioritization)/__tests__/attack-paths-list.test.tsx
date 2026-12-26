@@ -143,7 +143,7 @@ const open = (query = '') => {
   )
 }
 const rows = () => screen.getAllByRole('row').slice(1)
-const EMPTY = /Nothing urgent is reachable|No relationships yet/
+const EMPTY = /Nothing urgent reachable|No relationships yet/
 
 beforeEach(() => {
   granted = ALL
@@ -329,7 +329,7 @@ describe('/attack-paths list: states', () => {
   it('says what an empty list is based on', async () => {
     answer([])
     open()
-    expect(await screen.findByText('Nothing urgent is reachable from the internet')).toBeVisible()
+    expect(await screen.findByText('Nothing urgent reachable from the internet')).toBeVisible()
     expect(screen.getByText(/assets you can see and the relationships known today/)).toBeVisible()
   })
 

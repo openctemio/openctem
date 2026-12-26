@@ -31,6 +31,7 @@ import {
 } from '@/features/shared'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { formatNumber } from '@/lib/app-locale'
 import { Permission, usePermissions } from '@/lib/permissions'
@@ -66,7 +67,7 @@ function useColumns(onOpen: (row: ExposureChain) => void): ColumnDef<ExposureCha
       'KEV: a known exploited vulnerability, already used in real attacks.'
     )
     const pathHint = t(
-      'components.possiblePath.hint',
+      'components.possiblePath.tip',
       'Worked out from your asset relationships and open findings. Nobody has checked that an attacker can follow it.'
     )
     return [
@@ -146,6 +147,7 @@ function useColumns(onOpen: (row: ExposureChain) => void): ColumnDef<ExposureCha
 export function AttackPathsList() {
   const { t } = useTranslation()
   const { can } = usePermissions()
+  const isPhone = useIsMobile()
   const { chains: data, error, mutate } = useExposureChains()
   const [q, setQ] = useUrlFilter('q', '')
   const [showRaw, setShow] = useUrlFilter('show', '')
@@ -175,7 +177,7 @@ export function AttackPathsList() {
   const canRead = can(Permission.AttackPathsRead)
   const goToAssets = t('prioritization.goToAssets', 'Go to assets')
 
-  const count = capped
+  const countText = capped
     ? t('prioritization.attackPaths.firstOf', 'Showing the first {n} of {total}', {
         n: formatNumber(rows.length),
         total: formatNumber(total),
@@ -188,6 +190,18 @@ export function AttackPathsList() {
         )
       : null
 
+  const countLine = countText ? (
+    <HintText
+      className="text-dense text-muted-foreground"
+      hint={t(
+        'prioritization.attackPaths.orderTip',
+        'Known exploited findings count most, then critical ones. Important assets and assets closer to the internet come higher.'
+      )}
+    >
+      {countText}
+    </HintText>
+  ) : undefined
+
   let body: React.ReactNode
   if (!canRead) {
     body = <NoAccessState title={subject} permission={Permission.AttackPathsRead} />
@@ -199,7 +213,7 @@ export function AttackPathsList() {
         icon={ShieldCheck}
         title={t(
           'prioritization.attackPaths.emptyTitle',
-          'Nothing urgent is reachable from the internet'
+          'Nothing urgent reachable from the internet'
         )}
         description={t(
           'prioritization.attackPaths.emptyDescription',
@@ -255,19 +269,9 @@ export function AttackPathsList() {
             ]}
           />
         }
-        toolbarEnd={
-          count ? (
-            <HintText
-              className="text-dense text-muted-foreground"
-              hint={t(
-                'prioritization.attackPaths.orderHint',
-                'Known exploited findings count most, then critical ones. Important assets and assets closer to the internet come higher.'
-              )}
-            >
-              {count}
-            </HintText>
-          ) : undefined
-        }
+        toolbarEnd={isPhone ? undefined : countLine}
+        // On a phone the search keeps its line whole.
+        toolbarBelow={isPhone ? countLine : undefined}
         beforeRows={
           data && !data.summary.hasRelationshipData ? (
             <p className="text-body text-muted-foreground">

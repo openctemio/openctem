@@ -242,7 +242,7 @@ today.
 - A failed read shows an error state with Retry, and a person without
   `attack_surface:paths:read` sees that they have no access. "No relationships
   yet" (no relationship and no asset directly on the internet), "Nothing urgent
-  is reachable from the internet" and "No path from the internet reaches" an
+  reachable from the internet" and "No path from the internet reaches" an
   asset appear only when the read succeeded.
 - A hidden step (see Data scope) renders in the list as "Outside your access"
   without a link, and on the graph as a dashed "Outside your access"

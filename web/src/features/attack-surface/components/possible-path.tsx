@@ -43,13 +43,20 @@ export function PossiblePathLine({ before }: { before: ChainHop[] }) {
     ? [
         <StepName key="first" step={before[0]} />,
         <span key="more" className="text-muted-foreground">
-          {t('prioritization.attackPaths.moreSteps', '{n} steps', { n: before.length - 2 })}
+          {t('prioritization.attackPaths.moreSteps', '{n, plural, one {# step} other {# steps}}', {
+            n: before.length - 2,
+          })}
         </span>,
         <StepName key="last" step={before[before.length - 1]} />,
       ]
     : before.map((step, i) => <StepName key={i} step={step} />)
   return (
-    <span className="flex min-w-0 items-start gap-1.5" data-testid="possible-path">
+    // A grid, so the icon keeps its place when the path wraps (a phone card
+    // wraps every flex row).
+    <span
+      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5"
+      data-testid="possible-path"
+    >
       <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 whitespace-normal">
         {parts.length === 0

@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 export function PossiblePathLabel({ className }: { className?: string }) {
   const { t } = useTranslation()
   const hint = t(
-    'components.possiblePath.hint',
+    'components.possiblePath.tip',
     'Worked out from your asset relationships and open findings. Nobody has checked that an attacker can follow it.'
   )
   return (

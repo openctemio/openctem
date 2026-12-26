@@ -63,6 +63,9 @@ const SAFE_CALLS = new Set([
   // features/assets/components/service-cells/issues-chip.tsx: `/findings?…`
   // with the asset id and fixed statuses in the query.
   'assetFindingsHref',
+  // features/attack-surface/lib/attack-path-model.ts: `/attack-paths?` with
+  // the asset id only as a URLSearchParams value.
+  'attackPathHref',
   // features/assets/components/service-cells/open-findings-link.tsx: the same
   // fixed `/findings?` path, the component ids URLSearchParams-encoded.
   'technologyFindingsHref',

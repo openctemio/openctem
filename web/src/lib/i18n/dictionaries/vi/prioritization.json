@@ -119,7 +119,7 @@
   "prioritization.attackPaths.noRelationships": "Đường đi lần theo quan hệ giữa các tài sản. Quét khám phá hoặc nhập dữ liệu sẽ thêm chúng.",
   "prioritization.attackPaths.noRelationshipsTitle": "Chưa có quan hệ nào",
   "prioritization.attackPaths.openFinding": "Mở phát hiện",
-  "prioritization.attackPaths.orderHint": "Phát hiện đã bị khai thác ngoài thực tế được tính nặng nhất, rồi tới nghiêm trọng. Tài sản quan trọng và gần Internet hơn đứng cao hơn.",
+  "prioritization.attackPaths.orderTip": "Phát hiện đã bị khai thác ngoài thực tế được tính nặng nhất, rồi tới nghiêm trọng. Tài sản quan trọng và gần Internet hơn đứng cao hơn.",
   "prioritization.attackPaths.required": "Mọi đường đã biết đều qua bước này",
   "prioritization.attackPaths.search": "Tìm theo tài sản",
   "prioritization.attackPaths.searchFirst": "Tìm trong {n} tài sản này",

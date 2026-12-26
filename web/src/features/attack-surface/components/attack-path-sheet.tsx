@@ -172,7 +172,7 @@ export function AttackPathSheet({ open, onOpenChange, row, returnFocus }: Attack
           title={
             <HintText
               hint={t(
-                'components.possiblePath.hint',
+                'components.possiblePath.tip',
                 'Worked out from your asset relationships and open findings. Nobody has checked that an attacker can follow it.'
               )}
             >
