@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 // The assistant's window and its button in the shell
 // (server/docs/specs/in-product-assistant.md, R17, R21, R29).
@@ -145,6 +146,21 @@ describe('assistant window', () => {
     expect(box(again).value).toBe('half a questi')
     fireEvent.click(within(again).getByRole('button', { name: 'Close' }))
     expect(await screen.findByRole('button', { name: 'Ask' })).toBeTruthy()
+  })
+
+  it('its label stays away when it closes, until the button is reached again', async () => {
+    const user = userEvent.setup()
+    render(<Shell />)
+    fireEvent.keyDown(box(await openWindow()), { key: 'Escape' })
+    const button = screen.getByRole('button', { name: 'Ask' })
+    expect(document.activeElement).toBe(button)
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+
+    await user.tab({ shift: true })
+    await user.tab()
+    expect(document.activeElement).toBe(button)
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Ask')
   })
 
   describe('while it closes', () => {
