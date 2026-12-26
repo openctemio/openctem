@@ -36,6 +36,7 @@ expect "a top-level docs directory is docs" false false true docs/guide/x.png do
 expect "agent notes are docs" false false true .claude/skills/x/SKILL.md web/.claude/notes.md
 expect "non-markdown under server/docs is docs" false false true server/docs/rfcs/sim/run.py
 expect "generated env reference is api code" true false false server/docs/configuration/environment-variables.md
+expect "a skill is api code although it is Markdown" true false false skills/skills/x/SKILL.md
 expect "docs plus code runs the code side" true false true server/docs/x.md server/internal/y.go
 
 # expect_kv <name> <event> <labels> "<k=v ...>" <file>...: every k=v is in the

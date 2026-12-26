@@ -157,6 +157,12 @@ platform-console:
   - server/internal/infra/http/handler/admin_*.go
   - server/internal/app/adminconsole/**
 
+# Instructions that other people's AI applications follow (text only), and the
+# script that writes their checksums and plugin files.
+agent-skills:
+  - skills/**
+  - scripts/skills_manifest.py
+
 # File upload, storage and download handlers.
 upload-download:
   - server/internal/infra/storage/**

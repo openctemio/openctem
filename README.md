@@ -102,7 +102,8 @@ AI is optional and off until you turn it on:
 - **A language model you choose** does the thinking: a provider with your own key, or a model you
   run yourself. Secrets are masked before anything is sent.
 - **Your own AI agents**, such as Claude or opencode, can connect to the platform's MCP server.
-  They see only what the person who connects them may see.
+  They see only what the person who connects them may see. The [skills](skills/README.md) show them how
+  to work with it.
 
 Read more in the [architecture overview](server/docs/architecture/overview.md) and
 [AI analysis](server/docs/architecture/ai-analysis.md).
@@ -128,6 +129,7 @@ make check     # what CI runs, both components
 |---|---|---|
 | [`server/`](server/) | Go API server, migrations, admin CLI (module `github.com/openctemio/openctem/server`) | `ghcr.io/openctemio/openctem-server` (`openctem-api` up to v0.22.x) |
 | [`web/`](web/) | Next.js web console, and the platform console for platform administrators (same source, `console` build target) | `ghcr.io/openctemio/openctem-web`, `ghcr.io/openctemio/openctem-console` |
+| [`skills/`](skills/) | Skills for AI applications that connect to the platform, with install steps per application | |
 | [`deploy/allinone/`](deploy/allinone/) | API + web + platform console + gateway in one container (Postgres/Redis external) | `ghcr.io/openctemio/openctem` |
 
 Released from their own repositories: [sensor](https://github.com/openctemio/sensor),
@@ -140,6 +142,12 @@ Released from their own repositories: [sensor](https://github.com/openctemio/sen
 Engineering documentation: [`server/docs/`](server/docs/README.md), [`web/docs/`](web/docs/README.md),
 the [repository map](server/docs/development/repositories.md) and
 [CI/CD and releases](server/docs/development/ci-cd.md).
+
+### License
+
+OpenCTEM is under the [GNU General Public License v3.0](LICENSE). One folder differs: the text in
+[`skills/`](skills/) is under the [Apache License 2.0](skills/LICENSE), so that anyone can copy it into
+their own AI application.
 
 ### All-in-one image
 

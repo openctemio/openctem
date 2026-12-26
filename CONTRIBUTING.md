@@ -72,6 +72,16 @@ Internal-only changes (tests, CI, refactors, engineering docs) need no entry.
 
 Do not open a public issue for a vulnerability. Follow [SECURITY.md](SECURITY.md).
 
+## Licenses
+
+The repository is under the [GNU General Public License v3.0](LICENSE). Only the
+folder `skills/` is under the [Apache License 2.0](skills/LICENSE): it is meant
+to be copied into other applications. Do not move code or text from the rest of
+the repository into it.
+
+After a change in `skills/` run `python3 scripts/skills_manifest.py`. The rules
+are in [the spec](server/docs/specs/agent-skills.md).
+
 ## Contributor License Agreement
 
 Every outside contribution is accepted under the OpenCTEM Contributor License

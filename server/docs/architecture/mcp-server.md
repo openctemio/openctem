@@ -319,6 +319,16 @@ statistics are counted from the same set, so the AI-drafted summary and the
 report agree. `attack_narrative` carries at most 100 findings and says when it
 cut.
 
+## Skills for connected applications
+
+The top-level folder [`skills/`](../../../skills/README.md) holds short instructions in the open
+Agent Skills format that show an application how to use these tools together. They are text: they
+hold no credential, grant nothing, and every limit on this page applies to a call whether the
+application read a skill or not. `TestSkillsMatchTools` runs every call a skill shows through the
+argument checks of the tool, and fails when a skill names a tool, an argument, a value or a result
+field that does not exist. So a renamed tool or field changes the skill in the same pull request.
+Rules and format: [spec](../specs/agent-skills.md).
+
 ## Security model (the key invariants)
 
 - **MCP requests, never decides**: no tool approves, rejects, accepts a risk,

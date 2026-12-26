@@ -136,6 +136,9 @@
 /web/console/** @0xmanhnv
 /server/internal/infra/http/handler/admin_*.go @0xmanhnv
 /server/internal/app/adminconsole/** @0xmanhnv
+# agent-skills
+/skills/** @0xmanhnv
+/scripts/skills_manifest.py @0xmanhnv
 # upload-download
 /server/internal/infra/storage/** @0xmanhnv
 /server/internal/infra/http/handler/attachment_handler.go @0xmanhnv
