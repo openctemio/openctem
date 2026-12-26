@@ -1,6 +1,7 @@
 import type { ScanRun } from '@/lib/api/scan-types'
 import type { ScanRunListFilters } from '@/lib/api/scan-workflow-types'
 import { formatScanDuration, scanSuccessRate } from './format'
+import { MIN_RUNS_FOR_RATE } from './run-history'
 import { enTranslate, type Translate } from './translate'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -133,6 +134,24 @@ export function scanRunCounts(
     other: unnamed - inProgress - canceled,
     successRate: scanSuccessRate(c),
   }
+}
+
+/**
+ * The success rate in words, for the scan page and its side panel alike: the
+ * rate, or why there is none yet. "No runs" is said only of a scan that never
+ * ran.
+ */
+export function successRateStat(
+  counts: { total: number; successRate: number | null },
+  t: Translate = enTranslate
+): { value: string; caption?: string } {
+  if (counts.total === 0) return { value: t('scans.sheet.noRuns') }
+  if (counts.successRate === null)
+    return {
+      value: t('scans.list.notAvailable'),
+      caption: t('scanDetail.fact.rateTooFew', undefined, { count: MIN_RUNS_FOR_RATE }),
+    }
+  return { value: `${counts.successRate}%`, caption: t('scanDetail.fact.rateNote') }
 }
 
 /** Task counts as the runs page reads them (GET /scan-runs). */
