@@ -12,7 +12,7 @@
 #     platform   it belongs to the platform console
 #     public     nobody has to be signed in, or it is the protocol itself
 #
-# TestEveryRouteHasAnAgentDecision keeps this list complete. It grants nothing.
+# TestEveryRouteHasAnAIAgentDecision keeps this list complete. It grants nothing.
 
 /.well-known/oauth-authorization-server GET none: public
 /.well-known/oauth-protected-resource GET none: public
