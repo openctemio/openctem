@@ -680,7 +680,7 @@ func TestScoringChangeAssets(t *testing.T) {
 		t.Errorf("change %d, limited %v; want %d, false", c.ChangeID, c.Limited, id)
 	}
 	if c.Finished || c.Raised != 2 || c.RaisedToP0 != 1 || c.AssetsTotal != 2 || len(c.Assets) != 2 ||
-		c.Assets[0].ID != p0 || c.Assets[0].Class != "P0" || c.Assets[1].ID != p1 || c.Assets[1].OpenFindings != 2 {
+		c.Assets[0].ID != p0 || c.Assets[0].Class != "P0" || c.Assets[0].Exposure != "isolated" || c.Assets[1].ID != p1 || c.Assets[1].OpenFindings != 2 {
 		t.Errorf("change %+v", c)
 	}
 	narrow := &shared.DataScope{TenantID: tid, UserID: shared.NewID()} // no asset is theirs

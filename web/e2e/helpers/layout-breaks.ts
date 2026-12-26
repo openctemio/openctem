@@ -153,7 +153,7 @@ export function modelChange() {
       raised_to_p0: 200,
       findings_lowered: 12,
       deadlines_tightened: 640,
-      assets: Array.from({ length: 20 }, (_, i) => ({
+      assets: Array.from({ length: 5 }, (_, i) => ({
         id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
         name:
           i === 1
@@ -161,6 +161,7 @@ export function modelChange() {
             : `host-${i}.example.com`,
         priority_class: i < 3 ? 'P0' : 'P1',
         open_findings: i === 1 ? 1234 : 9,
+        exposure: i === 2 ? 'unknown' : 'private',
       })),
       assets_total: 200,
     },

@@ -37,11 +37,12 @@ follows the same rule, and the change of rule is fair to the people who get the 
   upgrade: when it cannot count, it says that.
 - **R10.** The risk scoring settings page shows an administrator what the last change of the model did: when, how
   many findings moved up, to P0 and down, how many due dates moved, and the assets that caused it, most urgent first,
-  then most findings. It stands last on the page, also while it runs, and the summary of R7 says where it is. Five
-  assets show at once, "Show more" opens up to 20 and then says how many are left. The number of new P0 links to the
-  list of R7. The moves are counted for the whole organization; an asset outside the reader's data scope is neither
+  then most findings. It stands last on the page, also while it runs, and the summary of R7 says where it is. The
+  figures stand side by side, each with its label, and the assets in a table over the width of the section: class,
+  asset, open findings and the exposure the asset has on record. The first five show, "See all" opens the asset list
+  with the same condition. The number of new P0 links to the list of R7, each asset to its page and its findings. The moves are counted for the whole organization; an asset outside the reader's data scope is neither
   named nor counted. A reader who does not see every asset reads that the totals are the organization's and the list
-  is theirs, and gets no count of assets left; nobody else reads these words.
+  is theirs, and gets no count of all assets; nobody else reads these words.
 
 ## Acceptance scenarios
 
@@ -60,7 +61,7 @@ follows the same rule, and the change of rule is fair to the people who get the 
 9. **Old schema, no rights or timeout** (R9): the upgrade says that it could not count and goes on.
 10. **Reader with a narrow scope, reader of another organization** (R10): only their assets, with the words that
     explain the difference to the totals; nothing.
-11. **200 assets, one with a very long name** (R10): five rows, then 20 and "180 more assets". The finding count of
+11. **200 assets, one with a very long name** (R10): five rows and "See all 200 assets". The finding count of
     every row stays inside the page at 390 and 1440 pixels.
 
 ## Test map

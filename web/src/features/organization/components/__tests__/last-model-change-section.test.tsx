@@ -1,11 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 import type { LastModelChangeResponse } from '../../types/settings.types'
 
 type Change = NonNullable<LastModelChangeResponse['change']>
 const api = vi.hoisted(() => ({ change: null as unknown }))
 vi.mock('../../api/use-last-model-change', () => ({ useLastModelChange: () => api.change }))
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
 
 const { LastModelChangeSection } = await import('../last-model-change-section')
 
@@ -19,7 +25,7 @@ const change: Change = {
   raised_to_p0: 3,
   findings_lowered: 0,
   deadlines_tightened: 5,
-  assets: [{ id: 'a1', name: 'vpn.example.com', priority_class: 'P0', open_findings: 7 }],
+  assets: [{ id: 'a1', name: 'vpn.example.com', priority_class: 'P0', open_findings: 7, exposure: 'private' }],
   assets_total: 4,
 }
 const show = (c: Change | null) => {
@@ -30,19 +36,21 @@ const show = (c: Change | null) => {
 describe('last change of the priority model', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('says what moved and names the assets behind it', () => {
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...change.assets[0], id: `a${i}`, name: `host-${i}` }))
+  const rows = () => screen.getAllByRole('link', { name: /^host-/ }).length
+
+  it('shows the four figures and links the one that has a list', () => {
     show(change)
     expect(screen.getByText(/Priorities changed on/)).toBeInTheDocument()
-    expect(screen.getByText('Findings moved up')).toBeInTheDocument()
-    expect(screen.getByText('12')).toBeInTheDocument()
-    expect(screen.getByText('New P0')).toBeInTheDocument()
-    expect(screen.getByText('3')).toBeInTheDocument()
-    expect(screen.queryByText('Findings moved down')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'vpn.example.com' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('a1')
-    )
-    expect(screen.getByRole('link', { name: 'New P0: 3' })).toHaveAttribute(
+    const tiles = [...document.querySelectorAll('[data-slot=metric-tile]')].map((e) => e.textContent)
+    expect(tiles).toEqual([
+      'Findings moved up12',
+      'New P03',
+      'Findings moved down0',
+      'Due dates moved earlier5',
+    ])
+    expect(screen.getByRole('link', { name: /New P0/ })).toHaveAttribute(
       'href',
       '/findings?p0_by_scoring_change=42&practice=all&state=all'
     )
@@ -50,34 +58,40 @@ describe('last change of the priority model', () => {
     expect(screen.queryByText(/Still running/)).not.toBeInTheDocument()
   })
 
-  const many = (n: number) =>
-    Array.from({ length: n }, (_, i) => ({ ...change.assets[0], id: `a${i}`, name: `host-${i}` }))
-  const rows = () => screen.getAllByRole('link', { name: /^host-/ }).length
-
-  it('shows five assets, then all it has and the count of the rest', () => {
-    show({ ...change, assets: many(20), assets_total: 200 })
-    expect(rows()).toBe(5)
-    expect(screen.queryByText('180 more assets')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
-    expect(rows()).toBe(20)
-    expect(screen.getByText('180 more assets')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
-    expect(rows()).toBe(5)
+  it('lists an asset with its class, open findings and recorded exposure', () => {
+    show({ ...change, assets_total: 1 })
+    expect(screen.getByRole('link', { name: 'vpn.example.com' })).toHaveAttribute(
+      'href',
+      '/assets/a1'
+    )
+    expect(screen.getByRole('link', { name: '7 open findings' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('asset_id=a1')
+    )
+    expect(screen.getByText('Private')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /See all/ })).not.toBeInTheDocument()
   })
 
-  it('has no button when five or fewer are all', () => {
-    show({ ...change, assets: many(5), assets_total: 5 })
+  it('opens the asset list with the same condition for the rest', () => {
+    show({ ...change, assets: many(5), assets_total: 200 })
     expect(rows()).toBe(5)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See all 200 assets' })).toHaveAttribute(
+      'href',
+      '/assets?internet_facing=true&has_findings=true&exposure=restricted%2Cprivate%2Cisolated%2Cunknown'
+    )
   })
 
-  it('tells a limited reader what the totals and the list cover, without a count of the rest', () => {
-    show({ ...change, limited: true, assets: many(20), assets_total: 30 })
+  it('tells a limited reader what the totals and the list cover, without a count of all', () => {
+    show({ ...change, limited: true, assets: many(5), assets_total: 30 })
     expect(screen.getByText('Totals for the whole organization.')).toBeInTheDocument()
     expect(screen.getByText('Assets you can see.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
-    expect(screen.queryByText(/more assets/)).not.toBeInTheDocument()
-    expect(screen.getByText('Only the most urgent are listed.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See all' })).toBeInTheDocument()
+    expect(screen.queryByText(/30/)).not.toBeInTheDocument()
+  })
+
+  it('has no table without an asset', () => {
+    show({ ...change, assets: [], assets_total: 0 })
+    expect(screen.queryByText('Assets that caused it')).not.toBeInTheDocument()
   })
 
   it('says that it still runs', () => {
