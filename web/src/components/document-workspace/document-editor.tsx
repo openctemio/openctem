@@ -23,7 +23,7 @@ import {
 import { IconButton } from '@/components/ui/icon-button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { SegmentedLens } from '@/features/shared/components/segmented-lens'
+import { ViewSwitcher } from '@/features/shared/components/view-switcher'
 import { loadPart } from '@/lib/deployment-skew'
 import type { MarkdownCommandId } from '@/lib/markdown-commands'
 import { cn } from '@/lib/utils'
@@ -56,7 +56,7 @@ interface Tool {
 const TOOLS: Tool[] = [
   { id: 'heading', icon: Heading, labelKey: 'heading', label: 'Heading', small: true },
   { id: 'bold', icon: Bold, labelKey: 'bold', label: 'Bold', small: true },
-  { id: 'italic', icon: Italic, labelKey: 'italic', label: 'Italic', small: true },
+  { id: 'italic', icon: Italic, labelKey: 'italic', label: 'Italic' },
   { id: 'bulletList', icon: List, labelKey: 'bulletList', label: 'Bulleted list', small: true },
   { id: 'table', icon: TableIcon, labelKey: 'table', label: 'Table' },
   { id: 'link', icon: LinkIcon, labelKey: 'link', label: 'Link' },
@@ -152,7 +152,7 @@ export function DocumentEditor({
           <div
             role="toolbar"
             aria-label={t('components.documents.tools', 'Text tools')}
-            className="flex min-w-0 items-center gap-0.5"
+            className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
           >
             {TOOLS.filter((c) => c.small || !small).map((c) => (
               <IconButton
@@ -165,7 +165,7 @@ export function DocumentEditor({
                 <c.icon aria-hidden />
               </IconButton>
             ))}
-            <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+            {!small && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
             <IconButton
               variant="ghost"
               label={t('components.documents.undo', 'Undo')}
@@ -174,19 +174,18 @@ export function DocumentEditor({
             >
               <Undo2 aria-hidden />
             </IconButton>
-            <IconButton
-              variant="ghost"
-              label={t('components.documents.redo', 'Redo')}
-              disabled={!can.redo || shown === 'preview'}
-              onClick={() => handle?.redo()}
-            >
-              <Redo2 aria-hidden />
-            </IconButton>
+            {!small && (
+              <IconButton
+                variant="ghost"
+                label={t('components.documents.redo', 'Redo')}
+                disabled={!can.redo || shown === 'preview'}
+                onClick={() => handle?.redo()}
+              >
+                <Redo2 aria-hidden />
+              </IconButton>
+            )}
           </div>
-          <SegmentedLens<EditorMode>
-            label={t('components.documents.view', 'View')}
-            size="toolbar"
-            className="shrink-0"
+          <ViewSwitcher<EditorMode>
             value={shown}
             onChange={onMode}
             options={[

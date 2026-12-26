@@ -10,8 +10,8 @@
  *
  * The start pane never takes more than `maxFraction` of the row, so the
  * detail always keeps room; the start pane's own content decides its height.
- * Below the caller's breakpoint the caller renders something else (a pushed
- * view on a phone): this component is for wide screens only.
+ * Below the caller's breakpoint the caller shows one pane at a time (`only`) or
+ * renders something else.
  */
 
 import * as React from 'react'
@@ -33,8 +33,11 @@ export interface ResizableSplitProps {
   maxFraction?: number
   /** Both panes take the height of their parent and scroll on their own. */
   fill?: boolean
-  /** Folds the start pane away; the detail keeps its state. */
-  hideStart?: boolean
+  /**
+   * Shows one pane alone (a folded list, or one screen after the other on a
+   * phone). The other stays mounted and keeps its state.
+   */
+  only?: 'start' | 'detail'
   /** Accessible name of the handle ("Resize the path tree"). */
   handleLabel?: string
   className?: string
@@ -69,7 +72,7 @@ export function ResizableSplit({
   minWidth = 224,
   maxFraction = 0.5,
   fill = false,
-  hideStart = false,
+  only,
   handleLabel,
   className,
   'data-testid': testId,
@@ -162,12 +165,12 @@ export function ResizableSplit({
       data-testid={testId}
       className={cn('grid min-w-0', fill ? 'h-full' : 'items-start', className)}
       style={{
-        gridTemplateColumns: hideStart ? 'minmax(0,1fr)' : `${shown}px 0.75rem minmax(0,1fr)`,
+        gridTemplateColumns: only ? 'minmax(0,1fr)' : `${shown}px 0.75rem minmax(0,1fr)`,
       }}
     >
       <div
         data-slot="resizable-split-start"
-        hidden={hideStart}
+        hidden={only === 'detail'}
         className={cn('min-w-0', fill && 'min-h-0')}
       >
         {start}
@@ -176,7 +179,7 @@ export function ResizableSplit({
           hover and focus, and a 12px target to grab. */}
       <div
         role="separator"
-        hidden={hideStart}
+        hidden={only !== undefined}
         aria-orientation="vertical"
         aria-label={handleLabel ?? t('common.resizePanes', 'Resize panes')}
         aria-valuemin={minWidth}
@@ -189,7 +192,7 @@ export function ResizableSplit({
         data-slot="resizable-split-handle"
         className={cn(
           'group/handle cursor-col-resize touch-none justify-center outline-none',
-          !hideStart && 'flex',
+          !only && 'flex',
           fill
             ? 'h-full [&>span]:bg-border'
             : 'sticky top-[calc(var(--app-header-h,3.5rem)+0.5rem)] h-[calc(100dvh-var(--app-header-h,3.5rem)-2rem)] min-h-64',
@@ -201,7 +204,11 @@ export function ResizableSplit({
           className="h-full w-px rounded-full bg-transparent transition-colors group-hover/handle:w-0.5 group-hover/handle:bg-border"
         />
       </div>
-      <div data-slot="resizable-split-detail" className={cn('min-w-0', fill && 'min-h-0')}>
+      <div
+        data-slot="resizable-split-detail"
+        hidden={only === 'start'}
+        className={cn('min-w-0', fill && 'min-h-0')}
+      >
         {children}
       </div>
     </div>

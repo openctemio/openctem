@@ -229,8 +229,11 @@ export function BreadcrumbNav({
               className={cn(
                 isCurrent
                   ? 'min-w-0 shrink max-w-[32ch]'
-                  : // an ancestor shrinks first, but keeps a few letters and its ellipsis
-                    'min-w-8 shrink-[100]',
+                  : // an ancestor shrinks first, but keeps a few letters and its
+                    // ellipsis; a name as short as "AI" stays as it is
+                    item.label.length > 4
+                    ? 'min-w-8 shrink-[100]'
+                    : 'shrink-0',
                 show
               )}
             >

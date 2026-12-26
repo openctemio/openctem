@@ -91,7 +91,7 @@ export function AskSheet({
               <Label htmlFor="ask-query">{t('settings.ai.knowledge.ask.query', 'Question')}</Label>
               <Input
                 id="ask-query"
-                type="search"
+                role="searchbox"
                 value={query}
                 maxLength={500}
                 autoFocus

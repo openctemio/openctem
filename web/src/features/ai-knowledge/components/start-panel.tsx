@@ -48,11 +48,14 @@ export function TemplateList({ onPick }: { onPick: (id: TemplateId) => void }) {
   const { t } = useTranslation()
   const labels = useTemplateLabels()
   return (
-    <section aria-label={t('settings.ai.knowledge.template.title', 'Start from a template')}>
+    <section
+      className="@container"
+      aria-label={t('settings.ai.knowledge.template.title', 'Start from a template')}
+    >
       <p className="mb-2 text-dense text-muted-foreground">
         {t('settings.ai.knowledge.template.title', 'Start from a template')}
       </p>
-      <ul className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-2">
+      <ul className="grid gap-2 @sm:grid-cols-2 @2xl:grid-cols-3 @5xl:grid-cols-5">
         {TEMPLATE_IDS.map((id) => (
           <li key={id}>
             <button

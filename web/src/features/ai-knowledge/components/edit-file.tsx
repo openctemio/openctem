@@ -35,8 +35,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatTime } from '@/lib/app-locale'
-import { formatDateSafe } from '@/lib/format-date'
+import { formatDateTime, formatTime } from '@/lib/app-locale'
 import { formatBytes } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 
@@ -63,6 +62,8 @@ export interface Session {
   revision: number
   title: string
   text: string
+  /** When the draft was saved last. */
+  savedAt?: string
   /** The name follows the first heading. */
   autoName: boolean
 }
@@ -225,11 +226,23 @@ export function EditFile({
 
   // What the text starts with: the editor comes later than the page.
   const [start] = useState({ template: doc.template, putBack: doc.putBack })
+  /** A text chosen before the editor was there. */
+  const wanted = useRef<string | null>(null)
+  const putText = (text: string) => {
+    if (editor.current) editor.current.replaceAll(text)
+    else wanted.current = text
+  }
   const setEditor = useCallback(
     (h: CodeEditorHandle | null) => {
       const first = h && !editor.current
       editor.current = h
-      if (!first || now.current.text !== '') return
+      if (!first) return
+      if (wanted.current !== null) {
+        h.replaceAll(wanted.current)
+        wanted.current = null
+        return
+      }
+      if (now.current.text !== '') return
       const kept = start.putBack ? readCopy(owner, doc.key) : null
       if (kept) h.replaceAll(kept.text)
       else if (start.template) h.replaceAll(templateText(start.template, locale))
@@ -301,14 +314,18 @@ export function EditFile({
         ? t('settings.ai.knowledge.save.kept', 'Not saved. Kept in this browser.')
         : t('settings.ai.knowledge.save.screen', 'Not saved. The text is only on this screen.')
 
+  const savedAt = state.savedAt ?? (state.revision > 0 ? session.savedAt : undefined)
   const saved =
     state.phase === 'waiting' || state.phase === 'saving'
       ? t('settings.ai.knowledge.save.saving', 'Saving…')
       : state.phase === 'conflict'
         ? notSaved
-        : state.savedAt
+        : savedAt
           ? t('settings.ai.knowledge.save.savedAt', 'Draft saved {time}', {
-              time: formatTime(state.savedAt),
+              time:
+                new Date(savedAt).toDateString() === new Date().toDateString()
+                  ? formatTime(savedAt)
+                  : formatDateTime(savedAt),
             })
           : state.revision > 0
             ? t('settings.ai.knowledge.save.saved', 'Draft saved')
@@ -325,7 +342,7 @@ export function EditFile({
             name: state.conflict.by
               ? toDisplayText(state.conflict.by)
               : t('settings.ai.knowledge.somebody', 'Somebody'),
-            time: state.conflict.at ? formatDateSafe(state.conflict.at) : '',
+            time: state.conflict.at ? formatDateTime(state.conflict.at) : '',
           })}
           actions={
             <>
@@ -371,7 +388,7 @@ export function EditFile({
       {copy && (
         <NoticeBand
           title={t('settings.ai.knowledge.copy.title', 'Text from {time} was not saved', {
-            time: formatDateSafe(new Date(copy.at).toISOString()),
+            time: formatDateTime(copy.at),
           })}
           actions={
             <>
@@ -380,7 +397,7 @@ export function EditFile({
                 size="sm"
                 onClick={() => {
                   setCopy(null)
-                  editor.current?.replaceAll(copy.text)
+                  putText(copy.text)
                 }}
               >
                 {t('settings.ai.knowledge.copy.back', 'Put it back')}
@@ -414,7 +431,7 @@ export function EditFile({
                 ? toDisplayText(file.rejected.decider.name)
                 : t('settings.ai.knowledge.somebody', 'Somebody'),
               version: file.rejected.version,
-              time: formatDateSafe(file.rejected.decided_at),
+              time: formatDateTime(file.rejected.decided_at),
             }
           )}
         >
@@ -532,7 +549,7 @@ export function EditFile({
           onMode={onMode}
           banner={banner}
           whenEmpty={
-            <TemplateList onPick={(id) => editor.current?.replaceAll(templateText(id, locale))} />
+            <TemplateList onPick={(id) => putText(templateText(id, locale))} />
           }
         />
       )}

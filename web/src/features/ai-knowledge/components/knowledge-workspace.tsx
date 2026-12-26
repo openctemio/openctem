@@ -491,7 +491,7 @@ function Workspace({ owner }: { owner: CopyOwner }) {
   return (
     <PageStack>
       {phone && activeDoc && (
-        <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => show(null)}>
+        <Button variant="ghost" size="sm" className="-ms-2 self-start" onClick={() => show(null)}>
           <ChevronLeft aria-hidden />
           {t('settings.ai.knowledge.allFiles', 'All files')}
         </Button>
@@ -537,7 +537,8 @@ function Workspace({ owner }: { owner: CopyOwner }) {
         data-testid="knowledge-frame"
         className={cn(
           'h-[calc(100dvh-var(--app-header-h,3.5rem)-8rem)] min-h-96 min-w-0 overflow-hidden rounded-lg border bg-card',
-          phone && 'min-h-[28rem]',
+          // One more line stands above an open file: the way back to the list.
+          phone && activeDoc && 'h-[calc(100dvh-var(--app-header-h,3.5rem)-10rem)] min-h-[28rem]',
           dragging && 'border-ring ring-2 ring-ring'
         )}
       >
@@ -549,17 +550,10 @@ function Workspace({ owner }: { owner: CopyOwner }) {
           </div>
         ) : nothing ? (
           start
-        ) : phone ? (
-          <>
-            {showList && list}
-            <div hidden={showList} className="h-full">
-              {detail}
-            </div>
-          </>
         ) : (
           <ResizableSplit
             fill
-            hideStart={!showList}
+            only={phone ? (showList ? 'start' : 'detail') : showList ? undefined : 'detail'}
             storageKey="openctem:knowledge-list-width"
             defaultWidth={264}
             minWidth={224}

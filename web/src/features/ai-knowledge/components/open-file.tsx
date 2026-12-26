@@ -18,7 +18,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared'
 import { ReasonConfirmDialog } from '@/features/shared/components/reason-confirm-dialog'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
-import { formatDateSafe } from '@/lib/format-date'
+import { formatDateTime } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 
 import {
@@ -107,6 +107,7 @@ export function OpenFile(props: OpenFileProps) {
       setSession({
         n: ++sessions,
         revision: draft.revision ?? 0,
+        savedAt: draft.updated_at,
         title: draft.title ?? file.title,
         text: lines(draft.text ?? ''),
         autoName: false,
@@ -129,6 +130,8 @@ export function OpenFile(props: OpenFileProps) {
   }
   const inHeader = (buttons: ReactNode) =>
     active && actionsSlot ? createPortal(buttons, actionsSlot) : null
+  // The history has its own buttons, and only one set is up there at a time.
+  const bodyHeader = (buttons: ReactNode) => (history ? null : inHeader(buttons))
 
   const restore = async (v: KnowledgeVersion) => {
     try {
@@ -209,7 +212,7 @@ export function OpenFile(props: OpenFileProps) {
           'settings.ai.knowledge.closed.hint',
           'Since {time}. Ask them, or a member of the folder’s teams.',
           {
-            time: formatDateSafe(file.draft.updated_at),
+            time: formatDateTime(file.draft.updated_at),
           }
         )}
       </NoticeBand>
@@ -223,7 +226,7 @@ export function OpenFile(props: OpenFileProps) {
           closed={closed}
           changed={changed}
           onChanged={setChanged}
-          inHeader={inHeader}
+          inHeader={bodyHeader}
           before={historyButton}
           after={menu(
             menuItems([
@@ -244,7 +247,7 @@ export function OpenFile(props: OpenFileProps) {
       ) : (
         <>
           {closed}
-          {screen === 'closed' && inHeader(historyButton)}
+          {screen === 'closed' && bodyHeader(historyButton)}
           {shown ? (
             <VersionText fileId={file.id} version={shown} />
           ) : (
@@ -464,16 +467,16 @@ function ReviewFile({
       >
         {t('settings.ai.knowledge.review.sentBy', '{name}, {time}', {
           name: personName(t, waiting),
-          time: formatDateSafe(waiting.created_at),
+          time: formatDateTime(waiting.created_at),
         })}
       </NoticeBand>
       <VersionText fileId={file.id} version={waiting} />
-      <p className="border-t px-4 py-2 text-dense text-muted-foreground">
+      <div className="border-t px-4 py-2 text-dense text-muted-foreground">
         {t(
           'settings.ai.knowledge.review.exact',
           'Approving approves exactly the text, file name and folder shown here.'
         )}
-      </p>
+      </div>
       <ReasonConfirmDialog
         open={rejecting}
         onOpenChange={setRejecting}

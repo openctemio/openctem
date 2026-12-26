@@ -13,12 +13,15 @@ import '@/components/document-workspace/lib/__tests__/blob-array-buffer'
 import { ApiClientError } from '@/lib/api/error-handler'
 
 import type { CodeEditorHandle } from '@/components/document-workspace/code-editor'
+import { keepCopy } from '@/components/document-workspace/lib/unsaved-copy'
 import type {
   KnowledgeFileDetail,
   KnowledgeSource,
   KnowledgeVersion,
 } from '../../api/use-ai-knowledge'
 
+/** Holds the editor back, as a slow connection does. */
+const late = vi.hoisted(() => ({ on: false, show: () => {} }))
 const access = vi.hoisted(() => ({ manage: true }))
 const server = vi.hoisted(() => ({
   sources: [] as KnowledgeSource[],
@@ -44,7 +47,12 @@ vi.mock('@/features/access-control/api/use-groups', () => ({
 }))
 vi.mock('@/features/ai-triage/api/use-ai-agents', () => ({ useAIAgents: () => ({ data: [] }) }))
 vi.mock('next/dynamic', () => ({
-  default: () =>
+  default: () => {
+    function Late(props: Parameters<typeof Field>[0]) {
+      const [here, setHere] = useState(!late.on)
+      late.show = () => setHere(true)
+      return here ? <Field {...props} /> : null
+    }
     function Field({
       initialText,
       onChange,
@@ -84,7 +92,9 @@ vi.mock('next/dynamic', () => ({
           onChange={(e) => put(e.target.value)}
         />
       )
-    },
+    }
+    return Late
+  },
 }))
 vi.mock('@/components/ui/markdown-editor', () => ({
   MarkdownPreview: ({ content }: { content: string }) => <div data-testid="preview">{content}</div>,
@@ -226,6 +236,7 @@ describe('knowledge workspace', () => {
   beforeEach(() => {
     localStorage.clear()
     access.manage = true
+    late.on = false
     server.sources = [source('s1', { name: 'Payments' })]
     server.files = []
     server.calls = []
@@ -535,6 +546,86 @@ describe('knowledge workspace', () => {
     expect(screen.getByText('Version 1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Show 20 more, 179 left' }))
     expect(screen.getAllByText(/^Version \d+$/)).toHaveLength(41)
+  })
+
+  it('a kept text put back before the editor is there still comes back', async () => {
+    const draft = {
+      hidden: false,
+      mine: true,
+      revision: 1,
+      title: 'f1.md',
+      text: 'saved',
+      updated_at: NOW,
+    }
+    server.files = [file('f1', { draft })]
+    keepCopy({ space: 'knowledge', tenant: 't1', person: 'me' }, 'f1', {
+      revision: 1,
+      title: 'f1.md',
+      text: 'typed and not saved',
+    })
+    late.on = true
+    const user = userEvent.setup()
+    open('?file=f1')
+    await user.click(await screen.findByRole('button', { name: 'Put it back' }))
+    act(() => late.show())
+    expect(((await editor()) as HTMLTextAreaElement).value).toBe('typed and not saved')
+  })
+
+  it('history has its own buttons, finds a version by number and by its writer', async () => {
+    const versions = Array.from({ length: 60 }, (_, i) =>
+      version(60 - i, i === 40 ? { author: { id: 'u3', name: 'Trần Minh' } } : {})
+    )
+    server.files = [file('f1', { in_use: versions[0], versions })]
+    const user = userEvent.setup()
+    open('?file=f1')
+    await user.click(await screen.findByRole('button', { name: 'History' }))
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try a question' })).toBeNull()
+
+    const number = screen.getByRole('searchbox', { name: 'Go to version' })
+    await user.type(number, '99{Enter}')
+    expect(screen.getByRole('status')).toHaveTextContent('No version 99')
+    await user.clear(number)
+    await user.type(number, '7{Enter}')
+    expect(screen.getByRole('button', { name: /Version 7/, current: true })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Written by/ }))
+    await user.click(await screen.findByRole('menuitemradio', { name: /Trần Minh/ }))
+    // Theirs, and nothing else: the version in use is somebody else's.
+    expect(screen.getAllByText(/^Version \d+$/).map((e) => e.textContent)).toEqual(['Version 20'])
+  })
+
+  it('a phone shows the versions, then the text of one; turning it keeps the place', async () => {
+    const heard = new Set<() => void>()
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: (_: string, f: () => void) => heard.add(f),
+      removeEventListener: (_: string, f: () => void) => heard.delete(f),
+    }))
+    const width = window.innerWidth
+    const turn = (w: number) =>
+      act(() => {
+        window.innerWidth = w
+        heard.forEach((f) => f())
+      })
+    try {
+      server.files = [file('f1', { in_use: version(2), versions: [version(2), version(1)] })]
+      const user = userEvent.setup()
+      open('?file=f1')
+      await user.click(await screen.findByRole('button', { name: 'History' }))
+      turn(390)
+      const old = await screen.findByRole('button', { name: /Version 1/ })
+      await user.click(old)
+      expect(old).not.toBeVisible()
+      expect(await screen.findByRole('region', { name: 'Preview' })).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'All versions' }))
+      expect(old).toBeVisible()
+      turn(1440)
+      expect(screen.getByRole('button', { name: /Version 1/, current: true })).toBeVisible()
+    } finally {
+      window.innerWidth = width
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps the text of every open file when another one is shown', async () => {

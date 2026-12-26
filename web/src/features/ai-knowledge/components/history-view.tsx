@@ -1,12 +1,13 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
-import { GitCompareArrows, RotateCcw, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowLeft, GitCompareArrows, RotateCcw, X } from 'lucide-react'
 
 import { TextCompare, useComparison } from '@/components/document-workspace/text-compare'
 import { StateWord } from '@/components/document-workspace/document-tree'
 import { TextPreview } from '@/components/document-workspace/text-preview'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -17,7 +18,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState, ErrorState } from '@/features/shared'
-import { formatDateSafe } from '@/lib/format-date'
+import { FilterSelect } from '@/features/shared/components/filter-select'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { formatDateTime } from '@/lib/app-locale'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 
@@ -36,7 +39,10 @@ function useText(fileId: string, id: string, draftText: string) {
   return id === DRAFT ? { text: draftText, error: undefined } : { text: data?.text, error }
 }
 
-/** The versions of a file, one read or two compared. `actions` puts buttons in the page header. */
+/**
+ * The versions of a file, one read or two compared; on a phone the list and the
+ * text are one screen each. `actions` puts buttons in the page header.
+ */
 export function HistoryView({
   file,
   draftText,
@@ -58,12 +64,27 @@ export function HistoryView({
   const [picked, setPicked] = useState<string>(versions[0]?.id ?? '')
   const [pair, setPair] = useState<{ left: string; right: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const phone = useIsMobile()
+  const [reading, setReading] = useState(false)
+  const [writer, setWriter] = useState('')
+  const [wanted, setWanted] = useState('')
+  const [missing, setMissing] = useState('')
+  const [jumps, setJumps] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (jumps > 0)
+      list.current?.querySelector('[aria-current=true]')?.scrollIntoView?.({ block: 'center' })
+  }, [jumps])
 
-  // The version in use and the one that waits stay in the list however old they are.
-  const rows = versions.filter(
-    (v, i) => i < shown || v.id === file.in_use?.id || v.id === file.waiting?.id
-  )
-  const left = versions.length - rows.length
+  const writers = [...new Map(versions.map((v) => [v.author?.id ?? '', v])).values()]
+    .filter((v) => v.author?.name)
+    .map((v) => ({ value: v.author?.id ?? '', label: personName(t, v) }))
+  const theirs = writer ? versions.filter((v) => v.author?.id === writer) : versions
+  // The one that is read, the one in use and the one that waits stay in the
+  // list however old they are.
+  const kept = [picked, file.in_use?.id, file.waiting?.id]
+  const rows = theirs.filter((v, i) => i < shown || kept.includes(v.id))
+  const left = theirs.length - rows.length
   const current = versions.find((v) => v.id === picked)
   const inUse = file.in_use
   const against = inUse && inUse.id !== picked ? inUse : versions.find((v) => v.id !== picked)
@@ -71,6 +92,17 @@ export function HistoryView({
 
   const versionName = (v: KnowledgeVersion) =>
     t('settings.ai.knowledge.version', 'Version {version}', { version: v.version })
+
+  const goTo = (e: FormEvent) => {
+    e.preventDefault()
+    const found = versions.find((v) => String(v.version) === wanted.trim())
+    setMissing(found || wanted.trim() === '' ? '' : wanted.trim())
+    if (!found) return
+    setWriter('')
+    setPicked(found.id)
+    setReading(true)
+    setJumps((n) => n + 1)
+  }
 
   const restore = async (v: KnowledgeVersion) => {
     setBusy(true)
@@ -83,7 +115,7 @@ export function HistoryView({
 
   const buttons = (
     <>
-      {!pair && current && against && (
+      {!pair && current && against && (!phone || reading) && (
         <Button variant="outline" onClick={() => setPair({ left: against.id, right: current.id })}>
           <GitCompareArrows aria-hidden />
           {against.id === inUse?.id
@@ -91,7 +123,7 @@ export function HistoryView({
             : t('settings.ai.knowledge.history.compare', 'Compare')}
         </Button>
       )}
-      {onRestore && target && (
+      {onRestore && target && (pair || !phone || reading) && (
         <Button variant="outline" disabled={busy} onClick={() => void restore(target)}>
           <RotateCcw aria-hidden />
           {t('settings.ai.knowledge.history.restore', 'Restore version {version}', {
@@ -99,12 +131,19 @@ export function HistoryView({
           })}
         </Button>
       )}
-      <Button variant="outline" onClick={() => (pair ? setPair(null) : onClose())}>
-        <X aria-hidden />
-        {pair
-          ? t('settings.ai.knowledge.history.closeCompare', 'Close compare')
-          : t('settings.ai.knowledge.history.close', 'Close')}
-      </Button>
+      {phone && reading && !pair ? (
+        <Button variant="outline" onClick={() => setReading(false)}>
+          <ArrowLeft aria-hidden />
+          {t('settings.ai.knowledge.history.list', 'All versions')}
+        </Button>
+      ) : (
+        <Button variant="outline" onClick={() => (pair ? setPair(null) : onClose())}>
+          <X aria-hidden />
+          {pair
+            ? t('settings.ai.knowledge.history.closeCompare', 'Close compare')
+            : t('settings.ai.knowledge.history.close', 'Close')}
+        </Button>
+      )}
     </>
   )
 
@@ -140,24 +179,64 @@ export function HistoryView({
   return (
     <>
       {actions(buttons)}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] max-md:grid-cols-1 max-md:overflow-auto">
-        <div className="min-h-0 overflow-auto border-e p-2 max-md:overflow-visible max-md:border-e-0 max-md:border-b">
-          <p className="px-2 py-1 text-dense font-semibold">
-            {t(
-              'settings.ai.knowledge.history.count',
-              '{count, plural, one {# version} other {# versions}}',
-              {
-                count: versions.length,
-              }
-            )}
-          </p>
-          <ul>
+      <div
+        hidden={phone && reading}
+        className="flex flex-wrap items-center gap-2 border-b px-4 py-1.5 text-dense"
+      >
+        <span className="me-1 font-semibold">
+          {t(
+            'settings.ai.knowledge.history.count',
+            '{count, plural, one {# version} other {# versions}}',
+            { count: versions.length }
+          )}
+        </span>
+        {versions.length > PAGE && (
+          <form onSubmit={goTo} className="flex items-center gap-2">
+            <Input
+              role="searchbox"
+              inputMode="numeric"
+              aria-label={t('settings.ai.knowledge.history.goTo', 'Go to version')}
+              placeholder={t('settings.ai.knowledge.history.goTo', 'Go to version')}
+              value={wanted}
+              onChange={(e) => {
+                setWanted(e.target.value)
+                setMissing('')
+              }}
+              className="w-36"
+            />
+            <span role="status" className="text-destructive">
+              {missing &&
+                t('settings.ai.knowledge.history.noSuch', 'No version {version}', {
+                  version: toDisplayText(missing),
+                })}
+            </span>
+          </form>
+        )}
+        {writers.length > 1 && (
+          <FilterSelect
+            label={t('settings.ai.knowledge.history.writer', 'Written by')}
+            allLabel={t('settings.ai.knowledge.history.everyone', 'Everyone')}
+            value={writer}
+            options={writers}
+            onChange={setWriter}
+          />
+        )}
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] max-md:grid-cols-1">
+        <div
+          hidden={phone && reading}
+          className="min-h-0 overflow-auto border-e p-2 max-md:border-e-0"
+        >
+          <ul ref={list}>
             {rows.map((v) => (
               <li key={v.id}>
                 <button
                   type="button"
                   aria-current={v.id === picked ? 'true' : undefined}
-                  onClick={() => setPicked(v.id)}
+                  onClick={() => {
+                    setPicked(v.id)
+                    setReading(true)
+                  }}
                   className={cn(
                     'flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     v.id === picked ? 'bg-accent' : 'hover:bg-accent'
@@ -167,7 +246,7 @@ export function HistoryView({
                   <span className="grid min-w-0 flex-1">
                     <span className="truncate text-dense">{personName(t, v)}</span>
                     <span className="text-cap text-muted-foreground">
-                      {formatDateSafe(v.created_at)}
+                      {formatDateTime(v.created_at)}
                     </span>
                   </span>
                   <StateWord state={versionWord(t, v)} />
@@ -184,7 +263,7 @@ export function HistoryView({
             </Button>
           )}
         </div>
-        {current && <VersionText fileId={file.id} version={current} />}
+        {current && (!phone || reading) && <VersionText fileId={file.id} version={current} />}
       </div>
     </>
   )
@@ -223,7 +302,7 @@ export function VersionText({ fileId, version }: { fileId: string; version: Know
       tabIndex={0}
       role="region"
       aria-label={t('components.documents.preview', 'Preview')}
-      className="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:overflow-visible max-md:px-4"
+      className="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-md:px-4"
     >
       {notes.map((n, i) => (
         <p key={i} className="mb-3 text-dense text-st-accepted-fg">
