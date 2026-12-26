@@ -1331,6 +1331,8 @@ Every settings page is built from the same parts (`@/features/shared`):
   `label`) and the page shows one. Its tabs' panels take `keep`, so a tab keeps
   its typed text. Save goes through the sections one at a time and stops at the
   first that fails or is answered No; one wrong value saves nothing and is shown.
+  A section's `onSave` answers true once it is stored; a save that asks first uses
+  `useSaveQuestion`; `check` names what is missing.
 - **`DangerZone`** is the last section, with one `DangerZoneItem` row per
   action: a ghost button with a destructive icon, a destructive
   `ConfirmDialog`, `typeToConfirm` for what cannot be undone. The red is on

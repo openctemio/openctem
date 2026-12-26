@@ -94,7 +94,7 @@ export function RetestSettingsSection() {
   const set = (patch: Partial<RetestForm>) => current && setForm({ ...current, ...patch })
 
   const save = async () => {
-    if (!current || interval === null || cap === null) return
+    if (!current || interval === null || cap === null) return false
     setSaving(true)
     setSaveError(null)
     try {
@@ -107,10 +107,12 @@ export function RetestSettingsSection() {
       await mutate(res, { revalidate: false })
       setForm(null)
       toast.success(t('settings.retest.saved'))
+      return true
     } catch (err) {
       const msg = getErrorMessage(err, t('settings.retest.saveError'))
       setSaveError(msg)
       toast.error(msg)
+      return false
     } finally {
       setSaving(false)
     }
@@ -192,7 +194,7 @@ export function RetestSettingsSection() {
           dirty={dirty}
           saving={saving}
           saveDisabled={interval === null || cap === null}
-          onSave={() => void save()}
+          onSave={save}
           onDiscard={() => {
             setForm(null)
             setSaveError(null)

@@ -90,8 +90,8 @@ const TEST_MESSAGE: Record<AITestCode, string> = {
 export interface AISourceCardProps {
   settings: AISettings
   canEdit: boolean
-  /** Called with the saved settings. */
-  onSaved: (next: AISettings) => void
+  /** Called with the saved settings; the card is saving until they are shown. */
+  onSaved: (next: AISettings) => unknown
 }
 
 /**
@@ -216,27 +216,17 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   const values = (): AISettingsPatch =>
     own ? { source, ...connection(), model: model.trim() } : { source }
 
+  /** Says at each field what is missing; the save bar then goes to the first. */
+  const check = () => {
+    if (incomplete) errors.showAll()
+    return !incomplete
+  }
   const save = async () => {
-    if (incomplete) {
-      errors.showAll()
-      const at = missing.provider
-        ? 'provider'
-        : missing.address
-          ? choice.preset
-            ? 'part'
-            : 'base-url'
-          : missing.key
-            ? 'key'
-            : missing.model
-              ? 'model'
-              : ''
-      if (at) document.getElementById(`${id}-${at}`)?.focus()
-      return
-    }
+    if (!check()) return false
     setSaving(true)
     try {
       const next = await updateAISettings(values())
-      onSaved(next)
+      await onSaved(next)
       const saved = t('settings.ai.source.saved', 'AI source saved')
       if (next.permissions_ended?.length)
         toast.success(saved, {
@@ -246,12 +236,14 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
           ),
         })
       else toast.success(saved)
+      return true
     } catch (err) {
       toast.error(
         err instanceof ApiClientError && err.code === 'AI_ADDRESS_REFUSED'
           ? t('settings.ai.source.test.blocked_address', TEST_MESSAGE.blocked_address)
           : getErrorMessage(err)
       )
+      return false
     } finally {
       setSaving(false)
     }
@@ -600,7 +592,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
             dirty={dirty}
             saving={saving}
             saveDisabled={own && !validDraft(advanced)}
-            onSave={() => void save()}
+            check={check}
+            onSave={save}
             onDiscard={reset}
           />
         )}

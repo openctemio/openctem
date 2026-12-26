@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime } from '@/features/shared'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useSaveQuestion } from '@/features/shared/lib/use-save-question'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import {
@@ -100,7 +101,7 @@ export function AIUseCasesSection({
   const items = useMemo(() => data?.items ?? [], [data])
   const [drafts, setDrafts] = useState<Drafts>({})
   const [saving, setSaving] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const question = useSaveQuestion()
 
   useEffect(() => {
     const next: Drafts = {}
@@ -137,21 +138,22 @@ export function AIUseCasesSection({
         { revalidate: true }
       )
       toast.success(t('settings.ai.useCases.saved', 'Use cases saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
       await mutate()
+      return false
     } finally {
       setSaving(false)
     }
   }
 
-  const onSave = () => {
-    if (!dirty || saving || !valid) return
+  const onSave = async () => {
+    if (!dirty || saving || !valid) return false
     if (widens) {
-      setConfirm(true)
-      return
+      return question.ask(save)
     }
-    void save()
+    return save()
   }
 
   const disabled = !canEdit || saving
@@ -370,18 +372,13 @@ export function AIUseCasesSection({
         )}
 
         <ConfirmDialog
-          open={confirm}
-          onOpenChange={setConfirm}
+          {...question.dialog}
           title={t('settings.ai.useCases.confirmTitle', 'Let AI do more?')}
           desc={t(
             'settings.ai.useCases.confirmDesc',
             'Results will apply without a person, or more data will go to the AI provider. You may be asked to sign in again. Owners and administrators are told, and the change is recorded in the audit log.'
           )}
           confirmText={t('settings.ai.useCases.confirm', 'Save')}
-          handleConfirm={async () => {
-            await save()
-            setConfirm(false)
-          }}
         />
       </CardContent>
     </Card>

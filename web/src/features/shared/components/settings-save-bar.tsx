@@ -30,7 +30,6 @@ function ScopedSection(props: SettingsSaveBarProps) {
   const scope = use(SaveScopeContext)!
   const id = useId()
   const at = useRef<HTMLSpanElement>(null)
-  const submit = useRef<HTMLButtonElement>(null)
   const latest = useRef(props)
   useLayoutEffect(() => {
     latest.current = props
@@ -43,21 +42,14 @@ function ScopedSection(props: SettingsSaveBarProps) {
       id,
       { dirty, saving, saveDisabled, label, changes, error },
       {
-        save: () => {
-          const now = latest.current
-          if (now.form) submit.current?.click()
-          else now.onSave?.()
-        },
+        save: async () => (await latest.current.onSave?.()) === true,
         discard: () => latest.current.onDiscard(),
+        check: () => latest.current.check?.() ?? true,
         at,
       }
     )
   }, [scope, id, dirty, saving, saveDisabled, label, changes, error])
   useEffect(() => () => scope.leave(id), [scope, id])
 
-  return (
-    <span ref={at} hidden>
-      {props.form && <button ref={submit} type="submit" form={props.form} tabIndex={-1} />}
-    </span>
-  )
+  return <span ref={at} hidden />
 }

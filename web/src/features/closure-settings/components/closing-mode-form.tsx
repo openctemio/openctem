@@ -39,6 +39,8 @@ interface ClosingModeFormProps {
   formId: string
   onSaved?: (saved: ClosureSettings) => unknown
   onStatusChange?: (status: ClosingModeFormStatus) => void
+  /** The outcome of a submit, once the saved values are shown. */
+  onResult?: (saved: boolean) => void
 }
 
 const MODE_COPY: Record<ClosingMode, [string, string]> = {
@@ -64,6 +66,7 @@ export function ClosingModeForm({
   formId,
   onSaved,
   onStatusChange,
+  onResult,
 }: ClosingModeFormProps) {
   const { t, locale } = useTranslation()
   const inForce = { mode: effectiveMode(initial), critical_auto_close: initial.critical_auto_close }
@@ -88,6 +91,7 @@ export function ClosingModeForm({
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!dirty) return
+    let done = false
     try {
       setSubmitting(true)
       const saved = await updateClosureSettings(
@@ -103,6 +107,7 @@ export function ClosingModeForm({
           : t('settings.closing.saved', 'Closing mode saved')
       )
       await onSaved?.(saved)
+      done = true
     } catch (err) {
       if (isConflict(err)) {
         toast.error(
@@ -116,6 +121,7 @@ export function ClosingModeForm({
       }
     } finally {
       setSubmitting(false)
+      onResult?.(done)
     }
   }
 

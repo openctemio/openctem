@@ -17,14 +17,24 @@ export interface SettingsSaveBarProps {
   dirty: boolean
   /** A save is running. */
   saving?: boolean
-  /** Save the changes (a button click or Ctrl/⌘+S). */
-  onSave?: () => void
+  /**
+   * Save the changes (a button click or Ctrl/⌘+S). In a SettingsSaveScope it
+   * answers true once they are stored and shown, and false after an error or a
+   * No (`useSaveQuestion`): anything but true stops the sections after it.
+   */
+  onSave?: () => unknown
   /** Drop the changes and show the saved values again. */
   onDiscard: () => void
-  /** Submit this form id instead of calling onSave (a page that owns a <form>). */
+  /** Submit this form id instead of calling onSave (a page that owns a <form>, not in a scope). */
   form?: string
   /** Save is refused (e.g. invalid input); the bar stays, the button is disabled. */
   saveDisabled?: boolean
+  /**
+   * In a SettingsSaveScope: shows at the fields what is missing, and returns
+   * false when something is. Asked of every changed section before the first is
+   * saved; the scope then goes to the first field marked wrong.
+   */
+  check?: () => boolean
   /**
    * The names of the settings that changed ("Organization name", "Time
    * zone"): the bar counts them and lists them under "What changes".

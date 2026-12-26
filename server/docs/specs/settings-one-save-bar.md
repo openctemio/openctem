@@ -18,8 +18,10 @@ show two bars. It is solved when a page has one bar and no tab loses text.
 - **R3.** Save stores every changed section, one after the other. When one asks a
   question, the next waits for the answer. After a No or an error the rest is not
   sent, and every text is kept.
-- **R4.** While one value cannot be saved, Save sends nothing: it opens that
-  value's tab and goes to the field.
+  Each section says itself when it is stored; nothing is timed. The tab of the
+  section that stopped is opened.
+- **R4.** While one value is wrong or missing, Save sends nothing: it opens that
+  value's tab, says what is wrong and goes to the field.
 - **R5.** Discard drops the changes of every section. Leaving the page asks once.
 
 ## Acceptance scenarios
@@ -33,10 +35,11 @@ show two bars. It is solved when a page has one bar and no tab loses text.
    - Then the second section is sent after the first is stored
 3. **An error in the first** (R3)
    - Then the second is not sent, and both texts are kept
+   - A section stored before the error is no longer listed under "What changes"
 4. **A change that asks** (R3)
    - When the answer is No
    - Then nothing is sent
-5. **A wrong value in another tab** (R4)
+5. **A wrong or missing value in another tab** (R4)
    - Then nothing is sent, that tab opens and the field has the focus
 
 ## Permissions and isolation
@@ -64,4 +67,5 @@ settings page: "You have unsaved changes", "What changes", Discard, Save changes
 | Requirement | Test |
 |---|---|
 | R1 to R5 | web `settings-save-scope.test.tsx` |
-| R2 | web `ai-settings-page.test.tsx` (a typed limit survives a change of tab) |
+| R2 to R4 | web `ai-settings-page.test.tsx` (tabs, the source and a limit in one Save, an incomplete source) |
+| R1, R3 on Finding lifecycle | web `closure-settings/__tests__/one-save-bar.test.tsx` |

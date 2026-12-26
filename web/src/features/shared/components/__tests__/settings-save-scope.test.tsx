@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useSaveQuestion } from '../../lib/use-save-question'
 import { SettingsSaveBar } from '../settings-save-bar'
 import { SettingsSaveScope } from '../settings-save-scope'
 
@@ -31,14 +32,16 @@ function Section({
   const [saved, setSaved] = useState('')
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const question = useSaveQuestion()
   const save = async () => {
     setSaving(true)
     try {
       await put(draft)
       setSaved(draft)
+      return true
     } catch {
       // The section says what went wrong and keeps the draft.
+      return false
     } finally {
       setSaving(false)
     }
@@ -51,10 +54,10 @@ function Section({
         aria-invalid={!valid(draft)}
         onChange={(e) => setDraft(e.target.value)}
       />
-      {asking && (
+      {question.dialog.open && (
         <>
-          <button onClick={() => (setAsking(false), void save())}>Yes, {name}</button>
-          <button onClick={() => setAsking(false)}>No, {name}</button>
+          <button onClick={() => void question.dialog.handleConfirm()}>Yes, {name}</button>
+          <button onClick={() => question.dialog.onOpenChange(false)}>No, {name}</button>
         </>
       )}
       <SettingsSaveBar
@@ -63,7 +66,7 @@ function Section({
         dirty={draft !== saved}
         saving={saving}
         saveDisabled={!valid(draft)}
-        onSave={() => (ask ? setAsking(true) : void save())}
+        onSave={() => (ask ? question.ask(save) : save())}
         onDiscard={() => setDraft(saved)}
       />
     </section>
@@ -150,6 +153,40 @@ describe('SettingsSaveScope', () => {
     // Taking the failed text back by hand saves nothing by itself.
     type('A', '')
     expect(b).not.toHaveBeenCalled()
+  })
+
+  it('waits as long as a save takes, also when its values show later', async () => {
+    let stored = (_: boolean) => {}
+    function Slow() {
+      const [draft, setDraft] = useState('')
+      return (
+        <>
+          <input aria-label="Slow" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <SettingsSaveBar
+            label="Slow"
+            // Never clean by itself: only the answer counts.
+            dirty={draft !== ''}
+            onSave={() => new Promise<boolean>((done) => (stored = done))}
+            onDiscard={() => setDraft('')}
+          />
+        </>
+      )
+    }
+    const b = vi.fn().mockResolvedValue(undefined)
+    render(
+      <SettingsSaveScope>
+        <Slow />
+        <Section name="B" put={b} />
+      </SettingsSaveScope>
+    )
+    type('Slow', 'a')
+    type('B', 'b')
+    await saveAll()
+    await act(() => new Promise((done) => setTimeout(done, 200)))
+    expect(b).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled()
+    await act(async () => stored(true))
+    await waitFor(() => expect(b).toHaveBeenCalledWith('b'))
   })
 
   it('waits for the question of a section, and a No saves nothing', async () => {
@@ -248,6 +285,6 @@ describe('SettingsSaveScope', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Two' }))
     await saveAll()
     await waitFor(() => expect(screen.getByLabelText('A')).toBeVisible())
-    await waitFor(() => expect(screen.getByLabelText('A')).toHaveFocus())
+    expect(screen.getByLabelText('A')).toHaveFocus()
   })
 })

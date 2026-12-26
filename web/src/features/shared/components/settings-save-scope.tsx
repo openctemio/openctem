@@ -13,13 +13,14 @@
 import {
   createContext,
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { SettingsSaveBarView, type SettingsSaveBarProps } from './settings-save-bar-view'
 
@@ -35,8 +36,11 @@ export interface SaveSectionState {
 }
 
 export interface SaveSection {
-  save: () => void
+  /** True once the section is stored; false after an error or a No. */
+  save: () => Promise<boolean>
   discard: () => void
+  /** False when something is missing; the section then shows it at its fields. */
+  check: () => boolean
   /** Where the section is on the page. */
   at: RefObject<HTMLElement | null>
 }
@@ -48,27 +52,35 @@ interface Scope {
 
 export const SaveScopeContext = createContext<Scope | null>(null)
 
-/** Opens the section's tab when another one is open (a press, so focus stays). */
+/**
+ * Opens the section's tab when another one is open (a press, so focus stays).
+ * The panel is on the page when this returns.
+ */
 function reveal(section: SaveSection | undefined) {
   const panel = section?.at.current?.closest<HTMLElement>('[role="tabpanel"][hidden]')
   const tab = panel?.getAttribute('aria-labelledby')
-  if (tab) {
+  if (!tab) return
+  flushSync(() => {
     document
       .getElementById(tab)
       ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
-  }
+  })
 }
-
-/** Long enough for a tab to open, or for a save to begin. */
-const SETTLED_MS = 50
 
 export function SettingsSaveScope({ children }: { children: ReactNode }) {
   const [states, setStates] = useState<Record<string, SaveSectionState>>({})
   const sections = useRef(new Map<string, SaveSection>())
-  /** The sections still to save, the running one first. */
-  const [queue, setQueue] = useState<string[]>([])
-  /** The first of the queue has begun to save (a question may come before). */
-  const began = useRef(false)
+  const latest = useRef(states)
+  useLayoutEffect(() => {
+    latest.current = states
+  })
+  /** The section being saved. A new object per Save, so an old answer is ignored. */
+  const [turn, setTurn] = useState<{ id?: string } | null>(null)
+  const current = useRef(turn)
+  const begin = useCallback((next: { id?: string } | null) => {
+    current.current = next
+    setTurn(next)
+  }, [])
 
   const scope = useMemo<Scope>(
     () => ({
@@ -85,62 +97,59 @@ export function SettingsSaveScope({ children }: { children: ReactNode }) {
       leave: (id) => {
         sections.current.delete(id)
         setStates(({ [id]: _gone, ...rest }) => rest)
-        setQueue((q) => (q.includes(id) ? [] : q))
+        // Its answer will not come.
+        if (current.current?.id === id) begin(null)
       },
     }),
-    []
+    [begin]
   )
-
-  const start = useCallback((ids: string[]) => {
-    began.current = false
-    setQueue(ids)
-    const section = ids[0] ? sections.current.get(ids[0]) : undefined
-    if (!section) return
-    section.save()
-    // Nothing began: it asks or complains, so its tab has to be the open one.
-    setTimeout(() => !began.current && reveal(section), SETTLED_MS)
-  }, [])
-
-  // One section at a time, so its question and its error stand alone. The next
-  // begins only when the one before was saved: not after a No, nor an error.
-  const head = queue[0]
-  const running = head ? states[head] : undefined
-  useEffect(() => {
-    if (!head) return
-    if (running?.saving) {
-      began.current = true
-      return
-    }
-    if (!began.current) return
-    if (running?.dirty) start([])
-    else start(queue.slice(1).filter((id) => states[id]?.dirty))
-  }, [head, running?.saving, running?.dirty, queue, states, start])
 
   const dirty = Object.keys(states).filter((id) => states[id]!.dirty)
   const all = dirty.map((id) => states[id]!)
-  const wrong = dirty.find((id) => states[id]!.saveDisabled)
   const counted = all.every((s) => s.changes !== '')
 
-  const saveAll = () => {
-    if (!wrong) {
-      start(dirty)
-      return
-    }
-    // Everything or nothing: go to the value that cannot be saved.
+  /** Everything or nothing: is a value wrong, go to it. */
+  const goToWrong = (): boolean => {
+    let wrong: string | undefined
+    flushSync(() => {
+      wrong = dirty.find(
+        (id) => states[id]!.saveDisabled || sections.current.get(id)?.check() === false
+      )
+    })
+    if (!wrong) return false
     const section = sections.current.get(wrong)
     reveal(section)
-    setTimeout(() => {
-      const box = section?.at.current?.parentElement
-      box?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-    }, SETTLED_MS)
+    const box = section?.at.current?.parentElement
+    box?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    return true
+  }
+
+  // One section at a time, so its question and its error stand alone. The next
+  // begins only when the one before says that it is stored.
+  const saveAll = async () => {
+    if (current.current || goToWrong()) return
+    const mine: { id?: string } = {}
+    begin(mine)
+    for (const id of dirty) {
+      const section = sections.current.get(id)
+      if (!section || !latest.current[id]?.dirty) continue
+      mine.id = id
+      const saved = await section.save()
+      if (current.current !== mine) return
+      if (!saved) {
+        reveal(section)
+        break
+      }
+    }
+    begin(null)
   }
 
   const props: SettingsSaveBarProps = {
     dirty: dirty.length > 0,
-    saving: all.some((s) => s.saving),
+    saving: turn !== null || all.some((s) => s.saving),
     onSave: saveAll,
     onDiscard: () => {
-      start([])
+      begin(null)
       for (const id of dirty) sections.current.get(id)?.discard()
     },
     changes: all.flatMap((s) => (s.changes ? s.changes.split('\n') : s.label ? [s.label] : [])),
