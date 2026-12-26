@@ -235,6 +235,21 @@ func TestListFindings_CarriesNoDetails(t *testing.T) {
 	}
 }
 
+// A kind nobody decided to share is closed for the typed reason and the count
+// too, and says so before anything is asked for.
+func TestGetFinding_ClosedKindsAreNotAvailable(t *testing.T) {
+	for _, source := range []vulnerability.FindingSource{
+		vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel,
+		vulnerability.FindingSourceRedTeam, vulnerability.FindingSourceBugBounty,
+	} {
+		h, _, d := detailsHandler(t, source)
+		out, failed := callAs(t, h, mcpoauthapp.DetailsAllowed, "get_finding", withAll)
+		if failed || out["details_available"] != false || out["details_tool"] != nil || len(d.parts) != 0 {
+			t.Errorf("%s: %v", source, out)
+		}
+	}
+}
+
 // The assistant of the console reads as the person's session; its answers go
 // to a model connection with its own switch.
 func TestSessionTools_RefuseDetails(t *testing.T) {

@@ -3,6 +3,9 @@ package findingdetails
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -81,26 +84,65 @@ func (d Details) reason(part string) Reason {
 	return ""
 }
 
+// declaredSources are the sources the domain declares, also the old names that
+// AllFindingSources leaves out.
+func declaredSources(t *testing.T) []vulnerability.FindingSource {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "pkg", "domain", "vulnerability", "value_objects.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []vulnerability.FindingSource
+	for _, m := range regexp.MustCompile(`(?m)^\tFindingSource\w+\s+FindingSource = "(\w+)"`).FindAllStringSubmatch(string(b), -1) {
+		out = append(out, vulnerability.FindingSource(m[1]))
+	}
+	for _, s := range vulnerability.AllFindingSources() {
+		if !slices.Contains(out, s) {
+			t.Fatalf("%s is not among the declared sources that were read: %v", s, out)
+		}
+	}
+	return out
+}
+
 func TestRead_WhatEachKindGives(t *testing.T) {
 	rec := exchange("<h1>Admin</h1>")
 	rec.Package = &evidencedom.PackageFacts{Ecosystem: "npm", Name: "left", Installed: "1.0.0", Fixed: []string{"1.2.0"}}
-	for source, want := range map[vulnerability.FindingSource]struct {
+	type gives struct {
 		description, place, request, code, pack bool
 		reason                                  Reason
-	}{
-		vulnerability.FindingSourceDAST:      {description: true, place: true, request: true},
-		vulnerability.FindingSourceEASM:      {description: true, place: true, request: true},
-		vulnerability.FindingSourceVA:        {description: true, place: true, request: true, pack: true},
-		vulnerability.FindingSourceSAST:      {description: true, place: true, code: true},
-		vulnerability.FindingSourceIaC:       {description: true, place: true, code: true},
-		vulnerability.FindingSourceSCA:       {description: true, place: true, pack: true},
-		vulnerability.FindingSourceContainer: {description: true, place: true, pack: true},
-		vulnerability.FindingSourceManual:    {description: true, place: true, request: true, code: true, pack: true},
-		vulnerability.FindingSourceSecret:    {place: true, reason: ReasonSecretFinding},
-		vulnerability.FindingSourcePentest:   {reason: ReasonNotShared},
-		vulnerability.FindingSourceRedTeam:   {reason: ReasonNotShared},
-		vulnerability.FindingSourceBugBounty: {reason: ReasonNotShared},
-	} {
+	}
+	open := gives{description: true, place: true, request: true, code: true, pack: true}
+	wants := map[vulnerability.FindingSource]gives{
+		vulnerability.FindingSourceDAST:        {description: true, place: true, request: true},
+		vulnerability.FindingSourceEASM:        {description: true, place: true, request: true},
+		vulnerability.FindingSourceVA:          {description: true, place: true, request: true, pack: true},
+		vulnerability.FindingSourceSAST:        {description: true, place: true, code: true},
+		vulnerability.FindingSourceIaC:         {description: true, place: true, code: true},
+		vulnerability.FindingSourceSCA:         {description: true, place: true, pack: true},
+		vulnerability.FindingSourceContainer:   {description: true, place: true, pack: true},
+		vulnerability.FindingSourceManual:      open,
+		vulnerability.FindingSourceCSPM:        open,
+		vulnerability.FindingSourceRASP:        open,
+		vulnerability.FindingSourceWAF:         open,
+		vulnerability.FindingSourceSIEM:        open,
+		vulnerability.FindingSourceAudit:       open,
+		vulnerability.FindingSourceExternal:    open,
+		vulnerability.FindingSourceVendor:      open,
+		vulnerability.FindingSourceSARIF:       {description: true, place: true, code: true},
+		vulnerability.FindingSourceSCATool:     {description: true, place: true, pack: true},
+		vulnerability.FindingSourceIncident:    {reason: ReasonNotShared},
+		vulnerability.FindingSourceThreatIntel: {reason: ReasonNotShared},
+		vulnerability.FindingSourceSecret:      {place: true, reason: ReasonSecretFinding},
+		vulnerability.FindingSourcePentest:     {reason: ReasonNotShared},
+		vulnerability.FindingSourceRedTeam:     {reason: ReasonNotShared},
+		vulnerability.FindingSourceBugBounty:   {reason: ReasonNotShared},
+	}
+	for _, source := range declaredSources(t) {
+		want, ok := wants[source]
+		if !ok {
+			t.Errorf("%s: say here what a finding of this source gives", source)
+			continue
+		}
 		t.Run(string(source), func(t *testing.T) {
 			d := read(t, finding(t, source), rec)
 			e := Texts{}
@@ -127,7 +169,8 @@ func TestRead_WhatEachKindGives(t *testing.T) {
 
 // A leaked secret and a shared-with-nobody finding are not even read.
 func TestRead_ClosedKindsAreNotRead(t *testing.T) {
-	for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSecret, vulnerability.FindingSourcePentest, vulnerability.FindingSourceRedTeam, vulnerability.FindingSourceBugBounty} {
+	for _, source := range []vulnerability.FindingSource{vulnerability.FindingSourceSecret, vulnerability.FindingSourcePentest, vulnerability.FindingSourceRedTeam,
+		vulnerability.FindingSourceBugBounty, vulnerability.FindingSourceIncident, vulnerability.FindingSourceThreatIntel} {
 		st := &store{rec: exchange("x")}
 		if d, err := NewService(st).Read(context.Background(), finding(t, source), Parts); err != nil || st.reads != 0 || len(d.LeftOut) == 0 {
 			t.Errorf("%s: %+v %v, %d reads", source, d, err, st.reads)
@@ -149,7 +192,11 @@ func TestRead_FindingOfACampaign(t *testing.T) {
 func TestRead_NoCodeOfASecret(t *testing.T) {
 	bySource, byType := finding(t, vulnerability.FindingSourceSecret), finding(t, vulnerability.FindingSourceSAST)
 	byType.SetFindingType(vulnerability.FindingTypeSecret)
-	for name, f := range map[string]*vulnerability.Finding{"source": bySource, "type": byType} {
+	// Another kind of finding with a secret on record.
+	byFact := finding(t, vulnerability.FindingSourceSAST)
+	byFact.SetFindingType(vulnerability.FindingTypeVulnerability)
+	byFact.SetSecretType("api_key")
+	for name, f := range map[string]*vulnerability.Finding{"source": bySource, "type": byType, "secret type": byFact} {
 		f.SetSnippet("password = " + login)
 		f.SetDescription("found " + login)
 		d := read(t, f, exchange(login))
