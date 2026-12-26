@@ -64,6 +64,14 @@ once, and jobs should follow the answer.
 - **R16.** A change to another field never sets back an answer given meanwhile.
   Of two answers at once the later one stands, both are in the audit log, and
   the revision of the pool never goes back.
+- **R17.** An automatic retest that finds nothing on an internal target is
+  inconclusive, with the reason, when its network path differs from the path of
+  the scan that last saw the finding, or when either is not known.
+- **R18.** A retest a person started keeps its result in that case, and its
+  reason on the timeline begins with a sentence that the path differs or is not
+  known, and that this does not prove a fix.
+- **R19.** R17 and R18 compare as R9 and R10 do: public targets are not
+  compared, and nothing changes in an organization that never had a proxy pool.
 
 ## Acceptance scenarios
 
@@ -124,6 +132,16 @@ once, and jobs should follow the answer.
 25. **Two people** (R16): Given one person opened the pool before another
     answered, when the first saves a new name, then the answer stays. When both
     answer, then the later answer stands with a new revision.
+26. **Automatic retest, another path** (R17): Given a finding on an internal
+    address last seen directly, when an automatic retest through a pool that
+    leads into the network finds nothing, then the result is inconclusive and the
+    finding stays open.
+27. **Person's retest, another path** (R18): Then the result is as before, and
+    the timeline says that the path differs.
+28. **Path not known** (R17, R18): Then the same, and the text says "not known".
+29. **Never a pool** (R19): Then nothing changes, also without recorded paths.
+30. **Still there** (R17): Given another path, when the retest finds the problem
+    again, then the finding is still vulnerable.
 
 ## Permissions and isolation
 
@@ -190,3 +208,4 @@ once, and jobs should follow the answer.
 | R13, R14 | `TestProxyPools_AnswerBeforeUse`, `TestNeedsReachConfirm` |
 | R15 | `TestProxyPoolReachNotices_DB`, `TestNotifyUnanswered` |
 | R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB`, `TestProxyPools_ListCheckedAgainstAnotherAnswer_DB` |
+| R17, R18, R19 | `TestRetestDB_AnotherNetworkPathProvesNoFix` |

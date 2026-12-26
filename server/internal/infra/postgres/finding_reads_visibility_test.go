@@ -494,6 +494,7 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.selectQuery":                            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.selectQueryForEnrichment":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRetestRepository.ListAutoCandidates":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"FindingRetestRepository.NetworkPath":                      "system: a retest compares the network path of its jobs with that of the last sighting; tenant-scoped, returns same, different or unknown, nothing to a person",
 	"FindingRetestRepository.Settle":                           "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingSLARestartRepository.LoadRegressionCandidates":     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingSLARestartRepository.SLAClock":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

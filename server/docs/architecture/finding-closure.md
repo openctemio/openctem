@@ -102,7 +102,8 @@ Unknown on either side counts as different. The finding keeps its status and
 its "last seen" state, nothing is proposed, and its timeline says why, at most once
 in 30 days for each reason: `checks_changed`, `checks_unknown`, `place_not_covered`,
 `rules_changed` or `rules_unknown`. A retest of the finding, or a scan with the
-settings that found it, settles it. Finished reports are deleted after 30 days,
+settings that found it, settles it; an automatic retest on another network path
+does not ([continuous-retest.md](continuous-retest.md)). Finished reports are deleted after 30 days,
 so a finding last seen longer ago than that has no job to compare
 (`checks_unknown`): a scan that runs less than once a month does not close it.
 Its timeline says so only when the run reported the asset; without that, nothing links the

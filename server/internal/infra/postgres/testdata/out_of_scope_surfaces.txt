@@ -276,6 +276,7 @@ internal/infra/postgres/finding_repository.go:buildFindingPageQuery	shared reade
 internal/infra/postgres/finding_repository.go:findingStatsSelect	shared reader: the page and stats queries carry the caller's compiled filter; the older FindingFilter reads take ids or a campaign
 internal/infra/postgres/finding_repository.go:openIDsByAssetAfterSQL	recomputes the priority of every open finding of a queued asset, hidden or not; shows and counts none
 internal/infra/postgres/finding_repository_component_cves.go:FindingRepository.ListComponentCVEPairs	pending: outputs: gate, exports, software and compliance
+internal/infra/postgres/finding_retest_path.go:FindingRetestRepository.NetworkPath	reads findings somebody already named by id
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.ListAutoCandidates	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_retest_repository.go:FindingRetestRepository.Settle	pending: work queues, scores and asset counts
 internal/infra/postgres/finding_rules_changed.go:FindingRepository.reopenKeptOccurrences	keeps records: matches or changes findings by key, shows and counts none
