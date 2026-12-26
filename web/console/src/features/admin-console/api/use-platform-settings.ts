@@ -281,8 +281,11 @@ export function saveOrgAIPolicy(input: {
   })
 }
 
-/** Tests the values of the page; nothing is saved. */
-export function testPlatformAI(input: PlatformAIConnection) {
+/**
+ * Tests the values of the page; nothing is saved. `models_only` reads the names
+ * of the models and asks no model a question.
+ */
+export function testPlatformAI(input: PlatformAIConnection & { models_only?: boolean }) {
   return adminFetch<AITestFindings & { choose_model?: boolean }>(`${AI}/test`, {
     method: 'POST',
     body: input,

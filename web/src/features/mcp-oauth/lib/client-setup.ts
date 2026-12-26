@@ -84,7 +84,7 @@ export function buildSetup(url: string): Record<ApplicationId, SetupCode> {
     },
     'claude-app': {},
     codex: {
-      connect: lines(`codex mcp add openctem --url ${url}`, 'codex mcp login openctem'),
+      connect: `codex mcp add openctem --url ${url}`,
       skills: lines('codex plugin marketplace add ./', 'codex plugin add openctem@openctem'),
       update: 'codex plugin add openctem@openctem',
       removeSkills: lines(

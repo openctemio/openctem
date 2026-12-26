@@ -58,11 +58,11 @@ claude plugin install openctem@openctem
 
 ```sh
 codex mcp add openctem --url https://openctem.example.com/api/v1/mcp
-codex mcp login openctem
 codex plugin marketplace add ./
 codex plugin add openctem@openctem
 ```
 
+- `codex mcp add` opens the sign-in page. To sign in again later, run `codex mcp login openctem`.
 - Update: replace this folder with the new one, then run the last command again.
 - Remove the skills: `codex plugin remove openctem@openctem` and `codex plugin marketplace remove openctem`.
 - Remove the connection: `codex mcp remove openctem`.

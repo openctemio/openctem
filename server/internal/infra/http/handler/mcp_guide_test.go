@@ -86,6 +86,8 @@ func TestGetGuide_TheGuardStaysForEverythingElse(t *testing.T) {
 		"a map beside true text":  map[string]any{"guide": skillpack.Default.Skills[0].Guide, "note": long},
 		"a guide in untrusted":    untrustedResult(map[string]any{"guide": long}, nil),
 		"a pointer to the result": &mcpGuideResult{Name: long},
+		"a guide we do not have":  mcpGuideResult{Name: long},
+		"a guide with more in it": mcpGuideResult{Name: skillpack.Default.Skills[0].Name, Version: long, Guide: skillpack.Default.Skills[0].Guide},
 	} {
 		tool := &mcpTool{Name: "x", InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
 			call: func(context.Context, string, json.RawMessage) (any, error) { return result, nil }}

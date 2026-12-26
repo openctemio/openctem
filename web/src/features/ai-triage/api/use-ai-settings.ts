@@ -120,7 +120,12 @@ export async function updateAISettings(patch: AISettingsPatch): Promise<AISettin
   return put<AISettings>(AI_SETTINGS_URL, patch)
 }
 
-/** Calls the provider from the server, without finding data. */
-export async function testAIProvider(values: AISettingsPatch): Promise<AITestResult> {
+/**
+ * Calls the provider from the server, without finding data. `models_only` reads
+ * the names of its models and asks no model a question.
+ */
+export async function testAIProvider(
+  values: AISettingsPatch & { models_only?: boolean }
+): Promise<AITestResult> {
   return post<AITestResult>(`${AI_SETTINGS_URL}/test`, values, { timeout: AI_TEST_TIMEOUT })
 }
