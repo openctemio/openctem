@@ -1924,6 +1924,8 @@
   "scans.logs.waiting": "No lines yet",
   "scans.logs.waitingHint": "The task is waiting for a sensor or has just started. Lines appear here as the sensor sends them.",
   "scans.lookup.badSubject": "Enter one host name or one IP address.",
+  "scans.lookup.busyHint": "Wait a few seconds, then try again.",
+  "scans.lookup.busyTitle": "Many lookups are running",
   "scans.lookup.col.match": "Match",
   "scans.lookup.from": "From",
   "scans.lookup.hostCount": "{count, plural, one {# host} other {# hosts}}",
