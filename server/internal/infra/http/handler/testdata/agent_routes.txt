@@ -873,7 +873,7 @@
 /api/v1/findings/{id}/ai-triage/{triageId} GET none: open
 /api/v1/findings/{id}/ai/analyze POST none: open
 /api/v1/findings/{id}/ai/runs GET none: open
-/api/v1/findings/{id}/approvals GET tool: get_finding
+/api/v1/findings/{id}/approvals GET tool: get_finding get_status
 /api/v1/findings/{id}/approvals POST tool: propose_finding_status
 /api/v1/findings/{id}/approvals/policy GET none: open
 /api/v1/findings/{id}/assign POST none: open
@@ -1452,16 +1452,16 @@
 /api/v1/remediation/suggestions/{id}/members GET none: open
 /api/v1/remediation/suggestions/{id}/reject POST none: browser
 /api/v1/remediation/suggestions/{id}/reopen POST none: open
-/api/v1/remediation/tasks GET tool: get_finding my_work
+/api/v1/remediation/tasks GET tool: get_finding list_tasks my_work
 /api/v1/remediation/tasks POST none: open
 /api/v1/remediation/tasks/owner-candidates GET none: open
 /api/v1/remediation/tasks/query POST none: open
 /api/v1/remediation/tasks/query/preview POST none: open
-/api/v1/remediation/tasks/{task_id} GET none: open
+/api/v1/remediation/tasks/{task_id} GET tool: get_task
 /api/v1/remediation/tasks/{task_id} PATCH none: open
 /api/v1/remediation/tasks/{task_id}/exception POST none: open
 /api/v1/remediation/tasks/{task_id}/exception/preview POST none: open
-/api/v1/remediation/tasks/{task_id}/members GET none: open
+/api/v1/remediation/tasks/{task_id}/members GET tool: get_task
 /api/v1/remediation/tasks/{task_id}/members POST none: open
 /api/v1/remediation/tasks/{task_id}/merges POST none: open
 /api/v1/remediation/tasks/{task_id}/owner-candidates GET none: open
@@ -1473,7 +1473,7 @@
 /api/v1/remediation/tasks/{task_id}/resolve POST none: open
 /api/v1/remediation/tasks/{task_id}/splits POST none: open
 /api/v1/remediation/tasks/{task_id}/subscription PUT none: open
-/api/v1/remediation/tasks/{task_id}/ticket-links GET none: open
+/api/v1/remediation/tasks/{task_id}/ticket-links GET tool: get_task
 /api/v1/remediation/tasks/{task_id}/ticket-links POST none: open
 /api/v1/remediation/tasks/{task_id}/timeline GET none: open
 /api/v1/remediation/tasks/{task_id}/watchers POST none: open
