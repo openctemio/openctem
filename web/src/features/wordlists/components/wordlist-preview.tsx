@@ -40,7 +40,7 @@ export function WordlistPreviewCard() {
       </CardHeader>
       <CardContent className="@container space-y-3">
         <form
-          className="flex min-w-0 flex-col gap-1.5 @[60rem]:grid @[60rem]:grid-cols-2 @[60rem]:items-center"
+          className="flex min-w-0 flex-col gap-1.5 @[60rem]:grid @[60rem]:grid-cols-2 @[120rem]:grid-cols-[minmax(0,1fr)_60rem] @[60rem]:items-center"
           onSubmit={(e) => {
             e.preventDefault()
             const v = input.trim()

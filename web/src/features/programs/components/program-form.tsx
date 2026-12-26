@@ -471,7 +471,7 @@ export function ProgramForm({
           )}
 
           {/* Two long texts side by side once each half is wide enough. */}
-          <div className="grid gap-6 @[60rem]:grid-flow-col @[60rem]:auto-cols-fr">
+          <div className="grid gap-x-4 gap-y-6 @[60rem]:grid-flow-col @[60rem]:auto-cols-fr">
             <section className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={`${id}-terms`}>
                 {t('programs.form.terms', 'Program terms and confidentiality (optional)')}
@@ -480,6 +480,7 @@ export function ProgramForm({
                 id={`${id}-terms`}
                 value={v.termsText}
                 rows={4}
+                className="flex-1"
                 maxLength={20000}
                 onChange={(e) => set('termsText', e.target.value)}
               />
@@ -568,7 +569,7 @@ export function ProgramForm({
                 id={`${id}-headers`}
                 value={v.headers}
                 rows={3}
-                className="font-mono text-xs"
+                className="flex-1 font-mono text-xs"
                 onChange={(e) => set('headers', e.target.value)}
               />
               {badHeaders.length > 0 && (

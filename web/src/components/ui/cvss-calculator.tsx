@@ -139,7 +139,7 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
   }
 
   return (
-    <div className="space-y-3 rounded-lg border p-3" data-testid="cvss-calculator">
+    <div className="@container space-y-3 rounded-lg border p-3" data-testid="cvss-calculator">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{t('common.cvss.title', 'CVSS')}</span>
         <div
@@ -182,7 +182,7 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
         </div>
       </div>
 
-      <div className="space-y-1">
+      <div className="space-y-1 @[60rem]:grid @[60rem]:grid-cols-2 @[60rem]:items-center @[60rem]:gap-x-4 @[60rem]:space-y-0">
         <Label htmlFor={vectorId} className="text-cap text-muted-foreground">
           {t('common.cvss.vector', 'CVSS vector')}
         </Label>
@@ -201,7 +201,7 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
           spellCheck={false}
         />
         {textInvalid && (
-          <p className="text-xs text-destructive">
+          <p className="text-xs text-destructive @[60rem]:col-start-2">
             {t('common.cvss.invalid', 'Not a CVSS 3.1 or 4.0 base vector.')}
           </p>
         )}
