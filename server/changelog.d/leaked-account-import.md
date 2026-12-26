@@ -10,4 +10,4 @@
 - New kinds of source: infected computer (`stealer_log`) and password list (`combolist`).
 - The kind and the name of a source are returned apart (`source_type`, `source_name`), so a named source reads as its kind and name instead of "Other", and the source filter finds it.
 - The import result no longer claims that an alert was sent; `reactivated_alert_sent`, `notify_reactivated` and `notify_new_critical` are deprecated.
-- Docs: `docs/api/credential-import.md`, `docs/architecture/credential-leaks.md`, `docs/deployment/encryption-key-rotation.md`
+- Docs: server/docs/api/credential-import.md, server/docs/architecture/credential-leaks.md, server/docs/deployment/encryption-key-rotation.md
