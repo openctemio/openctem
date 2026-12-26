@@ -47,7 +47,8 @@ type Checked struct {
 	Models []string
 	// Model is the one that was tested: the only one of the server when none was given.
 	Model string
-	// ChooseModel: no model was given and there is not exactly one. Nothing was asked.
+	// ChooseModel: no model was given and there is not exactly one, or only the names
+	// were read (Spec.ModelsOnly). Nothing was asked.
 	ChooseModel bool
 	// Window: whether a question as long as a typical finding fits ("": not a server
 	// of one's own).
@@ -64,12 +65,12 @@ type Checked struct {
 func Check(ctx context.Context, build func(Spec) (Provider, error), spec Spec) (Checked, error) {
 	var out Checked
 	own := OwnAddress(spec.Provider)
-	if own && spec.Model == "" {
+	if spec.ModelsOnly || own && spec.Model == "" {
 		var err error
 		if out.Models, err = modelsOf(ctx, build, spec); err != nil && !noList(err) {
 			return out, err
 		}
-		if len(out.Models) != 1 {
+		if spec.ModelsOnly || len(out.Models) != 1 {
 			out.ChooseModel = true
 			return out, nil
 		}
