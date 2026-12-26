@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { isTouchPrimary } from '@/components/ui/touch-focus'
@@ -132,7 +133,7 @@ export function SuggestInput({
             spellCheck={false}
             value={value}
             disabled={disabled}
-            className={cn('pe-9 max-md:pe-11', className)}
+            className={cn('pe-9', className)}
             onChange={(e) => {
               onValueChange(e.target.value)
               setTyped(true)
@@ -149,8 +150,11 @@ export function SuggestInput({
             }}
           />
           {!disabled && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              // As the eye of a password field: 24px in the field, a 44px tall target below 768px.
+              size="xs"
               // The arrow down in the field does the same from the keyboard.
               tabIndex={-1}
               aria-label={toggleLabel}
@@ -162,10 +166,10 @@ export function SuggestInput({
                 if (expanded) hide()
                 else show()
               }}
-              className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground max-md:w-11"
+              className="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
             >
               <ChevronDown className="size-4" aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
       </PopoverAnchor>
