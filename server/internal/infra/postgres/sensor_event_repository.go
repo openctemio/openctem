@@ -223,9 +223,10 @@ func activityQuery(limited bool) string {
 	LIMIT $6`
 }
 
-// activityPages is how many pages are read as they are for a reader whose
-// campaigns leave jobs out, before the statement leaves them out itself.
-const activityPages = 3
+// activityAhead is how many times the page asked for is read for a reader whose
+// campaigns leave jobs out: a longer page costs hardly more, a second one as much
+// as the first.
+const activityAhead = 4
 
 // ListActivity returns up to q.Limit+1 timeline items after q.After.
 func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.ActivityQuery) ([]sensor.ActivityItem, error) {
@@ -238,29 +239,26 @@ func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.Activ
 	if q.CampaignReader == nil {
 		return r.activityPage(ctx, q, false)
 	}
-	// Few of a sensor's jobs are left out, if any: only those of the pages read
-	// are looked up, not all of the organization's.
-	items := make([]sensor.ActivityItem, 0, q.Limit+1)
-	for n := range activityPages + 1 {
-		whole := n == activityPages
-		page, err := r.activityPage(ctx, q, whole)
+	// Few of a sensor's jobs are left out, if any: only those of the page read are
+	// looked up, not all of the organization's.
+	ahead := q
+	ahead.Limit = activityAhead * q.Limit
+	items, err := r.activityPage(ctx, ahead, false)
+	if err != nil || len(items) == 0 {
+		return items, err
+	}
+	end, last := items[len(items)-1], len(items) <= ahead.Limit
+	if items, err = r.visibleActivity(ctx, q, items); err != nil {
+		return nil, err
+	}
+	if !last && len(items) <= q.Limit {
+		// Most were left out: the statement leaves out the others itself.
+		q.After = &sensor.ActivityCursor{At: end.At, Key: end.Key}
+		rest, err := r.activityPage(ctx, q, true)
 		if err != nil {
 			return nil, err
 		}
-		last := len(page) <= q.Limit
-		if !last {
-			end := page[len(page)-1]
-			q.After = &sensor.ActivityCursor{At: end.At, Key: end.Key}
-		}
-		if !whole {
-			if page, err = r.visibleActivity(ctx, q, page); err != nil {
-				return nil, err
-			}
-		}
-		items = append(items, page...)
-		if last || whole || len(items) > q.Limit {
-			break
-		}
+		items = append(items, rest...)
 	}
 	return items[:min(len(items), q.Limit+1)], nil
 }

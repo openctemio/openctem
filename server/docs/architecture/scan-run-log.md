@@ -145,7 +145,7 @@ many lookups are running and offers Retry.
 
 The pentest campaigns of the caller limit all questions alike. The jobs about a pentest finding the caller may not
 see are not among the jobs read in step 1, so they are in no count and in no match, and the recorded ones are left
-out of step 2. One read before these tells when the hidden tasks ran; it returns their times and nothing else. Only
+out of step 2. Step 1 also tells when the hidden tasks ran: their times and nothing else. Only
 the questions with such a task in their window get `limited`, whatever host they ask about, and are then
 `not_recorded` instead of `no`.
 
