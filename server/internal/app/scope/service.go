@@ -985,7 +985,7 @@ func (s *Service) DeleteExclusion(ctx context.Context, exclusionID string, tenan
 		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 
-	exclusion, err := s.changeableExclusion(ctx, parsedTenantID, parsedID)
+	exclusion, err := s.removableExclusion(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return err
 	}

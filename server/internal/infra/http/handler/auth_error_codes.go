@@ -75,6 +75,8 @@ const (
 	codeSSOExchangeFailed       apierror.Code = "SSO_EXCHANGE_FAILED"
 	codeSSOUserInfoFailed       apierror.Code = "SSO_USERINFO_FAILED"
 	codeSSOInvalidIDToken       apierror.Code = "SSO_INVALID_ID_TOKEN"
+	codeSSOSignInNotFresh       apierror.Code = "SSO_SIGN_IN_NOT_FRESH"
+	codeSSOLinkOtherAddress     apierror.Code = "SSO_LINK_OTHER_ADDRESS"
 	codeSSONoEmail              apierror.Code = "SSO_NO_EMAIL"
 	codeSSORegistrationDisabled apierror.Code = "SSO_REGISTRATION_DISABLED"
 	codeSSODomainNotAllowed     apierror.Code = "SSO_DOMAIN_NOT_ALLOWED"
@@ -192,6 +194,9 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrSSOInvalidRedirectURI), http.StatusBadRequest, codeSSOInvalidRedirect, "Invalid redirect URI.", ""},
 	{e(auth.ErrSSOExchangeFailed), http.StatusBadRequest, codeSSOExchangeFailed, "Failed to complete SSO authentication.", ""},
 	{e(auth.ErrSSOUserInfoFailed), http.StatusBadRequest, codeSSOUserInfoFailed, "Failed to retrieve user information.", ""},
+	// Before the invalid token, which it also is for other callers.
+	{e(auth.ErrSSONotFresh), http.StatusForbidden, codeSSOSignInNotFresh, "Your identity provider did not confirm a new sign-in. Sign out there, then try again.", "not_fresh"},
+	{e(auth.ErrSSOLinkOtherAddress), http.StatusForbidden, codeSSOLinkOtherAddress, "Choose the provider account with the same email address as this account, or sign out at the provider and try again.", ""},
 	{e(auth.ErrSSOInvalidIDToken), http.StatusUnauthorized, codeSSOInvalidIDToken, "The identity provider's response could not be verified.", ""},
 	{e(auth.ErrSSONoEmail), http.StatusBadRequest, codeSSONoEmail, "The identity provider did not return an email address.", ""},
 	{e(auth.ErrSSORegistrationDisabled), http.StatusForbidden, codeSSORegistrationDisabled, "Registration is disabled.", ""},
@@ -207,7 +212,7 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrSSOAwaitingApproval), http.StatusForbidden, codeSSOAwaitingApproval, "Your access to this organization is waiting for an administrator's approval.", "awaiting_approval"},
 	{e(auth.ErrSSONotAMember, auth.ErrSSOFederatedNotMember), http.StatusForbidden, codeSSONotAMember, "You do not have access to this organization. Contact your administrator.", "not_member"},
 	{e(auth.ErrEmailNotAuthoritative), http.StatusForbidden, codeEmailNotAuthoritative, "This provider cannot prove that you own this email address. Sign in with your password, or ask an administrator, and link the provider afterwards.", "link_required"},
-	{e(auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "An account with this email already exists. Sign in with your existing credentials first, then link this identity provider.", "link_required"},
+	{e(auth.ErrAccountLinkRequiresVerification, auth.ErrSSOFederatedTakeover), http.StatusForbidden, codeAccountLinkRequired, "If you have a password here, sign in with it, then link this sign-in under Account > Security.", "link_required"},
 
 	// Social sign-in.
 	{e(auth.ErrOAuthDisabled), http.StatusForbidden, codeOAuthDisabled, "OAuth is disabled.", ""},
@@ -310,7 +315,8 @@ func writeAccountLocked(w http.ResponseWriter, err error) bool {
 func samlLoginErrorCode(err error) string {
 	// A SAML identity cannot be linked by the person (linking is OIDC only),
 	// and the redirect must not tell whether an account exists for the
-	// address: it only says to ask an administrator.
+	// address: it says to use a password, if there is one, or to ask an
+	// administrator.
 	if errors.Is(err, auth.ErrSSOFederatedTakeover) {
 		return "saml_ask_admin"
 	}

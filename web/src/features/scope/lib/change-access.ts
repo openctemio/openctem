@@ -3,8 +3,8 @@
  * (`change_access` of the API, which decides again on every change):
  *
  * - `all`: they see every asset it reaches.
- * - `own_pending`: their own request that waits for approval; they may correct
- *   or withdraw it, not put it into effect.
+ * - `own_pending`: their own request that waits for approval; they may withdraw
+ *   it, and correct an entry, not put it into effect.
  * - `none`: it needs access to all assets.
  */
 import type { RowAction } from '@/features/shared'
@@ -24,6 +24,22 @@ export function changeBlocked(t: Translate, item: Changeable): string | undefine
 /** Why the viewer may not correct or withdraw it, or undefined when they may. */
 export function correctionBlocked(t: Translate, item: Changeable): string | undefined {
   return item.change_access === 'none' ? changeBlocked(t, item) : undefined
+}
+
+/**
+ * Why an exclusion waits for somebody with access to all assets.
+ * `hidden_address` is set for the person who asked for it.
+ */
+export function exclusionWaitText(t: Translate, x: { hidden_address?: boolean }): string {
+  return x.hidden_address
+    ? t(
+        'scope.exclusion.waitsHiddenAddress',
+        'It also covers an address you cannot see, so someone with access to all assets has to approve it. Scans still reach it until then.'
+      )
+    : t(
+        'scope.exclusion.waitsFullAccess',
+        'Waits for approval by someone with access to all assets. Scans still reach it until then.'
+      )
 }
 
 /**
