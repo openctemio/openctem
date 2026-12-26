@@ -64,6 +64,9 @@ func (s Status) Valid() bool {
 type Citation struct {
 	Type string `json:"type"`
 	ID   string `json:"id,omitempty"`
+	// Row: the answer lists the record, with Why as the model's one line on it.
+	Row bool   `json:"row,omitempty"`
+	Why string `json:"why,omitempty"`
 	// Tool and Args describe a query citation.
 	Tool string            `json:"tool,omitempty"`
 	Args map[string]string `json:"args,omitempty"`
@@ -75,8 +78,20 @@ type Step struct {
 	Tool  string         `json:"tool"`
 	Args  map[string]any `json:"args,omitempty"`
 	Error string         `json:"error,omitempty"`
+	// Needs is the permission the person lacked (error permission_denied).
+	Needs string `json:"needs,omitempty"`
 	// Part: the call returned only part of what matches (a page, or cut).
 	Part bool `json:"part,omitempty"`
+	// Read of Total rows, when the tool said how many match; Capped: at least
+	// Total match. Pages of one list count together, on its first step.
+	Read   int  `json:"read,omitempty"`
+	Total  int  `json:"total,omitempty"`
+	Capped bool `json:"capped,omitempty"`
+	// Cut: the result was too long to be used whole.
+	Cut bool `json:"cut,omitempty"`
+	// Empty: nothing matched. List is the console list with the same filter.
+	Empty bool   `json:"empty,omitempty"`
+	List  string `json:"list,omitempty"`
 	// LeftOut: the lists' default left findings out of the result.
 	LeftOut bool `json:"left_out,omitempty"`
 }
