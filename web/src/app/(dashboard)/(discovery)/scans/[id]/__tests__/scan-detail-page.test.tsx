@@ -308,7 +308,31 @@ describe('Scan page', () => {
     expect(within(facts).queryByText(/0\s*%/)).toBeNull()
   })
 
+  it('names only the kinds of runs the scan has, and they add up to the total', () => {
+    config = {
+      ...config,
+      total_runs: 60,
+      successful_runs: 40,
+      failed_runs: 5,
+      partial_runs: 0,
+      blocked_runs: 15,
+    }
+    render(<ScanDetailPage />)
+    const facts = screen.getByRole('region', { name: 'Scan facts' })
+    expect(facts).toHaveTextContent('40 successful, 5 failed, 15 blocked')
+    expect(facts).not.toHaveTextContent(/partly done|canceled|other/)
+  })
+
+  it('says "other", not canceled, for a run older than the latest page', () => {
+    config = { ...config, total_runs: 60, successful_runs: 59 }
+    render(<ScanDetailPage />)
+    const facts = screen.getByRole('region', { name: 'Scan facts' })
+    expect(facts).toHaveTextContent('59 successful, 1 other')
+    expect(facts).not.toHaveTextContent(/canceled/)
+  })
+
   it("links every strip tile to this scan's runs with the matching status", () => {
+    config = { ...config, successful_runs: 40, partial_runs: 10, failed_runs: 6, blocked_runs: 4 }
     render(<ScanDetailPage />)
     const hrefOf = (name: RegExp) =>
       screen
@@ -320,6 +344,7 @@ describe('Scan page', () => {
     expect(hrefOf(/successful/)).toMatch(/\/scans\/runs\?scan_id=.+&status=completed$/)
     expect(hrefOf(/partly done/)).toMatch(/&status=partial$/)
     expect(hrefOf(/failed/)).toMatch(/&status=failed$/)
+    expect(hrefOf(/blocked/)).toMatch(/&status=blocked$/)
     expect(hrefOf(/^60$/)).toBe('/scans/runs?scan_id=s1')
   })
 

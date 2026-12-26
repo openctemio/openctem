@@ -2947,6 +2947,7 @@
   "scans.sheet.moreTargets": "+{count} đích nữa",
   "scans.sheet.nextScheduled": "Lần chạy theo lịch kế tiếp",
   "scans.sheet.noRuns": "Chưa có lần chạy",
+  "scans.sheet.otherRuns": "Khác",
   "scans.sheet.overview": "Tổng quan",
   "scans.sheet.partial": "Một phần",
   "scans.sheet.rule": "Quy tắc",

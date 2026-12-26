@@ -2947,6 +2947,7 @@
   "scans.sheet.moreTargets": "+{count} more",
   "scans.sheet.nextScheduled": "Next scheduled",
   "scans.sheet.noRuns": "No runs",
+  "scans.sheet.otherRuns": "Other",
   "scans.sheet.overview": "Overview",
   "scans.sheet.partial": "Partial",
   "scans.sheet.rule": "Rule",
