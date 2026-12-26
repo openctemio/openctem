@@ -614,6 +614,8 @@ commands.instance_scan_zone_id
 commands.is_platform_job
 commands.last_progress_at
 commands.lease_expires_at
+commands.network_path
+commands.network_path_epoch
 commands.payload
 commands.pinned_sensor_id
 commands.priority
@@ -1635,6 +1637,8 @@ proxy_endpoints.last_failure_at
 proxy_endpoints.last_ok_at
 proxy_endpoints.last_quarantined_at
 proxy_endpoints.quarantined_until
+proxy_pools.carries_set_at
+proxy_pools.carries_set_by
 proxy_pools.created_by
 proxy_sensor_assignments.pool_id
 proxy_sensor_assignments.updated_by

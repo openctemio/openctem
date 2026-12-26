@@ -29,7 +29,7 @@ func NewProxyPoolRepository(db *DB) *ProxyPoolRepository {
 var _ proxypool.Repository = (*ProxyPoolRepository)(nil)
 
 const proxyPoolColumns = `p.id, p.tenant_id, p.name, p.description, p.enabled, p.is_default, p.strategy, p.revision,
-	p.created_by, p.created_at, p.updated_at,
+	p.created_by, p.created_at, p.updated_at, p.carries, p.carries_set_at, p.carries_set_by,
 	(SELECT COUNT(*) FROM proxy_sensor_assignments a WHERE a.tenant_id = p.tenant_id AND a.pool_id = p.id)`
 
 const proxyEndpointColumns = `id, tenant_id, pool_id, scheme, host, port, label, priority, enabled,
@@ -41,20 +41,28 @@ const proxyEndpointColumns = `id, tenant_id, pool_id, scheme, host, port, label,
 // CreatePool inserts a pool (no endpoints).
 func (r *ProxyPoolRepository) CreatePool(ctx context.Context, p *proxypool.Pool) error {
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO proxy_pools (id, tenant_id, name, description, enabled, is_default, strategy, revision, created_by, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		INSERT INTO proxy_pools (id, tenant_id, name, description, enabled, is_default, strategy, revision, created_by, created_at, updated_at,
+			carries, carries_set_at, carries_set_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		p.ID.String(), p.TenantID.String(), p.Name, p.Description, p.Enabled, p.IsDefault, p.Strategy, p.Revision,
-		nullIDString(p.CreatedBy), p.CreatedAt, p.UpdatedAt)
+		nullIDString(p.CreatedBy), p.CreatedAt, p.UpdatedAt, p.Carries, p.CarriesSetAt, nullIDString(p.CarriesSetBy))
 	return mapProxyPoolWriteError(err)
 }
 
-// UpdatePool writes the pool's own fields.
+// UpdatePool writes the pool's own fields; where it leads only when a person
+// answered in this change. The revision never goes back, and a change to what
+// jobs see gets a revision of its own, whatever was stored since p was read.
 func (r *ProxyPoolRepository) UpdatePool(ctx context.Context, p *proxypool.Pool) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE proxy_pools
-		SET name = $3, description = $4, enabled = $5, is_default = $6, strategy = $7, revision = $8, updated_at = $9
+		SET name = $3, description = $4, enabled = $5, is_default = $6, strategy = $7, updated_at = $9,
+			revision = GREATEST($8, revision + CASE WHEN strategy <> $7::varchar OR ($13 AND carries <> $10) THEN 1 ELSE 0 END),
+			carries = CASE WHEN $13 THEN $10 ELSE carries END,
+			carries_set_at = CASE WHEN $13 THEN $11::timestamptz ELSE carries_set_at END,
+			carries_set_by = CASE WHEN $13 THEN $12::uuid ELSE carries_set_by END
 		WHERE tenant_id = $1 AND id = $2`,
-		p.TenantID.String(), p.ID.String(), p.Name, p.Description, p.Enabled, p.IsDefault, p.Strategy, p.Revision, p.UpdatedAt)
+		p.TenantID.String(), p.ID.String(), p.Name, p.Description, p.Enabled, p.IsDefault, p.Strategy, p.Revision, p.UpdatedAt,
+		p.Carries, p.CarriesSetAt, nullIDString(p.CarriesSetBy), p.CarriesAnswered())
 	if err != nil {
 		return mapProxyPoolWriteError(err)
 	}
@@ -153,15 +161,20 @@ func (r *ProxyPoolRepository) queryPools(ctx context.Context, where string, args
 			id, tid          string
 			createdBy        sql.NullString
 			createdAt, updAt time.Time
+			carriesBy        sql.NullString
 		)
 		if err := rows.Scan(&id, &tid, &p.Name, &p.Description, &p.Enabled, &p.IsDefault, &p.Strategy, &p.Revision,
-			&createdBy, &createdAt, &updAt, &p.AssignedSensors); err != nil {
+			&createdBy, &createdAt, &updAt, &p.Carries, &p.CarriesSetAt, &carriesBy, &p.AssignedSensors); err != nil {
 			return nil, fmt.Errorf("scan proxy pool: %w", err)
 		}
 		p.ID, p.TenantID = shared.MustIDFromString(id), shared.MustIDFromString(tid)
 		if createdBy.Valid {
 			cb := shared.MustIDFromString(createdBy.String)
 			p.CreatedBy = &cb
+		}
+		if carriesBy.Valid {
+			cb := shared.MustIDFromString(carriesBy.String)
+			p.CarriesSetBy = &cb
 		}
 		p.CreatedAt, p.UpdatedAt = createdAt, updAt
 		p.Endpoints = []*proxypool.Endpoint{}
@@ -283,8 +296,10 @@ func lockPool(ctx context.Context, tx *sql.Tx, p *proxypool.Pool) error {
 	return nil
 }
 
+// storeRevision gives the changed list a revision of its own, also when
+// another change was stored since p was read. The caller holds the row lock.
 func storeRevision(ctx context.Context, tx *sql.Tx, p *proxypool.Pool) error {
-	_, err := tx.ExecContext(ctx, `UPDATE proxy_pools SET revision = $3, updated_at = $4 WHERE tenant_id = $1 AND id = $2`,
+	_, err := tx.ExecContext(ctx, `UPDATE proxy_pools SET revision = GREATEST($3, revision + 1), updated_at = $4 WHERE tenant_id = $1 AND id = $2`,
 		p.TenantID.String(), p.ID.String(), p.Revision, p.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("store proxy pool revision: %w", err)

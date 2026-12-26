@@ -17,7 +17,7 @@ and its content downloads stay sensor-local (`SENSOR_CONTROL_PROXY`,
 | Order | Source | Applies to |
 |---|---|---|
 | 1 | Sensor-local veto: `SENSOR_SCAN_EGRESS=direct-only` (refuses jobs carrying a pool) and `SENSOR_SCAN_EGRESS_ALLOW` (the only upstreams it accepts) | the host operator decides; the platform cannot override |
-| 2 | The sensor's assignment (`PUT /api/v1/proxy-pools/assignments/{sensor_id}`): Direct or a pool | a pool here carries **all** target addresses (a segment proxy) |
+| 2 | The sensor's assignment (`PUT /api/v1/proxy-pools/assignments/{sensor_id}`): Direct or a pool | a pool here carries the targets its `carries` value names: `public` addresses only, or **all** (a segment proxy that leads into the network); see [Where a pool leads](#where-a-pool-leads) |
 | 3 | The organization default pool (`is_default`, at most one) | **public** target addresses only; private, ULA and CGNAT targets are dialed directly, so internal targets never reach an external proxy |
 | 4 | none | today's behaviour |
 
@@ -38,11 +38,24 @@ jobs carry the pool with an empty list and fail closed on the sensor
 enabled or the sensor gets another path; Direct is only ever an explicit
 choice. Shared (operator) sensors never use an organization pool.
 
+### Where a pool leads
+
+Only a person knows whether a pool goes out to the internet or leads into the
+organization's network, so the pool stores the answer: `carries` is `public` or
+`all`, with who said it and when. Until somebody has, a pool carries public
+targets only and the sensor dials internal ones itself. Pools that were already
+named for a sensor when this was installed keep carrying every target and show
+as not confirmed. The default pool carries public targets only, whatever the
+answer. An answer that lets internal targets through is in the audit log with
+severity high. Spec:
+[proxy-pool-destination.md](../specs/proxy-pool-destination.md).
+
 ## Data model (migration `sensor_proxy_pools`)
 
 | Table | Purpose |
 |---|---|
-| `proxy_pools` | `tenant_id`, `name` (unique per tenant), `enabled`, `is_default` (partial unique index: one per tenant), `strategy` (`sticky` or `priority`), `revision` (bumped on every change a sensor sees). |
+| `proxy_pools` | `tenant_id`, `name` (unique per tenant), `enabled`, `is_default` (partial unique index: one per tenant), `strategy` (`sticky` or `priority`), `revision` (bumped on every change a sensor sees), `carries` with `carries_set_at` and `carries_set_by` (NULL: nobody has answered; migration `proxy_pool_carries`). |
+| `tenants_with_proxy_pools` | One row for each organization that has or had a pool, written by a trigger on `proxy_pools` and kept when the pool is deleted. |
 | `proxy_endpoints` | One row per proxy: `scheme`, `host`, `port`, `label`, `priority` (paste order), `enabled`, `credentials_encrypted` (AES-GCM under `APP_ENCRYPTION_KEY`, plaintext `{"t":tenant,"e":endpoint,"u","p"}` so a ciphertext copied to another row does not open), and the health columns (`state`, `score`, `success_ewma`, `consecutive_failures`, `probation_ok`, `quarantine_count`, totals, `handshake_ms_p95`, `last_error`, `last_ok_at`, `last_failure_at`, `quarantined_until`). Composite FK `(tenant_id, pool_id)`. |
 | `proxy_sensor_assignments` | `sensor_id` (PK), `tenant_id`, `mode` (`direct` or `pool`), `pool_id`. Composite FKs `(tenant_id, sensor_id)` → `sensors` (so a sensor of another tenant, or a shared sensor with no tenant, cannot be assigned) and `(tenant_id, pool_id)` → `proxy_pools` with `ON DELETE RESTRICT` (a pool in use cannot be deleted: `409 PROXY_POOL_IN_USE`). No row: inherit. |
 
@@ -60,8 +73,8 @@ Code: `pkg/domain/proxypool` (validation, paste list, health, job egress),
 | Route | Permission |
 |---|---|
 | `GET /api/v1/proxy-pools`, `GET /{id}`, `GET /assignments` | `sensors:egress:read` |
-| `POST /api/v1/proxy-pools` `{name, description, strategy, enabled, is_default, endpoints_text}` | `sensors:egress:write` |
-| `PATCH /api/v1/proxy-pools/{id}` `{name, description, strategy, enabled, is_default}` | `sensors:egress:write` |
+| `POST /api/v1/proxy-pools` `{name, description, strategy, enabled, is_default, carries, endpoints_text}` | `sensors:egress:write` |
+| `PATCH /api/v1/proxy-pools/{id}` `{name, description, strategy, enabled, is_default, carries}` | `sensors:egress:write` |
 | `PUT /api/v1/proxy-pools/{id}/endpoints` `{text}` | `sensors:egress:write` |
 | `PATCH /api/v1/proxy-pools/{id}/endpoints/{endpoint_id}` `{enabled, reset_health}` | `sensors:egress:write` |
 | `PUT /api/v1/proxy-pools/assignments/{sensor_id}` `{mode: inherit|direct|pool, pool_id}` | `sensors:egress:write` |
@@ -322,6 +335,13 @@ which it always receives:
   payload (`proxy_command_egress`, migration `proxy_command_egress`). The
   command's scan zone is `commands.scan_zone_id`. The record names only a
   command of the tenant held by that sensor and only endpoints of that pool.
+- **The path on the job itself.** `commands.network_path` (migration
+  `command_network_path`) says how the holder of a scan, retest or validate job
+  reaches its targets: `direct`, `public:<pool id>` or `all:<pool id>`. It is
+  written when the job is claimed, direct jobs included, and stays when the pool
+  is deleted. It counts only while `network_path_epoch` equals the job's
+  `lease_epoch`; otherwise, and for jobs claimed by an earlier version, the path
+  is not known.
 - **The job's verdict.** When the job ends, its verdict closes the record
   once (for the same sensor and lease epoch): `proxy_fault` when a completed
   job lists coverage gaps with the reason `proxy_unavailable` (or, without a

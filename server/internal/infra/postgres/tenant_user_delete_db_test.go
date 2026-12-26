@@ -577,6 +577,14 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"sensor_keys": func(*schemaSeeder) map[string]any {
 		return map[string]any{"public_key": strings.Repeat("k", 32), "thumbprint": strings.Repeat("A", 43), "status": "active"}
 	},
+	// The insert trigger on proxy_pools already gave the organization its row;
+	// clear it so the seeder writes its own.
+	"tenants_with_proxy_pools": func(s *schemaSeeder) map[string]any {
+		if _, err := s.tx.ExecContext(s.ctx, `DELETE FROM tenants_with_proxy_pools WHERE tenant_id = $1`, s.tenantID); err != nil {
+			s.t.Fatalf("clear trigger row: %v", err)
+		}
+		return nil
+	},
 	// The insert trigger on tenants already gave the organization its row;
 	// replace it with one that names the seeded user, so deleting that user is
 	// checked on updated_by too.

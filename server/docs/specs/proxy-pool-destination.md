@@ -1,0 +1,128 @@
+# Where a proxy pool leads
+
+- Status: Building
+- Design: [RFC-034](../rfcs/RFC-034-sensor-network-egress.md),
+  [sensor-proxies.md](../architecture/sensor-proxies.md)
+
+## Problem
+
+A proxy pool either goes out to the internet or leads into the organization's
+own network (a segment proxy). Only a person knows which. Today the platform
+does not ask: a pool named for a sensor carries every target, and the default
+pool carries public targets only. The person who sets up a pool should say it
+once, and jobs should follow the answer.
+
+## Requirements
+
+- **R1.** A pool stores where it leads: `public` (out to the internet) or `all`
+  (also into the organization's network), with who answered and when.
+- **R2.** A pool nobody answered for carries public targets only. Internal
+  targets of its sensors are scanned directly.
+- **R3.** A sensor with a named pool uses that pool for internal targets only
+  when the pool is `all`. The organization default pool carries public targets
+  only, whatever the answer.
+- **R4.** Pools that are named for a sensor when the update is installed keep
+  carrying every target. They stay marked as not answered, so the console can
+  ask.
+- **R5.** The API returns the answer and whether a person gave it, and accepts
+  it when a pool is created or changed. No other value than the two is accepted.
+- **R6.** The answer is part of the audit entry. An answer that lets internal
+  targets through the pool has severity high.
+- **R7.** The platform records the network path of every scan, retest and
+  validate job a sensor claims: direct, or which pool and which targets it
+  carried. The record belongs to that claim and stays when the pool is deleted.
+  A job without a record is "not known", never "direct".
+- **R8.** The platform remembers that an organization has had a proxy pool, also
+  after the pool is deleted.
+- **R16.** A change to another field never sets back an answer given meanwhile.
+  Of two answers at once the later one stands, both are in the audit log, and
+  the revision of the pool never goes back.
+
+## Acceptance scenarios
+
+1. **New pool** (R1, R2, R5): Given a new pool without an answer, when it is
+   read, then it says `public`, not confirmed.
+2. **Answer** (R1, R5, R6): Given a pool, when an administrator sends
+   `carries: all`, then the pool says `all`, confirmed, with the time, and the
+   audit log has the change with severity high.
+3. **Same answer** (R1): Given a pool that already carries everything but was
+   never answered for, when the administrator confirms `all`, then it is
+   confirmed and its revision does not change.
+4. **Wrong value** (R5): Given a pool, when `carries` is anything else, then the
+   answer is 400 and nothing changes.
+5. **Another organization** (R5): When a person of another organization sends an
+   answer, then they get 404 and nothing changes.
+6. **Job of a named pool** (R3): Given a sensor with a named pool, when it
+   claims a job, then the job says `public` before the answer `all`, and `all`
+   after it.
+7. **Default pool** (R3): Given a default pool answered `all`, when a sensor
+   that inherits it claims a job, then the job still says `public`.
+8. **Update** (R4, R8): Given one pool named for a sensor and one that is not,
+   when the update runs, then the first carries `all` and the second `public`,
+   and both are not confirmed.
+9. **Direct job** (R7): Given an organization without a pool, when a sensor
+   claims a job, then its path is recorded as direct.
+10. **Claimed twice** (R7): Given a job claimed direct and handed back, when it
+    is claimed through a pool, then the record is the second one. While the
+    second claim has no record, the path is not known.
+11. **Pool deleted** (R7, R8): Given a job that went through a pool, when the
+    pool is deleted, then the job still says which path it took and the
+    organization still counts as one that has had a pool.
+12. **Organization deleted** (R8): Then its row goes with it.
+25. **Two people** (R16): Given one person opened the pool before another
+    answered, when the first saves a new name, then the answer stays. When both
+    answer, then the later answer stands with a new revision.
+
+## Permissions and isolation
+
+- Who may do it: as for proxy pools today, with a recent sign-in confirmation
+  for changes.
+- Data scope: the organization of the session.
+- Another organization: 404.
+- What could be abused, and what stops it: a person who may edit pools could
+  send internal targets through a proxy outside. The answer is explicit, needs
+  the sign-in confirmation and is in the audit log with severity high. A sensor
+  cannot set the answer or the recorded path: both come from the platform.
+- Audit: `proxy_pool.created`, `proxy_pool.updated`.
+
+## Data
+
+- Migration `proxy_pool_carries`: three columns on `proxy_pools`, and the table
+  `tenants_with_proxy_pools` (one row per organization), filled from the pools,
+  the recorded job paths and the audit log. A trigger on `proxy_pools` writes
+  the row, so no way to create a pool can skip it.
+- Migration `command_network_path`: two nullable columns on `commands` without a
+  default, so no table rewrite.
+- Existing data: pools named for a sensor get `carries = all`. Going back to the
+  earlier version makes every named pool carry every target again.
+- Size: at most 20 pools per organization. One update by primary key per claimed
+  batch of jobs.
+
+## Interface
+
+`/api/v1/proxy-pools`: responses gain `carries`, `carries_confirmed` and
+`carries_confirmed_at`; `POST` and `PATCH` accept `carries`.
+
+## Out of scope
+
+- The question in the console, and the refusal to name an unanswered pool for a
+  sensor: the next changes.
+- Showing the recorded path of a job.
+
+## Open questions
+
+| Question | Answer |
+|---|---|
+| May the default pool carry internal targets? | No |
+| Is a pool named for a sensor before the update asked about? | Yes, and it keeps working until answered |
+
+## Tests
+
+| Requirement | Test |
+|---|---|
+| R1, R2, R5, R6 | `TestProxyPools_WhereAPoolLeads` |
+| R3 | `TestProxyEgress_NamedPoolFollowsTheAnswer` |
+| R4 | `TestProxyPoolCarriesMigration_DB` |
+| R7 | `TestProxyEgress_JobRecordsItsNetworkPath` |
+| R8 | `TestProxyPoolCarriesMigration_DB`, `TestTenantsWithProxyPools_DB` |
+| R16 | `TestProxyPools_AnswerSurvivesAnotherChange_DB`, `TestProxyPools_TwoPeopleAtOnce`, `TestProxyPools_RevisionNeverGoesBack_DB` |

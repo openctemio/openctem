@@ -377,6 +377,7 @@ tenant_sensor_products
 tenant_tool_configs
 tenant_tool_settings
 tenant_wordlists
+tenants_with_proxy_pools
 threat_actors
 threat_alert_assets
 threat_alert_queue

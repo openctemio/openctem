@@ -56,10 +56,10 @@ const (
 	ModePool    = "pool"
 )
 
-// AppliesTo values of a job's egress: a pool the organization set as its
-// default carries only public target addresses (internal targets never
-// pick up an external proxy by accident); a pool set on the sensor carries
-// all of them (a segment proxy).
+// AppliesTo values of a job's egress, and what a person says a pool carries
+// (Pool.Carries): public target addresses only, or all of them (the pool
+// leads into the organization's network, a segment proxy). A pool the
+// organization set as its default always carries public targets only.
 const (
 	AppliesPublic = "public"
 	AppliesAll    = "all"
@@ -96,7 +96,15 @@ type Pool struct {
 	IsDefault   bool
 	Strategy    string
 	Revision    int
-	Endpoints   []*Endpoint // priority order; filled by the repository
+	// Carries is which targets the pool carries for a sensor it is named
+	// for: AppliesPublic or AppliesAll.
+	Carries string
+	// CarriesSetAt is when a person said it, nil while nobody has; the
+	// pool then works as Carries says all the same.
+	CarriesSetAt *time.Time
+	CarriesSetBy *shared.ID
+	answered     bool        // SetCarries was called on this value
+	Endpoints    []*Endpoint // priority order; filled by the repository
 	// AssignedSensors is how many sensors name the pool; filled by the
 	// repository.
 	AssignedSensors int
@@ -111,7 +119,7 @@ func NewPool(tenantID shared.ID, name, description, strategy string, enabled, is
 		return nil, fmt.Errorf("%w: tenant is required", shared.ErrValidation)
 	}
 	now := time.Now().UTC()
-	p := &Pool{ID: shared.NewID(), TenantID: tenantID, Enabled: enabled, IsDefault: isDefault, Revision: 1,
+	p := &Pool{ID: shared.NewID(), TenantID: tenantID, Enabled: enabled, IsDefault: isDefault, Revision: 1, Carries: AppliesPublic,
 		CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now}
 	if strategy == "" {
 		strategy = StrategySticky
@@ -157,6 +165,26 @@ func (p *Pool) Update(name, description, strategy *string, enabled, isDefault *b
 	p.UpdatedAt = time.Now().UTC()
 	return nil
 }
+
+// SetCarries records a person's answer to where the pool leads. The revision
+// moves only when the answer changes what the pool carries.
+func (p *Pool) SetCarries(carries string, by *shared.ID) error {
+	if carries != AppliesPublic && carries != AppliesAll {
+		return invalid("carries must be %q or %q", AppliesPublic, AppliesAll)
+	}
+	if p.Carries != carries {
+		p.Revision++
+	}
+	now := time.Now().UTC()
+	p.Carries, p.CarriesSetAt, p.CarriesSetBy, p.UpdatedAt = carries, &now, by, now
+	p.answered = true
+	return nil
+}
+
+// CarriesAnswered reports whether SetCarries was called on this value: only
+// then is the answer stored, so another change to a pool read earlier never
+// sets back an answer given meanwhile.
+func (p *Pool) CarriesAnswered() bool { return p.answered }
 
 // Endpoint is one proxy of a pool.
 type Endpoint struct {
