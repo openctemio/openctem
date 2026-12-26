@@ -253,7 +253,7 @@
   "scans.capabilities.col.name": "Name",
   "scans.capabilities.col.type": "Type",
   "scans.capabilities.col.usage": "Usage",
-  "scans.capabilities.description": "What tools can do. Add custom capabilities for your own tools.",
+  "scans.capabilities.description": "What each tool can be used for, plus the custom ones you add for your own tools.",
   "scans.capabilities.detail.codeName": "Code name",
   "scans.capabilities.detail.color": "Color",
   "scans.capabilities.detail.description": "Description",

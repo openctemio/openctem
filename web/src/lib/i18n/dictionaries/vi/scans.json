@@ -253,7 +253,7 @@
   "scans.capabilities.col.name": "Tên",
   "scans.capabilities.col.type": "Loại",
   "scans.capabilities.col.usage": "Mức sử dụng",
-  "scans.capabilities.description": "Những gì công cụ làm được. Thêm năng lực tùy chỉnh cho công cụ của riêng bạn.",
+  "scans.capabilities.description": "Mỗi công cụ dùng được vào việc gì, cùng các khả năng bạn thêm cho công cụ của mình.",
   "scans.capabilities.detail.codeName": "Tên mã",
   "scans.capabilities.detail.color": "Màu",
   "scans.capabilities.detail.description": "Mô tả",
