@@ -54,17 +54,28 @@ func (h *MCPHandler) SetIdentity(o mcpOrganizationReader, p mcpPersonReader) {
 	h.organizations, h.people = o, p
 }
 
+// guideSchema is the input schema of get_guide: a name out of ours.
 func guideSchema() json.RawMessage {
-	names := make([]string, 0, len(skillpack.Default.Skills))
+	type field struct {
+		Type        string   `json:"type"`
+		Enum        []string `json:"enum"`
+		Description string   `json:"description"`
+	}
+	type fields struct {
+		Name field `json:"name"`
+	}
+	name := field{Type: "string", Description: "the guide to read; leave it out for the list"}
 	for _, s := range skillpack.Default.Skills {
-		names = append(names, s.Name)
+		name.Enum = append(name.Enum, s.Name)
 	}
-	enum, err := json.Marshal(names)
+	schema, err := json.Marshal(struct {
+		Type       string `json:"type"`
+		Properties fields `json:"properties"`
+	}{Type: "object", Properties: fields{Name: name}})
 	if err != nil {
-		panic(err) // a list of strings always encodes
+		panic(err) // strings always encode
 	}
-	return json.RawMessage(`{"type":"object","properties":{"name":{"type":"string","enum":` + string(enum) +
-		`,"description":"the guide to read; leave it out for the list"}}}`)
+	return schema
 }
 
 // buildGuideTools are the tools without a permission: every connection may
