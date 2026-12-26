@@ -14,6 +14,7 @@ ai_check_questions
 ai_checks
 ai_knowledge_chunks
 ai_knowledge_documents
+ai_knowledge_drafts
 ai_knowledge_source_teams
 ai_knowledge_sources
 ai_mask_maps
