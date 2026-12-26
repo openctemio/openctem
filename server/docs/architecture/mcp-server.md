@@ -101,7 +101,7 @@ is still accepted.
 
 `internal/infra/http/handler/testdata/agent_routes.txt` has one line for each
 REST route: the tool that does the same, or the reason why there is none (the
-file's head lists the reasons). `TestEveryRouteHasAnAgentDecision` fails for a
+file's head lists the reasons). `TestEveryRouteHasAnAIAgentDecision` fails for a
 new route without a line, and for a line whose tool or route is gone. The list
 grants nothing: rights are checked when a tool is called.
 
