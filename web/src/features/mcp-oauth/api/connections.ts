@@ -26,6 +26,8 @@ export interface McpConnection {
   expires_at: string
   /** May read all organization data while its person keeps a full-data role. */
   full_data?: boolean
+  /** Reads descriptions, places and evidence of findings now. */
+  finding_details?: boolean
   /** "device": a terminal signed in with a code; "code": through the browser. */
   flow?: 'code' | 'device'
 }
@@ -54,6 +56,12 @@ export interface McpPolicy {
   device_flow_allowed: boolean
   /** Highest TLP of a pentest campaign sent to AI applications (default amber). */
   max_tlp: 'clear' | 'green' | 'amber' | 'amber_strict' | 'red'
+  /**
+   * Verified applications may read descriptions, places and evidence of
+   * findings when their person agrees. Changed only with setFindingDetails.
+   */
+  finding_details?: boolean
+  finding_details_since?: string
   platform_client_hosts: string[]
   available_scopes: McpScopeInfo[]
 }
@@ -119,6 +127,30 @@ export async function scopeMyConnection(id: string): Promise<void> {
 export async function scopeOrgConnection(id: string): Promise<void> {
   await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/scoped`)
   await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Stops one of the person's own connections from reading details of findings. */
+export async function stopMyDetails(id: string): Promise<void> {
+  await post<void>(`${MY_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** The same for any connection of the organization (owners and administrators). */
+export async function stopOrgDetails(id: string): Promise<void> {
+  await post<void>(`${ORG_CONNECTIONS_URL}/${encodeURIComponent(id)}/without-details`)
+  await Promise.all([globalMutate(MY_CONNECTIONS_URL), globalMutate(ORG_CONNECTIONS_URL)])
+}
+
+/** Turns on or off that verified applications may read details of findings. */
+export async function setFindingDetails(on: boolean): Promise<McpPolicy> {
+  const url = `${MCP_POLICY_URL}/finding-details`
+  const saved = on ? await post<McpPolicy>(url) : await del<McpPolicy>(url)
+  await Promise.all([
+    globalMutate(MCP_POLICY_URL, saved, { revalidate: false }),
+    globalMutate(MY_CONNECTIONS_URL),
+    globalMutate(ORG_CONNECTIONS_URL),
+  ])
+  return saved
 }
 
 export function useMcpPolicy(enabled: boolean) {

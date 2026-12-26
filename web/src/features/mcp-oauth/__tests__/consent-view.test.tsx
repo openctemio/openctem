@@ -133,6 +133,31 @@ describe('ConsentView', () => {
     expect(JSON.parse(String(init.body))).toEqual({ full_data: true })
   })
 
+  it('sends details of findings only when offered and checked', async () => {
+    fetchFn.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify({ ...consent, finding_details_available: true }), {
+          status: 200,
+        })
+    )
+    render(<ConsentView requestId={REQUEST_ID} />)
+    const box = await screen.findByRole('checkbox', {
+      name: 'Allow details and evidence of findings',
+    })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    await waitFor(() => expect(assign).toHaveBeenCalled())
+    const [, init] = fetchFn.mock.calls[1] as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toEqual({ finding_details: true })
+  })
+
+  it('does not offer details of findings when the organization does not allow them', async () => {
+    render(<ConsentView requestId={REQUEST_ID} />)
+    await screen.findByRole('button', { name: 'Allow' })
+    expect(screen.queryByLabelText('Allow details and evidence of findings')).toBeNull()
+  })
+
   it('sends no body when the option is left off', async () => {
     fetchFn.mockImplementationOnce(
       async () =>

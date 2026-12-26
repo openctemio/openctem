@@ -626,6 +626,8 @@
   "serverText.settings.cycle_loosened.title": "CTEM cycle policy loosened",
   "serverText.settings.easm_loosened.body": "{who} changed the attack-surface monitoring settings (less is watched, or less often).",
   "serverText.settings.easm_loosened.title": "Attack-surface monitoring loosened",
+  "serverText.settings.mcp_details_allowed.body": "{who} let details and evidence of findings go to AI applications members connect, when each member agrees. Login data is removed first.",
+  "serverText.settings.mcp_details_allowed.title": "AI applications may read details of findings",
   "serverText.settings.pentest_loosened.body": "{who} changed the pentest settings (tracker TLP limit or authorization before testing).",
   "serverText.settings.pentest_loosened.title": "Pentest policy loosened",
   "serverText.settings.proof_to_close_lowered.body": "{who} lowered the proof a person needs to close a finding by hand.",

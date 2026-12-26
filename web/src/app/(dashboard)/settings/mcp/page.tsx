@@ -14,6 +14,7 @@ import { useAccessRequests } from '@/features/mcp-oauth/api/access-requests'
 import {
   revokeOrgConnection,
   scopeOrgConnection,
+  stopOrgDetails,
   useMcpPolicy,
   useOrgConnections,
 } from '@/features/mcp-oauth/api/connections'
@@ -21,6 +22,7 @@ import { AccessRequestsCard } from '@/features/mcp-oauth/components/access-reque
 import { ApprovedPublishersCard } from '@/features/mcp-oauth/components/approved-publishers-card'
 import { ConnectPanel } from '@/features/mcp-oauth/components/connect-panel'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
+import { FindingDetailsCard } from '@/features/mcp-oauth/components/finding-details-card'
 import { McpPolicyCard } from '@/features/mcp-oauth/components/mcp-policy-card'
 import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
@@ -175,6 +177,7 @@ export default function MCPSettingsPage() {
                       showUser
                       onRevoke={revokeOrgConnection}
                       onScope={scopeOrgConnection}
+                      onStopDetails={stopOrgDetails}
                       emptyTitle={t('mcp.connections.emptyTitle', 'No connected applications')}
                       emptyDescription={t(
                         'mcp.connections.orgEmpty',
@@ -189,7 +192,10 @@ export default function MCPSettingsPage() {
             {available.includes('policy') && (
               <TabsContent value="policy">
                 {policy.data ? (
-                  <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
+                  <PageStack>
+                    <McpPolicyCard policy={policy.data} canEdit={canWritePolicy} />
+                    <FindingDetailsCard policy={policy.data} canEdit={canWritePolicy} />
+                  </PageStack>
                 ) : (
                   policyLoading
                 )}

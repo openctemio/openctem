@@ -350,6 +350,10 @@ export interface AuditLog {
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'ai_settings.evidence_allowed': 'AI model gets what scanners recorded',
   'ai_settings.evidence_stopped': 'AI model no longer gets what scanners recorded',
+  'mcp_settings.details_on': 'AI applications may read details of findings',
+  'mcp_settings.details_off': 'AI applications no longer read details of findings',
+  'mcp_grant.details_allowed': 'Details of findings allowed for an AI application',
+  'mcp_grant.details_removed': 'Details of findings taken from an AI application',
   'ai_settings.real_data_allowed': 'Real data allowed for your AI model',
   'ai_settings.real_data_stopped': 'AI model masked again',
   'ai_settings.real_secrets_allowed': 'Secret values allowed for your AI model',

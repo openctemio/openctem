@@ -74,6 +74,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
   const [allowing, setAllowing] = useState(false)
   const [reload, setReload] = useState(0)
   const [fullData, setFullData] = useState(false)
+  const [findingDetails, setDetails] = useState(false)
   // A terminal sign-in has nowhere to send the browser: the page says so.
   const [done, setDone] = useState<'approved' | 'denied' | null>(null)
 
@@ -97,6 +98,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
     setError(null)
     // The choice never carries over to another organization or request.
     setFullData(false)
+    setDetails(false)
     fetchConsentRequest(requestId)
       .then((r) => {
         if (!cancelled) setRequest(r)
@@ -120,7 +122,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
       try {
         const to =
           decision === 'approve'
-            ? await approveConsent(requestId, fullData)
+            ? await approveConsent(requestId, { fullData, findingDetails })
             : await denyConsent(requestId)
         if (to === '') {
           setDone(decision === 'approve' ? 'approved' : 'denied')
@@ -137,7 +139,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
         setDeciding(null)
       }
     },
-    [requestId, validId, fullData, t]
+    [requestId, validId, fullData, findingDetails, t]
   )
 
   const ask = async () => {
@@ -357,6 +359,36 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   {t(
                     'mcp.consent.fullDataDesc',
                     'Without this, it sees only the assets your own groups give you. With it, it sees every asset and finding in this organization, as an administrator does. You will be asked to confirm your identity. It stops seeing everything as soon as your role loses this access, and the connection ends sooner than usual (7 days).'
+                  )}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {request.finding_details_available && (
+          <section aria-labelledby="consent-details" className="space-y-2">
+            <div className="flex items-start gap-3 rounded-md border p-3">
+              <Checkbox
+                id="consent-details-option"
+                checked={findingDetails}
+                onCheckedChange={(v) => setDetails(v === true)}
+                disabled={deciding !== null}
+                className="mt-0.5"
+                aria-describedby="consent-details-desc"
+              />
+              <div className="space-y-1">
+                <label
+                  id="consent-details"
+                  htmlFor="consent-details-option"
+                  className="text-sm font-medium"
+                >
+                  {t('mcp.consent.details', 'Allow details and evidence of findings')}
+                </label>
+                <p id="consent-details-desc" className="text-xs text-muted-foreground">
+                  {t(
+                    'mcp.consent.detailsDesc',
+                    'Descriptions, addresses, lines of code and recorded requests go to this application and to the AI model it uses. Login data is removed, but not everything can be recognized. Host names stay readable. What was sent cannot be taken back.'
                   )}
                 </p>
               </div>

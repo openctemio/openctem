@@ -109,6 +109,28 @@ describe('ConnectionsList', () => {
     await waitFor(() => expect(onScope).toHaveBeenCalledWith('g1'))
   })
 
+  it('says which connection reads details of findings and can stop that', async () => {
+    const onStopDetails = vi.fn(async () => {})
+    render(
+      <ConnectionsList
+        connections={[{ ...conn, finding_details: true }, { ...conn, id: 'g2' }]}
+        isLoading={false}
+        onRevoke={vi.fn()}
+        onStopDetails={onStopDetails}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    )
+    expect(screen.getAllByText('Details of findings')).toHaveLength(1)
+    const menus = screen.getAllByRole('button', { name: 'Actions for Desk Assistant' })
+    await userEvent.click(menus[1])
+    expect(screen.queryByRole('menuitem', { name: 'Stop details of findings' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(menus[0])
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Stop details of findings' }))
+    await waitFor(() => expect(onStopDetails).toHaveBeenCalledWith('g1'))
+  })
+
   it('shows 20 rows, then more on request', async () => {
     const many = Array.from({ length: 23 }, (_, i) => ({
       ...conn,

@@ -626,6 +626,8 @@
   "serverText.settings.cycle_loosened.title": "Chính sách chu kỳ CTEM đã được nới lỏng",
   "serverText.settings.easm_loosened.body": "{who} đã thay đổi cài đặt giám sát bề mặt tấn công (theo dõi ít hơn hoặc thưa hơn).",
   "serverText.settings.easm_loosened.title": "Giám sát bề mặt tấn công đã được nới lỏng",
+  "serverText.settings.mcp_details_allowed.body": "{who} đã cho phép gửi chi tiết và bằng chứng của phát hiện tới ứng dụng AI mà thành viên kết nối, khi từng thành viên đồng ý. Dữ liệu đăng nhập được gỡ bỏ trước.",
+  "serverText.settings.mcp_details_allowed.title": "Ứng dụng AI được đọc chi tiết phát hiện",
   "serverText.settings.pentest_loosened.body": "{who} đã thay đổi cài đặt kiểm thử xâm nhập (giới hạn TLP của hệ thống theo dõi hoặc việc ủy quyền trước khi kiểm thử).",
   "serverText.settings.pentest_loosened.title": "Chính sách kiểm thử xâm nhập đã được nới lỏng",
   "serverText.settings.proof_to_close_lowered.body": "{who} đã giảm mức bằng chứng cần có khi một người tự đóng phát hiện.",
