@@ -448,14 +448,15 @@ func lookupError(ctx context.Context, err error) error {
 
 // windowJobsSQL are the jobs of organization $1 that can contact targets and that a
 // sensor had, or may have had, between $2 and $3 (runlog.WindowJob.Touches decides
-// for a span in it), and that fulfil cond. The size of a stored payload is read
-// without opening it.
-func windowJobsSQL(cond string) string {
+// for a span in it), with whether hiddenExpr holds. The size of a stored payload is
+// read without opening it.
+func windowJobsSQL(hiddenExpr string) string {
 	cols := `SELECT c.id, COALESCE(NULLIF(c.payload->>'scanner', ''), NULLIF(c.payload->>'preferred_tool', ''), '') AS tool,
 	       pg_column_size(c.payload) AS size, c.created_at, c.acknowledged_at, c.completed_at,
-	       COALESCE(c.status IN ('acknowledged', 'running'), false) AS running, COALESCE(` + earlierClaimSQL + `, false) AS earlier
+	       COALESCE(c.status IN ('acknowledged', 'running'), false) AS running, COALESCE(` + earlierClaimSQL + `, false) AS earlier,
+	       ` + hiddenExpr + ` AS hidden
 	  FROM commands c
-	 WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')` + cond
+	 WHERE c.tenant_id = $1 AND c.type IN ('scan', 'validate', 'retest', 'connector_scan')`
 	return cols + ` AND c.acknowledged_at IS NOT NULL AND c.completed_at >= $2 AND c.acknowledged_at <= $3
 	 UNION ALL ` + cols + ` AND c.acknowledged_at IS NOT NULL AND c.completed_at IS NULL AND c.acknowledged_at <= $3
 	   AND (c.status IN ('acknowledged', 'running') OR c.acknowledged_at >= $2::timestamptz - interval '3 days')
@@ -463,31 +464,62 @@ func windowJobsSQL(cond string) string {
 	   AND (c.lease_epoch > 0 OR c.requeue_count > 0) AND ` + earlierClaimSQL
 }
 
+// windowSQL reads the jobs of the window. For a reader the same read gives the
+// times of what is hidden: the jobs, and the recorded tasks Lookup leaves out.
+func windowSQL(reader *shared.ID) string {
+	jobs := func(from string) string {
+		return `
+		SELECT c.id, c.tool, c.size, c.created_at, c.acknowledged_at, c.completed_at, c.running, c.earlier,
+		       ` + runLogUnrecordedSQL("$4") + `, COALESCE(l.addrs_partial, false), COALESCE(` + runLogUnknownSourceSQL + `, true), false
+		  FROM (SELECT * FROM ` + from + ` ORDER BY COALESCE(j.acknowledged_at, j.created_at) DESC, j.id LIMIT $5) c
+		  LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id`
+	}
+	if reader == nil {
+		return jobs(`(` + windowJobsSQL("false") + `) j`)
+	}
+	const nobody = `'00000000-0000-0000-0000-000000000000'::uuid, '', 0`
+	return hiddenCommandsSQL(reader, 6) + `, j AS MATERIALIZED (` + windowJobsSQL("c.id IN (SELECT id FROM hidden_commands)") + `)` +
+		jobs(`j WHERE NOT j.hidden`) + `
+		UNION ALL
+		(SELECT ` + nobody + `, h.* FROM (
+		       SELECT j.created_at, j.acknowledged_at, j.completed_at, j.running, j.earlier, false, false, false, true FROM j WHERE j.hidden
+		       UNION ALL
+		       SELECT l.completed_at, COALESCE(l.started_at, l.completed_at), l.completed_at, false, false, false, false, false, true
+		         FROM scan_run_logs l
+		        WHERE l.tenant_id = $1 AND l.about_finding AND l.command_id IN (SELECT id FROM hidden_commands)
+		          AND l.completed_at >= $2 AND COALESCE(l.started_at, l.completed_at) <= $3) h
+		  LIMIT $5)`
+}
+
 // Window reads the newest jobs of a span, at most r.windowJobs, with how
 // completely each is recorded; more says that the span holds others.
 func (r *RunLogRepository) Window(ctx context.Context, tenantID shared.ID, reader *shared.ID, from, to time.Time) (jobs []runlog.WindowJob, more bool, err error) {
-	args, visible := []any{tenantID.String(), from, to, runlog.MaxHosts, r.windowJobs + 1}, ""
+	args := []any{tenantID.String(), from, to, runlog.MaxHosts, r.windowJobs + 1}
 	if reader != nil {
-		args, visible = append(args, reader.String()), ` AND c.id NOT IN (SELECT id FROM hidden_commands)`
+		args = append(args, reader.String())
 	}
-	rows, err := r.db.QueryContext(ctx, hiddenCommandsSQL(reader, 6)+`
-		SELECT c.id, c.tool, c.size, c.created_at, c.acknowledged_at, c.completed_at, c.running, c.earlier,
-		       `+runLogUnrecordedSQL("$4")+`, COALESCE(l.addrs_partial, false), COALESCE(`+runLogUnknownSourceSQL+`, true)
-		  FROM (SELECT * FROM (`+windowJobsSQL(visible)+`) j ORDER BY COALESCE(j.acknowledged_at, j.created_at) DESC, j.id LIMIT $5) c
-		  LEFT JOIN scan_run_logs l ON l.tenant_id = $1 AND l.command_id = c.id`, args...)
+	rows, err := r.db.QueryContext(ctx, windowSQL(reader), args...)
 	if err != nil {
 		return nil, false, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
 	}
 	defer func() { _ = rows.Close() }()
-	n, seen := 0, map[shared.ID]bool{}
+	n, hidden, seen := 0, 0, map[shared.ID]bool{}
 	for rows.Next() {
-		if n++; n > r.windowJobs {
-			return jobs, true, nil
-		}
 		var j runlog.WindowJob
 		if err := rows.Scan(&j.ID, &j.Tool, &j.Size, &j.Created, &j.Claimed, &j.Ended, &j.Running, &j.Earlier,
-			&j.Unrecorded, &j.AddrsPartial, &j.UnknownSource); err != nil {
+			&j.Unrecorded, &j.AddrsPartial, &j.UnknownSource, &j.Hidden); err != nil {
 			return nil, false, lookupError(ctx, fmt.Errorf("scan a job of a run log lookup: %w", err))
+		}
+		if j.Hidden {
+			if hidden++; hidden > r.windowJobs {
+				j = runlog.WindowJob{Hidden: true, Created: from, Claimed: &from, Ended: &to} // for all not read
+			}
+			jobs = append(jobs, j)
+			continue
+		}
+		if n++; n > r.windowJobs {
+			more = true
+			continue
 		}
 		if seen[j.ID] {
 			continue // both its own claim and an earlier one are in the span
@@ -498,39 +530,7 @@ func (r *RunLogRepository) Window(ctx context.Context, tenantID shared.ID, reade
 	if err := rows.Err(); err != nil {
 		return nil, false, lookupError(ctx, fmt.Errorf("jobs of a run log lookup: %w", err))
 	}
-	return jobs, false, nil
-}
-
-// Hidden reads when the jobs that Window leaves out for reader ran, and the
-// recorded tasks that Lookup leaves out, at most r.windowJobs of them.
-func (r *RunLogRepository) Hidden(ctx context.Context, tenantID, reader shared.ID, from, to time.Time) (jobs []runlog.WindowJob, more bool, err error) {
-	rows, err := r.db.QueryContext(ctx, hiddenCommandsSQL(&reader, 5)+`
-		SELECT j.created_at, j.acknowledged_at, j.completed_at, j.running, j.earlier
-		  FROM (`+windowJobsSQL(` AND c.id IN (SELECT id FROM hidden_commands)`)+`) j
-		UNION ALL
-		SELECT l.completed_at, COALESCE(l.started_at, l.completed_at), l.completed_at, false, false
-		  FROM scan_run_logs l
-		 WHERE l.tenant_id = $1 AND l.about_finding AND l.command_id IN (SELECT id FROM hidden_commands)
-		   AND l.completed_at >= $2 AND COALESCE(l.started_at, l.completed_at) <= $3
-		 LIMIT $4`, tenantID.String(), from, to, r.windowJobs+1, reader.String())
-	if err != nil {
-		return nil, false, lookupError(ctx, fmt.Errorf("hidden tasks of a run log lookup: %w", err))
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if len(jobs) == r.windowJobs {
-			return jobs, true, nil
-		}
-		var j runlog.WindowJob
-		if err := rows.Scan(&j.Created, &j.Claimed, &j.Ended, &j.Running, &j.Earlier); err != nil {
-			return nil, false, lookupError(ctx, fmt.Errorf("scan a hidden task of a run log lookup: %w", err))
-		}
-		jobs = append(jobs, j)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, false, lookupError(ctx, fmt.Errorf("hidden tasks of a run log lookup: %w", err))
-	}
-	return jobs, false, nil
+	return jobs, more, nil
 }
 
 // Jobs finds the jobs whose targets hold the looked up host or address of a

@@ -437,16 +437,15 @@ func (s *Service) read(ctx context.Context, l *lookup) error {
 	// Questions may be weeks apart: the read covers the time between them too, and
 	// what ran only then is dropped.
 	from, to := l.spans[0].From, l.spans[len(l.spans)-1].To
-	if err := s.limited(windowCtx, l, from, to); err != nil {
-		return err
-	}
 	jobs, more, err := s.repo.Window(windowCtx, l.tenant, l.reader, from, to)
-	if errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil {
+	unread := errors.Is(err, runlog.ErrTooSlow) && ctx.Err() == nil
+	if unread {
 		jobs, more, err = nil, true, nil
 	}
 	if err != nil {
 		return err
 	}
+	jobs = l.limited(jobs, unread)
 	found, err := s.repo.Lookup(ctx, l.tenant, l.reader, l.qs)
 	if err != nil {
 		return err
@@ -471,23 +470,23 @@ func (s *Service) read(ctx context.Context, l *lookup) error {
 }
 
 // limited marks the questions in whose window a task ran that l.reader may not
-// see, whatever its host. When not all of them were read, every question is
-// marked: without a match its answer is then never no.
-func (s *Service) limited(ctx context.Context, l *lookup, from, to time.Time) error {
+// see, whatever its host, or may have run: without a match their answer is never
+// no. It returns the jobs the reader may see.
+func (l *lookup) limited(jobs []runlog.WindowJob, unread bool) []runlog.WindowJob {
+	hidden := []runlog.WindowJob{}
+	jobs = slices.DeleteFunc(jobs, func(j runlog.WindowJob) bool {
+		if j.Hidden {
+			hidden = append(hidden, j)
+		}
+		return j.Hidden
+	})
 	if l.reader == nil || !l.findings {
-		return nil // nothing is left out, or every question is marked already
-	}
-	hidden, more, err := s.repo.Hidden(ctx, l.tenant, *l.reader, from, to)
-	if errors.Is(err, runlog.ErrTooSlow) {
-		hidden, more, err = nil, true, nil
-	}
-	if err != nil {
-		return err
+		return jobs // nothing is left out, or every question is marked already
 	}
 	for i, q := range l.qs {
-		l.res[i].Limited = more || slices.ContainsFunc(hidden, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
+		l.res[i].Limited = unread || slices.ContainsFunc(hidden, func(j runlog.WindowJob) bool { return j.Touches(q.From, q.To) })
 	}
-	return nil
+	return jobs
 }
 
 // planned adds to the open questions the jobs whose own target list holds their

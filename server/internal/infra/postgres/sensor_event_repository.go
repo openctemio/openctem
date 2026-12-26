@@ -9,6 +9,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -221,15 +223,94 @@ func activityQuery(limited bool) string {
 	LIMIT $6`
 }
 
+// activityPages is how many pages are read as they are for a reader whose
+// campaigns leave jobs out, before the statement leaves them out itself.
+const activityPages = 3
+
 // ListActivity returns up to q.Limit+1 timeline items after q.After.
 func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.ActivityQuery) ([]sensor.ActivityItem, error) {
 	if q.TenantID.IsZero() || q.SensorID.IsZero() {
 		return nil, fmt.Errorf("%w: tenant and sensor are required", shared.ErrValidation)
 	}
-	limit := q.Limit
-	if limit <= 0 {
-		limit = 30
+	if q.Limit <= 0 {
+		q.Limit = 30
 	}
+	if q.CampaignReader == nil {
+		return r.activityPage(ctx, q, false)
+	}
+	// Few of a sensor's jobs are left out, if any: only those of the pages read
+	// are looked up, not all of the organization's.
+	items := make([]sensor.ActivityItem, 0, q.Limit+1)
+	for n := range activityPages + 1 {
+		whole := n == activityPages
+		page, err := r.activityPage(ctx, q, whole)
+		if err != nil {
+			return nil, err
+		}
+		last := len(page) <= q.Limit
+		if !last {
+			end := page[len(page)-1]
+			q.After = &sensor.ActivityCursor{At: end.At, Key: end.Key}
+		}
+		if !whole {
+			if page, err = r.visibleActivity(ctx, q, page); err != nil {
+				return nil, err
+			}
+		}
+		items = append(items, page...)
+		if last || whole || len(items) > q.Limit {
+			break
+		}
+	}
+	return items[:min(len(items), q.Limit+1)], nil
+}
+
+// visibleActivity drops from items the jobs q.CampaignReader may not see.
+func (r *SensorEventRepository) visibleActivity(ctx context.Context, q sensor.ActivityQuery, items []sensor.ActivityItem) ([]sensor.ActivityItem, error) {
+	jobs := []string{}
+	for _, it := range items {
+		if id := activityJob(it); id != "" {
+			jobs = append(jobs, id)
+		}
+	}
+	if len(jobs) == 0 {
+		return items, nil
+	}
+	rows, err := r.db.QueryContext(ctx, hiddenAmongSQL("$1::uuid", "$2::uuid", "$3::uuid[]"),
+		q.TenantID.String(), q.CampaignReader.String(), pq.Array(jobs))
+	if err != nil {
+		return nil, fmt.Errorf("hidden jobs of a sensor's activity: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	hidden := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan a hidden job of a sensor's activity: %w", err)
+		}
+		hidden[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("hidden jobs of a sensor's activity: %w", err)
+	}
+	return slices.DeleteFunc(items, func(it sensor.ActivityItem) bool { return hidden[activityJob(it)] }), nil
+}
+
+// activityJob is the id of the job an item is about (its key is j:<id>:...),
+// empty for another kind of item.
+func activityJob(it sensor.ActivityItem) string {
+	key, ok := strings.CutPrefix(it.Key, "j:")
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(key, ":")
+	return id
+}
+
+// activityPage reads one page of q; whole says that the statement leaves out the
+// jobs q.CampaignReader may not see.
+func (r *SensorEventRepository) activityPage(ctx context.Context, q sensor.ActivityQuery, whole bool) ([]sensor.ActivityItem, error) {
+	limit := q.Limit
 
 	types := sensor.EventTypesIn(q.Categories)
 	typeNames := make([]string, 0, len(types))
@@ -257,10 +338,10 @@ func (r *SensorEventRepository) ListActivity(ctx context.Context, q sensor.Activ
 		q.Has(sensor.CategoryPeople), q.Has(sensor.CategoryStatus),
 		pq.Array(connDisc), pq.Array(resourceTypes), pq.Array(connected),
 	}
-	if q.CampaignReader != nil {
+	if whole {
 		args = append(args, q.CampaignReader.String())
 	}
-	rows, err := r.db.QueryContext(ctx, activityQuery(q.CampaignReader != nil), args...)
+	rows, err := r.db.QueryContext(ctx, activityQuery(whole), args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sensor activity: %w", err)
 	}

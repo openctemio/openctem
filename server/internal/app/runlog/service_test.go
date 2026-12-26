@@ -26,10 +26,8 @@ type fakeRepo struct {
 	more  bool   // the window holds jobs that were not read
 	slow  string // the read that is stopped for time
 
-	hidden      []runlog.WindowJob // what the caller's campaigns leave out
-	moreHidden  bool
-	hiddenReads int
-	readers     []*shared.ID // of the reads of jobs and matches
+	hidden  []runlog.WindowJob // what the caller's campaigns leave out
+	readers []*shared.ID       // of the reads of jobs and matches
 }
 
 func (f *fakeRepo) stop(read string) error {
@@ -51,14 +49,9 @@ func (f *fakeRepo) Coverage(context.Context, shared.ID, shared.ID) ([]runlog.Too
 	return f.cov, nil
 }
 
-func (f *fakeRepo) Hidden(context.Context, shared.ID, shared.ID, time.Time, time.Time) ([]runlog.WindowJob, bool, error) {
-	f.hiddenReads++
-	return f.hidden, f.moreHidden, f.stop("hidden")
-}
-
 func (f *fakeRepo) Window(_ context.Context, _ shared.ID, reader *shared.ID, from, to time.Time) ([]runlog.WindowJob, bool, error) {
 	f.span, f.readers = [2]time.Time{from, to}, append(f.readers, reader)
-	out := []runlog.WindowJob{}
+	out := slices.Clone(f.hidden)
 	for _, c := range f.cov {
 		for i := range c.Tasks {
 			out = append(out, runlog.WindowJob{ID: shared.NewID(), Tool: c.Tool, Claimed: &from, Ended: &to,
@@ -539,8 +532,8 @@ func TestLookup_AtOnce(t *testing.T) {
 	}
 }
 
-// A caller whose campaigns limit the tasks: the hidden ones are read once for all
-// questions, only those with one in their window are marked, and what cannot be
+// A caller whose campaigns limit the tasks: the hidden ones come with the jobs,
+// once for all questions, only those with one in their window are marked, and what cannot be
 // read marks them all.
 func TestLookupMany_CampaignReader(t *testing.T) {
 	ctx, tenant, to, reader := context.Background(), shared.NewID(), time.Unix(1_800_000_000, 0), shared.NewID()
@@ -550,15 +543,16 @@ func TestLookupMany_CampaignReader(t *testing.T) {
 		{Subject: "a.example.com", From: at(-3), To: at(-2), IncludeFindingTasks: true, CampaignReader: &reader},
 		{Subject: "b.example.com", From: at(-10), To: at(-8), IncludeFindingTasks: true, CampaignReader: &same},
 	}
-	ran := []runlog.WindowJob{{Claimed: ptr(at(-9)), Ended: ptr(at(-9))}}
+	ran := []runlog.WindowJob{{Claimed: ptr(at(-9)), Ended: ptr(at(-9)), Hidden: true}}
+	all := []runlog.WindowJob{{Claimed: ptr(at(-10)), Ended: ptr(at(-2)), Hidden: true}}
 	for name, c := range map[string]struct {
 		repo *fakeRepo
 		want [2]string
 	}{
 		"one window":      {&fakeRepo{hidden: ran}, [2]string{AnswerNo, AnswerNotRecorded}},
 		"nothing hidden":  {&fakeRepo{}, [2]string{AnswerNo, AnswerNo}},
-		"more than read":  {&fakeRepo{moreHidden: true}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
-		"stopped by time": {&fakeRepo{slow: "hidden"}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
+		"more than read":  {&fakeRepo{hidden: all}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
+		"stopped by time": {&fakeRepo{slow: "window"}, [2]string{AnswerNotRecorded, AnswerNotRecorded}},
 	} {
 		got, err := NewService(c.repo, nil).LookupMany(ctx, tenant, in)
 		if err != nil {
@@ -569,8 +563,8 @@ func TestLookupMany_CampaignReader(t *testing.T) {
 				t.Errorf("%s, question %d: %s, limited %v, want %s", name, i, got[i].Answer, got[i].Limited, want)
 			}
 		}
-		if c.repo.hiddenReads != 1 || len(c.repo.readers) != 2 {
-			t.Errorf("%s: %d reads of hidden tasks, %d of jobs and matches", name, c.repo.hiddenReads, len(c.repo.readers))
+		if len(c.repo.readers) != 2 {
+			t.Errorf("%s: %d reads of jobs and matches", name, len(c.repo.readers))
 		}
 		for _, r := range c.repo.readers {
 			if r == nil || *r != reader {

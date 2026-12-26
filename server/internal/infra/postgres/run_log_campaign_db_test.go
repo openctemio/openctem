@@ -195,17 +195,38 @@ func TestRunLog_Hidden_DB(t *testing.T) {
 	}
 	aboutPentestFindings(t, f, campaigns)
 	nobody, from := shared.NewID(), end.AddDate(0, 0, -30)
-	all, more, err := repo.Hidden(f.ctx, f.tenant, nobody, from, end)
-	if err != nil || more || len(all) < 10 {
-		t.Fatal(len(all), more, err)
+	read := func(tenant shared.ID) (hidden []runlog.WindowJob, open int, more bool) {
+		t.Helper()
+		jobs, more, err := repo.Window(f.ctx, tenant, &nobody, from, end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, j := range jobs {
+			if !j.Hidden {
+				open++
+				continue
+			}
+			if !j.ID.IsZero() || j.Tool != "" || j.Size != 0 {
+				t.Errorf("a hidden job tells more than its times: %+v", j)
+			}
+			hidden = append(hidden, j)
+		}
+		return hidden, open, more
 	}
+	all, open, more := read(f.tenant)
+	if more || len(all) < 10 || open < 10 {
+		t.Fatal(len(all), open, more)
+	}
+	if none, open, _ := read(shared.NewID()); len(none) != 0 || open != 0 {
+		t.Errorf("another organization: %d, %d", len(none), open)
+	}
+	// Fewer read than there are: one of the hidden ones covers the whole time.
 	repo.windowJobs = 3
-	some, more, err := repo.Hidden(f.ctx, f.tenant, nobody, from, end)
-	if err != nil || !more || len(some) != 3 {
-		t.Errorf("%d read of %d, more %v, %v", len(some), len(all), more, err)
-	}
-	if none, _, err := repo.Hidden(f.ctx, shared.NewID(), nobody, from, end); err != nil || len(none) != 0 {
-		t.Errorf("another organization: %d, %v", len(none), err)
+	some, open, more := read(f.tenant)
+	if !more || open != 3 || len(some) != 4 || !slices.ContainsFunc(some, func(j runlog.WindowJob) bool {
+		return j.Claimed.Equal(from) && j.Ended.Equal(end)
+	}) {
+		t.Errorf("%d hidden read of %d, %d others, more %v: %+v", len(some), len(all), open, more, some)
 	}
 }
 
@@ -245,8 +266,8 @@ func TestRunLog_HiddenFindingWithoutACommand_DB(t *testing.T) {
 			t.Errorf("job %s is left out of %d jobs", id, len(jobs))
 		}
 	}
-	if hidden, _, err := repo.Hidden(f.ctx, f.tenant, nobody, from, to); err != nil || len(hidden) != 0 {
-		t.Errorf("%d hidden, %v", len(hidden), err)
+	if slices.ContainsFunc(jobs, func(j runlog.WindowJob) bool { return j.Hidden }) {
+		t.Errorf("something is hidden: %+v", jobs)
 	}
 	got, err := apprunlog.NewService(repo, nil).Lookup(f.ctx, f.tenant,
 		apprunlog.LookupInput{Subject: "app.example.com", From: from, To: to, IncludeFindingTasks: true, CampaignReader: &nobody})
