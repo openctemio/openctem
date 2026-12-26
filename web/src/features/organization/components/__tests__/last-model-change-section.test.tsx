@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { LastModelChangeResponse } from '../../types/settings.types'
 
 type Change = NonNullable<LastModelChangeResponse['change']>
-const api = vi.hoisted(() => ({ change: null as unknown }))
-vi.mock('../../api/use-last-model-change', () => ({ useLastModelChange: () => api.change }))
+const api = vi.hoisted(() => ({
+  change: null as unknown,
+  error: undefined as unknown,
+  retry: vi.fn(),
+}))
+vi.mock('../../api/use-last-model-change', () => ({ useLastModelChange: () => api }))
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -25,7 +29,15 @@ const change: Change = {
   raised_to_p0: 3,
   findings_lowered: 0,
   deadlines_tightened: 5,
-  assets: [{ id: 'a1', name: 'vpn.example.com', priority_class: 'P0', open_findings: 7, exposure: 'private' }],
+  assets: [
+    {
+      id: 'a1',
+      name: 'vpn.example.com',
+      priority_class: 'P0',
+      open_findings: 7,
+      exposure: 'private',
+    },
+  ],
   assets_total: 4,
 }
 const show = (c: Change | null) => {
@@ -34,7 +46,25 @@ const show = (c: Change | null) => {
 }
 
 describe('last change of the priority model', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.error = undefined
+  })
+
+  it('says that the read failed, instead of looking like no change', () => {
+    api.error = new Error('The server is busy now.')
+    show(null)
+    expect(screen.getByRole('heading', { name: 'Priority changes' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }))
+    expect(api.retry).toHaveBeenCalled()
+  })
+
+  it('keeps the figures when a later read fails', () => {
+    api.error = new Error('The server is busy now.')
+    show(change)
+    expect(screen.getByRole('link', { name: 'vpn.example.com' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Priority changes' })).not.toBeInTheDocument()
+  })
 
   const many = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ ...change.assets[0], id: `a${i}`, name: `host-${i}` }))
@@ -43,7 +73,9 @@ describe('last change of the priority model', () => {
   it('shows the four figures and links the one that has a list', () => {
     show(change)
     expect(screen.getByText(/Priorities changed on/)).toBeInTheDocument()
-    const tiles = [...document.querySelectorAll('[data-slot=metric-tile]')].map((e) => e.textContent)
+    const tiles = [...document.querySelectorAll('[data-slot=metric-tile]')].map(
+      (e) => e.textContent
+    )
     expect(tiles).toEqual([
       'Findings moved up12',
       'New P03',
