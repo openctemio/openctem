@@ -398,47 +398,46 @@ export function LifecycleSettingsForm({
       <SettingsSection
         framed
         id="liveness-settings"
+        testId="liveness-settings"
         title={t('settings.assetLifecycle.liveness.title', 'Assets that are gone')}
       >
-        <div data-testid="liveness-settings">
-          <SettingsSwitchRow
-            id="close-findings-when-gone"
-            label={t(
-              'settings.assetLifecycle.liveness.close',
-              'Close findings of assets that are gone'
-            )}
-            hint={t(
-              'settings.assetLifecycle.liveness.closeHint',
-              'A name that has had no address long enough is gone. Its open findings close as obsolete asset, never as fixed, and reopen with their SLA deadline if it comes back. Unreachable assets keep their findings open. Run the dry run first.'
-            )}
-            checked={form.close_findings_when_gone}
-            onCheckedChange={(c) => setForm((s) => ({ ...s, close_findings_when_gone: c }))}
-          />
-          <SettingsBlock>
-            <SettingsFieldGrid>
-              {LIVENESS_FIELDS.map((f) => (
-                <SettingsField
-                  key={f}
-                  id={`liveness-${f}`}
-                  label={t(`settings.assetLifecycle.liveness.${f}`, f)}
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      type="number"
-                      min={LIVENESS_BOUNDS[f][0]}
-                      max={LIVENESS_BOUNDS[f][1]}
-                      value={form.liveness[f]}
-                      onChange={(e) =>
-                        setForm((s) => ({ ...s, liveness: { ...s.liveness, [f]: e.target.value } }))
-                      }
-                    />
-                  )}
-                </SettingsField>
-              ))}
-            </SettingsFieldGrid>
-          </SettingsBlock>
-        </div>
+        <SettingsSwitchRow
+          id="close-findings-when-gone"
+          label={t(
+            'settings.assetLifecycle.liveness.close',
+            'Close findings of assets that are gone'
+          )}
+          hint={t(
+            'settings.assetLifecycle.liveness.closeHint',
+            'A name that has had no address long enough is gone. Its open findings close as obsolete asset, never as fixed, and reopen with their SLA deadline if it comes back. Unreachable assets keep their findings open. Run the dry run first.'
+          )}
+          checked={form.close_findings_when_gone}
+          onCheckedChange={(c) => setForm((s) => ({ ...s, close_findings_when_gone: c }))}
+        />
+        <SettingsBlock>
+          <SettingsFieldGrid>
+            {LIVENESS_FIELDS.map((f) => (
+              <SettingsField
+                key={f}
+                id={`liveness-${f}`}
+                label={t(`settings.assetLifecycle.liveness.${f}`, f)}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="number"
+                    min={LIVENESS_BOUNDS[f][0]}
+                    max={LIVENESS_BOUNDS[f][1]}
+                    value={form.liveness[f]}
+                    onChange={(e) =>
+                      setForm((s) => ({ ...s, liveness: { ...s.liveness, [f]: e.target.value } }))
+                    }
+                  />
+                )}
+              </SettingsField>
+            ))}
+          </SettingsFieldGrid>
+        </SettingsBlock>
         <SettingsSwitchRow
           id="pause-on-integration-failure"
           label={t('settings.assetLifecycle.pauseSilent', 'Pause lifecycle when ingest is silent')}
