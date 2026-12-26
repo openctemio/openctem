@@ -124,6 +124,8 @@ type requesterAccess struct {
 	waits bool
 	// person: a person requested it, not the platform.
 	person bool
+	// hiddenAddress: they see everything but an asset on an address of its name.
+	hiddenAddress bool
 }
 
 // requesterScopes keeps the data scope of each requester for one call, so a
@@ -178,14 +180,14 @@ func (s *Service) requestersAccess(ctx context.Context, tenantID shared.ID, scop
 	}
 	for _, person := range people {
 		at := byPerson[person]
-		access, err := s.requesterAccess(ctx, tenantID, scopes, person, entries, at)
+		access, onlyAddress, err := s.requesterAccess(ctx, tenantID, scopes, person, entries, at)
 		if err != nil {
 			s.logger.Warn("scope entry approval: requester", "tenant_id", tenantID.String(), "entries", len(at),
 				"error", logger.SanitizeError(err))
 			continue
 		}
 		for k, i := range at {
-			out[i].waits = access[k] != ChangeAll
+			out[i].waits, out[i].hiddenAddress = access[k] != ChangeAll, onlyAddress[k]
 		}
 	}
 	return out
@@ -193,17 +195,19 @@ func (s *Service) requestersAccess(ctx context.Context, tenantID shared.ID, scop
 
 // requesterAccess is the access of one person to the entries at the given
 // positions. Having requested an entry gives no access to what it reaches.
-func (s *Service) requesterAccess(ctx context.Context, tenantID shared.ID, scopes requesterScopes, person string, entries []entryReach, at []int) ([]ChangeAccess, error) {
+func (s *Service) requesterAccess(ctx context.Context, tenantID shared.ID, scopes requesterScopes, person string, entries []entryReach, at []int) (access []ChangeAccess, onlyAddress map[int]bool, err error) {
 	ds, err := scopes.of(ctx, s, tenantID, person)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	theirs := make([]entryReach, len(at))
 	for k, i := range at {
 		theirs[k] = entries[i]
 		theirs[k].createdBy, theirs[k].pending = "", false
 	}
-	return s.accessWithin(ctx, tenantID, ds, theirs)
+	check := s.newReachCheck(tenantID, theirs)
+	access, err = check.within(ctx, ds)
+	return access, check.onlyAddress, err
 }
 
 // approversNeedFullAccess reports for each pending target whether only
