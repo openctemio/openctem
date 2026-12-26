@@ -3235,6 +3235,9 @@ func (s *TenantService) UpdateMCPSettings(
 	var before tenantdom.MCPSettings
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().MCP
+		// When AI has to ask is a choice of its own page (UpdateAgentActs):
+		// this one never changes it, not even back to the default.
+		ms.ActsMode, ms.Acts = before.ActsMode, before.Acts
 		return t.UpdateMCPSettings(ms)
 	})
 	if err != nil {
@@ -3247,6 +3250,28 @@ func (s *TenantService) UpdateMCPSettings(
 		WithSeverity(audit.SeverityHigh)
 	s.logAudit(ctx, actx, event)
 	out := t.TypedSettings().MCP
+	return &out, nil
+}
+
+// UpdateAgentActs replaces when AI has to ask its person
+// (docs/specs/agent-acts.md) and audits the change with both values.
+func (s *TenantService) UpdateAgentActs(ctx context.Context, tenantID, mode string, acts map[string]string, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+	var before tenantdom.MCPSettings
+	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
+		before = t.TypedSettings().MCP
+		ms := before
+		ms.ActsMode, ms.Acts = mode, acts
+		return t.UpdateMCPSettings(ms)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := t.TypedSettings().MCP
+	actx.TenantID = tenantID
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMCPSettingsUpdated, audit.ResourceTypeTenant, tenantID).
+		WithChanges(auditapp.DiffChanges(before, out)).
+		WithMessage("When AI has to ask: changed").
+		WithSeverity(audit.SeverityHigh))
 	return &out, nil
 }
 

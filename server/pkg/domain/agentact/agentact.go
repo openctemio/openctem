@@ -4,6 +4,12 @@
 // data scope and the rules of the act itself come first and stay in force.
 package agentact
 
+import (
+	"fmt"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
 // Way is what happens when an agent wants to do something.
 type Way string
 
@@ -138,7 +144,7 @@ type Settings struct {
 	ConnectionReads bool
 }
 
-// Decide says how an agent may use a permission under the settings. ask names
+// Decide says how an agent may use a permission under the settings. also names
 // further groups the act belongs to (many at once, sending out): the
 // strictest of all counts. A permission or group nobody placed is WayNever.
 func Decide(s Settings, perm string, also ...Group) Way {
@@ -175,6 +181,52 @@ func (s Settings) wayOf(g Group) Way {
 		way = set
 	}
 	return stricter(resolvePerson(way, s.PersonGroups[g] && r.way == wayPerson), r.floor)
+}
+
+// Blocks reports whether the settings take a permission away from an agent
+// that it could otherwise use. What no agent may ever use (the floor) is not
+// its answer: there the tools and scopes simply do not exist.
+func (s Settings) Blocks(perm string) bool {
+	g, ok := GroupOf(perm)
+	return ok && rules[g].floor != WayNever && s.wayOf(g) == WayNever
+}
+
+// ParseSettings reads the stored choice of an organization. Nothing stored is
+// the default; what this version does not know stays in force as never.
+func ParseSettings(mode string, groups map[string]string) Settings {
+	s := Settings{Mode: Mode(mode)}
+	if len(groups) > 0 {
+		s.Groups = make(map[Group]Way, len(groups))
+		for g, w := range groups {
+			s.Groups[Group(g)] = Way(w)
+		}
+	}
+	return s
+}
+
+// ValidateChoice checks a choice before it is stored: a known mode, groups an
+// organization may set, and no way below a group's floor.
+func ValidateChoice(mode string, groups map[string]string) error {
+	if mode != "" && !Mode(mode).IsValid() {
+		return fmt.Errorf("%w: mode must be normal, ask_all or read_only", shared.ErrValidation)
+	}
+	for g, w := range groups {
+		r, ok := rules[Group(g)]
+		if !ok || r.floor == WayNever {
+			return fmt.Errorf("%w: %q is not a kind of work that can be set", shared.ErrValidation, g)
+		}
+		way := Way(w)
+		if way != WayRun && way != WayAsk && way != WayNever {
+			return fmt.Errorf("%w: %s must be run, ask or never", shared.ErrValidation, g)
+		}
+		if r.reads && way == WayAsk {
+			return fmt.Errorf("%w: %s is reading: run or never", shared.ErrValidation, g)
+		}
+		if stricter(way, r.floor) != way {
+			return fmt.Errorf("%w: %s always asks", shared.ErrValidation, g)
+		}
+	}
+	return nil
 }
 
 func resolvePerson(w Way, on bool) Way {

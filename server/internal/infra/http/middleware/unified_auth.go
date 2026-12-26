@@ -493,6 +493,12 @@ func HasTenantRole(ctx context.Context, tenantID string, requiredRole string) bo
 // fresh set is the only answer: the token's embedded array is not consulted,
 // so a revoked permission stops working on the next request, reads included.
 func HasPermission(ctx context.Context, permission string) bool {
+	// An AI agent acting for the person may be narrowed further; this never
+	// adds anything, and it comes before the administrator bypass.
+	if agentBlocked(ctx, permission) {
+		return false
+	}
+
 	// Owner and Admin bypass permission checks
 	if IsAdmin(ctx) {
 		return true
