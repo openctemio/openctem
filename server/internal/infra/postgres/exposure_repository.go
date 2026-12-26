@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/pagination"
@@ -844,6 +846,12 @@ func (r *ExposureRepository) buildWhereClause(filter exposure.Filter) (string, [
 			argIndex++
 		}
 		conditions = append(conditions, fmt.Sprintf("source IN (%s)", strings.Join(placeholders, ", ")))
+	}
+
+	if len(filter.SourceKinds) > 0 {
+		conditions = append(conditions, fmt.Sprintf("(source = ANY($%d) OR details->>'source_type' = ANY($%d))", argIndex, argIndex))
+		args = append(args, pq.Array(filter.SourceKinds))
+		argIndex++
 	}
 
 	if filter.Search != nil && *filter.Search != "" {

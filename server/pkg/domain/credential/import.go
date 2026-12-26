@@ -84,9 +84,9 @@ type CredentialContext struct {
 // ImportOptions configures import behavior.
 type ImportOptions struct {
 	DedupStrategy        DedupStrategy `json:"dedup_strategy,omitempty"`         // How to handle duplicates
-	ReactivateResolved   bool          `json:"reactivate_resolved,omitempty"`    // Reactivate resolved credentials if found again
-	NotifyReactivated    bool          `json:"notify_reactivated,omitempty"`     // Send alert when credential is reactivated
-	NotifyNewCritical    bool          `json:"notify_new_critical,omitempty"`    // Send alert on new critical findings
+	ReactivateResolved   bool          `json:"reactivate_resolved,omitempty"`    // Reopen a resolved credential when a report brings new evidence
+	NotifyReactivated    bool          `json:"notify_reactivated,omitempty"`     // Accepted and ignored: an import sends no alert
+	NotifyNewCritical    bool          `json:"notify_new_critical,omitempty"`    // Accepted and ignored: an import sends no alert
 	AutoClassifySeverity bool          `json:"auto_classify_severity,omitempty"` // Auto-determine severity if not provided
 }
 
@@ -129,7 +129,9 @@ type ImportResult struct {
 
 // ImportError represents an error during import of a single credential.
 type ImportError struct {
-	Index      int    `json:"index"`
+	Index int `json:"index"`
+	// Row is the row of an imported file, the header being row 1.
+	Row        int    `json:"row,omitempty"`
 	Identifier string `json:"identifier"`
 	Error      string `json:"error"`
 }
@@ -141,14 +143,20 @@ type ImportItemResult struct {
 	Action     string `json:"action"` // imported, updated, reactivated, skipped, error
 	Reason     string `json:"reason,omitempty"`
 	ID         string `json:"id,omitempty"` // Exposure event ID if created/updated
+	// NotKept names the extra fields whose values were not stored: they may
+	// hold a secret and the organization does not keep leaked values.
+	NotKept []string `json:"not_kept,omitempty"`
 }
 
 // ImportSummary provides summary statistics.
 type ImportSummary struct {
-	TotalProcessed       int  `json:"total_processed"`
-	SuccessCount         int  `json:"success_count"`
-	ErrorCount           int  `json:"error_count"`
-	CriticalCount        int  `json:"critical_count"`
+	TotalProcessed int `json:"total_processed"`
+	SuccessCount   int `json:"success_count"`
+	ErrorCount     int `json:"error_count"`
+	CriticalCount  int `json:"critical_count"`
+	// ReactivatedAlertSent is always false: an import sends no alert.
+	//
+	// Deprecated: kept for callers that read the field.
 	ReactivatedAlertSent bool `json:"reactivated_alert_sent"`
 }
 
@@ -225,7 +233,8 @@ func (c *CredentialImport) GetClassification() Classification {
 	return ClassificationUnknown
 }
 
-// ToDetails converts credential import to exposure event details map.
+// ToDetails converts credential import to exposure event details map. The free
+// fields (Context.Extra) are not in it: SecretProtector.SealExtra adds them.
 func (c *CredentialImport) ToDetails() map[string]any {
 	details := make(map[string]any)
 
@@ -298,13 +307,6 @@ func (c *CredentialImport) ToDetails() map[string]any {
 	// Tags
 	if len(c.Tags) > 0 {
 		details["tags"] = c.Tags
-	}
-
-	// Extra context
-	if len(c.Context.Extra) > 0 {
-		for k, v := range c.Context.Extra {
-			details["extra_"+k] = v
-		}
 	}
 
 	return details

@@ -86,6 +86,7 @@ The list lives in `internal/app/rekey/rekey.go`. It was enumerated from every
 | `tenant_ai_settings.key_enc`, `headers_enc` | key and extra headers of an organization's own AI provider |
 | `platform_settings` `ai.platform`: `key_encrypted`, `headers_encrypted` | key and extra headers of the platform's AI provider |
 | `exposure_events.details.secret_value_enc` (+ `secret_fingerprint`) | leaked-credential secret |
+| `exposure_events.details.extra_enc` | extra fields of a leaked credential that may hold a secret |
 | `credentials.encrypted_data` | secret store (template sources and other stored credentials) |
 | `scanner_templates.signature_hash` | template signature (recomputed) |
 
