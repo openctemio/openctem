@@ -297,7 +297,7 @@
   "mcp.setup.other.connect": "Add an MCP server with this address and the transport \"streamable HTTP\". The application must support the OAuth sign-in of MCP; it finds the sign-in page by itself.",
   "mcp.setup.other.skills": "Unpack the file and copy the folders inside skills to the folder your application reads. Many read ~/.agents/skills:",
   "mcp.setup.own": "Your own AI agent",
-  "mcp.setup.own.connect": "Give this address to the MCP client of your framework. A person signs in once for the AI agent. For a job with nobody at the keyboard, use an API key from below and keep it in the secret store of the job.",
+  "mcp.setup.own.connect": "Give this address to the MCP client of your framework. A person signs in once for the AI agent. For a job with nobody at the keyboard, use an API key from below, kept in its secret store.",
   "mcp.setup.own.skills": "Unpack the file and give your framework the path of the folder skills. The README in the file names the setting for Claude Agent SDK, Microsoft Agent Framework, LangChain and the OpenAI API.",
   "mcp.setup.plugin": "Unpack the file to a place where it can stay, open a terminal in the folder openctem-skills and run:",
   "mcp.setup.remote": "The application runs on another machine",
