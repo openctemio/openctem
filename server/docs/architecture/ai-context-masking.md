@@ -89,8 +89,8 @@ missing from the registry is tenant-only and never sent.
 
 | Class | Fields |
 |---|---|
-| public | CVE, CWE, OWASP, KEV, EPSS |
-| internal | title, description, advice on the fix, severity, CVSS, source, tool, file and line, exposure, data exposure, compliance, priority class and reason, asset name, type, criticality, environment, exposure, package versions (only with the evidence switch) |
+| public | CVE, CWE, OWASP, known exploited, used by ransomware, EPSS |
+| internal | title, description, advice on the fix, severity, CVSS, source, tool, file and line, reachability from the internet with its reasons, data exposure, compliance, priority class, priority reason (untrusted text: people write names of rules), asset name, type, criticality, environment, exposure, package versions (only with the evidence switch) |
 | restricted | code snippet; the scanner's message about a line of code; request, answer and scanner output (only with the evidence switch) |
 | tenant_only | anything not registered |
 

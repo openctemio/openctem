@@ -95,6 +95,8 @@ type FindingCommands interface {
 // policy (tenantai.MaskingService).
 type BundleInputs interface {
 	BundleInput(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, ceiling aipolicy.Class, conn tenant.AIConnection, runKey []byte) (aibundle.Input, error)
+	// InternetReach says whether the finding can be reached from the internet now.
+	InternetReach(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding) (vulnerability.InternetReach, error)
 }
 
 // BundleBuilder builds the masked context bundle (aibundle.Builder); it runs
@@ -499,14 +501,14 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
 		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker().Until(ctx), findQuote: bundle.FindQuote,
 		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
-			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
+			again, now, err := e.maskerNow(ctx, run.TenantID, finding, prep)
 			if err != nil {
 				e.logger.Error("AI second question: masking unavailable", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 			}
 			ctx, limit := e.asking(ctx, run.Trigger, provider)
 			r := aisecond.Ask(ctx, provider, e.budget, aisecond.Config{MaxTokens: e.cfg.MaxTokens, Temperature: e.cfg.Temperature, Timeout: limit},
 				aisecond.Request{TenantID: run.TenantID, Finding: finding, Ceiling: prep.ceiling, Masker: again,
-					FalsePositive: falsePositive, Severity: severity})
+					Asset: now.Asset, Ransomware: now.Ransomware, FalsePositive: falsePositive, Severity: severity})
 			run.TokensIn, run.TokensOut = run.TokensIn+r.TokensIn, run.TokensOut+r.TokensOut
 			if r.Err != nil {
 				e.logger.Warn("AI second question", "run_id", run.ID.String(), "reason", r.Reason, "error", logger.SanitizeError(r.Err))
@@ -549,17 +551,19 @@ func (e *BuiltinExecutor) asking(ctx context.Context, trigger aidom.Trigger, p l
 
 // maskerNow is a masker by the setting as it is now, for a second question to
 // the connection of the first: real data may have been turned off since. Its
-// answer holds no names, so its mapping is not kept.
-func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, error) {
+// answer holds no names, so its mapping is not kept. The input it was made of holds
+// the facts of that moment.
+func (e *BuiltinExecutor) maskerNow(ctx context.Context, tenantID shared.ID, f *vulnerability.Finding, prep *prepared) (*aimask.Masker, aibundle.Input, error) {
 	key := make([]byte, aimask.KeySize)
 	if _, err := rand.Read(key); err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
 	in, err := e.inputs.BundleInput(ctx, tenantID, f, prep.ceiling, prep.settings.Connection(), key)
 	if err != nil {
-		return nil, err
+		return nil, aibundle.Input{}, err
 	}
-	return aibundle.NewMasker(in)
+	m, err := aibundle.NewMasker(in)
+	return m, in, err
 }
 
 // scheduledPlaceWait is how long an AI agent's own run waits for a place.
@@ -1085,6 +1089,12 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 		if !vulnerability.IsSeverityDowngrade(f.Severity(), to) {
 			return a.comment(ctx, k, text, reasonSeverityNeedsPerson)
 		}
+		reason := v.Reason
+		if words := aibundle.PersonDecidesWords(aibundle.PersonDecides(f, a.reach(ctx, f), to)); words != "" {
+			note := "Please decide with care: " + words + "."
+			text += "\n\n" + note
+			reason = note + " " + reason // first, so that a long reason does not cut it off
+		}
 		if a.userTriggered() {
 			// The request could be approved by the person who triggered the
 			// run as the second person (RFC-132 D7): leave it as a comment.
@@ -1101,7 +1111,7 @@ func (a *actor) do(ctx context.Context, k aidom.Kind, payload json.RawMessage, c
 			return a.comment(ctx, k, text+unsureNote[why], why)
 		}
 		return a.change(ctx, k, text, func() (ActionOutcome, error) {
-			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(v.Reason))
+			requested, err := a.e.commands.ChangeSeverity(ctx, a.run.TenantID, a.finding, a.p.AIAgent.ID, v.Severity, aiJustification(reason))
 			if requested {
 				return ActionRequested, err
 			}
@@ -1128,7 +1138,22 @@ var unsureNote = map[string]string{
 // platform or a tool made (aibundle.SupportsLowering).
 func (a *actor) supportsLowering(ctx context.Context, severity bool) bool {
 	f, err := a.e.findings.GetByID(ctx, a.run.TenantID, a.finding)
-	return err == nil && aibundle.SupportsLowering(f, a.evidence, severity)
+	return err == nil && aibundle.SupportsLowering(f, a.reach(ctx, f), a.evidence, severity)
+}
+
+// reach is the platform's own answer at this moment. When it cannot be read it is
+// "not known", which supports no lower severity.
+func (a *actor) reach(ctx context.Context, f *vulnerability.Finding) vulnerability.InternetReach {
+	unknown := vulnerability.InternetReach{State: vulnerability.InternetReachUnknown}
+	if a.e.inputs == nil {
+		return unknown
+	}
+	r, err := a.e.inputs.InternetReach(ctx, a.run.TenantID, f)
+	if err != nil {
+		a.e.logger.Warn("reachability of the finding not read", "run_id", a.run.ID.String(), "error", logger.SanitizeError(err))
+		return unknown
+	}
+	return r
 }
 
 // secondLook asks again without the finding's own text and returns why the
