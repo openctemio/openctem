@@ -37,6 +37,10 @@ import {
   Eraser,
   Save,
 } from 'lucide-react'
+import {
+  permissionDisplayDescription,
+  permissionDisplayName,
+} from '@/features/access-control/lib/permission-text'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -522,14 +526,14 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                                                 ) : (
                                                   <Icon className="h-3 w-3" />
                                                 )}
-                                                {permission.name}
+                                                {permissionDisplayName(t, permission)}
                                               </button>
                                             </TooltipTrigger>
                                             <TooltipContent side="top" className="max-w-xs">
                                               <p className="font-mono text-xs">{permission.id}</p>
                                               {permission.description && (
                                                 <p className="text-xs mt-1">
-                                                  {permission.description}
+                                                  {permissionDisplayDescription(t, permission)}
                                                 </p>
                                               )}
                                             </TooltipContent>
