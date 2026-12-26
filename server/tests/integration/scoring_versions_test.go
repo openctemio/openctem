@@ -683,6 +683,16 @@ func TestScoringChangeAssets(t *testing.T) {
 		c.Assets[0].ID != p0 || c.Assets[0].Class != "P0" || c.Assets[0].Exposure != "isolated" || c.Assets[1].ID != p1 || c.Assets[1].OpenFindings != 2 {
 		t.Errorf("change %+v", c)
 	}
+	// A pentest finding counts only for who may read it in the findings list.
+	if _, err := fx.db.ExecContext(t.Context(), `UPDATE findings SET source = 'pentest' WHERE asset_id = $1`, p0.String()); err != nil {
+		t.Fatal(err)
+	}
+	for admin, want := range map[bool]int{true: 2, false: 1} {
+		as := shared.WithFindingViewer(t.Context(), shared.FindingViewer{UserID: shared.NewID(), Admin: admin})
+		if c, err := fx.scoring.LastModelChange(as, tid, nil); err != nil || c == nil || c.AssetsTotal != want {
+			t.Errorf("administrator %v: %+v, %v; want %d assets", admin, c, err, want)
+		}
+	}
 	narrow := &shared.DataScope{TenantID: tid, UserID: shared.NewID()} // no asset is theirs
 	if c, err = fx.scoring.LastModelChange(t.Context(), tid, narrow); err != nil || c == nil || !c.Limited || c.Raised != 2 || c.AssetsTotal != 0 || len(c.Assets) != 0 {
 		t.Errorf("a reader without assets gets %+v, %v", c, err)
