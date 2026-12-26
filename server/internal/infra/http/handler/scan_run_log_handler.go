@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -253,6 +254,7 @@ func (h *ScanWorkflowHandler) GetRunLog(w http.ResponseWriter, r *http.Request) 
 // @Param        to    query  string  false  "Window end (RFC 3339)"
 // @Success      200  {object}  RunLogLookupResponse
 // @Failure      400  {object}  apierror.Error
+// @Failure      429  {object}  apierror.Error "too many lookups run at once: details.reason is lookups_running, and Retry-After (also details.retry_after_seconds) says when to ask again"
 // @Security     BearerAuth
 // @Router       /scan-runs/lookup [get]
 func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Request) {
@@ -280,6 +282,13 @@ func (h *ScanWorkflowHandler) LookupRunLog(w http.ResponseWriter, r *http.Reques
 			return
 		case errors.Is(err, runlog.ErrLookupWindow):
 			apierror.BadRequest("the time window must end after it starts and span at most 90 days").WriteJSON(w)
+			return
+		case errors.Is(err, runlog.ErrLookupBusy):
+			wait := int(runlog.LookupRetryAfter / time.Second)
+			w.Header().Set("Retry-After", strconv.Itoa(wait))
+			// The reason tells it from the rate limit: the page then waits and asks again.
+			apierror.TooManyRequests("Too many lookups run at once. Try again in a few seconds.").
+				WithDetails(map[string]any{formReason: "lookups_running", "retry_after_seconds": wait}).WriteJSON(w)
 			return
 		case err != nil:
 			h.logger.Error("run log lookup failed", "error", err)

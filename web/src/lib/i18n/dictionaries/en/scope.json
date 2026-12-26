@@ -476,6 +476,7 @@
   "scope.exclusion.toastPending": "{label} waits for another approver",
   "scope.exclusion.toastPendingHint": "Scans keep reaching it until the exclusion is approved.",
   "scope.exclusion.waitsFullAccess": "Waits for approval by someone with access to all assets. Scans still reach it until then.",
+  "scope.exclusion.waitsHiddenAddress": "It also covers an address you cannot see, so someone with access to all assets has to approve it. Scans still reach it until then.",
   "scope.exclusion.webPath": "Web path",
   "scope.existing.activate": "Activate",
   "scope.existing.approve": "Approve",
