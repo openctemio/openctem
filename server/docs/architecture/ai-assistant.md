@@ -80,7 +80,7 @@ person's own request, as server-sent events. There is no job and no worker.
 | `step` | the model is working |
 | `tool` | a tool ran: its name, how many rows it read, or a refusal code |
 | `answer` | the checked answer (`AssistantMessageResponse`) |
-| `error` | a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `unreadable_reply`, `internal` |
+| `error` | `counted`, and a code: `timeout`, `too_many_steps`, `too_many_records`, `canceled`, `session_ended`, `access_changed`, `assistant_off`, `budget`, `provider_error`, `provider_refused`, `model_not_available`, `unreadable_reply`, `internal` |
 | `done` | the end |
 
 The service (`internal/app/assistant`) holds no repository of findings or
@@ -112,6 +112,12 @@ and an unchecked link or citation must never appear, not even for a moment.
 
 ### What is done with the answer
 
+- The model may list up to five records under its answer, each with one line of
+  reason. Only records read in this answer stay; title, severity, asset and due
+  date are the record's own. A reason goes through every check of the text.
+- The model is told which areas the person's permissions close, by name, never by
+  what the organization has. If the question needs one, the product says which
+  permission is missing; the model's own words are not used.
 - A link exists only as a citation `[[type:id]]` of a record read in this
   answer. The server builds its address from the type and id. Markdown links,
   images and HTML from the model are removed, an address in the text becomes its
@@ -177,7 +183,8 @@ built from. Rebuild it with each release.
 ## Audit and metrics
 
 - `assistant.tool_called` for each tool call, `assistant.question_asked` for
-  each question (how it ended, provider, model, tokens, tools). Never the
+  each question: the person, the agent (`assistant`), the connection
+  (`platform` or `own`), provider, model, tokens, tools, how it ended. Never the
   question, the answer or a result.
 - `openctem_assistant_questions_total{status}` and
   `openctem_assistant_unchecked_numbers_total`.

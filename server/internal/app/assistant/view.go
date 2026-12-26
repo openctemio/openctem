@@ -2,7 +2,9 @@ package assistant
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +23,9 @@ const maxMessages = 200
 type Citation struct {
 	Ref
 	Record
+	// Row: listed under the answer, with Why as the model's reason.
+	Row bool
+	Why string
 }
 
 // Message is a question or an answer as the person may see it now.
@@ -43,6 +48,11 @@ type Message struct {
 	Hidden    bool
 	Model     string
 	CreatedAt time.Time
+	// EarlierNumbers: a reopened answer states numbers of the organization, which
+	// are from then and rest on the access the person had then.
+	EarlierNumbers bool
+	// Counted: a new answer counts against the person's limit.
+	Counted bool
 	// used is every record of the answer; Citations is cut for display.
 	used []Citation
 }
@@ -82,7 +92,21 @@ func (s *Service) Conversation(ctx context.Context, c Caller, id string, sess Se
 	if err != nil {
 		return ConversationView{}, err
 	}
+	for i := range msgs {
+		msgs[i].EarlierNumbers = msgs[i].statesNumbers()
+	}
 	return ConversationView{Conversation: conv, Messages: msgs}, nil
+}
+
+// statesNumbers reports an answer that shows a number read from the
+// organization's data, in its text or as what was counted.
+func (m *Message) statesNumbers() bool {
+	read, counted := false, false
+	for _, s := range m.Steps {
+		read = read || (s.Tool != HelpTool && s.Error == "")
+		counted = counted || s.Total > 0
+	}
+	return read && (counted || numberRE.MatchString(citeRE.ReplaceAllString(m.Content, "")))
 }
 
 // visible checks stored messages against the person's current rights.
@@ -114,7 +138,7 @@ func (s *Service) visible(ctx context.Context, sess Session, stored []*assistant
 				out = append(out, Message{ID: v.ID, Role: v.Role, Status: v.Status, CreatedAt: v.CreatedAt, Hidden: true})
 				continue
 			}
-			v.show(citations(mrefs, names))
+			v.show(citations(m.Citations, names))
 		}
 		out = append(out, v)
 	}
@@ -196,11 +220,12 @@ func stepsAllowed(steps []assistantdom.Step, runnable map[string]bool) bool {
 	return true
 }
 
-func citations(refs []Ref, names map[Ref]Record) []Citation {
-	out := make([]Citation, 0, len(refs))
-	for _, r := range refs {
+func citations(stored []assistantdom.Citation, names map[Ref]Record) []Citation {
+	out := make([]Citation, 0, len(stored))
+	for _, c := range stored {
+		r := Ref{Type: c.Type, ID: c.ID}
 		if rec, ok := names[r]; ok {
-			out = append(out, Citation{Ref: r, Record: rec})
+			out = append(out, Citation{Ref: r, Record: rec, Row: c.Row, Why: c.Why})
 		}
 	}
 	return out
@@ -232,7 +257,7 @@ func (r *Run) history(ctx context.Context) ([]exchange, map[Ref]Record, error) {
 			continue
 		}
 		if ask != "" && m.Status == assistantdom.StatusComplete && !m.Hidden && m.Content != "" {
-			out = append(out, exchange{question: clipRunes(ask, historyRunes), answer: clipRunes(m.Content, historyRunes)})
+			out = append(out, exchange{question: clipRunes(ask, historyRunes), answer: clipRunes(m.asText(), historyRunes)})
 			for _, c := range m.used {
 				known[c.Ref] = names[c.Ref]
 			}
@@ -240,6 +265,18 @@ func (r *Run) history(ctx context.Context) ([]exchange, map[Ref]Record, error) {
 		ask = ""
 	}
 	return out, known, nil
+}
+
+// asText is an answer with its rows, for the model to be asked about.
+func (m *Message) asText() string {
+	var b strings.Builder
+	b.WriteString(m.Content)
+	for _, c := range m.used {
+		if c.Row {
+			fmt.Fprintf(&b, "\n- %s [[%s:%s]]: %s", strings.Join(strings.Fields(c.Label), " "), c.Type, c.ID, c.Why)
+		}
+	}
+	return b.String()
 }
 
 func clipRunes(s string, n int) string {
