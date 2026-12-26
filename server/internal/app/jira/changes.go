@@ -50,6 +50,8 @@ type OwnMove struct {
 	TenantID, IntegrationID shared.ID
 	IssueKey                string
 	From, To                ticketmap.WorkflowStatus
+	// Comment is posted with the move, "" for none.
+	Comment string
 }
 
 // LinkedIssue is a changed ticket that is linked by the connection.
@@ -90,6 +92,17 @@ type ChangeStore interface {
 
 	// WasOwnMove reports whether a history entry matched a recorded move.
 	WasOwnMove(ctx context.Context, tenantID, integrationID shared.ID, entryID string) (bool, error)
+
+	// RecordComment stores a comment before it is sent. ConfirmComment
+	// completes it with the tracker's id, DropComment removes it after a
+	// clear refusal.
+	RecordComment(ctx context.Context, c OwnComment) (shared.ID, error)
+	ConfirmComment(ctx context.Context, tenantID, recordID shared.ID, commentID string) error
+	DropComment(ctx context.Context, tenantID, recordID shared.ID) error
+	// MatchComment finds a comment that came in among ours: by its id, or
+	// (byText) it uses up the oldest record of that text on that ticket that
+	// has no id yet.
+	MatchComment(ctx context.Context, c OwnComment, commentID string, byText bool) (CommentMatch, error)
 
 	// OwnAccount is the tracker account of the connection ("" when unknown).
 	OwnAccount(ctx context.Context, tenantID, integrationID shared.ID) (string, error)
@@ -319,12 +332,15 @@ func (s *SyncService) recordOwnMove(ctx context.Context, m OwnMove) func(error) 
 		return nothing
 	}
 	m.IssueKey = strings.ToUpper(strings.TrimSpace(m.IssueKey))
+	// The tracker does not name the comment of a move: it stays without an id.
+	said := s.recordOwnComment(ctx, m.TenantID, m.IntegrationID, m.IssueKey, m.Comment)
 	id, err := s.changes.RecordMove(ctx, m)
 	if err != nil {
 		s.logger.Warn("jira: our own move was not recorded", "issue_key", logger.SanitizeValue(m.IssueKey), "error", err)
-		return nothing
+		return func(answer error) { said("", answer) }
 	}
 	return func(answer error) {
+		said("", answer)
 		// Not the job's context: it may have ended with the answer.
 		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()

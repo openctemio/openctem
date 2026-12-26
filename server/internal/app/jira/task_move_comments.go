@@ -104,7 +104,7 @@ func (s *SyncService) commentTaskMove(ctx context.Context, ev remediation.TaskMo
 			continue
 		}
 		if err == nil {
-			err = client.AddComment(ctx, p.link.ExternalKey, jiraCommentBody(bodies[p.task]))
+			err = s.postComment(ctx, client, ev.TenantID, p.link.IntegrationID, p.link.ExternalKey, jiraCommentBody(bodies[p.task]))
 		}
 		if err != nil {
 			errs = append(errs, err)
