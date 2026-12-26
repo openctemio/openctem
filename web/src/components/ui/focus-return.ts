@@ -52,8 +52,9 @@ function focusIsElsewhere() {
 
 /**
  * The `onCloseAutoFocus` of a surface's Content: the caller's handler first;
- * nothing when the focus is already elsewhere; when it did not take over and focus is nowhere after Radix is done, back to
- * the last opener if it is still on the page.
+ * nothing when the focus is already elsewhere; when neither took over and focus
+ * is nowhere after Radix is done, back to the last opener if it is still on the
+ * page.
  */
 function closeAutoFocus(handler?: (event: Event) => void) {
   return (event: Event) => {
