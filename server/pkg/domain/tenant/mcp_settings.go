@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/openctemio/openctem/server/pkg/domain/agentact"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -68,8 +68,8 @@ type MCPSettings struct {
 	Acts     map[string]string `json:"acts,omitempty"`
 }
 
-// AgentActs is when AI has to ask in this organization.
-func (s MCPSettings) AgentActs() agentact.Settings { return agentact.ParseSettings(s.ActsMode, s.Acts) }
+// AIActs is when AI has to ask in this organization.
+func (s MCPSettings) AIActs() aiact.Settings { return aiact.ParseSettings(s.ActsMode, s.Acts) }
 
 // DefaultMCPMaxTLP is the TLP limit for AI applications when none is set.
 const DefaultMCPMaxTLP = "amber"
@@ -111,7 +111,7 @@ func (s *MCPSettings) Validate() error {
 	if s.MaxTLP != "" && !slices.Contains(mcpTLPLevels, s.MaxTLP) {
 		return fmt.Errorf("%w: max_tlp must be one of clear, green, amber, amber_strict, red", shared.ErrValidation)
 	}
-	if err := agentact.ValidateChoice(s.ActsMode, s.Acts); err != nil {
+	if err := aiact.ValidateChoice(s.ActsMode, s.Acts); err != nil {
 		return err
 	}
 	if s.RefreshDays < 0 || s.RefreshDays > MaxMCPRefreshDays {

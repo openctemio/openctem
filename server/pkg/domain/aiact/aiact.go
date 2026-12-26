@@ -1,8 +1,8 @@
-// Package agentact decides whether an AI agent working for a person may do
+// Package aiact decides whether an AI agent working for a person may do
 // something at once, must ask the person first, or may not do it at all
 // (docs/specs/agent-acts.md). It only ever narrows: the permission check, the
 // data scope and the rules of the act itself come first and stay in force.
-package agentact
+package aiact
 
 import (
 	"fmt"

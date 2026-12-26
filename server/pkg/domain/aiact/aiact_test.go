@@ -1,4 +1,4 @@
-package agentact
+package aiact
 
 import (
 	"testing"

@@ -14,17 +14,17 @@ func TestAgentLimitNarrowsEveryone(t *testing.T) {
 		if !HasPermission(ctx, "findings:comment") {
 			t.Fatalf("%s: no permission to begin with", name)
 		}
-		limited := WithAgentLimit(ctx, only("findings:comment"))
+		limited := WithAIAgentLimit(ctx, only("findings:comment"))
 		if HasPermission(limited, "findings:comment") || !HasPermission(limited, "findings:read") {
 			t.Errorf("%s: comment %v, read %v", name, HasPermission(limited, "findings:comment"), HasPermission(limited, "findings:read"))
 		}
 		// A second limit adds to the first and lifts nothing.
-		if twice := WithAgentLimit(limited, only("findings:read")); HasPermission(twice, "findings:comment") || HasPermission(twice, "findings:read") {
+		if twice := WithAIAgentLimit(limited, only("findings:read")); HasPermission(twice, "findings:comment") || HasPermission(twice, "findings:read") {
 			t.Errorf("%s: a second limit lifted the first", name)
 		}
 	}
 	// It gives nothing.
-	if HasPermission(WithAgentLimit(context.Background(), only("x")), "findings:read") {
+	if HasPermission(WithAIAgentLimit(context.Background(), only("x")), "findings:read") {
 		t.Error("a limit gave a permission")
 	}
 }

@@ -22,7 +22,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/domain/agentact"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	pentestdom "github.com/openctemio/openctem/server/pkg/domain/pentest"
@@ -422,7 +422,7 @@ func (h *MCPHandler) toolsListResult(ctx context.Context) map[string]any {
 			continue
 		}
 		if t.changes() {
-			if way, _ := h.actWay(ctx, tenantID, &t, nil); way == agentact.WayNever {
+			if way, _ := h.actWay(ctx, tenantID, &t, nil); way == aiact.WayNever {
 				continue
 			}
 		}

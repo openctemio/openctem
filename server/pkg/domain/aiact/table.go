@@ -1,4 +1,4 @@
-package agentact
+package aiact
 
 // permissionsOf puts every permission of the product in exactly one group. A
 // new permission needs a line here (TestEveryPermissionHasOneGroup).

@@ -495,7 +495,7 @@ func HasTenantRole(ctx context.Context, tenantID string, requiredRole string) bo
 func HasPermission(ctx context.Context, permission string) bool {
 	// An AI agent acting for the person may be narrowed further; this never
 	// adds anything, and it comes before the administrator bypass.
-	if agentBlocked(ctx, permission) {
+	if aiAgentBlocked(ctx, permission) {
 		return false
 	}
 

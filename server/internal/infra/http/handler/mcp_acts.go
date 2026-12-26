@@ -1,7 +1,7 @@
 package handler
 
 // What an application may do for its person without asking
-// (docs/specs/agent-acts.md). One decision, agentact.Decide, stands in front
+// (docs/specs/agent-acts.md). One decision, aiact.Decide, stands in front
 // of every tool that changes something; the tool's own checks come after it
 // and are those of its page in the console.
 
@@ -18,7 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/redis"
 	"github.com/openctemio/openctem/server/pkg/brand"
-	"github.com/openctemio/openctem/server/pkg/domain/agentact"
+	"github.com/openctemio/openctem/server/pkg/domain/aiact"
 	"github.com/openctemio/openctem/server/pkg/domain/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
@@ -53,7 +53,7 @@ func (h *MCPHandler) withActs(ctx context.Context, tenantID string) (context.Con
 	if err != nil {
 		return ctx, err
 	}
-	return middleware.WithAgentLimit(context.WithValue(ctx, mcpPolicyKey{}, p), p.AgentActs().BlocksReading), nil
+	return middleware.WithAIAgentLimit(context.WithValue(ctx, mcpPolicyKey{}, p), p.AIActs().BlocksReading), nil
 }
 
 func mcpPolicyOf(ctx context.Context) tenant.MCPSettings {
@@ -67,27 +67,27 @@ func (t *mcpTool) changes() bool { return t.Write || t.Propose }
 // actWay is what happens when the caller's application runs a tool that
 // changes something. args are the canonical arguments; nil asks for the way
 // of the tool in general, as the tool list needs it.
-func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (agentact.Way, error) {
+func (h *MCPHandler) actWay(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage) (aiact.Way, error) {
 	perm := tool.ActPerm
 	if perm == "" {
 		perm = tool.RequiredPerm
 	}
-	way := agentact.Decide(mcpPolicyOf(ctx).AgentActs(), perm)
-	if way != agentact.WayRun || args == nil {
+	way := aiact.Decide(mcpPolicyOf(ctx).AIActs(), perm)
+	if way != aiact.WayRun || args == nil {
 		return way, nil
 	}
 	// A connection its person allowed before acts could run at once goes on
 	// asking where it asked, until they allow the new access.
 	if p := middleware.GetMCPPrincipal(ctx); tool.Write && (p == nil || !slices.Contains(p.Scopes, mcpoauth.ScopeWork)) {
-		return agentact.WayAsk, nil
+		return aiact.WayAsk, nil
 	}
 	if tool.asks != nil {
 		ask, err := tool.asks(ctx, tenantID, args)
 		if err != nil {
-			return agentact.WayNever, err
+			return aiact.WayNever, err
 		}
 		if ask {
-			return agentact.WayAsk, nil
+			return aiact.WayAsk, nil
 		}
 	}
 	return way, nil
@@ -110,15 +110,15 @@ func (h *MCPHandler) beforeAct(r *http.Request, tool *mcpTool, tenantID string, 
 	if err != nil {
 		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
-	if way != agentact.WayRun && way != agentact.WayAsk {
+	if way != aiact.WayRun && way != aiact.WayAsk {
 		return toolErrorResult(actOffError()), nil, true
 	}
-	if id, _ := args["confirmation_id"].(string); way == agentact.WayRun || id != "" {
+	if id, _ := args["confirmation_id"].(string); way == aiact.WayRun || id != "" {
 		if terr := h.spendAct(ctx, p); terr != nil {
 			return toolErrorResult(*terr), nil, true
 		}
 	}
-	if way == agentact.WayAsk {
+	if way == aiact.WayAsk {
 		return h.confirmAct(r, p, tool, tenantID, args, canonical)
 	}
 	return nil, canonical, false
