@@ -23,9 +23,11 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
   minutes. A server that queues questions inside itself is so not asked for more than it does at once.
 - **R4.** An answer that is too late, or a refusal for overload, halves the number at once, as before. One late answer
   does not count while the requests beside it were answered in half of that time on average: then it is this one
-  question, and a model with too much to do is slow for all. The next try for
-  more comes 10 minutes later. When that try ends with a late answer or a refusal too, the wait doubles, up to 2 hours; a
-  try that helps begins anew with 10 minutes. Up to the starting number it grows back one by one, as before. While a
+  question, and a model with too much to do is slow for all. After each 20 answers it is one more, up to the number it had
+  before, so that a short refusal costs minutes and not the night; after a try, up to the number before the try. A second
+  cut within 20 minutes says that this number was too high: then it grows back only to the start. The next try for
+  more than it had comes 10 minutes later. When that try ends with a late answer or a refusal too, the wait doubles, up to 2 hours; a
+  try that helps begins anew with 10 minutes. While a
   connection is held after a failure, one call at a time tries it. When that call fails too, nothing is halved, also for
   a chosen number: it was alone and says nothing about how many at once are too many.
 - **R5.** From three requests at the same time on, one stays free for people who wait for an answer, also while the
@@ -44,7 +46,8 @@ Solved when empty fields mean "as fast as the model answers", and a number someb
 3. **Does not help** (R3). A server with two slots: 4 is tried, the number goes back to 2, not tried again before 10
    minutes.
 4. **No work waiting** (R3). Nothing is tried, however many answers come.
-5. **Too late** (R4). At 10 an answer comes too late: 5, and no try for 10 minutes. Each try that ends the same way
+5. **Too late** (R4). At 10 an answer comes too late: 5, then back one by one to what it had before it tried 10, and no try for
+   10 minutes. At 16, kept: 8, then 9 after 20 answers, 16 after 160, the same each hour. Refused again within 20 minutes: it stays at 8. Each try that ends the same way
    doubles that: 20, 40, 80 minutes, then 2 hours each time. After a try that helped it is 10 minutes again. A second
    late answer before any try does not make the wait longer.
    **One question the model never answers in time**: 1 of 100 is always late, the others take a tenth of that time. The

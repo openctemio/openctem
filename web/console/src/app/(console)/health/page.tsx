@@ -37,6 +37,7 @@ import { DOCS } from '@/lib/docs-links'
 import { formatNumber } from '@/lib/app-locale'
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
 import { EmptyState } from '@/features/shared/components/empty-state'
+import { MailText } from '@console/features/admin-console/components/mail-text'
 
 /**
  * One health page: what the host reports (services, storage, backup,
@@ -319,10 +320,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             </dl>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
-            {t(
-              'admin.system.storageNote',
-              'Warning below 20% free, critical below 10%. Administrators are emailed when a volume crosses a threshold.'
-            )}
+            <MailText k="admin.system.storageNote" />
           </p>
         </Section>
       </div>
@@ -357,7 +355,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
             <p className="text-sm text-muted-foreground">
               {t(
                 'admin.system.backupNotReported',
-                'No backup status is reported. Point the server at the backup job status file.'
+                'No backup has reported yet. Schedule the backup on the server and its result shows here.'
               )}
             </p>
           )}

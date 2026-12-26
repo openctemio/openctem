@@ -38,7 +38,7 @@ export function AIStatusStrip({
 }: AIStatusStripProps) {
   const { t } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
-  const missing = config?.reason === 'platform_not_configured'
+  const missing = config?.platformConfigured === false
   const limit = config?.monthlyTokenLimit ?? 0
   const used = config?.tokensUsedThisMonth ?? 0
   // The model in use gets real data: nothing of these is masked for it.

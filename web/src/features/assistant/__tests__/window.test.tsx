@@ -30,13 +30,24 @@ vi.mock('next/navigation', () => ({
 
 import { SWRConfig } from 'swr'
 import { AssistantCorner } from '../components/assistant-corner'
-import { AssistantProvider } from '../components/assistant-provider'
+import { AssistantProvider, useAskAbout } from '../components/assistant-provider'
+
+/** A page or drawer that shows one record. */
+function AskAbout({ id }: { id: string }) {
+  const ask = useAskAbout('finding', id, 'Outdated TLS')
+  return ask ? (
+    <button type="button" onClick={ask}>
+      Ask about this
+    </button>
+  ) : null
+}
 
 const cache = new Map()
 const Shell = () => (
   <SWRConfig value={{ provider: () => cache }}>
     <AssistantProvider>
       <button type="button">On the page</button>
+      <AskAbout id={B} />
       <AssistantCorner />
     </AssistantProvider>
   </SWRConfig>
@@ -229,6 +240,33 @@ describe('assistant window', () => {
     view.rerender(<Shell />)
     const again = await openWindow()
     expect(within(again).getByTestId('assistant-context').textContent).toBe('Uses: This sensor')
+  })
+
+  it('asks about the record a page names: its name is shown, only type and id are sent', async () => {
+    csrfFetch.mockImplementation(async () =>
+      Response.json({ code: 'ASSISTANT_BUSY' }, { status: 429 })
+    )
+    address = '/findings'
+    render(<Shell />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask about this' }))
+    const w = await screen.findByRole('region', { name: 'Ask' })
+    expect(within(w).getByTestId('assistant-context').textContent).toBe('Uses: Outdated TLS')
+    expect(document.activeElement).toBe(box(w))
+    ask(w, 'why')
+    await waitFor(() => expect(csrfFetch).toHaveBeenCalledTimes(1))
+    expect(sent(0)).toEqual({ question: 'why', page: { type: 'finding', id: B } })
+  })
+
+  it('offers no question about a record while nobody can ask', async () => {
+    get.mockResolvedValue({
+      enabled: false,
+      reason: 'no_model',
+      can_configure: true,
+      offer_setup: true,
+    })
+    render(<Shell />)
+    await screen.findByRole('button', { name: 'Ask' })
+    expect(screen.queryByRole('button', { name: 'Ask about this' })).toBeNull()
   })
 
   it('offers the page again after it was taken away', async () => {

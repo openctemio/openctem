@@ -19,10 +19,13 @@ func TestURLExclusion_SamePlaceInAnySpelling(t *testing.T) {
 				"https://app.example.com:443/admin/x", "https://app.example.com:0443/admin/x", "https://app.example.com./admin/x",
 				"https://user@app.example.com/admin/x", "https://user:p@ss@app.example.com/admin/x", "https://app.example.com/admin/x?a=1#b", "https://app.example.com/admin?a=1",
 				"https://app.example.com/a/../admin/x", "https://app.example.com//admin/x", "https://app.example.com/./admin/x", "https://app.example.com/%61dmin/x",
+				"https://app.example.com/admin;v=1/x", "https://app.example.com/admin/x;v=1", "https://app.example.com/admin;v=1", "https://app.example.com/admin;", "https://app.example.com/admin%3Bv=1/x",
+				"https://app.example.com/;v=1/admin/x", "https://app.example.com/a/..;/admin/x", "https://app.example.com/a/..;v=1/admin/x", "https://app.example.com/.;/admin/x", "https://app.example.com/a;v=1%2f..%2fadmin/x",
 				"https://app.example.com/a%2f..%2fadmin/x", `https://app.example.com\admin\x`, "https://app.example.com/admin/%zz", "https://app.example.com/%zz",
 			},
 			[]string{
 				"http://app.example.com/admin/x", "https://app.example.com:8443/admin/x", "https://app.example.com/administrator", "https://app.example.com/", "https://app.example.com",
+				"https://app.example.com/administrator;v=1/x", "https://app.example.com/x;/admin", "https://app.example.com/x;admin", "https://app.example.com/x?p=;/admin",
 				"https://app.example.com/x/admin/y", "https://app.example.com.evil.test/admin/x", "https://notapp.example.com/admin/x", "https://app.example.com@evil.test/admin/x",
 				"https://evil.test/?u=https://app.example.com/admin/x", "https://evil.test/%zz", "app.example.com", "app.example.com:443", "ftp://app.example.com/admin/x", "",
 			}},
@@ -47,6 +50,7 @@ func TestURLExclusion_SamePlaceInAnySpelling(t *testing.T) {
 		{"https://xn--bcher-kva.example/*", []string{"https://bücher.example/x"}, nil},
 		{"https://[2001:db8::1]/*", []string{"https://[2001:DB8:0::1]:443/x"}, []string{"https://[2001:db8::2]/x"}},
 		{"https://203.0.113.7/*", []string{"https://203.0.113.7:443/", "https://[::ffff:203.0.113.7]/x"}, []string{"https://203.0.113.70/"}},
+		{"https://app.example.com/a;v=1", []string{"https://app.example.com/a;v=1", "https://app.example.com:443/a;v=1/x"}, []string{"https://app.example.com/a", "https://app.example.com/a;v=2"}},
 		{"https://app.example.com/%zz", []string{"https://app.example.com/%zz"}, []string{"https://app.example.com/x"}},
 	} {
 		for want, values := range map[bool][]string{true: c.covers, false: c.free} {

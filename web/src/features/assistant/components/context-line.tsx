@@ -19,7 +19,8 @@ const RECORD: Record<AssistantPage['type'], readonly [here: string, before: stri
   sensor: ['This sensor', 'The earlier sensor'],
 }
 
-function nameOf({ record, filter }: About, here: boolean, t: T): string {
+function nameOf({ record, filter, name }: About, here: boolean, t: T): string {
+  if (name) return name
   if (record) {
     const [now, before] = RECORD[record.type]
     return here
@@ -62,7 +63,7 @@ export function ContextLine({
     >
       {uses && (
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate" title={about.name}>
             {t('assistant.context.uses', 'Uses: {what}', {
               what: nameOf(about, about.place === here.place, t),
             })}

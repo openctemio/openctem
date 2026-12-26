@@ -8,6 +8,7 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { AlertTriangle, Shield, Target, FileWarning, Clock, Bot, XCircle } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { AnswerBody } from '@/features/ai-checks/components/answer-panel'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { TriageStatusBadge } from './triage-status-badge'
 import { notFiledMessage, triageFailureMessage } from '../lib/messages'
@@ -134,6 +135,8 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
           </div>
         )}
 
+        {result.answer && <AnswerBody answer={result.answer} />}
+
         {result.notFiled && (
           <p className="text-sm text-muted-foreground">{notFiledMessage(t, result.notFiled)}</p>
         )}
@@ -188,13 +191,13 @@ export function TriageResultCard({ result, className }: TriageResultCardProps) {
             )}
           </div>
 
-          {/* False Positive */}
-          <div className="space-y-1">
+          {/* False Positive: the answer above says it, where there is one */}
+          <div className={cn('space-y-1', result.answer && 'hidden')}>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <FileWarning className="h-3.5 w-3.5" />
               {t('findings.aiTriage.card.falsePositive', 'False positive')}
             </div>
-            {result.falsePositiveLikelihood !== undefined && (
+            {!result.answer && result.falsePositiveLikelihood !== undefined && (
               <span
                 className={cn('text-sm font-medium', getFPColor(result.falsePositiveLikelihood))}
               >

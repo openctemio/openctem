@@ -367,27 +367,12 @@ export function AITriageButton({
     }
     return t(
       'findings.aiTriage.tooltip.idle',
-      'Ask AI for a severity assessment, exploitability, false-positive likelihood and remediation steps. A suggestion only: nothing on the finding changes.'
+      'Ask AI for severity, exploitability and false-positive likelihood; it never closes the finding or lowers its risk by itself.'
     )
   }
 
-  // Determine button styling based on state and variant
+  // A plain button: the main action of the page is another one.
   const getButtonStyles = () => {
-    // Use AI gradient style for 'ai' variant or when variant is default/outline and not yet triaged
-    const useAIStyle = variant === 'ai' || (variant === 'outline' && !currentStatus)
-
-    if (useAIStyle && !isDisabled) {
-      // AI-themed gradient: purple to blue
-      return cn(
-        'bg-gradient-to-r from-violet-600 to-indigo-600',
-        'hover:from-violet-500 hover:to-indigo-500',
-        'text-white border-0',
-        'shadow-sm hover:shadow-md hover:shadow-violet-500/25',
-        'transition-all duration-200',
-        className
-      )
-    }
-
     if (currentStatus === 'completed') {
       return cn('border-success/50 text-success hover:bg-muted', className)
     }

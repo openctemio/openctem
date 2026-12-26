@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -243,6 +244,192 @@ func TestScopeCheck_AssetIDs_DB(t *testing.T) {
 	}
 	if len(dry.got) != 1 {
 		t.Fatalf("a refused request reached the dry run: %d calls", len(dry.got))
+	}
+}
+
+type hiddenProgramsOf []shared.ID
+
+func (p hiddenProgramsOf) HiddenProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return p, nil
+}
+
+func (p hiddenProgramsOf) UnknownProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return nil, nil
+}
+
+type coveredBy struct{ via scopeauth.Via }
+
+func (c coveredBy) CoverOf(_ context.Context, _ shared.ID, targets []string) (map[string]scopeauth.Via, error) {
+	out := map[string]scopeauth.Via{}
+	for _, t := range targets {
+		out[t] = c.via
+	}
+	return out, nil
+}
+
+// The check names no entry of a private program the caller is not in, neither
+// the one that allows a target nor the one a refusal is about.
+func TestScopeCheck_HiddenProgramEntries_DB(t *testing.T) {
+	db, ctx := openScopingTestDB(t)
+	tenantID := seedHandlerTenant(ctx, t, db)
+	var program, active, pending string
+	for _, q := range []struct {
+		to   *string
+		sql  string
+		args []any
+	}{
+		{&program, `INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256)
+			VALUES ($1, 'Private', 'https://program.example.com', repeat('0', 64)) RETURNING id`, []any{tenantID}},
+		{&active, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id)
+			VALUES ($1, 'domain', '*.active-secret.example', 'active', 'manual', 'program', $2) RETURNING id`, []any{tenantID, &program}},
+		{&pending, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id)
+			VALUES ($1, 'domain', '*.team.pending-secret.example', 'pending', 'manual', 'program', $2) RETURNING id`, []any{tenantID, &program}},
+	} {
+		if err := db.QueryRowContext(ctx, q.sql, q.args...).Scan(q.to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pid, err := shared.IDFromString(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg := &postgres.DB{DB: db}
+	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
+	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
+	h.SetDryRun(&recordingDryRun{results: []scansvc.DryRunResult{
+		{Target: "a.active-secret.example", Allowed: true},
+		{Target: "a.team.pending-secret.example", Code: scopedom.RefusalNoEntry},
+	}}, coveredBy{scopeauth.Via{Kind: scopeauth.KindScopeTarget, ID: active, Pattern: "*.active-secret.example", Proof: scopeauth.ProofAsserted}})
+
+	check := func() string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check",
+			strings.NewReader(`{"targets":["a.active-secret.example","a.team.pending-secret.example"]}`))
+		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
+		c = context.WithValue(c, middleware.IsAdminKey, true)
+		rec := httptest.NewRecorder()
+		h.CheckScope(rec, req.WithContext(c))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	for _, s := range []string{active, pending, "*.active-secret.example", "*.team.pending-secret.example"} {
+		if body := check(); !strings.Contains(body, s) {
+			t.Errorf("a member of the program reads %q: %s", s, body)
+		}
+	}
+	h.SetHiddenPrograms(hiddenProgramsOf{pid})
+	body := check()
+	for _, s := range []string{active, pending, "*.active-secret.example", "*.team.pending-secret.example", scopedom.RefusalEntryPending} {
+		if strings.Contains(body, s) {
+			t.Errorf("the check names %q: %s", s, body)
+		}
+	}
+	if !strings.Contains(body, `"allowed":true`) {
+		t.Errorf("a covered target stays allowed: %s", body)
+	}
+}
+
+// authorityDryRun answers from the stored scope, as the dispatch gate does.
+type authorityDryRun struct{ targets scopeauth.Targets }
+
+type noVerifiedNames struct{}
+
+func (noVerifiedNames) VerifiedDomainNames(context.Context, shared.ID) ([]string, error) {
+	return nil, nil
+}
+
+func (f authorityDryRun) DryRun(ctx context.Context, in scansvc.DryRunInput) (*scansvc.DryRunOutcome, error) {
+	auth, err := scopeauth.Load(ctx, in.TenantID, f.targets, noVerifiedNames{})
+	if err != nil {
+		return nil, err
+	}
+	out := &scansvc.DryRunOutcome{}
+	for _, t := range in.Targets {
+		r := scansvc.DryRunResult{Target: t}
+		if _, r.Allowed = auth.CoversAt(t, scopedom.Tier(in.Tier)); !r.Allowed {
+			r.Code = scopedom.RefusalNoEntry
+			if _, ok := auth.Covers(t); ok {
+				r.Code = scopedom.RefusalTierExceeds
+			}
+		}
+		out.Results = append(out.Results, r)
+	}
+	return out, nil
+}
+
+func (f authorityDryRun) CoverOf(ctx context.Context, tenantID shared.ID, targets []string) (map[string]scopeauth.Via, error) {
+	auth, err := scopeauth.Load(ctx, tenantID, f.targets, noVerifiedNames{})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]scopeauth.Via{}
+	for _, t := range targets {
+		if v, ok := auth.Covers(t); ok {
+			out[t] = v
+		}
+	}
+	return out, nil
+}
+
+// unknownPrograms: the caller belongs to none of these private programs.
+type unknownPrograms struct{ hidden, unknown []shared.ID }
+
+func (p unknownPrograms) HiddenProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return p.hidden, nil
+}
+
+func (p unknownPrograms) UnknownProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return p.unknown, nil
+}
+
+// A target only a private program covers is answered to people outside it like
+// a target nothing covers, at every tier. A member who has not accepted the
+// program's terms knows the program: their answer stays, without the entry.
+func TestScopeCheck_PrivateProgramIsNotToldOf_DB(t *testing.T) {
+	db, ctx := openScopingTestDB(t)
+	tenantID := seedHandlerTenant(ctx, t, db)
+	var program string
+	if err := db.QueryRowContext(ctx, `INSERT INTO bounty_programs (tenant_id, name, program_url, terms_sha256)
+		VALUES ($1, 'Private', 'https://program.example.com', repeat('0', 64)) RETURNING id`, tenantID).Scan(&program); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO scope_targets (tenant_id, target_type, pattern, status, origin, authorization_source, program_id, max_tier)
+		VALUES ($1, 'domain', '*.secret.example', 'active', 'manual', 'program', $2, 1)`, tenantID, program); err != nil {
+		t.Fatal(err)
+	}
+	pg := &postgres.DB{DB: db}
+	programs := postgres.NewBountyProgramRepository(pg)
+	svc := scopeapp.NewService(postgres.NewScopeTargetRepository(pg), postgres.NewScopeExclusionRepository(pg), postgres.NewAssetRepository(pg), logger.NewNop())
+	svc.SetProgramExclusions(programs)
+	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
+	h.SetDryRun(authorityDryRun{svc}, authorityDryRun{svc})
+	check := func(target string, tier int) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/scope/check",
+			strings.NewReader(fmt.Sprintf(`{"targets":[%q],"tier":%d}`, target, tier)))
+		c := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
+		c = context.WithValue(c, middleware.IsAdminKey, true)
+		rec := httptest.NewRecorder()
+		h.CheckScope(rec, req.WithContext(c))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+		}
+		// The offered fixes name the caller's own target and its domain.
+		_, domain, _ := strings.Cut(target, ".")
+		return strings.ReplaceAll(strings.ReplaceAll(rec.Body.String(), target, "TARGET"), domain, "DOMAIN")
+	}
+	pid := shared.MustIDFromString(program)
+	h.SetHiddenPrograms(unknownPrograms{hidden: []shared.ID{pid}, unknown: []shared.ID{pid}})
+	for tier := 0; tier <= 2; tier++ {
+		if got, want := check("a.secret.example", tier), check("a.nobody.example", tier); got != want {
+			t.Errorf("tier %d: a non-member can tell the target apart:\n%s%s", tier, got, want)
+		}
+	}
+	h.SetHiddenPrograms(unknownPrograms{hidden: []shared.ID{pid}})
+	if got := check("a.secret.example", 1); !strings.Contains(got, `"allowed":true`) || strings.Contains(got, "DOMAIN") {
+		t.Errorf("a member before the terms: %s", got)
 	}
 }
 

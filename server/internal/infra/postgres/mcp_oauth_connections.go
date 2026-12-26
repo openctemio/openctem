@@ -24,6 +24,7 @@ func (r *MCPOAuthRepository) ListConnections(ctx context.Context, tenantID share
 		JOIN mcp_oauth_clients c ON c.id = g.client_ref
 		JOIN users u ON u.id = g.user_id
 		WHERE g.tenant_id = $1 AND g.revoked_at IS NULL AND g.expires_at > $2 AND ($3::uuid IS NULL OR g.user_id = $3::uuid)
+		  AND NOT ` + approvedBeforeChange("g") + `
 		ORDER BY g.created_at DESC
 		LIMIT ` + fmt.Sprint(maxMCPConnections)
 	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), now, nullableID(userID))
@@ -73,7 +74,7 @@ func scanMCPGrantRow(row rowScanner, extra1, extra2 *string) (*mcpoauth.Grant, e
 		cfetched, cexpires, cblocked sql.NullTime
 	)
 	if err := row.Scan(&id, &tenantID, &userID, &g.Resource, pq.Array(&scopes), &g.CreatedAt, &lastUsed,
-		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow,
+		&g.LastUsedIP, &g.ExpiresAt, &revoked, &g.RevokedReason, &g.DPoPJKT, &g.FullData, &flow, &g.SecondFactor,
 		&cid, &g.Client.ClientID, &ckind, &ctenant, &g.Client.Name, pq.Array(&g.Client.RedirectURIs),
 		&cfetched, &cexpires, &cblocked, &g.Client.CreatedAt, extra1, extra2); err != nil {
 		return nil, err
@@ -110,12 +111,14 @@ func (r *MCPOAuthRepository) ListClientsForPlatform(ctx context.Context, f mcpoa
 		escapeLikePattern(f.Q), blocked).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count mcp clients: %w", err)
 	}
+	live := `g.revoked_at IS NULL AND g.expires_at > $3 AND NOT ` + approvedBeforeChange("g")
 	q := `SELECT ` + mcpClientColumns + `,
-			COUNT(g.id) FILTER (WHERE g.revoked_at IS NULL AND g.expires_at > $3),
-			COUNT(DISTINCT g.tenant_id) FILTER (WHERE g.revoked_at IS NULL AND g.expires_at > $3),
+			COUNT(g.id) FILTER (WHERE ` + live + `),
+			COUNT(DISTINCT g.tenant_id) FILTER (WHERE ` + live + `),
 			MAX(g.last_used_at)
 		FROM mcp_oauth_clients c
 		LEFT JOIN mcp_oauth_grants g ON g.client_ref = c.id
+		LEFT JOIN users u ON u.id = g.user_id
 		` + where + `
 		GROUP BY c.id
 		ORDER BY c.created_at DESC, c.id

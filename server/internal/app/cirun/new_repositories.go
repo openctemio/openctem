@@ -31,6 +31,7 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // SetNewRepositoryStore wires the new repositories. Without it an
@@ -71,14 +72,11 @@ func bindingRefusal(project, boundID string, c cirun.Claims) *cirun.Refusal {
 // verified ids and refused until approved.
 func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, c cirun.Claims) (*cirun.Refusal, error) {
 	group, project := strings.ToLower(c.Owner()), strings.ToLower(c.Repository)
+	sighting := cirun.Sighting{Group: group, Project: project, ProjectID: clip(c.RepositoryID, 64),
+		NamespacePath: clip(c.OwnerName, 500), NamespaceID: clip(c.OwnerID, 64)}
 	if s.newRepos != nil {
-		blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, cfg.ID, group, project)
-		if err != nil {
-			return nil, fmt.Errorf("check blocked repository: %w", err)
-		}
-		if blocked {
-			return &cirun.Refusal{Code: cirun.RefuseRepositoryBlocked,
-				Detail: fmt.Sprintf("project %q or its group %q is blocked", project, group)}, nil
+		if refusal, err := s.blockedRefusal(ctx, tenantID, cfg, sighting); refusal != nil || err != nil {
+			return refusal, err
 		}
 	}
 	pending := pendingRefusal(cfg, c)
@@ -103,8 +101,6 @@ func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cf
 		}
 		return pending, nil
 	}
-	sighting := cirun.Sighting{Group: group, Project: project, ProjectID: clip(c.RepositoryID, 64),
-		NamespacePath: clip(c.OwnerName, 500), NamespaceID: clip(c.OwnerID, 64)}
 	if cfg.Rules.HoldsNewRepositories() {
 		// A project accepted automatically before the configuration started
 		// holding new projects is not new: it stays accepted, bound to its id.
@@ -118,6 +114,34 @@ func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cf
 		return s.holdRepository(ctx, tenantID, cfg, sighting)
 	}
 	return s.acceptRepository(ctx, tenantID, cfg, c, sighting)
+}
+
+// blockedRefusal refuses a blocked project or a project of a blocked group.
+// A block follows the ids the host gives the project and its namespace, so
+// renaming or moving either does not lift it; what the refused run tells
+// about the block (an id it did not have, the path it is under now) is kept.
+func (s *Service) blockedRefusal(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, sg cirun.Sighting) (*cirun.Refusal, error) {
+	b, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, cfg.ID, sg, slices.Contains(cfg.Rules.Repositories, sg.Project))
+	if err != nil {
+		return nil, fmt.Errorf("check blocked repository: %w", err)
+	}
+	if !b.Blocked() {
+		return nil, nil
+	}
+	if b.Learn {
+		// The refusal stands without it; the next refused run tries again.
+		if err := s.newRepos.LearnBlocked(ctx, tenantID, cfg.ID, b, sg); err != nil {
+			s.log.Warn("ids of a blocked ci repository not recorded", "trust_config_id", cfg.ID.String(), "error", logger.SanitizeError(err))
+		} else {
+			// A path accepted before the block had the id leaves scope.
+			s.syncScopeAutomatic(ctx, tenantID, cfg)
+		}
+	}
+	detail := fmt.Sprintf("project %q or its group %q is blocked", sg.Project, sg.Group)
+	if b.Name != sg.Project && b.Name != sg.Group {
+		detail = fmt.Sprintf("project %q is blocked: it is, or was part of, the %s %q an administrator blocked", sg.Project, b.Kind, b.Name)
+	}
+	return &cirun.Refusal{Code: cirun.RefuseRepositoryBlocked, Detail: detail}, nil
 }
 
 // holdRepository records a new project as waiting for an administrator and
@@ -289,7 +313,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		Message: msg,
 		Title:   title,
 		Body:    body,
-		URL:     "/ci-cd?tab=connections&connection=" + cfg.ID.String(), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
+		URL:     weblink.CIConnection(cfg.ID.String()), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
 			"group": group, "project": project, "held_back": held},
 	}))
 }
@@ -496,6 +520,11 @@ func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID 
 	}
 	var next *cirun.TrustConfig
 	if d.Action == cirun.DecisionBlock {
+		after := *cur
+		after.Rules = rules
+		if err := s.mayRetireScope(ctx, tenantID, &after, d.Items); err != nil {
+			return nil, err
+		}
 		// The block is what refuses: record it before the configuration
 		// stops listing the item.
 		if err := s.newRepos.ApplyNewRepositoryDecision(ctx, tenantID, configID, d, by, s.now()); err != nil {

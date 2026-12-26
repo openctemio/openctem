@@ -74,6 +74,7 @@ import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
 import { CIOverrideDialog } from './ci-override-dialog'
 import { CISetupEntry } from './ci-setup-wizard'
+import { useCIRunsOnly } from '../lib/runs-only'
 import { formatDate } from '@/lib/app-locale'
 
 /** Whether a load error is a 404: the run is missing or out of the caller's data scope. */
@@ -276,6 +277,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
     repository && repositoryValid ? repository : null
   )
   const { can } = usePermissions()
+  const runsOnly = useCIRunsOnly()
   const canWrite = can(Permission.CIWrite)
   const runs = useMemo(() => (repositoryValid ? (data?.data ?? []) : []), [data, repositoryValid])
   const repositoryName =
@@ -295,7 +297,10 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
       onRemove={() => list.setFilter('repository', '')}
     />
   ) : undefined
-  const columns = useMemo(() => runColumns(t, locale, runAttempts(runs)), [t, locale, runs])
+  const columns = useMemo(
+    () => runColumns(t, locale, runAttempts(runs)).filter((c) => !runsOnly || c.id !== 'actor'),
+    [t, locale, runs, runsOnly]
+  )
   const noneYet = !isLoading && !error && runs.length === 0 && !verdict && !repository
 
   return (
@@ -398,7 +403,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
         />
       )}
 
-      <CIOverrides canOverride={can(Permission.CIOverride)} />
+      {!runsOnly && <CIOverrides canOverride={can(Permission.CIOverride)} />}
       <CIRunSheet id={selected} onClose={() => setSelected(null)} />
     </PageStack>
   )
@@ -429,6 +434,11 @@ export function groupReasons(reasons: CIGateReason[]): { code: string; items: CI
 
 function reasonLabel(code: string, t: ReturnType<typeof useTranslation>['t']): string {
   return REASON_LABEL[code] ? t(`scans.ci.reason.${code}`, REASON_LABEL[code]) : code
+}
+
+/** The reason's text, with the exception behind it for whoever may read its name. */
+function withException(r: CIGateReason): string {
+  return r.exception ? `${r.message} (${r.exception})` : (r.message ?? '')
 }
 
 /** A library's line: the library, how many vulnerabilities, and the version to move to. */
@@ -495,13 +505,17 @@ function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
               </span>
               {library ? (
                 <div className="min-w-0">
-                  <TruncatedText value={library.title} className="block" />
+                  <TruncatedText
+                    value={library.title}
+                    detail={r.exception_short ? withException(r) : undefined}
+                    className="block"
+                  />
                   <span className="block text-xs text-muted-foreground">{library.fix}</span>
                 </div>
               ) : (
                 <TruncatedText
-                  value={r.title || r.message}
-                  detail={r.title ? r.message : undefined}
+                  value={r.title || withException(r)}
+                  detail={r.title ? withException(r) : undefined}
                   className="block"
                 />
               )}
@@ -701,12 +715,17 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                   </AlertTitle>
                   <AlertDescription>
                     <p className="break-words">
-                      {t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
-                        who:
-                          override.created_by ||
-                          t('scans.ci.breakGlass.anAdmin', 'an administrator'),
-                        reason: override.reason ?? '',
-                      })}
+                      {override.reason
+                        ? t('scans.ci.runDetail.overrideBody', '{who}: {reason}', {
+                            who:
+                              override.created_by ||
+                              t('scans.ci.breakGlass.anAdmin', 'an administrator'),
+                            reason: override.reason,
+                          })
+                        : t(
+                            'scans.ci.runDetail.overrideByAdmin',
+                            'A break-glass by an administrator let this commit pass.'
+                          )}
                     </p>
                     {override.expires_at && (
                       <p className="text-xs">
@@ -827,7 +846,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                     {PROVIDER_LABEL[run.provider ?? ''] ?? run.provider}
                   </Row>
                   <Row label={t('scans.ci.col.event', 'Event')}>{run.event}</Row>
-                  <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>
+                  {run.actor && <Row label={t('scans.ci.col.actor', 'Actor')}>{run.actor}</Row>}
                   <Row label={t('scans.ci.col.defaultBranch', 'Default branch')}>
                     {run.default_branch}
                   </Row>

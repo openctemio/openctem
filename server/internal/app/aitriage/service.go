@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -289,6 +290,12 @@ func unmaskTriageOutput(u *aimask.Unmasker, content string) (string, bool) {
 			out, un := u.Unmask(t)
 			unknown = unknown || len(un) > 0
 			return out
+		case float64:
+			// SECURITY: a value of digits can come back as a number.
+			if n := strconv.FormatFloat(t, 'f', -1, 64); u.WithoutSent(n) != n {
+				return safetext.RedactionPlaceholder
+			}
+			return t
 		case []any:
 			for i := range t {
 				t[i] = walk(t[i])
@@ -944,7 +951,14 @@ func (s *AITriageService) ProcessTriage(ctx context.Context, resultID, tenantID,
 		// the sanitizer apply to what is stored. The masked content is what the
 		// log preview shows.
 		var content string
-		content, unknownPlaceholders = unmaskTriageOutput(masker.Unmasker(), llmResp.Content)
+		unmask := masker.Unmasker().Until(ctx)
+		content, unknownPlaceholders = unmaskTriageOutput(unmask, llmResp.Content)
+		if ctx.Err() != nil { // the time ended during the search: nothing is kept
+			return ctx.Err()
+		}
+		if unmask.Unread() {
+			return s.failTriage(ctx, result, FailAnswerCut)
+		}
 		if analysis, err = s.outputValidator.ValidateAndSanitize(content); err == nil {
 			break
 		}
@@ -2286,6 +2300,9 @@ type AIConfigInfo struct {
 	// Reason says why IsEnabled is false: not_enabled,
 	// platform_not_configured or budget_exhausted.
 	Reason string `json:"reason,omitempty"`
+	// PlatformConfigured: the platform has an AI provider, also said while
+	// the organization has not opted in.
+	PlatformConfigured bool `json:"platform_configured"`
 	// AutoTriageEnabled indicates if auto-triage is enabled
 	AutoTriageEnabled bool `json:"auto_triage_enabled"`
 	// AutoTriageSeverities is the list of severities for auto-triage
@@ -2319,6 +2336,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 		Mode:                 string(mode),
 		AutoTriageEnabled:    aiSettings.AutoTriageEnabled,
 		AutoTriageSeverities: aiSettings.AutoTriageSeverities,
+		PlatformConfigured:   s.platformOn(ctx),
 	}
 
 	switch mode {
@@ -2355,7 +2373,7 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 				}
 			}
 		}
-		if !s.platformOn(ctx) {
+		if !info.PlatformConfigured {
 			info.Reason = ConfigReasonPlatformNotConfigured
 		}
 	}

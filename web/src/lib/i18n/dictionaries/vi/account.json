@@ -91,6 +91,7 @@
   "account.orgs.left": "Bạn đã rời {name}",
   "account.orgs.membershipsDesc": "Mở một tổ chức để làm việc trong đó. Mỗi tổ chức kiểm tra quy tắc đăng nhập của riêng nó khi bạn mở.",
   "account.orgs.membershipsTitle": "Tổ chức của bạn",
+  "account.orgs.needsFreshSignIn": "Hãy đăng nhập lại, rồi hủy việc xóa.",
   "account.orgs.needsSso": "Tổ chức này đăng nhập cho bạn qua đăng nhập một lần (SSO) của riêng nó.",
   "account.orgs.needsTwoFactor": "Tổ chức này yêu cầu xác thực hai lớp. Hãy bật nó, rồi mở lại tổ chức.",
   "account.orgs.needsTwoFactorSignIn": "Tổ chức này yêu cầu đăng nhập bằng mã từ ứng dụng xác thực. Hãy đăng nhập lại để mở.",

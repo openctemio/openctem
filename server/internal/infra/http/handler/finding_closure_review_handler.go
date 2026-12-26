@@ -231,3 +231,65 @@ func (h *VulnerabilityHandler) ReopenAutoClosedNotFixed(w http.ResponseWriter, r
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// KeptOpenResponse says who keeps a finding open, or that nobody does.
+type KeptOpenResponse struct {
+	KeptOpen *KeptOpenChoice `json:"kept_open"`
+}
+
+// KeptOpenChoice is a person's choice to keep a finding open.
+type KeptOpenChoice struct {
+	ByID   string    `json:"by_id,omitempty"`
+	ByName string    `json:"by_name,omitempty"`
+	At     time.Time `json:"at"`
+	// Reason is still_present_manual_check, scan_not_trustworthy, wrong_asset
+	// or other.
+	Reason string `json:"reason"`
+	Note   string `json:"note,omitempty"`
+}
+
+// GetKeptOpen handles GET /api/v1/findings/{id}/kept-open.
+// @Summary      Who keeps a finding open
+// @Description  The choice of a person to keep the finding open against a proposed closing, while it holds: no rule closes the finding. kept_open is null when none holds (never made, a scan saw the finding again, or taken back). Out of data scope: 404.
+// @Tags         Findings
+// @Produce      json
+// @Param        id   path      string  true  "Finding ID"
+// @Success      200  {object}  KeptOpenResponse
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /findings/{id}/kept-open [get]
+func (h *VulnerabilityHandler) GetKeptOpen(w http.ResponseWriter, r *http.Request) {
+	k, err := h.service.KeptOpen(r.Context(), middleware.GetTenantID(r.Context()), r.PathValue("id"))
+	if err != nil {
+		h.handleServiceError(w, err, "finding")
+		return
+	}
+	var out KeptOpenResponse
+	if k != nil {
+		out.KeptOpen = &KeptOpenChoice{ByName: k.ByName, At: k.At, Reason: string(k.Reason), Note: k.Note}
+		if !k.By.IsZero() {
+			out.KeptOpen.ByID = k.By.String()
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// EndKeptOpen handles DELETE /api/v1/findings/{id}/kept-open.
+// @Summary      Take back a Keep open
+// @Description  Ends the choice to keep the finding open. The finding stays open; the next run judges it as usual. 404 when no choice holds or the finding is outside the caller's data scope. On the timeline and audited.
+// @Tags         Findings
+// @Param        id   path  string  true  "Finding ID"
+// @Success      204
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /findings/{id}/kept-open [delete]
+func (h *VulnerabilityHandler) EndKeptOpen(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := h.service.EndKeptOpen(ctx, middleware.GetTenantID(ctx), r.PathValue("id"),
+		middleware.GetUserID(ctx), middleware.GetUsername(ctx)); err != nil {
+		h.handleServiceError(w, err, "finding")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -174,7 +174,7 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE users
 			SET name = $2, email = $3, avatar_url = NULL, phone = NULL, preferences = '{}'::jsonb,
-			    password_hash = NULL, keycloak_id = NULL,
+			    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 			    email_verification_token = NULL, email_verification_expires_at = NULL,
 			    password_reset_token = NULL, password_reset_expires_at = NULL,
 			    status = 'inactive', erased_at = NOW(), updated_at = NOW()
@@ -197,6 +197,6 @@ func (r *AccountDeletionRepository) EraseAccount(ctx context.Context, userID sha
 				return fmt.Errorf("erase account: %w", err)
 			}
 		}
-		return nil
+		return forgetPersonInDeletedLinks(ctx, tx, userID)
 	})
 }

@@ -64,8 +64,11 @@ type Repository interface {
 	Import(ctx context.Context, w ImportWrite) error
 	ReplaceScope(ctx context.Context, w ScopeWrite) error
 	// SetStatus updates the program and sets every one of its entries to
-	// entryStatus (active or inactive), in one transaction.
-	SetStatus(ctx context.Context, p *Program, entryStatus scope.Status) error
+	// entryStatus (active or inactive), in one transaction. Inactive also
+	// takes back entries that wait for approval. With active, the entries
+	// named in waiting wait for one approval instead, requested by the person
+	// who accepted the terms.
+	SetStatus(ctx context.Context, p *Program, entryStatus scope.Status, waiting []shared.ID) error
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*Program, error)
 	// List lists the tenant's programs; with memberOf set, only those whose
 	// group has that user as a member.
@@ -76,6 +79,10 @@ type Repository interface {
 	// source): an import reports patterns that already exist and where a
 	// program exclusion overlaps the organization's own scope.
 	TenantEntries(ctx context.Context, tenantID shared.ID) ([]*scope.Target, error)
+	// OwnScope lists what the organization itself put in or out of scope: its
+	// targets and exclusions in effect or waiting (no program entries), and
+	// every name under its verified domains.
+	OwnScope(ctx context.Context, tenantID shared.ID) ([]scope.Pattern, error)
 	// Exclusions lists the program exclusions of one program, or of every
 	// program of the tenant when programID is nil.
 	Exclusions(ctx context.Context, tenantID shared.ID, programID *shared.ID) ([]Exclusion, error)

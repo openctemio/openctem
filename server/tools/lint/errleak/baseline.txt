@@ -235,7 +235,6 @@ wrap-err internal/app/integration/service.go:validateNotificationWebhookURL 1
 wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.Fetch 1
 wrap-err internal/app/mcpoauth/cimd.go:HTTPMetadataFetcher.fetchURL 2
 wrap-err internal/app/mcpoauth/cimd.go:parseClientMetadataDocument 1
-wrap-err internal/app/mcpoauth/dpop.go:Service.verifyDPoP 1
 wrap-err internal/app/retest/service.go:Service.eligible 1
 wrap-err internal/app/scan/command_gate.go:Service.GateCommandPayload 4
 wrap-err internal/app/scan/crud.go:Service.UpdateScan 1

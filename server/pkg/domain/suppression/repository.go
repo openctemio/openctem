@@ -48,9 +48,9 @@ type Repository interface {
 
 	// Bulk operations
 	// ExpireRules marks approved rules past expires_at as expired and lifts
-	// their suppressions the same way Delete does. Returns the number of rules
-	// expired.
-	ExpireRules(ctx context.Context) (int64, error)
+	// their suppressions the same way Delete does. Returns the rules it
+	// expired, also when it answers an error for another one.
+	ExpireRules(ctx context.Context) ([]ExpiredRule, error)
 
 	// Finding suppressions
 	RecordSuppression(ctx context.Context, findingID, ruleID shared.ID, appliedBy string) error

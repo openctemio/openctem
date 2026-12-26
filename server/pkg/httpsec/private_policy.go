@@ -251,8 +251,8 @@ type AddressVerdict struct {
 	Source   PrivateSource
 	// AllPrivateOpen: the development switch opens every private range.
 	AllPrivateOpen bool
-	// Suggested is the narrowest usual range that would open the address
-	// (its /24, or /64 for IPv6) (VerdictPrivateBlocked).
+	// Suggested is the narrowest range that would open the address: the
+	// address alone, /32 or /128 (VerdictPrivateBlocked).
 	Suggested string
 	// HardBlock says why the address is never reachable (VerdictHardBlocked).
 	HardBlock HardBlockReason
@@ -340,12 +340,14 @@ func verdictFor(p *egressPolicy, ip net.IP) AddressVerdict {
 	return v
 }
 
-// suggestedRange is the /24 (IPv4) or /64 (IPv6) holding ip.
+// suggestedRange is ip alone (/32, or /128 for IPv6): every organization's
+// connections reach an opened range, so the suggestion opens one server and
+// not its neighbors. The administrator can still type a wider one.
 func suggestedRange(ip net.IP) string {
 	if v4 := ip.To4(); v4 != nil {
-		return (&net.IPNet{IP: v4.Mask(net.CIDRMask(24, 32)), Mask: net.CIDRMask(24, 32)}).String()
+		return v4.String() + "/32"
 	}
-	return (&net.IPNet{IP: ip.Mask(net.CIDRMask(64, 128)), Mask: net.CIDRMask(64, 128)}).String()
+	return ip.String() + "/128"
 }
 
 // checkHostName accepts a bare DNS name or an IP literal (IPv6 with or

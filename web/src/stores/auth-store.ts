@@ -38,6 +38,7 @@ import { validateRedirectUrl } from '@/lib/redirect'
 import { getCookie, removeCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 import type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
 
 export type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
@@ -147,13 +148,6 @@ function redirectToLogin(returnUrl?: string): void {
   endSessionAndSignIn(returnUrl)
 }
 
-function redirectToLogout(options?: { post_logout_redirect_uri?: string }): void {
-  // There is no /auth/logout route either. Sign out the way the sign-out
-  // dialog does: the server action ends the API session, clears the httpOnly
-  // cookies and redirects.
-  void localLogoutAction(validateRedirectUrl(options?.post_logout_redirect_uri, '/login'))
-}
-
 // ============================================
 // STORE
 // ============================================
@@ -169,22 +163,8 @@ export const useAuthStore = create<AuthState>()(
 
       // Actions
       logout: (postLogoutRedirectUri?: string) => {
-        set({
-          status: 'unauthenticated',
-          user: null,
-          expiresAt: null,
-          error: null,
-        })
-
-        clearAllStoredPermissions()
-        clearAllLogoCaches()
-        clearFormDrafts()
-        clearActivityDrafts()
-        clearRecentQueries()
-
-        redirectToLogout({
-          post_logout_redirect_uri: postLogoutRedirectUri,
-        })
+        // The state goes only once this browser is signed out (src/lib/sign-out.ts).
+        void signOutOrSay(validateRedirectUrl(postLogoutRedirectUri, '/login'), get().clearAuth)
       },
 
       applySession: (session: SessionSnapshot) => {

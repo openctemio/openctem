@@ -256,7 +256,7 @@
         "id": "storage.store_persistent"
       }
     ],
-    "ref": "v0.55.1"
+    "ref": "v0.56.0"
   },
   "sensor": {
     "checks": [

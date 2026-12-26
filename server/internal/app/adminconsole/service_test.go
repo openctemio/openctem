@@ -424,7 +424,7 @@ type fakeInvites struct {
 type sentInvite struct{ to, token string }
 
 func (f *fakeInvites) CanDeliver(context.Context) bool { return f.can }
-func (f *fakeInvites) SetupURL(token string) string {
+func (f *fakeInvites) SetupURL(token, _ string) string {
 	return "https://app.example.test/set-password#token=" + token
 }
 func (f *fakeInvites) SendAdminInvitation(_ context.Context, email, _, token string, _ time.Duration) error {

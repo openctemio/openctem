@@ -9,7 +9,7 @@ import * as React from 'react'
 /** The distance of a corner surface from the right and the lower edge. */
 export const CORNER_EDGE = 16
 /** The side of the round corner button. */
-export const CORNER_BUTTON = 44
+export const CORNER_BUTTON = 48
 const BAR_GAP = 8
 
 const bars = new Set<HTMLElement>()

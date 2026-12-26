@@ -86,8 +86,9 @@ type Binding struct {
 	// CIRunID is the CI run the report belongs to (BindingCIRun only).
 	CIRunID *shared.ID
 	// DispatchedAt is when the bound command was handed to the sensor
-	// (BindingCommand only): the report cannot have observed anything
-	// earlier, so its timestamp is clamped up to it.
+	// (BindingCommand), or when the CI run started (BindingCIRun): the
+	// report cannot have observed anything earlier, so its timestamp is
+	// clamped up to it.
 	DispatchedAt time.Time
 	// JobPorts and JobTopPorts are the bound command's port settings
 	// (BindingCommand only): what a port scan covered.

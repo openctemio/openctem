@@ -28,6 +28,13 @@
 #       or differs); extract unpacks it into a new 0700 directory to restore.
 #       The passphrase is asked at the terminal (never echoed) or read from
 #       the first line of --passphrase-file; it never goes on a command line.
+#
+#   ./openctem backup-encryption on [--passphrase-file FILE]
+#   ./openctem backup-encryption off | status
+#       Whether ./backup.sh encrypts NEW backups with the recovery passphrase
+#       (an option, off at first). An encrypted backup and its passphrase are
+#       all a restore needs, and without the passphrase it cannot be restored.
+#       Backups made before a change stay readable the way they were made.
 set -euo pipefail
 umask 077
 
@@ -38,10 +45,12 @@ oc_prog=openctem
 . "$here/lib/common.sh"
 # shellcheck source=lib/recovery-kit.sh
 . "$here/lib/recovery-kit.sh"
+# shellcheck source=lib/backup-encryption.sh
+. "$here/lib/backup-encryption.sh"
 dc() { (cd "$here" && docker compose "$@"); }
 
 usage() {
-	sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '3,/^set -euo/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 	exit "${1:-0}"
 }
 
@@ -137,7 +146,61 @@ recovery_kit() {
 	esac
 }
 
+backup_encryption() {
+	local sub="${1:-status}" pfile="" again
+	[[ $# -gt 0 ]] && shift
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--passphrase-file) [[ -n "${2:-}" ]] || die "--passphrase-file needs a file"; pfile="$2"; shift 2 ;;
+		-h | --help) usage 0 ;;
+		*) die "unknown option: $1 (see ./openctem --help)" ;;
+		esac
+	done
+	[[ -f "$here/.env" ]] || die "no .env here: run ./install.sh first"
+	be_dir="$(rk_secrets_dir)"
+	case "$sub" in
+	on)
+		be_available || die "this release cannot encrypt backups: upgrade first. Nothing was changed"
+		say "New backups will be encrypted with this passphrase. Without it they cannot be restored, and"
+		say "nobody can reset it. The recovery kit's passphrase is a good choice: one to keep safe."
+		if [[ -n "$pfile" ]]; then
+			be_passphrase_from_file "$pfile"
+			((${#be_pass} >= BE_MIN_PASS)) || die "the passphrase must be at least $BE_MIN_PASS characters. Nothing was changed"
+		elif [[ -t 0 ]]; then
+			while :; do
+				be_ask_passphrase "Passphrase (at least $BE_MIN_PASS characters)"
+				((${#be_pass} >= BE_MIN_PASS)) || { say "  at least $BE_MIN_PASS characters (a few words is fine)"; continue; }
+				again="$be_pass"
+				be_ask_passphrase "The same passphrase again"
+				[[ "$again" == "$be_pass" ]] && break
+				say "  the two do not match; once more"
+			done
+		else
+			die "no terminal: give the passphrase with --passphrase-file FILE"
+		fi
+		be_enable || die "encrypting and opening a sample did not work (above). Nothing was changed"
+		info "on, for new backups. Backups you already have are not changed"
+		[[ -z "${BACKUP_AGE_RECIPIENT:-}" ]] || info "BACKUP_AGE_RECIPIENT is set and still wins"
+		;;
+	off)
+		rm -f "$(be_file)"
+		info "off: new backups are not encrypted, keep them in a protected place. Encrypted ones still need their passphrase"
+		;;
+	status)
+		if [[ -n "${BACKUP_AGE_RECIPIENT:-}" ]]; then
+			say "Backups: encrypted with your own key (BACKUP_AGE_RECIPIENT)."
+		elif be_is_on; then
+			say "Backups: encrypted with the recovery passphrase."
+		else
+			say "Backups: not encrypted. To encrypt new ones: ./openctem backup-encryption on"
+		fi
+		;;
+	*) die "usage: ./openctem backup-encryption on | off | status" ;;
+	esac
+}
+
 case "${1:-}" in
+backup-encryption) shift; backup_encryption "$@" ;;
 relay-command) shift; relay_command "$@" ;;
 recovery-kit) shift; recovery_kit "$@" ;;
 "" | -h | --help | help) usage 0 ;;

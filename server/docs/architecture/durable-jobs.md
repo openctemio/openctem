@@ -68,6 +68,12 @@ durable-jobs controller (every 5 s, every replica)
   only as a hash, is in the payload sealed with the application encryption key
   (`APP_ENCRYPTION_KEY`, AES-256-GCM) together with the recipient. It is
   deleted with the row after sending, and cleared when the job is given up.
+- **Result of an invitation e-mail:** after the mail server accepted it the
+  worker writes `tenant_invitations.email_accepted_at`, only while the
+  invitation still has the mailed token. A completed row is deleted, so a
+  missing row is not a success. A refusal stores one of five reasons in front of
+  `last_error`; `GET /organization/invitations/{invitation_id}/email` returns that
+  reason and never the text ([spec](../specs/invitation-mail-result.md)).
 - **No echo loop:** only OpenCTEM-initiated status changes queue a push; the
   inbound ticket webhooks update findings through another path.
 

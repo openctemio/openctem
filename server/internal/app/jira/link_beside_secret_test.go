@@ -22,7 +22,7 @@ func TestJira_LinkBesideASecret(t *testing.T) {
 		return f
 	}
 	s := &SyncService{}
-	linksample.Check(t, func(text string) string { return ticketDescription(finding(text)) })
+	linksample.Check(t, func(text string) string { return ticketDescription(finding(text), ticketing.DataFlowSection{}) })
 	linksample.Check(t, jiraCommentBody)
 	linksample.Check(t, MaskTrackerText)
 	linksample.Check(t, func(text string) string {

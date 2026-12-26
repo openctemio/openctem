@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	pagemonapp "github.com/openctemio/openctem/server/internal/app/pagemon"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/pagemon"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -308,5 +310,33 @@ func (h *PageMonitorHandler) GetChange(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, err, "read the change")
 		return
 	}
-	writeJSON(w, http.StatusOK, c)
+	writeJSON(w, http.StatusOK, shownChange(c))
+}
+
+// shownChange masks the page's own lines and addresses in a stored change. It
+// returns a copy.
+func shownChange(c *pagemon.Change) *pagemon.Change {
+	if c == nil || c.Diff == nil {
+		return c
+	}
+	out, diff := *c, *c.Diff
+	out.Diff = &diff
+	for _, lines := range []*[]string{&diff.LinesAdded, &diff.LinesRemoved, &diff.URLsAdded, &diff.URLsRemoved} {
+		if *lines == nil {
+			continue
+		}
+		shown := make([]string, len(*lines))
+		for i, l := range *lines {
+			shown[i] = evidence.ShownText(l)
+		}
+		*lines = shown
+	}
+	for _, refs := range []*[]pagemon.ScriptRef{&diff.ScriptsAdded, &diff.ScriptsRemoved} {
+		*refs = slices.Clone(*refs)
+		for i := range *refs {
+			r := &(*refs)[i]
+			r.Src, r.ID = evidence.ShownText(r.Src), evidence.ShownText(r.ID)
+		}
+	}
+	return &out
 }

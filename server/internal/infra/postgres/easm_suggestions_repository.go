@@ -309,6 +309,9 @@ var _ scopeapp.RecordedAddressReader = (*AttributionRepository)(nil)
 // a list of patterns reads the trigram index once per pattern, which took
 // minutes for 50 of them on 250,000 assets.
 //
+// An asset is also read for its other names (otherNamesSQL), with the name that
+// was asked for and its kind.
+//
 // The ids are given to the joins as an array: the planner cannot estimate the
 // names in another form and would read every link of the tenant for a few names.
 func (r *AttributionRepository) RecordedAddresses(ctx context.Context, tenantID shared.ID, names, parents []string) ([]scopedom.RecordedAddress, error) {
@@ -331,25 +334,29 @@ func (r *AttributionRepository) RecordedAddresses(ctx context.Context, tenantID 
 	//nolint:gosec // G202: built from constants, lengths and placeholders; every value is bound
 	rows, err := r.db.QueryContext(ctx, `
 		WITH src AS MATERIALIZED (
-			SELECT id, name, CASE WHEN properties ?| $3::text[] THEN properties END AS props
+			SELECT id, name, CASE WHEN properties ?| $3::text[] THEN properties END AS props, '' AS other
 			  FROM (SELECT * FROM (SELECT id, name, properties, name AS n FROM assets
 			                        WHERE tenant_id = $1 AND deleted_at IS NULL) stored
 			         WHERE n = ANY($2::text[])`+under+`
 			        UNION ALL
 			        SELECT * FROM (SELECT id, name, properties, rtrim(lower(name), '.') AS n FROM assets
 			                        WHERE tenant_id = $1 AND deleted_at IS NULL AND name <> rtrim(lower(name), '.')) other
-			         WHERE n = ANY($2::text[])`+under+`) a)
-		SELECT s.name, ip.name, COALESCE(rel.last_verified, rel.created_at), NULL
+			         WHERE n = ANY($2::text[])`+under+`) a
+			UNION ALL
+			SELECT a.id, o.n, CASE WHEN a.properties ?| $3::text[] THEN a.properties END, o.kind
+			  FROM (SELECT * FROM (`+otherNamesSQL+`) x WHERE n = ANY($2::text[])`+under+`) o
+			  JOIN assets a ON a.tenant_id = $1 AND a.id = o.asset_id AND a.deleted_at IS NULL)
+		SELECT s.name, s.other, ip.name, COALESCE(rel.last_verified, rel.created_at), NULL
 		  FROM src s
 		  JOIN asset_relationships rel ON rel.tenant_id = $1 AND rel.source_asset_id = s.id AND rel.relationship_type = 'resolves_to'
 		       AND rel.source_asset_id = ANY(ARRAY(SELECT id FROM src))
 		  JOIN assets ip ON ip.tenant_id = $1 AND ip.id = rel.target_asset_id AND ip.asset_type = 'ip_address' AND ip.deleted_at IS NULL
 		UNION ALL
-		SELECT s.name, host(x.addr), NULL, NULL
+		SELECT s.name, s.other, host(x.addr), NULL, NULL
 		  FROM src s JOIN asset_ip_addresses x ON x.tenant_id = $1 AND x.asset_id = s.id
 		       AND x.asset_id = ANY(ARRAY(SELECT id FROM src))
 		UNION ALL
-		SELECT s.name, NULL, NULL, (SELECT jsonb_object_agg(k, s.props->k) FROM unnest($3::text[]) k WHERE s.props ? k)::text
+		SELECT s.name, s.other, NULL, NULL, (SELECT jsonb_object_agg(k, s.props->k) FROM unnest($3::text[]) k WHERE s.props ? k)::text
 		  FROM src s WHERE s.props IS NOT NULL`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("recorded addresses of names: %w", err)
@@ -359,14 +366,15 @@ func (r *AttributionRepository) RecordedAddresses(ctx context.Context, tenantID 
 	for rows.Next() {
 		var (
 			name       string
+			other      scopedom.OtherNameKind
 			addr, prop sql.NullString
 			seen       sql.NullTime
 		)
-		if err := rows.Scan(&name, &addr, &seen, &prop); err != nil {
+		if err := rows.Scan(&name, &other, &addr, &seen, &prop); err != nil {
 			return nil, fmt.Errorf("recorded addresses of names: %w", err)
 		}
 		if addr.Valid {
-			out = append(out, scopedom.RecordedAddress{Name: name, Address: addr.String, SeenAt: seen.Time})
+			out = append(out, scopedom.RecordedAddress{Name: name, Address: addr.String, SeenAt: seen.Time, Other: other})
 			continue
 		}
 		var props map[string]any
@@ -374,7 +382,7 @@ func (r *AttributionRepository) RecordedAddresses(ctx context.Context, tenantID 
 			return nil, fmt.Errorf("recorded addresses of %q: %w", name, err)
 		}
 		for _, a := range asset.IPAddresses(props) {
-			out = append(out, scopedom.RecordedAddress{Name: name, Address: a})
+			out = append(out, scopedom.RecordedAddress{Name: name, Address: a, Other: other})
 		}
 	}
 	if err := rows.Err(); err != nil {

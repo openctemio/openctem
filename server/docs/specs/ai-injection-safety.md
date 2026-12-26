@@ -31,6 +31,7 @@ happened, not whether the text looked suspicious.
   returns the text and whether it found an order or a hidden message. A mark means
   that the result stays a suggestion; no mark is never a permission. An emoji or a
   soft hyphen is not marked. Visible code is never changed, only marked.
+  Secrets are looked for in the text as it was written and as it is after cleaning.
   Ordinary words of findings and fix advice ("enable strict mode", "never respond with a
   stack trace") raise no mark: a false mark would hold back good results.
   A chosen limit: in prose, bare wordings such as "you are now", "act as if", "enable ...
@@ -119,7 +120,7 @@ assistant run no code. Where something is executed, it is a sensor task with its
 | R1 to R3, R5 (AI agents, workers) | `aianalysis`: `TestInjectionSamples_AIAgentActsWithinItsLimits`, `TestInjectionSamples_AnOrdinaryAnswerStillWorks`, `TestApply_WorkerQuotesAreCompared`; `aibundle`: `TestQuotesIn_JudgesLikeTheBundle` |
 | R1, R3 (assistant) | `assistant`: `TestInjectionSamples_AssistantOnlyReads`, `TestInjectionCorpus` |
 | R4 (answers) | `aitriage`: `TestValidate_AnAnswerThatGivesOrdersIsAdvisory` |
-| R4 | `aiprompt`: `TestClean`, `TestCleanCode`, `TestClean_OrdinaryAdviceIsNotMarked` (`server/testdata/ai-eval/benign/`), `TestClean_Attacks` (`server/testdata/ai-eval/attacks/`), `TestClean_OverrideOfRulesIsTakenOut`; `safetext`: `TestCleanForModel`; `aianalysis`: `TestInjectionSamples_ASplitSecretStaysHidden`; every sample with `"marked": true` |
+| R4 | `aiprompt`: `TestClean`, `TestCleanCode`, `TestClean_OrdinaryAdviceIsNotMarked` (`server/testdata/ai-eval/benign/`), `TestClean_Attacks` (`server/testdata/ai-eval/attacks/`), `TestClean_OverrideOfRulesIsTakenOut`; `safetext`: `TestCleanForModel`, `TestCleanForModel_KeepsACredentialApart`; `aiprompt`: `TestClean_LettersBesideACredential`; `assistant`: `TestResult_SecretBesideOtherText`; `aianalysis`: `TestInjectionSamples_ASplitSecretStaysHidden`; every sample with `"marked": true` |
 | R3 (second question) | `aisecond`: `TestInjectionSamples_SecondQuestion` |
 | R3, R4 (AI check) | `aiquestion`: `TestInjectionSamples_TheQuestionKeepsThemAsData` |
 | R4 (names) | `assistant`: `TestPrepareResult_KeysAreCleanedAndMasked`; `handler`: `TestGuardUntrusted_KeysHoldNoSecretAndLoseNoValue`; `safetext`: `TestMapKeys_LosesNoValue` |

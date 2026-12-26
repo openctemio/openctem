@@ -43,6 +43,7 @@ asset_coverage
 asset_coverage_alerts
 asset_coverage_holds
 asset_dedup_review
+asset_deleted_links
 asset_domain_memberships
 asset_domain_queue
 asset_enrichment_requests

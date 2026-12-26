@@ -13,6 +13,8 @@ func TestRedactSecrets_OrdinaryLinksStay(t *testing.T) {
 		"git@git.example.com:team/app.git",
 		"git+ssh://git@git.example.com/team/app.git#main",
 		"https://user@portal.example.com/x",
+		"https://deploy@git.example.com", "https://build-machine-of-the-team@git.example.com", "https://jane.doe%40mail7.example.com@git.example.com",
+		"https://shop.region1.example.com@git.example.com/a", "https://git.example.com/a1b2c3d4e5f6a7b8c9d0@v2 a1b2c3d4e5f6a7b8c9d0@example.com",
 		"https://portal.example.com:8443/x",
 		"https://portal.example.com:8443",
 		"https://portal.example.com:8443/users/@me/a@b.example",

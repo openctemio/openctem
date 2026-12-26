@@ -224,6 +224,8 @@ export const Permission = {
   // CI runs, trust configurations and the gate (RFC-051); write and
   // override are admin-only.
   CIRead: 'scans:ci:read',
+  // The runs of the holder's repositories only; CIRead covers it.
+  CIRunsRead: 'scans:ci:runs:read',
   CIWrite: 'scans:ci:write',
   CIPolicy: 'scans:ci:policy',
   CIOverride: 'scans:ci:override',
@@ -723,7 +725,8 @@ export const PermissionLabels: Partial<Record<PermissionString, string>> = {
   [Permission.SecretStoreRead]: 'View Secret Store',
   [Permission.SecretStoreWrite]: 'Manage Secret Store',
   [Permission.SecretStoreDelete]: 'Delete Secrets',
-  [Permission.CIRead]: 'View CI Runs',
+  [Permission.CIRead]: 'View CI/CD',
+  [Permission.CIRunsRead]: 'View CI Runs Only',
   [Permission.CIWrite]: 'Manage CI Trust',
   [Permission.CIPolicy]: 'Manage CI Gate Policies',
   [Permission.CIOverride]: 'Override the CI Gate',

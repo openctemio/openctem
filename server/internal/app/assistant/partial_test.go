@@ -98,3 +98,20 @@ func TestStatus_BudgetSaysWhenItStartsAgain(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 }
+
+// Nobody chose yet, or an administrator chose off: only the first is offered
+// to be set up.
+func TestStatus_DeclinedOnlyWhenChosen(t *testing.T) {
+	for _, reason := range []string{"", aitriage.ConfigReasonNotEnabled} {
+		r := newRig(t)
+		r.org.reason, r.org.set.Enabled, r.org.set.UpdatedAt = reason, false, nil
+		if st, err := r.svc.Status(context.Background(), r.caller.TenantID); err != nil || st.Enabled || st.Declined {
+			t.Fatalf("nobody chose: %+v, %v", st, err)
+		}
+		at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+		r.org.set.UpdatedAt = &at
+		if st, err := r.svc.Status(context.Background(), r.caller.TenantID); err != nil || !st.Declined {
+			t.Fatalf("chosen off: %+v, %v", st, err)
+		}
+	}
+}

@@ -1801,6 +1801,43 @@ type InvitationLinkResponse struct {
 	Token string `json:"token"`
 }
 
+// InvitationEmailResponse is what became of an invitation's e-mail.
+type InvitationEmailResponse struct {
+	// State: sending, handed_over (the mail server accepted it), refused (tried
+	// again), given_up, not_configured (no mail server) or unknown.
+	State string `json:"state"`
+	// Reason of refused and given_up: unreachable, sign_in_refused,
+	// certificate, message_refused or failed.
+	Reason string `json:"reason,omitempty"`
+}
+
+// GetInvitationEmail handles GET /api/v1/organization/invitations/{invitation_id}/email
+//
+// @Summary      What became of an invitation's e-mail
+// @Description  Whether the mail server accepted the e-mail that carries the invitation's current link. "handed_over" is said only after the mail server accepted it and never means delivered; without a record the state is "unknown". The reason is one of a few words and never names a server. The organization comes from the token. Owner or administrator with members:invite; another organization's invitation is a 404, like one that does not exist.
+// @Tags         Tenants
+// @Produce      json
+// @Param        invitation_id  path  string  true  "Invitation ID"
+// @Success      200  {object}  InvitationEmailResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      404  {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /organization/invitations/{invitation_id}/email [get]
+func (h *TenantHandler) GetInvitationEmail(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := middleware.GetTenantIDFromContext(r.Context())
+	if !ok {
+		apierror.Unauthorized("Authentication required").WriteJSON(w)
+		return
+	}
+	res, err := h.service.InvitationMail(r.Context(), tenantID, r.PathValue("invitation_id"))
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, InvitationEmailResponse{State: string(res.State), Reason: string(res.Reason)})
+}
+
 // RegenerateInvitationLink handles POST /api/v1/tenants/{tenant}/invitations/{invitationId}/link
 //
 // @Summary      Copy a new invitation link
@@ -2193,6 +2230,9 @@ type SettingsResponse struct {
 	// section's tag as If-Match on its PATCH to get 409 SETTINGS_CONFLICT
 	// instead of overwriting a change saved since you read it.
 	ETags map[string]string `json:"etags,omitempty"`
+	// AccessEnded is set after a security change that ended connected
+	// applications or API keys: how many, or that it failed.
+	AccessEnded *tenantapp.AccessEnded `json:"access_ended,omitempty"`
 }
 
 // forRole drops the admin-only sections for callers who are not an owner or
@@ -2533,6 +2573,52 @@ type UpdateSecuritySettingsRequest struct {
 	JITRequiresApproval *bool `json:"jit_requires_approval"`
 	// SSORequireMFAEvidence: see SecuritySettingsResponse.
 	SSORequireMFAEvidence *bool `json:"sso_require_mfa_evidence"`
+	// RevokeAPIKeysWithoutFactor also revokes the API keys of the members the
+	// two-factor rule covers who have no second factor. Omitted keeps them.
+	RevokeAPIKeysWithoutFactor bool `json:"revoke_api_keys_without_factor"`
+}
+
+// TwoFactorImpactResponse is what turning on a two-factor rule ends.
+type TwoFactorImpactResponse struct {
+	// Connections of members without a second factor end with the rule.
+	Connections int `json:"connections"`
+	// APIKeys of the same members stay unless the change asks for them too.
+	APIKeys int `json:"api_keys"`
+}
+
+// GetTwoFactorImpact handles GET /api/v1/organization/settings/security/two-factor-impact.
+// A flag left out keeps its stored value.
+//
+// @Summary      What a two-factor rule would end
+// @Description  Counts the connected applications of members without a second factor that end when the rule in the query is saved, and the API keys of the same members, which stay unless the change asks for them too. Nothing is changed. Owner only.
+// @Tags         Tenants
+// @Produce      json
+// @Security     BearerAuth
+// @Param        mfa_required              query  bool  false  "Two-factor for everyone"
+// @Param        mfa_required_for_admins   query  bool  false  "Two-factor for owners and administrators"
+// @Param        sso_require_mfa_evidence  query  bool  false  "The identity provider must prove two-factor"
+// @Success      200  {object}  TwoFactorImpactResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      401  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Router       /organization/settings/security/two-factor-impact [get]
+func (h *TenantHandler) GetTwoFactorImpact(w http.ResponseWriter, r *http.Request) {
+	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
+	if err != nil || tenantID.IsZero() {
+		apierror.BadRequest("Tenant context required").WriteJSON(w)
+		return
+	}
+	q := r.URL.Query()
+	conns, keys, err := h.service.TwoFactorImpact(r.Context(), tenantID, tenantapp.UpdateSecuritySettingsInput{
+		MFARequired:           parseQueryBool(q.Get("mfa_required")),
+		MFARequiredForAdmins:  parseQueryBool(q.Get("mfa_required_for_admins")),
+		SSORequireMFAEvidence: parseQueryBool(q.Get("sso_require_mfa_evidence")),
+	})
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, TwoFactorImpactResponse{Connections: conns, APIKeys: keys})
 }
 
 // UpdateSecuritySettings handles PATCH /api/v1/tenants/{tenant}/settings/security
@@ -2580,6 +2666,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 		SSOExceptions:                             req.SSOExceptions,
 		JITRequiresApproval:                       req.JITRequiresApproval,
 		SSORequireMFAEvidence:                     req.SSORequireMFAEvidence,
+		RevokeAPIKeysWithoutFactor:                req.RevokeAPIKeysWithoutFactor,
 		StepUp:                                    req.StepUp,
 		// Lockout guard: the saved IP allowlist must include this IP.
 		RequesterIP: clientIP,
@@ -2589,7 +2676,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 	}
 
 	actx := h.buildAuditContext(r)
-	settings, err := h.service.UpdateSecuritySettings(settingsWriteCtx(r), tenantID.String(), input, actx)
+	settings, ended, err := h.service.SaveSecuritySettings(settingsWriteCtx(r), tenantID.String(), input, actx)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -2603,6 +2690,7 @@ func (h *TenantHandler) UpdateSecuritySettings(w http.ResponseWriter, r *http.Re
 	resp := withSettingsETags(toSettingsResponse(settings), etags)
 	resp.Security.CurrentIP = clientIP // security PATCH is owner-only
 	resp.Security.PlatformMFAFloor = string(floor)
+	resp.AccessEnded = ended
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(resp)

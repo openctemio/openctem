@@ -40,6 +40,8 @@ const (
 	SkipNoSubject        = "no_subject"
 	SkipNotAuthorized    = "refused:not_authorized"
 	SkipStatusNotAllowed = "refused:status_not_allowed"
+	// SkipPentestMessage: a pentest finding is never sent to a channel.
+	SkipPentestMessage = "refused:pentest_message"
 )
 
 // SkipHeld is the reason of a ticket step that filed nothing because the

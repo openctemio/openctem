@@ -12,8 +12,9 @@ import { pendingTrigger, type ActionMenuProps, type PendingOpen } from '@/compon
 import type { ActionMenuEntry } from '@/components/ui/action-menu-model'
 import ActionMenuContent from '@/components/ui/action-menu-content'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { loadPart } from '@/lib/deployment-skew'
 
-const PhoneActionMenu = React.lazy(() => import('./action-menu-phone'))
+const PhoneActionMenu = React.lazy(() => loadPart(() => import('./action-menu-phone')))
 
 export default function ActionMenuImpl({
   items,

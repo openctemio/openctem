@@ -15,10 +15,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
-import { ChevronLeft, ChevronRight, Copy, FileText, Link2, ShieldCheck, Ticket } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  Link2,
+  MessageCircleQuestion,
+  ShieldCheck,
+  Ticket,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { DetailSection, DetailSections } from '@/features/shared/components/detail-sheet'
 import {
@@ -53,6 +63,7 @@ import { StatusSelect } from './status-select'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
 import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
+import { FindingKeptOpenBand } from './detail/finding-kept-open-band'
 import { FindingOutOfScopeBand } from './detail/finding-out-of-scope-band'
 import { FindingFixCard } from './detail/finding-fix-card'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
@@ -192,6 +203,7 @@ export function FindingDetailDrawer({
   const canCreateTicket = useCanCreateTicket()
   const [ticketOpen, setTicketOpen] = useState(false)
   const activityRef = useRef<EntityActivityHandle>(null)
+  const ask = useAskAbout('finding', finding?.id, finding ? displayTitle(finding, t) : undefined)
 
   // The full record: package, advisory, asset criticality. Only while open.
   const { data: api } = useFindingApi(open && finding ? finding.id : null)
@@ -254,6 +266,19 @@ export function FindingDetailDrawer({
   if (!finding || !detail) return null
 
   const menu: DetailMenuItem[] = [
+    // The window lies under a drawer, so the drawer makes way.
+    ...(ask
+      ? [
+          {
+            label: t('assistant.askAboutThis', 'Ask about this'),
+            icon: MessageCircleQuestion,
+            onSelect: () => {
+              onOpenChange(false)
+              ask()
+            },
+          },
+        ]
+      : []),
     {
       label: t('findings.drawer.copyLink', 'Copy link'),
       icon: Link2,
@@ -404,6 +429,7 @@ export function FindingDetailDrawer({
             <FindingOutOfScopeBand finding={detail} />
             <FindingApprovalBand findingId={detail.id} />
             <FindingDecisionReviewBand findingId={detail.id} />
+            <FindingKeptOpenBand findingId={detail.id} />
             <FindingAssetLiveness assetId={asset?.id} />
             <FindingWhyItMatters finding={detail} compact />
             {!taskNav && <FindingTaskBand findingId={detail.id} />}

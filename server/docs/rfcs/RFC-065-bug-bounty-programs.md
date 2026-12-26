@@ -182,7 +182,31 @@ returns it. Creating, re-importing and resuming a program require
 (`PROGRAM_TERMS_CHANGED` otherwise) and step-up. The attestation records
 `accepted_by`, `accepted_at`, the hash and the program URL, and is audited
 (`bounty_program.terms_accepted`); every administrator is notified. This
-replaces the second approver for program entries (B2).
+replaces the second approver for program entries (B2), except over the
+organization's own scope:
+
+**Own scope.** A program can name anything, the organization's own names among
+it. When the data scope of the person who puts entries into effect is limited, an
+entry that overlaps the organization's own scope waits for one approval by
+somebody with access to all assets. Own scope is a target in effect or waiting
+that is not a program entry, an RFC-054 exclusion in effect or waiting, and a
+verified domain with every name under it. Two entries overlap when either contains
+the other, when they share an address, or when they are on the same host; ports
+and paths are not compared. Those records are visible inside the organization, so
+waiting says nothing about assets the person cannot see.
+
+- The rule is checked on import, re-import, accepting synced terms and
+  reactivation (also for an entry that was approved before the pause). An entry
+  that waits does not hold back the others of the program.
+- The preview says which entries would wait (`needs_full_access`). The entry is
+  `pending` and is approved or rejected like any other
+  (`POST /scope/targets/{id}/approve`). Suspending or ending the program, or new
+  terms, takes it back to `inactive`.
+- For a private program only its members and the owners can see the entry, so one
+  of them who has access to all assets approves it. Only owners are listed as
+  approvers and reminded; the organization's channels are not told.
+- The rule compares entries with the scope records named above, not with the
+  inventory, so its answer depends on nothing the person cannot see.
 
 ### 5.5 Lifecycle
 
@@ -192,7 +216,7 @@ replaces the second approver for program entries (B2).
   the old; entries and program exclusions of items no longer listed are deleted at
   once; new ones are created; a new attestation is required.
 - **Suspend** (`POST /programs/{id}/suspend`): every entry of the program becomes
-  `inactive` (narrowing, no step-up). **Reactivate** (`POST /programs/{id}/reactivate`) re-activates them with a new
+  `inactive` (narrowing, no step-up), also one that waits for approval. **Reactivate** (`POST /programs/{id}/reactivate`) re-activates them with a new
   attestation. **End** deactivates them for good; the program stays for its
   history.
 
@@ -462,7 +486,11 @@ program records `scope_source = file_import`.
   membership only.
 - `GET /scope/targets` and `GET /scope/targets/{id}` leave out the entries
   of private programs the caller may not see or has not accepted (404 by
-  id), so a scope reader does not learn a private program's scope.
+  id), so a scope reader does not learn a private program's scope. A scope
+  check (`POST /scope/check` and the `check_scope` tool of AI applications)
+  answers a caller who is neither a member nor an owner as if a private program
+  had no entries: a target only it covers is `no_entry`. What a scan may
+  do is unchanged.
 - Assets of a private program (owner decision, 2026-10-10): a
   program-only asset (§16.5) linked to private programs only, and its
   findings, are visible only to the members of one of those programs and to

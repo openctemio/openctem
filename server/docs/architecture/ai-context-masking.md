@@ -65,7 +65,14 @@ What a check is about often stands beside a secret or looks like an address. For
   comment, markup, patterns, here documents) are masked like any text.
 - **Cookies.** The name stays, and of a cookie that is set `Path`, `Expires`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite`,
   `Priority` and `Partitioned` in their standard form. The value and anything unknown is a secret, `Domain` a host.
-- **Links.** A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
+- **Names.** The value behind a name that ends in the name of a secret is a secret, also with words in front of it
+  (`DB_PASSWORD=`, `db-password:`, `dbPassword=`, `PGPASSWORD=`, `{"db_password": ...}`), and so are the values in a list or object there. What
+  says how things are set stays: `password: required`, an empty value, a reference (`${DB_PASSWORD}`, not one with a default), a
+  path (`/run/secrets/db`), and the type and description of a field in a schema. `pkg/safetext/testdata/secrets.json` holds both
+  lists.
+- **Links.** The password in a link is a secret (`https://user:password@host`), and so is the user name when it is a token: long
+  and with letters and digits, or beside an empty password, `x-oauth-basic` or `x-token-auth`. `git@`, `oauth2:`, an e-mail
+  address and a host name there stay. A secret is masked whole, also when a link stands beside it or in it, and a secret in the user name, path, query or
   fragment of a link is a secret there too. `pkg/safetext/linksample` holds the samples every place that masks text is
   tested with.
 - **Versions.** In the version lines of a package (`Masker.MaskPackage`) `2.2.8.1` is no address.

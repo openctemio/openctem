@@ -157,3 +157,18 @@ func TestRedactDetails_KeepsFingerprintVersion(t *testing.T) {
 		t.Fatalf("redacted %v", out)
 	}
 }
+
+// The length of a short secret helps to guess it, also in rows stored before.
+func TestRedactDetails_NoLengthOfAShortSecret(t *testing.T) {
+	for name, tc := range map[string]struct {
+		length any
+		shown  bool
+	}{
+		"short": {4, false}, "short, read from the database": {float64(15), false}, "long": {float64(40), true}, "sixteen": {16, true},
+	} {
+		out := RedactDetails(map[string]any{"secret_length": tc.length})
+		if _, has := out["secret_length"]; has != tc.shown {
+			t.Errorf("%s: length shown = %v, want %v", name, has, tc.shown)
+		}
+	}
+}

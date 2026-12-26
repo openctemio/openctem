@@ -291,7 +291,7 @@ export function FixCell({ item }: { item: VulnListItem }) {
     <span className="whitespace-nowrap text-muted-foreground">
       {item.has_fix
         ? t('vulnPage.list.fixKnown', 'Fix known')
-        : t('vulnPage.list.noFix', 'No fix yet')}
+        : t('vulnPage.list.noFix', 'Fix not known')}
     </span>
   )
 }

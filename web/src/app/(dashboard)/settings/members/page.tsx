@@ -49,6 +49,11 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayName } from '@/features/access-control/lib/system-role'
 import { formatCalendarDate } from '@/lib/format-metric'
+import { followInvitationMail } from '@/features/organization/api/invitation-mail'
+import {
+  invitationMailText,
+  invitationNeedsLink,
+} from '@/features/organization/lib/invitation-mail-text'
 import { JoinRequestsCard } from '@/features/organization/components/join-requests-card'
 import { useJoinRequests } from '@/features/organization/api/use-domain-signup'
 import type { RowAction } from '@/features/shared/components/data-table-row-actions'
@@ -68,8 +73,6 @@ import {
   Copy,
   Lock,
   Loader2,
-  AlertCircle,
-  RefreshCw,
   KeyRound,
   ShieldOff,
   UserMinus,
@@ -109,7 +112,7 @@ import {
   eraseMemberPersonalData,
   isDeactivated,
 } from '@/features/organization'
-import { EmptyState, PendingSetupBadge } from '@/features/shared'
+import { EmptyState, ErrorState, PendingSetupBadge } from '@/features/shared'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useUserRoles, useRoles, useSetUserRoles, type Role } from '@/features/access-control'
 import { createContext, useContext } from 'react'
@@ -700,7 +703,7 @@ export default function UsersPage() {
     members,
     total: membersTotal,
     isLoading: membersLoading,
-    isError: membersError,
+    error: membersError,
     mutate: mutateMembers,
   } = useMembers(tenantSlug, {
     includeRoles: true,
@@ -1256,8 +1259,15 @@ export default function UsersPage() {
       await fetcherWithOptions(tenantEndpoints.resendInvitation(tenantSlug, invitation.id), {
         method: 'POST',
       })
-      toast.success(t('org.invitations.resent'))
+      toast.info(t('org.invitations.resent'))
       mutateInvitations()
+      const mail = await followInvitationMail(invitation.id, new AbortController().signal)
+      const { title, body } = invitationMailText(t, mail, invitation.email)
+      if (invitationNeedsLink(mail)) {
+        toast.warning(title, { description: `${body} ${t('org.inviteMail.useListLink')}` })
+      } else {
+        toast.success(title, { description: body })
+      }
     } catch (err) {
       toast.error(
         err instanceof ApiClientError && err.code === 'INVITATION_RESEND_TOO_SOON'
@@ -1604,7 +1614,10 @@ export default function UsersPage() {
               {canManageRequests && (
                 <TabsTrigger value="requests">
                   {t('org.membersPage.tabs.requests', 'Requests to join')}
-                  <TabsCount value={joinRequests.length} />
+                  <TabsCount
+                    // The server lists at most 200 waiting requests.
+                    value={joinRequests.length >= 200 ? '200+' : joinRequests.length}
+                  />
                 </TabsTrigger>
               )}
             </TabsList>
@@ -1612,21 +1625,11 @@ export default function UsersPage() {
 
           <TabsContent value="members">
             {membersError && !membersLoading ? (
-              <Alert variant="destructive">
-                <AlertCircle aria-hidden />
-                <AlertTitle>
-                  {t('org.membersPage.loadFailedTitle', 'Failed to load members')}
-                </AlertTitle>
-                <AlertDescription>
-                  <p>
-                    {t('org.membersPage.loadFailedBody', 'The member list could not be loaded.')}
-                  </p>
-                  <Button variant="outline" className="mt-2" onClick={refreshData}>
-                    <RefreshCw aria-hidden />
-                    {t('common.retry', 'Retry')}
-                  </Button>
-                </AlertDescription>
-              </Alert>
+              <ErrorState
+                title={t('org.membersPage.subject', 'the member list')}
+                error={membersError}
+                onRetry={refreshData}
+              />
             ) : membersLoading ? (
               <div className="space-y-2" aria-busy="true">
                 <Skeleton className="h-8 w-full max-w-sm" />

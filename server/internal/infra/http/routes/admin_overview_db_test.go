@@ -36,7 +36,10 @@ func newOverviewHarness(t *testing.T) *chainHarness {
 				return postgres.ReadAdminOverview(ctx, db.DB, now)
 			},
 			func(ctx context.Context) (postgres.OpsSnapshot, error) { return postgres.ReadOpsSnapshot(ctx, db.DB) },
-			postgres.NewAdminRepository(db), 0, logger.NewNop())
+			postgres.NewAdminRepository(db), 0, logger.NewNop()).
+			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
+		h.AdminAuth = handler.NewAdminAuthHandler(logger.NewNop()).
+			WithApprovals(postgres.NewAdminApprovalRepository(db).Waiting)
 	})
 }
 
@@ -136,12 +139,17 @@ func TestAdminOverviewSecurityCounts(t *testing.T) {
 	}
 	ins("console.break_glass_sign_in", true, time.Hour)
 	ins("console.break_glass_sign_in", true, 8*24*time.Hour) // older than 7 days
+	ins("platform.signup_burst", true, time.Hour)
+	ins("platform.signup_burst", true, 25*time.Hour) // older than 24 hours
 	ins("console.mfa_failed", false, time.Hour)
 	ins("console.mfa_failed", false, 25*time.Hour) // older than 24 hours
 
 	after := read()
 	if d := after.Security.BreakGlassSignIns7d - before.Security.BreakGlassSignIns7d; d != 1 {
 		t.Fatalf("break-glass sign-ins moved by %d, want 1", d)
+	}
+	if d := after.Security.SignupBursts24h - before.Security.SignupBursts24h; d != 1 {
+		t.Fatalf("sign-up bursts moved by %d, want 1", d)
 	}
 	// The recent break-glass row is a success; only the recent failure counts.
 	if d := after.Security.FailedAdminActions24h - before.Security.FailedAdminActions24h; d != 1 {
@@ -181,5 +189,71 @@ func TestAdminOverviewAccessRequests(t *testing.T) {
 	}
 	if after.Requests.AccessOldestSeconds < 7000 {
 		t.Fatalf("oldest pending = %ds, want about 2 hours", after.Requests.AccessOldestSeconds)
+	}
+}
+
+// Waiting approval requests are counted for the owner who may decide them: not
+// the ones they made, not decided or expired ones, and not for a role that can
+// never approve. A read-only session of an owner is told too, so they know to
+// elevate.
+func TestAdminOverviewWaitingApprovals(t *testing.T) {
+	read := func(c *consoleAdmin) handler.AdminOverviewRequests {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/overview", nil, false)
+		if code != http.StatusOK {
+			t.Fatalf("overview: %d %s", code, body)
+		}
+		var got handler.AdminOverviewResponse
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Requests
+	}
+	// The console menu's number comes with the session, so it costs no request.
+	inSession := func(c *consoleAdmin) int64 {
+		t.Helper()
+		code, body := c.do(http.MethodGet, "/api/v1/admin/auth/validate", nil, false)
+		if code != http.StatusOK {
+			t.Fatalf("validate: %d %s", code, body)
+		}
+		var got handler.ValidateResponse
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.ApprovalsWaiting
+	}
+	ownerH, supportH := newOverviewHarness(t), newOverviewHarness(t)
+	owner, support := ownerH.newAdmin(admin.AdminRoleSuperAdmin), supportH.newAdmin(admin.AdminRoleOpsAdmin)
+	owner.verify()
+	support.verify()
+	asker := ownerH.rosterTarget(admin.AdminRoleSuperAdmin)
+	before := read(owner)
+
+	ask := func(by *admin.AdminUser, expires, decision string) {
+		ownerH.exec(`INSERT INTO admin_approvals (id, action, target, reason, requested_by, requested_at, expires_at, decision, decided_at)
+			VALUES ($1, 'signup.open', $2, 'test', $3, now() - interval '2 hours', now() + $4::interval, NULLIF($5, ''),
+			        CASE WHEN $5 = '' THEN NULL ELSE now() END)`,
+			uuid.NewString(), "ovr-"+uuid.NewString(), by.ID().String(), expires, decision)
+	}
+	ask(asker, "22 hours", "")
+	ask(asker, "22 hours", "canceled")
+	ask(asker, "-1 hours", "")
+	ask(owner.a, "22 hours", "")
+
+	after := read(owner)
+	if d := after.ApprovalsWaiting - before.ApprovalsWaiting; d != 1 {
+		t.Fatalf("approvals waiting for the owner moved by %d, want 1", d)
+	}
+	if after.ApprovalsOldestSeconds < 7000 {
+		t.Fatalf("oldest waiting approval = %ds, want about 2 hours", after.ApprovalsOldestSeconds)
+	}
+	if n := inSession(owner); n != after.ApprovalsWaiting {
+		t.Fatalf("the session says %d wait, the overview %d", n, after.ApprovalsWaiting)
+	}
+	if n := inSession(support); n != 0 {
+		t.Fatalf("the session of an administrator who cannot approve says %d wait, want 0", n)
+	}
+	if got := read(support); got.ApprovalsWaiting != 0 || got.ApprovalsOldestSeconds != 0 {
+		t.Fatalf("an administrator who cannot approve sees %+v, want none", got)
 	}
 }

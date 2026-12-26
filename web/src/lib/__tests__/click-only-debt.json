@@ -13,7 +13,7 @@
   "src/features/pentest/components/campaign-detail-sheet.tsx": 1,
   "src/features/pentest/components/campaign-team-groups.tsx": 1,
   "src/features/remediation-hub/components/suggestion-card.tsx": 1,
-  "src/features/repositories/components/repository-workspace.tsx": 3,
+  "src/features/repositories/components/repository-workspace.tsx": 2,
   "src/features/scan-profiles/components/add-preset-dialog.tsx": 1,
   "src/features/scans/components/new-scan/target-chips-field.tsx": 1,
   "src/features/scans/components/scan-mobile-card.tsx": 1,

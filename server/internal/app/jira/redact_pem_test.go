@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/ticketing"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -27,7 +28,7 @@ func TestTicketDescription_PrivateKeyBodyNeverLeaks(t *testing.T) {
 	}
 	f.SetDescription("Hard-coded key:\n" + key)
 	f.SetRemediation(&vulnerability.FindingRemediation{SuccessCriteria: "rotate [~admin] key " + key + " see [x|https://evil.test]"})
-	desc := ticketDescription(f)
+	desc := ticketDescription(f, ticketing.DataFlowSection{})
 	for _, line := range strings.Split(key, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && strings.Contains(desc, line) {

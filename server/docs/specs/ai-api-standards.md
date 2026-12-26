@@ -83,7 +83,7 @@ sets how fast the connection may be used.
 | 413, or 400 about the length | `input_too_large` | The question is too long for this model. | No |
 | Error inside a 200, or finish reason `error` | By the code inside, otherwise `provider_unavailable` | As above. | No |
 | Broken off, unknown finish reason, no text | `invalid_response` | The answer was not whole. | No |
-| Cut at the limit | `answer_cut` | The answer was too long and was cut. | No |
+| Cut at the limit, or longer than 256 KB | `answer_cut` | The answer was too long and was cut. | No |
 | Content filter or refusal | `content_blocked` | The AI declined this content. | No |
 | Certificate not trusted | `certificate` (new) | The certificate of this address is not trusted. | No |
 

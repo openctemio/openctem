@@ -32,6 +32,7 @@ import {
   Settings2,
   Hash,
   Link2,
+  MessageCircleQuestion,
   ListPlus,
   Loader2,
   ShieldCheck,
@@ -67,6 +68,7 @@ import { MarkDuplicateDialog } from '../mark-duplicate-dialog'
 import { findingTypeText, HUMAN_SOURCES } from '../../lib/finding-detail'
 import { displayTitle } from '../../lib/finding-display'
 import { shareableLink } from '@/lib/org-link'
+import { useAskAbout } from '@/features/assistant/components/assistant-provider'
 
 /** The icon of each finding type: shape, not colour, names the kind. */
 const TYPE_ICON: Record<string, LucideIcon> = {
@@ -167,7 +169,18 @@ export function FindingHeader({
     if (ok) toast.success(done)
     else toast.error(t('common.copyFailed', 'Could not copy'))
   }
+  const ask = useAskAbout('finding', finding.id, displayTitle(finding, t))
   const menu: ActionMenuEntry[] = [
+    ...(ask
+      ? [
+          {
+            id: 'ask',
+            label: t('assistant.askAboutThis', 'Ask about this'),
+            icon: MessageCircleQuestion,
+            onSelect: ask,
+          },
+        ]
+      : []),
     {
       id: 'copy-link',
       label: t('findings.header.copyLink', 'Copy link'),
@@ -193,7 +206,7 @@ export function FindingHeader({
       section: 'track',
       disabledReason:
         methodReason(t, safeCheck?.reason) ||
-        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding'),
+        t('findings.header.reverifyUnavailable', 'A safe check cannot run on this finding.'),
       onSelect: () => {},
     })
   }

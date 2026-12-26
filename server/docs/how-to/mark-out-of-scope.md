@@ -86,15 +86,37 @@ A URL entry covers one scheme and port; `*://` covers http and https.
 - An entry for `*.example.com` also covers `example.com` itself, as a domain
   entry does: `https://*.example.com/admin` also excludes
   `https://example.com/admin`.
+- Parameters in a path do not matter: an entry for `/admin` also covers
+  `/admin;v=1/users` and `/a/..;/admin`. An entry written with parameters covers
+  only them. Path exclusions read a URL the same way.
 - A URL whose path cannot be read (`https://app.example.com/%zz`) is left out when
   its host has a URL exclusion. The run and the scope check say so.
+- Excluding one site of a host (`https://app.example.com`, one port, or one scheme)
+  leaves the whole host out of crawls, HTTP probes, screenshots, template and web
+  application scans, because these tools cannot be kept to one site of a host.
+  Path discovery still runs on its other sites, and port scans on the host. The dialog says how many
+  more targets this is before you save.
+- Excluding one path keeps the host in scans. An HTTP probe then follows no
+  redirects on that host, and the run says so. For a site that only redirects to
+  another port, the probe shows the redirect and not the page behind it. In a
+  workflow the other hosts get jobs of their own. A scan with one tool may put
+  them in the same job, and a scan with only one job follows no redirect on any
+  of its targets.
+- Limit: an HTTP probe also loads the icon a start page points to. The screenshot
+  tool, and a probe tool of your own that a sensor declares, have no setting for
+  redirects: they may load an excluded path of a host you scan with them. The run
+  says so. To prevent it, exclude the host or leave these tools out of the scan.
+- Scans give web tools single addresses, never a range. A job created through the
+  API with a range is refused when an exclusion names a site or a path on one of
+  its addresses. Name the addresses instead.
 - An exclusion of one URL does not cover every way a tool or a server may reach
   that site. When no tool may touch it, exclude the host by its name.
 
 In a URL, write the start of the path before a `*`: `https://app.example.com/files/*`.
-A job can only name a path with a fixed start, so
-`https://app.example.com/*.pdf` leaves the whole site out for that scheme and
-port. The run names the exclusion and says what to write instead.
+Web tools can only keep out of a path with a fixed start, so
+`https://app.example.com/*.pdf` counts as the whole site. The run names the exclusion and says what to write instead.
+The HTTP probe asks only for the start page, the icon and the URL you gave it. When
+the entry covers none of these, the probe keeps the host and follows no redirects on it.
 
 A Domain exclusion covers the name, and `host:port` and URLs on it. It also
 leaves out the addresses the inventory records for the name: as a bare address,
@@ -118,6 +140,29 @@ the exclusion and when the link was last seen.
   again.
 - When the addresses of excluded names cut a range into more than 4,096 pieces,
   the run is refused and names the exclusion that adds the most.
+
+A Domain or Repository exclusion also counts for the other names of an asset:
+
+- a name it had before it was renamed;
+- the name of an asset that was merged into it, and the host name that asset
+  recorded;
+- the host name it records (`hostname` or `fqdn`).
+
+So a machine you excluded stays out after a rename or a merge, with its
+addresses. Other names never put an asset in scope, and reports are stored as
+before.
+
+- The run, the preview and the asset page say which name it was and link to the
+  exclusion. Someone who may not see exclusions, or the asset, reads only that
+  another name is excluded.
+- To scan the asset again, remove the exclusion.
+- Only the addresses the inventory lists for the asset now are left out. When an
+  address goes to another asset and leaves this one, it is scanned again. While
+  both list it, the address stays out and the other asset is scanned by its
+  name.
+- Mark out of scope in the inventory shows how many more assets the exclusion
+  leaves out this way, next to the number it matches. Closing findings goes by
+  the present name only.
 
 An exclusion of an address also excludes the names that resolve to it, except
 when the address is a shared front end inside a range a CDN, edge or hosting

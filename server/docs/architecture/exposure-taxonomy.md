@@ -86,7 +86,32 @@ URL keeps scheme, host, port and path only (a query string can carry a
 token); every value is single-line and capped. Only matches the finding
 pipeline would accept move: an asset that is excluded, outside the bound
 job, outside the uploader's scope or not resolved keeps its findings, refused
-there as before. If the exposures cannot be stored the matches stay findings.
+there as before.
+
+#### When a match cannot be stored
+
+Every match of a report ends as an exposure (or an asset fact), as a finding,
+or in a report that runs again:
+
+- **R1.1** A match no exposure can be built from, or that the store refuses for
+  good, stays a finding of the same report.
+- **R1.2** Only that match stays. The others become exposures.
+- **R1.3** The receipt outcome `exposure` counts the matches stored as an
+  exposure or a fact. With the matches that stayed findings the counts add up
+  to what the report held.
+- **R1.4** A transient store error (a lost connection, a timeout, a lock) stops
+  the ingest at that match: nothing of the report is refused, no receipt is
+  written, and the report runs again.
+- **R1.5** A report that runs again creates no second exposure, finding, held
+  item or announcement.
+- **R1.6** The step run counts the matches of a report once, after its receipt
+  is written. Known limit: when the outcome of a segment cannot be recorded
+  after that, the segment runs again and its step count grows a second time.
+- **R1.7** The matches that stayed findings are logged in one line per report:
+  how many, the first cause and at most five rule ids.
+
+Tests: `tests/integration/ingest_info_match_storage_test.go`,
+`tests/integration/ingest_info_match_rerun_test.go`.
 
 Each scan step run counts them (`scan_run_steps.info_observations`, shown on
 the run map as "N info observations" and returned on step runs), so a run that

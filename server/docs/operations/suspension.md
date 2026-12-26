@@ -21,7 +21,7 @@ authenticator code, and ask for a reason (kept in the admin audit log, never
 shown to the organization).
 
 1. **Console > Organizations**, open the organization, **Suspend**. Members
-   see "This organization is suspended — contact support" at sign-in and on
+   are told that it is suspended and to ask an owner (an owner: support) at sign-in and on
    every request; open browser tabs and live connections drop.
 2. **Console > Users**, open the account, **Block**. Its sessions end at once
    and it cannot sign in.

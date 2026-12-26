@@ -55,6 +55,13 @@ export const FIRST_TEXT: Record<PageKey, string> = {
   default: 'What do you want to know?',
 }
 
+/** What is missing, for somebody who can set it up. */
+const SETUP: Record<string, string> = {
+  no_model: 'ASSISTANT_NO_MODEL',
+  ai_off: 'setup_ai',
+  assistant_off: 'setup_assistant',
+}
+
 const IS_END_VISIBLE = 48 // px: this close to the end still counts as being there
 
 /** The element that scrolls around `el`. */
@@ -114,7 +121,8 @@ export function AssistantConversation({
     />
   )
 
-  if (status && !status.enabled && !budget) return card({ code: 'ASSISTANT_NO_MODEL' })
+  if (status && !status.enabled && !budget)
+    return card({ code: SETUP[status.reason ?? ''] ?? SETUP.no_model })
 
   if (loading) {
     return (

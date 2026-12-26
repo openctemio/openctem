@@ -169,6 +169,9 @@ type Item struct {
 	ReviewedAt  *time.Time
 	// Result is what applying an accepted report did (counts), as JSON.
 	Result []byte
+	// Again is set by Create when the same content of the same report was
+	// already waiting: the item is that one. Not stored.
+	Again bool
 }
 
 // Limits bound what one tenant and one sensor may park in the quarantine, so

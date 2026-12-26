@@ -231,6 +231,7 @@ export function EASMDecidePanel({ compact = false }: { compact?: boolean }) {
               key={c.kind}
               card={c}
               canAdd={!!cards?.can_add}
+              canAnswerNetworks={cards?.can_answer_networks !== false}
               onSnooze={compact ? () => snooze(c) : undefined}
               limit={compact ? 3 : undefined}
             />

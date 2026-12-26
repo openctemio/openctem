@@ -373,7 +373,9 @@ func (s *MaskingService) maskerInput(ctx context.Context, tid shared.ID, f *vuln
 	if bin.Asset, err = s.assetOf(ctx, tid, f); err != nil {
 		return aibundle.Input{}, err
 	}
-	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
+	// The code of a secret finding goes to no model, so nothing in it is looked up.
+	secret := f.FindingType() == vulnerability.FindingTypeSecret || f.Source() == vulnerability.FindingSourceSecret
+	if code := codesecret.Mask(f.Snippet()+"\n"+f.ContextSnippet(), f.FilePath()); strings.TrimSpace(code) != "" && !secret && s.ownNames != nil && !policy.Real && ceiling == aipolicy.ClassRestricted {
 		names := aimask.CodeNames(aiprompt.CleanStored(code, f.FilePath()).Text, f.FilePath())
 		own, known, err := s.ownNames.OwnNames(ctx, tid, names)
 		switch {
