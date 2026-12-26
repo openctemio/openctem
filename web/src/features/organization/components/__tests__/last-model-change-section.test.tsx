@@ -86,6 +86,9 @@ describe('last change of the priority model', () => {
       'href',
       '/findings?p0_by_scoring_change=42&practice=all&state=all'
     )
+    // Only one of the four opens a list, so it looks like a link at rest.
+    expect(screen.getByText('3')).toHaveClass('underline')
+    expect(screen.getByText('12')).not.toHaveClass('underline')
     expect(screen.queryByText(/whole organization|you can see/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Still running/)).not.toBeInTheDocument()
   })

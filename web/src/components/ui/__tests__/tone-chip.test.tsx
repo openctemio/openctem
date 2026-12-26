@@ -32,6 +32,18 @@ describe('ToneChip (research/266)', () => {
   })
 })
 
+describe('a cut label keeps its descenders', () => {
+  // The chips have a line height of 1, and an ellipsis needs a clip: without
+  // its own room the box cuts the tail of "g" and Vietnamese marks.
+  it.each([
+    ['ToneChip', <ToneChip key="c" tone="quiet" label="Riêng tư" />],
+    ['Tag', <Tag key="t" label="Riêng tư" />],
+  ])('%s', (_, chip) => {
+    render(chip)
+    expect(screen.getByText('Riêng tư')).toHaveClass('truncate', '-my-0.5', 'py-0.5')
+  })
+})
+
 describe('Tag levels: brand ink by weight (research/266)', () => {
   it.each([4, 3, 2, 1, 0] as const)('level %s gets its own fill and text', (level) => {
     render(<Tag label={`L${level}`} level={level} />)

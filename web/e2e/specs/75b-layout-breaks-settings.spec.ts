@@ -59,6 +59,12 @@ test(
         els.map((e) => e.getBoundingClientRect().right)
       ))
         expect(box, `a finding count at ${width}`).toBeLessThanOrEqual(edge + 1)
+      // The clip of a one-line label leaves room for "g" and for Vietnamese marks.
+      const cut = await page
+        .locator('main [data-slot=tone-chip] > .truncate')
+        .evaluateAll((els) => els.map((e) => e.scrollHeight - e.clientHeight))
+      expect(cut.length, 'exposure labels').toBeGreaterThan(0)
+      expect(Math.max(...cut), `cut exposure label at ${width}`).toBeLessThanOrEqual(0)
       // A switch stands 12 px before its text, a button right after its text or under it.
       const rows = await page.locator('main [data-slot=settings-row]').evaluateAll((els) =>
         els.flatMap((row) => {
