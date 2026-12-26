@@ -442,6 +442,18 @@ describe('Platform AI provider', () => {
     ])
   })
 
+  it('says that the key may not list the models', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({
+      choose_model: true,
+      models: [],
+      list_denied: true,
+    })
+    const saved = { ...ai, provider: 'openai_compatible', base_url: 'https://llm.example.com/v1' }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(await screen.findByText(/This key may not list the models/)).toBeInTheDocument()
+  })
+
   it('reads the names of a provider by name, turned off and without a model', async () => {
     vi.mocked(testPlatformAI).mockResolvedValue({ choose_model: true, models: ['a', 'b'] })
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)

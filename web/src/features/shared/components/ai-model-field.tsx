@@ -11,8 +11,11 @@ import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { SettingsField } from './settings-fields'
 
-/** What reading the names gave: the names (none: the server has no list), or why not. */
-export type AIModelsAnswer = { models: string[] } | { problem: string }
+/**
+ * What reading the names gave: the names (none: the server has no list, or
+ * `denied` it to this key), or why not.
+ */
+export type AIModelsAnswer = { models: string[]; denied?: boolean } | { problem: string }
 
 /** What decides where a request goes and as whom. A limit or the model does not. */
 const DESTINATION = [
@@ -26,7 +29,9 @@ const DESTINATION = [
 ] as const
 
 type Found = { at: string } & (
-  { state: 'loading' } | { state: 'read'; models: string[] } | { state: 'failed'; problem: string }
+  | { state: 'loading' }
+  | { state: 'read'; models: string[]; denied?: boolean }
+  | { state: 'failed'; problem: string }
 )
 
 /**
@@ -58,7 +63,7 @@ export function useAIModels(
       setFound({ at, state: 'failed', problem: answer.problem })
       return
     }
-    setFound({ at, state: 'read', models: answer.models })
+    setFound({ at, state: 'read', models: answer.models, denied: answer.denied })
     if (answer.models.length === 1 && here.current === at) fill(answer.models[0])
   }
   return {
@@ -118,6 +123,11 @@ export function AIModelField({
     if (now?.state === 'failed')
       return `${now.problem} ${t('settings.aiConnection.modelsTypeAnyway', 'You can still type the name.')}`
     if (now?.state === 'read') {
+      if (names.length === 0 && now.denied)
+        return t(
+          'settings.aiConnection.modelListDenied',
+          'This key may not list the models. Enter the name of the model.'
+        )
       if (names.length === 0)
         return t(
           'settings.aiConnection.noModelList',

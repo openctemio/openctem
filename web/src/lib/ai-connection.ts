@@ -162,6 +162,8 @@ export interface AITestFindings {
   usage_missing?: boolean
   /** The names the server has for "model". */
   models?: string[]
+  /** The server refused to list them to this key. */
+  list_denied?: boolean
   /** The model that was tested. */
   model?: string
   /** Whether a question as long as a typical finding fits. */

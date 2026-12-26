@@ -522,6 +522,22 @@ describe('AI source', () => {
     expect(testProvider).toHaveBeenCalledTimes(1)
   })
 
+  it('says that the key may not list the models, at the field and after a test', async () => {
+    testProvider.mockResolvedValue({
+      ok: false,
+      code: 'choose_model',
+      models: [],
+      list_denied: true,
+    })
+    render(<AISourceCard settings={{ ...gateway, model: '' }} canEdit onSaved={vi.fn()} />)
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(await screen.findByText(/This key may not list the models/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    await waitFor(() =>
+      expect(screen.getAllByText(/This key may not list the models/)).toHaveLength(2)
+    )
+  })
+
   it('a removed key is not used to test or to read the names', async () => {
     testProvider.mockResolvedValue({ ok: false, code: 'choose_model', models: [] })
     render(<AISourceCard settings={gateway} canEdit onSaved={vi.fn()} />)
