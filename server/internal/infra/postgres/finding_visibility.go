@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
@@ -45,14 +46,34 @@ func findingVisibleCond(ctx context.Context, alias, tenantExpr string, scope *sh
 // the zero id (a member of no campaign). Only work with no request caller at
 // all (background jobs, system reads) is not narrowed.
 func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
+	user, everything := findingViewer(ctx, scope)
+	if everything {
+		return sqlTrue
+	}
+	return findingMemberCond(alias, tenantExpr, user)
+}
+
+// factViewerCond is findingViewerCond for a row of the dashboard facts
+// (dash_asset_state): a pentest count only for the members of its campaign.
+// An open pentest finding is always published, so a campaign's client reads
+// the same count as its team.
+func factViewerCond(ctx context.Context, alias, tenantExpr string, scope *shared.DataScope) string {
+	user, everything := findingViewer(ctx, scope)
+	if everything {
+		return sqlTrue
+	}
+	return "(" + alias + ".source <> 'pentest' OR " + alias + ".pentest_campaign_id IN (" +
+		campaignaccess.MemberCampaignsSQL(tenantExpr, "'"+user.String()+"'::uuid") + "))"
+}
+
+// findingViewer resolves whose campaigns a read of pentest findings follows,
+// or that it sees everything (see findingViewerCond).
+func findingViewer(ctx context.Context, scope *shared.DataScope) (user shared.ID, everything bool) {
 	if v, ok := shared.FindingViewerOf(ctx); ok {
-		if v.Admin {
-			return sqlTrue
-		}
-		return findingMemberCond(alias, tenantExpr, v.UserID)
+		return v.UserID, v.Admin
 	}
 	if scope != nil {
-		return findingMemberCond(alias, tenantExpr, scope.UserID)
+		return scope.UserID, false
 	}
 	// A request caller is recorded by either key: a user id (a session, an
 	// MCP grant, an API key bound to a user, a platform administrator acting
@@ -61,17 +82,14 @@ func findingViewerCond(ctx context.Context, alias, tenantExpr string, scope *sha
 	uid, hasUser := ctx.Value(logger.ContextKeyUserID).(string)
 	admin, hasAdmin := ctx.Value(logger.ContextKeyIsAdmin).(bool)
 	if hasUser || hasAdmin {
-		if admin {
-			return sqlTrue
-		}
 		// An empty, missing or unparseable id is the zero id: a member of no
 		// campaign. A platform administrator acting in an organization (no
 		// IsAdmin, user id "") therefore sees no pentest finding: those routes
 		// read none, and one that did would not reach campaign data.
 		id, _ := shared.IDFromString(uid)
-		return findingMemberCond(alias, tenantExpr, id)
+		return id, admin
 	}
-	return sqlTrue
+	return shared.ID{}, true
 }
 
 // findingMemberCond renders the pentest member rule for a user id. The id is a parsed

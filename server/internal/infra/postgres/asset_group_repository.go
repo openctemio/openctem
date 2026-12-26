@@ -30,10 +30,8 @@ func NewAssetGroupRepository(db *DB) *AssetGroupRepository {
 	return &AssetGroupRepository{db: db}
 }
 
-// assetGroupColumns reads finding_count from groupReadSource's per-group
-// LATERAL count: it touches only the listed groups' members. A derived table
-// grouped by asset_group_id cannot take the outer tenant filter, so it
-// counted the open findings of every group of every tenant on each read.
+// assetGroupColumns reads finding_count from the counts groupReadSource joins
+// as fc.
 const assetGroupColumns = `
 	SELECT
 		ag.id, ag.tenant_id, ag.name, ag.description, ag.environment, ag.criticality,
@@ -44,12 +42,6 @@ const assetGroupColumns = `
 		COALESCE(fc.finding_count, 0) as finding_count,
 		ag.created_at, ag.updated_at
 	FROM `
-
-// assetGroupSelectQuery reads the stored row (every member counted).
-var assetGroupSelectQuery = func() string {
-	src, _ := groupReadSource(nil, nil)
-	return assetGroupColumns + src + "\n"
-}()
 
 // groupMembersFrom is the FROM clause for every read of a group's members:
 // asset_group_members has no tenant_id, so each member is joined to an asset
@@ -72,30 +64,104 @@ const (
 				       OR (a.asset_class = 'host' AND a.sub_type = 'compute'))`
 )
 
-// groupReadSource returns the FROM source of a group read, aliased ag, with
-// the finding counts joined as fc (alias columns as assetGroupSelectQuery
-// reads them), and the args with the scope's appended.
+// groupReadSource returns the FROM source of a group read of the tenant,
+// aliased ag, with the finding counts joined as fc (alias columns as
+// assetGroupColumns reads them), and the args with its own appended. facts
+// says whether the tenant's dashboard facts are built (groupFindingCounts).
 //
 // With a nil scope it is the stored row. A restricted reader gets only the
-// groups visible to them (filterspec.AssetGroupVisibleSQL). With a scope (L-18) every
-// count and the risk score are computed over the members in that scope only, and finding_count over findings of those members: the stored
+// groups visible to them (filterspec.AssetGroupVisibleSQL). With a scope
+// (L-18) every count and the risk score are computed over the members in that
+// scope only, and finding_count over findings of those members: the stored
 // counters cover every member, so they would tell a restricted reader how
 // many assets (and findings) lie outside their scope. Filters and sorts on
 // ag.asset_count / ag.risk_score / finding_count then see the scoped values.
-func groupReadSource(scope *shared.DataScope, args []any) (string, []any) {
-	if scope == nil {
-		return `asset_groups ag
+func groupReadSource(ctx context.Context, scope *shared.DataScope, tenantID string, facts bool) (string, []any) {
+	args := []any{tenantID}
+	members := "asset_groups ag"
+	scopeAt := len(args) + 1
+	if scope != nil {
+		members, args = scopedGroupRows(scope, args)
+	}
+	return members + groupFindingCounts(ctx, scope, scopeAt, facts), args
+}
+
+// groupFindingCounts joins fc.finding_count, the open findings of a group's
+// members the reader may see, to ag. $1 is the tenant; the scope's arguments
+// are at scopeAt.
+//
+// With the dashboard facts built it sums the facts per asset, once for all
+// groups, so a group shows the number the dashboards show: compliance results
+// are not vulnerabilities, linked findings are one issue, findings of assets
+// marked out of scope are apart, and held findings are not open. Before the
+// facts are built the findings are counted live, per group.
+func groupFindingCounts(ctx context.Context, scope *shared.DataScope, scopeAt int, facts bool) string {
+	inScope := func(col string) string {
+		if scope == nil {
+			return sqlTrue
+		}
+		cond, _ := dataScopeCondAt(col, scope, scopeAt)
+		return cond
+	}
+	if !facts {
+		return `
 	LEFT JOIN LATERAL (
 		SELECT COUNT(f.id) AS finding_count
 		FROM asset_group_members agm
 		INNER JOIN findings f ON f.asset_id = agm.asset_id AND f.tenant_id = ag.tenant_id AND NOT f.branch_only
 			AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
-		WHERE agm.asset_group_id = ag.id
-	) fc ON TRUE`, args
+		WHERE agm.asset_group_id = ag.id AND ` + inScope("f.asset_id") + ` AND ` + findingViewerCond(ctx, "f", "$1", scope) + `
+	) fc ON TRUE`
 	}
+	return `
+	LEFT JOIN (
+		SELECT agm.asset_group_id, SUM(s.finding_count) AS n
+		FROM asset_group_members agm
+		JOIN asset_groups mg ON mg.id = agm.asset_group_id AND mg.tenant_id = $1
+		JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = $1 AND a.deleted_at IS NULL AND NOT a.program_only
+		JOIN dash_asset_state s ON s.tenant_id = $1 AND s.asset_id = agm.asset_id AND s.lens = 'open'
+		WHERE ` + inScope("agm.asset_id") + ` AND ` + factViewerCond(ctx, "s", "$1", scope) + `
+		GROUP BY agm.asset_group_id
+	) fs ON fs.asset_group_id = ag.id
+	CROSS JOIN LATERAL (SELECT COALESCE(fs.n, 0)::bigint AS finding_count) fc`
+}
+
+// factsBuilt reports whether the tenant's dashboard facts were built at
+// least once.
+func (r *AssetGroupRepository) factsBuilt(ctx context.Context, tenantID string) (bool, error) {
+	var built bool
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM dash_fact_status WHERE tenant_id = $1 AND rebuilt_at IS NOT NULL)`, tenantID).Scan(&built); err != nil {
+		return false, fmt.Errorf("read dashboard fact status: %w", err)
+	}
+	return built, nil
+}
+
+// findingsLagAfter: a change the facts do not contain is reported once it
+// waits this long; the queue is drained every 30 seconds.
+const findingsLagAfter = 2 * time.Minute
+
+// findingsAsOf returns the time of the oldest finding change the tenant's
+// facts do not contain yet, nil when none waits for longer than
+// findingsLagAfter.
+func (r *AssetGroupRepository) findingsAsOf(ctx context.Context, tenantID string) (*time.Time, error) {
+	var at sql.NullTime
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT LEAST((SELECT MIN(marked_at) FROM dash_dirty_assets WHERE tenant_id = $1 AND reasons & 1 = 1),
+		             (SELECT MIN(parked_at) FROM dash_dirty_parked WHERE tenant_id = $1))`, tenantID).Scan(&at); err != nil {
+		return nil, fmt.Errorf("read waiting finding changes: %w", err)
+	}
+	if !at.Valid || time.Since(at.Time) < findingsLagAfter {
+		return nil, nil
+	}
+	return &at.Time, nil
+}
+
+// scopedGroupRows is the derived row of asset_groups for a reader with a data
+// scope, aliased ag. $1 is the tenant.
+func scopedGroupRows(scope *shared.DataScope, args []any) (string, []any) {
 	at := len(args) + 1
 	memberCond, scopeArgs := dataScopeCondAt("a.id", scope, at)
-	findingCond, _ := dataScopeCondAt("f.asset_id", scope, at)
 	// A restricted reader sees only the groups visible to them (D4 in
 	// filterspec visibility.go); a full-data reader sees every group.
 	visible := sqlTrue
@@ -128,15 +194,8 @@ func groupReadSource(scope *shared.DataScope, args []any) (string, []any) {
 			JOIN assets a ON a.id = agm.asset_id AND a.tenant_id = g.tenant_id AND a.deleted_at IS NULL
 			WHERE agm.asset_group_id = g.id AND ` + memberCond + `
 		) sc ON TRUE
-		WHERE ` + visible + `
-	) ag
-	LEFT JOIN LATERAL (
-		SELECT COUNT(f.id) AS finding_count
-		FROM asset_group_members agm
-		INNER JOIN findings f ON f.asset_id = agm.asset_id AND f.tenant_id = ag.tenant_id AND NOT f.branch_only
-			AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
-		WHERE agm.asset_group_id = ag.id AND ` + findingCond + `
-	) fc ON TRUE`
+		WHERE g.tenant_id = $1 AND ` + visible + `
+	) ag`
 	return src, append(args, scopeArgs...)
 }
 
@@ -253,24 +312,31 @@ func (r *AssetGroupRepository) Create(ctx context.Context, g *assetgroup.AssetGr
 
 // GetByID retrieves an asset group by ID.
 func (r *AssetGroupRepository) GetByID(ctx context.Context, id shared.ID) (*assetgroup.AssetGroup, error) {
-	query := assetGroupSelectQuery + " WHERE ag.id = $1"
-	row := r.db.QueryRowContext(ctx, query, id.String())
-
-	g, err := r.scanAssetGroup(row)
+	var tenant string
+	err := r.db.QueryRowContext(ctx, `SELECT tenant_id FROM asset_groups WHERE id = $1`, id.String()).Scan(&tenant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, shared.ErrNotFound
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, shared.ErrNotFound
-		}
 		return nil, fmt.Errorf("get asset group: %w", err)
 	}
-
-	return g, nil
+	tenantID, err := shared.IDFromString(tenant)
+	if err != nil {
+		return nil, fmt.Errorf("get asset group: %w", err)
+	}
+	return r.GetByTenantAndID(ctx, tenantID, id)
 }
 
 // GetByTenantAndID retrieves an asset group by tenant and ID (tenant-scoped).
 func (r *AssetGroupRepository) GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*assetgroup.AssetGroup, error) {
-	query := assetGroupSelectQuery + " WHERE ag.tenant_id = $1 AND ag.id = $2"
-	row := r.db.QueryRowContext(ctx, query, tenantID.String(), id.String())
+	facts, err := r.factsBuilt(ctx, tenantID.String())
+	if err != nil {
+		return nil, err
+	}
+	source, args := groupReadSource(ctx, nil, tenantID.String(), facts)
+	//nolint:gosec // G202: source is built from fixed SQL and numbered placeholders
+	query := assetGroupColumns + source + fmt.Sprintf(" WHERE ag.tenant_id = $1 AND ag.id = $%d", len(args)+1)
+	row := r.db.QueryRowContext(ctx, query, append(args, id.String())...)
 
 	g, err := r.scanAssetGroup(row)
 	if err != nil {
@@ -380,8 +446,15 @@ func (r *AssetGroupRepository) List(
 	opts assetgroup.ListOptions,
 	page pagination.Pagination,
 ) (pagination.Result[*assetgroup.AssetGroup], error) {
-	var conditions []string
-	source, args := groupReadSource(filter.DataScope, nil)
+	if filter.TenantID == nil || *filter.TenantID == "" {
+		return pagination.Result[*assetgroup.AssetGroup]{}, fmt.Errorf("%w: tenant id is required", shared.ErrValidation)
+	}
+	facts, err := r.factsBuilt(ctx, *filter.TenantID)
+	if err != nil {
+		return pagination.Result[*assetgroup.AssetGroup]{}, err
+	}
+	conditions := []string{"ag.tenant_id = $1"}
+	source, args := groupReadSource(ctx, filter.DataScope, *filter.TenantID, facts)
 	argNum := len(args) + 1
 
 	if len(filter.IDs) > 0 {
@@ -391,12 +464,6 @@ func (r *AssetGroupRepository) List(
 		}
 		conditions = append(conditions, fmt.Sprintf("ag.id = ANY($%d)", argNum))
 		args = append(args, pq.StringArray(ids))
-		argNum++
-	}
-
-	if filter.TenantID != nil {
-		conditions = append(conditions, fmt.Sprintf("ag.tenant_id = $%d", argNum))
-		args = append(args, *filter.TenantID)
 		argNum++
 	}
 
@@ -459,10 +526,7 @@ func (r *AssetGroupRepository) List(
 		argNum++
 	}
 
-	whereClause := ""
-	if len(conditions) > 0 {
-		whereClause = " WHERE " + strings.Join(conditions, " AND ")
-	}
+	whereClause := " WHERE " + strings.Join(conditions, " AND ")
 
 	// Count total
 	countQuery := "SELECT COUNT(*) FROM " + source + whereClause
@@ -548,7 +612,11 @@ func (r *AssetGroupRepository) ExistsByName(ctx context.Context, tenantID shared
 func (r *AssetGroupRepository) GetStats(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (*assetgroup.Stats, error) {
 	// Totals over the groups as the reader sees them: with a scope, each
 	// group's counts, risk and findings cover only the members in it (L-18).
-	source, args := groupReadSource(scope, []any{tenantID.String()})
+	facts, err := r.factsBuilt(ctx, tenantID.String())
+	if err != nil {
+		return nil, err
+	}
+	source, args := groupReadSource(ctx, scope, tenantID.String(), facts)
 	//nolint:gosec // G202: source is built from fixed SQL and numbered placeholders
 	query := `
 		SELECT
@@ -564,7 +632,7 @@ func (r *AssetGroupRepository) GetStats(ctx context.Context, tenantID shared.ID,
 	var avgScore float64
 	var totalFindings int64
 
-	err := r.db.QueryRowContext(ctx, query, args...).Scan(
+	err = r.db.QueryRowContext(ctx, query, args...).Scan(
 		&stats.Total,
 		&stats.TotalAssets,
 		&avgScore,
@@ -575,6 +643,11 @@ func (r *AssetGroupRepository) GetStats(ctx context.Context, tenantID shared.ID,
 	}
 	stats.AverageRiskScore = avgScore
 	stats.TotalFindings = totalFindings
+	if facts {
+		if stats.FindingsAsOf, err = r.findingsAsOf(ctx, tenantID.String()); err != nil {
+			return nil, err
+		}
+	}
 
 	// "Assets in groups" counts each asset once, however many groups hold
 	// it (the sum of the group sizes counted an asset in two groups twice).

@@ -143,6 +143,9 @@ type AssetGroupStatsResponse struct {
 	TotalAssets      int64            `json:"total_assets"`
 	TotalFindings    int64            `json:"total_findings"`
 	AverageRiskScore float64          `json:"average_risk_score"`
+	// FindingsAsOf is present when the finding counts lag behind: they do not
+	// contain changes made after this time yet.
+	FindingsAsOf *time.Time `json:"findings_as_of,omitempty"`
 }
 
 // GroupAssetResponse represents an asset in group context.
@@ -564,6 +567,7 @@ func (h *AssetGroupHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		TotalAssets:      stats.TotalAssets,
 		TotalFindings:    stats.TotalFindings,
 		AverageRiskScore: stats.AverageRiskScore,
+		FindingsAsOf:     stats.FindingsAsOf,
 	})
 }
 

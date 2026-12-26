@@ -217,6 +217,9 @@ type Stats struct {
 	TotalAssets      int64
 	TotalFindings    int64
 	AverageRiskScore float64
+	// FindingsAsOf is set when the finding counts lag: the time of the oldest
+	// finding change they do not contain yet.
+	FindingsAsOf *time.Time
 }
 
 // GroupAsset represents a simplified asset for group context.

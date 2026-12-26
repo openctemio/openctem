@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   bulkDelete: vi.fn(),
   search: '',
   can: true,
+  findingsAsOf: undefined as string | undefined,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -61,7 +62,7 @@ vi.mock('@/features/asset-groups', () => ({
   },
   useGroupAssets: () => ({ data: [] }),
   useAssetGroupStats: () => ({
-    data: { total: 3, byCriticality: {}, totalAssets: 0, averageRiskScore: 0 },
+    data: { total: 3, byCriticality: {}, totalAssets: 0, averageRiskScore: 0, findingsAsOf: state.findingsAsOf },
     isLoading: false,
   }),
   useCreateAssetGroup: () => ({ trigger: vi.fn() }),
@@ -80,6 +81,7 @@ beforeEach(() => {
   state.total = 0
   state.search = ''
   state.can = true
+  state.findingsAsOf = undefined
   state.refresh.mockReset()
   state.bulkDelete.mockReset()
 })
@@ -95,6 +97,15 @@ const group = (id: string, name: string) => ({
 })
 
 describe('/assets/groups', () => {
+  it('says how old the finding counts are, only when they lag', () => {
+    const { unmount } = render(<AssetGroupsPage />)
+    expect(screen.queryByText(/Findings counted/)).toBeNull()
+    unmount()
+    state.findingsAsOf = new Date(Date.now() - 10 * 60_000).toISOString()
+    render(<AssetGroupsPage />)
+    expect(screen.getByText(/Findings counted/).textContent).toBe('Findings counted 10 minutes ago')
+  })
+
   it('a failed load shows an error with retry, not the empty state', () => {
     state.isError = true
     render(<AssetGroupsPage />)

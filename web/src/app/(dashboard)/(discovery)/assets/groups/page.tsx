@@ -10,6 +10,7 @@ import {
   DataTable,
   DataTableColumnHeader,
   DataTableRowActions,
+  RelativeTime,
   RiskScoreBadge,
   EmptyState,
   MetricStrip,
@@ -902,6 +903,12 @@ export default function AssetGroupsPage() {
           >
             {!isPhone && listActions}
           </ListTitleRow>
+          {stats.findingsAsOf && (
+            <p className="text-muted-foreground text-sm">
+              {t('assetGroups.findingsUpdated', 'Findings counted')}{' '}
+              <RelativeTime date={stats.findingsAsOf} past />
+            </p>
+          )}
 
           {noAccess ? (
             <NoAccessState title={t('assetGroups.subject', 'the asset groups list')} />

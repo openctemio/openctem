@@ -2,7 +2,7 @@
 
 ## Overview
 
-Asset groups maintain cached statistics (`asset_count`, `risk_score`, `finding_count`, etc.) that are automatically recalculated when assets change.
+Asset groups maintain cached statistics (`asset_count`, `risk_score`, etc.) that are automatically recalculated when assets change. The open findings are not stored on the group: see [Open findings](#open-findings).
 
 ## Scenarios
 
@@ -91,5 +91,25 @@ repository_count   -- Assets of type 'repository'
 cloud_count        -- Assets of type 'cloud' or 'container'
 credential_count   -- Assets of type 'credential'
 risk_score         -- AVG(asset.risk_score)
-finding_count      -- SUM(asset.finding_count)
 ```
+
+## Open findings
+
+`finding_count` is the open findings of the group's members that the reader may
+see. It is read from the dashboard facts per asset (`dash_asset_state`, see
+[dashboards.md](dashboards.md)), so a group shows the number the dashboards
+show for the same assets:
+
+- compliance results are not counted, findings linked as the same issue count
+  once, and findings of assets marked out of scope are apart;
+- a finding held for checking is not counted until it is released;
+- members, deleted assets, the data scope and the finding visibility of the
+  reader are read live, so a change there shows at once.
+
+The facts follow finding changes within about 30 seconds. When a change waits
+for more than 2 minutes, `GET /asset-groups/stats` returns `findings_as_of` and
+the page says when the findings were counted. An organization whose facts were
+never built gets a live count.
+
+The list, its totals, the "has findings" filter and the page of one group use
+the same source (`groupReadSource`).
