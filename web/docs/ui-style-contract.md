@@ -73,7 +73,7 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
   learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`; the
   layout matrix's `dottedLink` reports a dotted underline, or a dotted bottom
   border on inline text, on the rendered page).
-- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
+- Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `icon-corner`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
   `src/components/ui/__tests__/icon-button-guard.test.ts` and the page-rhythm
@@ -1831,6 +1831,15 @@ sites pass nothing for them.
 | Tooltips    | Open after 400 ms of rest, 100 ms to the next one; never the only place information lives.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+**The lower right corner.** One thing floats there: the assistant's button, and
+its window once opened (`features/assistant/components/assistant-corner.tsx`).
+They lie above the page and its pinned bars, and under the top bar, dialogs,
+drawers and menus. A bar pinned to the bottom of a page (a save bar, the bar of
+selected rows) calls `useCornerBar(ref, shown)` from
+`components/ui/corner-clearance.ts`: button and window then rise above it when
+they would touch. No page sets an offset of its own. `Main` keeps room under the
+last row and the toaster stands beside the corner, both from the same module.
 
 #### Action menus: `ActionMenu`
 
