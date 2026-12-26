@@ -30,7 +30,7 @@
   "serverText.ai_question.done.body": "It agrees with the finding, or could not tell.",
   "serverText.ai_question.done.title": "The AI has answered your question",
   "serverText.ai_question.failed.body": "Open the finding to see why.",
-  "serverText.ai_question.failed.title": "The AI could not answer your question",
+  "serverText.ai_question.failed.title": "The AI could not answer",
   "serverText.ai_question.look.body": "Its answer differs from the finding. Take a look.",
   "serverText.ai_question.look.title": "The AI has answered your question",
   "serverText.ai_question.many.body": "None of them needs a look.",

@@ -276,7 +276,7 @@ func questionNotice(tenantID, person, findingID shared.ID, failed, look bool) no
 	code, title, body, needs := codeDone, "The AI has answered your question", "It agrees with the finding, or could not tell.", 0
 	switch {
 	case failed:
-		code, title, body = codeFailed, "The AI could not answer your question", "Open the finding to see why."
+		code, title, body = codeFailed, "The AI could not answer", "Open the finding to see why."
 	case look:
 		code, body, needs = codeLook, "Its answer differs from the finding. Take a look.", 1
 	}
