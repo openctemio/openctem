@@ -85,7 +85,7 @@ export function Steps({ steps, running = false }: { steps: AssistantStep[]; runn
             {label}
             {refused
               ? `: ${t('assistant.noAccess', 'no access')}`
-              : s.error && known
+              : s.error && s.error !== 'unknown_tool'
                 ? `: ${t('assistant.notRead', 'could not be read')}`
                 : s.total
                   ? `: ${t('assistant.ofTotal', '{read} of {total}', { read: formatNumber(s.read ?? 0), total: formatNumber(s.total) })}`
