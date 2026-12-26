@@ -85,11 +85,13 @@ export function Steps({ steps, running = false }: { steps: AssistantStep[]; runn
             {label}
             {refused
               ? `: ${t('assistant.noAccess', 'no access')}`
-              : s.total
-                ? `: ${t('assistant.ofTotal', '{read} of {total}', { read: formatNumber(s.read ?? 0), total: formatNumber(s.total) })}`
-                : s.rows
-                  ? `: ${formatNumber(s.rows)}`
-                  : ''}
+              : s.error && known
+                ? `: ${t('assistant.notRead', 'could not be read')}`
+                : s.total
+                  ? `: ${t('assistant.ofTotal', '{read} of {total}', { read: formatNumber(s.read ?? 0), total: formatNumber(s.total) })}`
+                  : s.rows
+                    ? `: ${formatNumber(s.rows)}`
+                    : ''}
           </li>
         )
       })}

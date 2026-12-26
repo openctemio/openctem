@@ -101,6 +101,7 @@
   "assistant.noAccess": "không có quyền",
   "assistant.noConversations": "Chưa có cuộc trò chuyện nào",
   "assistant.notCounted": "Câu hỏi này không bị tính lượt.",
+  "assistant.notRead": "không đọc được",
   "assistant.ofTotal": "{read} trên {total}",
   "assistant.older": "Xem cũ hơn",
   "assistant.openLimits": "Giới hạn AI",
