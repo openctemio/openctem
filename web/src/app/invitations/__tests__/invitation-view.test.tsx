@@ -15,11 +15,11 @@ vi.mock('@/lib/session-navigation', () => ({
 
 const startSessionMfaAction = vi.fn()
 const selectTenantAction = vi.fn()
-const localLogoutAction = vi.fn()
+const signOutOrSay = vi.fn()
+vi.mock('@/lib/sign-out', () => ({ signOutOrSay: (...a: unknown[]) => signOutOrSay(...a) }))
 vi.mock('@/features/auth/actions/local-auth-actions', () => ({
   startSessionMfaAction: (...a: unknown[]) => startSessionMfaAction(...a),
   selectTenantAction: (...a: unknown[]) => selectTenantAction(...a),
-  localLogoutAction: (...a: unknown[]) => localLogoutAction(...a),
 }))
 // The real step is covered by its own tests; here only its wiring matters.
 vi.mock('@/features/auth/components/mfa-step', () => ({
@@ -186,15 +186,15 @@ describe('InvitationView', () => {
   // UX-206: /login sends a signed-in visitor straight back, so signing in as
   // the invited person first signs this session out (after a confirmation).
   it('"Sign in with a different account" signs out first, then opens sign-in for the invited address', async () => {
-    localLogoutAction.mockReset()
-    localLogoutAction.mockResolvedValue(undefined)
+    signOutOrSay.mockReset()
+    signOutOrSay.mockResolvedValue(true)
     render(<InvitationView hasSession />)
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in with a different account' }))
     expect(await screen.findByText('Sign in with another account?')).toBeInTheDocument()
-    expect(localLogoutAction).not.toHaveBeenCalled()
+    expect(signOutOrSay).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Sign out and continue' }))
     await waitFor(() =>
-      expect(localLogoutAction).toHaveBeenCalledWith(
+      expect(signOutOrSay).toHaveBeenCalledWith(
         '/login?returnTo=%2Finvitations&email=new.person%40co.com'
       )
     )
@@ -322,8 +322,8 @@ describe('InvitationView', () => {
     }
 
     beforeEach(() => {
-      localLogoutAction.mockReset()
-      localLogoutAction.mockResolvedValue(undefined)
+      signOutOrSay.mockReset()
+      signOutOrSay.mockResolvedValue(true)
     })
 
     it.each([
@@ -362,7 +362,7 @@ describe('InvitationView', () => {
       expect(screen.queryByText(/SERVER SENTENCE/)).not.toBeInTheDocument()
 
       await clickWhenEnabled(action)
-      await waitFor(() => expect(localLogoutAction).toHaveBeenCalledWith(href))
+      await waitFor(() => expect(signOutOrSay).toHaveBeenCalledWith(href))
       expectTokenNeverInAUrl(fetchFn)
     })
 

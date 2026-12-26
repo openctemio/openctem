@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   error: undefined as Error | undefined,
   mutate: vi.fn(),
   filters: undefined as unknown,
+  stats: undefined as unknown,
 }))
 
 vi.mock('@/features/findings/api/use-findings-api', () => ({
@@ -13,6 +14,14 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
     state.filters = filters
     return { data: state.data, error: state.error, isLoading: false, mutate: state.mutate }
   },
+  useFindingStatsApi: (_: unknown, config: { enabled: boolean }) => ({
+    data: config.enabled ? state.stats : undefined,
+  }),
+}))
+
+vi.mock('@/lib/permissions', async (original) => ({
+  ...(await original<typeof import('@/lib/permissions')>()),
+  usePermissions: () => ({ can: () => true }),
 }))
 
 import { AssetFindings } from '../asset-findings'
@@ -51,6 +60,17 @@ describe('AssetFindings', () => {
     expect(href).toMatch(/out_of_scope=include/)
   })
 
+  it('asks about an asset seen again, and leads a retired one to its exclusion', () => {
+    const asset = { id: 'a1', name: 'old.example.com', out_of_scope_kind: 'retired_seen' }
+    state.data = { data: [{ ...finding('1', 'new'), asset }], total: 1 }
+    render(<AssetFindings assetId="a1" findingCount={1} />)
+    expect(screen.getByText('Retired, but seen again')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open exclusions' })).toHaveAttribute(
+      'href',
+      '/scope?view=out&q=old.example.com'
+    )
+  })
+
   it('footer count and severity chips come from the asset, not the loaded page', () => {
     state.data = { data: [finding('1', 'new', 'low')], total: 1 }
     render(
@@ -63,6 +83,14 @@ describe('AssetFindings', () => {
     )
     expect(screen.getByText(/7 Critical/)).toBeInTheDocument()
     expect(screen.getByText(/113 High/)).toBeInTheDocument()
+  })
+
+  it('counts severities on the server when the asset carries no counts', () => {
+    state.data = { data: [finding('1', 'new', 'low')], total: 90 }
+    state.stats = { open_by_severity: { high: 60, low: 30 } }
+    render(<AssetFindings assetId="a1" findingCount={90} />)
+    expect(screen.getByText(/60 High/)).toBeInTheDocument()
+    expect(screen.getByText(/30 Low/)).toBeInTheDocument()
   })
 
   it('shows the real status: a duplicate is not Resolved', () => {

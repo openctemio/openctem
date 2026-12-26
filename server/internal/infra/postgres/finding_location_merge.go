@@ -357,14 +357,14 @@ const (
 	survivorSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'observation_state', observation_state,
 		'work_item_uris', work_item_uris, 'tags', tags, 'first_detected_at', first_detected_at, 'last_seen_at', last_seen_at,
-		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count)`
+		'sla_deadline', sla_deadline, 'sla_status', sla_status, 'duplicate_count', duplicate_count, 'kept_open_evidence_at', kept_open_evidence_at)`
 	loserSnapshotSQL = `jsonb_build_object('status', status, 'resolution', resolution, 'closure_reason', closure_reason,
 		'verification', verification, 'resolved_at', resolved_at, 'resolved_by', resolved_by, 'fingerprint', fingerprint,
 		'duplicate_of', duplicate_of)`
 )
 
 var survivorRestoreColumns = strings.Fields(`status resolution closure_reason verification resolved_at resolved_by
-	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count`)
+	observation_state work_item_uris tags first_detected_at last_seen_at sla_deadline sla_status duplicate_count kept_open_evidence_at`)
 
 // Reasons of the location merge on the timeline, in the audit log and in
 // the finding transition.
@@ -589,6 +589,7 @@ func foldLoser(ctx context.Context, tx *sql.Tx, tenant, runID string, survivor, 
 				WHERE NOT t = ANY(COALESCE(s.tags, '{}'))),
 			first_detected_at = LEAST(s.first_detected_at, l.first_detected_at),
 			last_seen_at = GREATEST(s.last_seen_at, l.last_seen_at),
+			kept_open_evidence_at = GREATEST(s.kept_open_evidence_at, l.kept_open_evidence_at),
 			sla_deadline = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)
 				THEN l.sla_deadline ELSE s.sla_deadline END,
 			sla_status = CASE WHEN $4 AND l.sla_deadline IS NOT NULL AND (s.sla_deadline IS NULL OR l.sla_deadline < s.sla_deadline)

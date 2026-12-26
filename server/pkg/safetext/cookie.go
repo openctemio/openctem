@@ -58,10 +58,11 @@ type CookieHeader struct {
 // caller that also looks at the names and attributes FindSecrets leaves. The
 // positions are those of text, as in FindSecrets.
 func CookieHeaders(text string) []CookieHeader {
-	_, out := readCookieHeaders(text)
+	heads := func(text string) [][]int { return cookieHeadRE.FindAllStringSubmatchIndex(text, -1) }
+	_, out := readCookieHeaders(text, heads(text))
 	if strings.ContainsFunc(text, isHidden) {
 		seen, back := withoutHidden(text)
-		_, more := readCookieHeaders(seen)
+		_, more := readCookieHeaders(seen, heads(seen))
 		for _, h := range more {
 			out = append(out, CookieHeader{Start: back.position(h.Start), End: back.position(h.End-1) + 1, Set: h.Set})
 		}
@@ -69,19 +70,13 @@ func CookieHeaders(text string) []CookieHeader {
 	return out
 }
 
-// findCookies returns one span for each cookie value. The name of the header,
-// the names of the cookies and the attributes stay. The value of a header at
-// the start of a line, or of a quoted JSON member, is one span when it has no
-// name=value pair.
-func findCookies(text string) []SecretSpan {
-	spans, _ := readCookieHeaders(text)
-	return spans
-}
-
-func readCookieHeaders(text string) ([]SecretSpan, []CookieHeader) {
+// readCookieHeaders reads the headers at heads, the matches of cookieHeadRE. It
+// returns one span for each cookie value: the name of the header, the names of
+// the cookies and the attributes stay. The value of a header at the start of a
+// line, or of a quoted JSON member, is one span when it has no name=value pair.
+func readCookieHeaders(text string, heads [][]int) ([]SecretSpan, []CookieHeader) {
 	var out []SecretSpan
 	var headers []CookieHeader
-	heads := cookieHeadRE.FindAllStringSubmatchIndex(text, -1)
 	done := 0
 	for i, h := range heads {
 		if h[2] < done { // part of a header value that was read already

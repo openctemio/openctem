@@ -12,6 +12,7 @@ import SelectTenantPage from '../page'
 const select = vi.fn().mockResolvedValue({ success: false })
 const cancelDeletion = vi.fn().mockResolvedValue({ success: true })
 const navigate = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/sign-out', () => ({ signOutOrSay: vi.fn(async () => true) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/session-navigation', () => ({ navigateAfterSessionChange: navigate }))
@@ -20,7 +21,6 @@ vi.mock('@/features/auth/hooks/use-can-create-organization', () => ({
 }))
 vi.mock('@/features/auth/actions/local-auth-actions', () => ({
   selectTenantAction: (...a: unknown[]) => select(...a),
-  localLogoutAction: vi.fn(),
   cancelOrganizationDeletionAction: (...a: unknown[]) => cancelDeletion(...a),
 }))
 vi.mock('@/lib/cookies', () => ({

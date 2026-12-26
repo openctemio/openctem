@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -53,9 +56,70 @@ func (r *RepositoryIdentityRepository) FindRepositoryByProviderID(ctx context.Co
 	return out, err == nil, err
 }
 
+// repositoryCandidateSQL reads the tenant's live repositories; the caller adds
+// what they are looked up by.
+const repositoryCandidateSQL = `SELECT a.id, a.name, COALESCE(r.full_name, ''), COALESCE(r.repo_id, ''), COALESCE(a.provider, ''), COALESCE(a.external_id, ''),
+		COALESCE(NULLIF(r.web_url, ''), NULLIF(r.clone_url, ''), r.ssh_url, '')
+	FROM assets a LEFT JOIN asset_repositories r ON r.asset_id = a.id
+	WHERE a.tenant_id = $1 AND a.asset_type = 'repository' AND a.deleted_at IS NULL`
+
+// RepositoryCandidates returns the tenant's repositories that carry one of the
+// code host ids or one of the names (lower case) as their name or full name,
+// oldest first. Ids alone are read through their index; names read all the
+// tenant's repositories.
+func (r *RepositoryIdentityRepository) RepositoryCandidates(ctx context.Context, tenantID shared.ID, repoIDs, names []string) ([]asset.RepositoryCandidate, error) {
+	if len(names) == 0 {
+		return r.candidates(ctx, repositoryCandidateSQL+`
+		AND r.repo_id = ANY($2)
+		ORDER BY a.created_at, a.id`, tenantID.String(), pq.Array(repoIDs))
+	}
+	return r.candidates(ctx, repositoryCandidateSQL+`
+		AND (lower(a.name) = ANY($3) OR lower(r.full_name) = ANY($3) OR r.repo_id = ANY($2))
+		ORDER BY a.created_at, a.id`, tenantID.String(), pq.Array(repoIDs), pq.Array(names))
+}
+
+// RepositoryCandidatesAnyPort returns the tenant's repositories that may be the
+// path (lower case) on the host, whatever port their name carries, oldest
+// first.
+func (r *RepositoryIdentityRepository) RepositoryCandidatesAnyPort(ctx context.Context, tenantID shared.ID, host, path string) ([]asset.RepositoryCandidate, error) {
+	return r.candidates(ctx, repositoryCandidateSQL+`
+		AND ($3::text IN (lower(r.full_name), regexp_replace(lower(r.full_name), '^[^/]+/', ''))
+			OR regexp_replace(lower(a.name), '^([^/:]+):[0-9]+/', '\1/') = $2::text || '/' || $3::text)
+		ORDER BY a.created_at, a.id`, tenantID.String(), host, path)
+}
+
+func (r *RepositoryIdentityRepository) candidates(ctx context.Context, query string, args ...any) ([]asset.RepositoryCandidate, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("find repository: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []asset.RepositoryCandidate
+	for rows.Next() {
+		var c asset.RepositoryCandidate
+		var id string
+		if err := rows.Scan(&id, &c.Name, &c.FullName, &c.RepoID, &c.Provider, &c.ExternalID, &c.Address); err != nil {
+			return nil, fmt.Errorf("find repository: %w", err)
+		}
+		if c.AssetID, err = shared.IDFromString(id); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// sourceCodeHost names the code host as the source of a history entry.
+const sourceCodeHost = "code host"
+
+// repositoryIDAttribute is the history entry of a code host id that changed.
+const repositoryIDAttribute = "repository_id"
+
 // StampRepositoryIdentity records the repository id and web address on a
 // repository asset's extension where they are still empty, so later lookups
-// by id find it. An id already recorded is never replaced.
+// by id find it. An id already recorded is never replaced: another one means
+// that the repository was made again at the host under the same path, and the
+// asset's history says so, once for each new id.
 func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Context, tenantID, assetID shared.ID, host, path, repoID string) error {
 	if host == "" || path == "" || repoID == "" {
 		return nil
@@ -70,7 +134,35 @@ func (r *RepositoryIdentityRepository) StampRepositoryIdentity(ctx context.Conte
 	if err != nil {
 		return fmt.Errorf("stamp repository identity: %w", err)
 	}
-	return nil
+	const known = `SELECT r.repo_id FROM asset_repositories r JOIN assets a ON a.id = r.asset_id
+		WHERE a.tenant_id = $1 AND r.asset_id = $2 AND r.repo_id <> $3
+		  AND NOT EXISTS (SELECT 1 FROM asset_change_events e WHERE e.tenant_id = $1 AND e.asset_id = $2
+			AND e.attribute = '` + repositoryIDAttribute + `' AND e.new_value = $3)`
+	var stored string
+	args := []any{tenantID.String(), assetID.String(), repoID}
+	if err := r.db.QueryRowContext(ctx, known, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("compare repository id: %w", err)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Two jobs at once: the second waits here and then sees the entry.
+	if err := tx.QueryRowContext(ctx, known+` FOR UPDATE OF r`, args...).Scan(&stored); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("compare repository id: %w", err)
+	}
+	at := time.Now().UTC()
+	if err := recordChangeEvent(ctx, tx, asset.ChangeEvent{ID: shared.NewID(), TenantID: tenantID, AssetID: assetID, At: at,
+		Attribute: repositoryIDAttribute, Old: stored, New: repoID, SourceKind: asset.SourceKindIntegration, SourceName: sourceCodeHost,
+		Reason: asset.ChangeReasonNewerObservation}, at); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // RenameRepositoryAsset gives a repository asset a new name when no other
@@ -99,6 +191,24 @@ func (r *RepositoryIdentityRepository) RepositoryAssetOfPipelineRepo(ctx context
 		JOIN assets a ON a.id = p.repository_asset_id AND a.tenant_id = p.tenant_id AND a.asset_type = 'repository'
 		WHERE p.tenant_id = $1 AND p.provider = $2 AND p.issuer = $3 AND p.external_repo_id = $4
 		ORDER BY p.updated_at DESC LIMIT 1`, tenantID.String(), provider, issuer, externalRepoID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return shared.ID{}, false, nil
+	}
+	if err != nil {
+		return shared.ID{}, false, fmt.Errorf("find pipeline repository: %w", err)
+	}
+	out, err := shared.IDFromString(id)
+	return out, err == nil, err
+}
+
+// RepositoryAssetOfPipeline returns the repository asset one pipeline of the
+// tenant reports to.
+func (r *RepositoryIdentityRepository) RepositoryAssetOfPipeline(ctx context.Context, tenantID shared.ID, key cirun.PipelineKey) (shared.ID, bool, error) {
+	var id string
+	err := r.db.QueryRowContext(ctx, `SELECT p.repository_asset_id FROM ci_pipelines p
+		JOIN assets a ON a.id = p.repository_asset_id AND a.tenant_id = p.tenant_id AND a.asset_type = 'repository'
+		WHERE p.tenant_id = $1 AND p.provider = $2 AND p.issuer = $3 AND p.external_repo_id = $4 AND p.workflow_path = $5`,
+		tenantID.String(), string(key.Provider), key.Issuer, key.ExternalRepoID, key.WorkflowPath).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return shared.ID{}, false, nil
 	}

@@ -72,11 +72,13 @@ type ExclusionRepository interface {
 	// GetByID retrieves a scope exclusion by its tenant ID and ID.
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*Exclusion, error)
 
-	// Update updates an existing scope exclusion.
+	// Update updates an existing scope exclusion. ErrEntryChanged when the row
+	// changed since the exclusion was read.
 	Update(ctx context.Context, exclusion *Exclusion) error
 
-	// Delete removes a scope exclusion by its tenant ID and ID.
-	Delete(ctx context.Context, tenantID, id shared.ID) error
+	// Delete removes a scope exclusion. ErrEntryChanged when the row changed
+	// since the exclusion was read.
+	Delete(ctx context.Context, exclusion *Exclusion) error
 
 	// List retrieves scope exclusions with filtering and pagination.
 	List(ctx context.Context, filter ExclusionFilter, page pagination.Pagination) (pagination.Result[*Exclusion], error)

@@ -76,10 +76,12 @@ type Repository interface {
 	// could otherwise lose concurrent failed-attempt increments or put back
 	// an old password hash (settings audit A-M5).
 
-	// RecordFailedLogin adds one failed attempt and locks the account by the
-	// backed-off rule of LockoutAfter. It returns the lock expiry (nil when
-	// the account is not locked).
-	RecordFailedLogin(ctx context.Context, id shared.ID, maxAttempts int, lockout time.Duration) (*time.Time, error)
+	// RecordFailedLogin ages the older failures (AgedFailures), adds this one
+	// and locks the account by the backed-off rule of LockoutAfter, in one
+	// statement on the database's clock. A try during a lock runs the same
+	// statement and changes none of that. It returns the lock expiry (nil
+	// when the account is not locked).
+	RecordFailedLogin(ctx context.Context, id shared.ID, f FailedLogin) (*time.Time, error)
 	// RecordSuccessfulLogin clears the failed attempts and the lock and sets
 	// last_login_at.
 	RecordSuccessfulLogin(ctx context.Context, id shared.ID) error

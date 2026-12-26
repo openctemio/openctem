@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -32,6 +31,12 @@ var suppressionApplyPage = 1000
 // people (pentest, manual, bug bounty, red team) are never matched: a person
 // reported them, a rule does not overrule that.
 func matchingOpenFindings(ctx context.Context, q executor, rule *suppression.Rule, maxIDs int) ([]string, error) {
+	return matchingOpenFindingsIn(ctx, q, rule, nil, maxIDs)
+}
+
+// matchingOpenFindingsIn is matchingOpenFindings on the assets scope admits
+// (nil: all).
+func matchingOpenFindingsIn(ctx context.Context, q executor, rule *suppression.Rule, scope suppression.ScopeFilter, maxIDs int) ([]string, error) {
 	from := suppressionApplyFrom[vulnerability.FindingStatus(rule.SuppressionType().Disposition())]
 	if len(from) == 0 || maxIDs <= 0 {
 		return nil, nil
@@ -60,8 +65,12 @@ func matchingOpenFindings(ctx context.Context, q executor, rule *suppression.Rul
 		if err != nil {
 			return nil, err
 		}
+		admit, err := admitPage(ctx, rule.TenantID(), scope, page)
+		if err != nil {
+			return nil, err
+		}
 		for _, c := range page {
-			if rule.MatchesCriteria(c.match) {
+			if rule.MatchesCriteria(c.match) && admit(c.match.AssetID) {
 				out = append(out, c.id)
 				if len(out) >= maxIDs {
 					return out, nil
@@ -73,6 +82,22 @@ func matchingOpenFindings(ctx context.Context, q executor, rule *suppression.Rul
 		}
 		after = page[len(page)-1].id
 	}
+}
+
+// admitPage resolves the data scope over the assets of one page.
+func admitPage(ctx context.Context, tenantID shared.ID, scope suppression.ScopeFilter, page []suppressionCandidate) (func(shared.ID) bool, error) {
+	if scope == nil {
+		return func(shared.ID) bool { return true }, nil
+	}
+	assets := make([]shared.ID, 0, len(page))
+	for _, c := range page {
+		assets = append(assets, c.match.AssetID)
+	}
+	admit, err := scope(ctx, tenantID, assets)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return admit, nil
 }
 
 type suppressionCandidate struct {
@@ -143,60 +168,15 @@ func (r *SuppressionRepository) CountMatchingOpenFindings(ctx context.Context, r
 func (r *SuppressionRepository) SampleMatchingOpenFindings(ctx context.Context, rule *suppression.Rule,
 	scope suppression.ScopeFilter, limit, sampleSize int,
 ) (int, []suppression.SampleFinding, error) {
-	from := suppressionApplyFrom[vulnerability.FindingStatus(rule.SuppressionType().Disposition())]
-	if scope == nil || len(from) == 0 || limit < 0 {
+	if scope == nil || limit < 0 {
 		return 0, nil, nil
 	}
-	var exactRule, prefixRule string
-	if rid := rule.RuleID(); rid != "" {
-		if p, ok := strings.CutSuffix(rid, "*"); ok {
-			prefixRule = likeEscape(p) + "%"
-		} else {
-			exactRule = rid
-		}
+	ids, err := matchingOpenFindingsIn(ctx, r.db, rule, scope, limit+1)
+	if err != nil {
+		return 0, nil, err
 	}
-	var assetID any
-	if a := rule.AssetID(); a != nil {
-		assetID = a.String()
-	}
-	args := []any{rule.TenantID().String(), pq.Array(from), rule.ToolName(), exactRule, prefixRule,
-		assetID, rule.PathPattern() != ""}
-
-	count := 0
-	var sampleIDs []string
-	after := "00000000-0000-0000-0000-000000000000"
-	for {
-		page, err := suppressionCandidatePage(ctx, r.db, args, after)
-		if err != nil {
-			return 0, nil, err
-		}
-		assets := make([]shared.ID, 0, len(page))
-		for _, c := range page {
-			assets = append(assets, c.match.AssetID)
-		}
-		admit, err := scope(ctx, rule.TenantID(), assets)
-		if err != nil {
-			return 0, nil, fmt.Errorf("resolve data scope: %w", err)
-		}
-		for _, c := range page {
-			if !rule.MatchesCriteria(c.match) || !admit(c.match.AssetID) {
-				continue
-			}
-			count++
-			if len(sampleIDs) < sampleSize {
-				sampleIDs = append(sampleIDs, c.id)
-			}
-			if count > limit {
-				break
-			}
-		}
-		if count > limit || len(page) < suppressionApplyPage {
-			break
-		}
-		after = page[len(page)-1].id
-	}
-	sample, err := r.loadSample(ctx, rule.TenantID(), sampleIDs)
-	return count, sample, err
+	sample, err := r.loadSample(ctx, rule.TenantID(), ids[:min(len(ids), max(sampleSize, 0))])
+	return len(ids), sample, err
 }
 
 // loadSample reads the display fields of the sampled findings, tenant-scoped,
@@ -251,26 +231,8 @@ func (r *SuppressionRepository) Approve(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Lock the stored rule and re-check it is still the pending version the
-	// approver reviewed: two concurrent approvals, or an edit between the
-	// service's read and this write, must not both pass.
-	var status string
-	var updatedAt time.Time
-	err = tx.QueryRowContext(ctx, `
-		SELECT status, updated_at FROM suppression_rules
-		WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
-		rule.TenantID().String(), rule.ID().String()).Scan(&status, &updatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return res, suppression.ErrRuleNotFound
-	}
-	if err != nil {
-		return res, fmt.Errorf("lock suppression rule: %w", err)
-	}
-	if status != string(suppression.RuleStatusPending) {
-		return res, suppression.ErrRuleNotPending
-	}
-	if !updatedAt.Equal(reviewedUpdatedAt) {
-		return res, suppression.ErrRuleChangedSinceReview
+	if _, _, err := lockApprovableRule(ctx, tx, rule, reviewedUpdatedAt); err != nil {
+		return res, err
 	}
 
 	res, err = r.approveLockedInTx(ctx, tx, rule, actorID, details, limit)

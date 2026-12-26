@@ -861,7 +861,7 @@ func (h *CIAdminHandler) DeleteTrustConfig(w http.ResponseWriter, r *http.Reques
 // @Produce      json
 // @Security     BearerAuth
 // @Param        repository_asset_id query string false "Repository asset"
-// @Param        pipeline_id query string false "CI pipeline"
+// @Param        pipeline_id query string false "CI pipeline (needs scans:ci:read)"
 // @Param        verdict query string false "pass, fail or none"
 // @Param        provider query string false "github, gitlab, azure_devops, bitbucket, circleci or jenkins"
 // @Param        page query int false "Page (default 1)"
@@ -892,6 +892,11 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 		f.RepositoryAssetID = &id
 	}
 	if v := q.Get("pipeline_id"); v != "" {
+		// A person who is not shown pipelines cannot ask about one.
+		if !middleware.HasPermission(r.Context(), permission.CIRead.String()) {
+			apierror.BadRequest("pipeline_id needs scans:ci:read").WriteJSON(w)
+			return
+		}
 		id, err := shared.IDFromString(v)
 		if err != nil {
 			apierror.BadRequest("pipeline_id must be an id").WriteJSON(w)
@@ -917,7 +922,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]CIRunResponse, 0, len(runs))
 	for i := range runs {
-		data = append(data, toCIRunResponse(&runs[i], false))
+		data = append(data, ciRunFor(r.Context(), &runs[i], false))
 	}
 	pages := (total + f.PerPage - 1) / f.PerPage
 	ciWriteJSON(w, http.StatusOK, ListResponse[CIRunResponse]{Data: data, Total: int64(total), Page: f.Page,
@@ -926,7 +931,7 @@ func (h *CIAdminHandler) ListRuns(w http.ResponseWriter, r *http.Request) {
 
 // GetRun handles GET /api/v1/ci/runs/{id}
 // @Summary      Get a CI run
-// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope.
+// @Description  The run with its last verdict (reasons and links). 404 when the repository is outside the caller's data scope. A caller with scans:ci:runs:read only gets no trust configuration, pipeline, gate policy, actor, environment, break-glass reason or code host state, and the findings in the reasons only with findings:read.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -952,8 +957,21 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("CI run").WriteJSON(w)
 		return
 	}
-	ciWriteJSON(w, http.StatusOK, toCIRunResponse(run, true))
+	resp := ciRunFor(r.Context(), run, true)
+	// A reader who may read exceptions learns which one lacks an approval.
+	if namer, ok := h.svc.(shortExceptionNamer); ok && middleware.HasPermission(r.Context(), permission.SuppressionsRead.String()) {
+		namer.NameShortExceptions(r.Context(), run, resp.VerdictDetail)
+	}
+	ciWriteJSON(w, http.StatusOK, resp)
 }
+
+// shortExceptionNamer names the exceptions behind the reasons of a verdict
+// that are short of approval (*cirunapp.Service).
+type shortExceptionNamer interface {
+	NameShortExceptions(ctx context.Context, run *cirun.Run, v *cirunapp.Verdict)
+}
+
+var _ shortExceptionNamer = (*cirunapp.Service)(nil)
 
 // ---------------------------------------------------------------- policies --
 

@@ -236,7 +236,18 @@ type RunFinding struct {
 	Suppressed     bool
 	// SuppressedBy names the approved rule that covers the finding (set by
 	// the gate when an active rule matches; "" otherwise).
-	SuppressedBy        string
+	SuppressedBy string
+	// ExceptionShort: an active rule matches the finding and was approved by
+	// too few people to cover it, so it counts. ShortException names that
+	// rule: for the console only, never stored in a verdict.
+	ExceptionShort bool
+	ShortException string
+	// PriorityClass, ExploitValidated, CrownJewel and InternetExposed say how
+	// many people a rule needs to cover the finding.
+	PriorityClass       string
+	ExploitValidated    bool
+	CrownJewel          bool
+	InternetExposed     bool
 	AcceptanceExpiresAt *time.Time
 	FirstDetectedAt     *time.Time
 	LastReopenedAt      *time.Time

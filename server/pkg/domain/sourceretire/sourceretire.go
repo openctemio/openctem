@@ -224,6 +224,8 @@ type Preview struct {
 	ArchiveBySeverity map[string]int `json:"archive_by_severity"`
 	// CriticalOrKEV of Archive: they need a separate confirmation.
 	CriticalOrKEV int `json:"critical_or_kev"`
+	// KeptOpen of Archive: a person decided to keep them open.
+	KeptOpen int `json:"kept_open"`
 	// WithSLA of Archive: they leave their SLA.
 	WithSLA int `json:"with_sla"`
 	// Corroborated: another source (not retired) reported them too; they

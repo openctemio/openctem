@@ -68,18 +68,37 @@ out. The platform learns it from
   another branch that GitLab signed as protected asks again, at most once a
   minute;
 - the repository sync, also when the branches cannot be listed;
+- adding a repository from the code host, and the sync of one or many
+  repositories;
 - the signed GitHub webhook of the integration (`push` and `repository`
-  events; each names the default branch).
+  events; each names the default branch), for the repository on the host of
+  that integration only.
 
-A default a person chose stays. When the code host names the branch that is
-already marked, but by nobody or only by a report, the mark becomes the code
-host's; no default changed, so there is no entry in the log or the history.
+A name sent with a repository request (`POST /assets/repository`,
+`PUT /assets/{id}/repository`) is used the same way
+(`AssetService.useGivenDefault`): the caller's own choice (`admin`), or the
+code host's (`provider`) when the request says so with
+`default_branch_source: "code_host"`. The field only makes a name weaker; any
+other value is refused. Adding a repository that exists is no edit: a default
+a person chose stays, and the answer names the one in use.
 
-A default branch that was never scanned is no comparison: the verdict says so
-and names the branch that was scanned last, with the date. Only what a scan
-leaves counts as one (a CI run of the branch with a report, a finding seen
-there, a recorded scan), not the last commit an import or a webhook stores
-(`branchScannedSQL`).
+A default a person chose stays. What the code host names is kept beside it
+(`asset_repositories.host_default_branch`), and the repository page asks: "The
+code host says trunk is the default branch. Here it is main." When the code host
+names the branch that is already marked, but by nobody or only by a report, the
+mark becomes the code host's; no default changed, so there is no entry in the
+log or the history.
+
+A default branch that was never scanned is no comparison: the verdict and the
+page say so and name the branch that was scanned last, with the date. Only what
+a scan leaves counts as one (a CI run of the branch with a report, a finding
+seen there, a recorded scan), not the last commit an import or a webhook stores
+(`branchScannedSQL`). One click makes the named branch the default (needs write
+access to assets); nothing changes by itself.
+
+The author of a commit is personal data. No signed CI token and no runner
+report carries it, and the push events of the code host are not read for it, so
+the page shows the commit and when it was reported, and no name.
 
 Without any of these nobody tells the platform. A GitLab token still signs that
 the pushed branch is protected (`ref_protected`), and the new default usually
@@ -297,13 +316,13 @@ nothing:
 - on a protected branch, the findings no counting branch has open resolve as
   above;
 - on the default branch, a finding closes when the run did not report it,
-  its last sighting was an evaluated CI run of the same pipeline (the CI
-  scan profile: one repository workflow) and nothing saw it after, the run
+  its last sighting was an evaluated CI run of the same workflow (the CI
+  scan profile) and nothing saw it after, the run
   ran the same rules (below), it passes
   the guards of the default-branch close and no counting branch has it open.
   The blinding guard (more than 100 findings and more than half of the
   tool's open findings) holds a mass close: nothing closes and every
-  candidate goes to Ready to close for an administrator. The organization's
+  candidate goes to Ready to close for a person (`findings:verify`). The organization's
   closing mode decides per finding (`ci_default_branch`).
 
 #### The same rules
@@ -341,6 +360,39 @@ and 200 runs of history the statements take 0.5 to 0.7 s; when none of them is
 in the newest 20 of 500 runs, about 10 s. A statement stopped at the database
 role's limit (60 s by default) closes nothing: the upload is stored and the
 next run tries again.
+
+#### Several jobs with the same tool
+
+Jobs of one pipeline can run the same tool over different parts: two rule sets,
+two folders. A pipeline is the runs of one code host, repository, workflow,
+branch, pipeline number and commit (`internal/infra/postgres/ci_pipeline_jobs.go`).
+
+- What one run reports is in the commit: no other run of that pipeline closes
+  it, in any attempt, and a run reopens what another run of its pipeline closed.
+- A finding closes when no run of the pipeline reports it and as many clean
+  runs of the tool with the same rules ended as in the pipeline that last
+  reported it on the branch. Runs are counted within one attempt, the one with
+  the most. The run that completes the number closes. A run that left something
+  out is not counted.
+- One clean shared run (`--aggregate`) is enough after a pipeline without one.
+- Where more than one run is needed, a failed scan of the same kind, or one that
+  names no kind, stops the closing for that pipeline.
+- With fewer runs the finding stays open. From the second such pipeline it is
+  marked no longer reported (`fewer_scans`), with one timeline line in 30 days.
+- With one job per tool nothing is counted: the rules above decide alone.
+
+The runs are counted, not told apart:
+
+- After a pipeline in which somebody ran a finished job again by hand, a finding
+  fixed right then stays open and marked until a person closes it or as many
+  clean runs come. GitHub numbers its attempts, so running everything again
+  does not count twice.
+- A finding can close while the job that sees it has not ended, when another job
+  was repeated, added or put in its place, or in the first pipeline after a
+  change from a shared run to separate ones. The next report of that job
+  reopens it.
+
+One shared run for all jobs of a tool avoids both.
 
 How a CI upload's `coverage_type` is trusted per branch is in
 `shift-left-ci-scanning.md`.

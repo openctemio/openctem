@@ -19,12 +19,15 @@ import (
 
 // openOnOtherCountingBranchSQL is true when the finding row alias (with id,
 // tenant_id and branch_id columns) has an open occurrence on a counting
-// branch other than its own. A feature branch never counts.
+// branch other than its own. A feature branch never counts. The organization
+// is compared in a form no index serves: the rows read are those of the
+// finding, never every one of the organization, also before the tables have
+// statistics.
 func openOnOtherCountingBranchSQL(alias string) string {
 	return `EXISTS (SELECT 1 FROM finding_branch_occurrences cbo
 			JOIN repository_branches cbb ON cbb.id = cbo.branch_id
 			WHERE cbo.finding_id = ` + alias + `.id
-				AND cbo.tenant_id = ` + alias + `.tenant_id
+				AND (cbo.tenant_id = ` + alias + `.tenant_id) IS TRUE
 				AND cbo.status = 'open'
 				AND cbo.branch_id IS DISTINCT FROM ` + alias + `.branch_id
 				AND (cbb.is_default OR cbb.is_protected))`
@@ -57,6 +60,7 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 			  AND f.tenant_id = $1
 			  AND o.branch_id = $2
 			  AND o.status = 'open'
+			  AND NOT `+keptOpenSQL("f")+`
 			  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
 			  AND o.last_seen_scan_id IS DISTINCT FROM $4
 		), reports AS MATERIALIZED (
@@ -90,7 +94,8 @@ func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, t
 }
 
 // resolveFixedOnEveryCountingBranchSQL is the statement of
-// ResolveFixedOnEveryCountingBranch.
+// ResolveFixedOnEveryCountingBranch. The organization is compared as in
+// openOnOtherCountingBranchSQL.
 var resolveFixedOnEveryCountingBranchSQL = `
 	UPDATE findings f
 	SET status = 'resolved',
@@ -109,17 +114,17 @@ var resolveFixedOnEveryCountingBranchSQL = `
 		AND sb.protected_source IS DISTINCT FROM 'claim'
 		AND sb.repository_id = ANY(` + withOneDefaultSQL(`SELECT dsb.repository_id FROM repository_branches dsb WHERE dsb.id = $3`) + `)
 		AND EXISTS (SELECT 1 FROM finding_branch_occurrences so
-			WHERE so.finding_id = f.id AND so.tenant_id = f.tenant_id
+			WHERE so.finding_id = f.id AND (so.tenant_id = f.tenant_id) IS TRUE
 				AND so.branch_id = sb.id AND so.status = 'auto_fixed')
 		AND EXISTS (SELECT 1 FROM finding_branch_occurrences dfo
 			JOIN repository_branches dfb ON dfb.id = dfo.branch_id
-			WHERE dfo.finding_id = f.id AND dfo.tenant_id = f.tenant_id
+			WHERE dfo.finding_id = f.id AND (dfo.tenant_id = f.tenant_id) IS TRUE
 				AND dfb.is_default AND dfo.status = 'auto_fixed')
 		AND NOT EXISTS (SELECT 1 FROM finding_branch_occurrences oo
 			JOIN repository_branches ob ON ob.id = oo.branch_id
-			WHERE oo.finding_id = f.id AND oo.tenant_id = f.tenant_id
+			WHERE oo.finding_id = f.id AND (oo.tenant_id = f.tenant_id) IS TRUE
 				AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
-		AND f.status IN ` + autoResolveFromSQL + `
+		AND ` + autoCloseableSQL("f") + `
 		AND f.source NOT IN ` + coverageProtectedSources + `
 		AND NOT ` + secretFindingSQL("f") + `
 	RETURNING f.id::text`

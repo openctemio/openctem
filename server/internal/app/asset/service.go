@@ -2,6 +2,7 @@
 package asset
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +22,8 @@ import (
 	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/assetresolution"
 	"github.com/openctemio/openctem/server/pkg/domain/attribution"
+	branchdom "github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -53,6 +56,8 @@ type scoringConfigEntry struct {
 type AssetService struct {
 	repo              assetdom.Repository
 	repoExtRepo       assetdom.RepositoryExtensionRepository
+	branchRepo        branchdom.Repository
+	repoIdentity      RepositoryIdentity
 	assetGroupRepo    assetgroupdom.Repository // For recalculating group stats
 	accessControlRepo accesscontrol.Repository // For Layer 2 data scope checks
 	dataScope         *datascope.Enforcer      // Layer 2 enforcement on bulk-by-id paths (nil = unrestricted)
@@ -123,6 +128,8 @@ type AssetService struct {
 	createdHook CreatedAssetsHook
 	// scopeKick asks the scope effects reconciler for a pass.
 	scopeKick func(tenantID shared.ID)
+	// hiddenKeeper stores "stays hidden although it was seen again".
+	hiddenKeeper HiddenKeeper
 	// Background re-resolution after a precedence change, per tenant.
 	reresolving    sync.Map
 	reresolveAgain sync.Map
@@ -405,6 +412,9 @@ type CreateOutcome struct {
 	// ChangedFields names the fields of the existing asset the merge
 	// changed (never values).
 	ChangedFields []string
+	// DefaultBranch is set when the request moved a repository's default
+	// branch.
+	DefaultBranch *DefaultBranchChange
 }
 
 // errCreateConflict answers a create whose name or address matches an asset
@@ -1753,12 +1763,16 @@ func (s *AssetService) callerIsOwner(ctx context.Context, actingUserID string) b
 
 // listAccessScope is the Layer-2 data scope the asset list applies, shared by
 // the list, the stats and the property facets so the counts a user sees match
-// what they can list. Admins and callers with no user (API keys) are not
-// narrowed. An acting user id that does not parse is refused (fail closed)
-// instead of silently dropping the scope.
+// what they can list. An administrator is not narrowed to scope rows; without
+// a person that is the platform's own work, which says isAdmin. Anybody else
+// who names no person (a key without a user) sees no asset. An acting user id
+// that does not parse is refused.
 func (s *AssetService) listAccessScope(ctx context.Context, tenantID, actingUserID string, isAdmin bool) (assetdom.AccessScope, error) {
 	if actingUserID == "" {
-		return assetdom.AccessScope{}, nil
+		if isAdmin {
+			return assetdom.AccessScope{}, nil
+		}
+		return assetdom.AccessScope{DataScopeUserID: &shared.ID{}}, nil
 	}
 	userID, err := shared.IDFromString(actingUserID)
 	if err != nil {
@@ -2091,17 +2105,20 @@ type CreateRepositoryAssetInput struct {
 	ExternalID     string   `validate:"omitempty,max=255"`
 	Classification string   `validate:"omitempty"`
 	// Repository extension fields
-	RepoID          string           `validate:"omitempty,max=255"`
-	FullName        string           `validate:"required,max=500"`
-	SCMOrganization string           `validate:"omitempty,max=255"`
-	CloneURL        string           `validate:"omitempty,url"`
-	WebURL          string           `validate:"omitempty,url"`
-	SSHURL          string           `validate:"omitempty,max=500"`
-	DefaultBranch   string           `validate:"omitempty,max=100"`
-	Visibility      string           `validate:"omitempty"`
-	Language        string           `validate:"omitempty,max=50"`
-	Languages       map[string]int64 `validate:"omitempty"`
-	Topics          []string         `validate:"max=50,dive,max=100"`
+	RepoID          string `validate:"omitempty,max=255"`
+	FullName        string `validate:"required,max=500"`
+	SCMOrganization string `validate:"omitempty,max=255"`
+	CloneURL        string `validate:"omitempty,url"`
+	WebURL          string `validate:"omitempty,url"`
+	SSHURL          string `validate:"omitempty,max=500"`
+	DefaultBranch   string `validate:"omitempty,max=100"`
+	// DefaultBranchSource is "" (the caller chose DefaultBranch) or
+	// DefaultBranchFromCodeHost.
+	DefaultBranchSource string
+	Visibility          string           `validate:"omitempty"`
+	Language            string           `validate:"omitempty,max=50"`
+	Languages           map[string]int64 `validate:"omitempty"`
+	Topics              []string         `validate:"max=50,dive,max=100"`
 	// Stats
 	Stars      int `validate:"min=0"`
 	Forks      int `validate:"min=0"`
@@ -2134,6 +2151,10 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 		return nil, nil, none, fmt.Errorf("%w: repository extension repository not configured", shared.ErrInternal)
 	}
 
+	if err := checkGivenDefault(input.DefaultBranch, input.DefaultBranchSource); err != nil {
+		return nil, nil, none, err
+	}
+
 	s.logger.Info("creating repository asset", "name", logger.SanitizeValue(input.Name), "fullName", logger.SanitizeValue(input.FullName))
 
 	criticality, err := assetdom.ParseCriticality(input.Criticality)
@@ -2150,10 +2171,15 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 		}
 	}
 
-	// Try to find existing asset that matches this repository
-	// This handles the case where a sensor created the asset first
-	existingAsset := s.findMatchingRepositoryAsset(ctx, tenantID, input)
-	if existingAsset != nil {
+	// The repository may be stored already: CI or a sensor reported it, or it
+	// was added before.
+	key := keyOf(input)
+	input.RepoID = key.RepoID()
+	existingAsset, same, name, err := s.findStoredRepository(ctx, tenantID, key)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	merge := func(existingAsset *assetdom.Asset, same bool) (*assetdom.Asset, *assetdom.RepositoryExtension, CreateOutcome, error) {
 		s.logger.Info("found existing asset, updating with SCM data",
 			"asset_id", existingAsset.ID().String(),
 			"existing_name", logger.SanitizeValue(existingAsset.Name()),
@@ -2162,21 +2188,31 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 		if s.dataScope.AssertAsset(ctx, tenantID, existingAsset.ID()) != nil {
 			return nil, nil, none, errCreateConflict
 		}
-		a, ext, err := s.updateExistingRepositoryAsset(ctx, existingAsset, input)
-		return a, ext, CreateOutcome{Merged: true}, err
+		a, ext, moved, err := s.updateExistingRepositoryAsset(ctx, existingAsset, input, key, same)
+		return a, ext, CreateOutcome{Merged: true, DefaultBranch: moved}, err
+	}
+	if existingAsset != nil {
+		return merge(existingAsset, same)
 	}
 
-	// Check if asset with same name exists (strict check for new assets)
-	exists, err := s.repo.ExistsByName(ctx, tenantID, input.Name)
+	// The name is taken: by another request that stored the repository a moment
+	// ago, or by an asset of another kind.
+	taken := func(conflict error) (*assetdom.Asset, *assetdom.RepositoryExtension, CreateOutcome, error) {
+		if stored, same, _, err := s.findStoredRepository(ctx, tenantID, key); err == nil && stored != nil {
+			return merge(stored, same)
+		}
+		return nil, nil, none, conflict
+	}
+	exists, err := s.repo.ExistsByName(ctx, tenantID, name)
 	if err != nil {
 		return nil, nil, none, fmt.Errorf("failed to check asset existence: %w", err)
 	}
 	if exists {
-		return nil, nil, none, assetdom.AlreadyExistsError(input.Name)
+		return taken(assetdom.AlreadyExistsError(name))
 	}
 
 	// Create the base asset with Repository type
-	a, err := assetdom.NewAsset(input.Name, assetdom.AssetTypeRepository, criticality)
+	a, err := assetdom.NewAsset(name, assetdom.AssetTypeRepository, criticality)
 	if err != nil {
 		return nil, nil, none, err
 	}
@@ -2236,40 +2272,43 @@ func (s *AssetService) CreateRepositoryAssetWithOutcome(ctx context.Context, inp
 	// next persist (update/patch/recalc).
 	a.CalculateRiskScoreWithConfig(s.getScoringConfig(ctx, tenantID))
 
-	// Create the asset first
-	if err := s.repo.Create(ctx, a); err != nil {
-		return nil, nil, none, fmt.Errorf("failed to create asset: %w", err)
-	}
-
-	// Parse visibility
+	// Build the repository extension first: a refused one stores nothing
 	visibility := assetdom.RepoVisibilityPrivate
 	if input.Visibility != "" {
 		visibility = assetdom.ParseRepoVisibility(input.Visibility)
 	}
-
-	// Create the repository extension
 	repoExt, err := assetdom.NewRepositoryExtension(a.ID(), input.FullName, visibility)
 	if err != nil {
-		// Rollback: delete the asset if extension creation fails
-		if deleteErr := s.repo.Delete(ctx, tenantID, a.ID(), nil); deleteErr != nil {
-			s.logger.Error("rollback delete failed after extension creation error", "assetID", a.ID(), "error", deleteErr)
+		return nil, nil, none, fmt.Errorf("failed to create repository extension: %w", err)
+	}
+	applyRepoExtensionFields(repoExt, input)
+
+	if err := s.repo.Create(ctx, a); err != nil {
+		err = fmt.Errorf("failed to create asset: %w", err)
+		if errors.Is(err, shared.ErrAlreadyExists) {
+			return taken(err)
+		}
+		return nil, nil, none, err
+	}
+
+	// From here on another request or a report can find the asset, so nothing
+	// below deletes it. The steps left run to their end when the request is
+	// canceled; one that fails is made up for by adding the repository again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := s.repoExtRepo.Create(ctx, repoExt); err != nil {
+		if stored, gerr := s.repoExtRepo.GetByAssetID(ctx, a.ID()); gerr == nil && stored != nil {
+			return merge(a, true) // somebody stored the extension meanwhile
 		}
 		return nil, nil, none, fmt.Errorf("failed to create repository extension: %w", err)
 	}
-
-	// Apply optional repository extension fields
-	applyRepoExtensionFields(repoExt, input)
-
-	if err := s.repoExtRepo.Create(ctx, repoExt); err != nil {
-		// Rollback: delete the asset if extension creation fails
-		if deleteErr := s.repo.Delete(ctx, tenantID, a.ID(), nil); deleteErr != nil {
-			s.logger.Error("rollback delete failed after repo extension save error", "assetID", a.ID(), "error", deleteErr)
-		}
-		return nil, nil, none, fmt.Errorf("failed to create repository extension: %w", err)
+	moved, err := s.saveGivenDefault(ctx, repoExt, input, false)
+	if err != nil {
+		return nil, nil, none, fmt.Errorf("the repository is stored, its default branch is not set: %w", err)
 	}
 
 	s.logger.Info("repository asset created", "id", a.ID().String(), "name", logger.SanitizeValue(a.Name()), "fullName", logger.SanitizeValue(input.FullName))
-	return a, repoExt, none, nil
+	return a, repoExt, CreateOutcome{DefaultBranch: moved}, nil
 }
 
 // applyRepoExtensionFields applies optional fields to a repository extension.
@@ -2288,9 +2327,6 @@ func applyRepoExtensionFields(repoExt *assetdom.RepositoryExtension, input Creat
 	}
 	if input.SSHURL != "" {
 		repoExt.SetSSHURL(input.SSHURL)
-	}
-	if input.DefaultBranch != "" {
-		repoExt.SetDefaultBranch(input.DefaultBranch)
 	}
 	if input.Language != "" {
 		repoExt.SetLanguage(input.Language)
@@ -2456,6 +2492,19 @@ func (s *AssetService) GetAssetDisplayInfo(ctx context.Context, tenantID string,
 	return result, nil
 }
 
+// RepositoryFacts reads what is known about the tenant's repositories: the
+// stored extension fills in a default branch and a visibility nobody said.
+func (s *AssetService) RepositoryFacts(ctx context.Context, tenantID string, assetIDs ...shared.ID) (map[shared.ID]assetdom.RepositoryFacts, error) {
+	if s.repoExtRepo == nil {
+		return map[shared.ID]assetdom.RepositoryFacts{}, nil
+	}
+	parsedTenantID, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+	}
+	return s.repoExtRepo.KnownFacts(ctx, parsedTenantID, assetIDs)
+}
+
 // GetAssetWithRepository retrieves an asset with its repository extension.
 // Security: Requires tenantID to prevent cross-tenant data access.
 func (s *AssetService) GetAssetWithRepository(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, *assetdom.RepositoryExtension, error) {
@@ -2504,6 +2553,7 @@ type UpdateRepositoryExtensionInput struct {
 	WebURL               *string          `validate:"omitempty,url"`
 	SSHURL               *string          `validate:"omitempty,max=500"`
 	DefaultBranch        *string          `validate:"omitempty,max=100"`
+	DefaultBranchSource  string           // as in CreateRepositoryAssetInput
 	Visibility           *string          `validate:"omitempty"`
 	Language             *string          `validate:"omitempty,max=50"`
 	Languages            map[string]int64 `validate:"omitempty"`
@@ -2520,34 +2570,48 @@ type UpdateRepositoryExtensionInput struct {
 }
 
 // UpdateRepositoryExtension updates the repository extension for an asset.
+// The change is set when the default branch moved.
 // Security: Requires tenantID to prevent cross-tenant data modification.
-func (s *AssetService) UpdateRepositoryExtension(ctx context.Context, tenantID, assetID string, input UpdateRepositoryExtensionInput) (*assetdom.RepositoryExtension, error) {
+func (s *AssetService) UpdateRepositoryExtension(ctx context.Context, tenantID, assetID string, input UpdateRepositoryExtensionInput) (*assetdom.RepositoryExtension, *DefaultBranchChange, error) {
 	if s.repoExtRepo == nil {
-		return nil, fmt.Errorf("%w: repository extension repository not configured", shared.ErrInternal)
+		return nil, nil, fmt.Errorf("%w: repository extension repository not configured", shared.ErrInternal)
+	}
+
+	given := ""
+	if input.DefaultBranch != nil {
+		given = *input.DefaultBranch
+	}
+	if err := checkGivenDefault(given, input.DefaultBranchSource); err != nil {
+		return nil, nil, err
 	}
 
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+		return nil, nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
 
 	parsedID, err := shared.IDFromString(assetID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+		return nil, nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
 	}
 
 	// Verify asset exists and is a repository type
 	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if a.Type() != assetdom.AssetTypeRepository {
-		return nil, shared.ErrNotFound
+		return nil, nil, shared.ErrNotFound
 	}
 
 	repoExt, err := s.repoExtRepo.GetByAssetID(ctx, parsedID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	moved, err := s.useGivenDefault(ctx, repoExt, given, input.DefaultBranchSource, false)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// Apply updates
@@ -2568,9 +2632,6 @@ func (s *AssetService) UpdateRepositoryExtension(ctx context.Context, tenantID, 
 	}
 	if input.SSHURL != nil {
 		repoExt.SetSSHURL(*input.SSHURL)
-	}
-	if input.DefaultBranch != nil {
-		repoExt.SetDefaultBranch(*input.DefaultBranch)
 	}
 	if input.Visibility != nil {
 		repoExt.SetVisibility(assetdom.ParseRepoVisibility(*input.Visibility))
@@ -2613,114 +2674,28 @@ func (s *AssetService) UpdateRepositoryExtension(ctx context.Context, tenantID, 
 	}
 
 	if err := s.repoExtRepo.Update(ctx, repoExt); err != nil {
-		return nil, fmt.Errorf("failed to update repository extension: %w", err)
+		return nil, nil, fmt.Errorf("failed to update repository extension: %w", err)
 	}
 
 	s.logger.Info("repository extension updated", "assetID", logger.SanitizeValue(assetID))
-	return repoExt, nil
+	return repoExt, moved, nil
 }
 
-// findMatchingRepositoryAsset tries to find an existing asset that matches the repository.
-// This handles cases where a sensor created an asset before SCM sync.
-func (s *AssetService) findMatchingRepositoryAsset(ctx context.Context, tenantID shared.ID, input CreateRepositoryAssetInput) *assetdom.Asset {
-	// Extract repo name from FullName (e.g., "sdk" from "openctemio/sdk")
-	repoName := input.Name
-	if input.FullName != "" {
-		parts := strings.Split(input.FullName, "/")
-		repoName = parts[len(parts)-1]
-	}
-
-	// Parse provider
-	provider := assetdom.ProviderManual
-	if input.Provider != "" {
-		provider = assetdom.ParseProvider(input.Provider)
-	}
-
-	// 1. Try to find by external_id matching FullName (e.g., "openctemio/sdk")
-	if input.FullName != "" && !tenantID.IsZero() {
-		existing, err := s.repo.GetByExternalID(ctx, tenantID, provider, input.FullName)
-		if err == nil && existing != nil {
-			return existing
-		}
-	}
-
-	// 2. Try to find by name matching the repo name
-	// This handles sensor-created assets with names like "github.com/openctemio/sdk-go"
-	if !tenantID.IsZero() {
-		existing, err := s.repo.GetByName(ctx, tenantID, repoName)
-		if err == nil && existing != nil && existing.Type() == assetdom.AssetTypeRepository {
-			return existing
-		}
-	}
-
-	// 3. Try to find by exact name match
-	if !tenantID.IsZero() {
-		existing, err := s.repo.GetByName(ctx, tenantID, input.Name)
-		if err == nil && existing != nil && existing.Type() == assetdom.AssetTypeRepository {
-			return existing
-		}
-	}
-
-	// 4. Try to find by external_id containing the repo name
-	// This handles sensor-created assets with external_id like "openctemio/openctemio/sdk"
-	if input.FullName != "" && !tenantID.IsZero() {
-		existing, err := s.repo.GetByExternalID(ctx, tenantID, provider, repoName)
-		if err == nil && existing != nil {
-			return existing
-		}
-	}
-
-	// 5. Try to find repository asset by full name (org/repo pattern) - MORE PRECISE
-	// This handles sensor-created assets like "github.com-xxx/openctemio/sdk"
-	// matching FullName "openctemio/sdk"
-	if input.FullName != "" && !tenantID.IsZero() {
-		existing, err := s.repo.FindRepositoryByFullName(ctx, tenantID, input.FullName)
-		if err == nil && existing != nil {
-			s.logger.Debug("found existing asset by full name pattern",
-				"asset_id", existing.ID().String(),
-				"existing_name", existing.Name(),
-				"full_name", input.FullName,
-			)
-			return existing
-		}
-	}
-
-	// 6. Try to find repository asset whose name ends with the repo name - LESS PRECISE
-	// This is a fallback and may match incorrectly if there are multiple repos with same name
-	// Only use this if no other match was found
-	// NOTE: This could match github.com/a/repo with github.com/b/repo incorrectly!
-	// if repoName != "" && !tenantID.IsZero() {
-	// 	existing, err := s.repo.FindRepositoryByRepoName(ctx, tenantID, repoName)
-	// 	if err == nil && existing != nil {
-	// 		s.logger.Debug("found existing asset by repo name suffix",
-	// 			"asset_id", existing.ID().String(),
-	// 			"existing_name", existing.Name(),
-	// 			"repo_name", repoName,
-	// 		)
-	// 		return existing
-	// 	}
-	// }
-
-	return nil
-}
-
-// updateExistingRepositoryAsset updates an existing asset with new SCM data.
+// updateExistingRepositoryAsset adds what an add request says to the stored
+// repository. What identifies it stays: its name is not changed, and a
+// stored full name, id or address is only filled in when empty. same is
+// false when the stored one only may be the named one; its default branch
+// then stays.
 func (s *AssetService) updateExistingRepositoryAsset(
 	ctx context.Context,
 	existingAsset *assetdom.Asset,
 	input CreateRepositoryAssetInput,
-) (*assetdom.Asset, *assetdom.RepositoryExtension, error) {
-	// Update asset fields with SCM data
-	// Only update name if the existing name looks like a sensor-generated name
-	existingName := existingAsset.Name()
-	if strings.Contains(existingName, "github.com-") ||
-		strings.Contains(existingName, "gitlab.com-") ||
-		strings.Contains(existingName, "bitbucket.org-") {
-		// Update to the clean name from SCM
-		if err := existingAsset.UpdateName(input.Name); err != nil {
-			s.logger.Warn("failed to update asset name", "error", err)
-		}
-		existingAsset.SetRenameCause(assetdom.ChangeSourceIntegration, "")
+	key cirun.RepositoryKey,
+	same bool,
+) (*assetdom.Asset, *assetdom.RepositoryExtension, *DefaultBranchChange, error) {
+	repoExt, err := s.repoExtRepo.GetByAssetID(ctx, existingAsset.ID())
+	if err != nil {
+		repoExt = nil
 	}
 
 	// The criticality is left alone: a create is not an edit of a deliberate
@@ -2744,15 +2719,11 @@ func (s *AssetService) updateExistingRepositoryAsset(
 	}
 
 	// Update provider info from SCM
-	if input.Provider != "" {
-		provider := assetdom.ParseProvider(input.Provider)
-		existingAsset.SetProvider(provider)
+	if input.Provider != "" && !existingAsset.Provider().IsSCM() {
+		existingAsset.SetProvider(assetdom.ParseProvider(input.Provider))
 	}
-	if input.ExternalID != "" {
-		existingAsset.SetExternalID(input.ExternalID)
-	} else if input.FullName != "" {
-		// Use FullName as external_id for matching
-		existingAsset.SetExternalID(input.FullName)
+	if existingAsset.ExternalID() == "" {
+		existingAsset.SetExternalID(cmp.Or(input.ExternalID, input.FullName))
 	}
 
 	// Update classification if provided
@@ -2764,7 +2735,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 	// Add new tags (checked like a create; a tag the asset carries stays)
 	addTags, tagErr := tagdom.ValidateNew(existingAsset.Tags(), input.Tags)
 	if tagErr != nil {
-		return nil, nil, tagdom.Refusal(tagErr)
+		return nil, nil, nil, tagdom.Refusal(tagErr)
 	}
 	for _, tag := range addTags {
 		existingAsset.AddTag(tag)
@@ -2779,13 +2750,12 @@ func (s *AssetService) updateExistingRepositoryAsset(
 
 	// Update the asset
 	if err := s.repo.Update(ctx, existingAsset); err != nil {
-		return nil, nil, fmt.Errorf("failed to update existing asset: %w", err)
+		return nil, nil, nil, fmt.Errorf("failed to update existing asset: %w", err)
 	}
 
-	// Try to get existing repository extension, or create new one
-	var repoExt *assetdom.RepositoryExtension
-	repoExt, err := s.repoExtRepo.GetByAssetID(ctx, existingAsset.ID())
-	if err != nil || repoExt == nil {
+	// Update the repository extension, or create it
+	created := false
+	if repoExt == nil {
 		// Create new repository extension
 		visibility := assetdom.RepoVisibilityPrivate
 		if input.Visibility != "" {
@@ -2794,27 +2764,44 @@ func (s *AssetService) updateExistingRepositoryAsset(
 
 		repoExt, err = assetdom.NewRepositoryExtension(existingAsset.ID(), input.FullName, visibility)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to create repository extension: %w", err)
+			return nil, nil, nil, fmt.Errorf("failed to create repository extension: %w", err)
 		}
 
 		applyRepoExtensionFields(repoExt, input)
 
-		if err := s.repoExtRepo.Create(ctx, repoExt); err != nil {
-			return nil, nil, fmt.Errorf("failed to create repository extension: %w", err)
-		}
-	} else {
+		if err := s.repoExtRepo.Create(ctx, repoExt); err == nil {
+			created = true
+		} else if repoExt, _ = s.repoExtRepo.GetByAssetID(ctx, existingAsset.ID()); repoExt == nil {
+			return nil, nil, nil, fmt.Errorf("failed to create repository extension: %w", err)
+		} // else another request stored it first
+	}
+	if !created {
 		// Update existing repository extension
-		if input.FullName != "" {
+		if stored := repoExt.FullName(); stored == "" || !same || strings.EqualFold(stored, key.Name()) {
 			repoExt.SetFullName(input.FullName)
 		}
 		if input.Visibility != "" {
 			repoExt.SetVisibility(assetdom.ParseRepoVisibility(input.Visibility))
 		}
 
-		applyRepoExtensionFields(repoExt, input)
+		applyRepoExtensionFields(repoExt, withoutStoredIdentity(input, repoExt))
 
 		if err := s.repoExtRepo.Update(ctx, repoExt); err != nil {
-			return nil, nil, fmt.Errorf("failed to update repository extension: %w", err)
+			return nil, nil, nil, fmt.Errorf("failed to update repository extension: %w", err)
+		}
+	}
+	if s.repoIdentity != nil && key.Server.PortKnown {
+		// Another id at the host goes to the history. An SSH address is no web
+		// address to fill in.
+		if err := s.repoIdentity.StampRepositoryIdentity(ctx, existingAsset.TenantID(), existingAsset.ID(), key.Server.String(), key.Path, key.RepoID()); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+
+	var moved *DefaultBranchChange
+	if same {
+		if moved, err = s.saveGivenDefault(ctx, repoExt, input, true); err != nil {
+			return nil, nil, nil, err
 		}
 	}
 
@@ -2824,7 +2811,7 @@ func (s *AssetService) updateExistingRepositoryAsset(
 		"fullName", logger.SanitizeValue(input.FullName),
 	)
 
-	return existingAsset, repoExt, nil
+	return existingAsset, repoExt, moved, nil
 }
 
 // nextTags is the tag list an edit asks for: the replacement list, or the

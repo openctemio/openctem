@@ -194,7 +194,6 @@ export function SecretField(p: SecretFieldProps) {
               onBlur={() => {
                 if (p.value === '') setReplacing(false)
               }}
-              autoComplete="new-password"
               placeholder={p.placeholder}
             />
             {p.isSet && (

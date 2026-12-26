@@ -349,14 +349,14 @@ func TestWriteToolArgumentsCannotDivergeFromConfirmation(t *testing.T) {
 	}
 }
 
-func TestCanonicalWriteArgs(t *testing.T) {
-	schema := json.RawMessage(`{"type":"object","properties":{"a":{},"b":{}}}`)
+func TestStrictArgs(t *testing.T) {
+	tool := &mcpTool{InputSchema: json.RawMessage(`{"type":"object","properties":{"a":{},"b":{}}}`)}
 	for raw, ok := range map[string]bool{
 		``: true, `{}`: true, `{"a":"x","b":2}`: true,
 		`{"A":"x"}`: false, `{"a":1,"a":2}`: false, `{"c":1}`: false,
 		`[]`: false, `{"a":1} {}`: false, `{"a":1`: false,
 	} {
-		_, _, err := canonicalWriteArgs(schema, json.RawMessage(raw))
+		_, _, err := strictArgs(tool, json.RawMessage(raw))
 		if (err == nil) != ok {
 			t.Errorf("%q: err=%v, want ok=%v", raw, err, ok)
 		}

@@ -40,10 +40,16 @@ const (
 	// (unreadable, or its retries ran out), so its findings are not judged.
 	ReasonUploadNotApplied = "upload_not_applied"
 	// ReasonMissingCapability: the repository is expected to be scanned for
-	// a capability (its coverage expectation) and the run reported no tool
-	// with it, for example because the pipeline was edited to skip it.
+	// a capability (its coverage expectation) and no scan of the pipeline
+	// did it, for example because the pipeline was edited to skip it.
 	ReasonMissingCapability = "missing_capability"
-	ReasonOverride          = "override"
+	// ReasonCapabilityNotStated notes an expected scan that a tool of the
+	// pipeline may have done without saying so.
+	ReasonCapabilityNotStated = "capability_not_stated"
+	// ReasonCapabilityNotSeenYet notes an expected scan that no run of the
+	// pipeline did so far, while another job may still report it.
+	ReasonCapabilityNotSeenYet = "capability_not_seen_yet"
+	ReasonOverride             = "override"
 	// ReasonNoResults: no scan results were uploaded to the run, so it
 	// cannot be judged (fail closed).
 	ReasonNoResults = "no_results"
@@ -396,11 +402,12 @@ type GateInput struct {
 	// FindingsOverCap: the run reported more findings than it could record;
 	// judging only the recorded ones would miss the rest, so it fails.
 	FindingsOverCap bool
-	// MissingCapabilities are the capabilities the repository is expected
-	// to report (coverage expectation) that the run reported no tool for.
-	MissingCapabilities []string
-	Override            *GateOverride
-	Now                 time.Time
+	// ScanGaps are the capabilities the repository is expected to report
+	// (coverage expectation) that no run of the pipeline is known to have
+	// done, without those that failed.
+	ScanGaps []ScanGap
+	Override *GateOverride
+	Now      time.Time
 	// FindingURL builds a link to a finding ("" for none).
 	FindingURL func(id shared.ID) string
 }
@@ -424,6 +431,12 @@ type GateReason struct {
 	// with. SecretType is the kind of a secret.
 	PreExisting bool   `json:"pre_existing,omitempty"`
 	SecretType  string `json:"secret_type,omitempty"`
+	// ExceptionShort: an exception matches the finding, or one of those the
+	// line stands for, but not enough people approved it. Exception names it,
+	// only when a reader who may read exceptions opens the run in the console:
+	// the stored verdict, which goes to pipeline logs, never carries the name.
+	ExceptionShort bool   `json:"exception_short,omitempty"`
+	Exception      string `json:"exception,omitempty"`
 	// Count is how many findings the line stands for (absent: one). A line
 	// for a library names it, its installed version and the version to move
 	// to (absent: not known); FindingID is then its worst finding, and
@@ -433,6 +446,37 @@ type GateReason struct {
 	PackageVersion string `json:"package_version,omitempty"`
 	FixedVersion   string `json:"fixed_version,omitempty"`
 	FixedCount     int    `json:"fixed_count,omitempty"`
+}
+
+// exceptionNote starts what a line says about an exception that matches
+// without enough approvals. It ends the message.
+const exceptionNote = "; an exception matches "
+
+// withShortException is r saying that short of its findings match an exception
+// that lacks an approval.
+func (r GateReason) withShortException(short int) GateReason {
+	if short == 0 {
+		return r
+	}
+	what := "it"
+	if n := r.Findings(); n > 1 {
+		what = fmt.Sprintf("%d of %d", short, n)
+	}
+	r.ExceptionShort = true
+	r.Message += exceptionNote + what + ", but a second approval of that exception is missing"
+	return r
+}
+
+// WithoutException is r without a word about the exception that lacks an
+// approval, for a verdict strangers read.
+func (r GateReason) WithoutException() GateReason {
+	if r.ExceptionShort {
+		if i := strings.LastIndex(r.Message, exceptionNote); i >= 0 {
+			r.Message = r.Message[:i]
+		}
+	}
+	r.ExceptionShort, r.Exception = false, ""
+	return r
 }
 
 // GateSummary counts the run's findings.
@@ -622,9 +666,10 @@ func Evaluate(in GateInput) GateVerdict {
 		add(GateReason{Code: ReasonTooManyFindings,
 			Message: fmt.Sprintf("the run reported more than %d findings, more than the gate can judge: the run cannot be judged; split the scan or narrow it", MaxRunFindings)})
 	}
-	for _, c := range in.MissingCapabilities {
-		add(GateReason{Code: ReasonMissingCapability,
-			Message: fmt.Sprintf("the repository is expected to be scanned for %s, and this run reported no %s scan: the run cannot be judged", c, c)})
+	for _, g := range in.ScanGaps {
+		if g.State == ScanGapMissing {
+			add(GateReason{Code: ReasonMissingCapability, Message: g.message()})
+		}
 	}
 	threshold := rank(p.FailOnSeverity)
 	for _, f := range in.Findings {
@@ -731,6 +776,11 @@ func Evaluate(in GateInput) GateVerdict {
 			msg = "no gate baseline is recorded for this repository: every finding counts as new until an administrator records one"
 		}
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonNoBaseline, Message: msg})
+	}
+	for _, g := range in.ScanGaps {
+		if g.State != ScanGapMissing {
+			v.Reasons = append(v.Reasons, GateReason{Code: g.code(), Message: g.message()})
+		}
 	}
 	if in.ClosingOff != "" {
 		v.Reasons = append(v.Reasons, GateReason{Code: ReasonClosingOff, Message: in.ClosingOff})

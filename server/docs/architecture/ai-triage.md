@@ -242,7 +242,7 @@ Codes: `internal_error`, `ai_policy_restricted`, `ai_disabled`, `provider_not_co
 The last five say that the connection itself is not right: nothing is tried again
 until somebody changes it.
 
-An answer that stopped at the token limit (`answer_cut`) or that the provider
+An answer that stopped at the token limit or is longer than 256 KB (`answer_cut`), or that the provider
 declined (`content_blocked`) is no verdict: nothing of its text is stored or
 applied, also when it reads as whole. Its tokens count toward the monthly limit.
 
@@ -296,7 +296,8 @@ tries a held connection halves nothing when it fails: it was alone.
 starts with 5 places (hosted provider) or 2 (own address) and tries 4, 6, 10 and at most
 16 while calls wait. It times 20 answers before and after: when the extra places bring
 less than half of what they could, it goes back and tries again after 10 minutes. After a
-late answer or a refusal for overload it also tries again after 10 minutes, and twice as
+late answer or a refusal for overload it goes back up by one after each 20 answers, to the number it had
+(not when it was cut twice within 20 minutes). It tries more than that after 10 minutes, and twice as
 late each time that try ends the same way, up to 2 hours. What it found is in Redis
 (`ai:pace:<connection>`), for all API processes, for a day after the last call
 (`internal/infra/llm/pace.go`).

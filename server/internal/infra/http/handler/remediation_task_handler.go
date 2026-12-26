@@ -713,16 +713,19 @@ func (h *RemediationTaskHandler) AddMembers(w http.ResponseWriter, r *http.Reque
 
 // RemediationTaskMemberResponse is one finding of a task.
 type RemediationTaskMemberResponse struct {
-	FindingID     string     `json:"finding_id"`
-	Role          string     `json:"role"`
-	JoinSource    string     `json:"join_source"`
-	JoinedAt      time.Time  `json:"joined_at"`
-	Title         string     `json:"title"`
-	Severity      string     `json:"severity"`
-	Status        string     `json:"status"`
-	PriorityClass string     `json:"priority_class,omitempty"`
-	AssetID       *string    `json:"asset_id,omitempty"`
-	AssetName     string     `json:"asset_name,omitempty"`
+	FindingID     string    `json:"finding_id"`
+	Role          string    `json:"role"`
+	JoinSource    string    `json:"join_source"`
+	JoinedAt      time.Time `json:"joined_at"`
+	Title         string    `json:"title"`
+	Severity      string    `json:"severity"`
+	Status        string    `json:"status"`
+	PriorityClass string    `json:"priority_class,omitempty"`
+	AssetID       *string   `json:"asset_id,omitempty"`
+	AssetName     string    `json:"asset_name,omitempty"`
+	// AssetFindings is how many of the task's findings are on this asset, on
+	// every page of the read.
+	AssetFindings int        `json:"asset_findings"`
 	SLADeadline   *time.Time `json:"sla_deadline,omitempty"`
 	Verified      bool       `json:"verified"`
 }
@@ -775,7 +778,7 @@ func (h *RemediationTaskHandler) ListMembers(w http.ResponseWriter, r *http.Requ
 		out = append(out, RemediationTaskMemberResponse{
 			FindingID: m.FindingID.String(), Role: string(m.Role), JoinSource: string(m.JoinSource), JoinedAt: m.JoinedAt,
 			Title: m.Title, Severity: m.Severity, Status: m.Status, PriorityClass: m.PriorityClass,
-			AssetID: optIDStr(m.AssetID), AssetName: m.AssetName, SLADeadline: m.SLADeadline, Verified: m.Verified,
+			AssetID: optIDStr(m.AssetID), AssetName: m.AssetName, AssetFindings: m.AssetFindings, SLADeadline: m.SLADeadline, Verified: m.Verified,
 		})
 	}
 	writeJSON(w, http.StatusOK, pagination.NewResult(out, res.Total, page))

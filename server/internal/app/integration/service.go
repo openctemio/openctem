@@ -1135,6 +1135,7 @@ type IntegrationListReposInput struct {
 
 // IntegrationListReposResult represents the result of listing repositories.
 type IntegrationListReposResult struct {
+	Provider     integrationdom.Provider // of the integration
 	Repositories []scm.Repository
 	Total        int
 	HasMore      bool
@@ -1267,6 +1268,7 @@ func (s *IntegrationService) ListSCMRepositories(ctx context.Context, input Inte
 	}
 
 	return &IntegrationListReposResult{
+		Provider:     intg.Provider(),
 		Repositories: result.Repositories,
 		Total:        result.Total,
 		HasMore:      result.HasMore,

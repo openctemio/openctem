@@ -1357,7 +1357,7 @@ func (s *Service) settle(ctx context.Context, rt *retestdom.Retest, v retestdom.
 	source := activitySource(rt.Trigger)
 	var regression bool
 	res, err := s.store.Settle(ctx, retestdom.SettleInput{
-		TenantID: rt.TenantID, RetestID: rt.ID, FindingID: rt.FindingID,
+		TenantID: rt.TenantID, RetestID: rt.ID, FindingID: rt.FindingID, Trigger: rt.Trigger,
 		Outcome: outcome, ReasonCode: v.Code, Reason: reason, SensorID: rt.SensorID, ResolvedBy: resolvedBy, TemplateID: rt.TemplateID, CheckedAt: checkedAt,
 		Decide: func(current vulnerability.FindingStatus) retestdom.SettleDecision {
 			next, change := retestdom.NextStatus(current, outcome, autoResolve)

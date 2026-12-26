@@ -795,7 +795,7 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE users
 		SET name = $2, email = $3, avatar_url = NULL, phone = NULL, preferences = '{}'::jsonb,
-		    password_hash = NULL, keycloak_id = NULL,
+		    password_hash = NULL, credentials_changed_at = clock_timestamp(), keycloak_id = NULL,
 		    email_verification_token = NULL, email_verification_expires_at = NULL,
 		    password_reset_token = NULL, password_reset_expires_at = NULL,
 		    status = 'inactive', erased_at = NOW(), updated_at = NOW()
@@ -810,6 +810,9 @@ func (r *MemberLifecycleRepository) ErasePersonalData(ctx context.Context, tenan
 	// for the tenant they were offboarded from; this covers any left over).
 	if _, err = tx.ExecContext(ctx, `DELETE FROM work_item_subscriptions WHERE user_id = $1`, userID.String()); err != nil {
 		return fmt.Errorf("remove watched items: %w", err)
+	}
+	if err := forgetPersonInDeletedLinks(ctx, tx, userID); err != nil {
+		return err
 	}
 	// The IdP's ids for the person: personal data, and a later sign-in must
 	// not find the anonymised account.

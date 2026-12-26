@@ -20,6 +20,9 @@ const (
 	// ActionMCPGrantRevoked records a grant revoked by the client
 	// (revocation endpoint), the person or an administrator.
 	ActionMCPGrantRevoked Action = "mcp_grant.revoked"
+	// ActionMCPProofRefused records a real authorization code or token
+	// presented without the proof it needs (PKCE verifier, DPoP key).
+	ActionMCPProofRefused Action = "mcp_grant.proof_refused"
 	// ActionMCPFullDataAllowed records a person allowing a connection to read
 	// all organization data (grant created with full_data).
 	ActionMCPFullDataAllowed Action = "mcp_grant.full_data_allowed"
@@ -67,6 +70,7 @@ var _ = registerActions("mcp", map[Action]Severity{
 	ActionMCPCodeReused:       SeverityHigh,
 	ActionMCPRefreshReused:    SeverityHigh,
 	ActionMCPGrantRevoked:     SeverityMedium,
+	ActionMCPProofRefused:     SeverityMedium,
 	ActionMCPFullDataAllowed:  SeverityHigh,
 	ActionMCPFullDataRemoved:  SeverityMedium,
 	ActionMCPSettingsUpdated:  SeverityHigh,

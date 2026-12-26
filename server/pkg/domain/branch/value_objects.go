@@ -51,6 +51,9 @@ const (
 	ScanStatusWarning    ScanStatus = "warning"
 	ScanStatusScanning   ScanStatus = "scanning"
 	ScanStatusNotScanned ScanStatus = "not_scanned"
+	// ScanStatusScanned: scanned, without a verdict. Only read (LastScan),
+	// never stored on a branch.
+	ScanStatusScanned ScanStatus = "scanned"
 )
 
 func (s ScanStatus) String() string {
@@ -59,7 +62,7 @@ func (s ScanStatus) String() string {
 
 func (s ScanStatus) IsValid() bool {
 	switch s {
-	case ScanStatusPassed, ScanStatusFailed, ScanStatusWarning, ScanStatusScanning, ScanStatusNotScanned:
+	case ScanStatusPassed, ScanStatusFailed, ScanStatusWarning, ScanStatusScanning, ScanStatusNotScanned, ScanStatusScanned:
 		return true
 	default:
 		return false
@@ -76,6 +79,8 @@ func ParseScanStatus(s string) ScanStatus {
 		return ScanStatusWarning
 	case "scanning":
 		return ScanStatusScanning
+	case "scanned":
+		return ScanStatusScanned
 	default:
 		return ScanStatusNotScanned
 	}

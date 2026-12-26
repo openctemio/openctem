@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Errors for password operations.
@@ -91,18 +92,35 @@ func New(opts ...Option) *Hasher {
 	return h
 }
 
+// stored is the form a password is stored in: Unicode NFC, so the same letters
+// typed on two devices are the same password (RFC 8265). Every rule about a
+// password (length, bytes, common list) looks at this form.
+func stored(password string) string { return norm.NFC.String(password) }
+
+// compareHash is bcrypt's comparison; tests count its calls.
+var compareHash = bcrypt.CompareHashAndPassword
+
 // Hash hashes a password using bcrypt.
 func (h *Hasher) Hash(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), h.cost)
+	bytes, err := bcrypt.GenerateFromPassword([]byte(stored(password)), h.cost)
 	if err != nil {
 		return "", err
 	}
 	return string(bytes), nil
 }
 
-// Verify checks if a password matches a hash.
+// Verify checks if a password matches a hash. It is compared as typed, which
+// is how older hashes were made, and when its stored form differs, also in
+// that form. How many comparisons run depends only on what was typed, never on
+// whether the first one matched.
 func (h *Hasher) Verify(password, hash string) error {
-	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	err := compareHash([]byte(hash), []byte(password))
+	if s := stored(password); s != password {
+		second := compareHash([]byte(hash), []byte(s))
+		if err != nil {
+			err = second
+		}
+	}
 	if err != nil {
 		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 			return ErrPasswordMismatch
@@ -119,6 +137,7 @@ func (h *Hasher) Validate(password string) error {
 
 // ValidateWithPolicy validates a password against a specific policy.
 func ValidateWithPolicy(password string, policy Policy) error {
+	password = stored(password)
 	// The minimum counts characters (what the user typed), the maximum
 	// counts bytes (what bcrypt reads).
 	if utf8.RuneCountInString(password) < policy.MinLength {

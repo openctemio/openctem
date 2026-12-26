@@ -63,8 +63,8 @@ type FindingEvidenceItemResponse struct {
 	// Curl reproduces an HTTP exchange's request, with masked values as
 	// placeholders.
 	Curl string `json:"curl,omitempty"`
-	// ContentSHA256 is the platform's hash of the item as the tool sent it
-	// (before masking, within the caps).
+	// ContentSHA256 is the hash of item as it is returned here, with its
+	// values masked.
 	ContentSHA256 string `json:"content_sha256"`
 	SizeBytes     int    `json:"size_bytes"`
 	Truncated     bool   `json:"truncated"`
@@ -113,11 +113,12 @@ type RevealEvidenceResponse struct {
 }
 
 func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time) FindingEvidenceItemResponse {
+	item, sum := readableEvidence(rec.Item)
 	out := FindingEvidenceItemResponse{
 		ID: rec.ID.String(), FindingID: rec.FindingID.String(), Origin: string(rec.Origin), Kind: rec.Kind,
 		Role: string(rec.Role), Position: rec.Position,
-		ToolName: rec.ToolName, RuleID: rec.RuleID, TemplateDigest: rec.TemplateDigest, Item: readableEvidence(rec.Item),
-		ContentSHA256: rec.ContentSHA256, SizeBytes: rec.SizeBytes, Truncated: rec.Truncated,
+		ToolName: rec.ToolName, RuleID: rec.RuleID, TemplateDigest: rec.TemplateDigest, Item: item,
+		ContentSHA256: sum, SizeBytes: rec.SizeBytes, Truncated: rec.Truncated,
 		Revealable: rec.Placeholders, SecretsAvailable: rec.SecretsAvailable(now), SecretsExpireAt: rec.SecretsExpireAt,
 		CapturedAt: rec.CapturedAt, CreatedAt: rec.CreatedAt,
 	}
@@ -128,7 +129,7 @@ func toEvidenceItemResponse(rec *evidencedom.Record, now time.Time) FindingEvide
 		out.RetestID = rec.RetestID.String()
 	}
 	if rec.Kind == evidencedom.KindHTTPExchange {
-		out.Curl = evidencedom.Curl(rec.Item)
+		out.Curl = evidencedom.Curl(out.Item)
 	}
 	return out
 }

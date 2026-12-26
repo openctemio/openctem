@@ -35,7 +35,9 @@ func TestTriagePrompt_NoSnippetForASecretFinding(t *testing.T) {
 		require.NotContains(t, p, "after()", name)
 		require.True(t, strings.Contains(p, "config/app.py"), name+": the file stays")
 	}
-	require.Contains(t, build(vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability), "LINE-MARKER", "other findings keep their snippet")
+	other := build(vulnerability.FindingSourceSAST, vulnerability.FindingTypeVulnerability)
+	require.Contains(t, other, `db_password = "SECRET_1"`, "other findings keep their snippet")
+	require.NotContains(t, other, "LINE-MARKER", "without the value")
 }
 
 // A secret finding's description can quote the credential; the model

@@ -970,6 +970,8 @@ func reasonLabel(code string) string {
 		return "Scan failure"
 	case cirun.ReasonMissingCapability:
 		return "Expected scan missing"
+	case cirun.ReasonCapabilityNotStated, cirun.ReasonCapabilityNotSeenYet:
+		return "Expected scan not seen"
 	case cirun.ReasonUploadNotApplied, cirun.ReasonCapabilityFailed:
 		return "Scan did not reach the platform"
 	case cirun.ReasonOverride:

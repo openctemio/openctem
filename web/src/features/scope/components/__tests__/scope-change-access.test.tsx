@@ -222,6 +222,27 @@ describe('an exclusion that waits for somebody with access to all assets', () =>
   })
 })
 
+describe('an entry somebody else changed first', () => {
+  it('closes the form, which shows the earlier state, and says so', async () => {
+    api.update.mockRejectedValueOnce(
+      Object.assign(new Error('refused'), { code: 'SCOPE_ENTRY_CHANGED' })
+    )
+    api.entries = [entry('all')]
+    render(<ScopeEntriesTable {...props} />)
+    const user = await openMenu('*.example.com')
+    await user.click(screen.getByRole('menuitem', { name: /Edit/ }))
+    const form = await screen.findByRole('dialog')
+    await user.type(within(form).getAllByRole('textbox')[0], 'corrected')
+    await user.click(within(form).getByRole('button', { name: /Save/ }))
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        expect.stringMatching(/Somebody else changed this in the meantime/)
+      )
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
 describe('an entry that finds no further names', () => {
   it('sends a limited member to an administrator', async () => {
     api.entries = [{ ...entry('all'), discovery_off: 'ask_administrator' }]

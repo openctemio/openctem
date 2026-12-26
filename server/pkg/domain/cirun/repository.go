@@ -160,9 +160,9 @@ type Repository interface {
 	DeleteGateBaseline(ctx context.Context, tenantID, assetID shared.ID) error
 
 	// ClearCarriedCapabilities drops from a run's carried failed
-	// capabilities those the tool registry says the named tool provides (a
-	// report naming that tool arrived).
-	ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, tool string) error
+	// capabilities those the report behind the label did (its tool stated
+	// it, or does nothing else).
+	ClearCarriedCapabilities(ctx context.Context, tenantID, runID shared.ID, label ToolLabel) error
 
 	CreateOverride(ctx context.Context, o *GateOverride) error
 	ListOverrides(ctx context.Context, tenantID shared.ID, assetID *shared.ID, scope *shared.DataScope) ([]GateOverride, error)
@@ -171,11 +171,11 @@ type Repository interface {
 	// ActiveOverride returns the newest unrevoked, unexpired override that
 	// covers the commit, or nil.
 	ActiveOverride(ctx context.Context, tenantID, assetID shared.ID, sha string, now time.Time) (*GateOverride, error)
-	// MissingExpectedCapabilities returns the capabilities the run's
-	// repository is expected to report (its coverage expectation; an empty
-	// list means every capability) that no tool the run reported has, per
-	// the tool catalog. None when the repository has no expectation.
-	MissingExpectedCapabilities(ctx context.Context, tenantID, runID shared.ID) ([]string, error)
+	// ExpectedScanGaps returns the capabilities the run's repository is
+	// expected to report (its coverage expectation; an empty list means every
+	// capability) that no run of the same pipeline did. None when the
+	// repository has no expectation.
+	ExpectedScanGaps(ctx context.Context, tenantID, runID shared.ID) ([]ScanGap, error)
 
 	PipelineRepository
 	CoverageRepository
@@ -195,6 +195,8 @@ var (
 type CoverageRepository interface {
 	ListRepositories(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, limit int) ([]RepositoryRef, error)
 	CoverageObservations(ctx context.Context, tenantID shared.ID, since time.Time) ([]CoverageObservation, error)
+	OtherBranchScans(ctx context.Context, tenantID shared.ID, repositoryIDs []shared.ID) (map[shared.ID]OtherBranchScan, error)
+	LastBranchVerdicts(ctx context.Context, tenantID shared.ID, pipelineIDs []shared.ID) (map[shared.ID]BranchVerdict, error)
 	ListExpectations(ctx context.Context, tenantID shared.ID) (map[shared.ID]Expectation, error)
 	UpsertExpectation(ctx context.Context, e *Expectation) error
 	DeleteExpectation(ctx context.Context, tenantID, assetID shared.ID) error
@@ -214,6 +216,9 @@ type CoverageRepository interface {
 	// id).
 	TokenRefusal(ctx context.Context, tenantID, id shared.ID) (*TokenRefusal, error)
 	MarkStaleSourceFindings(ctx context.Context, tenantID shared.ID, p *Pipeline) ([]shared.ID, error)
+	// RetirePreview counts what RetirePipeline would close now, and how many
+	// of those a person decided to keep open.
+	RetirePreview(ctx context.Context, tenantID shared.ID, p *Pipeline) (closes, keptOpen int, err error)
 	RetirePipeline(ctx context.Context, tenantID, pipelineID shared.ID, by *shared.ID, reason string, at time.Time) (*Pipeline, []shared.ID, error)
 }
 
@@ -341,8 +346,8 @@ type RefusalConfig struct {
 	Code string `json:"code"`
 }
 
-// UnverifiedRefusal is the per-tenant, per-issuer, per-reason record of CI
-// token exchanges refused before the token verified (no trust configuration
+// UnverifiedRefusal is the per-tenant, per-issuer, per-reason, per-cause
+// record of CI token exchanges refused before the token verified (no trust configuration
 // for its issuer, the issuer's keys unavailable, a token that did not
 // verify). It holds no token contents: the issuer the token claimed (only a
 // plain https address), the reason, the cause class, times and a count.
@@ -354,7 +359,15 @@ type UnverifiedRefusal struct {
 	FirstSeen time.Time
 	LastSeen  time.Time
 	Count     int
+	// Audience and Repository are what the last refused token says, only for
+	// signed refusals of the organization's own CI server ("" otherwise).
+	// Text from outside, at most MaxRefusedTokenText bytes.
+	Audience   string
+	Repository string
 }
+
+// MaxRefusedTokenText bounds each text kept of a refused token.
+const MaxRefusedTokenText = 255
 
 // MaxUnverifiedRefusals bounds the records kept per tenant. A full tenant
 // takes no new record (existing ones keep counting) until a record has not
@@ -376,7 +389,8 @@ const UnverifiedReasonNoConfiguration = "no_configuration"
 const MaxUnverifiedListed = 5 * MaxUnverifiedRefusals
 
 // UnverifiedRefusalRetention is how long a record not seen again is kept
-// once the tenant's records are full.
+// once the tenant's records are full. A record seen again after it starts a
+// new period: FirstSeen and Count describe the period.
 const UnverifiedRefusalRetention = 7 * 24 * time.Hour
 
 // ErrTokenRefusalNotFound: no refused exchange of the tenant has the id.
@@ -385,7 +399,7 @@ var ErrTokenRefusalNotFound = fmt.Errorf("%w: CI token refusal not found", share
 // UnverifiedRefusalStore keeps the unverified refusal records.
 type UnverifiedRefusalStore interface {
 	// RecordUnverifiedRefusal adds r.Count to the record of (tenant,
-	// issuer, reason), creating it, only when the tenant has a CI trust
+	// issuer, reason, cause), creating it, only when the tenant has a CI trust
 	// configuration; it keeps at most MaxUnverifiedRefusals per tenant.
 	RecordUnverifiedRefusal(ctx context.Context, r UnverifiedRefusal) error
 	// ListUnverifiedRefusals lists the tenant's records, newest first.

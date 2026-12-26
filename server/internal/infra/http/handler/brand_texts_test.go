@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/pkg/brand"
 )
 
@@ -35,7 +36,7 @@ func TestAPIPagesNameTheBrand(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	writeOAuthErrorPage(rec, "invalid_client")
+	writeOAuthErrorPage(rec, &mcpoauthapp.AuthorizeError{OAuthError: mcpoauthapp.OAuthError{Code: "invalid_client"}})
 	if !strings.Contains(rec.Body.String(), "connect to Example&#39;s &#34;Exposure&#34; &amp; Co in a way") {
 		t.Errorf("OAuth error page not branded or not escaped")
 	}

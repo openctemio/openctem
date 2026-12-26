@@ -159,7 +159,8 @@ capability, so findings appear in the merge request security widget.
 - What fails is set in OpenCTEM under **Discovery > CI/CD > Gate** (organization, business unit or repository; `scans:ci:policy`):
   severity threshold, KEV, EPSS, and whether only **new** findings count
   (default: compared with the default branch). Committed secrets always fail;
-  false positives and approved suppressions never do, and accepted risks do
+  false positives and approved suppressions never do (an exception with
+  [enough approvals](connect-ci-pipelines.md)), and accepted risks do
   not until their end date. A project with expected scans (**Coverage**,
   **Expect**) fails a pipeline that drops one. **Warn** mode reports what
   would fail and passes.
@@ -331,8 +332,8 @@ its rows.
 
 | Symptom | Cause and fix |
 |---|---|
-| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify (unknown issuer, wrong audience, expired, keys unreachable), which are listed per issuer and cause under Tokens refused before verification on the same tab, each with its fix. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
-| `CI_TOKEN_AUDIENCE_MISMATCH` | The job's `id_tokens` `aud` is not the audience of the trust configuration. Set `aud: openctem:tenant:<OPENCTEM_TENANT_ID>` (or the audience shown on the trust configuration); the message quotes the token's own `aud` |
+| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check OPENCTEM_TENANT_ID ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify (unknown issuer, wrong audience, expired, keys unreachable), which are listed per issuer and cause under Tokens refused before verification on the same tab, each with its fix. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
+| `CI_TOKEN_AUDIENCE_MISMATCH` | The job's `id_tokens` `aud` is not the audience of the trust configuration. Set `aud: openctem:tenant:<OPENCTEM_TENANT_ID>` (or the audience shown on the trust configuration); the message quotes the token's own `aud`. "The token was made for another organization id than the one in OPENCTEM_TENANT_ID" means that the two ids in the job differ: copy both from the same organization. A value that contains an id is left out of the message, because no error text shows ids |
 | `CI_TOKEN_EXPIRED` | The token expired before it was exchanged: exchange it at the start of the job. If the token's `exp` and the platform time in the message differ by more than a minute although the job just started, a clock is wrong: enable NTP on the GitLab server and the platform |
 | `CI_TOKEN_CLOCK_SKEW` | The token is issued in the future by the platform's clock (one minute is allowed): enable NTP on the GitLab server and the platform |
 | `CI_TOKEN_LIFETIME_TOO_LONG` | GitLab ID tokens expire with the job timeout; the platform accepts at most 24 hours. Lower the job's timeout |

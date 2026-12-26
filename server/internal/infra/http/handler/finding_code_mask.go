@@ -3,6 +3,8 @@ package handler
 import (
 	"slices"
 
+	"github.com/openctemio/ctis/v2"
+
 	"github.com/openctemio/openctem/server/pkg/codesecret"
 	evidencedom "github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -47,13 +49,75 @@ func readableAttachments(as []vulnerability.Attachment) []vulnerability.Attachme
 	return out
 }
 
-// readableEvidence masks the code of a file excerpt; other evidence has its
-// own masking, with values a person may reveal.
-func readableEvidence(it evidencedom.Item) evidencedom.Item {
+// isSecretFinding: the source or the type alone makes a finding a secret, as
+// where its text leaves in a ticket.
+func isSecretFinding(f *vulnerability.Finding) bool {
+	return f.Source() == vulnerability.FindingSourceSecret || f.FindingType() == vulnerability.FindingTypeSecret
+}
+
+// hideOtherSecretCode hides, in an answer about a secret finding, every secret
+// in the code beside its own lines. Ingest does the same; reading does not rely
+// on it.
+func hideOtherSecretCode(resp *FindingResponse) {
+	location := func(l *vulnerability.FindingLocation) {
+		l.Snippet, l.ContextSnippet = ctis.SecretLines(l.Snippet), ctis.SecretLines(l.ContextSnippet)
+	}
+	for i := range resp.RelatedLocations {
+		location(&resp.RelatedLocations[i])
+	}
+	for _, st := range resp.Stacks {
+		for _, fr := range st.Frames {
+			if fr.Location != nil {
+				location(fr.Location)
+			}
+		}
+	}
+	for _, a := range resp.Attachments {
+		for i := range a.Regions {
+			location(&a.Regions[i])
+		}
+	}
+}
+
+// readableDataFlow is a finding's data flow for a reader; a secret finding's
+// has its code and words hidden like the lines around the secret.
+func readableDataFlow(f *vulnerability.Finding) *DataFlowResponse {
+	resp := convertDataFlowsToResponse(f.DataFlows())
+	if resp == nil || !isSecretFinding(f) {
+		return resp
+	}
+	location := func(l *DataFlowLocationResponse) {
+		l.Snippet, l.ContextSnippet = ctis.SecretLines(l.Snippet), ctis.SecretLines(l.ContextSnippet)
+		l.Label, l.Message = ctis.SecretLines(l.Label), ctis.SecretLines(l.Message)
+	}
+	for _, group := range [][]DataFlowLocationResponse{resp.Sources, resp.Intermediates, resp.Sinks, resp.Sanitizers} {
+		for i := range group {
+			location(&group[i])
+		}
+	}
+	for i := range resp.Traces {
+		tr := &resp.Traces[i]
+		tr.Message = ctis.SecretLines(tr.Message)
+		for k := range tr.Steps {
+			st := &tr.Steps[k]
+			st.Label, st.Message = ctis.SecretLines(st.Label), ctis.SecretLines(st.Message)
+			if st.Location != nil {
+				location(st.Location)
+			}
+		}
+	}
+	return resp
+}
+
+// readableEvidence hides what the masking on receipt left in a stored item
+// (evidencedom.Shown) and masks the code of a file excerpt. sum is the hash of
+// the item that is returned.
+func readableEvidence(it evidencedom.Item) (out evidencedom.Item, sum string) {
+	it = evidencedom.Shown(it)
 	if it.File != nil {
 		f := *it.File
 		f.Snippet = codesecret.Mask(f.Snippet, f.Path)
 		it.File = &f
 	}
-	return it
+	return evidencedom.ReadableItem(it)
 }

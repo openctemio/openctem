@@ -1,12 +1,10 @@
 package handler
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -151,7 +149,7 @@ func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID stri
 		return "", nil, err
 	}
 	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
-	summary := fmt.Sprintf("Add an internal comment to the finding %q (%s severity):\n\n%s", title, f.Severity(), a.Content)
+	summary := fmt.Sprintf("Add a comment to the finding %q (%s severity):\n\n%s", title, f.Severity(), a.Content)
 	// The same action as a code and values: the web shows the AI-written
 	// content and the client visibility as separate fields, so a comment that
 	// imitates the visibility line cannot pass for it.
@@ -222,7 +220,7 @@ func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID strin
 	if p == nil || h.confirmer == nil {
 		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), nil, true
 	}
-	args, canonical, err := canonicalWriteArgs(tool.InputSchema, raw)
+	args, canonical, err := strictArgs(tool, raw)
 	if err != nil {
 		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
 	}
@@ -259,60 +257,4 @@ func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID strin
 			" again with the same arguments and confirmation_id. Nothing has changed yet.",
 	})
 	return toolResult(string(text), false), nil, true
-}
-
-// canonicalWriteArgs decodes a write tool's arguments strictly: a JSON
-// object whose keys are exactly the property names of the tool's input
-// schema (case-sensitive), each at most once. It returns the decoded map
-// (for the digest) and its canonical encoding (for the summary and the
-// executor). Anything else is refused, never folded or dropped.
-func canonicalWriteArgs(schema, raw json.RawMessage) (map[string]any, json.RawMessage, error) {
-	var s struct {
-		Properties map[string]json.RawMessage `json:"properties"`
-	}
-	if err := json.Unmarshal(schema, &s); err != nil {
-		return nil, nil, errors.New("invalid arguments: the tool has no readable input schema")
-	}
-	args := map[string]any{}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return args, json.RawMessage("{}"), nil
-	}
-	malformed := errors.New("invalid arguments: malformed JSON")
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil, nil, errors.New("invalid arguments: expected a JSON object")
-	}
-	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			return nil, nil, malformed
-		}
-		key, ok := tok.(string)
-		if !ok {
-			return nil, nil, malformed
-		}
-		if _, known := s.Properties[key]; !known {
-			return nil, nil, fmt.Errorf("invalid arguments: unknown argument %q (argument names are case-sensitive)", key)
-		}
-		if _, dup := args[key]; dup {
-			return nil, nil, fmt.Errorf("invalid arguments: argument %q given more than once", key)
-		}
-		var v any
-		if err := dec.Decode(&v); err != nil {
-			return nil, nil, malformed
-		}
-		args[key] = v
-	}
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
-		return nil, nil, malformed
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, nil, malformed
-	}
-	canonical, err := json.Marshal(args)
-	if err != nil {
-		return nil, nil, malformed
-	}
-	return args, canonical, nil
 }

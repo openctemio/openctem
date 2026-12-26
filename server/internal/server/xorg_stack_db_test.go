@@ -16,6 +16,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -92,7 +93,7 @@ func newXOStack(t *testing.T) *xoStack {
 		"DB_PASSWORD": pw, "DB_NAME": strings.TrimPrefix(u.Path, "/"), "DB_SSLMODE": u.Query().Get("sslmode"),
 		"REDIS_HOST": redisHost, "REDIS_PORT": redisPort,
 		"APP_ENCRYPTION_KEY": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		"AUTH_COOKIE_SECURE": "false", "SMTP_BASE_URL": "http://localhost:3000", "LOG_LEVEL": "error",
+		"AUTH_COOKIE_SECURE": "false", "SMTP_BASE_URL": "http://localhost:3000", "LOG_LEVEL": cmp.Or(os.Getenv("XO_LOG_LEVEL"), "error"),
 	} {
 		t.Setenv(k, v)
 	}

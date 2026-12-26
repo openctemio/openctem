@@ -119,6 +119,8 @@ type AuthRequest struct {
 	RequesterUserAgent string
 	CreatedAt          time.Time
 	ExpiresAt          time.Time
+	// SecondFactor is what the approving session proved (mfa.Proof…).
+	SecondFactor string
 }
 
 // Grant is what one person allowed one client to do in one organization.
@@ -135,6 +137,11 @@ type Grant struct {
 	ExpiresAt     time.Time
 	RevokedAt     *time.Time
 	RevokedReason string
+	// Superseded: the person's sign-in credentials changed after they
+	// approved the grant. Set by GetGrantByToken.
+	Superseded bool
+	// SecondFactor is what the approving session proved (mfa.Proof…).
+	SecondFactor string
 	// DPoPJKT is the thumbprint of the client key the grant is bound to
 	// (RFC 9449), or "" for a bearer grant.
 	DPoPJKT string
@@ -172,7 +179,7 @@ func MaxLifetime(fullData bool) time.Duration {
 
 // Active reports whether the grant can still be used at now.
 func (g *Grant) Active(now time.Time) bool {
-	return g.RevokedAt == nil && now.Before(g.ExpiresAt) && g.Client.BlockedAt == nil
+	return g.RevokedAt == nil && !g.Superseded && now.Before(g.ExpiresAt) && g.Client.BlockedAt == nil
 }
 
 // TokenKind distinguishes access from refresh tokens.
@@ -200,6 +207,9 @@ const (
 	RevokedCodeReuse      = "code_reuse"
 	RevokedMembershipGone = "membership"
 	RevokedByPolicy       = "policy"
+	// RevokedNoSecondFactor: the organization requires two-factor sign-in
+	// and the approving session had none.
+	RevokedNoSecondFactor = "no_second_factor"
 	RevokedCredentials    = "credentials"
 )
 
@@ -251,7 +261,7 @@ type Repository interface {
 	// fullData records the person's choice to let the grant read all
 	// organization data. A device request has no code: codeHash is "" and
 	// the device code redeems the approval instead.
-	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, fullData bool, codeHash string, codeExpiresAt, now time.Time) error
+	ApproveRequest(ctx context.Context, id, userID, tenantID, clientRef shared.ID, granted []Scope, fullData bool, secondFactor, codeHash string, codeExpiresAt, now time.Time) error
 	// ClaimDeviceRequest binds the pending, unexpired device request whose
 	// user code hashes to userCodeHash to userID and returns it. A request
 	// claimed by someone else, or none, is ErrNotFound. A device request
@@ -259,18 +269,24 @@ type Repository interface {
 	ClaimDeviceRequest(ctx context.Context, userCodeHash string, userID shared.ID, now time.Time) (*AuthRequest, error)
 	// PollDeviceCode records a poll of the device code that hashes to
 	// deviceCodeHash at now, atomically: a poll before the interval passed
-	// grows the interval by DeviceSlowDownStep; an approved request is
-	// moved to redeemed. The request is returned with every outcome. A code
+	// grows the interval by DeviceSlowDownStep; an approved request
+	// stays approved until RedeemRequest. The request is returned with every outcome. A code
 	// unknown, or issued to another client than clientID, is ErrNotFound.
 	PollDeviceCode(ctx context.Context, deviceCodeHash, clientID string, now time.Time) (*AuthRequest, DevicePoll, error)
 	// DenyRequest moves a pending request claimed by userID to denied.
 	DenyRequest(ctx context.Context, id, userID shared.ID, now time.Time) error
-	// RedeemCode atomically moves the approved request holding codeHash to
-	// redeemed and returns it. A request already redeemed is returned with
-	// ErrCodeReused; no request is ErrNotFound.
-	RedeemCode(ctx context.Context, codeHash string, now time.Time) (*AuthRequest, error)
-	// CreateGrant stores the grant, its first tokens and links the request.
-	CreateGrant(ctx context.Context, g *Grant, requestID shared.ID, tokens ...Token) error
+	// GetApprovedCode returns the approved request holding codeHash while
+	// the code lives. A request already redeemed is returned with
+	// ErrCodeReused; no request, or an expired code, is ErrNotFound.
+	GetApprovedCode(ctx context.Context, codeHash string, now time.Time) (*AuthRequest, error)
+	// RedeemRequest marks the approved request redeemed and stores the grant
+	// it gives with its first tokens, in one transaction. A request that is
+	// no longer approved, or was approved before the person's credentials
+	// last changed, is ErrCodeReused, and nothing is stored.
+	RedeemRequest(ctx context.Context, requestID shared.ID, g *Grant, tokens ...Token) error
+	// SpendRequest marks an approved request redeemed without a grant: a
+	// refused exchange uses the code up.
+	SpendRequest(ctx context.Context, tenantID *shared.ID, requestID shared.ID) error
 
 	// GetGrantByToken returns the grant of an unexpired token of kind, with
 	// its client. A refresh token already rotated is returned with
@@ -285,7 +301,8 @@ type Repository interface {
 	// RevokeGrantsByUser revokes every live grant of the user in EVERY
 	// organization, deletes their tokens and cancels the user's pending or
 	// approved authorization requests (an approved code must not be
-	// redeemed after a credential change). It touches only that user. It
+	// redeemed after a credential change), and records the moment, so that
+	// a redemption under way is refused. It touches only that user. It
 	// returns the number of grants revoked.
 	RevokeGrantsByUser(ctx context.Context, userID shared.ID, reason string, now time.Time) (int, error)
 	// SetGrantScoped turns a live grant that may read all organization
