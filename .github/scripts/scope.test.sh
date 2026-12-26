@@ -24,6 +24,8 @@ echo 'runs: { using: composite }' > "$d/.github/actions/go-cache/action.yml"
 echo 'version: 2' > "$d/.github/dependabot.yml"
 echo x > "$d/README.md"
 printf 'web/src/\nweb/console/src/\n' > "$d/.github/api-reads-web.txt"
+mkdir -p "$d/web/console/src"
+printf "import { a } from '@/features/shared/a'\nimport { P } from '@/app/providers'\n" > "$d/web/console/src/page.tsx"
 git -C "$d" add -A; git -C "$d" commit -qm base
 base="$(git -C "$d" rev-parse HEAD)"
 git -C "$d" remote add origin "$d"
@@ -82,11 +84,26 @@ expect "a web source file a Go test reads" merge_group "$A" "web_reads=true api_
 expect "a console source file a Go test reads" pull_request "$A" "web_reads=true" web/console/src/app/x.tsx
 expect "a web file no Go test reads" merge_group "$A" "web_reads=false" web/package-lock.json web/e2e/specs/a.spec.ts
 expect "a Go change alone reads no web file" merge_group "$A" "web_reads=false api_code=true" server/internal/x.go
-expect "schedule runs everything" schedule "$W" "api_code=true web_app=true web_e2e=true ci_self=true web_reads=true" README.md
+expect "a console page is the console" merge_group "$W" "console=true" web/console/src/app/x.tsx
+expect "a console page on a pull request" pull_request "$W" "console=true" web/console/src/app/x.tsx
+expect "a shared component is the console" merge_group "$W" "console=true" web/src/components/ui/button.tsx
+expect "a feature the console imports" merge_group "$W" "console=true" web/src/features/shared/a.ts
+expect "an app file the console imports" merge_group "$W" "console=true" web/src/app/providers.tsx
+expect "a feature it does not import" merge_group "$W" "console=false web_app=true" web/src/features/scans/a.ts
+expect "a feature whose name only starts the same" merge_group "$W" "console=false" web/src/features/shared-scans/a.ts
+expect "a page of the web app is not the console" merge_group "$W" "console=false" web/src/app/scans/page.tsx
+expect "a catalog is the console" merge_group "$W" "console=true" web/src/lib/i18n/dictionaries/vi/a.json
+expect "the shared page checks are the console" merge_group "$W" "console=true" web/e2e/helpers/page-anatomy.ts
+expect "a web spec is not the console" merge_group "$W" "console=false" web/e2e/specs/a.spec.ts
+expect "a unit test is not the console" merge_group "$W" "console=false" web/console/src/a.test.ts web/src/lib/__tests__/b.ts
+expect "a new dependency is the console" merge_group "$W" "console=true" web/package-lock.json
+expect "a build script of the console" merge_group "$W" "console=true" web/scripts/console-fonts.mjs
+expect "Go and docs are not the console" merge_group "$W" "console=false" server/internal/x.go web/console/e2e/README.md
+expect "schedule runs everything" schedule "$W" "console=true api_code=true web_app=true web_e2e=true ci_self=true web_reads=true" README.md
 
 # missing MG SHAs
 out="$(cd "$d" && GITHUB_OUTPUT=/dev/null GITHUB_EVENT_NAME=merge_group MG_BASE="" MG_HEAD="" WORKFLOW_FILE="$W" bash "$script")"
-if grep -q '^web_app=true' <<<"$out" && grep -q '^api_code=true' <<<"$out"; then
+if grep -q '^web_app=true' <<<"$out" && grep -q '^console=true' <<<"$out" && grep -q '^api_code=true' <<<"$out"; then
   echo "ok:   empty merge_group SHAs run everything"; pass=$((pass + 1))
 else
   echo "FAIL: empty merge_group SHAs run everything"; echo "$out"; failed=$((failed + 1))
