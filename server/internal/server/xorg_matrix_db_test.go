@@ -433,9 +433,8 @@ func TestCrossOrg_LastModelChange(t *testing.T) {
 		t.Errorf("B reads its own: %d %.300s", bs, bb)
 	}
 	// The organization's figures are for its administrators.
-	h.exec(`DELETE FROM user_roles WHERE tenant_id = $1`, h.tenantB.String())
-	h.exec(`UPDATE tenant_members SET role = 'member' WHERE tenant_id = $1`, h.tenantB.String())
-	if ms, mb := h.call(h.tokenB, http.MethodGet, path, nil); ms != http.StatusForbidden {
+	member := h.mintAs("member", h.userB, h.tenantB, h.slugB, h.sessionB)
+	if ms, mb := h.call(member, http.MethodGet, path, nil); ms != http.StatusForbidden {
 		t.Errorf("a member reads it: %d %.300s, want 403", ms, mb)
 	}
 }

@@ -210,8 +210,14 @@ func (h *xoStack) freshProof() {
 
 func (h *xoStack) mint(user, tenant shared.ID, slug, session string) string {
 	h.t.Helper()
-	tok, err := h.gen.GenerateTenantScopedAccessToken(user.String(), user.String()+"@xo.test", "xo owner", session,
-		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: "owner"}, true, 0, "password")
+	return h.mintAs("owner", user, tenant, slug, session)
+}
+
+// mintAs is mint for a team role; only owner and admin tokens are administrators.
+func (h *xoStack) mintAs(role string, user, tenant shared.ID, slug, session string) string {
+	h.t.Helper()
+	tok, err := h.gen.GenerateTenantScopedAccessToken(user.String(), user.String()+"@xo.test", "xo "+role, session,
+		jwt.TenantMembership{TenantID: tenant.String(), TenantSlug: slug, Role: role}, role == "owner" || role == "admin", 0, "password")
 	if err != nil {
 		h.t.Fatalf("mint token: %v", err)
 	}
