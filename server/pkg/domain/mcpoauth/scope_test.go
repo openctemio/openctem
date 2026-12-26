@@ -87,19 +87,20 @@ func TestScopesFor(t *testing.T) {
 	if got := ScopesFor(string(permission.PentestRetestsRead)); !reflect.DeepEqual(got, []Scope{ScopePentestRead}) {
 		t.Fatalf("ScopesFor(pentest retests) = %v", got)
 	}
-	if got := ScopesFor(string(permission.FindingsComment)); len(got) != 1 || got[0] != ScopeFindingsComment {
-		t.Fatalf("ScopesFor(findings:comment) = %v, want the comment scope only", got)
+	if got := ScopesFor(string(permission.FindingsComment)); !reflect.DeepEqual(got, []Scope{ScopeFindingsComment, ScopeWork}) {
+		t.Fatalf("ScopesFor(findings:comment) = %v, want the comment and the work scope", got)
 	}
-	// findings:write comes only with the proposal scope (its tools file
-	// requests another person decides; mcp_registry_test pins that only
-	// proposal or confirmed write tools need it). No scope grants severity.
-	if got := ScopesFor(string(permission.FindingsWrite)); len(got) != 1 || got[0] != ScopeFindingsPropose || !IsWrite(got[0]) {
-		t.Fatalf("ScopesFor(findings:write) = %v, want the proposal write scope only", got)
+	// findings:write comes only with the scopes that file and withdraw
+	// requests another person decides (mcp_registry_test pins the tools that
+	// need it). No scope grants severity.
+	requests := []Scope{ScopeFindingsPropose, ScopeWork}
+	if got := ScopesFor(string(permission.FindingsWrite)); !reflect.DeepEqual(got, requests) || !IsWrite(got[0]) || !IsWrite(got[1]) {
+		t.Fatalf("ScopesFor(findings:write) = %v, want %v", got, requests)
 	}
 	// Whoever may only ask for a decision gets the same scope, as the REST
 	// request route takes either permission.
-	if got := ScopesFor(string(permission.FindingsRequest)); len(got) != 1 || got[0] != ScopeFindingsPropose {
-		t.Fatalf("ScopesFor(findings:request) = %v, want the proposal write scope only", got)
+	if got := ScopesFor(string(permission.FindingsRequest)); !reflect.DeepEqual(got, requests) {
+		t.Fatalf("ScopesFor(findings:request) = %v, want %v", got, requests)
 	}
 	if got := Permissions([]Scope{ScopeFindingsPropose}); !reflect.DeepEqual(got, []string{"findings:request", "findings:write"}) {
 		t.Fatalf("the proposal scope stands for %v", got)
