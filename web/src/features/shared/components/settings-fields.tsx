@@ -26,8 +26,8 @@ import { FIELD_CONTROL, FIELD_LAYOUT } from './forms/field-layout'
  * - `SettingsFieldGrid` + `SettingsField`: text fields with the label above,
  *   two equal halves of the row; a field alone on its line takes the line.
  *
- * The section owns the edges ("Page widths"): every field, value and control
- * ends where the section ends. A value that is short on purpose (a port, a
+ * The section owns the edges ("Page widths"): every field ends where
+ * the section ends. A value that is short on purpose (a port, a
  * number of days) says so with `w-field-short`.
  *
  * Controls are the kit's (`Input`, `SelectTrigger`, `Button`) at the kit's
@@ -111,10 +111,12 @@ export function SettingsRow({
         'min-w-0 py-3.5 @[45rem]:grid @[45rem]:items-center',
         besideOnPhone ? SETTINGS_ROW_BESIDE : 'flex flex-col gap-3',
         // A field or select takes the second half of the row, the same half a
-        // `SettingsFieldGrid` gives it; a switch or a button ends the row.
+        // `SettingsFieldGrid` gives it. Beside any other control the text
+        // stops at 52rem on a very wide row (80rem) and the control stands
+        // right after it, so a switch stays near its label.
         wide
           ? '@[45rem]:grid-cols-2 @[45rem]:gap-x-4'
-          : '@[45rem]:grid-cols-[minmax(0,1fr)_auto] @[45rem]:gap-x-8',
+          : '@[45rem]:grid-cols-[minmax(0,1fr)_auto] @[45rem]:gap-x-8 @[80rem]:grid-cols-[minmax(0,52rem)_auto] @[80rem]:justify-start',
         className
       )}
     >

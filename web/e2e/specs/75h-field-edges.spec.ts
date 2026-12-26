@@ -73,7 +73,7 @@ for (const route of PAGES) {
       await page.setViewportSize({ width, height: 900 })
       expect
         .soft(kept(route, await findFieldEdges(page)), `${route} at ${width} px`)
-        .toEqual({ endGap: [], controlGap: [], tooLong: [] })
+        .toEqual({ endGap: [], tooLong: [] })
     }
     await page.setViewportSize({ width: 390, height: 844 })
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -90,7 +90,6 @@ for (const [route, button] of DIALOGS) {
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(await findFieldEdges(page, '[role=dialog]')).toEqual({
       endGap: [],
-      controlGap: [],
       tooLong: [],
     })
   })

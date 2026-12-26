@@ -10,9 +10,6 @@ import type { Page } from '@playwright/test'
  *               its own, or a field grid with an empty column at its end.
  *               A line reads `"Website" ends 497 px before its section
  *               (607 of 1104 px)`
- *   controlGap  a settings row whose control (a switch, a button, a select)
- *               stops before the row's end: beside one that reaches it, the
- *               two do not line up
  *   tooLong     a field alone on its line longer than 60rem, or one of a pair
  *               longer than 70rem (only on a 2560 px window): a form that wide
  *               pairs its fields or sets the label beside the control. Not a
@@ -29,7 +26,6 @@ import type { Page } from '@playwright/test'
  */
 export interface FieldEdges {
   endGap: string[]
-  controlGap: string[]
   tooLong: string[]
 }
 
@@ -60,7 +56,7 @@ export const FIELD_EDGE_EXCEPTIONS: Record<string, { field: string; reason: stri
 export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldEdges> {
   return page.evaluate(
     ([scope, OWNER, LONGEST]) => {
-      const out = { endGap: [] as string[], controlGap: [] as string[], tooLong: [] as string[] }
+      const out = { endGap: [] as string[], tooLong: [] as string[] }
       const root = document.querySelector(scope)
       if (!root) return out
       const shown = (e: Element) => {
@@ -181,24 +177,6 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         out.endGap.push(
           `"${nameOf(f)}" ends ${Math.round(gap)} px before its ${owner.getAttribute('data-slot') ?? owner.tagName.toLowerCase()} (${Math.round(box.right - edge.left)} of ${Math.round(edge.right - edge.left)} px)`
         )
-      }
-
-      for (const row of Array.from(root.querySelectorAll('[data-slot=settings-row]'))) {
-        const control = row.children[row.childElementCount - 1]
-        if (row.childElementCount < 2 || !shown(row) || control.querySelector(SHORT)) continue
-        // A value shown as text starts with the fields above and below it.
-        const parts = Array.from(control.querySelectorAll('*')).filter(shown)
-        if (!parts.some((p) => p.matches(`${FIELD},button,a[data-slot=button],[role=switch]`)))
-          continue
-        // Under its text (a phone, the logo's buttons), not beside it.
-        if (control.getBoundingClientRect().top >= row.children[0].getBoundingClientRect().bottom)
-          continue
-        const gap =
-          content(row).right - Math.max(...parts.map((p) => p.getBoundingClientRect().right))
-        if (gap > 2)
-          out.controlGap.push(
-            `the control of "${(row.children[0].textContent ?? '').trim().slice(0, 40)}" ends ${Math.round(gap)} px before its row`
-          )
       }
       return out
     },

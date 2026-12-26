@@ -27,9 +27,9 @@ One main button, one row of tabs, the full width for the main content. Details o
 over the page when asked for. We never squeeze a second thing in beside the first.
 
 Full width means both edges. The section, card or dialog owns them, and what stands in
-it starts and ends there: a field, a table, a button at the end of a row. Room on a
-wide screen is used by columns (the heading beside its fields, two fields in halves),
-never by an empty strip at the end, a yard-long field, larger text or extra cards.
+it starts and ends there: a field, a table. Room on a wide screen is used by columns
+(the heading beside its fields, two fields in halves), never by an empty strip at the
+end, a yard-long field, larger text or extra cards.
 
 _Ask: what can go one step away without anybody missing it? Do all fields end at one edge?_
 

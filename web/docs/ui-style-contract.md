@@ -208,8 +208,7 @@ frame. The rules are in `src/app/globals.css` ("Page widths"); no page sets a
     alone on a row of 60rem or more, the label and the help take the first half
     and the control the second. A form that lays out its own fields pairs them
     (`@[60rem]:grid-cols-2`).
-  - A setting's switch, button or value action ends at the row's end; the
-    field or select of a `wide` row takes the second half.
+  - The field or select of a `wide` settings row takes the second half.
   - The help under a field is as wide as the field.
   - Read-only label and value rows use `PropertyRows`: two columns of rows in
     each group once it is 42rem wide. The groups stay one below the other;

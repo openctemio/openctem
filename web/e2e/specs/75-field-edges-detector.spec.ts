@@ -3,8 +3,8 @@ import { findFieldEdges } from '../helpers/field-edges'
 
 /**
  * Self-test of helpers/field-edges.ts: it flags the shapes the settings pages
- * had (a capped field, a grid with an empty column at its end, a control in
- * the middle of its row) and stays quiet for the right layout.
+ * had (a capped field, a grid with an empty column at its end) and
+ * stays quiet for the right layout.
  */
 async function at(page: Page, body: string, width = 1104) {
   await page.setViewportSize({ width: width + 336, height: 900 })
@@ -43,20 +43,10 @@ test.describe('field edges detector', { tag: ['@shell'] }, () => {
     expect(found.endGap).toHaveLength(1)
   })
 
-  test('flags a row whose control stands in the middle', async ({ page }) => {
-    const found = await at(
-      page,
-      `<div data-slot="settings-row" style="display:grid;grid-template-columns:600px auto;justify-content:start"><div>Logo</div><div><button>Upload logo</button></div></div>`
-    )
-    expect(found.controlGap).toHaveLength(1)
-    expect(found.controlGap[0]).toContain('the control of "Logo" ends')
-  })
-
   test('flags a field longer than 60rem, also when its edges are right', async ({ page }) => {
     const found = await at(page, field('Address'), 1500)
     expect(found).toEqual({
       endGap: [],
-      controlGap: [],
       tooLong: ['"Address" is 1500 px long'],
     })
   })
@@ -81,7 +71,7 @@ test.describe('field edges detector', { tag: ['@shell'] }, () => {
       `<div><label for="t">Targets</label><div style="${box}"><input id="t"></div></div>`,
       900
     )
-    expect(found).toEqual({ endGap: [], controlGap: [], tooLong: [] })
+    expect(found).toEqual({ endGap: [], tooLong: [] })
   })
 
   test('is quiet for halves, full rows and a button beside the field', async ({ page }) => {
@@ -92,7 +82,7 @@ test.describe('field edges detector', { tag: ['@shell'] }, () => {
        <div data-slot="settings-row" style="display:flex;justify-content:space-between"><div>Logo</div><div><button>Upload logo</button></div></div>`,
       960
     )
-    expect(found).toEqual({ endGap: [], controlGap: [], tooLong: [] })
+    expect(found).toEqual({ endGap: [], tooLong: [] })
   })
 
   test('is quiet for a value that is short on purpose, and for a toolbar', async ({ page }) => {
