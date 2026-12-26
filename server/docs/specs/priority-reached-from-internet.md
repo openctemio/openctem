@@ -62,7 +62,7 @@ follows the same rule, and the change of rule is fair to the people who get the 
 | R5, R6 | `TestApplyBatch_ModelChange` |
 | R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_SummaryWaitsForAll` |
 | R9 | `TestUpgradeNotice` |
-| R10 | `TestScoringChangeAssets`, `last-model-change-section.test.tsx` |
+| R10 | `TestScoringChangeAssets`, `TestCrossOrg_LastModelChange`, `last-model-change-section.test.tsx` |
 
 ## Not in this change
 

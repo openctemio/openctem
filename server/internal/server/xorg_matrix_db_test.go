@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/domain/scoring"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -407,4 +408,38 @@ func TestCrossOrg_Matrix_Branches(t *testing.T) {
 		cases[i].area = "detail"
 	}
 	xoRunMatrix(t, cases)
+}
+
+// What a new priority model changed names assets: only a member of the
+// organization reads them, and the address of another one says nothing.
+func TestCrossOrg_LastModelChange(t *testing.T) {
+	h := newXOStack(t)
+	asset := h.assetA()
+	h.seedFinding(h.tenantA, asset)
+	h.exec(`UPDATE assets SET exposure = 'private', is_internet_accessible = true WHERE id = $1`, asset)
+	h.exec(`INSERT INTO scoring_changes (kind, source, model_version, summary) SELECT 'finding_priority', 'platform_model', $1::int, 'xo'
+		WHERE NOT EXISTS (SELECT 1 FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $1::int)`,
+		scoring.PriorityModelVersion)
+	h.exec(`INSERT INTO scoring_change_impacts (scoring_change_id, tenant_id, findings_changed)
+		SELECT id, $1, 1 FROM scoring_changes WHERE kind = 'finding_priority' AND source = 'platform_model' AND model_version = $2`,
+		h.tenantA.String(), scoring.PriorityModelVersion)
+	path := func(tenant string) string {
+		return "/api/v1/tenants/" + tenant + "/settings/risk-scoring/last-model-change"
+	}
+
+	as, ab := h.call(h.tokenA, http.MethodGet, path(h.tenantA.String()), nil)
+	if as != http.StatusOK || !strings.Contains(ab, asset) {
+		t.Fatalf("control: A reads its own change: %d %.300s", as, ab)
+	}
+	vs, vb := h.call(h.tokenB, http.MethodGet, path(h.tenantA.String()), nil)
+	us, ub := h.call(h.tokenB, http.MethodGet, path(shared.NewID().String()), nil)
+	if vs/100 == 2 || strings.Contains(vb, xoMarker) || strings.Contains(vb, asset) {
+		t.Errorf("B with A's organization: %d %.300s", vs, vb)
+	}
+	if vs != us || xoNormalize(vb) != xoNormalize(ub) {
+		t.Errorf("A's organization answered %d %.200s, an unknown one %d %.200s: B must not tell them apart", vs, vb, us, ub)
+	}
+	if bs, bb := h.call(h.tokenB, http.MethodGet, path(h.tenantB.String()), nil); bs != http.StatusOK || strings.Contains(bb, asset) {
+		t.Errorf("B reads its own: %d %.300s", bs, bb)
+	}
 }
