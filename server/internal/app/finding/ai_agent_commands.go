@@ -68,7 +68,7 @@ func (c AIAgentCommands) RequestFalsePositive(ctx context.Context, tenantID, fin
 	_, err := c.Findings.RequestApproval(ctx, RequestApprovalInput{
 		TenantID: tenantID.String(), FindingID: findingID.String(),
 		RequestedStatus: string(vulnerability.FindingStatusFalsePositive), Justification: justification,
-		RequestedBy: actorID.String(), ClosureReason: aiFalsePositiveReason, CanApprove: false,
+		RequestedBy: actorID.String(), ClosureReason: aiFalsePositiveReason, CanApprove: false, WrittenByAI: true,
 	})
 	return err
 }
