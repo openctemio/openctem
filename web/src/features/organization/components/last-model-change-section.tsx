@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
+import { TEXT_LINK_CLASS } from '@/components/ui/text-link-class'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExposureBadge } from '@/features/assets/components/classification-badges'
 import { OpenFindingsCell } from '@/features/assets/components/service-cells'
@@ -19,7 +20,7 @@ import {
   type MetricStripItem,
 } from '@/features/shared'
 import type { PriorityClass } from '@/lib/priority-colors'
-import { formatDate } from '@/lib/app-locale'
+import { formatDate, formatNumber } from '@/lib/app-locale'
 import { useLastModelChange } from '../api/use-last-model-change'
 import type { LastModelChangeResponse } from '../types/settings.types'
 
@@ -111,7 +112,13 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
     {
       key: 'p0',
       label: t('riskScore.modelChange.p0', 'New P0'),
-      value: change.raised_to_p0,
+      // The one figure of the row with a list, so it looks like a link at rest.
+      value:
+        change.raised_to_p0 > 0 ? (
+          <span className={TEXT_LINK_CLASS.inline}>{formatNumber(change.raised_to_p0)}</span>
+        ) : (
+          0
+        ),
       href: change.raised_to_p0 > 0 ? `/findings?${p0Query}` : undefined,
     },
     {

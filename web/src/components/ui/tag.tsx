@@ -96,7 +96,8 @@ export function Tag({
     title ?? (typeof label === 'string' ? (scope ? `${scope}: ${label}` : label) : undefined)
   const text = (
     <span
-      className={cn('min-w-0 truncate', level === 4 && 'font-semibold')}
+      // The padding keeps descenders and Vietnamese marks clear of the clip.
+      className={cn('-my-0.5 min-w-0 truncate py-0.5', level === 4 && 'font-semibold')}
       data-slot="tag-label"
       title={tooltip}
     >
