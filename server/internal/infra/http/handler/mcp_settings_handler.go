@@ -22,7 +22,7 @@ import (
 type MCPSettingsStore interface {
 	GetMCPSettings(ctx context.Context, tenantID string) (*tenant.MCPSettings, error)
 	UpdateMCPSettings(ctx context.Context, tenantID string, ms tenant.MCPSettings, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
-	SetMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
+	UpdateMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error)
 }
 
 // MCPSettingsHandler serves /api/v1/mcp-access/settings: the organization's
@@ -216,7 +216,7 @@ func (h *MCPSettingsHandler) StopFindingDetails(w http.ResponseWriter, r *http.R
 }
 
 func (h *MCPSettingsHandler) setFindingDetails(w http.ResponseWriter, r *http.Request, on bool) {
-	saved, err := h.store.SetMCPFindingDetails(r.Context(), middleware.GetTenantID(r.Context()), on, mcpSettingsActor(r))
+	saved, err := h.store.UpdateMCPFindingDetails(r.Context(), middleware.GetTenantID(r.Context()), on, mcpSettingsActor(r))
 	h.saved(w, saved, err)
 }
 

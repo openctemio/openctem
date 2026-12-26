@@ -3250,11 +3250,11 @@ func (s *TenantService) UpdateMCPSettings(
 	return &out, nil
 }
 
-// SetMCPFindingDetails turns on or off that verified AI applications may read
+// UpdateMCPFindingDetails turns on or off that verified AI applications may read
 // the description, place and evidence of findings. Turning it on asks every
 // person again: a connection allowed under an earlier switch does not count.
 // A switch that already is that way stays as it is.
-func (s *TenantService) SetMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
+func (s *TenantService) UpdateMCPFindingDetails(ctx context.Context, tenantID string, on bool, actx auditapp.AuditContext) (*tenantdom.MCPSettings, error) {
 	changed := false
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionMCP, func(t *tenantdom.Tenant) error {
 		changed = (t.TypedSettings().MCP.FindingDetails != nil) != on

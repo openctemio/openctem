@@ -25,7 +25,7 @@ func (m *memMCPSettings) UpdateMCPSettings(_ context.Context, _ string, s tenant
 	return &s, nil
 }
 
-func (m *memMCPSettings) SetMCPFindingDetails(_ context.Context, _ string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error) {
+func (m *memMCPSettings) UpdateMCPFindingDetails(_ context.Context, _ string, on bool, actx auditapp.AuditContext) (*tenant.MCPSettings, error) {
 	m.s.FindingDetails = nil
 	if on {
 		m.s.FindingDetails = &tenant.MCPFindingDetails{At: time.Now(), By: actx.ActorID}
