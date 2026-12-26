@@ -142,9 +142,6 @@ The scope `mcp:findings.propose` stands for both permissions. Its text on the co
 | R10 to R13 | `internal/infra/http/handler`: `TestGetFindingReadsNoPartOfAHiddenFinding`, `TestGetFindingNamesWhatItLeavesOut`, `TestGetFindingKeepsTheRestWhenAPartFails` |
 | R14, R15 | `internal/server`: `TestMCP_ListFindingsCountsWhatThePageLeavesOut`; `internal/infra/http/handler`: `TestListFindingsHasThePageDefaultsForAConnectedApplication` |
 | R16, R17, R18 | `internal/server`: `TestMCP_MyWorkEqualsTheInbox`; `internal/infra/http/handler`: `TestMyWorkSince` |
-<<<<<<< HEAD
 | R19, R20, R21 | `internal/server`: `TestMCP_TasksStayInsideWhatTheCallerMayRead`, `TestMCP_TasksHaveTheirOwnScope`; `internal/infra/http/handler`: `TestListTasksArguments` |
 | R22, R23 | `internal/server`: `TestMCP_StatusOfARequest`, `TestMCP_StatusOfAConfirmationIsForItsConnection` |
 | R24, R25 | `internal/infra/http/handler`: `TestNegotiateProtocol`, `TestProtocolHeader` |
-||||||| 2a4d3e997c
->>>>>>> feat/mcp-read-work
