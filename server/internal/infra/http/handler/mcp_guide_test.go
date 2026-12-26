@@ -226,7 +226,7 @@ func TestSkillsDownload(t *testing.T) {
 	h := NewMCPSkillsHandler(logger.NewNop())
 	get := func(query string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		h.Download(rec, httptest.NewRequest(http.MethodGet, "/api/v1/mcp-access/skills"+query, nil))
+		h.Download(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/mcp-access/skills"+query, nil))
 		return rec
 	}
 	for query, root := range map[string]string{"": skillpack.ZipRoot, "?skill=openctem-check-cve": "openctem-check-cve"} {

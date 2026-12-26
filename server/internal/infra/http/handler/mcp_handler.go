@@ -350,7 +350,7 @@ func (h *MCPHandler) initializeResult() map[string]any {
 		},
 		"serverInfo": map[string]any{
 			"name":    "openctem-mcp",
-			"version": version.Get().Version,
+			"version": version.Get().Version, //nolint:goconst // a field of the protocol
 		},
 		// The first 512 characters are all some applications show the model.
 		"instructions": "Before a job, read its guide with get_guide: what needs me today, do we have this CVE. " +

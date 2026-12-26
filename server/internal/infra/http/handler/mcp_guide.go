@@ -59,13 +59,12 @@ func guideSchema() json.RawMessage {
 	for _, s := range skillpack.Default.Skills {
 		names = append(names, s.Name)
 	}
-	b, err := json.Marshal(map[string]any{"type": "object", "properties": map[string]any{
-		"name": map[string]any{"type": "string", "enum": names, "description": "the guide to read; leave it out for the list"},
-	}})
+	enum, err := json.Marshal(names)
 	if err != nil {
-		panic(err) // names from the embedded package always encode
+		panic(err) // a list of strings always encodes
 	}
-	return b
+	return json.RawMessage(`{"type":"object","properties":{"name":{"type":"string","enum":` + string(enum) +
+		`,"description":"the guide to read; leave it out for the list"}}}`)
 }
 
 // buildGuideTools are the tools without a permission: every connection may
@@ -119,7 +118,7 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]any{"organization": org.Name()}
+	names := map[string]any{"organization": org.Name()} //nolint:goconst // a field of the answer, not a scope
 	if id := actingUser(ctx); id != "" {
 		person, err := h.people.GetProfile(ctx, id)
 		if err != nil {
@@ -131,7 +130,7 @@ func (h *MCPHandler) toolAboutConnection(ctx context.Context, tenantID string, r
 	if p := middleware.GetMCPPrincipal(ctx); p != nil {
 		signIn = "application"
 	} else if middleware.IsDelegatedCredential(ctx) {
-		signIn = "api_key"
+		signIn = middleware.AuthProviderAPIKey
 	}
 	meta := map[string]any{
 		"sign_in":        signIn,
