@@ -135,6 +135,30 @@ func TestRead_ClosedKindsAreNotRead(t *testing.T) {
 	}
 }
 
+// Whatever its source, a finding of a campaign gives nothing here.
+func TestRead_FindingOfACampaign(t *testing.T) {
+	f, id := finding(t, vulnerability.FindingSourceSAST), shared.NewID()
+	f.SetPentestCampaignID(&id)
+	if d := read(t, f, exchange("x")); len(d.Sent()) != 0 || d.reason("description") != ReasonNotShared {
+		t.Errorf("%+v", d)
+	}
+}
+
+// The line of a leaked secret holds the secret: neither the line nor any text
+// about it leaves, whichever scanner found it.
+func TestRead_NoCodeOfASecret(t *testing.T) {
+	bySource, byType := finding(t, vulnerability.FindingSourceSecret), finding(t, vulnerability.FindingSourceSAST)
+	byType.SetFindingType(vulnerability.FindingTypeSecret)
+	for name, f := range map[string]*vulnerability.Finding{"source": bySource, "type": byType} {
+		f.SetSnippet("password = " + login)
+		f.SetDescription("found " + login)
+		d := read(t, f, exchange(login))
+		if d.Evidence != nil || strings.Contains(d.all(), login) || d.reason("evidence") != ReasonSecretFinding || d.Location == nil {
+			t.Errorf("%s: %+v", name, d)
+		}
+	}
+}
+
 func TestRead_OnlyWhatWasAskedFor(t *testing.T) {
 	f := finding(t, vulnerability.FindingSourceDAST)
 	st := &store{rec: exchange("x")}
@@ -160,6 +184,21 @@ func TestRead_NoLoginData(t *testing.T) {
 		if strings.Contains(text, bad) {
 			t.Errorf("%q left: %s", bad, text)
 		}
+	}
+}
+
+// The words of a person who closed the finding go with the description, cleaned.
+func TestRead_ClosingNote(t *testing.T) {
+	f := finding(t, vulnerability.FindingSourceDAST)
+	if err := f.TransitionStatus(vulnerability.FindingStatusFalsePositive, "Checked by anna.example@example.com, password="+login, nil); err != nil {
+		t.Fatal(err)
+	}
+	if d := read(t, f, evidencedom.ForAI{}, PartLocation); d.ClosingNote != "" {
+		t.Errorf("not asked for: %q", d.ClosingNote)
+	}
+	d := read(t, f, evidencedom.ForAI{}, PartDescription)
+	if !strings.Contains(d.ClosingNote, "Checked by") || strings.Contains(d.ClosingNote, login) || strings.Contains(d.ClosingNote, "anna.example@") {
+		t.Errorf("closing note: %q", d.ClosingNote)
 	}
 }
 

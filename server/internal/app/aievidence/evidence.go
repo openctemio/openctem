@@ -180,6 +180,17 @@ func (s *Service) Stored(ctx context.Context, findings []*vulnerability.Finding,
 	return s.build(ctx, tenantID, findings, aipolicy.ClassRestricted, hosts)
 }
 
+// ForOutside returns the cleaned text for an AI application that is no
+// connection of the platform. The caller has checked, for this call, that the
+// organization and the person allow it and that the person may read f.
+func ForOutside(ctx context.Context, store Store, f *vulnerability.Finding) (Evidence, error) {
+	if f == nil {
+		return Evidence{}, fmt.Errorf("%w: no finding", shared.ErrValidation)
+	}
+	out, err := NewService(store, nil).build(ctx, f.TenantID(), []*vulnerability.Finding{f}, aipolicy.ClassRestricted, nil)
+	return out[f.ID()], err
+}
+
 func oneTenant(findings []*vulnerability.Finding) (shared.ID, error) {
 	if len(findings) > MaxFindings {
 		return shared.ID{}, fmt.Errorf("%w: at most %d findings", shared.ErrValidation, MaxFindings)
