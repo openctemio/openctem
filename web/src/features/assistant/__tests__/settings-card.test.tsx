@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SWRConfig, useSWRConfig } from 'swr'
 
 const get = vi.fn()
@@ -39,12 +39,15 @@ async function show(props: { canEdit?: boolean; ownProvider?: boolean } = {}) {
 }
 
 /** Reads the settings again, as the page does when it gets the focus back. */
-let readAgain: () => Promise<unknown>
 function Reader() {
   const { mutate } = useSWRConfig()
-  readAgain = () => mutate('/api/v1/organization/settings/ai/assistant')
-  return null
+  return (
+    <button onClick={() => void mutate('/api/v1/organization/settings/ai/assistant')}>
+      Read again
+    </button>
+  )
 }
+const readAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
 
 const save = () => screen.queryByRole('button', { name: /save/i })
 
@@ -91,9 +94,9 @@ describe('AssistantSettingsCard', () => {
     const hourly = screen.getByLabelText('Questions an hour')
     fireEvent.change(hourly, { target: { value: '10' } })
     get.mockResolvedValue({ ...STORED, enabled: true, hourly_limit: 50, daily_limit: 90 })
-    await act(() => readAgain())
+    readAgain()
+    await waitFor(() => expect(screen.getByLabelText('Questions a day')).toHaveValue(90))
     expect(hourly).toHaveValue(10)
-    expect(screen.getByLabelText('Questions a day')).toHaveValue(90)
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     // What the other one turned on or off is not turned back by this save.
     fireEvent.click(save()!)
@@ -114,8 +117,8 @@ describe('AssistantSettingsCard', () => {
     fireEvent.change(hourly, { target: { value: '10' } })
     fireEvent.change(hourly, { target: { value: '30' } })
     get.mockResolvedValue({ ...STORED, hourly_limit: 50 })
-    await act(() => readAgain())
-    expect(hourly).toHaveValue(50)
+    readAgain()
+    await waitFor(() => expect(hourly).toHaveValue(50))
     expect(save()).toBeNull()
   })
 
