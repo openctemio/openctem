@@ -231,52 +231,52 @@ function PreviewPanel({
             {t('assetSources.preview.run', 'Preview')}
           </Button>
         </div>
-        {result && (
-          <div className="space-y-2" data-testid="preview-result">
-            <p className="text-sm">
-              {t(
-                'assetSources.preview.summary',
-                '{assets} of {scanned} assets would change ({values} values). {conflicts} conflicts.',
-                {
-                  assets: result.changed_assets,
-                  scanned: result.scanned_assets,
-                  values: result.changed_values,
-                  conflicts: result.conflicts,
-                }
-              )}
-            </p>
-            {result.truncated && (
-              <p className="text-xs text-muted-foreground">
-                {t('assetSources.preview.truncated', 'Only the first 5000 assets were checked.')}
-              </p>
-            )}
-            {result.samples.length > 0 && (
-              <ul className="divide-y rounded-md border text-sm">
-                {result.samples.map((s) => (
-                  <li
-                    key={`${s.asset_id}-${s.attribute}`}
-                    className="flex flex-wrap items-center gap-2 px-2 py-1.5"
-                  >
-                    <span className="font-medium">{s.asset_name}</span>
-                    <span className="text-muted-foreground">
-                      {t(`assetSources.attribute.${s.attribute}`, ATTRIBUTE_LABEL[s.attribute])}
-                    </span>
-                    <span>
-                      {displayValue(s.current)} → {displayValue(s.next)}
-                    </span>
-                    <Badge variant="outline">{s.next_source}</Badge>
-                    {s.conflict && (
-                      <Badge variant="outline" className="border-warning text-warning">
-                        {t('assetSources.conflict', 'Sources disagree')}
-                      </Badge>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </SettingsBlock>
+      {result && (
+        <SettingsBlock divider={false} className="gap-2" testId="preview-result">
+          <p className="text-sm">
+            {t(
+              'assetSources.preview.summary',
+              '{assets} of {scanned} assets would change ({values} values). {conflicts} conflicts.',
+              {
+                assets: result.changed_assets,
+                scanned: result.scanned_assets,
+                values: result.changed_values,
+                conflicts: result.conflicts,
+              }
+            )}
+          </p>
+          {result.truncated && (
+            <p className="text-xs text-muted-foreground">
+              {t('assetSources.preview.truncated', 'Only the first 5000 assets were checked.')}
+            </p>
+          )}
+          {result.samples.length > 0 && (
+            <ul className="divide-y rounded-md border text-sm">
+              {result.samples.map((s) => (
+                <li
+                  key={`${s.asset_id}-${s.attribute}`}
+                  className="flex flex-wrap items-center gap-2 px-2 py-1.5"
+                >
+                  <span className="font-medium">{s.asset_name}</span>
+                  <span className="text-muted-foreground">
+                    {t(`assetSources.attribute.${s.attribute}`, ATTRIBUTE_LABEL[s.attribute])}
+                  </span>
+                  <span>
+                    {displayValue(s.current)} → {displayValue(s.next)}
+                  </span>
+                  <Badge variant="outline">{s.next_source}</Badge>
+                  {s.conflict && (
+                    <Badge variant="outline" className="border-warning text-warning">
+                      {t('assetSources.conflict', 'Sources disagree')}
+                    </Badge>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsBlock>
+      )}
     </SettingsSection>
   )
 }

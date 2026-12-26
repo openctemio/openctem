@@ -31,7 +31,8 @@ on single pages:
   one line): title and explanation in 18rem at the start, the rows in the rest. Below
   that the title stands above the rows. A section whose rows are a table keeps its
   title above at every width: the table needs the whole width.
-- **R5. Very wide windows.** No field is longer than 60rem. A field alone on a row of
+- **R5. Very wide windows.** A field alone on its line is at most 60rem long, one of
+  a pair at most 70rem (a 2560 px window). A field alone on a row of
   60rem or more puts its label and help in the first half and the control in the
   second. The rows stop growing at 96rem and the title column takes the rest, so the
   page keeps the same two edges as every other page.

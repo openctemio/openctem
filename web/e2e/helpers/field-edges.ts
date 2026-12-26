@@ -13,6 +13,10 @@ import type { Page } from '@playwright/test'
  *   controlGap  a settings row whose control (a switch, a button, a select)
  *               stops before the row's end: beside one that reaches it, the
  *               two do not line up
+ *   tooLong     a field alone on its line longer than 60rem, or one of a pair
+ *               longer than 70rem (only on a 2560 px window): a form that wide
+ *               pairs its fields or sets the label beside the control. Not a
+ *               Markdown editor: a page of text to write, its card owns the width
  *
  * Left out, each with its reason:
  *   - a value that is short on purpose: a number, a date, a time, a colour,
@@ -25,7 +29,11 @@ import type { Page } from '@playwright/test'
 export interface FieldEdges {
   endGap: string[]
   controlGap: string[]
+  tooLong: string[]
 }
+
+/** px: `--line-max` (60rem) alone on a line, 70rem for one of a pair. */
+const LONGEST_FIELD = { alone: 960, paired: 1120 }
 
 /** Containers that own the edges of the fields in them. */
 const OWNER = [
@@ -50,8 +58,8 @@ export const FIELD_EDGE_EXCEPTIONS: Record<string, { field: string; reason: stri
 
 export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldEdges> {
   return page.evaluate(
-    ([scope, OWNER]) => {
-      const out = { endGap: [] as string[], controlGap: [] as string[] }
+    ([scope, OWNER, LONGEST]) => {
+      const out = { endGap: [] as string[], controlGap: [] as string[], tooLong: [] as string[] }
       const root = document.querySelector(scope)
       if (!root) return out
       const shown = (e: Element) => {
@@ -69,6 +77,12 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
           left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft),
           right: r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight),
         }
+      }
+      const framed = (e: Element) => {
+        const s = getComputedStyle(e)
+        return ['top', 'right', 'bottom', 'left'].every(
+          (k) => s.getPropertyValue(`border-${k}-width`) !== '0px'
+        )
       }
       const FIELD =
         'input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=file]),select,textarea,[role=combobox]'
@@ -97,14 +111,17 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         for (let p = f.parentElement; p && p !== root; p = p.parentElement) {
           if (p.matches(OWNER) || p.querySelector('label,p,legend')) break
           if (p.querySelectorAll(FIELD).length > 1) break
-          if (p.childElementCount > 1) box = p
+          // A frame drawn round one field (a list of chips with an input) is the field.
+          if (p.childElementCount > 1 || framed(p)) box = p
         }
         // A wrapper as wide as its column says nothing about the field: take
         // the parts' own end.
-        const parts = box === f ? [f] : Array.from(box.querySelectorAll('*')).filter(shown)
+        const parts =
+          box === f || framed(box) ? [box] : Array.from(box.querySelectorAll('*')).filter(shown)
         const rects = parts.map((x) => x.getBoundingClientRect())
         return {
           el: box,
+          left: Math.min(...rects.map((r) => r.left)),
           right: Math.max(...rects.map((r) => r.right)),
           top: Math.min(...rects.map((r) => r.top)),
           bottom: Math.max(...rects.map((r) => r.bottom)),
@@ -114,11 +131,7 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
       // The nearest container, or a framed box drawn inside it.
       const ownerOf = (el: Element) => {
         for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
-          const s = getComputedStyle(p)
-          const framed = ['Top', 'Right', 'Bottom', 'Left'].every(
-            (k) => s.getPropertyValue(`border-${k.toLowerCase()}-width`) !== '0px'
-          )
-          if (p.matches(OWNER) || framed) return p
+          if (p.matches(OWNER) || framed(p)) return p
         }
         return root
       }
@@ -134,19 +147,32 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         // Padded wrappers between the two that are as wide as the container
         // (a padded row of a card) move the edge in with their padding.
         const between: Element[] = []
-        for (let p = box.el.parentElement; p && p !== owner; p = p.parentElement) between.unshift(p)
+        for (
+          let p = box.el === f || framed(box.el) ? box.el.parentElement : box.el;
+          p && p !== owner;
+          p = p.parentElement
+        )
+          between.unshift(p)
         for (const p of between)
           if (Math.abs(p.getBoundingClientRect().right - edge.right) <= 2)
             edge.right = Math.min(edge.right, content(p).right)
         const gap = edge.right - box.right
-        if (gap <= 2) continue
         // Something after it on the same line (the other half of a row)?
-        const after = Array.from(owner.querySelectorAll(CONTENT)).some((c) => {
-          if (box.el.contains(c) || !shown(c)) return false
-          const r = c.getBoundingClientRect()
-          return r.left >= box.right - 1 && r.top < box.bottom - 2 && r.bottom > box.top + 2
-        })
-        if (after) continue
+        const beside = (toTheEnd: boolean) =>
+          Array.from(owner.querySelectorAll(CONTENT)).some((c) => {
+            if (box.el.contains(c) || !shown(c)) return false
+            const r = c.getBoundingClientRect()
+            return (
+              (r.left >= box.right - 1 || (!toTheEnd && r.right <= box.left + 1)) &&
+              r.top < box.bottom - 2 &&
+              r.bottom > box.top + 2
+            )
+          })
+        const length = Math.round((framed(box.el) ? box.el : f).getBoundingClientRect().width)
+        const longest = beside(false) ? LONGEST.paired : LONGEST.alone
+        if (length > longest + 2 && !f.closest('[data-testid=markdown-editor]'))
+          out.tooLong.push(`"${nameOf(f)}" is ${length} px long`)
+        if (gap <= 2 || beside(true)) continue
         out.endGap.push(
           `"${nameOf(f)}" ends ${Math.round(gap)} px before its ${owner.getAttribute('data-slot') ?? owner.tagName.toLowerCase()} (${Math.round(box.right - edge.left)} of ${Math.round(edge.right - edge.left)} px)`
         )
@@ -155,8 +181,10 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
       for (const row of Array.from(root.querySelectorAll('[data-slot=settings-row]'))) {
         const control = row.children[row.childElementCount - 1]
         if (row.childElementCount < 2 || !shown(row) || control.querySelector(SHORT)) continue
+        // A value shown as text starts with the fields above and below it.
         const parts = Array.from(control.querySelectorAll('*')).filter(shown)
-        if (!parts.length) continue
+        if (!parts.some((p) => p.matches(`${FIELD},button,a[data-slot=button],[role=switch]`)))
+          continue
         const gap =
           content(row).right - Math.max(...parts.map((p) => p.getBoundingClientRect().right))
         if (gap > 2)
@@ -166,6 +194,6 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
       }
       return out
     },
-    [scope, OWNER] as const
+    [scope, OWNER, LONGEST_FIELD] as const
   )
 }

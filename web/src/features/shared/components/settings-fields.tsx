@@ -263,17 +263,20 @@ export function SettingsBlock({
   children,
   className,
   id,
+  testId,
   divider = true,
 }: {
   children: ReactNode
   className?: string
   id?: string
+  testId?: string
   /** False when the block continues the row above it (no line, no top padding). */
   divider?: boolean
 }) {
   return (
     <div
       id={id}
+      data-testid={testId}
       data-slot="settings-block"
       className={cn('flex min-w-0 flex-col gap-3 pb-4', divider && cn(DIVIDER, 'pt-4'), className)}
     >

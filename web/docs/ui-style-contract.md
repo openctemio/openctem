@@ -203,13 +203,17 @@ frame. The rules are in `src/app/globals.css` ("Page widths"); no page sets a
     it. In a toolbar or beside its label it is as wide as its value.
   - A value that is short on purpose says so on its control:
     `w-field-short`.
-  - No field is longer than 60rem. `SettingsField` and `FormField` see to it:
+  - No field alone on its line is longer than 60rem, and none of a pair
+    longer than 70rem (a 2560 px window). `SettingsField` and `FormField` see to it:
     alone on a row of 60rem or more, the label and the help take the first half
     and the control the second. A form that lays out its own fields pairs them
     (`@[60rem]:grid-cols-2`).
   - A setting's switch, button or value action ends at the row's end; the
     field or select of a `wide` row takes the second half.
   - The help under a field is as wide as the field.
+  - Read-only label and value rows use `PropertyRows`: two columns of rows in
+    each group once it is 42rem wide. The groups stay one below the other;
+    pairing them too would halve the room of every value.
   - `e2e/specs/75h-field-edges.spec.ts` checks the form pages and dialogs at
     1440, 1920 and 2560 px; add a new form page to its list.
 - **`wide`** and **`prose`**: kept for callers; they do not change the frame.

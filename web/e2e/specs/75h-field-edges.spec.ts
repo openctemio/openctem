@@ -46,21 +46,6 @@ const DIALOGS: [string, RegExp][] = [
 ]
 
 const WIDTHS = [1440, 1920, 2560]
-const LONGEST = 960
-
-const longFields = (page: Page, scope: string) =>
-  page.evaluate(
-    ([scope, max]) =>
-      Array.from(
-        document.querySelectorAll(
-          `${scope} :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=range]),select,textarea,[role=combobox])`
-        )
-      )
-        .map((f) => [f.id || f.getAttribute('aria-label') || f.tagName, f.clientWidth] as const)
-        .filter(([, w]) => w > max)
-        .map(([n, w]) => `${n} is ${w} px long`),
-    [scope, LONGEST] as const
-  )
 
 const settled = async (page: Page) => {
   await page.waitForLoadState('networkidle')
@@ -83,8 +68,7 @@ for (const route of PAGES) {
       await page.setViewportSize({ width, height: 900 })
       expect
         .soft(kept(route, await findFieldEdges(page)), `${route} at ${width} px`)
-        .toEqual({ endGap: [], controlGap: [] })
-      expect.soft(await longFields(page, 'main'), `${route} at ${width} px`).toEqual([])
+        .toEqual({ endGap: [], controlGap: [], tooLong: [] })
     }
     await page.setViewportSize({ width: 390, height: 844 })
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -99,6 +83,10 @@ for (const [route, button] of DIALOGS) {
     await settled(page)
     await page.getByRole('button', { name: button }).first().click()
     await expect(page.getByRole('dialog')).toBeVisible()
-    expect(await findFieldEdges(page, '[role=dialog]')).toEqual({ endGap: [], controlGap: [] })
+    expect(await findFieldEdges(page, '[role=dialog]')).toEqual({
+      endGap: [],
+      controlGap: [],
+      tooLong: [],
+    })
   })
 }

@@ -182,7 +182,9 @@ copy of the table (`merge=union` in `.gitattributes`).
 | `75b-layout-breaks-settings.spec.ts` | The same checks on the settings pages |
 | `75c-layout-breaks-shell.spec.ts` | The same checks on the home, the landing pages and the pages opened signed out |
 | `75d-layout-breaks-detail.spec.ts` | The same checks on a web origin's Paths tab and its endpoint sheet |
+| `75-field-edges-detector.spec.ts` | Self-test of the field edges check: a capped field, an empty column, a control in the middle of its row |
 | `75e-layout-matrix.spec.ts` | The routes in `LAYOUT_ROUTES` through the full matrix of window sizes (only with `LAYOUT_MATRIX` set) |
+| `75h-field-edges.spec.ts` | Form pages and dialogs: every full-size field ends where its section or dialog ends, none longer than 960 px |
 | `75f-layout-breaks-sensors.spec.ts` | /sensors and its drawer: every tab and folded section at 390px and 1440px |
 | `75g-layout-breaks-scans-remediation.spec.ts` | The same checks on the vulnerability, attack surface, scan and remediation lists |
 | `76-list-paging.spec.ts` | Every list opens its second and last page without an error |
