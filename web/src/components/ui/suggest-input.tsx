@@ -188,6 +188,7 @@ export function SuggestInput({
           onMouseDown={(e) => e.preventDefault()}
         >
           {rows.map((o, i) => (
+            // a11y-ok: the field keeps the focus; its arrow keys and Enter choose a row.
             <li
               key={o}
               id={`${listId}-${i}`}

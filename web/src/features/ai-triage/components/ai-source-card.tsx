@@ -34,6 +34,7 @@ import {
   useAIModels,
   type AIModelsAnswer,
 } from '@/features/shared/components/ai-model-field'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 import { SettingsField } from '@/features/shared/components/settings-fields'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { useShownErrors } from '@/features/shared/lib/use-shown-errors'
@@ -554,12 +555,13 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
         {/* Everything else that is missing is named at its field. */}
         {headersMissing && errors.shown('headers') && (
-          <p className="text-sm text-destructive" role="alert">
-            {t(
+          <FieldError
+            id={`${id}-headers-missing`}
+            error={t(
               'settings.aiConnection.headersAgain',
               'Enter the extra headers again, or remove them, under Advanced.'
             )}
-          </p>
+          />
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
