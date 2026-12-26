@@ -1403,6 +1403,8 @@
   "scans.controls.runNow": "Run now",
   "scans.controls.scheduleOff": "Schedule of \"{name}\" turned off",
   "scans.controls.scheduleOn": "Schedule of \"{name}\" turned on",
+  "scans.controls.turnScheduleOff": "Turn schedule off",
+  "scans.controls.turnScheduleOn": "Turn schedule on",
   "scans.controls.updateFailed": "Could not update scan \"{name}\"",
   "scans.coreInfra.askAdmin": "Ask someone who manages the scope to exclude them.",
   "scans.coreInfra.exclude": "Exclude these",

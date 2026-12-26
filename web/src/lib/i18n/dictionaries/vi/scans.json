@@ -1403,6 +1403,8 @@
   "scans.controls.runNow": "Chạy ngay",
   "scans.controls.scheduleOff": "Đã tắt lịch của \"{name}\"",
   "scans.controls.scheduleOn": "Đã bật lịch của \"{name}\"",
+  "scans.controls.turnScheduleOff": "Tắt lịch",
+  "scans.controls.turnScheduleOn": "Bật lịch",
   "scans.controls.updateFailed": "Không cập nhật được quét \"{name}\"",
   "scans.coreInfra.askAdmin": "Hãy nhờ người quản lý phạm vi loại trừ chúng.",
   "scans.coreInfra.exclude": "Loại trừ các địa chỉ này",

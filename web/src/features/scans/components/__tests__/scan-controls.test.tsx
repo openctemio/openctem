@@ -66,15 +66,25 @@ describe('ScanControls confirmations', () => {
     expect(postMock).not.toHaveBeenCalled()
   })
 
+  // "Schedule on" is the state beside it: a button that said "Schedule off" read as the opposite state.
+  it('the schedule button names what it does, not the state', () => {
+    const { rerender } = render(<ScanControls config={config({})} />)
+    expect(screen.getByRole('button', { name: 'Turn schedule off' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Schedule (on|off)$/ })).toBeNull()
+    rerender(<ScanControls config={config({ status: 'paused' })} />)
+    expect(screen.getByRole('button', { name: 'Turn schedule on' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Schedule (on|off)$/ })).toBeNull()
+  })
+
   it('turning the schedule off posts at once; on asks first', async () => {
     const { rerender } = render(<ScanControls config={config({})} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Schedule off' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn schedule off' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await waitFor(() => expect(postMock).toHaveBeenCalledWith('/api/v1/scans/s1/pause', {}))
 
     postMock.mockClear()
     rerender(<ScanControls config={config({ status: 'paused' })} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Schedule on' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn schedule on' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(
       'Turn on the schedule of "Nightly recon"?'
     )
