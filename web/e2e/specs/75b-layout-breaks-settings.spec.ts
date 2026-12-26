@@ -67,7 +67,11 @@ test(
           if (!control || !text) return []
           const c = control.getBoundingClientRect()
           const isSwitch = control.getAttribute('data-slot') === 'switch'
-          const gap = isSwitch ? text.left - c.right : c.top >= text.bottom ? 0 : c.left - text.right
+          const gap = isSwitch
+            ? text.left - c.right
+            : c.top >= text.bottom
+              ? 0
+              : c.left - text.right
           return [{ isSwitch, gap: Math.round(gap) }]
         })
       )
@@ -93,7 +97,10 @@ test(
                   ).size
               )
             )
-          expect(tops.every((n) => n === 1), `level fields in ${id}`).toBe(true)
+          expect(
+            tops.every((n) => n === 1),
+            `level fields in ${id}`
+          ).toBe(true)
         }
       // The page is for settings: the report of one change comes after them.
       await expect(page.locator('main h2').last()).toHaveAttribute('id', 'priority-model-change')

@@ -54,6 +54,9 @@ vi.mock('@/features/organization/api/use-risk-scoring-settings', () => ({
   useRecalculateRiskScores: () => ({ recalculate: api.recalc, isRecalculating: false }),
   useRiskScoringPresets: () => ({ presets: api.presets }),
 }))
+vi.mock('@/features/organization/api/use-last-model-change', () => ({
+  useLastModelChange: () => ({ change: null, error: undefined, retry: vi.fn() }),
+}))
 vi.mock('@/context/tenant-provider', () => ({ useTenant: () => ({ currentTenant: { id: 't1' } }) }))
 vi.mock('@/lib/permissions', () => ({
   useHasPermission: () => api.priorityRules,
