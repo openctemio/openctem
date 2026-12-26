@@ -54,3 +54,23 @@ func TestMCPSettingsDeviceFlowSwitch(t *testing.T) {
 		t.Fatal("response does not report the flow allowed")
 	}
 }
+
+// Every member may ask whether AI applications work here at all, and learns
+// nothing else about the policy.
+func TestMCPStatus_OnlyOnOrOff(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		store := &memMCPSettings{s: tenant.MCPSettings{
+			Disabled: off, AnyClient: true, ClientHosts: []string{"apps.example.com"}, APIKeysDisabled: true,
+		}}
+		rec := httptest.NewRecorder()
+		NewMCPSettingsHandler(store, []string{"platform.example.com"}, logger.NewNop()).
+			Status(rec, httptest.NewRequest(http.MethodGet, "/api/v1/mcp-access/status", nil))
+		want := `{"enabled":true}`
+		if off {
+			want = `{"enabled":false}`
+		}
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+			t.Errorf("off=%v: %d %s", off, rec.Code, rec.Body.String())
+		}
+	}
+}
