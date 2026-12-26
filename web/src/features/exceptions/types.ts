@@ -30,7 +30,10 @@ export interface SuppressionRule {
   path_pattern?: string
   asset_id?: string | null
   status: SuppressionStatus
-  /** The approval tier; `single` = its requester decides it alone at creation. */
+  /**
+   * The approval the rule has: single, peer, security or dual; `single` = its
+   * requester decides it alone at creation.
+   */
   tier?: string
   requested_by: string
   /** A requester that is not a user, e.g. "ci:gitlab:alice". */
@@ -52,8 +55,23 @@ export interface SuppressionRule {
   /** Why the rule is flagged: `no_end_date`. */
   review_reason?: string
   /**
-   * Read of one pending rule, approvers only: why the caller cannot approve
-   * it now (absent when they can). Approve re-checks on the server.
+   * In force, but approved by fewer people than the organization's level asks
+   * of every rule now (list and read).
+   */
+  below_level?: boolean
+  /**
+   * Read of one rule in force: the approval it needs now to close every
+   * finding it matches; absent when it has enough.
+   */
+  needs_tier?: string
+  /** Open findings in the caller's data scope that wait for that approval. */
+  waiting_findings?: number
+  /** More wait than waiting_findings says. */
+  waiting_capped?: boolean
+  /**
+   * Read of one rule that waits for an approval, approvers only: why the
+   * caller cannot approve it now (absent when they can). Approve re-checks on
+   * the server.
    */
   viewer_approval_refusal?: SuppressionApprovalRefusal
 }

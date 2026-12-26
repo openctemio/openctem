@@ -15,7 +15,7 @@ vi.mock('@/context/i18n-provider', () => ({
   }),
 }))
 
-vi.mock('@/features/auth/actions/local-auth-actions', () => ({ localLogoutAction: vi.fn() }))
+vi.mock('@/lib/sign-out', () => ({ signOutOrSay: vi.fn(async () => true) }))
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: (sel: (s: { clearAuth: () => void }) => unknown) => sel({ clearAuth: vi.fn() }),
 }))
@@ -30,7 +30,7 @@ import {
   OrganizationSuspendedScreen,
   RATE_LIMIT_RETRY_MS,
 } from '../bootstrap-provider'
-import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { signOutOrSay } from '@/lib/sign-out'
 
 afterEach(() => vi.useRealTimers())
 
@@ -76,7 +76,7 @@ describe('a suspended organization', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     screen.getByRole('button', { name: 'Sign out' }).click()
-    expect(localLogoutAction).toHaveBeenCalledWith('/login')
+    expect(signOutOrSay).toHaveBeenCalledWith('/login', expect.any(Function))
   })
 
   // UX-362, owner rule "account settings always reachable": a person in other

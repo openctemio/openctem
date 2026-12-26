@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/webevidence"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -113,8 +114,9 @@ func (h *AssetWebEvidenceHandler) List(w http.ResponseWriter, r *http.Request) {
 	out := WebEvidenceListResponse{Items: make([]WebEvidenceResponse, 0, len(recs))}
 	for _, rec := range recs {
 		out.Items = append(out.Items, WebEvidenceResponse{
-			ID: rec.ID, URL: rec.URL, FinalURL: rec.FinalURL, StatusCode: rec.StatusCode, Title: rec.Title,
-			Server: rec.Server, ContentType: rec.ContentType, Snippet: rec.Snippet, SnippetTruncated: rec.SnippetTruncated,
+			ID: rec.ID, URL: evidence.ShownText(rec.URL), FinalURL: evidence.ShownText(rec.FinalURL), StatusCode: rec.StatusCode,
+			Title:  evidence.ShownText(rec.Title),
+			Server: rec.Server, ContentType: rec.ContentType, Snippet: evidence.ShownText(rec.Snippet), SnippetTruncated: rec.SnippetTruncated,
 			Tool: rec.Tool, CapturedAt: rec.CapturedAt, HasScreenshot: rec.HasScreenshot(),
 			ScreenshotWidth: rec.ScreenshotWidth, ScreenshotHeight: rec.ScreenshotHeight,
 			ScreenshotSHA256: rec.ScreenshotSHA256, ScreenshotExpiry: rec.ScreenshotExpiresAt,

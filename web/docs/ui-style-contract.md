@@ -1313,7 +1313,8 @@ Every settings page is built from the same parts (`@/features/shared`):
 - **Fields** are the kit's at the kit's sizes (32px; 36px with 16px text
   below 768px). A picker with a popover of its own (the time zone search)
   draws its trigger with `SELECT_TRIGGER_CLASS`, the select field's look. A secret the user types is a `SecretField` (masked, Show
-  value / Hide value; a stored secret is never read back). A secret the
+  value / Hide value; a stored secret is never read back; see
+  [secret-field.md](ui/secret-field.md)). A secret the
   server shows once is a `OneTimeSecretField` (masked, reveal, copy).
 - **`SettingsSaveBar`** is the one save of a page: shown only while there are
   unsaved changes, pinned to the bottom of the column (a full-width bottom bar
@@ -1847,6 +1848,9 @@ object's name (`title`) and the sheet's purpose (`label`).
   "c a" chord) passes `open` and `onOpenChange` to `ActionMenu`; the menu is
   then the anchored menu or the bottom sheet exactly as if it had been pressed.
   A menu is never a hand-built dropdown on a phone.
+- `ActionMenu` loads its code on demand. A phone menu that must open also when
+  the server cannot be reached (the console's account menu with Sign out) uses
+  `ActionSheetMenu`: the same items and sheet, loaded with the page.
 - The bottom sheet: the object's name as the title and a close button in a
   48 px header, rows 48 with 16 px text, no icons, groups split by a divider,
   the destructive group last in red, a submenu opened in place with a Back row,

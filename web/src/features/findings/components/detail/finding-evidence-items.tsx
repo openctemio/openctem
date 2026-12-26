@@ -673,6 +673,9 @@ function Segments({ segments, inline }: { segments: Segment[]; inline?: boolean 
   )
 }
 
+/** The kind of a value that was hidden without being kept for a reveal. */
+const NO_VALUE_KIND = 'redacted'
+
 function SecretChip({ placeholder }: { placeholder: string }) {
   const { t } = useTranslation()
   const { canReveal, available, revealable, values, reveal } = useReveal()
@@ -681,6 +684,22 @@ function SecretChip({ placeholder }: { placeholder: string }) {
   const kind = placeholder.slice('«secret:'.length, placeholder.indexOf('#'))
   const n = placeholder.slice(placeholder.indexOf('#') + 1, -1)
   const revealableHere = canReveal && available && revealable.has(placeholder)
+
+  if (kind === NO_VALUE_KIND) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-dashed px-1 align-baseline text-muted-foreground"
+        data-testid="evidence-secret-hidden"
+        title={t(
+          'findings.evidenceItems.hiddenWhy',
+          'This value was not saved for Reveal, so nobody can show it.'
+        )}
+      >
+        <Lock className="h-3 w-3 shrink-0" aria-hidden />
+        <span>{t('findings.evidenceItems.hidden', 'Hidden, not saved for Reveal')}</span>
+      </span>
+    )
+  }
 
   if (value !== undefined) {
     const onCopy = async () => {
@@ -736,7 +755,7 @@ function SecretChip({ placeholder }: { placeholder: string }) {
               )
       }
     >
-      <Lock className="h-3 w-3" aria-hidden />
+      <Lock className="h-3 w-3 shrink-0" aria-hidden />
       <span>
         {kind} #{n}
       </span>
@@ -747,7 +766,7 @@ function SecretChip({ placeholder }: { placeholder: string }) {
           className="inline-flex items-center gap-0.5 font-medium text-foreground hover:underline"
           aria-label={t('findings.evidenceItems.revealAria', 'Reveal {kind} #{n}', { kind, n })}
         >
-          <Eye className="h-3 w-3" aria-hidden />
+          <Eye className="h-3 w-3 shrink-0" aria-hidden />
           {t('findings.evidenceItems.reveal', 'Reveal')}
         </button>
       )}

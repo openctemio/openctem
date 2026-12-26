@@ -497,7 +497,7 @@ func (e *BuiltinExecutor) execute(ctx context.Context, p *Principal, run *aidom.
 		return nil, stop
 	}
 	in := applyInput{content: []byte(strings.TrimSpace(resp.Content)), injection: bundle.InjectionSuspected,
-		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker(), findQuote: bundle.FindQuote,
+		knowledgeRefs: bundle.KnowledgeRefs, ret: prep.ret, unmasker: bundle.Masker.Unmasker().Until(ctx), findQuote: bundle.FindQuote,
 		second: func(ctx context.Context, falsePositive bool, severity vulnerability.Severity) string {
 			again, err := e.maskerNow(ctx, run.TenantID, finding, prep)
 			if err != nil {
@@ -743,6 +743,28 @@ func unmaskPayload(u *aimask.Unmasker, raw json.RawMessage) (json.RawMessage, bo
 	return b, unknown, err
 }
 
+// readSuggestion is a suggestion with the real values back in it.
+type readSuggestion struct {
+	payload json.RawMessage
+	quotes  []string
+	unknown bool // a placeholder the run did not issue
+	err     error
+}
+
+// readAll reads every suggestion before anything is done with one of them.
+func readAll(u *aimask.Unmasker, in []analyze.Suggestion) []readSuggestion {
+	out := make([]readSuggestion, len(in))
+	for i, sg := range in {
+		r := &out[i]
+		r.payload, r.unknown, r.err = unmaskPayload(u, sg.Payload)
+		for _, x := range sg.Evidence {
+			q, unknown := u.Unmask(x.Quote)
+			r.quotes, r.unknown = append(r.quotes, q), r.unknown || len(unknown) > 0
+		}
+	}
+	return out
+}
+
 // applyInput is what apply needs about a run's output, from either
 // executor: the output document (a model's answer, or the suggestions of a
 // worker's result), the bundle's injection flag, the evidence references
@@ -822,9 +844,16 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 	if in.seenVersion != nil {
 		ac.version, ac.versioned = *in.seenVersion, true
 	}
+	reads := readAll(unm, out.Suggestions)
+	if ctx.Err() != nil { // the time ended during the search
+		return nil, nil, ctx.Err()
+	}
+	if unm.Unread() {
+		return nil, nil, failed(RunErrAnswerCut)
+	}
 	actions := make([]Action, 0, len(out.Suggestions))
-	for _, sg := range out.Suggestions {
-		payload, unknown, err := unmaskPayload(unm, sg.Payload)
+	for i, sg := range out.Suggestions {
+		payload, unknown, err := reads[i].payload, reads[i].unknown, reads[i].err
 		if err != nil {
 			actions = append(actions, Action{Kind: sg.Kind, Outcome: ActionSkipped, Reason: "invalid_payload"})
 			continue
@@ -841,15 +870,13 @@ func (e *BuiltinExecutor) apply(ctx context.Context, p *Principal, run *aidom.Ru
 		}
 		ev := make([]aidom.Evidence, 0, len(sg.Evidence))
 		invented := false
-		for _, x := range sg.Evidence {
+		for j, x := range sg.Evidence {
 			if known[x.Ref] && strings.TrimSpace(x.Quote) != "" {
 				if _, ok := in.findQuote(x.Ref, x.Quote); !ok {
 					invented = true
 				}
 			}
-			q, u := unm.Unmask(x.Quote)
-			unknown = unknown || len(u) > 0
-			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: q})
+			ev = append(ev, aidom.Evidence{Ref: x.Ref, Quote: reads[i].quotes[j]})
 		}
 		clean, reasons := aidom.CheckEvidence(ev, known)
 		if invented {

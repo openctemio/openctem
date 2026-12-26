@@ -876,6 +876,8 @@ export interface Finding {
   hasDataFlow?: boolean // Lightweight flag for list views
   branchOnly?: boolean // Seen only on a feature branch; not counted as exposure
   assetOutOfScope?: boolean // Hidden: its asset is not ours, retired or archived
+  /** An exception matches this open finding, but too few people approved it. */
+  approvalShort?: { ruleName?: string; has: string; needs: string }
   assetOutOfScopeKind?: string // Why its asset is out of scope; do_not_scan hides nothing
   dataFlow?: DataFlow // Full data when fetching single finding
 

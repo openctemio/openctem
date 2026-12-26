@@ -152,6 +152,8 @@ type ExclusionMatch struct {
 	// (critical severity, P0 or KEV): closing them needs a confirm
 	// (critical_closures.go).
 	CriticalFindings int
+	// KeptOpenFindings is how many of those a person decided to keep open.
+	KeptOpenFindings int
 	Sample           []string
 	// Names is how many of the caller's visible names (assets that are not
 	// addresses) an address, range or CIDR pattern also excludes because

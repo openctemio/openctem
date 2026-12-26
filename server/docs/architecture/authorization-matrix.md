@@ -388,6 +388,8 @@ and SBOM import write it.
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
 | `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write` or `findings:request`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
 | `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `GET /api/v1/findings/{id}/kept-open/` (who keeps the finding open) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `DELETE /api/v1/findings/{id}/kept-open/` (take the choice back) | `findings:verify`, the finding in the caller's data scope (404 otherwise) |
 | `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |
 | `POST /api/v1/approvals/bulk/approve` and `/bulk/reject` (at most 100 requests and groups, and at most 1,000 findings counting those inside groups) | `findings:approve`; approve also step-up for the call. Each id goes through its single path (policy, four-eyes, step-up per tier, data scope per item); another organization's or an out-of-scope id is reported `skipped`/`not_found`; reject needs a reason |
 | `POST /api/v1/approvals/batches/{id}/self-approve` (sole member's own group exception) | `findings:approve`; the requester, the organization's only active person and an owner, no member removed in 7 days, a fresh authenticator code and a reason, every member in the caller's data scope; audited `finding_approval.batch_self_approved` (high) |
@@ -851,7 +853,7 @@ the billing page in the UI.
 |----------|---------------------|
 | `GET /api/v1/ci/runs` · `/runs/{id}` | `scans:ci:read` or `scans:ci:runs:read` (fewer fields, below) |
 | `GET /api/v1/ci/pipelines` · `/pipelines/{id}` · `/trust-configs` · `/trust-configs/{id}` · `/gate-policies` · `/gate-overrides` | `scans:ci:read` |
-| `POST /api/v1/ci/trust-configs` · `PUT /{id}` · `DELETE /{id}` · `PUT /api/v1/ci/settings` · `/api/v1/ci/scm-apps/*` writes · `POST /api/v1/ci/pipelines/{id}/retire` | `scans:ci:write` |
+| `POST /api/v1/ci/trust-configs` · `PUT /{id}` · `DELETE /{id}` · `PUT /api/v1/ci/settings` · `/api/v1/ci/scm-apps/*` writes · `POST /api/v1/ci/pipelines/{id}/retire` · `GET /api/v1/ci/pipelines/{id}/retire-preview` | `scans:ci:write` |
 | `POST /api/v1/ci/gate-policies` · `PATCH /{id}` · `DELETE /{id}` · `PUT`/`DELETE /api/v1/ci/coverage/expectations/{id}` | `scans:ci:policy` |
 | `POST /api/v1/ci/gate-overrides` · `POST /{id}/revoke` | `scans:ci:override` |
 
@@ -1057,6 +1059,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `POST /api/v1/tenants/{tenant}/users` | Team admin+ (creates an account + one-time set-password link; RFC-025) |
 | `POST /api/v1/tenants/{tenant}/users/{userId}/setup-link` | Team admin+ (only an unused account that belongs to this organization only). The link takes the account over before its first sign-in, so an **owner or admin target needs an owner**, and the caller must be able to grant every role the target holds (403 otherwise). The platform console never uses this route: it issues a new organization's owner link under the first-owner rule (emailed only, see Organizations). |
 | `PATCH /api/v1/tenants/{tenant}/settings/security` | **Team owner only** + **step-up** (refuses an IP allowlist that excludes the caller's IP) |
+| `GET /api/v1/organization/settings/security/two-factor-impact` | owner (`RequireOwner`) + `settings:read`; the organization comes from the credential (counts only: connections and API keys a two-factor rule would end) |
 | `GET /api/v1/organization/limits` | owner or admin (`RequireAdmin`) + `settings:read`; the organization comes from the credential (the limits that apply, usage, unavailable features; no operator notes; `docs/architecture/limits.md`) |
 | `GET /api/v1/organization/join-requests` | owner or admin (`RequireAdmin`) + `team:members:read` (the organization's own requests; RFC-104) |
 | `POST /api/v1/organization/join-requests/{request_id}/approve`, `.../reject` | owner or admin + `team:members:write`; approve grants viewer or member only; another organization's request is 404 |
@@ -2307,7 +2310,7 @@ a personal address, or be a work domain nobody has verified.
 | `/remediation/moves*`, `/remediation/tasks/{id}/splits|merges` (RFC-098) | — | every task involved must have all its findings in the caller's scope, and every named finding too (404 otherwise); another tenant's task is 404 |
 | `POST /remediation/tasks/{id}/resolve` (RFC-098) | — | `RequireAll(findings:remediation:write, findings:fix_apply)`; every finding of the task in the caller's scope; each finding moves only through the bulk path's legal steps and owner check |
 | `/remediation/tasks*` (new, RFC-098) | — | a task is listed and read through its in-scope findings only (counters, deadline and risk over those; `hidden_members` counts the rest; none visible = 404); a change needs every finding in scope; named findings must be in scope (404 otherwise) |
-| `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags` | bypass | out-of-scope ids skipped (counted as failed) |
+| `POST /assets/bulk/status`, `/assets/bulk/sync`, `/assets/bulk/tags`, `/assets/bulk/keep-hidden` | bypass | out-of-scope ids skipped (counted as failed) |
 | `POST /assets/bulk/reactivate` | new | a deleted asset has no scope rows: a restricted member restores only what they deleted themselves; any other id is `not_found` |
 | `POST /approvals/{id}/{approve,reject,cancel}`; `GET /approvals` | bypass | 404 / list, total and status counts filtered in SQL |
 | `POST /findings/ai-triage/bulk`; `GET /findings/{id}/ai-triage/{triageId}` | bypass | out-of-scope ids reported as not found; a result is checked against its own finding |

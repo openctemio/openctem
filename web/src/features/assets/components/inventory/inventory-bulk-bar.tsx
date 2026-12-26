@@ -109,6 +109,7 @@ import { ASSET_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
 import { AddToScopeAction } from '@/features/scope/components/add-to-scope-action'
 import { MarkOutOfScopeAction, useArchiveAssets } from './mark-out-of-scope-action'
+import { useSeenAgainBulk } from './use-seen-again-bulk'
 
 interface InventoryBulkProps {
   selected: Asset[]
@@ -325,6 +326,7 @@ export function useInventoryBulk({
   const canScope = can(Permission.ScopeWrite)
   const { canUnit, canService } = useBusinessContextAccess()
   const archive = useArchiveAssets({ selected, onDone })
+  const seenAgain = useSeenAgainBulk(selected, onDone)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [outOfScopeOpen, setOutOfScopeOpen] = useState(false)
   const [contextDialog, setContextDialog] = useState<BusinessContextTarget | null>(null)
@@ -666,6 +668,7 @@ export function useInventoryBulk({
           },
         ]
       : []),
+    ...(canWrite ? seenAgain : []),
     ...(archive.allowed
       ? [
           {

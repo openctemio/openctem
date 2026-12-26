@@ -630,6 +630,29 @@ describe('CIRunsView', () => {
     expect(screen.queryByText(/x\.example/)).not.toBeInTheDocument()
   })
 
+  it('says on the line of a library that an exception lacks an approval', async () => {
+    const message = 'move to 2.0.0; an exception matches 2 of 3, but a second approval is missing'
+    const line = { code: 'severity', severity: 'high', count: 3, fixed_version: '2.0.0', message }
+    runDetail = {
+      ...judgedRun,
+      verdict_detail: {
+        ...judgedRun.verdict_detail,
+        summary: { evaluated: 6, new: 6, blocking: 6 },
+        reasons: [
+          { ...line, package: 'short', exception_short: true, exception: 'Old library' },
+          { ...line, package: 'plain', message: 'move to 2.0.0' },
+        ],
+      },
+    }
+    window.history.replaceState({}, '', '/ci-cd?view=runs&run=r2')
+    render(<CIRunsView />)
+    const text = await screen.findByText('short: 3 vulnerabilities')
+    expect(text).toHaveAccessibleName(`short: 3 vulnerabilities, ${message} (Old library)`)
+    expect(screen.getByText('plain: 3 vulnerabilities')).toHaveAccessibleName(
+      'plain: 3 vulnerabilities'
+    )
+  })
+
   it('shows a note that nothing closes apart from what blocks', async () => {
     runDetail = {
       ...judgedRun,
@@ -841,6 +864,17 @@ describe('CIConnections (Connections tab)', () => {
     mockDeleteTrust.mockReset()
     mockSaveTrust.mockReset()
     unverified = { data: { data: [] } }
+  })
+
+  it('opens the tab a link names, and the rules when the connection has no such tab', () => {
+    trust = [ghTrust]
+    window.history.replaceState(
+      {},
+      '',
+      '/ci-cd?tab=connections&connection=old&connection_tab=newRepos'
+    )
+    render(<CIConnections />)
+    expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('lists tokens refused before verification with the reason and its fix', () => {

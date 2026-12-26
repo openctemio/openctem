@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"unicode"
 
@@ -44,7 +43,8 @@ func checkGivenDefault(name, source string) error {
 // useGivenDefault makes the named branch the default branch of a stored
 // repository, creating its row when there is none, and puts the name of the
 // default branch it has now on repoExt (saving that is the caller's). A name
-// from the code host never replaces a person's choice, and neither does any
+// from the code host is kept beside the default branch, so the repository page
+// can ask when they differ; it never replaces a person's choice, and neither does any
 // name while a repository is added again (adding): an add is no edit. The
 // change is nil when the default branch stays the same.
 func (s *AssetService) useGivenDefault(ctx context.Context, repoExt *assetdom.RepositoryExtension, name, source string, adding bool) (*DefaultBranchChange, error) {
@@ -56,6 +56,11 @@ func (s *AssetService) useGivenDefault(ctx context.Context, repoExt *assetdom.Re
 		return nil, nil
 	}
 	id, fromHost := repoExt.AssetID(), source == DefaultBranchFromCodeHost
+	if fromHost {
+		if err := s.branchRepo.RecordHostDefault(ctx, id, name); err != nil {
+			return nil, err
+		}
+	}
 	before, err := s.defaultBranchOf(ctx, id)
 	if err != nil {
 		return nil, err
@@ -134,39 +139,4 @@ func (s *AssetService) branchNamed(ctx context.Context, repositoryID shared.ID, 
 		}
 	}
 	return b, nil
-}
-
-// sameRepository says whether an add request names the stored repository
-// itself: the same id at the same host, or the same full path unless the hosts
-// differ. An id alone says nothing: every kind of code host can be
-// self-hosted, and two servers number their repositories alike. Only then
-// does the request's default branch count for it.
-func sameRepository(a *assetdom.Asset, ext *assetdom.RepositoryExtension, input CreateRepositoryAssetInput) bool {
-	host := hostOf(input.CloneURL, input.WebURL)
-	stored, storedHost := []string{a.Name(), a.ExternalID()}, ""
-	if ext != nil {
-		stored, storedHost = append(stored, ext.FullName()), hostOf(ext.CloneURL(), ext.WebURL())
-	}
-	if host != "" && storedHost != "" && !strings.EqualFold(host, storedHost) {
-		return false
-	}
-	sameHost := host != "" && storedHost != "" // equal, see above
-	if sameHost && input.ExternalID != "" && a.ExternalID() == input.ExternalID && a.Provider() == assetdom.ParseProvider(input.Provider) {
-		return true
-	}
-	for _, name := range stored {
-		if strings.EqualFold(name, input.FullName) || (host != "" && strings.EqualFold(name, host+"/"+input.FullName)) {
-			return true
-		}
-	}
-	return false
-}
-
-func hostOf(addresses ...string) string {
-	for _, address := range addresses {
-		if u, err := url.Parse(address); err == nil && u.Host != "" {
-			return u.Host
-		}
-	}
-	return ""
 }

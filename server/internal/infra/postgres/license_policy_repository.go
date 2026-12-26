@@ -240,7 +240,7 @@ func (r *LicensePolicyRepository) ResolveFindings(ctx context.Context, tenantID 
 				resolution = 'The license policy no longer flags this package',
 				closure_reason = '`+licapp.ClosureReason+`', verification = 'none', resolved_at = NOW(), resolved_by = NULL, updated_at = NOW()
 			WHERE f.tenant_id = $1 AND f.id = ANY($2::uuid[]) AND f.tool_name = `+licenseToolName+`
-			  AND f.status IN `+autoResolveFromSQL+`
+			  AND `+autoCloseableSQL("f")+`
 			RETURNING f.id
 		)
 		INSERT INTO finding_activities (id, tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, created_at)

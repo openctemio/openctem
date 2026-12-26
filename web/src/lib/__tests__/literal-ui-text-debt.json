@@ -5,7 +5,6 @@
   "app/(dashboard)/(scoping)/compliance/page.tsx": 50,
   "app/(dashboard)/findings/[id]/page.tsx": 8,
   "app/(dashboard)/findings/page.tsx": 5,
-  "app/error.tsx": 5,
   "app/ownership-invitations/page.tsx": 1,
   "assets/brand-icons/icon-discord.tsx": 1,
   "assets/brand-icons/icon-facebook.tsx": 1,

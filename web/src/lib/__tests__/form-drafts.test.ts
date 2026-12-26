@@ -4,6 +4,10 @@ vi.mock('@/features/auth/actions/local-auth-actions', () => ({
   localLogoutAction: vi.fn(() => Promise.resolve()),
 }))
 
+vi.mock('@/lib/sign-out', () => ({
+  signOutOrSay: async (_target: string, signedOut?: () => void) => signedOut?.(),
+}))
+
 import {
   clearFormDrafts,
   PENTEST_FINDING_DRAFT_KEY,

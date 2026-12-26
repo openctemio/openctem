@@ -283,6 +283,14 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 		IgnoreTimes:           exp.IgnoreTimes,
 		usedKey:               func(kid string) { keyID = kid },
 	}); err != nil {
+		// A token that expired may have the wrong audience as well: both are
+		// named, or the person fixes one and meets the other. The times are
+		// looked at only after the signature verified.
+		if iss, _ := claims.GetIssuer(); errors.Is(err, jwtv5.ErrTokenExpired) && workloadIssuerMatches(exp.Issuer, iss) {
+			if audErr := checkWorkloadAudience(claims, exp); errors.Is(audErr, jwtv5.ErrTokenInvalidAudience) {
+				err = errors.Join(audErr, err)
+			}
+		}
 		return nil, fmt.Errorf("token: %w", err)
 	}
 	if iss, _ := claims.GetIssuer(); !workloadIssuerMatches(exp.Issuer, iss) {

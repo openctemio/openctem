@@ -81,6 +81,17 @@ func (k *KeyRing) SecretFingerprint(purpose, value string) string {
 	return k.current.SecretFingerprint(purpose, value)
 }
 
+// SecretFingerprints returns the fingerprint under the current key, then under
+// each previous key: a value fingerprinted before a key change is still found.
+func (k *KeyRing) SecretFingerprints(purpose, value string) []string {
+	out := make([]string, 0, 1+len(k.previous))
+	out = append(out, k.current.SecretFingerprint(purpose, value))
+	for _, p := range k.previous {
+		out = append(out, p.SecretFingerprint(purpose, value))
+	}
+	return out
+}
+
 // DecryptString decrypts with the current key, then each previous key.
 func (k *KeyRing) DecryptString(encoded string) (string, error) {
 	out, err := k.current.DecryptString(encoded)

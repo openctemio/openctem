@@ -72,7 +72,7 @@ func TestDynamicWhere_AllFiltersExecute(t *testing.T) {
 		scanStatus := branch.ScanStatusPassed
 		f := branch.Filter{
 			RepositoryID: &id, Name: "main", Types: []branch.Type{branch.TypeMain, branch.TypeMain},
-			IsDefault: &yes, ScanStatus: &scanStatus,
+			IsDefault: &yes, ScanStatus: &scanStatus, ExactName: "main", CanBeDefault: true,
 		}
 		repo := NewBranchRepository(db)
 		_, err := repo.List(ctx, f, branch.ListOptions{}, page)

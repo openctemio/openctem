@@ -265,7 +265,7 @@ export function useScopeEntriesBulk({
       noun: t('scope.entryBulk.noun', 'entries selected'),
       notSelectable: (e) =>
         ciTrustManaged(e)
-          ? t('scope.entryBulk.ciManaged', 'A CI trust manages this entry: change it there.')
+          ? t('scope.entryBulk.ciManaged', 'A CI/CD connection keeps this entry: change it there.')
           : undefined,
       matching: { total, max: MAX_BULK_ENTRIES },
       onSelectionChange: setSelection,

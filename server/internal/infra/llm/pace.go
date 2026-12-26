@@ -16,6 +16,9 @@ const (
 	RestAfterNoGain = 10 * time.Minute
 	RestAfterCut    = 10 * time.Minute
 	LongestRest     = 2 * time.Hour
+	// CutAgainWithin: a connection goes back one by one to the number it had
+	// before a cut, unless it was cut so shortly before: then that was too many.
+	CutAgainWithin = 2 * RestAfterCut
 )
 
 // PlaceSteps are the numbers that are tried.
@@ -57,7 +60,8 @@ func nextStep(n int) int {
 // (redis.AIPlaces) does the same in one script.
 type pace struct {
 	now   int       // places it gets; 0: the start
-	good  int       // answers since a cut, below the start
+	good  int       // answers since the last step back up after a cut
+	back  int       // the number before the cut; 0: the start
 	cut   time.Time // the last cut
 	asked time.Time // the last call that found no place
 	count int       // answers of this round; below 0 calls from before it still end
@@ -96,6 +100,14 @@ func (p *pace) late(start int, began, now time.Time) {
 	} else {
 		p.pause = max(p.pause, RestAfterCut)
 	}
+	switch {
+	case p.from > 0:
+		p.back = p.from // what was tried never helped
+	case !p.cut.IsZero() && now.Sub(p.cut) < CutAgainWithin:
+		p.back = 0
+	default:
+		p.back = p.places(start)
+	}
 	p.set(max(1, p.places(start)/2))
 	p.good, p.cut, p.from, p.rest = 0, now, 0, now.Add(p.pause)
 }
@@ -103,7 +115,7 @@ func (p *pace) late(start int, began, now time.Time) {
 // answer notes an answer and decides after a round of them.
 func (p *pace) answer(start int, now time.Time) {
 	n := p.places(start)
-	if n < start {
+	if n < max(start, p.back) {
 		if p.good++; p.good >= AnswersForOneMore {
 			p.good = 0
 			p.set(n + 1)

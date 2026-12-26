@@ -368,10 +368,12 @@ func (r *UserRepository) RecordSuccessfulLogin(ctx context.Context, id shared.ID
 // UpdatePasswordHash sets the password hash and clears the failed-sign-in
 // count and lock: guesses at the old password say nothing about the new one,
 // and a reset by emailed link is how the owner of a locked account gets back
-// in without waiting out the lock.
+// in without waiting out the lock. The same statement records when the
+// credentials changed, which ends the person's connected applications.
 func (r *UserRepository) UpdatePasswordHash(ctx context.Context, id shared.ID, hash string) error {
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE users SET password_hash = $2, failed_login_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1`, id.String(), hash)
+		`UPDATE users SET password_hash = $2, failed_login_attempts = 0, locked_until = NULL,
+			credentials_changed_at = clock_timestamp(), updated_at = NOW() WHERE id = $1`, id.String(), hash)
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)
 	}

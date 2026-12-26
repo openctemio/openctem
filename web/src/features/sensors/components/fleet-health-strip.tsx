@@ -218,7 +218,14 @@ export function FleetHealthStrip({
                   }),
               'text-destructive'
             )
-          : oneLine(t('sensors.health.zonesCovered')),
+          : z.late.length > 0
+            ? oneLine(
+                z.late.length === 1
+                  ? t('sensors.health.zoneLate.one', undefined, { zone: z.late[0] })
+                  : t('sensors.health.zoneLate.other', undefined, { count: z.late.length }),
+                'text-warning'
+              )
+            : oneLine(t('sensors.health.zonesCovered')),
       onClick: onToggleZoneGrouping,
       active: zoneGroupingActive,
     })

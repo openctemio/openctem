@@ -28,13 +28,39 @@ var _ vulnerability.ClosureProposalRepository = (*FindingRepository)(nil)
 // maxProposalEvidenceBytes bounds the evidence a proposal stores.
 const maxProposalEvidenceBytes = 4096
 
-// proposalEligibleSQL is true for a pending proposal that a person may still
-// confirm: the finding is open (a status a platform close starts from), not
-// a secret or a protected source, and not seen after the proposal's
-// evidence. Status and branch are compared in a form no index serves, for the
+// onDefaultBranchSQL is true when finding f is of its repository's default
+// branch.
+const onDefaultBranchSQL = `EXISTS (SELECT 1 FROM repository_branches pb
+	WHERE pb.id = f.branch_id AND pb.repository_id = f.asset_id AND pb.is_default)`
+
+// proposedRepositoriesSQL lists the repositories that have a pending proposal
+// of the organization ($1). The proposal's finding is a lookup by id, for the
 // reason given at proposalFindingSQL.
+const proposedRepositoriesSQL = `SELECT DISTINCT (SELECT CASE WHEN pf.branch_id IS NOT NULL THEN pf.asset_id END
+		FROM findings pf WHERE pf.id = pp.finding_id AND (pf.tenant_id = pp.tenant_id) IS TRUE)
+	FROM finding_closure_proposals pp WHERE pp.tenant_id = $1 AND pp.state = 'pending'`
+
+// proposalBranchSQL is true when a person may close finding f from a proposal
+// as far as its branch goes: it has none (a host, an application), or it is of
+// the repository's default branch and no other counting branch has it open,
+// the rule of the automatic close (ResolveRepoCoverageStale). While the
+// repository has several default branches nothing is offered: gone from one of
+// them does not mean fixed. A finding that lives only on a side branch is not
+// one of the repository's findings yet.
+var proposalBranchSQL = `(f.branch_id IS NULL OR (
+	` + onDefaultBranchSQL + `
+	AND f.asset_id = ANY(` + withOneDefaultSQL(proposedRepositoriesSQL) + `)
+	AND NOT ` + openOnOtherCountingBranchSQL("f") + `))`
+
+// proposalEligibleSQL is true for a pending proposal that a person may still
+// confirm: the finding is open (a status a platform close starts from), on no
+// side branch, not a secret or a protected source, and not seen after the
+// proposal's evidence. The status is compared in a form no index serves, for
+// the reason given at proposalFindingSQL. The list, its count and the confirm
+// share it.
 var proposalEligibleSQL = `p.state = 'pending'
-	AND (f.status IN ` + autoResolveFromSQL + ` AND f.branch_id IS NULL) IS TRUE
+	AND ` + autoCloseableSQL("f") + ` IS TRUE
+	AND ` + proposalBranchSQL + `
 	AND f.source NOT IN ` + coverageProtectedSources + `
 	AND NOT ` + secretFindingSQL("f") + `
 	AND COALESCE(f.last_seen_at, f.created_at) <= p.evidence_at`
@@ -93,7 +119,7 @@ func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID
 		SELECT $1, f.id, x.method, x.command_id::uuid, x.evidence::jsonb, x.evidence_at
 		FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::timestamptz[]) AS x(finding_id, method, command_id, evidence, evidence_at)
 		JOIN findings f ON f.tenant_id = $1 AND f.id = x.finding_id
-		WHERE f.status IN `+autoResolveFromSQL+`
+		WHERE `+autoCloseableSQL("f")+`
 		ON CONFLICT (tenant_id, finding_id) WHERE state = 'pending'
 		DO UPDATE SET method = EXCLUDED.method, command_id = EXCLUDED.command_id,
 			evidence = EXCLUDED.evidence, evidence_at = EXCLUDED.evidence_at`,
@@ -106,17 +132,23 @@ func (r *FindingRepository) RecordClosureProposals(ctx context.Context, tenantID
 }
 
 // CancelStaleClosureProposals cancels the tenant's pending proposals whose
-// finding was seen after the evidence (seen_again) or is no longer open
-// (status_changed).
+// finding is no longer open (status_changed), was seen after the evidence
+// (seen_again), is kept open by a person (kept_open), or is of a repository but not of its default branch any more
+// (not_default_branch). One that a protected branch still has open, or whose
+// repository has several default branches, stays pending, unlisted: it is
+// offered once that is settled.
 func (r *FindingRepository) CancelStaleClosureProposals(ctx context.Context, tenantID shared.ID) (int, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE finding_closure_proposals p
 		SET state = 'canceled', decided_at = now(),
-			reason = CASE WHEN f.status IN `+autoResolveFromSQL+` THEN 'seen_again' ELSE 'status_changed' END
+			reason = CASE WHEN f.status NOT IN `+stillOpenSQL+` THEN 'status_changed'
+				WHEN COALESCE(f.last_seen_at, f.created_at) > p.evidence_at THEN 'seen_again' WHEN `+keptOpenSQL("f")+` THEN 'kept_open' ELSE 'not_default_branch' END
 		FROM findings f
 		WHERE p.tenant_id = $1 AND p.state = 'pending'
 			AND `+proposalFindingSQL+`
-			AND (f.status NOT IN `+autoResolveFromSQL+` OR COALESCE(f.last_seen_at, f.created_at) > p.evidence_at)`,
+			AND (f.status NOT IN `+stillOpenSQL+` OR COALESCE(f.last_seen_at, f.created_at) > p.evidence_at
+				OR `+keptOpenSQL("f")+`
+				OR (f.branch_id IS NOT NULL AND NOT `+onDefaultBranchSQL+`))`,
 		tenantID.String())
 	if err != nil {
 		return 0, fmt.Errorf("cancel stale closure proposals: %w", err)
@@ -318,29 +350,27 @@ func collectDecided(ctx context.Context, tx *sql.Tx, out *vulnerability.ClosureD
 	return decided, rows.Err()
 }
 
-// DismissClosureProposals keeps the findings open and records the reason.
-// Eligibility is not re-checked: keeping a finding open is always allowed.
+// DismissClosureProposals keeps the findings open and records the reason
+// (dismissProposalsSQL). Eligibility is not re-checked, except that a finding
+// closed meanwhile cannot be kept open.
 func (r *FindingRepository) DismissClosureProposals(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, ids []shared.ID,
-	actorID shared.ID, reason vulnerability.ClosureDismissReason, note string) (vulnerability.ClosureDecisionResult, error) {
+	actorID shared.ID, actorName string, reason vulnerability.ClosureDismissReason, note string) (vulnerability.ClosureDecisionResult, error) {
 	out := vulnerability.ClosureDecisionResult{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	cond, args := proposalScope(scope, 6)
-	args = append([]any{tenantID.String(), pq.Array(proposalIDStrings(ids)), actorID.String(), string(reason), note}, args...)
-	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
-		decided, err := collectDecided(ctx, tx, &out, `
-			UPDATE finding_closure_proposals p
-			SET state = 'dismissed', decided_by = $3::uuid, decided_at = now(), reason = $4, note = $5
-			FROM findings f
-			WHERE p.tenant_id = $1 AND p.state = 'pending' AND p.id = ANY($2::uuid[])
-				AND f.tenant_id = p.tenant_id AND f.id = p.finding_id AND `+cond+`
-			RETURNING p.id::text, p.finding_id::text, p.method`, args...)
-		if err != nil {
+	cond, args := proposalScope(scope, 7)
+	args = append([]any{tenantID.String(), pq.Array(proposalIDStrings(ids)), actorID.String(), string(reason), note, actorName}, args...)
+	err := retryWriteConflict(ctx, func() error {
+		out = vulnerability.ClosureDecisionResult{}
+		return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+			decided, err := collectDecided(ctx, tx, &out, dismissProposalsSQL(cond), args...)
+			if err != nil {
+				return err
+			}
+			out.Skipped, err = r.decideSkipped(ctx, tx, tenantID, scope, ids, decided)
 			return err
-		}
-		out.Skipped, err = r.decideSkipped(ctx, tx, tenantID, scope, ids, decided)
-		return err
+		})
 	})
 	if err != nil {
 		return vulnerability.ClosureDecisionResult{}, fmt.Errorf("dismiss closure proposals: %w", err)

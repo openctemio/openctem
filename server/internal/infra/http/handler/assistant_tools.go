@@ -185,21 +185,21 @@ func (s SessionTools) Call(ctx context.Context, name string, args json.RawMessag
 		return tool == nil
 	})
 	if tool == nil {
-		s.audit(ctx, tenantID, name, args, auditdom.ResultDenied, true, 0)
+		s.audit(ctx, tenantID, &mcpTool{Name: mcpUnknownName}, args, auditdom.ResultDenied, true, 0, auditRequestedName, auditName(name))
 		return SessionToolResult{ErrorCode: SessionToolUnknown, ErrorMessage: "no such read tool"}
 	}
 	if terr := s.h.toolGate(ctx, tenantID, tool); terr != nil {
-		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultDenied, true, 0)
+		s.audit(ctx, tenantID, tool, args, auditdom.ResultDenied, true, 0)
 		return failedResult(*terr)
 	}
 	// Read-only at the database too: only the call runs in this context, not
 	// the audit entry or the conversation.
-	text, terr := s.h.execTool(aianalysis.WithAssist(ctx), tenantID, tool, args)
+	text, terr := s.h.callTool(aianalysis.WithAssist(ctx), tenantID, tool, args)
 	if terr != nil {
-		s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultFailure, true, len(text))
+		s.audit(ctx, tenantID, tool, args, auditdom.ResultFailure, true, len(text))
 		return failedResult(*terr)
 	}
-	s.audit(ctx, tenantID, tool.Name, args, auditdom.ResultSuccess, false, len(text))
+	s.audit(ctx, tenantID, tool, args, auditdom.ResultSuccess, false, len(text))
 	return SessionToolResult{Text: string(text)}
 }
 
@@ -210,10 +210,12 @@ func failedResult(e mcpError) SessionToolResult {
 // audit records one assistant tool call. Nil-safe like auditToolCall; the
 // argument summary is sanitized the same way (ids and enum-like scalars
 // only), so the trail never holds free text or result data.
-func (s SessionTools) audit(ctx context.Context, tenantID, toolName string, args json.RawMessage, result auditdom.Result, isError bool, resultSize int) {
+func (s SessionTools) audit(ctx context.Context, tenantID string, tool *mcpTool, args json.RawMessage, result auditdom.Result, isError bool, resultSize int, extra ...string) {
 	if s.h.audit == nil {
 		return
 	}
+	toolName := tool.Name
+	names, _ := toolArguments(tool.InputSchema)
 	event := auditapp.AuditEvent{
 		Action:       auditdom.ActionAssistantToolCalled,
 		ResourceType: auditdom.ResourceTypeMCPTool,
@@ -225,9 +227,10 @@ func (s SessionTools) audit(ctx context.Context, tenantID, toolName string, args
 			mcpAuditTool:    toolName,
 			mcpAuditIsError: isError,
 			"result_size":   resultSize,
-			mcpAuditArgs:    sanitizeMCPArgs(args),
+			mcpAuditArgs:    sanitizeMCPArgs(names, args),
 		},
 	}
+	addAuditMetadata(event.Metadata, extra)
 	actx := auditapp.AuditContext{
 		TenantID:   tenantID,
 		ActorID:    middleware.GetUserID(ctx),

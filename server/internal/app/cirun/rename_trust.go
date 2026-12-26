@@ -53,7 +53,7 @@ func (s *Service) noteRenamedRepository(ctx context.Context, tenantID shared.ID,
 		return
 	}
 	newName := asset.NormalizeName(claims.CanonicalRepository(), asset.AssetTypeRepository, "")
-	if newName == "" || newName == a.Name() {
+	if newName == "" || namesRepository(a.Name(), claims) {
 		return
 	}
 	if !s.firstRenameAlert(tenantID, key, newName) {

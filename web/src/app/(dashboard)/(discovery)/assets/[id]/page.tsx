@@ -104,6 +104,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { shareableLink } from '@/lib/org-link'
 import { cn } from '@/lib/utils'
 import dynamic from 'next/dynamic'
+import { loadPart } from '@/lib/deployment-skew'
 
 // Only a repository opens its workspace here (branches, scan settings, drag
 // and drop ordering); every other asset type would download it for nothing.
@@ -111,8 +112,10 @@ import dynamic from 'next/dynamic'
 // loading state while the workspace code arrives.
 const RepositoryWorkspace = dynamic(
   () =>
-    import('@/features/repositories/components/repository-workspace').then(
-      (m) => m.RepositoryWorkspace
+    loadPart(() =>
+      import('@/features/repositories/components/repository-workspace').then(
+        (m) => m.RepositoryWorkspace
+      )
     ),
   {
     ssr: false,
@@ -131,13 +134,18 @@ const RepositoryWorkspace = dynamic(
 // grant, revoke): they load when their tab opens, not with the page.
 const TabSkeleton = () => <Skeleton className="h-40 w-full" />
 const AssetOwnersTab = dynamic(
-  () => import('@/features/assets/components/asset-owners-tab').then((m) => m.AssetOwnersTab),
+  () =>
+    loadPart(() =>
+      import('@/features/assets/components/asset-owners-tab').then((m) => m.AssetOwnersTab)
+    ),
   { ssr: false, loading: TabSkeleton }
 )
 const AssetRelationshipsTab = dynamic(
   () =>
-    import('@/features/assets/components/asset-relationships-tab').then(
-      (m) => m.AssetRelationshipsTab
+    loadPart(() =>
+      import('@/features/assets/components/asset-relationships-tab').then(
+        (m) => m.AssetRelationshipsTab
+      )
     ),
   { ssr: false, loading: TabSkeleton }
 )
@@ -145,17 +153,25 @@ const AssetRelationshipsTab = dynamic(
 // The origin's Web tab (path tree, endpoint detail, site summary): its own
 // chunk, loaded when the tab opens.
 const OriginPathsTab = dynamic(
-  () => import('@/features/web-surface/components/origin-paths-tab').then((m) => m.OriginPathsTab),
+  () =>
+    loadPart(() =>
+      import('@/features/web-surface/components/origin-paths-tab').then((m) => m.OriginPathsTab)
+    ),
   { ssr: false, loading: TabSkeleton }
 )
 const AssetFindings = dynamic(
-  () => import('@/features/assets/components/asset-findings').then((m) => m.AssetFindings),
+  () =>
+    loadPart(() =>
+      import('@/features/assets/components/asset-findings').then((m) => m.AssetFindings)
+    ),
   { ssr: false, loading: TabSkeleton }
 )
 const AssetTechnologiesTab = dynamic(
   () =>
-    import('@/features/assets/components/technologies/asset-technologies-tab').then(
-      (m) => m.AssetTechnologiesTab
+    loadPart(() =>
+      import('@/features/assets/components/technologies/asset-technologies-tab').then(
+        (m) => m.AssetTechnologiesTab
+      )
     ),
   { ssr: false, loading: TabSkeleton }
 )

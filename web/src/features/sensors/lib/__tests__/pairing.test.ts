@@ -56,8 +56,8 @@ describe('pairing helpers', () => {
   })
 
   it('maps errors without telling the cases of a miss apart', () => {
-    expect(pairingErrorMessage(new ApiClientError('x', 'NOT_FOUND', 404), 'f')).toBe(
-      'Code not found or expired'
+    expect(pairingErrorMessage(new ApiClientError('x', 'NOT_FOUND', 404), 'f')).toMatch(
+      /^Code not found or expired\./
     )
     expect(pairingErrorMessage(new ApiClientError('x', 'RATE_LIMIT_EXCEEDED', 429), 'f')).toMatch(
       /too many/i

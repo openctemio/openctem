@@ -957,8 +957,21 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		apierror.NotFound("CI run").WriteJSON(w)
 		return
 	}
-	ciWriteJSON(w, http.StatusOK, ciRunFor(r.Context(), run, true))
+	resp := ciRunFor(r.Context(), run, true)
+	// A reader who may read exceptions learns which one lacks an approval.
+	if namer, ok := h.svc.(shortExceptionNamer); ok && middleware.HasPermission(r.Context(), permission.SuppressionsRead.String()) {
+		namer.NameShortExceptions(r.Context(), run, resp.VerdictDetail)
+	}
+	ciWriteJSON(w, http.StatusOK, resp)
 }
+
+// shortExceptionNamer names the exceptions behind the reasons of a verdict
+// that are short of approval (*cirunapp.Service).
+type shortExceptionNamer interface {
+	NameShortExceptions(ctx context.Context, run *cirun.Run, v *cirunapp.Verdict)
+}
+
+var _ shortExceptionNamer = (*cirunapp.Service)(nil)
 
 // ---------------------------------------------------------------- policies --
 

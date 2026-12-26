@@ -32,6 +32,10 @@ func (f *hiddenProgramsFake) HiddenProgramIDs(context.Context, shared.ID, shared
 	return append([]shared.ID(nil), f.ids...), nil
 }
 
+func (f *hiddenProgramsFake) UnknownProgramIDs(ctx context.Context, tenantID, actor shared.ID) ([]shared.ID, error) {
+	return f.HiddenProgramIDs(ctx, tenantID, actor)
+}
+
 // The bulk preview counts only entries the caller may see: an entry of a
 // private program the caller is not part of counts for nothing, as it
 // answers not_found to the action itself. Without that, the count would

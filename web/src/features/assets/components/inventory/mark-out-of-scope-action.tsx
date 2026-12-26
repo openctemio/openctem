@@ -55,6 +55,7 @@ import {
   type ExclusionPreviewItem,
   criticalClosuresOf,
 } from '../../api/triage-api'
+import { KeptOpenCount } from '@/features/findings/components/kept-open-count'
 import { exactExclusions, ruleProposals } from '../../lib/out-of-scope-rules'
 import type { Asset } from '../../types/asset.types'
 
@@ -184,6 +185,7 @@ export function MarkOutOfScopeAction({
   const closes = effectiveKind !== 'do_not_scan' && permanent
   const matchedTotal = items.reduce((n, i) => n + (preview[keyOf(i)]?.matched ?? 0), 0)
   const findingsTotal = items.reduce((n, i) => n + (preview[keyOf(i)]?.open_findings ?? 0), 0)
+  const keptOpenTotal = items.reduce((n, i) => n + (preview[keyOf(i)]?.kept_open_findings ?? 0), 0)
   const criticalTotal = Math.max(
     items.reduce((n, i) => n + (preview[keyOf(i)]?.critical_findings ?? 0), 0),
     serverCritical ?? 0
@@ -552,6 +554,7 @@ export function MarkOutOfScopeAction({
                       )}
                 </p>
               ) : null}
+              {closes && <KeptOpenCount count={decisionOnly || previewing ? 0 : keptOpenTotal} />}
               {closes ? (
                 <p className="text-muted-foreground" data-testid="oos-effects-tickets">
                   {t(

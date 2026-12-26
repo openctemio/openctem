@@ -99,11 +99,14 @@ type DefaultBranchWriter interface {
 	// ReplaceDefaultBranch makes the branch the default with the source,
 	// unless an administrator chose the current default (false then).
 	ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error)
+	// RecordHostDefault keeps what the code host names beside it.
+	RecordHostDefault(ctx context.Context, repositoryID shared.ID, name string) error
 }
 
 // runDefaultBranch is the default branch a run of the repository is judged
 // against, never the job's:
-//  1. a default an administrator set on the repository (kept as is);
+//  1. a default an administrator set on the repository (kept as is; the
+//     repository page says when the code host names another one);
 //  2. else the GitLab project's default branch as the organization's
 //     connection reads it, which also replaces a stored default that was
 //     inferred, imported or read earlier (audited);
@@ -122,10 +125,16 @@ func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg 
 			stored = b
 		}
 	}
+	b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository, pushed)
+	if w, ok := s.branches.(DefaultBranchWriter); ok && b != "" {
+		if err := w.RecordHostDefault(ctx, repoAssetID, b); err != nil {
+			s.log.Warn("ci exchange: the code host's default branch was not kept", "repository", repository, "error", logger.SanitizeError(err))
+		}
+	}
 	if stored != nil && !stored.DefaultSource().Replaceable() {
 		return stored.Name()
 	}
-	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository, pushed); b != "" {
+	if b != "" {
 		if stored == nil || stored.Name() != b || !stored.DefaultSource().FromHost() {
 			s.recordConnectionDefault(ctx, tenantID, repoAssetID, repository, stored, b)
 		}

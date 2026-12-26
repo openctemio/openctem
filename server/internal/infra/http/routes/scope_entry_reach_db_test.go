@@ -442,6 +442,10 @@ func (p *hiddenPrograms) HiddenProgramIDs(context.Context, shared.ID, shared.ID)
 	return p.ids, nil
 }
 
+func (p *hiddenPrograms) UnknownProgramIDs(context.Context, shared.ID, shared.ID) ([]shared.ID, error) {
+	return p.ids, nil
+}
+
 // An entry the list does not show (a private program's) is not found, for a
 // change as for a read.
 func TestScopeEntryChange_UnlistedEntryIsNotFound_DB(t *testing.T) {

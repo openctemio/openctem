@@ -10,7 +10,7 @@
  */
 
 import { ShieldAlert } from 'lucide-react'
-import { ErrorState, RelativeTime } from '@/features/shared'
+import { ErrorState, KeyValueList, RelativeTime } from '@/features/shared'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
@@ -54,7 +54,7 @@ export function CIUnverifiedRefusals({
       <p className="text-sm text-muted-foreground">
         {t(
           'scans.ci.unverified.description',
-          'Jobs whose token could not be checked against any connection: an unknown address, signing keys the platform could not fetch, or a token that did not verify. The job log only says the token was not accepted; the reason and the fix are here.'
+          'Jobs whose token was refused before it reached a connection, with the reason and the fix.'
         )}
       </p>
       {error ? (
@@ -124,6 +124,30 @@ function ExpectedAudience({ configs }: { configs: CITrustConfig[] }) {
   )
 }
 
+/**
+ * What the last refused job sent. Text from outside: shown as text, and the
+ * server keeps it only of a token this CI server signed.
+ */
+function LastToken({ refusal: r }: { refusal: CIUnverifiedRefusal }) {
+  const { t } = useTranslation()
+  const items = [
+    {
+      key: 'project',
+      label: t('scans.ci.unverified.lastProject', 'Last refused project'),
+      value: r.token_repository,
+      token: true,
+    },
+    {
+      key: 'audience',
+      label: t('scans.ci.unverified.askedFor', 'Audience in its token'),
+      value: isWrongAudience(r) ? r.token_audience : '',
+      token: true,
+    },
+  ].filter((i) => !!i.value)
+  if (items.length === 0) return null
+  return <KeyValueList items={items} data-testid="ci-refused-token" />
+}
+
 function UnverifiedRow({
   refusal: r,
   configs,
@@ -144,6 +168,7 @@ function UnverifiedRow({
         </span>
       </div>
       <p>{fix}</p>
+      <LastToken refusal={r} />
       {isWrongAudience(r) && <ExpectedAudience configs={connectionsOf(r, configs)} />}
       {r.nearest_issuer && diff && (
         <p className="text-muted-foreground" data-testid="ci-unverified-nearest">

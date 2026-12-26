@@ -50,6 +50,7 @@ import { TemplateIssueNote } from './template-issue-note'
 import { ChannelGroupingSettings, DEFAULT_GROUPING } from './channel-grouping-settings'
 import { SEVERITY_TEXT_COLORS, type SeverityLevel } from '@/lib/severity-colors'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { SecretField } from '@/features/shared/components/secret-field'
 
 // Template presets for different use cases
 
@@ -240,6 +241,13 @@ export function EditNotificationDialog({
     }
   }, [open, integration, ext, reset, defaultEventTypes, brand.name])
 
+  // A closed dialog keeps no secret; a failed save leaves it open.
+  useEffect(() => {
+    if (open) return
+    setValue('credentials', '')
+    setValue('smtp_password', '')
+  }, [open, setValue])
+
   const handleClose = () => {
     onOpenChange(false)
   }
@@ -362,9 +370,8 @@ export function EditNotificationDialog({
                     label: providerConfig.credentialLabel,
                   })}
                 </Label>
-                <Input
+                <SecretField
                   id="credentials"
-                  type="password"
                   placeholder={t(
                     'notifications.dialog.newValuePlaceholder',
                     'Enter new value to update...'
@@ -421,9 +428,8 @@ export function EditNotificationDialog({
                     <Label htmlFor="edit_smtp_password">
                       {t('notifications.dialog.password', 'Password')}
                     </Label>
-                    <Input
+                    <SecretField
                       id="edit_smtp_password"
-                      type="password"
                       placeholder={t('notifications.dialog.passwordPlaceholder', 'App password')}
                       {...register('smtp_password')}
                     />

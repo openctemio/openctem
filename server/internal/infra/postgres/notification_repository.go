@@ -358,8 +358,15 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 		resourceID = &s
 	}
 
+	var actorID *string
+	if n.ActorID() != nil {
+		s := n.ActorID().String()
+		actorID = &s
+	}
+
 	// $1 tenant, $2 audience, $3 audience_id, $4 type, $5 severity,
-	// $6 resource_type, $7 resource_id. A finding or asset notice reaches only
+	// $6 resource_type, $7 resource_id, $8 actor (never told about their own
+	// act by a notice to everyone). A finding or asset notice reaches only
 	// owners/admins, full-data roles, the finding's assignee and members whose scope covers the asset
 	// (fail closed: no scope row, no push), the same rule the inbox applies;
 	// a private program asset (RFC-065 §15.3) reaches only owners and the
@@ -373,7 +380,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 		WHERE tm.tenant_id = $1
 		  AND tm.status = 'active' AND (tm.expires_at IS NULL OR tm.expires_at > now())
 		  AND (
-			$2::text = 'all'
+			($2::text = 'all' AND tm.user_id IS DISTINCT FROM $8::uuid)
 			OR ($2::text = 'user' AND tm.user_id = $3::uuid)
 			OR ($2::text = 'group' AND tm.user_id IN (
 				SELECT gm.user_id FROM group_members gm
@@ -427,7 +434,7 @@ func (r *NotificationRepository) ListRecipients(ctx context.Context, n *notifica
 
 	rows, err := r.db.QueryContext(ctx, query,
 		n.TenantID(), n.Audience(), audienceID, n.NotificationType(), n.Severity(),
-		n.ResourceType(), resourceID)
+		n.ResourceType(), resourceID, actorID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list notification recipients: %w", err)
 	}
@@ -656,7 +663,7 @@ func (r *NotificationRepository) UpsertPreferences(
 // for group membership. This eliminates a separate DB roundtrip to fetch group IDs.
 // Expects $1 = tenantID and $2 = userID in the query args.
 func (r *NotificationRepository) buildAudienceClause() string {
-	return `n.audience = 'all'` +
+	return `(n.audience = 'all' AND n.actor_id IS DISTINCT FROM $2::uuid)` +
 		` OR (n.audience = 'user' AND n.audience_id = $2)` +
 		` OR (n.audience = 'group' AND n.audience_id IN (` +
 		`SELECT g.id FROM groups g ` +

@@ -174,7 +174,7 @@ func (s *VulnerabilityService) DecideClosureProposals(ctx context.Context, in De
 		if perr != nil {
 			return vulnerability.ClosureDecisionResult{}, perr
 		}
-		res, err = repo.DismissClosureProposals(ctx, tid, scope, ids, actorID, reason, note)
+		res, err = repo.DismissClosureProposals(ctx, tid, scope, ids, actorID, in.ActorName, reason, note)
 		action, msg = auditdom.ActionFindingClosureDismissed, "Kept open %d proposed closes"
 	default:
 		return vulnerability.ClosureDecisionResult{}, fmt.Errorf("%w: decision must be confirm or dismiss", shared.ErrValidation)
@@ -260,6 +260,54 @@ func (s *VulnerabilityService) ReopenAutoClosedNotFixed(ctx context.Context, ten
 			WithSeverity(auditdom.SeverityMedium)
 		if err := s.auditService.LogEvent(ctx, audit.AuditContext{TenantID: tid.String(), ActorID: actorID}, event); err != nil {
 			s.logger.Warn("failed to audit auto-close reopen", "error", err)
+		}
+	}
+	return nil
+}
+
+// KeptOpen returns the choice that keeps a finding open, or nil. The finding
+// must be in the caller's data scope (else not found).
+func (s *VulnerabilityService) KeptOpen(ctx context.Context, tenantID, findingID string) (*vulnerability.KeptOpen, error) {
+	f, err := s.scopedFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	repo, ok := s.findingRepo.(vulnerability.KeptOpenRepository)
+	if !ok {
+		return nil, nil
+	}
+	return repo.KeptOpen(ctx, f.TenantID(), f.ID())
+}
+
+// EndKeptOpen takes a "Keep open" back, as the caller. The finding stays open
+// and the next run judges it as usual. Not found when none holds or the
+// finding is outside the caller's data scope.
+func (s *VulnerabilityService) EndKeptOpen(ctx context.Context, tenantID, findingID, actorID, actorName string) error {
+	uid, err := shared.IDFromString(actorID)
+	if err != nil || uid.IsZero() {
+		return fmt.Errorf("%w: a person takes the choice back", shared.ErrForbidden)
+	}
+	f, err := s.scopedFinding(ctx, tenantID, findingID)
+	if err != nil {
+		return err
+	}
+	repo, ok := s.findingRepo.(vulnerability.KeptOpenRepository)
+	if !ok {
+		return ErrClosureReviewUnavailable
+	}
+	ended, err := repo.EndKeptOpen(ctx, f.TenantID(), f.ID(), uid, actorName)
+	if err != nil {
+		return err
+	}
+	if !ended {
+		return shared.ErrNotFound
+	}
+	if s.auditService != nil {
+		event := audit.NewSuccessEvent(auditdom.ActionFindingKeepOpenEnded, auditdom.ResourceTypeFinding, f.ID().String()).
+			WithMessage("Took back the choice to keep a finding open").
+			WithSeverity(auditdom.SeverityMedium)
+		if err := s.auditService.LogEvent(ctx, audit.AuditContext{TenantID: f.TenantID().String(), ActorID: actorID}, event); err != nil {
+			s.logger.Warn("failed to audit the end of a keep open", "error", err)
 		}
 	}
 	return nil

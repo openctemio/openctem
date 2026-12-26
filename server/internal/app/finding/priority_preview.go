@@ -75,7 +75,8 @@ func (s *PriorityClassificationService) PreviewOwnershipFloor(ctx context.Contex
 		if err != nil {
 			return nil, err
 		}
-		for _, fc := range s.enrichAndContextualize(ctx, tenantID, res.Data, pageAssets) {
+		contexts, _ := s.enrichAndContextualize(ctx, tenantID, res.Data, pageAssets)
+		for _, fc := range contexts {
 			tallyPreview(out, moves, fc.finding, classifyContext(rules, fc.pctx).Class, deadline, now)
 		}
 		if len(res.Data) < previewFindingPage {

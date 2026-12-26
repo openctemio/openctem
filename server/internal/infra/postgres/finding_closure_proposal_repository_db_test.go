@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -218,7 +219,7 @@ func TestClosureProposals_ConfirmDismiss_DB(t *testing.T) {
 	}
 
 	// Dismiss: the finding stays open, the reason is stored.
-	dis, err := repo.DismissClosureProposals(ctx, f.tenant, nil, []shared.ID{props[keep]}, reviewer, vulnerability.ClosureDismissScanNotTrustworthy, "")
+	dis, err := repo.DismissClosureProposals(ctx, f.tenant, nil, []shared.ID{props[keep]}, reviewer, "closure reviewer", vulnerability.ClosureDismissScanNotTrustworthy, "")
 	if err != nil || len(dis.Applied) != 1 {
 		t.Fatalf("dismiss = %+v, %v", dis, err)
 	}
@@ -335,5 +336,189 @@ func TestClosureProposals_NewMethodsConfirm_DB(t *testing.T) {
 		if status != "resolved" || verification != want {
 			t.Fatalf("finding %s = %s/%s, want resolved/%s", id, status, verification, want)
 		}
+	}
+}
+
+// A proposal is listed, counted and confirmed for a finding of the default
+// branch; one that lives only on a side branch, or that a protected branch
+// still has open, is refused. The confirm is called with the ids directly: it
+// does not rely on what the list showed.
+func TestClosureProposals_Branches_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	other := newCoverageFixture(t)
+	repo := NewFindingRepository(&DB{DB: f.db})
+	ctx := context.Background()
+	reviewer := f.user(t)
+	b := f.countingBranches(t)
+
+	onDefault := f.finding(t, f.repoAsset, "semgrep", "", &b.main)
+	f.occurrence(t, onDefault, b.main, "auto_fixed", "s1")
+	f.occurrence(t, onDefault, b.feature, "open", "s1")
+	onSide := f.finding(t, f.repoAsset, "semgrep", "", &b.feature)
+	f.occurrence(t, onSide, b.feature, "auto_fixed", "s1")
+	onProtected := f.finding(t, f.repoAsset, "semgrep", "", &b.main)
+	f.occurrence(t, onProtected, b.main, "auto_fixed", "s1")
+	f.occurrence(t, onProtected, b.release, "open", "s1")
+	onHost := f.finding(t, f.host, "nuclei", "", nil)
+	props := f.propose(t, repo, onDefault, onSide, onProtected, onHost)
+	if len(props) != 4 {
+		t.Fatalf("proposals = %d, want 4", len(props))
+	}
+
+	list, err := repo.ListClosureProposals(ctx, f.tenant, nil, pagination.New(1, 50))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[shared.ID]bool{}
+	for _, it := range list.Data {
+		listed[it.FindingID] = true
+	}
+	if list.Total != 2 || !listed[onDefault] || !listed[onHost] {
+		t.Errorf("listed %d, default branch %v, host %v; want those two only", list.Total, listed[onDefault], listed[onHost])
+	}
+	if n, err := repo.CountClosureProposals(ctx, f.tenant, nil); err != nil || n != 2 {
+		t.Errorf("count = %d, %v; want 2", n, err)
+	}
+
+	all := []shared.ID{props[onDefault], props[onSide], props[onProtected], props[onHost]}
+	foreign, err := repo.ConfirmClosureProposals(ctx, other.tenant, nil, all, reviewer, "x", "")
+	if err != nil || len(foreign.Applied) != 0 {
+		t.Fatalf("another organization confirmed %d, %v", len(foreign.Applied), err)
+	}
+	none, err := repo.ConfirmClosureProposals(ctx, f.tenant, &shared.DataScope{TenantID: f.tenant, UserID: reviewer}, all, reviewer, "x", "")
+	if err != nil || len(none.Applied) != 0 {
+		t.Fatalf("a member without the asset confirmed %d, %v", len(none.Applied), err)
+	}
+	res, err := repo.ConfirmClosureProposals(ctx, f.tenant, nil, all, reviewer, "Lan", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Applied) != 2 || res.Skipped[props[onSide]] != "not_eligible" || res.Skipped[props[onProtected]] != "not_eligible" {
+		t.Errorf("confirmed %d, skipped %v; want 2, side and protected branch refused", len(res.Applied), res.Skipped)
+	}
+	for id, want := range map[shared.ID]string{onDefault: "resolved", onSide: "new", onProtected: "new", onHost: "resolved"} {
+		if got := f.status(t, id); got != want {
+			t.Errorf("finding %s is %s, want %s", id, got, want)
+		}
+	}
+
+	// The sweep withdraws the side branch's proposal with the reason; the one
+	// a protected branch holds up waits and is offered once that is fixed.
+	if n, err := repo.CancelStaleClosureProposals(ctx, f.tenant); err != nil || n != 1 {
+		t.Errorf("sweep = %d, %v; want 1", n, err)
+	}
+	if st, why := f.proposalState(t, props[onSide]); st != "canceled" || why != "not_default_branch" {
+		t.Errorf("side branch proposal = %s/%s", st, why)
+	}
+	f.exec(t, `UPDATE finding_branch_occurrences SET status = 'auto_fixed' WHERE finding_id = $1`, onProtected)
+	if n, err := repo.CountClosureProposals(ctx, f.tenant, nil); err != nil || n != 1 {
+		t.Errorf("count once the protected branch is fixed = %d, %v; want 1", n, err)
+	}
+}
+
+// A repository with two branches marked default: nothing of it is listed or
+// confirmed, and the proposal waits. Once one default is left, a finding of
+// that branch is offered and one of the other branch is withdrawn.
+func TestClosureProposals_TwoDefaultBranches_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	repo := NewFindingRepository(&DB{DB: f.db})
+	ctx := context.Background()
+	reviewer := f.user(t)
+	b := f.countingBranches(t)
+	onMain := f.finding(t, f.repoAsset, "semgrep", "", &b.main)
+	f.occurrence(t, onMain, b.main, "auto_fixed", "s1")
+	onSecond := f.finding(t, f.repoAsset, "semgrep", "", &b.feature)
+	f.occurrence(t, onSecond, b.feature, "auto_fixed", "s1")
+	onHost := f.finding(t, f.host, "nuclei", "", nil)
+	f.exec(t, `UPDATE repository_branches SET is_default = true WHERE id = $1`, b.feature)
+	props := f.propose(t, repo, onMain, onSecond, onHost)
+
+	list, err := repo.ListClosureProposals(ctx, f.tenant, nil, pagination.New(1, 50))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 1 || len(list.Data) != 1 || list.Data[0].FindingID != onHost {
+		t.Errorf("listed %d with two default branches, want the host finding only", list.Total)
+	}
+	if n, err := repo.CountClosureProposals(ctx, f.tenant, nil); err != nil || n != 1 {
+		t.Errorf("count = %d, %v; want 1", n, err)
+	}
+	repoProps := []shared.ID{props[onMain], props[onSecond]}
+	res, err := repo.ConfirmClosureProposals(ctx, f.tenant, nil, repoProps, reviewer, "Lan", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Applied) != 0 || res.Skipped[props[onMain]] != "not_eligible" || res.Skipped[props[onSecond]] != "not_eligible" {
+		t.Errorf("confirmed %d, skipped %v; want none", len(res.Applied), res.Skipped)
+	}
+	for _, id := range []shared.ID{onMain, onSecond} {
+		if got := f.status(t, id); got != "new" {
+			t.Errorf("finding %s is %s, want new", id, got)
+		}
+	}
+	if n, err := repo.CancelStaleClosureProposals(ctx, f.tenant); err != nil || n != 0 {
+		t.Errorf("sweep = %d, %v; want none withdrawn while the default is unclear", n, err)
+	}
+
+	f.exec(t, `UPDATE repository_branches SET is_default = false WHERE id = $1`, b.feature)
+	if n, err := repo.CancelStaleClosureProposals(ctx, f.tenant); err != nil || n != 1 {
+		t.Errorf("sweep = %d, %v; want 1", n, err)
+	}
+	if st, why := f.proposalState(t, props[onSecond]); st != "canceled" || why != "not_default_branch" {
+		t.Errorf("the other branch's proposal = %s/%s", st, why)
+	}
+	res, err = repo.ConfirmClosureProposals(ctx, f.tenant, nil, repoProps, reviewer, "Lan", "")
+	if err != nil || len(res.Applied) != 1 || f.status(t, onMain) != "resolved" {
+		t.Errorf("with one default branch: confirmed %d, %v, finding %s", len(res.Applied), err, f.status(t, onMain))
+	}
+}
+
+// The default branch is worked out once for each repository, not for every
+// finding: read from the plan of the count, so a slow machine cannot fail it.
+func TestClosureProposals_DefaultBranchOncePerRepository_DB(t *testing.T) {
+	f := newCoverageFixture(t)
+	b := f.countingBranches(t)
+	const findings = 300
+	f.exec(t, `INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, branch_id, last_seen_at)
+		SELECT gen_random_uuid(), $1::uuid, $2::uuid, 'sast', 'semgrep', 'm', 'medium', 'fp-' || $1::text || i, 'new', $3::uuid, now() - interval '1 hour'
+		FROM generate_series(1, $4::int) i`, f.tenant, f.repoAsset, b.main, findings)
+	f.exec(t, `INSERT INTO finding_closure_proposals (tenant_id, finding_id, method)
+		SELECT tenant_id, id, 'ci_default_branch' FROM findings WHERE tenant_id = $1`, f.tenant)
+	var raw []byte
+	if err := f.db.QueryRowContext(context.Background(), `EXPLAIN (ANALYZE, FORMAT JSON) SELECT COUNT(*)`+proposalFromSQL+proposalEligibleSQL,
+		f.tenant.String()).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	type node struct {
+		Alias string  `json:"Alias"`
+		Loops float64 `json:"Actual Loops"`
+		Rows  float64 `json:"Actual Rows"`
+		Plans []node  `json:"Plans"`
+	}
+	var plan []struct {
+		Plan node `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil || len(plan) != 1 {
+		t.Fatalf("plan: %v", err)
+	}
+	seen := 0
+	var walk func(n node)
+	walk = func(n node) {
+		if n.Alias == "odb" { // the shared condition's read of the branches
+			seen++
+			if n.Loops > 1 {
+				t.Errorf("the default branch of one repository was worked out %.0f times for %d findings", n.Loops, findings)
+			}
+		}
+		for _, c := range n.Plans {
+			walk(c)
+		}
+	}
+	walk(plan[0].Plan)
+	if seen == 0 {
+		t.Fatalf("the plan does not read the shared condition: %s", raw)
+	}
+	if n, err := NewFindingRepository(&DB{DB: f.db}).CountClosureProposals(context.Background(), f.tenant, nil); err != nil || n != findings {
+		t.Errorf("count = %d, %v; want %d", n, err, findings)
 	}
 }

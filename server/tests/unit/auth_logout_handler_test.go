@@ -2,6 +2,7 @@ package unit
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,7 +27,7 @@ func TestLogoutHandler_RefreshTokenInBodyEndsSession(t *testing.T) {
 	})
 	logout := h.LogoutWithRefreshToken(fallback)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", strings.NewReader(`{"refresh_token":"`+rt+`"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/logout", strings.NewReader(`{"refresh_token":"`+rt+`"}`))
 	rec := httptest.NewRecorder()
 	logout(rec, req)
 	if rec.Code != http.StatusOK {
@@ -107,4 +108,40 @@ func TestAuthService_LogoutByRefreshToken(t *testing.T) {
 			t.Fatalf("nothing may be revoked, got %d calls", deps.rtRepo.revokeBySessionCalls)
 		}
 	})
+}
+
+// A session the server could not end is not reported as ended: 503, the
+// cookies stay, so the person can try again. Ending it twice is fine.
+func TestLogoutHandler_FailureIsNotReportedAsSignedOut(t *testing.T) {
+	svc, deps := newTestAuthService()
+	rt, sid := loginPassword(t, svc, deps, "failing@example.com")
+	h := handler.NewLocalAuthHandler(svc, nil, nil, deps.cfg, logger.NewNop())
+	logout := h.LogoutWithRefreshToken(http.NotFoundHandler())
+	send := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		logout(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/logout", strings.NewReader(`{"refresh_token":"`+rt+`"}`)))
+		return rec
+	}
+
+	deps.sessionRepo.getByIDErr = errors.New("db down")
+	rec := send()
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d %s", rec.Code, rec.Body.String())
+	}
+	if c := rec.Header().Values("Set-Cookie"); len(c) != 0 {
+		t.Fatalf("the cookies must stay, got %v", c)
+	}
+	if !deps.sessionRepo.sessions[sid].IsActive() {
+		t.Fatal("nothing was ended yet")
+	}
+
+	deps.sessionRepo.getByIDErr = nil
+	for i := range 2 {
+		if rec := send(); rec.Code != http.StatusOK {
+			t.Fatalf("sign-out %d: expected 200, got %d", i+1, rec.Code)
+		}
+	}
+	if deps.sessionRepo.sessions[sid].IsActive() {
+		t.Fatal("the session must be revoked")
+	}
 }

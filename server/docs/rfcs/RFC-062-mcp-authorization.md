@@ -78,7 +78,7 @@ write tool).
 | DNS rebinding and browser-originated calls | The `Origin` header, when present, must be an allowed origin, else `403`. |
 | Authorization server mix-up | `iss` in every authorization response (RFC 9207), advertised in metadata. |
 | Abuse and brute force | Per-IP limits on the OAuth endpoints, constant-time hash lookups, per-grant limits on MCP. |
-| Device-code phishing: someone starts a terminal sign-in and talks a person into entering the code (§6a) | The person must type the code (no link that pre-fills it); the code lives 10 minutes; the page says a terminal asked, shows the address and user agent it asked from next to the person's own address and whether they match, and warns to continue only for a sign-in they just started; approving needs a recent sign-in; such a connection never reads all organization data, is listed as a terminal sign-in and can be revoked; the organization can turn the flow off, which also stops existing terminal connections. |
+| Device-code phishing: someone starts a terminal sign-in and talks a person into entering the code (§6a) | The person must type the code (no link that pre-fills it); the code lives 10 minutes; the page says a terminal asked, shows the address and user agent it asked from next to the person's own address and whether they match, and warns to continue only for a sign-in they just started; approving needs a recent sign-in when the organization requires one; such a connection never reads all organization data, is listed as a terminal sign-in and can be revoked; the organization can turn the flow off, which also stops existing terminal connections. |
 | User code guessing (§6a) | 34.5-bit codes alive 10 minutes; entering a code needs a signed-in session in an organization that allows the flow, and is limited per address and per person; a code belongs to the first person who enters it; a device request cannot be opened by its id. |
 | Device code theft or replay (§6a) | 256 bits, hashed, polled only with the client it was issued to; redeemed once, atomically; a second redemption revokes the grant. |
 
@@ -200,8 +200,8 @@ job started by hand, or a remote desktop. RFC 8628 serves it:
    address of this browser and whether the two match, and a warning to
    continue only if the person started the sign-in themselves just now. The
    client is never shown as verified (any program can send
-   `octc_terminal`). Approving needs a recent sign-in (step-up), like every
-   approval. Access to all organization data (§7a) is not offered and is
+   `octc_terminal`). Approving needs a recent sign-in (step-up) when the
+   organization requires one, like every approval; full data always does. Access to all organization data (§7a) is not offered and is
    refused.
 5. The client polls `POST /oauth/token` with
    `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`,
@@ -426,7 +426,7 @@ file a request that a different person reads, marked as written by an AI.
 - **Answer.** The one scope authority a scan asks (`scopeauth`), so the answer matches a scan's: `allowed` (with the kind and id of the covering entry), `passive_only` (covered, but not at that intensity) or `refused`, with reason codes and a hint for the person. A refusal is worded as the platform's decision and says variations are refused too.
 - **Never echoed.** Deny-list contents, scope patterns and entries other than the covering one. The platform deny list answers with a reason code only.
 - **Fails closed.** Any lookup error (scope entries, verified domains, program exclusions or memberships) answers `refused` with `scope_lookup_failed`.
-- **Program-only targets.** A target covered only by program rules is allowed only when `program_id` names a program the caller belongs to whose in-effect rule covers it (program exclusions applied).
+- **Program-only targets.** A target covered only by program rules is allowed only when `program_id` names a program the caller belongs to whose in-effect rule covers it (program exclusions applied). The entries of a private program the caller does not belong to do not count at all: the answer is the one for a target nothing covers, so it does not tell that the program exists or what it covers. `POST /scope/check` answers in the same way.
 - **Tenant and permission.** The tenant comes from the connection. The scope `mcp:scope.read` stands for `attack_surface:scope:read`, the permission of the REST route that lists scope entries, which discloses more than this tool. Another tenant's entries never match.
 - **Abuse.** A rate limit per connection (30 a minute, burst 10; per API replica) stops scope enumeration by brute force; a limited call answers `refused` with `rate_limited` and `retry_after_seconds`. Every call is audited with the target stored as a digest, never in clear.
 

@@ -35,7 +35,7 @@ func (r *FindingEvidenceRepository) InsertManual(ctx context.Context, tenantID, 
 		}
 		fresh := make([]evidencedom.NewRecord, 0, len(recs))
 		for _, nr := range recs {
-			if held[nr.Record.ContentSHA256] {
+			if nr.HeldIn(held) {
 				continue
 			}
 			held[nr.Record.ContentSHA256] = true
