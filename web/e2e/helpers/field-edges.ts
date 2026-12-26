@@ -19,8 +19,9 @@ import type { Page } from '@playwright/test'
  *               Markdown editor: a page of text to write, its card owns the width
  *
  * Left out, each with its reason:
- *   - a value that is short on purpose: a number, a date, a time, a colour,
- *     or a control that says so with an explicit size (`w-field-short`);
+ *   - a value that is short on purpose: a number, a date, a time, a colour
+ *     drawn at most 16rem wide, or a control that says so with an explicit
+ *     size (`w-field-short`). Wider, it is a field like the others;
  *   - a filter or search row (a toolbar, a list's search): its controls are
  *     as wide as their words and stand together at the start;
  *   - a field in a table or a grid of cells: its column owns the width;
@@ -139,7 +140,8 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
 
       const seen = new Set<Element>()
       for (const f of Array.from(root.querySelectorAll(FIELD))) {
-        if (!shown(f) || f.matches(SHORT) || f.closest(SHORT) || f.closest(NOT_A_FORM)) continue
+        if (!shown(f) || f.closest(NOT_A_FORM)) continue
+        if (f.closest(SHORT) && f.getBoundingClientRect().width <= 256) continue
         const box = boxOf(f)
         if (seen.has(box.el)) continue
         seen.add(box.el)

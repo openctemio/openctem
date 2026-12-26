@@ -61,6 +61,11 @@ test.describe('field edges detector', { tag: ['@shell'] }, () => {
     })
   })
 
+  test('flags a number as wide as a field beside an empty column', async ({ page }) => {
+    const found = await at(page, `<div class="two">${field('Hour', '', 'type="number"')}</div>`)
+    expect(found.endGap).toHaveLength(1)
+  })
+
   test('is quiet for a field beside a value shown as text', async ({ page }) => {
     const found = await at(
       page,
