@@ -149,7 +149,7 @@ type AICheckView struct {
 	RunsForName   string `json:"runs_for_name,omitempty"`
 	// Position in line, 1 = the next one.
 	Position int `json:"position,omitempty"`
-	// Actions are what you can do now.
+	// Actions are what you can do now. start is listed before a limit is set.
 	Actions []string `json:"actions" enums:"start,run,enlarge,suspend,reactivate,cancel,claim,change,judge,decide"`
 	// Estimate is about what the check will still take, once it is prepared.
 	Estimate *AICheckEstimate `json:"estimate,omitempty"`
@@ -849,7 +849,7 @@ func (h *AICheckHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Start handles POST /api/v1/findings/ai-checks/{id}/start
 // @Summary      Start the trial of an AI check
-// @Description  Asks the model about 50 findings. While another check of the organization runs, it waits in line.
+// @Description  Asks the model about 50 findings. While another check of the organization runs, it waits in line. Set limit_tokens first (PATCH): without one it answers 409.
 // @Tags         AI Triage
 // @Produce      json
 // @Security     BearerAuth

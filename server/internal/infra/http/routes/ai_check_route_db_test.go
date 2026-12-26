@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -608,4 +609,43 @@ func TestAICheckRoutes_GroupsByReason_DB(t *testing.T) {
 		}
 	}
 	h.expect(starter, http.MethodGet, base+"?why=x", "", http.StatusBadRequest)
+}
+
+// The limit is typed on the screen that has the start button: "start" is
+// offered without one, and the step itself refuses until there is one.
+func TestAICheckRoutes_StartNeedsALimit_DB(t *testing.T) {
+	h := newAICheckHarness(t)
+	org := h.tenant()
+	f, a := h.scopedFinding(org)
+	starter := h.person(org, []string{a}, checkPerms...)
+	var made struct{ ID string }
+	h.into(h.expect(starter, http.MethodPost, aiChecksPath, `{"finding_ids":["`+f+`"]}`, http.StatusAccepted), &made)
+	h.exec(`UPDATE ai_checks SET state = 'ready' WHERE id = $1`, made.ID)
+	base := aiChecksPath + "/" + made.ID
+
+	var got struct {
+		State   string
+		Actions []string
+	}
+	h.into(h.expect(starter, http.MethodGet, base, "", http.StatusOK), &got)
+	if !slices.Contains(got.Actions, "start") {
+		t.Errorf("start is not offered: %v", got.Actions)
+	}
+	refused := func() {
+		t.Helper()
+		if body := h.expect(starter, http.MethodPost, base+"/start", "", http.StatusConflict); !strings.Contains(body, "limit of tokens") {
+			t.Error(body)
+		}
+	}
+	refused() // no limit
+	for _, limit := range []string{"0", "-1", "99999999999999999999"} {
+		h.expect(starter, http.MethodPatch, base, `{"limit_tokens":`+limit+`}`, http.StatusBadRequest)
+		refused()
+	}
+	h.expect(h.person(org, []string{a}, "findings:read", "ai_triage:read"), http.MethodPost, base+"/start", "", http.StatusForbidden)
+	h.expect(starter, http.MethodPatch, base, `{"limit_tokens":1000}`, http.StatusOK)
+	h.into(h.expect(starter, http.MethodPost, base+"/start", "", http.StatusOK), &got)
+	if got.State != "trial" {
+		t.Errorf("after the start: %s", got.State)
+	}
 }

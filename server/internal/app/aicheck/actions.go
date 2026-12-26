@@ -20,7 +20,9 @@ func Actions(s *aicheckdom.Stored, c Caller) (out []string) {
 		name string
 		may  bool
 	}{
-		{"start", runner && s.LimitTokens > 0 && s.State == aicheckdom.StateReady},
+		// SECURITY: offered without a limit, which is typed where the button is.
+		// The step itself refuses until there is one (Checks.Start).
+		{"start", runner && s.State == aicheckdom.StateReady},
 		{"run", runner && fits((*aicheckdom.Check).Run)},
 		{"enlarge", runner && fits((*aicheckdom.Check).EnlargeTrial)},
 		{"suspend", (s.Held == "" || s.ContinuesByItself()) && !over},
