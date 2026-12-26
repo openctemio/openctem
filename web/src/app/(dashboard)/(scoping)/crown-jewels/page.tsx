@@ -707,6 +707,7 @@ export default function CrownJewelsPage() {
                   {t('crownJewels.dialog.searchAsset', 'Search asset *')}
                 </Label>
                 <Input
+                  role="searchbox"
                   id="asset-search"
                   value={assetSearch}
                   onChange={(e) => {

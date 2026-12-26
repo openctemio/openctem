@@ -199,6 +199,7 @@ export function AddTasksDialog({
           ) : (
             <>
               <Input
+                role="searchbox"
                 value={search}
                 placeholder={t('remediationCampaigns.addTasks.search')}
                 aria-label={t('remediationCampaigns.addTasks.search')}
