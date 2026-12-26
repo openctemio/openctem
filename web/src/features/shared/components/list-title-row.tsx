@@ -91,7 +91,9 @@ export function ListCount({
       aria-atomic="true"
       title={loading ? undefined : hint}
       className={cn(
-        'inline-flex h-5 shrink-0 items-center rounded-full text-cap-m tabular-nums text-muted-foreground',
+        // As wide with one or two digits as its grey bar, so what follows it
+        // stays put when the number arrives.
+        'inline-flex h-5 min-w-8 shrink-0 items-center justify-center rounded-full text-cap-m tabular-nums text-muted-foreground',
         // The pill is drawn once there is a number in it.
         !loading && 'bg-surface-raised px-2',
         className

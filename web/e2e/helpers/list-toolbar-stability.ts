@@ -336,7 +336,12 @@ async function snap(page: Page): Promise<Snap> {
     let listTop: number | null = null
     let el: Element | null = region
     while (el && listTop === null) {
-      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+      const after: Element[] = []
+      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) after.push(n)
+      // As a person sees them: on a phone the figures stand after the rows
+      // (CSS order), whatever their place in the document.
+      after.sort((m, n) => Number(getComputedStyle(m).order) - Number(getComputedStyle(n).order))
+      for (const n of after) {
         const r = n.getBoundingClientRect()
         if (r.height > 0 && getComputedStyle(n).display !== 'none') {
           listTop = Math.round(r.top + scrolled)
