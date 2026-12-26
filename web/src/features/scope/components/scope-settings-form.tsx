@@ -163,6 +163,11 @@ export function settingsToInput(s: ApiScopeSettings): UpdateScopeSettingsInput {
   }
 }
 
+/** The value that applies now, where the stored one does not. */
+function InForceNow({ children }: { children: ReactNode }) {
+  return <span className="block font-medium text-warning">{children}</span>
+}
+
 /** The stored automatic-coverage choice, when the organization made one. */
 function autoCoverageOf(s: ApiScopeSettings): { auto_coverage?: boolean } {
   const v = (s as { auto_coverage?: boolean | null }).auto_coverage
@@ -348,11 +353,19 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
         key="unclassified"
         id={`${id}-unclassified`}
         label={LABEL.unclassified_scans as string}
-        hint={`${t(`scope.settings.unclassifiedHint.${value}`, UNCLASSIFIED_HINT[value])}${
-          unclassifiedEffective(saved) === 'off' && value !== 'off'
-            ? ` ${t('scope.settings.unclassifiedStrict', 'Strict scan approval is in force, so this is Off for now.')}`
-            : ''
-        } ${t('scope.settings.unclassifiedPlatformOnly', 'Applies to platform sensors of the hosted service. Your own sensors scan unclassified assets in full.')}`}
+        hint={
+          <>
+            {unclassifiedEffective(saved) === 'off' && value !== 'off' && (
+              <InForceNow>
+                {t(
+                  'scope.settings.unclassifiedStrict',
+                  'In force now: Off, because Strict scan approval is on.'
+                )}
+              </InForceNow>
+            )}
+            {`${t(`scope.settings.unclassifiedHint.${value}`, UNCLASSIFIED_HINT[value])} ${t('scope.settings.unclassifiedPlatformOnly', 'Applies to platform sensors of the hosted service. Your own sensors scan unclassified assets in full.')}`}
+          </>
+        }
       >
         {(a) => (
           <Select
@@ -743,14 +756,23 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
           <FieldRow
             id={`${id}-addresses`}
             label={LABEL.address_auto_add as string}
-            hint={`${t(
-              `scope.settings.addressHint.${form.address_auto_add}`,
-              ADDRESS_HINT[form.address_auto_add]
-            )}${
-              form.address_auto_add === 'auto_strong' && addressAutoAddEffective(saved) === 'ask'
-                ? ` ${t('scope.settings.addressStrict', 'Strict scan approval is in force, so nothing is added automatically for now.')}`
-                : ''
-            }`}
+            hint={
+              <>
+                {form.address_auto_add === 'auto_strong' &&
+                  addressAutoAddEffective(saved) === 'ask' && (
+                    <InForceNow>
+                      {t(
+                        'scope.settings.addressStrict',
+                        'In force now: Ask for each, because Strict scan approval is on.'
+                      )}
+                    </InForceNow>
+                  )}
+                {t(
+                  `scope.settings.addressHint.${form.address_auto_add}`,
+                  ADDRESS_HINT[form.address_auto_add]
+                )}
+              </>
+            }
           >
             {(a) => (
               <Select
@@ -795,10 +817,22 @@ export function ScopeSettingsForm({ settings }: { settings: ApiScopeSettings }) 
         <SettingsSwitchRow
           id={`${id}-confirmadds`}
           label={LABEL.confirm_adds_to_scope as string}
-          hint={t(
-            'scope.settings.confirmAddsToScopeHint',
-            'A person who confirms a domain, subdomain or public address as yours also adds the scope entry for exactly that name, with the same re-authentication, notice and audit as adding it by hand. Addresses behind your names are never added this way. Under Strict scan approval confirming records ownership only.'
-          )}
+          hint={
+            <>
+              {form.confirm_adds_to_scope && saved.approval_policy?.scan_approval === 'strict' && (
+                <InForceNow>
+                  {t(
+                    'scope.settings.confirmAddsStrict',
+                    'In force now: Off, because Strict scan approval is on.'
+                  )}
+                </InForceNow>
+              )}
+              {t(
+                'scope.settings.confirmAddsToScopeHint',
+                'A person who confirms a domain, subdomain or public address as yours also adds the scope entry for exactly that name, with the same re-authentication, notice and audit as adding it by hand. Addresses behind your names are never added this way. Under Strict scan approval confirming records ownership only.'
+              )}
+            </>
+          }
           checked={form.confirm_adds_to_scope}
           onCheckedChange={(v) => setForm({ ...form, confirm_adds_to_scope: v })}
           disabled={disabled}
@@ -903,7 +937,7 @@ function FieldRow({
 }: {
   id: string
   label: string
-  hint: string
+  hint: ReactNode
   narrow?: boolean
   children: (a: { id: string; 'aria-describedby': string }) => ReactNode
 }) {

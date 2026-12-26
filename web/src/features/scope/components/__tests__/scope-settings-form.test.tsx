@@ -260,7 +260,7 @@ describe('ScopeSettingsForm', () => {
         }
       />
     )
-    expect(screen.getByText(/so nothing is added automatically for now/)).toBeInTheDocument()
+    expect(screen.getByText(/^In force now: Ask for each/)).toBeInTheDocument()
   })
 
   it('says the setting is off while Strict scan approval is in force', () => {
@@ -275,9 +275,7 @@ describe('ScopeSettingsForm', () => {
         }
       />
     )
-    expect(
-      screen.getByText(/Strict scan approval is in force, so this is Off for now/)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/^In force now: Off/)).toBeInTheDocument()
   })
 
   it('turns automatic coverage off (RFC-093)', async () => {

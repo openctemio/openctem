@@ -1,10 +1,14 @@
 package securityoverview
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
 
@@ -24,7 +28,7 @@ func switchByID(t *testing.T, list []Switch, id string) Switch {
 func TestSwitches_DefaultsAndTightened(t *testing.T) {
 	now := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
 	defaults := tenant.DefaultSettings()
-	for _, s := range Switches(defaults, false, "quarantine", nil, now) {
+	for _, s := range Switches(defaults, nil, false, "quarantine", nil, now) {
 		if s.Tightened {
 			t.Errorf("never chosen: %s is tightened (%s)", s.ID, s.State)
 		}
@@ -48,7 +52,7 @@ func TestSwitches_DefaultsAndTightened(t *testing.T) {
 	changes := map[string]LastChange{
 		string(audit.ActionFindingApprovalSettingsChanged): {Actor: "owner@example.com", At: at},
 	}
-	list := Switches(tight, true, "quarantine", changes, now)
+	list := Switches(tight, nil, true, "quarantine", changes, now)
 	for _, id := range []string{SwitchFPLevel, SwitchClosingMode, SwitchProofToClose, SwitchReviewBeforeInv, SwitchAPIKeyLifetime, SwitchSecondApprover, SwitchResultsQuarantine} {
 		if !switchByID(t, list, id).Tightened {
 			t.Errorf("%s: want tightened", id)
@@ -60,5 +64,68 @@ func TestSwitches_DefaultsAndTightened(t *testing.T) {
 	}
 	if switchByID(t, list, SwitchAcceptLevel).Tightened {
 		t.Error("accept level untouched must not read tightened")
+	}
+}
+
+type scanMode struct {
+	mode   scangov.Mode
+	source string
+	err    error
+}
+
+func (m scanMode) EffectiveMode(context.Context, shared.ID) (scangov.Mode, string, scangov.PlatformPolicy, error) {
+	return m.mode, m.source, "", m.err
+}
+
+type mfaFloor struct{}
+
+func (mfaFloor) ApplyMFAFloor(_ context.Context, in *tenant.Settings) (*tenant.Settings, tenant.MFAFloor) {
+	out := *in
+	out.Security.MFARequired = true
+	return &out, tenant.MFAFloorNone
+}
+
+func overviewUnder(t *testing.T, scans ScanModeReader, floor MFAFloorApplier) (*Overview, error) {
+	t.Helper()
+	org, err := tenant.NewTenant("Example", "example", shared.NewID().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(oneTenant{org}, nil)
+	s.SetPlatformPolicies(scans, floor)
+	return s.Get(context.Background(), org.ID())
+}
+
+type oneTenant struct{ t *tenant.Tenant }
+
+func (o oneTenant) GetTenant(context.Context, string) (*tenant.Tenant, error) { return o.t, nil }
+
+// The platform enforces Strict while the organization chose nothing: the
+// overview shows Strict, set by the platform, never "off".
+func TestOverview_ShowsWhatThePlatformEnforces(t *testing.T) {
+	o, err := overviewUnder(t, scanMode{mode: scangov.ModeStrict, source: scangov.SourcePlatform}, mfaFloor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw := switchByID(t, o.Switches, SwitchScanApproval)
+	if sw.State != "strict" || !sw.Tightened || sw.Source != SwitchSourcePlatform {
+		t.Errorf("scan approval = %+v, want strict set by the platform", sw)
+	}
+	if got := find(t, o, CheckMFAAdminsRequired).Status; got != StatusPass {
+		t.Errorf("two-factor under the platform floor = %s, want pass", got)
+	}
+
+	o, err = overviewUnder(t, scanMode{mode: scangov.ModeOff, source: scangov.SourceOrganization}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sw := switchByID(t, o.Switches, SwitchScanApproval); sw.State != "off" || sw.Source != "" {
+		t.Errorf("own setting = %+v", sw)
+	}
+}
+
+func TestOverview_UnreadableModeIsNotOff(t *testing.T) {
+	if _, err := overviewUnder(t, scanMode{err: errors.New("db down")}, nil); err == nil {
+		t.Fatal("an unreadable policy must fail the overview, not read as off")
 	}
 }
