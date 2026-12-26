@@ -231,3 +231,15 @@ func registerFindingCorrelationSettingsRoutes(router Router, h *handler.TenantHa
 		r.PATCH("/", h.UpdateFindingCorrelationSettings, middleware.RequireAdmin(), middleware.Require(permission.SettingsWrite))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
+
+// registerLastModelChangeRoute wires what the newest priority model did to the
+// organization's open findings, under the token singleton
+// /api/v1/organization. Owner/admin only; read only.
+func registerLastModelChangeRoute(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
+	if h == nil {
+		return
+	}
+	router.Group("/api/v1/organization/settings/risk-scoring", func(r Router) {
+		r.GET("/last-model-change", h.GetLastModelChange, middleware.RequireAdmin(), middleware.Require(permission.SettingsRead))
+	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
+}

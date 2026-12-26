@@ -297,7 +297,7 @@ query is `cmd/openctem-migrate/priority_model_3.sql`; the next model replaces
 or removes it (a test refuses to forget it).
 
 After the upgrade, Settings, Risk scoring shows an administrator what the model
-did (`GET /tenants/{tenant}/settings/risk-scoring/last-model-change`,
+did (`GET /organization/settings/risk-scoring/last-model-change`,
 `settings:read`): the counts of `scoring_change_impacts` and the assets behind
 it, most urgent first, then most findings: the first five, and a link to the
 asset list with the same condition for all of them.

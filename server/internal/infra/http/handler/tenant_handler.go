@@ -3682,36 +3682,51 @@ func (h *TenantHandler) RecalculateRiskScores(w http.ResponseWriter, r *http.Req
 	})
 }
 
-// GetLastModelChange handles GET /api/v1/tenants/{tenant}/settings/risk-scoring/last-model-change
+// ModelChangeAsset is one asset behind the change of the priority model.
+type ModelChangeAsset struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Class        string `json:"priority_class"`
+	OpenFindings int    `json:"open_findings"`
+	Exposure     string `json:"exposure"`
+}
+
+// ModelChange is what the newest priority model did to the open findings of
+// the organization. Limited: the reader does not see every asset.
+type ModelChange struct {
+	ID                 int64              `json:"id"`
+	Limited            bool               `json:"limited"`
+	At                 time.Time          `json:"at"`
+	Finished           bool               `json:"finished"`
+	Checked            int                `json:"findings_checked"`
+	Raised             int                `json:"findings_raised"`
+	RaisedToP0         int                `json:"raised_to_p0"`
+	Lowered            int                `json:"findings_lowered"`
+	DeadlinesTightened int                `json:"deadlines_tightened"`
+	Assets             []ModelChangeAsset `json:"assets"`
+	AssetsTotal        int                `json:"assets_total"`
+}
+
+// LastModelChangeResponse has a null change when no finding moved.
+type LastModelChangeResponse struct {
+	Change *ModelChange `json:"change"`
+}
+
+// GetLastModelChange handles GET /api/v1/organization/settings/risk-scoring/last-model-change
+//
+//	@Summary	What the newest priority model did to the open findings
+//	@Tags		Tenants
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	LastModelChangeResponse
+//	@Router		/organization/settings/risk-scoring/last-model-change [get]
 func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Request) {
-	tenantID := middleware.GetTeamID(r.Context())
-	if tenantID.IsZero() {
+	tenantID, err := shared.IDFromString(middleware.GetTenantID(r.Context()))
+	if err != nil || tenantID.IsZero() {
 		apierror.BadRequest("Tenant context required").WriteJSON(w)
 		return
 	}
-	type changeAsset struct {
-		ID           string `json:"id"`
-		Name         string `json:"name"`
-		Class        string `json:"priority_class"`
-		OpenFindings int    `json:"open_findings"`
-		Exposure     string `json:"exposure"`
-	}
-	type change struct {
-		ID                 int64         `json:"id"`
-		Limited            bool          `json:"limited"`
-		At                 time.Time     `json:"at"`
-		Finished           bool          `json:"finished"`
-		Checked            int           `json:"findings_checked"`
-		Raised             int           `json:"findings_raised"`
-		RaisedToP0         int           `json:"raised_to_p0"`
-		Lowered            int           `json:"findings_lowered"`
-		DeadlinesTightened int           `json:"deadlines_tightened"`
-		Assets             []changeAsset `json:"assets"`
-		AssetsTotal        int           `json:"assets_total"`
-	}
-	resp := struct {
-		Change *change `json:"change"`
-	}{}
+	var resp LastModelChangeResponse
 	if h.priorityPreview != nil && h.scoringVersions != nil {
 		c, err := h.priorityPreview.LastModelChange(r.Context(), tenantID, h.scoringVersions)
 		if err != nil {
@@ -3719,11 +3734,11 @@ func (h *TenantHandler) GetLastModelChange(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		if c != nil {
-			resp.Change = &change{ID: c.ChangeID, Limited: c.Limited, At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
+			resp.Change = &ModelChange{ID: c.ChangeID, Limited: c.Limited, At: c.At.UTC(), Finished: c.Finished, Checked: c.Checked, Raised: c.Raised,
 				RaisedToP0: c.RaisedToP0, Lowered: c.Lowered, DeadlinesTightened: c.DeadlinesTightened,
-				Assets: make([]changeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
+				Assets: make([]ModelChangeAsset, 0, len(c.Assets)), AssetsTotal: c.AssetsTotal}
 			for _, a := range c.Assets {
-				resp.Change.Assets = append(resp.Change.Assets, changeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings, Exposure: a.Exposure})
+				resp.Change.Assets = append(resp.Change.Assets, ModelChangeAsset{ID: a.ID.String(), Name: a.Name, Class: a.Class, OpenFindings: a.OpenFindings, Exposure: a.Exposure})
 			}
 		}
 	}

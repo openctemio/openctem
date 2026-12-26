@@ -579,8 +579,7 @@ export const tenantEndpoints = {
   /**
    * What the newest priority model did to the open findings
    */
-  lastModelChange: (tenantIdOrSlug: string) =>
-    `${API_BASE.TENANTS}/${tenantIdOrSlug}/settings/risk-scoring/last-model-change`,
+  lastModelChange: () => '/api/v1/organization/settings/risk-scoring/last-model-change',
 
   /**
    * Risk scoring presets

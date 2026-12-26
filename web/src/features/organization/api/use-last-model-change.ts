@@ -6,7 +6,7 @@ import type { LastModelChangeResponse } from '../types/settings.types'
 /** What the newest priority model did to the organization's open findings. */
 export function useLastModelChange(tenantIdOrSlug: string | undefined) {
   const { data } = useSWR<LastModelChangeResponse>(
-    tenantIdOrSlug ? tenantEndpoints.lastModelChange(tenantIdOrSlug) : null,
+    tenantIdOrSlug ? tenantEndpoints.lastModelChange() : null,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   )
