@@ -101,6 +101,7 @@
   "assistant.noAccess": "no access",
   "assistant.noConversations": "No conversations yet",
   "assistant.notCounted": "This question does not count against your limit.",
+  "assistant.notRead": "could not be read",
   "assistant.ofTotal": "{read} of {total}",
   "assistant.older": "Show older",
   "assistant.openLimits": "AI limits",
