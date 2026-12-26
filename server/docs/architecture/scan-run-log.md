@@ -143,14 +143,21 @@ span in memory. One more is not queued: the route answers 429 with `Retry-After`
 `lookups_running`. The page then keeps loading and asks again at that time, at most three times, before it says that
 many lookups are running and offers Retry.
 
+The pentest campaigns of the caller limit all questions alike. The jobs about a pentest finding the caller may not
+see are not among the jobs read in step 1, so they are in no count and in no match, and the recorded ones are left
+out of step 2. One read before these tells when the hidden tasks ran; it returns their times and nothing else. Only
+the questions with such a task in their window get `limited`, whatever host they ask about, and are then
+`not_recorded` instead of `no`.
+
 The limits of one lookup (200,000 targets, 10 seconds) hold for all questions together. When only targets were
 left unread, just the questions whose window has such a job become `incomplete`: without a match the answer is then
 `not_recorded`, which means "not checked in full", never `no`.
 
 - Another organization's run is not found; a lookup only ever reads the caller's organization.
 - Tasks about a finding (retests, validation) follow the runs list: they are left out of a lookup for
-  a caller without `findings:read` or with a restricted data scope, and a run about a finding is
-  read under the finding's rules, its pentest campaign included.
+  a caller without `findings:read` or with a restricted data scope, those about a pentest finding
+  also for a caller who may not see it by its campaign (`limited` is then true), its jobs without a run log included, and a run about a
+  finding is read under the finding's rules, its pentest campaign included.
 - A caller with a limited data scope sees host rows and lookups only for hosts in their scope
   ([target names in scans and runs](scan-run-names.md)).
 - The lookup takes one host name or one IP address; no wildcard, prefix or pattern search.

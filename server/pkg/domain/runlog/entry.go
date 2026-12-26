@@ -138,18 +138,25 @@ type Repository interface {
 	// requests first.
 	ListForRun(ctx context.Context, tenantID, runID shared.ID, limit, offset int) (RunPage, error)
 	// Lookup finds the recorded tasks that match each question, one entry for
-	// each, newest first.
-	Lookup(ctx context.Context, tenantID shared.ID, qs []Query) ([]Found, error)
+	// each, newest first. reader, when set, leaves out the tasks about a pentest
+	// finding this person may not see.
+	Lookup(ctx context.Context, tenantID shared.ID, reader *shared.ID, qs []Query) ([]Found, error)
 	// Window reads the jobs that contact targets and that a sensor had, or may
 	// have had, between from and to, without their targets. It reads a bounded
-	// number, the newest: more says that there are others.
-	Window(ctx context.Context, tenantID shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
+	// number, the newest: more says that there are others. reader, when set, leaves
+	// out the jobs about a pentest finding this person may not see: they are
+	// neither read nor counted by more.
+	Window(ctx context.Context, tenantID shared.ID, reader *shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
+	// Hidden reads when the jobs and recorded tasks ran that Window and Lookup
+	// leave out for reader between from and to: their times only. It reads a
+	// bounded number: more says that there are others.
+	Hidden(ctx context.Context, tenantID, reader shared.ID, from, to time.Time) (jobs []WindowJob, more bool, err error)
 	// Jobs finds those of jobs, in their order, whose own target list holds or may
 	// hold the host or address of a question that ran in its window
 	// (WindowJob.Touches). It reads a bounded amount for all questions together:
 	// unread are the jobs it did not look at (the last ones, or removed since).
 	// A job that a sensor gave back to the queue is HeldUnknown. A read of
-	// Lookup, Window or Jobs that the database or ctx stopped for time is
+	// Lookup, Window, Hidden or Jobs that the database or ctx stopped for time is
 	// ErrTooSlow.
 	Jobs(ctx context.Context, tenantID shared.ID, qs []Query, jobs []WindowJob) (found []JobMatch, unread []WindowJob, err error)
 	// Coverage counts a run's tasks by tool, and those without a full run log.
