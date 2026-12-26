@@ -25,10 +25,11 @@ follows the same rule, and the change of rule is fair to the people who get the 
   change, not from its first detection, so a new model never hands out a date that has passed. The known
   exploited cap counts from the same day. A finding recorded after the change counts from its detection, as before.
 - **R7.** A new model sends one summary per organization and no message per finding, moves to P0 included.
-  A summary with a new P0 is critical. It is sent when every open finding of the organization has been
+  A summary with a new P0 is critical, says in its title how many findings became P0, and links to the list of
+  exactly those findings, whatever their state is by the time it is opened. It is sent when every open finding of the organization has been
   ranked by the new model, or one hour after the last one when some cannot be ranked.
 - **R8.** An asset that waited in the queue for another reason when the model changed is part of the change:
-  R5 to R7 hold for it too.
+  R5 to R7 hold for it too. A finding that becomes P0 for any other reason keeps its own message.
 - **R9.** The upgrade says before it changes anything how many open findings will move from which class to
   which, in how many organizations. It reads only, names nobody, has a time limit, and never stops the
   upgrade: when it cannot count, it says that.
@@ -46,7 +47,8 @@ follows the same rule, and the change of rule is fair to the people who get the 
 4. **Due date ahead** (R5): 20 days left, moves to P1 (5 days): due in 5 days. 3 days left: stays.
 5. **No due date, detected 60 days ago** (R6): moves to P1 by the new model: due 5 days from now. The same finding
    in a run that is not a model change: counted from detection. Recorded after the change: from detection.
-6. **200 findings become P0** (R7): one message, critical, with the number 200.
+6. **200 findings become P0** (R7): one message, critical, with the number 200, and its link lists these 200 only.
+   A finding that becomes P0 the next day for another reason sends its own message and is not in that list.
 7. **Two workers, or a queue that was not empty** (R7, R8): still one message, with all counts.
 8. **An asset that cannot be ranked** (R7): the summary goes out after an hour.
 9. **Old schema, no rights or timeout** (R9): the upgrade says that it could not count and goes on.
@@ -60,7 +62,7 @@ follows the same rule, and the change of rule is fair to the people who get the 
 | R3 | `TestPriorityQueue_InternetFlagQueuesAsset` |
 | R4, R8 | `TestScoringModelChange_ClaimMarksOldFindings` |
 | R5, R6 | `TestApplyBatch_ModelChange` |
-| R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_SummaryWaitsForAll` |
+| R7 | `TestModelChange_OneSummary`, `TestScoringModelChange_200NewP0`, `TestScoringSummary_TitleAndLink`, `TestScoringModelChange_SummaryWaitsForAll` |
 | R9 | `TestUpgradeNotice` |
 | R10 | `TestScoringChangeAssets`, `TestCrossOrg_LastModelChange`, `last-model-change-section.test.tsx` |
 
