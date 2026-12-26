@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -266,11 +266,17 @@ describe('Platform AI provider', () => {
   it('is off by default and cannot be turned on without a model and key', async () => {
     render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('switch', { name: /Offer platform AI/ }))
-    expect(screen.getByText(/Choose a provider and a model and set its key/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
+    // Nothing is red before Save is pressed.
+    expect(screen.queryByText('Enter the API key.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(screen.getByText('Enter the API key.')).toBeInTheDocument()
+    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
+    expect(screen.getByLabelText('API key')).toHaveFocus()
+    expect(screen.queryByLabelText('Reason')).toBeNull()
     await userEvent.type(screen.getByLabelText('API key'), 'sk-test-key-123456')
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    await userEvent.type(screen.getByLabelText('Model'), 'claude-sonnet-4')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByLabelText('Reason')).toBeInTheDocument()
   })
 
   it('takes a whole number from 1 to 100 as requests at the same time, or none', async () => {
@@ -297,15 +303,17 @@ describe('Platform AI provider', () => {
     render(<PlatformAIForm settings={compat} canEdit onSaved={() => {}} />)
     expect(screen.getByRole('switch', { name: /Allow private addresses/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('switch', { name: /Offer platform AI/ }))
-    expect(screen.getByText('Choose a model.')).toBeInTheDocument()
-    expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
+    expect(screen.queryByText('Choose a model.')).toBeNull()
+    expect(screen.queryByText('Enter the base URL.')).toBeNull()
     await userEvent.type(screen.getByLabelText('Model'), 'llama3')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.queryByText('Choose a model.')).toBeNull()
     expect(screen.getByText('Enter the base URL.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(screen.getByLabelText('Base URL')).toHaveFocus()
     await userEvent.type(screen.getByLabelText('Base URL'), 'http://10.0.0.5:11434/v1')
     expect(screen.queryByText('Enter the base URL.')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByLabelText('Reason')).toBeInTheDocument()
   })
 
   it('has the save bar, and its room on a phone, after everything else on the page', async () => {
@@ -334,8 +342,9 @@ describe('Platform AI provider', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
     await userEvent.clear(share)
     await userEvent.type(screen.getByLabelText('Certificate authority'), 'PEM')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.getByText('Enter the key again.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(screen.queryByLabelText('Reason')).toBeNull()
   })
 
   it('asks for the key again for other extra headers, and for them at another address', async () => {
@@ -358,8 +367,9 @@ describe('Platform AI provider', () => {
 
     await userEvent.type(screen.getByLabelText('Base URL'), '/other')
     await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.getByText(/Enter the extra headers again/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+    expect(screen.queryByLabelText('Reason')).toBeNull()
   })
 
   it.each([
@@ -425,8 +435,44 @@ describe('Platform AI provider', () => {
     render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Test' }))
     expect(await screen.findByText(/The address works/)).toBeInTheDocument()
-    const field = screen.getByLabelText('Model') as HTMLInputElement
-    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a', 'b'])
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(screen.getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual([
+      'a',
+      'b',
+    ])
+  })
+
+  it('reads the names of a provider by name, turned off and without a model', async () => {
+    vi.mocked(testPlatformAI).mockResolvedValue({ choose_model: true, models: ['a', 'b'] })
+    render(<PlatformAIForm settings={ai} canEdit onSaved={() => {}} />)
+    const field = screen.getByLabelText('Model')
+    vi.mocked(testPlatformAI).mockClear()
+    await userEvent.click(field)
+    expect(testPlatformAI).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText('API key'), 'sk-fake-0123456789')
+    await userEvent.click(field)
+    fireEvent.click(await screen.findByText('b'))
+    expect(field).toHaveValue('b')
+    expect(testPlatformAI).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        provider: 'claude',
+        model: '',
+        api_key: 'sk-fake-0123456789',
+        models_only: true,
+      })
+    )
+  })
+
+  it('says in its own words why there are no names', async () => {
+    vi.mocked(testPlatformAI).mockRejectedValue(
+      new AdminApiError('said by the server', 502, 'SETTING_TEST_FAILED', {
+        problem: 'connection_refused',
+      })
+    )
+    const saved = { ...ai, provider: 'openai_compatible', base_url: 'https://llm.example.com/v1' }
+    render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(await screen.findByText(/Check the port/)).toHaveTextContent(/You can still type/)
   })
 
   it('offers the models when the one typed is not there', async () => {
@@ -445,8 +491,8 @@ describe('Platform AI provider', () => {
     render(<PlatformAIForm settings={saved} canEdit onSaved={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Test' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/does not have this model/)
-    const field = screen.getByLabelText('Model') as HTMLInputElement
-    expect([...(field.list?.options ?? [])].map((o) => o.value)).toEqual(['a'])
+    await userEvent.click(screen.getByLabelText('Model'))
+    expect(screen.getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual(['a'])
   })
 
   it('takes the format the server speaks', async () => {

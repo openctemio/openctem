@@ -28,13 +28,16 @@ import {
   AIProviderOptions,
   useAIProviderChoice,
 } from '@/features/shared/components/ai-provider-choice'
+import { AIFormatTaken, AITestNotes } from '@/features/shared/components/ai-connection-test'
 import {
-  AIFormatTaken,
-  AIModelNames,
-  AITestNotes,
+  AIModelField,
   useAIModels,
-} from '@/features/shared/components/ai-connection-test'
+  type AIModelsAnswer,
+} from '@/features/shared/components/ai-model-field'
+import { FieldError } from '@/features/shared/components/forms/field-error'
+import { SettingsField } from '@/features/shared/components/settings-fields'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
+import { useShownErrors } from '@/features/shared/lib/use-shown-errors'
 
 import {
   testAIProvider,
@@ -120,7 +123,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     }
   })
   const showSavedChoice = choice.reset
-  const serverModels = useAIModels(provider, baseUrl)
+  const errors = useShownErrors()
+  const hideErrors = errors.reset
 
   // The saved values: on load, after a save and on Discard.
   const reset = useCallback(() => {
@@ -133,7 +137,8 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setRemoveKey(false)
     setTested(undefined)
     showSavedChoice()
-  }, [settings, showSavedChoice])
+    hideErrors()
+  }, [settings, showSavedChoice, hideErrors])
   useEffect(reset, [reset])
 
   const own = source === 'own'
@@ -171,27 +176,63 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
         baseUrl.trim() !== settings.base_url ||
         key !== '' ||
         removeKey))
-  const noAddress = own && compat && baseUrl.trim() === ''
-  const noModel = own && compat && model.trim() === ''
-  const incomplete =
-    own &&
-    (provider === '' ||
-      (compat ? noAddress || noModel || keyAgain || headersAgain : !hasKey) ||
-      !validDraft(advanced))
+  const missing = {
+    provider: own && provider === '',
+    address: own && compat && baseUrl.trim() === '',
+    key: own && provider !== '' && (compat ? keyAgain : !hasKey),
+    model: own && compat && model.trim() === '',
+  }
+  const headersMissing = own && headersAgain
+  const incomplete = Object.values(missing).some(Boolean) || headersMissing
 
-  const values = (): AISettingsPatch => {
-    const v: AISettingsPatch = { source }
-    if (!own) return v
-    v.provider = provider
-    v.base_url = compat ? baseUrl.trim() : ''
-    v.model = model.trim()
-    Object.assign(v, options, headers)
+  /** The connection on the page, to test it and to read its models. */
+  const connection = (): AISettingsPatch => {
+    const v: AISettingsPatch = {
+      provider,
+      base_url: compat ? baseUrl.trim() : '',
+      ...options,
+      ...headers,
+    }
     if (key.trim() !== '') v.api_key = key.trim()
     else if (removeKey) v.api_key = ''
     return v
   }
+  const testText = (code: AITestCode) =>
+    t(`settings.ai.source.test.${code}`, TEST_MESSAGE[code] ?? TEST_MESSAGE.provider_error)
+  const readModels = async (): Promise<AIModelsAnswer> => {
+    try {
+      const res = await testAIProvider({ ...connection(), models_only: true })
+      return res.code === 'choose_model'
+        ? { models: res.models ?? [] }
+        : { problem: testText(res.code) }
+    } catch (err) {
+      return { problem: getErrorMessage(err) }
+    }
+  }
+  /** What is typed stays, also what was typed while the server answered. */
+  const fillModel = (name: string) => setModel((was) => (was.trim() === '' ? name : was))
+  const models = useAIModels(connection(), readModels, fillModel)
+
+  const values = (): AISettingsPatch =>
+    own ? { source, ...connection(), model: model.trim() } : { source }
 
   const save = async () => {
+    if (incomplete) {
+      errors.showAll()
+      const at = missing.provider
+        ? 'provider'
+        : missing.address
+          ? choice.preset
+            ? 'part'
+            : 'base-url'
+          : missing.key
+            ? 'key'
+            : missing.model
+              ? 'model'
+              : ''
+      if (at) document.getElementById(`${id}-${at}`)?.focus()
+      return
+    }
     setSaving(true)
     try {
       const next = await updateAISettings(values())
@@ -220,20 +261,12 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
     setTesting(true)
     setTested(undefined)
     try {
-      const body: AISettingsPatch = {
-        provider,
-        base_url: compat ? baseUrl.trim() : '',
-        model: model.trim(),
-        ...options,
-        ...headers,
-      }
-      if (key.trim() !== '') body.api_key = key.trim()
-      const res = await testAIProvider(body)
+      const res = await testAIProvider({ ...connection(), model: model.trim() })
       const format = foundFormat(res.format, settings.providers)
       setTested({ ...res, format })
       if (format) choice.takeFormat(format)
-      serverModels.keep(res.models)
-      if (res.model && model.trim() === '') setModel(res.model)
+      models.keep(res.models)
+      if (res.model) fillModel(res.model)
     } catch (err) {
       toast.error(getErrorMessage(err))
     } finally {
@@ -275,12 +308,6 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
   ]
 
   const keyDate = formatDateSafe(settings.key.updated_at)
-  const testMessage = tested
-    ? t(
-        `settings.ai.source.test.${tested.code}`,
-        TEST_MESSAGE[tested.code] ?? TEST_MESSAGE.provider_error
-      )
-    : ''
   const requestsGoTo = requestAddress(provider, baseUrl, model)
 
   return (
@@ -331,140 +358,138 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
 
         {own && (
           <div className="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
-            <div className="grid content-start gap-1.5">
-              <Label htmlFor={`${id}-provider`}>
-                {t('settings.ai.source.provider', 'Provider')}
-              </Label>
-              <Select
-                value={choice.value}
-                onValueChange={choice.pick}
-                disabled={!canEdit || saving}
-              >
-                <SelectTrigger id={`${id}-provider`}>
-                  <SelectValue
-                    placeholder={t('settings.ai.source.providerPick', 'Choose a provider')}
-                  />
-                </SelectTrigger>
-                <AIProviderOptions
-                  providers={settings.providers}
-                  label={(p) => t(...PROVIDER_LABEL[p as AIProviderKind])}
-                />
-              </Select>
-            </div>
-            <div className="grid content-start gap-1.5">
-              <Label htmlFor={`${id}-model`}>{t('settings.ai.source.model', 'Model')}</Label>
-              <Input
-                id={`${id}-model`}
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                disabled={!canEdit || saving}
-                autoComplete="off"
-                spellCheck={false}
-                list={serverModels.listId}
-                placeholder={
-                  compat
-                    ? t('settings.ai.source.modelRequired', 'Required, for example llama3')
-                    : t('settings.ai.source.modelDefault', 'Leave empty for the default')
+            <div className="min-w-0" {...errors.watch('provider')}>
+              <SettingsField
+                id={`${id}-provider`}
+                label={t('settings.ai.source.provider', 'Provider')}
+                error={
+                  missing.provider && errors.shown('provider')
+                    ? t('settings.ai.source.providerMissing', 'Choose a provider.')
+                    : undefined
                 }
-                aria-invalid={noModel || undefined}
-                aria-describedby={noModel ? `${id}-model-missing` : undefined}
-              />
-              {noModel && (
-                <p id={`${id}-model-missing`} className="text-sm text-destructive">
-                  {t('settings.ai.source.modelMissing', 'Choose a model.')}
-                </p>
-              )}
-              <AIModelNames from={serverModels} />
-              {otherModel && (
-                <p className="text-sm text-muted-foreground" role="status">
-                  {t(
-                    'settings.ai.source.endsRealData',
-                    'Saving another model or address turns off sending it real data.'
-                  )}
-                </p>
-              )}
+              >
+                {(control) => (
+                  <Select
+                    value={choice.value}
+                    onValueChange={choice.pick}
+                    disabled={!canEdit || saving}
+                  >
+                    <SelectTrigger {...control}>
+                      <SelectValue
+                        placeholder={t('settings.ai.source.providerPick', 'Choose a provider')}
+                      />
+                    </SelectTrigger>
+                    <AIProviderOptions
+                      providers={settings.providers}
+                      label={(p) => t(...PROVIDER_LABEL[p as AIProviderKind])}
+                    />
+                  </Select>
+                )}
+              </SettingsField>
             </div>
-            <AIPresetFields
-              id={id}
-              choice={choice}
-              model={model}
-              required
-              disabled={!canEdit || saving}
-              className="grid gap-1.5 sm:col-span-2"
-            />
-            {compat && !choice.preset && (
-              <div className="grid gap-1.5 sm:col-span-2">
-                <Label htmlFor={`${id}-base-url`}>
-                  {t('settings.ai.source.baseUrl', 'Base URL')}
-                </Label>
-                <Input
-                  id={`${id}-base-url`}
-                  type="url"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
+            {choice.preset && (
+              <div className="min-w-0" {...errors.watch('address')}>
+                <AIPresetFields
+                  id={id}
+                  choice={choice}
+                  model={model}
+                  required={errors.shown('address')}
                   disabled={!canEdit || saving}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="https://llm.example.com/v1"
-                  aria-invalid={noAddress || undefined}
-                  aria-describedby={`${noAddress ? `${id}-base-url-missing ` : ''}${id}-base-url-help`}
+                  className="grid gap-1.5"
                 />
-                {noAddress && (
-                  <p id={`${id}-base-url-missing`} className="text-sm text-destructive">
-                    {t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')}
-                  </p>
-                )}
-                <p id={`${id}-base-url-help`} className="text-sm text-muted-foreground">
-                  {t(
-                    'settings.ai.source.baseUrlHelp',
-                    'A public https address; the platform administrator connects a model in your own network.'
-                  )}
-                </p>
-                {requestsGoTo && (
-                  <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                    {t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
-                      address: requestsGoTo,
-                    })}
-                  </p>
-                )}
               </div>
             )}
-            <div className="grid gap-1.5 sm:col-span-2">
-              <Label htmlFor={`${id}-key`}>{t('settings.ai.source.key', 'API key')}</Label>
-              <Input
-                id={`${id}-key`}
-                type="password"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                disabled={!canEdit || saving || removeKey || noKey}
-                autoComplete="new-password"
-                spellCheck={false}
-                placeholder={
-                  keySet
-                    ? t('settings.ai.source.keyKeep', 'Leave empty to keep the saved key')
-                    : compat
-                      ? t('settings.ai.source.keyOptional', 'Optional for this provider')
-                      : ''
-                }
-                aria-describedby={`${id}-key-help`}
-              />
-              <p id={`${id}-key-help`} className="text-sm text-muted-foreground">
-                {settings.key.set && !targetChanged
-                  ? t(
-                      'settings.ai.source.keyStatus',
-                      'A key is set (ends in {last4}), updated {date}. It is never shown again.',
-                      { last4: settings.key.last4 || '••••', date: keyDate }
-                    )
-                  : settings.key.set
-                    ? t(
-                        'settings.ai.source.keyNewTarget',
-                        'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
-                      )
-                    : t(
-                        'settings.ai.source.keyHelp',
-                        'Stored encrypted, used only for this provider and never shown again.'
+            {compat && !choice.preset && (
+              <div className="min-w-0" {...errors.watch('address')}>
+                <SettingsField
+                  id={`${id}-base-url`}
+                  label={t('settings.ai.source.baseUrl', 'Base URL')}
+                  error={
+                    missing.address && errors.shown('address')
+                      ? t('settings.ai.source.baseUrlMissing', 'Enter the base URL.')
+                      : undefined
+                  }
+                  hint={
+                    <>
+                      <span className="block">
+                        {t(
+                          'settings.ai.source.baseUrlHelp',
+                          'A public https address; the platform administrator connects a model in your own network.'
+                        )}
+                      </span>
+                      {requestsGoTo && (
+                        <span className="block [overflow-wrap:anywhere]">
+                          {t('settings.ai.source.requestsGoTo', 'Requests go to {address}', {
+                            address: requestsGoTo,
+                          })}
+                        </span>
                       )}
-              </p>
+                    </>
+                  }
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="url"
+                      value={baseUrl}
+                      onChange={(e) => setBaseUrl(e.target.value)}
+                      disabled={!canEdit || saving}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://llm.example.com/v1"
+                    />
+                  )}
+                </SettingsField>
+              </div>
+            )}
+            <div className="grid min-w-0 content-start gap-1.5" {...errors.watch('key')}>
+              <SettingsField
+                id={`${id}-key`}
+                label={t('settings.ai.source.key', 'API key')}
+                error={
+                  missing.key && errors.shown('key')
+                    ? keyAgain
+                      ? t('settings.ai.source.keyAgain', 'Enter the key again.')
+                      : t('settings.ai.source.keyMissing', 'Enter the API key.')
+                    : undefined
+                }
+                hint={
+                  settings.key.set && !targetChanged
+                    ? t(
+                        'settings.ai.source.keyStatus',
+                        'A key is set (ends in {last4}), updated {date}. It is never shown again.',
+                        { last4: settings.key.last4 || '••••', date: keyDate }
+                      )
+                    : settings.key.set
+                      ? t(
+                          'settings.ai.source.keyNewTarget',
+                          'The saved key belongs to the previous provider, address, sign-in or extra headers. Enter the key again.'
+                        )
+                      : t(
+                          'settings.ai.source.keyHelp',
+                          'Stored encrypted, used only for this provider and never shown again.'
+                        )
+                }
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="password"
+                    value={key}
+                    onChange={(e) => setKey(e.target.value)}
+                    disabled={!canEdit || saving || removeKey || noKey}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    placeholder={
+                      keySet
+                        ? t('settings.ai.source.keyKeep', 'Leave empty to keep the saved key')
+                        : compat
+                          ? t('settings.ai.source.keyOptional', 'Optional for this provider')
+                          : ''
+                    }
+                  />
+                )}
+              </SettingsField>
               {settings.key.set && canEdit && !targetChanged && (
                 <div className="flex items-center gap-2">
                   <input
@@ -481,6 +506,41 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
                 </div>
               )}
             </div>
+            <div className="grid min-w-0 content-start gap-1.5" {...errors.watch('model')}>
+              <AIModelField
+                id={`${id}-model`}
+                label={t('settings.ai.source.model', 'Model')}
+                value={model}
+                onChange={setModel}
+                models={models}
+                ready={
+                  validDraft(advanced) &&
+                  !missing.provider &&
+                  !missing.address &&
+                  !missing.key &&
+                  !headersMissing
+                }
+                disabled={!canEdit || saving}
+                placeholder={
+                  compat
+                    ? t('settings.ai.source.modelRequired', 'Required, for example llama3')
+                    : t('settings.ai.source.modelDefault', 'Leave empty for the default')
+                }
+                error={
+                  missing.model && errors.shown('model')
+                    ? t('settings.ai.source.modelMissing', 'Choose a model.')
+                    : undefined
+                }
+              />
+              {otherModel && (
+                <p className="text-cap text-muted-foreground" role="status">
+                  {t(
+                    'settings.ai.source.endsRealData',
+                    'Saving another model or address turns off sending it real data.'
+                  )}
+                </p>
+              )}
+            </div>
             <AIConnectionAdvanced
               provider={provider}
               value={advanced}
@@ -493,21 +553,15 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
           </div>
         )}
 
-        {/* A missing address or model is named at its field. */}
-        {own && incomplete && validDraft(advanced) && (!compat || keyAgain || headersAgain) && (
-          <p className="text-sm text-destructive">
-            {!compat
-              ? t(
-                  'settings.ai.source.incomplete',
-                  'Choose a provider and enter its API key to use your own.'
-                )
-              : keyAgain
-                ? t('settings.ai.source.keyAgain', 'Enter the key again.')
-                : t(
-                    'settings.aiConnection.headersAgain',
-                    'Enter the extra headers again, or remove them, under Advanced.'
-                  )}
-          </p>
+        {/* Everything else that is missing is named at its field. */}
+        {headersMissing && errors.shown('headers') && (
+          <FieldError
+            id={`${id}-headers-missing`}
+            error={t(
+              'settings.aiConnection.headersAgain',
+              'Enter the extra headers again, or remove them, under Advanced.'
+            )}
+          />
         )}
 
         <div aria-live="polite" className="min-h-5 text-sm">
@@ -515,7 +569,9 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
             <AIFormatTaken name={t(...PROVIDER_LABEL[tested.format as AIProviderKind])} />
           )}
           {tested && !tested.format && tested.code !== 'choose_model' && (
-            <p className={tested.ok ? 'text-success' : 'text-destructive'}>{testMessage}</p>
+            <p className={tested.ok ? 'text-success' : 'text-destructive'}>
+              {testText(tested.code)}
+            </p>
           )}
           <AITestNotes
             tested={tested}
@@ -542,7 +598,7 @@ export function AISourceCard({ settings, canEdit, onSaved }: AISourceCardProps) 
           <SettingsSaveBar
             dirty={dirty}
             saving={saving}
-            saveDisabled={incomplete}
+            saveDisabled={own && !validDraft(advanced)}
             onSave={() => void save()}
             onDiscard={reset}
           />

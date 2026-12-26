@@ -148,3 +148,24 @@ func TestAISettingsHandler_TestConnection(t *testing.T) {
 		t.Fatalf("no tenant: status %d tid %q", rec.Code, store.gotTID)
 	}
 }
+
+// models_only belongs to a test; a save does not take it.
+func TestAISettingsHandler_ModelsOnly(t *testing.T) {
+	store := &stubAIStore{test: tenantai.TestResult{Code: tenantai.TestChooseModel, Models: []string{"a", "b"}}}
+	h := NewAISettingsHandler(store, validator.New(), logger.NewNop())
+	rec := httptest.NewRecorder()
+	h.Test(rec, aiReq(http.MethodPost, `{"provider":"openai","models_only":true}`))
+	if rec.Code != http.StatusOK || !store.gotSave.ModelsOnly || *store.gotSave.Provider != "openai" || !strings.Contains(rec.Body.String(), `"models":["a","b"]`) {
+		t.Fatalf("status %d, %+v: %s", rec.Code, store.gotSave, rec.Body)
+	}
+	h.Test(httptest.NewRecorder(), aiReq(http.MethodPost, `{"provider":"openai"}`))
+	if store.gotSave.ModelsOnly {
+		t.Error("a test reads only the names")
+	}
+	// The lengths are checked as before.
+	rec = httptest.NewRecorder()
+	h.Test(rec, aiReq(http.MethodPost, `{"models_only":true,"api_key":"`+strings.Repeat("k", 600)+`"}`))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("a long key: status %d", rec.Code)
+	}
+}
