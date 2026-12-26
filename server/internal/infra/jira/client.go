@@ -395,19 +395,18 @@ func (c *Client) DoTransition(ctx context.Context, issueKey, transitionID, comme
 	return nil
 }
 
-// AddComment posts a comment on an issue. Used as the fall-back when the desired
-// status has no available transition (workflow forbids the move) so the change
-// is still visible to a human.
-func (c *Client) AddComment(ctx context.Context, issueKey, body string) error {
+// AddComment posts a comment on an issue and returns the id Jira gave it, ""
+// when a created comment's answer cannot be read.
+func (c *Client) AddComment(ctx context.Context, issueKey, body string) (string, error) {
 	payload, err := json.Marshal(map[string]string{"body": body})
 	if err != nil {
-		return fmt.Errorf("marshal request: %w", err)
+		return "", fmt.Errorf("marshal request: %w", err)
 	}
 
 	u := fmt.Sprintf("%s/rest/api/2/issue/%s/comment", c.baseURL, url.PathEscape(issueKey))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
 	if err != nil {
-		return fmt.Errorf("create request: %w", err)
+		return "", fmt.Errorf("create request: %w", err)
 	}
 	req.SetBasicAuth(c.email, c.apiToken)
 	req.Header.Set("Content-Type", "application/json")
@@ -415,15 +414,23 @@ func (c *Client) AddComment(ctx context.Context, issueKey, body string) error {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("jira api call: %w", err)
+		return "", fmt.Errorf("jira api call: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
-		return fmt.Errorf("jira comment: %w", httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, respBody))
+		return "", fmt.Errorf("jira comment: %w", httpsec.NewUpstreamStatusError(ctx, "jira", resp.StatusCode, respBody))
 	}
-	return nil
+	// The comment is there: an answer that cannot be read must not have it
+	// posted again.
+	var created struct {
+		ID string `json:"id"`
+	}
+	if readErr != nil || json.Unmarshal(respBody, &created) != nil {
+		return "", nil
+	}
+	return created.ID, nil
 }
 
 // TransitionToStatus resolves a target status NAME to an available transition

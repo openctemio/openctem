@@ -69,7 +69,7 @@ func (a clientAdapter) TransitionToStatus(ctx context.Context, issueKey, targetS
 	return err
 }
 
-func (a clientAdapter) AddComment(ctx context.Context, issueKey, body string) error {
+func (a clientAdapter) AddComment(ctx context.Context, issueKey, body string) (string, error) {
 	return a.c.AddComment(ctx, issueKey, body)
 }
 

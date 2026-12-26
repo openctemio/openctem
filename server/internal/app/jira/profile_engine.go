@@ -298,6 +298,7 @@ func (s *SyncService) runStatusPath(ctx context.Context, pc ProfileClient, move 
 		if st, ok := wf.Status(chosen.To); ok {
 			move.To = st
 		}
+		move.Comment = comment
 		answered := s.recordOwnMove(ctx, move)
 		err = pc.Transition(ctx, issueKey, chosen.ID, fields, comment)
 		answered(err)

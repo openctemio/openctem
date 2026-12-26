@@ -156,7 +156,7 @@ func (s *SyncService) commentHeld(ctx context.Context, tenantID shared.ID, clien
 			return nil
 		}
 	}
-	if err := client.AddComment(ctx, issueKey, jiraCommentBody(heldComment(f))); err != nil {
+	if err := s.postComment(ctx, client, tenantID, shared.ID{}, issueKey, jiraCommentBody(heldComment(f))); err != nil {
 		if r, ok := s.refusalGuard.(interface {
 			ReleaseDelivery(ctx context.Context, key string) error
 		}); ok {
