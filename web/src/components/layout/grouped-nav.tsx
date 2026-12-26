@@ -7,7 +7,9 @@ import {
   SidebarMenuItem,
   useSidebarActions,
 } from '@/components/ui/sidebar'
+import { formatCount } from '@/lib/format-metric'
 import { NAV_BUTTON_CLASS, NavBadge, NavClusterLabel } from './nav-group'
+import { NavCount } from './nav-count'
 import { NavPendingHint, SidebarLink } from './sidebar-link'
 
 export interface GroupedNavLink {
@@ -16,6 +18,10 @@ export interface GroupedNavLink {
   url: string
   icon: ElementType
   badge?: ReactNode
+  /** A queue that waits for this person: a number at the end of the row; none at 0. */
+  count?: number
+  /** What the number counts, for a screen reader ("2 requests waiting for you"). */
+  countLabel?: string
 }
 
 export interface GroupedNavSection {
@@ -88,6 +94,14 @@ export function GroupedNav({ sections, activeUrl }: GroupedNavProps) {
                         <NavPendingHint />
                       </span>
                       {item.badge && <NavBadge variant="soon">{item.badge}</NavBadge>}
+                      {!!item.count && (
+                        <NavCount tone="action">
+                          <span aria-hidden={item.countLabel ? true : undefined}>
+                            {formatCount(item.count)}
+                          </span>
+                          {item.countLabel && <span className="sr-only">{item.countLabel}</span>}
+                        </NavCount>
+                      )}
                     </SidebarLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

@@ -13,6 +13,7 @@ import { TenableConnectorView } from '../tenable-connector-view'
 const mockIntegrations = vi.fn()
 const mockSync = vi.fn()
 const mockCreate = vi.fn()
+const mockConfirmScope = vi.fn()
 let canManage = true
 
 vi.mock('@/features/integrations/api/use-integrations-api', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/features/integrations/api/use-integrations-api', () => ({
     data: { platform: { available: false, reason: 'not_installed' } },
   }),
   useSyncIntegrationApi: () => ({ trigger: mockSync, isMutating: false }),
+  useConfirmConnectorScopeApi: () => ({ trigger: mockConfirmScope, isMutating: false }),
   useResumeCoverageRotationApi: () => ({ trigger: vi.fn(), isMutating: false }),
   invalidateIntegrationsCache: vi.fn(),
 }))
@@ -161,6 +163,37 @@ describe('TenableConnectorView', () => {
     expect((screen.getByRole('button', { name: /Sync now/ }) as HTMLButtonElement).disabled).toBe(
       true
     )
+  })
+
+  it('says why a held connector adds nothing to scope, and lets a member with full access end it', async () => {
+    const held = {
+      ...connector(),
+      scope_held_at: '2026-12-24T01:00:00.123456Z',
+      scope_confirmers: ['An Tran', 'Binh Le'],
+    }
+    withRows([held])
+    const { unmount } = render(<TenableConnectorView />)
+    expect(screen.getByTestId('connector-scope-held')).toHaveTextContent(
+      'someone with access to all assets has to confirm it'
+    )
+    expect(screen.getByText('Can confirm: An Tran, Binh Le.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add to scope' })).toBeNull()
+    unmount()
+
+    withRows([{ ...held, scope_can_confirm: true }])
+    render(<TenableConnectorView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add to scope' }))
+    await waitFor(() =>
+      expect(mockConfirmScope).toHaveBeenCalledWith({
+        scope_held_at: '2026-12-24T01:00:00.123456Z',
+      })
+    )
+  })
+
+  it('says nothing about scope for a connector that adds nothing by its own setting', () => {
+    withRows([{ ...connector({ assets_in_scope: false }), scope_held_at: '2026-12-24T01:00:00Z' }])
+    render(<TenableConnectorView />)
+    expect(screen.queryByTestId('connector-scope-held')).toBeNull()
   })
 
   it('shows the sync error', () => {

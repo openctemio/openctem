@@ -251,7 +251,7 @@ function RecoveryCodeForm({
         adminErrorMessage(
           err,
           t('admin.login.invalidRecoveryCode', 'Invalid or already used backup code'),
-          t('admin.login.tooMany', 'Too many attempts. Wait a minute and try again.')
+          t
         )
       )
       setCode('')

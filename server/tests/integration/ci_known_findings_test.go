@@ -9,12 +9,16 @@ package integration
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/openctemio/ctis/v2"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/app/exposurebridge"
+	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
@@ -189,5 +193,75 @@ func TestCIKnownFindings_DecisionsHoldOnTheNextRun(t *testing.T) {
 	// findings only, lists it as pre-existing rather than accepted.)
 	if acc, _ := summary(v); acc != 0 || knownCount(t, up) != 0 {
 		t.Fatalf("expired exception still honored: accepted %d known %v", acc, up["known"])
+	}
+}
+
+// Info matches of a template scanner become exposures and leave the report
+// before its findings are stored. The job is still told about its accepted
+// result by the place that result has in the report it uploaded, never about
+// the one next to it.
+func TestCIKnownFindings_InfoMatchesKeepThePlaces(t *testing.T) {
+	r := newCIRigWith(t, cirunapp.Config{WebBaseURL: "https://console.example"}, func(d *cirunapp.Deps) {
+		db := &postgres.DB{DB: setupTestDB(t)}
+		t.Cleanup(func() { _ = db.Close() })
+		d.Ingester.(*ingest.Service).SetTemplateMatchProjector(exposurebridge.NewBridge(
+			postgres.NewExposureRepository(db), postgres.NewExposureStateHistoryRepository(db), logger.NewNop()))
+	})
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"acme"}})
+	repo := strings.ToLower(strings.TrimPrefix(r.idp.url, "https://")) + "/acme/api"
+	run := func(sha string, findings ...ctis.Finding) map[string]any {
+		t.Helper()
+		code, ex := r.exchange(r.tenant, r.idp.token(t, cfg.Audience, "acme/api", "main", strings.Repeat(sha, 40),
+			map[string]any{"pipeline_id": sha}))
+		if code != http.StatusCreated {
+			t.Fatalf("exchange: %d %v", code, ex)
+		}
+		rep := ciReport(repo, findings...)
+		rep.Tool.Name = "nuclei"
+		resp, up := r.upload(ex["run_id"].(string), ex["token"].(string), rep)
+		if resp.StatusCode != http.StatusAccepted || up["status"] != "applied" {
+			t.Fatalf("upload: %d %v", resp.StatusCode, up)
+		}
+		return up
+	}
+	info := func(n string) ctis.Finding {
+		f := ciFinding("Example panel "+n, "panel-"+n, "info", ctis.FindingTypeVulnerability, "deploy/"+n+".yaml", 1)
+		f.Tags = []string{"panel"}
+		return f
+	}
+	accepted := ciFinding("Accepted weakness", "weak.accepted", "high", ctis.FindingTypeVulnerability, "app/a.py", 10)
+	open := ciFinding("Open weakness", "weak.open", "high", ctis.FindingTypeVulnerability, "app/b.py", 20)
+	sent := []ctis.Finding{info("a"), open, info("b"), accepted, info("c"), ciFinding("Third weakness", "weak.third", "high",
+		ctis.FindingTypeVulnerability, "app/c.py", 30)}
+
+	if known := knownIndexes(t, run("1", sent...)); len(known) != 0 {
+		t.Fatalf("known before a decision = %v", known)
+	}
+	res, err := r.db.ExecContext(t.Context(), `UPDATE findings SET status = 'accepted', acceptance_expires_at = NOW() + interval '30 days'
+		WHERE tenant_id = $1 AND rule_id = 'weak.accepted'`, r.tenant.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("accepted %d findings, want 1", n)
+	}
+	var exposures int
+	if err := r.db.QueryRowContext(t.Context(), `SELECT count(*) FROM exposure_events WHERE tenant_id = $1`, r.tenant.String()).Scan(&exposures); err != nil {
+		t.Fatal(err)
+	}
+	if exposures != 3 {
+		t.Fatalf("exposures = %d, want the 3 info matches", exposures)
+	}
+
+	known := knownIndexes(t, run("2", sent...))
+	got := map[string]string{}
+	for i, d := range known {
+		if i < 0 || i >= len(sent) {
+			t.Fatalf("known names result %d of %d", i, len(sent))
+		}
+		got[sent[i].RuleID] = d
+	}
+	if want := map[string]string{"weak.accepted": cirun.DecisionAccepted}; !maps.Equal(got, want) {
+		t.Fatalf("decided results = %v, want %v", got, want)
 	}
 }

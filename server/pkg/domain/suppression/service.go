@@ -267,12 +267,29 @@ func (s *Service) CreateRule(ctx context.Context, input CreateRuleInput) (*Rule,
 	// The organization's level lets the requester decide it alone: it is
 	// approved at once by its requester (research note 549 OD-6).
 	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil {
+		waiting := *rule
 		if err := s.approveAlone(ctx, rule); err != nil {
-			return nil, err
+			return s.savedRule(ctx, &waiting, err), nil
 		}
 	}
 
 	return rule, nil
+}
+
+// savedRule is the answer when a new or edited rule was saved but its
+// requester's own approval failed: the rule as it is stored, waiting for an
+// approval. An error would read as "nothing happened", and a second try would
+// make a second rule.
+func (s *Service) savedRule(ctx context.Context, waiting *Rule, cause error) *Rule {
+	if s.log != nil {
+		s.log.Warn("suppression rule saved, but its requester's approval failed; it waits for an approval",
+			"rule_id", waiting.ID().String(), "error", logger.SanitizeError(cause))
+	}
+	stored, err := s.repo.FindByID(context.WithoutCancel(ctx), waiting.TenantID(), waiting.ID())
+	if err != nil || stored == nil {
+		return waiting
+	}
+	return stored
 }
 
 // ApproveRuleInput contains input for approving a rule.
@@ -372,7 +389,9 @@ func (s *Service) PreviewRule(ctx context.Context, tenantID, ruleID shared.ID) (
 	return p, nil
 }
 
-// ApproveRule approves a pending suppression rule.
+// ApproveRule approves a pending suppression rule, or adds an approval to a
+// rule in force that needs more people than approved it: the organization's
+// level was raised since, or it matches a more serious finding now.
 //
 // Four-eyes (owner decision B16): the approver must not be the requester when
 // the organization has at least two people who can approve. In an
@@ -405,17 +424,23 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 	if !rule.UpdatedAt().Equal(*input.ReviewedUpdatedAt) {
 		return nil, ErrRuleChangedSinceReview
 	}
+	if err := s.approvable(rule); err != nil {
+		return nil, err
+	}
 
 	selfApproved := false
-	selfRequest := !rule.RequestedBy().IsZero() && rule.RequestedBy() == input.ApprovedBy
+	selfRequest, err := s.wroteRule(ctx, rule, input.ApprovedBy)
+	if err != nil {
+		return nil, err
+	}
 	if s.policy != nil && !selfRequest {
 		return s.approveUnderPolicy(ctx, rule, input)
 	}
 	if selfRequest {
 		// The only one-person path is the sole active person of the
 		// organization (an owner, with a reason and a fresh code). Anyone
-		// else approving their own rule is judged by the policy, which
-		// excludes the requester.
+		// else approving a rule they made or changed is judged by the policy,
+		// which excludes the requester and the editors.
 		sole, err := s.isSoleActiveOwner(ctx, input.TenantID, input.ApprovedBy)
 		if err != nil {
 			return nil, err
@@ -432,11 +457,11 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 		selfApproved = true
 	}
 
-	if err := rule.Approve(input.ApprovedBy); err != nil {
+	details := map[string]any{}
+	if err := s.approveBySole(ctx, rule, input.ApprovedBy, details); err != nil {
 		return nil, err
 	}
 
-	details := map[string]any{}
 	if selfApproved {
 		details["self_approved"] = true
 		details["reason"] = strings.TrimSpace(input.SelfApprovalReason)
@@ -455,6 +480,28 @@ func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*App
 		AppliedFindings: applied.Applied,
 		Capped:          applied.Capped,
 	}, nil
+}
+
+// approveBySole approves the rule by the one person who can (the sole active
+// owner, or anyone without a policy). The rule keeps the tier it needs now: in
+// an organization of one person that approval is all there can be, and the
+// audit log names it as their own.
+func (s *Service) approveBySole(ctx context.Context, rule *Rule, by shared.ID, details map[string]any) error {
+	if s.policy == nil {
+		return rule.Approve(by)
+	}
+	res, err := s.policy.EvaluateRule(ctx, rule)
+	if err != nil {
+		return err
+	}
+	if from := rule.RaisedFrom(); from != "" {
+		if res.Needed.Rank() <= from.Rank() {
+			return ErrRuleNotPending
+		}
+		details["raised_from"] = string(from)
+	}
+	details["tier"], details["approvals_required"] = string(res.Tier), res.Required
+	return rule.complete(by, res.Tier, res.Required)
 }
 
 // verifySelfApproval requires the reason and a fresh authenticator code of
@@ -550,43 +597,72 @@ type UpdateRuleInput struct {
 // UpdateRule updates an existing suppression rule.
 // Only pending rules can be updated.
 func (s *Service) UpdateRule(ctx context.Context, input UpdateRuleInput) (*Rule, error) {
+	rule, _, err := s.UpdateRuleWithBefore(ctx, input)
+	return rule, err
+}
+
+// UpdateRuleWithBefore is UpdateRule that also returns the rule's audited
+// fields (Rule.AuditFields) as they were before the edit.
+func (s *Service) UpdateRuleWithBefore(ctx context.Context, input UpdateRuleInput) (*Rule, map[string]any, error) {
 	rule, err := s.repo.FindByID(ctx, input.TenantID, input.RuleID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if rule == nil {
-		return nil, ErrRuleNotFound
+		return nil, nil, ErrRuleNotFound
 	}
 	if err := s.assertRuleReach(ctx, rule, true); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	before := rule.AuditFields()
+	if rule, err = s.updateLoadedRule(ctx, rule, input); err != nil {
+		return nil, nil, err
+	}
+	return rule, before, nil
+}
 
+// updateLoadedRule applies the edit to a rule that was loaded and checked
+// for reach.
+func (s *Service) updateLoadedRule(ctx context.Context, rule *Rule, input UpdateRuleInput) (*Rule, error) {
 	// Only pending rules can be updated
 	if rule.Status() != RuleStatusPending {
 		return nil, ErrRuleNotPending
 	}
 
+	// The trail names only the fields that really changed: whoever changed
+	// what the rule matches does not approve it (RuleEditors), and a form
+	// that sends every field back must not make its sender an editor.
 	changes := make(map[string]any)
+	matched := rule.criteria()
 
-	if input.Name != nil {
+	if input.Name != nil && *input.Name != rule.Name() {
 		rule.SetName(*input.Name)
 		changes["name"] = *input.Name
 	}
-	if input.Description != nil {
+	if input.Description != nil && *input.Description != rule.Description() {
 		rule.SetDescription(*input.Description)
 		changes["description"] = *input.Description
 	}
 	if input.RuleIDPat != nil {
 		rule.SetRuleIDPattern(*input.RuleIDPat)
-		changes["rule_id"] = *input.RuleIDPat
 	}
 	if input.ToolName != nil {
 		rule.SetToolName(*input.ToolName)
-		changes["tool_name"] = *input.ToolName
 	}
 	if input.PathPattern != nil {
 		rule.SetPathPattern(*input.PathPattern)
-		changes["path_pattern"] = *input.PathPattern
+	}
+	if now := rule.criteria(); now != matched {
+		if now.ruleID != matched.ruleID {
+			changes["rule_id"] = now.ruleID
+		}
+		if now.toolName != matched.toolName {
+			changes["tool_name"] = now.toolName
+		}
+		if now.pathPattern != matched.pathPattern {
+			changes["path_pattern"] = now.pathPattern
+		}
+		rule.newEditor = input.UpdatedBy
 	}
 	if input.ExpiresAt != nil {
 		if *input.ExpiresAt == "" {
@@ -625,6 +701,14 @@ func (s *Service) UpdateRule(ctx context.Context, input UpdateRuleInput) (*Rule,
 	// Save the rule and its audit entry atomically.
 	if err := s.repo.SaveWithAudit(ctx, rule, "updated", &input.UpdatedBy, changes); err != nil {
 		return nil, err
+	}
+	// The change left a rule one person decides, and its requester made it:
+	// it is decided as at creation.
+	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil && rule.RequestedBy() == input.UpdatedBy {
+		waiting := *rule
+		if err := s.approveAlone(ctx, rule); err != nil {
+			return s.savedRule(ctx, &waiting, err), nil
+		}
 	}
 
 	return rule, nil
@@ -763,6 +847,6 @@ func (s *Service) ApplySuppression(ctx context.Context, findingID, ruleID shared
 
 // ExpireRules expires all rules past their expiration date and lifts the
 // suppressions they applied (see Repository.ExpireRules).
-func (s *Service) ExpireRules(ctx context.Context) (int64, error) {
+func (s *Service) ExpireRules(ctx context.Context) ([]ExpiredRule, error) {
 	return s.repo.ExpireRules(ctx)
 }

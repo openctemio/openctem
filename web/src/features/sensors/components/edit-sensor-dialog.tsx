@@ -55,6 +55,7 @@ import {
 } from '../lib/sensor-edit'
 import { normalizeSensorVersion } from '../lib/sensor-version'
 
+import { RemoveSensorProgram, useSensorDeleteConsequences } from './sensor-delete-details'
 import { ToggleChip } from './toggle-chip'
 
 interface EditSensorDialogProps {
@@ -211,6 +212,7 @@ export function EditSensorDialog({
   const [saving, setSaving] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
   const { t } = useTranslation()
+  const deleteConsequences = useSensorDeleteConsequences()
   const [revokeOpen, setRevokeOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
@@ -599,16 +601,16 @@ export function EditSensorDialog({
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={t('confirm.sensor.deleteTitle', 'Delete the sensor {name}?', { name: sensor.name })}
-        desc={t(
-          'confirm.sensor.deleteDesc',
-          'Its API key stops working at once and it can no longer claim jobs or send results. Findings it reported stay. This cannot be undone.'
-        )}
+        desc={t('confirm.sensor.deleteDesc', 'This cannot be undone.')}
+        consequences={deleteConsequences}
         confirmText={t('confirm.delete', 'Delete')}
         destructive
         isLoading={isDeleting}
         typeToConfirm={sensor.name}
         handleConfirm={handleDelete}
-      />
+      >
+        <RemoveSensorProgram />
+      </ConfirmDialog>
     </>
   )
 }

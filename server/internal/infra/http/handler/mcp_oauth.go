@@ -117,7 +117,7 @@ func (h *MCPOAuthHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, h.svc.AuthorizeErrorRedirect(aerr), http.StatusFound)
 			return
 		}
-		writeOAuthErrorPage(w, aerr.Code)
+		writeOAuthErrorPage(w, aerr)
 		return
 	}
 	target := h.svc.Endpoints().Issuer + mcpConsentPage + "?" + url.Values{"request": {id.String()}}.Encode()
@@ -130,17 +130,28 @@ func (h *MCPOAuthHandler) Authorize(w http.ResponseWriter, r *http.Request) {
 // echoed.
 const oauthErrorPageTemplate = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cannot connect the application</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#222}@media(prefers-color-scheme:dark){body{background:#111;color:#ddd}}</style></head>
-<body><h1>Cannot connect the application</h1><p>The application asked to connect to %s in a way that cannot be accepted (unknown application, or a return address it did not register). Nothing was shared.</p><p>Contact whoever provides the application.</p></body></html>`
+<body><h1>Cannot connect the application</h1><p>The application asked to connect to %s in a way that cannot be accepted (unknown application, or a return address it did not register). Nothing was shared.</p><p>%s</p></body></html>`
 
-func writeOAuthErrorPage(w http.ResponseWriter, code string) {
+const (
+	oauthErrorAdvice = `Contact whoever provides the application.`
+	// The same words for every reason: this page needs no sign-in, so it must
+	// not tell a stranger what the server's network answers.
+	oauthErrorAdviceUnread = `The server could not read the application's description. It reads descriptions from public addresses only. An application inside your network must be registered by an owner or administrator of your organization, under Settings, AI assistants (MCP), Applications.`
+)
+
+func writeOAuthErrorPage(w http.ResponseWriter, e *mcpoauthapp.AuthorizeError) {
 	hdr := w.Header()
 	hdr.Set("Content-Type", "text/html; charset=utf-8")
 	hdr.Set("Cache-Control", "no-store")
 	hdr.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	hdr.Set("X-Frame-Options", "DENY")
-	hdr.Set("X-OAuth-Error", code)
+	hdr.Set("X-OAuth-Error", e.Code)
 	w.WriteHeader(http.StatusBadRequest)
-	_, _ = fmt.Fprintf(w, oauthErrorPageTemplate, html.EscapeString(brand.Name()))
+	advice := oauthErrorAdvice
+	if e.DocumentUnread {
+		advice = oauthErrorAdviceUnread
+	}
+	_, _ = fmt.Fprintf(w, oauthErrorPageTemplate, html.EscapeString(brand.Name()), advice)
 }
 
 // Token serves POST /oauth/token.
@@ -251,7 +262,8 @@ func noStoreJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func oauthActor(r *http.Request) mcpoauthapp.Actor {
-	return mcpoauthapp.Actor{IP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context())}
+	return mcpoauthapp.Actor{IP: getClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
+		SessionID: middleware.GetSessionID(r.Context())}
 }
 
 // --- Consent API (signed-in session) ---------------------------------------

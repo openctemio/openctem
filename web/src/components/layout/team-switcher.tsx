@@ -42,13 +42,17 @@ import { useDisplayUser } from '@/hooks/use-display-user'
 import dynamic from 'next/dynamic'
 import { orgInitials } from './org-initials'
 import type { OrgCardOrganization } from './org-card'
+import { loadPart } from '@/lib/deployment-skew'
 
 // The organization card (member counts, invitations, search) is the popover's
 // content: it loads when the popover first opens, not with every page.
-const OrgCard = dynamic(() => import('./org-card').then((m) => m.OrgCardWithMembers), {
-  ssr: false,
-  loading: () => <div className="h-40" aria-hidden />,
-})
+const OrgCard = dynamic(
+  () => loadPart(() => import('./org-card').then((m) => m.OrgCardWithMembers)),
+  {
+    ssr: false,
+    loading: () => <div className="h-40" aria-hidden />,
+  }
+)
 
 const CREATE_ORGANIZATION_URL = '/settings/tenant/create'
 

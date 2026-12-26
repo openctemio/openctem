@@ -230,6 +230,7 @@
   "exposures.history.dueSoon": "Đã gửi cảnh báo: còn 7 ngày hoặc ít hơn",
   "exposures.history.someone": "Một người dùng",
   "exposures.history.system": "Hệ thống",
+  "exposures.linkedNotFound": "Phơi nhiễm này không còn tồn tại, hoặc bạn không có quyền xem.",
   "exposures.list.empty": "Chưa có phơi nhiễm",
   "exposures.list.emptyFiltered": "Không có phơi nhiễm nào khớp bộ lọc",
   "exposures.list.emptyFilteredHint": "Hãy bỏ bớt một bộ lọc hoặc xóa toàn bộ bộ lọc.",

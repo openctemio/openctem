@@ -187,6 +187,8 @@ export type AuditAction =
   | 'asset.back_in_scope'
   | 'suppression_rule.approved'
   | 'suppression_rule.self_approved'
+  | 'suppression_rule.created'
+  | 'control_test.result_recorded'
   | 'exposure.disposition_requested'
   | 'exposure.disposition_approved'
   | 'exposure.disposition_self_approved'
@@ -274,6 +276,7 @@ export type AuditResourceType =
   | 'scope_target'
   | 'scope_exclusion'
   | 'suppression_rule'
+  | 'control_test'
   | 'exposure'
   | 'easm_seed'
   | 'report_schedule'
@@ -393,6 +396,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'finding.location_changed': 'Finding service location changed',
   'finding.issue_unlinked': 'Finding taken out of a same-issue group',
   'finding.bounty_report_changed': 'Finding bug-bounty report changed',
+  'finding.keep_open_ended': 'Finding no longer kept open',
   'finding.severity_changed': 'Finding severity changed',
   'finding.severity_requested': 'Finding severity change requested',
   'finding.severity_request_closed': 'Finding severity request closed',
@@ -408,6 +412,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'scan_zone.sensor_unassigned': 'Sensor unassigned from scan zone',
   'scope_exclusion.created': 'Scope exclusion requested',
   'suppression_rule.self_approved': 'Suppression rule self-approved by owner',
+  'suppression_rule.created': 'Suppression rule created',
   'exposure.disposition_requested': 'Exposure disposition requested',
   'exposure.disposition_approved': 'Exposure disposition approved by a second approver',
   'exposure.disposition_self_approved': 'Exposure disposition self-approved by owner',
@@ -432,6 +437,8 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'exploration.lead_dismissed': 'Exploration step dismissed',
   'exploration.lead_state_changed': 'Exploration step state changed',
   'exploration.lead_verdict': 'Exploration step answered',
+  'asset.restored': 'Deleted asset restored',
+  'asset.kept_hidden': 'Assets seen again kept hidden',
   'asset.owner_confirmed': 'Owner confirmed an asset',
   'asset.owner_disputed': 'Owner said an asset is not theirs',
   'tenant.work_email_updated': 'Personal email setting updated',

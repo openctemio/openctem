@@ -46,7 +46,25 @@ func TestRepositoryIdentityBoundToIntegrationHost(t *testing.T) {
 	if stripped.ID != "" || stripped.HTMLURL != "" || stripped.CloneURL != "" {
 		t.Fatalf("identity kept: %+v", stripped)
 	}
-	if name, _ := canonicalRepositoryName(stripped); name != "" {
-		t.Fatalf("a repository without identity got a host name: %q", name)
+	if at := hostKey("", stripped).Server; at.Host != "" {
+		t.Fatalf("a repository without identity got a host: %q", at)
+	}
+}
+
+// A server on its own port is that server only.
+func TestRepositoryOnHost_OwnPort(t *testing.T) {
+	own := integrationWebHost(integrationdom.ProviderGitLab, "https://git.acme.test:8443")
+	for address, want := range map[string]bool{
+		"https://git.acme.test:8443/acme/api": true,
+		"https://git.acme.test:3000/acme/api": false,
+		"https://git.acme.test/acme/api":      false,
+		"https://github.com/acme/api":         false,
+	} {
+		if got := repositoryOnHost(scm.Repository{HTMLURL: address}, own); got != want {
+			t.Errorf("%s on %s: %v", address, own, got)
+		}
+	}
+	if usual := integrationWebHost(integrationdom.ProviderGitLab, "https://git.acme.test:443"); usual != "git.acme.test" {
+		t.Errorf("the usual port written out: %q", usual)
 	}
 }

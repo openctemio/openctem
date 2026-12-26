@@ -107,6 +107,11 @@ func (c *Cipher) SecretFingerprint(purpose, value string) string {
 	return hex.EncodeToString(mac.Sum(nil))[:16]
 }
 
+// SecretFingerprints is SecretFingerprint as a list (see KeyRing).
+func (c *Cipher) SecretFingerprints(purpose, value string) []string {
+	return []string{c.SecretFingerprint(purpose, value)}
+}
+
 // Ensure Cipher implements Encryptor interface.
 var _ Encryptor = (*Cipher)(nil)
 

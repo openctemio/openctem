@@ -129,6 +129,18 @@ describe('Campaigns page', () => {
     }
   })
 
+  it('says "Not shown to you" only to a client, and "No findings yet" to the team', () => {
+    state.response = page([item({ progress: undefined, my_role: 'lead' })])
+    const { unmount } = render(<CampaignList />)
+    expect(document.querySelector('[title="No findings yet"]')).not.toBeNull()
+    expect(document.querySelector('[title="Not shown to you"]')).toBeNull()
+    unmount()
+    state.response = page([item({ progress: undefined, my_role: 'client' })])
+    render(<CampaignList />)
+    expect(document.querySelector('[title="Not shown to you"]')).not.toBeNull()
+    expect(document.querySelector('[title="No findings yet"]')).toBeNull()
+  })
+
   it('links each row to its kind’s own page', () => {
     render(<CampaignList />)
     const hrefs = Array.from(document.querySelectorAll('a[data-slot="campaign-name"]')).map((a) =>

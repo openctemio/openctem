@@ -96,7 +96,8 @@ const FALLBACKS: Record<LoginErrorCode | 'generic', string> = {
   account_suspended: 'This account is suspended. Contact your administrator.',
   membership_suspended:
     'Your access to this organization is suspended. Contact an administrator to be reactivated.',
-  organization_unavailable: 'This organization is suspended. Contact support.',
+  organization_unavailable:
+    'This organization is suspended. Ask one of its owners; if you own it, contact support.',
   email_not_verified:
     'Verify your email address before signing in. Check your inbox for the verification link.',
   account_exists:

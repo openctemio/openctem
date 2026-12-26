@@ -10,6 +10,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -69,47 +70,44 @@ const ciPushRunsSQL = `cr.tenant_id = $1 AND cr.id <> $4 AND NOT cr.fork AND cr.
 // the last sighting. The order (time, then id for a tie) is that of
 // ciLastSightingToolSQL, so both always name the same run.
 var ciRecentRunsCTE = `recent AS MATERIALIZED (
-			SELECT cr.id, cr.created_at, ` + ciRunToolSQL("cr") + ` AS tool FROM ci_runs cr
+			SELECT cr.id, cr.created_at, cr.branch, ` + ciRunToolSQL("cr") + ` AS tool FROM ci_runs cr
 			WHERE ` + ciPushRunsSQL + `
 			ORDER BY cr.created_at DESC, cr.id DESC LIMIT 20
 		)`
 
-// ciRecentSightingToolSQL is the tool block of the last run of ciRecentRunsCTE
-// that reported the fingerprint, NULL when none of them did.
-func ciRecentSightingToolSQL(fingerprint string) string {
-	return `(SELECT recent.tool FROM recent
-		WHERE EXISTS (SELECT 1 FROM ci_run_findings lf WHERE lf.run_id = recent.id AND lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` OFFSET 0)
+// ciRecentSightingSQL is a column of the last run of ciRecentRunsCTE (alias
+// recent) that reported the fingerprint, NULL when none of them did. where is
+// a further condition on recent.
+func ciRecentSightingSQL(fingerprint, column, where string) string {
+	return `(SELECT ` + column + ` FROM recent
+		WHERE EXISTS (SELECT 1 FROM ci_run_findings lf WHERE lf.run_id = recent.id AND lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` OFFSET 0)` + where + `
 		ORDER BY recent.created_at DESC, recent.id DESC LIMIT 1)`
 }
 
-// ciLastSightingToolSQL is the tool block of the last push run that reported
-// the fingerprint, NULL when no such run is kept. OFFSET 0: read the runs of
-// the fingerprint first; without it the planner may walk every run of the
+// ciRecentSightingToolSQL is the tool block of that run.
+func ciRecentSightingToolSQL(fingerprint string) string {
+	return ciRecentSightingSQL(fingerprint, "recent.tool", "")
+}
+
+// ciLastSightingSQL is a column of the last push run (alias seen: id, tools,
+// created_at) that reported the fingerprint, NULL when no such run is kept.
+// where is a further condition on cr. OFFSET 0: read the runs of the
+// fingerprint first; without it the planner may walk every run of the
 // organization by date instead.
-func ciLastSightingToolSQL(fingerprint string) string {
-	return `(SELECT ` + ciRunToolSQL("seen") + ` FROM (
+func ciLastSightingSQL(fingerprint, column, where string) string {
+	return `(SELECT ` + column + ` FROM (
 			SELECT cr.id, cr.tools, cr.created_at
 			FROM ci_run_findings lf
 			JOIN ci_runs cr ON cr.id = lf.run_id
-			WHERE lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` AND ` + ciPushRunsSQL + `
+			WHERE lf.tenant_id = $1 AND lf.fingerprint = ` + fingerprint + ` AND ` + ciPushRunsSQL + where + `
 			OFFSET 0) seen
 		ORDER BY seen.created_at DESC, seen.id DESC
 		LIMIT 1)`
 }
 
-// ciJudgedCTE judges the rows of the relation from (id, source, fingerprint)
-// that run $4 did not report: CTE judged with id and kept (rulesKeptSQL). The
-// rules are compared once per distinct tool block, not once per finding.
-func ciJudgedCTE(from string) string {
-	return ciRecentRunsCTE + `, seen AS MATERIALIZED (
-			SELECT g.id, g.source, COALESCE(` + ciRecentSightingToolSQL("g.fingerprint") + `, ` + ciLastSightingToolSQL("g.fingerprint") + `) AS prev
-			FROM ` + from + ` g
-		), blocks AS MATERIALIZED (
-			SELECT b.source, b.prev, ` + rulesKeptSQL("b.source", "b.prev", "b.cur") + ` AS kept
-			FROM (SELECT d.source, d.prev, ` + ciCurrentToolSQL + ` AS cur FROM (SELECT DISTINCT source, prev FROM seen) d OFFSET 0) b
-		), judged AS MATERIALIZED (
-			SELECT s.id, b.kept FROM seen s JOIN blocks b ON b.source = s.source AND b.prev IS NOT DISTINCT FROM s.prev
-		)`
+// ciLastSightingToolSQL is the tool block of that run.
+func ciLastSightingToolSQL(fingerprint string) string {
+	return ciLastSightingSQL(fingerprint, ciRunToolSQL("seen"), "")
 }
 
 // ciCurrentToolSQL is the tool block of run $4.
@@ -139,7 +137,12 @@ func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, bran
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for _, why := range []string{keptRulesChanged, keptRulesUnknown} {
+	_ = rows.Close()
+	var err error
+	if swept[""], err = r.reopenKeptOccurrences(ctx, tenantID, branchID, swept[""]); err != nil {
+		return nil, err
+	}
+	for _, why := range []string{keptRulesChanged, keptRulesUnknown, keptFewerScans} {
 		if err := r.markRulesKept(ctx, tenantID, branchID, swept[why], why); err != nil {
 			return swept[""], err
 		}
@@ -150,6 +153,34 @@ func (r *FindingRepository) sweptOccurrences(ctx context.Context, tenantID, bran
 		return swept[""], err
 	}
 	return swept[""], nil
+}
+
+// reopenKeptOccurrences returns fixed without the findings a person started to
+// keep open while the sweep ran, whose occurrence on the branch it opens
+// again: the sweep read them before the decision was there.
+func (r *FindingRepository) reopenKeptOccurrences(ctx context.Context, tenantID, branchID shared.ID, fixed []shared.ID) ([]shared.ID, error) {
+	if len(fixed) == 0 {
+		return fixed, nil
+	}
+	rows, err := r.db.WriteRows(ctx, `
+		UPDATE finding_branch_occurrences o
+		SET status = 'open', resolved_at = NULL, resolved_reason = NULL, updated_at = NOW()
+		FROM findings f
+		WHERE o.tenant_id = $1 AND o.branch_id = $2 AND o.finding_id = ANY($3::uuid[]) AND o.status = 'auto_fixed'
+			AND f.tenant_id = $1 AND f.id = o.finding_id AND `+keptOpenSQL("f")+`
+		RETURNING o.finding_id::text`, tenantID.String(), branchID.String(), pq.Array(proposalIDStrings(fixed)))
+	if err != nil {
+		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	kept, err := scanIDs(rows.Rows)
+	if err == nil {
+		err = rows.Err()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reopen kept branch occurrences: %w", err)
+	}
+	return slices.DeleteFunc(fixed, func(id shared.ID) bool { return slices.Contains(kept, id) }), nil
 }
 
 // markRulesKept marks the findings no longer reported, once each, with the
@@ -166,8 +197,16 @@ func (r *FindingRepository) markRulesKept(ctx context.Context, tenantID, branchI
 	}
 	const actor = "system: branch scan"
 	why := "The scanner's rules changed and no longer report this. It stays open: the scan does not show that it is fixed"
-	if reason == keptRulesUnknown {
+	again := ""
+	switch reason {
+	case keptRulesUnknown:
 		why = "The scan no longer reports this, and it is not known which rules the scan that last did ran. It stays open: the scan does not show that it is fixed"
+	case keptFewerScans:
+		why = "Fewer scans of this kind ran than when it was last reported. It stays open."
+		// Not a line for every time the job comes and goes.
+		again = `
+			WHERE NOT EXISTS (SELECT 1 FROM finding_activities fa WHERE fa.tenant_id = u.tenant_id AND fa.finding_id = u.id
+				AND fa.changes->>'reason' = $5::text AND fa.created_at > NOW() - interval '30 days')`
 	}
 	// The status does not change, so the status trigger writes no timeline
 	// entry: write it here, for the findings that just went stale only.
@@ -193,7 +232,7 @@ func (r *FindingRepository) markRulesKept(ctx context.Context, tenantID, branchI
 			INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, actor_name, changes, source, message)
 			SELECT u.tenant_id, u.id, 'metadata_updated', 'scanner', $4,
 			       jsonb_build_object('observation_state', 'stale', 'reason', $5::text), $5::text, $6
-			FROM upd u
+			FROM upd u`+again+`
 		)
 		SELECT id::text FROM upd`, tenantID.String(), pq.Array(idStrs), branchID.String(), actor, reason, why)
 	if err != nil {

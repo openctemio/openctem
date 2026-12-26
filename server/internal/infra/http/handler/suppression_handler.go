@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
 // SuppressionHandler handles suppression rule HTTP requests.
@@ -77,11 +78,23 @@ type SuppressionRuleResponse struct {
 	// ReasonCode is the rule's structured reason; Tier, ApprovalsRequired
 	// and ApprovalsCollected come from the approval policy.
 	ReasonCode         string `json:"reason_code,omitempty"`
-	Tier               string `json:"tier,omitempty" enums:"peer,security,dual"`
+	Tier               string `json:"tier,omitempty" enums:"single,peer,security,dual"`
 	ApprovalsRequired  int    `json:"approvals_required"`
 	ApprovalsCollected int    `json:"approvals_collected"`
-	// ViewerApprovalRefusal (read of one pending rule, approvers only): why
-	// the caller cannot approve it now; absent when they can.
+	// NeedsTier (read of one rule in force): more people must approve the
+	// rule before it closes every finding the caller sees that it matches;
+	// absent when enough did. WaitingFindings is how many of those findings
+	// are open now, in the caller's data scope (at least that many when
+	// WaitingCapped).
+	NeedsTier       string `json:"needs_tier,omitempty" enums:"peer,security,dual"`
+	WaitingFindings *int   `json:"waiting_findings,omitempty"`
+	WaitingCapped   bool   `json:"waiting_capped,omitempty"`
+	// BelowLevel (list and read): the rule is in force and was approved by
+	// fewer people than the organization's level asks of every rule.
+	BelowLevel bool `json:"below_level,omitempty"`
+	// ViewerApprovalRefusal (read of one rule that waits for an approval,
+	// approvers only): why the caller cannot approve it now; absent when they
+	// can.
 	ViewerApprovalRefusal *SuppressionApprovalRefusal `json:"viewer_approval_refusal,omitempty"`
 }
 
@@ -175,7 +188,7 @@ type CreateSuppressionRuleRequest struct {
 
 // CreateRule handles POST /api/v1/suppressions
 // @Summary      Create a suppression rule
-// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval and ends at expires_at (default 90 days, at most 365).
+// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval, or approved at once when the organization's approval level lets its requester decide alone; when that approval fails the rule is saved and the answer has status pending. It ends at expires_at (default 90 days, at most 365).
 // @Tags         Suppressions
 // @Accept       json
 // @Produce      json
@@ -238,6 +251,7 @@ func (h *SuppressionHandler) CreateRule(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.auditRuleCreated(r, rule)
 	h.logger.Info("suppression rule created",
 		"rule_id", rule.ID().String(),
 		"user_id", userID,
@@ -281,9 +295,15 @@ func (h *SuppressionHandler) ListRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	below, err := h.service.BelowLevel(r.Context(), tenantUUID, rules)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
 	response := make([]SuppressionRuleResponse, len(rules))
 	for i, rule := range rules {
 		response[i] = toSuppressionRuleResponse(rule)
+		response[i].BelowLevel = below[rule.ID()]
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -350,12 +370,14 @@ func (h *SuppressionHandler) UpdateRule(w http.ResponseWriter, r *http.Request) 
 		UpdatedBy:   userUUID,
 	}
 
-	rule, err := h.service.UpdateRule(r.Context(), input)
+	rule, before, err := h.service.UpdateRuleWithBefore(r.Context(), input)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
 
+	h.auditRuleUpdated(r, rule, before)
+	h.auditApprovedAlone(r, rule, "Suppression rule approved after an edit by its requester: the organization's approval level lets them decide alone")
 	h.logger.Info("suppression rule updated",
 		"rule_id", ruleID,
 		"updated_by", userID,
@@ -394,10 +416,24 @@ func (h *SuppressionHandler) GetRule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := toSuppressionRuleResponse(rule)
+	short, err := h.service.Shortfall(r.Context(), rule)
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	if short != nil {
+		resp.NeedsTier, resp.WaitingFindings, resp.WaitingCapped = string(short.Needs), &short.Waiting, short.Capped
+	}
+	below, err := h.service.BelowLevel(r.Context(), tenantUUID, []*suppression.Rule{rule})
+	if err != nil {
+		h.handleServiceError(w, err)
+		return
+	}
+	resp.BelowLevel = below[rule.ID()]
 	// An approver learns before clicking Approve when the policy will refuse
 	// them (they requested it, they own the matched asset, they already
 	// signed). Only code and reason travel; Approve re-checks everything.
-	if middleware.HasPermission(r.Context(), permission.SuppressionsApprove.String()) {
+	if (rule.Status() == suppression.RuleStatusPending || short != nil) && middleware.HasPermission(r.Context(), permission.SuppressionsApprove.String()) {
 		if viewer, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
 			if ref := h.service.ApprovalRefusal(r.Context(), rule, viewer); ref != nil {
 				resp.ViewerApprovalRefusal = &SuppressionApprovalRefusal{Code: ref.Code, Reason: ref.Reason}
@@ -411,7 +447,7 @@ func (h *SuppressionHandler) GetRule(w http.ResponseWriter, r *http.Request) {
 
 // SuppressionApprovalRefusal is why the caller cannot approve a pending rule
 // now: an approval policy code (APPROVER_NOT_ELIGIBLE, NO_ELIGIBLE_APPROVER)
-// and its reason (requester, asset_owner, already_signed, ...).
+// and its reason (requester, editor, asset_owner, already_signed, ...).
 type SuppressionApprovalRefusal struct {
 	Code   string `json:"code"`
 	Reason string `json:"reason"`
@@ -632,9 +668,13 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 		msg = fmt.Sprintf("Suppression rule approved by one approver (%d of %d); it needs more approvals",
 			result.ApprovalsCollected, result.ApprovalsRequired)
 	}
+	raisedFrom := string(rule.RaisedFrom())
+	if raisedFrom != "" && !result.Pending {
+		msg = "Suppression rule in force approved by more people, as the approval levels ask now"
+	}
 	if result.SelfApproved {
 		action = auditdom.ActionSuppressionRuleSelfApproved
-		msg = "Suppression rule approved by its own requester (the owner, the only eligible approver) with a fresh authenticator code"
+		msg = "Suppression rule approved by the person who requested or changed it (the owner, the only eligible approver) with a fresh authenticator code"
 	}
 	actx := auditapp.AuditContext{
 		TenantID:   middleware.GetTenantID(r.Context()),
@@ -652,9 +692,103 @@ func (h *SuppressionHandler) auditApproval(r *http.Request, result *suppression.
 		WithMetadata("applied_findings", result.AppliedFindings).
 		WithMetadata("capped", result.Capped).
 		WithSeverity(auditdom.SeverityForAction(action))
+	if raisedFrom != "" {
+		event = event.WithMetadata("raised_from", raisedFrom)
+	}
 	if err := h.auditService.LogEvent(r.Context(), actx, event); err != nil {
 		h.logger.Warn("failed to audit suppression approval", "error", err)
 	}
+}
+
+// auditRuleCreated records who asked for a rule and what it hides. When the
+// organization's level let the requester decide alone, the rule applies
+// already: that approval is an entry of its own.
+func (h *SuppressionHandler) auditRuleCreated(r *http.Request, rule *suppression.Rule) {
+	changes := auditdom.NewChanges()
+	for k, v := range rule.AuditFields() {
+		changes.SetAfter(k, auditRuleValue(k, v))
+	}
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleCreated, "Suppression rule requested", changes, nil)
+	h.auditApprovedAlone(r, rule, "Suppression rule approved at creation by its requester: the organization's approval level lets them decide alone")
+}
+
+// auditApprovedAlone records that a create or an edit put the rule in force
+// without another person, at high severity. A rule that still waits has no
+// such entry.
+func (h *SuppressionHandler) auditApprovedAlone(r *http.Request, rule *suppression.Rule, msg string) {
+	if rule.Status() != suppression.RuleStatusApproved {
+		return
+	}
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleApproved, msg, nil,
+		map[string]any{"decided_alone": true, "tier": rule.Tier(), "requested_by": rule.RequestedBy().StringOrEmpty(),
+			"suppression_type": string(rule.SuppressionType())})
+}
+
+// auditRuleValue is a rule's field as the audit log keeps it. An entry stays
+// when the rule is edited, and its readers need not be readers of rules: the
+// note is free text and is never copied (the entry says it is there or
+// changed), and a secret in another field is masked.
+func auditRuleValue(field string, v any) any {
+	text, ok := v.(string)
+	if !ok {
+		return v
+	}
+	if field == suppression.AuditFieldDescription {
+		return auditapp.RedactedChange
+	}
+	return safetext.RedactSecrets(text)
+}
+
+// auditRuleUpdated records the fields an edit changed, before and after. An
+// edit that changed nothing is not recorded.
+func (h *SuppressionHandler) auditRuleUpdated(r *http.Request, rule *suppression.Rule, before map[string]any) {
+	changes, after := auditdom.NewChanges(), rule.AuditFields()
+	for k, v := range after {
+		if before[k] != v {
+			changes.Set(k, auditRuleValue(k, before[k]), auditRuleValue(k, v))
+		}
+	}
+	for k, v := range before {
+		if _, kept := after[k]; !kept {
+			changes.Set(k, auditRuleValue(k, v), nil)
+		}
+	}
+	if changes.IsEmpty() {
+		return
+	}
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleUpdated, "Suppression rule updated", changes, nil)
+}
+
+// auditRuleEvent writes one entry about a rule to the organization's audit
+// log. The fail-closed row is the rule's own trail, written in the
+// transaction of the change; this is the copy the organization can read.
+func (h *SuppressionHandler) auditRuleEvent(r *http.Request, rule *suppression.Rule, action auditdom.Action, msg string,
+	changes *auditdom.Changes, metadata map[string]any) {
+	if h.auditService == nil {
+		return
+	}
+	actx := auditapp.AuditContext{
+		TenantID:   middleware.GetTenantID(r.Context()),
+		ActorID:    middleware.GetUserID(r.Context()),
+		ActorEmail: auditActorEmail(r.Context()),
+		ActorIP:    getClientIP(r),
+		UserAgent:  r.UserAgent(),
+		RequestID:  middleware.GetRequestID(r.Context()),
+	}
+	event := auditapp.NewSuccessEvent(action, auditdom.ResourceTypeSuppressionRule, rule.ID().String()).
+		WithResourceName(safetext.RedactSecrets(rule.Name())).
+		WithMessage(msg).
+		WithSeverity(auditdom.SeverityForAction(action))
+	if metadata["decided_alone"] == true {
+		event = event.WithSeverity(auditdom.SeverityHigh)
+	}
+	if changes != nil {
+		event = event.WithChanges(changes)
+	}
+	for k, v := range metadata {
+		event = event.WithMetadata(k, v)
+	}
+	auditapp.RecordOrWarn(r.Context(), h.logger, h.auditService, actx, event)
 }
 
 // auditRuleDeleted records the deletion in the tenant audit log. The
@@ -828,6 +962,8 @@ func (h *SuppressionHandler) RejectRule(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	h.auditRuleEvent(r, rule, auditdom.ActionSuppressionRuleRejected, "Suppression rule rejected", nil,
+		map[string]any{"requested_by": rule.RequestedBy().StringOrEmpty()})
 	h.logger.Info("suppression rule rejected",
 		"rule_id", ruleID,
 		"rejected_by", userID,

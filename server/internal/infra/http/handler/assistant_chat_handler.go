@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/internal/app/aianalysis"
 	assistantapp "github.com/openctemio/openctem/server/internal/app/assistant"
 	"github.com/openctemio/openctem/server/internal/infra/http/filterquery"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -73,19 +74,27 @@ var assistantAskPath = regexp.MustCompile(`^/api/v1/assistant/conversations/[0-9
 // aiTestPaths are the connection tests: a server's first answer can take long.
 var aiTestPaths = []string{"/api/v1/organization/settings/ai/test", "/api/v1/admin/settings/ai/test"}
 
-// extendWriteTime keeps the connection of a connection test open for its answer.
-func extendWriteTime(w http.ResponseWriter) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(llm.MaxCheckTime + 10*time.Second))
+// aiRunPath is a run a person asks an AI agent for: the answer is the finished run.
+var aiRunPath = regexp.MustCompile(`^/api/v1/findings/[0-9a-fA-F-]{36}/ai/analyze/?$`)
+
+// extendWriteTime keeps the connection of a request that waits for a model open
+// for its answer, which comes after limit at the latest.
+func extendWriteTime(w http.ResponseWriter, limit time.Duration) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(limit + 10*time.Second))
 }
 
-// StreamTimeout is the request time limit of the streamed answers and of the
-// connection tests; 0 for every other request, which keeps the server's own limit.
+// StreamTimeout is the request time limit of the streamed answers, of the
+// connection tests and of a run of an AI agent; 0 for every other request, which
+// keeps the server's own limit.
 func StreamTimeout(r *http.Request) time.Duration {
 	if r.Method == http.MethodPost && slices.Contains(aiTestPaths, r.URL.Path) {
 		return llm.MaxCheckTime + 5*time.Second
 	}
 	if r.Method == http.MethodPost && assistantAskPath.MatchString(r.URL.Path) {
 		return assistantapp.MaxRunTimeout + assistantStreamMargin
+	}
+	if r.Method == http.MethodPost && aiRunPath.MatchString(r.URL.Path) {
+		return aianalysis.MaxRunTime + 5*time.Second
 	}
 	return 0
 }

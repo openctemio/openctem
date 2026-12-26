@@ -845,6 +845,7 @@ func Register(
 	registerFindingEvidenceItemRoutes(router, h.FindingEvidenceItems, authMiddleware, userSync, log)
 	registerEvidenceSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerCredentialSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerTwoFactorImpactRoute(router, h.Tenant, authMiddleware, userSync)
 	registerCycleSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerOwnerConfirmationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerWorkEmailSettingsRoutes(router, h.WorkEmailSettings, authMiddleware, userSync)

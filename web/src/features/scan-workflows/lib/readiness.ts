@@ -25,6 +25,7 @@ export type ReadinessReasonCode =
   | 'no_tool'
   | 'tool_disabled'
   | 'tool_not_installed'
+  | 'tool_not_allowed'
   | 'no_sensor'
 
 export interface StepReadiness {

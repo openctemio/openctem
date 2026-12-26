@@ -23,6 +23,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 import { RoleRequiredNotice } from './role-required-notice'
+import { MailText } from './mail-text'
 
 export interface SharedSensorsEgressFormProps {
   global: string[]
@@ -217,7 +218,7 @@ export function SharedSensorsEgressForm({
           if (!busy) setOpen(o)
         }}
         title={t('admin.sharedEgress.confirmTitle')}
-        desc={t('admin.sharedEgress.confirmDesc')}
+        desc={<MailText k="admin.sharedEgress.confirmDesc" />}
         disabled={!rc.codeOk || !rc.reasonOk}
         isLoading={busy}
         handleConfirm={() => void save()}

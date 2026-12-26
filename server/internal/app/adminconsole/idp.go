@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/oidc"
 )
 
@@ -107,6 +108,13 @@ func (s *Service) PublicIdP(ctx context.Context) PublicIdPInfo {
 }
 
 var tokenRe = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]{1,200}$`) // RFC 6749 scope-token / acr / amr value
+
+// Why the issuer of the platform identity provider could not be read; the page
+// names the next step for each.
+var (
+	ErrIdPHostNotFound = validationErr("the issuer's host name was not found")
+	ErrIdPHostBlocked  = validationErr("the issuer's host has a private or reserved address that is not open")
+)
 
 func validationErr(msg string) error {
 	return shared.NewDomainError("VALIDATION", msg, shared.ErrValidation)
@@ -265,6 +273,14 @@ func (s *Service) SavePlatformIdP(ctx context.Context, actor *admin.AdminUser, i
 	d, err := s.oidc.Discover(ctx, in.Issuer)
 	if err != nil {
 		s.log.Warn("platform IdP discovery failed", "error", logSafe(err.Error()))
+		// Only a super admin saves the issuer, and the same person opens
+		// private ranges: telling the two causes apart reveals nothing new.
+		switch {
+		case errors.Is(err, httpsec.ErrUnresolvable):
+			return nil, ErrIdPHostNotFound
+		case errors.Is(err, httpsec.ErrBlockedDestination):
+			return nil, ErrIdPHostBlocked
+		}
 		return nil, validationErr("could not read the issuer's OpenID configuration (check the issuer URL and that it is reachable)")
 	}
 

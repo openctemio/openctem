@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/weblink"
 )
 
 // ExposureService handles exposure event business operations.
@@ -292,7 +293,7 @@ func (s *ExposureService) createExposureWithNotification(ctx context.Context, ev
 		Title:         fmt.Sprintf("New %s Exposure: %s", event.Severity().String(), event.Title()),
 		Body:          event.Description(),
 		Severity:      event.Severity().String(),
-		URL:           fmt.Sprintf("/exposures/%s", event.ID().String()),
+		URL:           weblink.Exposure(event.ID().String()),
 	})
 	if err != nil {
 		return fmt.Errorf("enqueue notification: %w", err)

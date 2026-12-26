@@ -76,9 +76,10 @@ export function useTabStripScroll(
       el.dataset.fadeStart = String(x > 1)
       el.dataset.fadeEnd = String(max - x > 1)
     }
-    const revealActive = () => {
-      const active = el.querySelector<HTMLElement>('[data-state="active"], [aria-current="page"]')
-      if (!active) return
+    const activeTab = () =>
+      el.querySelector<HTMLElement>('[data-state="active"], [aria-current="page"]')
+    /** Whether the active tab is in full view: inside the strip and clear of its fades. */
+    const inView = (active: HTMLElement) => {
       const a = active.getBoundingClientRect()
       const s = el.getBoundingClientRect()
       // An edge with more tabs behind it fades over its last 2.5rem: a tab
@@ -88,7 +89,18 @@ export function useTabStripScroll(
       const fade = edgeFadeWidth()
       const start = s.left + (x > 1 ? fade : 0)
       const end = s.right - (max - x > 1 ? fade : 0)
-      if (a.left < start || a.right > end) {
+      return a.left >= start && a.right <= end
+    }
+    // The user scrolled the active tab out of view: it stays there until the
+    // user brings it back or opens another tab.
+    let leftByUser = false
+    const revealActive = () => {
+      const active = activeTab()
+      if (!active) return
+      leftByUser = false
+      if (!inView(active)) {
+        const a = active.getBoundingClientRect()
+        const s = el.getBoundingClientRect()
         // Centred (the browser clamps at the ends): a tab near the end then
         // brings the strip to its end, where the fade is off.
         el.scrollBy({ left: a.left - s.left - (s.width - a.width) / 2, behavior: 'auto' })
@@ -113,6 +125,8 @@ export function useTabStripScroll(
     const onScroll = () => {
       if (Date.now() < userUntil) {
         userUntil = Date.now() + 600
+        const active = activeTab()
+        leftByUser = !!active && !inView(active)
         update()
       } else {
         revealActive()
@@ -134,12 +148,16 @@ export function useTabStripScroll(
     // strip mounted while hidden (inside a `SettleGroup` that has not settled,
     // a closed sheet) measures 0 px wide on load, so the first reveal had
     // nothing to scroll and the active tab stayed off screen on a phone.
+    // A tab that grows pushes the tabs after it: a page opened on its last tab
+    // had that tab cut off once the counts of the others arrived. It is kept in
+    // view, unless the user scrolled away from it.
     let width = el.clientWidth
     const onResize = () => {
-      if (el.clientWidth !== width) {
+      if (el.clientWidth !== width || !leftByUser) {
         width = el.clientWidth
         revealActive()
-      } else update()
+      }
+      update()
     }
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : undefined
     const observeTabs = () => {

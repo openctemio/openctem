@@ -102,6 +102,7 @@ func TestNetworkSeedService(t *testing.T) {
 	newSvc := func(store *fakeSeedStore, src fakeSource) *NetworkSeedService {
 		s := NewNetworkSeedService(store, src, scopedom.DefaultGuardrails(), nil)
 		s.async = func(f func()) { f() }
+		s.SetFullAccess(seesAll(true))
 		return s
 	}
 
@@ -269,6 +270,7 @@ func TestNetworkSeedLookupsOptOut(t *testing.T) {
 		svc := NewNetworkSeedService(store, countingSource{fakeSource{holder: "X"}, &calls}, scopedom.DefaultGuardrails(), nil)
 		svc.async = func(f func()) { f() }
 		svc.SetSettings(st)
+		svc.SetFullAccess(seesAll(true))
 		v, err := svc.Create(ctx, tid, nil, easmseed.KindASN, "AS3333", "")
 		if err != nil {
 			t.Fatal(err)
@@ -280,5 +282,52 @@ func TestNetworkSeedLookupsOptOut(t *testing.T) {
 		if err := svc.Expand(ctx, tid, v.ID); !errors.Is(err, ErrLookupsOff) {
 			t.Fatalf("%+v: manual refresh: %v", st, err)
 		}
+	}
+}
+
+type seesAll bool
+
+func (a seesAll) SeesAllAssets(context.Context, string) (bool, error) { return bool(a), nil }
+
+type accessUnknown struct{}
+
+func (accessUnknown) SeesAllAssets(context.Context, string) (bool, error) {
+	return true, errors.New("db down")
+}
+
+// A network named as the organization's decides what joins scope by itself, so
+// it takes access to all assets; also when the access cannot be told.
+func TestNetworkSeedNeedsFullAccess(t *testing.T) {
+	for name, c := range map[string]struct {
+		access FullAccessCheck
+		code   bool
+	}{"limited": {seesAll(false), true}, "not wired": {nil, true}, "not readable": {accessUnknown{}, false}} {
+		t.Run(name, func(t *testing.T) {
+			store := newFakeSeedStore()
+			svc := NewNetworkSeedService(store, fakeSource{}, scopedom.DefaultGuardrails(), nil)
+			svc.async = func(f func()) { f() }
+			if c.access != nil {
+				svc.SetFullAccess(c.access)
+			}
+			_, err := svc.Create(t.Context(), shared.NewID(), nil, easmseed.KindOrgName, "Example Corp", "")
+			if err == nil || errors.Is(err, ErrNetworkNeedsFullAccess) != c.code {
+				t.Fatalf("err = %v", err)
+			}
+			if len(store.seeds) != 0 {
+				t.Fatal("a refused network was stored")
+			}
+			svc.SetFullAccess(seesAll(true))
+			v, err := svc.Create(t.Context(), shared.NewID(), nil, easmseed.KindOrgName, "Example Corp", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.SetFullAccess(c.access)
+			if err := svc.Delete(t.Context(), shared.NewID(), v.ID); err == nil || errors.Is(err, ErrNetworkNeedsFullAccess) != c.code {
+				t.Fatalf("delete = %v", err)
+			}
+			if len(store.seeds) != 1 {
+				t.Fatal("a refused removal removed the network")
+			}
+		})
 	}
 }

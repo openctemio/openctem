@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -137,7 +138,7 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		// A key may only carry scopes its creator holds (owner/admin bypass
 		// via the same HasPermission check the route gates use).
 		CallerHolds: func(scope string) bool {
-			return middleware.HasPermission(r.Context(), scope)
+			return permission.Covers(func(p string) bool { return middleware.HasPermission(r.Context(), p) }, scope)
 		},
 		AuditContext: apiKeyAuditContext(r, tenantID),
 	}

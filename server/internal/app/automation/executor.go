@@ -51,6 +51,9 @@ type WorkflowExecutor struct {
 	// the person the run acts as may run it (see authz.go). Nil refuses
 	// every such step (fail closed).
 	authorizer StepAuthorizer
+	// findings reads the finding a message would be about (message_gate.go).
+	// Nil refuses every message about a finding (fail closed).
+	findings FindingReader
 
 	logger *logger.Logger
 	mu     sync.RWMutex
@@ -820,6 +823,10 @@ func (e *WorkflowExecutor) authorizeStep(ctx context.Context, execCtx *Execution
 func (e *WorkflowExecutor) executeNotificationNode(ctx context.Context, execCtx *ExecutionContext, node *automationdom.Node) (map[string]any, error) {
 	stepCtx, err := e.authorizeStep(ctx, execCtx, node.Config, nil)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := e.checkMessageFindings(stepCtx, execCtx); err != nil {
 		return nil, err
 	}
 

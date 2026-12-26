@@ -111,7 +111,6 @@
   "features/remediation-hub/components/query-preview-panel.tsx": 1,
   "features/remediation-hub/components/task-detail.tsx": 1,
   "features/remediation/components/add-tasks-dialog.tsx": 1,
-  "features/repositories/components/repository-workspace.tsx": 1,
   "features/scan-windows/components/policy-preview.tsx": 2,
   "features/scan-windows/components/schedule-editor.tsx": 1,
   "features/scan-workflows/components/node-inspector.tsx": 3,

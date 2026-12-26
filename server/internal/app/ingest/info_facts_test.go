@@ -79,7 +79,7 @@ func TestInfoFactsRealNucleiRun(t *testing.T) {
 	s := &Service{logger: logger.NewNop(), templateMatches: proj, stepInfo: rec}
 	step := shared.NewID()
 	out := &Output{}
-	s.routeInfoMatches(context.Background(), shared.NewID(), enriched, assetMap, out, Binding{Kind: BindingCommand, StepRunID: &step}, facts, scope)
+	routeInfo(t, s, context.Background(), shared.NewID(), enriched, assetMap, out, Binding{Kind: BindingCommand, StepRunID: &step}, facts, scope)
 	if len(enriched.Findings) != 2 {
 		t.Fatalf("findings left %d, want the medium and the high", len(enriched.Findings))
 	}
@@ -187,7 +187,7 @@ func TestInfoMatchesUnmappedAndPanels(t *testing.T) {
 	proj := &fakeTemplateMatches{}
 	s := &Service{logger: logger.NewNop(), templateMatches: proj}
 	out := &Output{}
-	s.routeInfoMatches(context.Background(), shared.NewID(), rep, map[string]shared.ID{"o1": shared.NewID()}, out, Binding{}, facts, nil)
+	routeInfo(t, s, context.Background(), shared.NewID(), rep, map[string]shared.ID{"o1": shared.NewID()}, out, Binding{}, facts, nil)
 	if len(proj.got) != 2 || out.InfoUnmapped != 1 || out.InfoFacts != 0 || len(rep.Findings) != 0 {
 		t.Fatalf("exposures %d unmapped %d facts %d left %d", len(proj.got), out.InfoUnmapped, out.InfoFacts, len(rep.Findings))
 	}
@@ -316,7 +316,7 @@ func TestInfoFactsThatStoreNothingAreFiledAsExposures(t *testing.T) {
 		proj := &fakeTemplateMatches{}
 		s := &Service{logger: logger.NewNop(), templateMatches: proj}
 		out := &Output{}
-		s.routeInfoMatches(context.Background(), shared.NewID(), enriched, map[string]shared.ID{"o1": shared.NewID()}, out, Binding{}, facts, sc)
+		routeInfo(t, s, context.Background(), shared.NewID(), enriched, map[string]shared.ID{"o1": shared.NewID()}, out, Binding{}, facts, sc)
 		if len(enriched.Findings)+len(proj.got)+out.InfoFacts != len(rep.Findings) {
 			t.Fatalf("counts do not reconcile: %d left + %d exposures + %d facts of %d",
 				len(enriched.Findings), len(proj.got), out.InfoFacts, len(rep.Findings))

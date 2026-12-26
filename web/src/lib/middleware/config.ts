@@ -51,6 +51,16 @@ export const PUBLIC_ROUTES = [
 
 export type PublicRoute = (typeof PUBLIC_ROUTES)[number]
 
+/** `path` is `prefix` or below it (segment boundary). */
+export function underPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`)
+}
+
+/** A page that opens without a session. */
+export function isPublicRoute(pathname: string): boolean {
+  return PUBLIC_ROUTES.some((route) => underPrefix(pathname, route))
+}
+
 /**
  * The account area (`app/(account)`): pages about the person, served by the
  * account routes only. Every signed-in session may open them, with or without

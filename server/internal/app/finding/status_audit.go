@@ -80,6 +80,9 @@ func assigneeString(f *vulnerability.Finding) string {
 	return ""
 }
 
+// ownerTypeUser is the owner_type of an asset that belongs to a person.
+const ownerTypeUser = "user"
+
 func actorKind(actorID string) string {
 	if actorID == "" {
 		return "system"

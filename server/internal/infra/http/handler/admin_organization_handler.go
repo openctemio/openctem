@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/passwordlink"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -337,6 +337,10 @@ type AdminSSOEnforcementResponse struct {
 	// Readiness is set on GET: the preconditions of turning enforcement on and
 	// the credentials that revoking at enable would end.
 	Readiness *tenantapp.SSOEnforcementReadiness `json:"readiness,omitempty"`
+	// Ended is set on PUT when credentials were to be revoked: how many were,
+	// or that it failed. Send the request again with revoke_credentials=true
+	// to try again.
+	Ended *tenantapp.AccessEnded `json:"ended,omitempty"`
 }
 
 // ownerDomains returns the distinct, sorted domains of the owners' addresses.
@@ -556,7 +560,7 @@ func (h *AdminOrganizationHandler) Create(w http.ResponseWriter, r *http.Request
 		if setup.SetupToken != "" {
 			exp := setup.SetupExpiresAt
 			resp.OwnerSetup.SetupExpiresAt = &exp
-			resp.OwnerSetup.SetupURL = h.setupURL(setup.SetupToken)
+			resp.OwnerSetup.SetupURL = h.setupURL(setup.SetupToken, setup.User.Email())
 		}
 	}
 	o, err := h.orgs.GetOrganization(r.Context(), t.ID())
@@ -872,20 +876,20 @@ func (h *AdminOrganizationHandler) WithRosterNotifier(n adminRosterNotifier) *Ad
 	return h
 }
 
-// setupURL is the web app's set-password address for token ("" without a
-// configured app address). The token is a bearer secret: never logged.
-func (h *AdminOrganizationHandler) setupURL(token string) string {
+// setupURL is the web app's set-password address for the token of the account
+// with this email ("" without a configured app address). The token is a bearer secret: never logged.
+func (h *AdminOrganizationHandler) setupURL(token, email string) string {
 	if token == "" || h.appBaseURL == "" {
 		return ""
 	}
-	return h.appBaseURL + "/set-password#token=" + url.QueryEscape(token)
+	return passwordlink.Setup(h.appBaseURL, token, email)
 }
 
 // writeOwnerProvisioned is writeProvisionedUser plus the full set-password
 // address for the console (another site than the web app). no-store.
 func (h *AdminOrganizationHandler) writeOwnerProvisioned(w http.ResponseWriter, status int, p *tenantapp.ProvisionedUser) {
 	resp := toProvisionedUserResponse(p)
-	resp.SetupURL = h.setupURL(resp.SetupToken)
+	resp.SetupURL = h.setupURL(resp.SetupToken, resp.User.Email)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, status, resp)
 }
@@ -935,7 +939,7 @@ func (h *AdminOrganizationHandler) GetSSOEnforcement(w http.ResponseWriter, r *h
 // env fallback), the same guard the tenant settings used to apply; the owner
 // break-glass at login still applies.
 // @Summary Set an organization's SSO enforcement
-// @Description Requires members to sign in via SSO. An owner can still enter with a password and their second factor (break-glass, audited). Turning it on is refused with 400 when the organization has no usable SSO path, no verified domain, no owner or admin has signed in through the identity provider yet, or no owner has two-factor authentication. By default it revokes the user API keys and connector grants that exist at that moment (revoke_credentials=false keeps them).
+// @Description Requires members to sign in via SSO. An owner can still enter with a password and their second factor (break-glass, audited). Turning it on is refused with 400 when the organization has no usable SSO path, no verified domain, no owner or admin has signed in through the identity provider yet, or no owner has two-factor authentication. By default it revokes the user API keys and connector grants that exist at that moment (revoke_credentials=false keeps them); revoke_credentials=true with enforcement already on revokes the ones that exist now.
 // @Tags Admin Organizations
 // @Accept json
 // @Produce json
@@ -956,7 +960,7 @@ func (h *AdminOrganizationHandler) SetSSOEnforcement(w http.ResponseWriter, r *h
 		apierror.BadRequest("enforced is required").WriteJSON(w)
 		return
 	}
-	settings, err := h.tenants.UpdateSecuritySettings(r.Context(), id.String(),
+	settings, ended, err := h.tenants.SaveSecuritySettings(r.Context(), id.String(),
 		tenantapp.UpdateSecuritySettingsInput{SSOEnforced: req.Enforced, RevokeCredentialsOnSSOEnforce: req.RevokeCredentials}, adminAuditContext(r, id.String()))
 	if err != nil {
 		if WriteFeatureDenied(w, err) {
@@ -973,7 +977,7 @@ func (h *AdminOrganizationHandler) SetSSOEnforcement(w http.ResponseWriter, r *h
 		}
 		return
 	}
-	writeJSON(w, http.StatusOK, AdminSSOEnforcementResponse{Enforced: settings.Security.SSOEnforced})
+	writeJSON(w, http.StatusOK, AdminSSOEnforcementResponse{Enforced: settings.Security.SSOEnforced, Ended: ended})
 }
 
 // adminActorID is the acting platform administrator's id (zero when none).

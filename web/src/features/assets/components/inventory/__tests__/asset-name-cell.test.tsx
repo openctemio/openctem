@@ -72,6 +72,21 @@ describe('AssetNameCell', () => {
     expect(onOpen).not.toHaveBeenCalled()
   })
 
+  it('a repository shows its path, then its host, and copies both', () => {
+    cell(asset({ name: 'git.example.com/group/acme/shop', type: 'repository' }))
+    const link = screen.getByRole('link', { name: 'git.example.com/group/acme/shop' })
+    expect(link).toHaveTextContent(/^group\/acme\/shop$/)
+    expect(screen.getByText('git.example.com')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Copy git.example.com/group/acme/shop' })
+    ).toBeInTheDocument()
+  })
+
+  it.each(['shop', 'acme/shop'])('a repository without a host is shown as it is: %s', (name) => {
+    cell(asset({ name, type: 'repository' }))
+    expect(screen.getByRole('link', { name })).toHaveTextContent(name)
+  })
+
   it('a certificate shows its subject name, with the asset name below', () => {
     cell(
       asset({

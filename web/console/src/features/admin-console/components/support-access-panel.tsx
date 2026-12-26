@@ -44,6 +44,7 @@ import {
   useAdminSupportGrants,
 } from '../api/use-admin-support'
 import { SupportSessionView, type SupportSessionState } from './support-session-view'
+import { MailText } from './mail-text'
 
 const REASON_MAX = 500
 
@@ -125,11 +126,10 @@ function OpenSessionDialog({
           <DialogHeader>
             <DialogTitle>{t('admin.support.openTitle', 'Open a support session')}</DialogTitle>
             <DialogDescription>
-              {t(
-                'admin.support.openDescription',
-                'You will read {org}’s data read-only. The owners are emailed, every member sees a banner, and every page you open is recorded in their audit log.',
-                { org: grant?.tenant_name || grant?.tenant_id || '' }
-              )}
+              <MailText
+                k="admin.support.openDescription"
+                vars={{ org: grant?.tenant_name || grant?.tenant_id || '' }}
+              />
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3">

@@ -73,7 +73,38 @@ type NetworkSeedService struct {
 	// async runs an expansion in the background (tests run it inline).
 	async    func(func())
 	settings NetworkSeedSettings
+	access   FullAccessCheck
 }
+
+// FullAccessCheck reports whether the caller has access to all assets of the
+// organization (*scope.Service).
+type FullAccessCheck interface {
+	SeesAllAssets(ctx context.Context, tenantID string) (bool, error)
+}
+
+// needsFullAccess refuses a caller without access to all assets, and
+// everybody when the check is not wired.
+func needsFullAccess(ctx context.Context, c FullAccessCheck, tenantID shared.ID) error {
+	if c == nil {
+		return ErrNetworkNeedsFullAccess
+	}
+	all, err := c.SeesAllAssets(ctx, tenantID.String())
+	if err != nil {
+		return err
+	}
+	if !all {
+		return ErrNetworkNeedsFullAccess
+	}
+	return nil
+}
+
+// ErrNetworkNeedsFullAccess: whether a network is the organization's decides
+// what is offered and added to scope for everybody.
+var ErrNetworkNeedsFullAccess = shared.NewDomainError("NETWORK_NEEDS_FULL_ACCESS",
+	"Saying whether a network is yours needs access to all assets", shared.ErrForbidden)
+
+// SetFullAccess wires the access check. Without it no seed can be added.
+func (s *NetworkSeedService) SetFullAccess(c FullAccessCheck) { s.access = c }
 
 // NetworkSeedSettings reads the organization's attack-surface settings,
 // where the switch for lookups in public routing data lives.
@@ -153,11 +184,15 @@ func (s *NetworkSeedService) view(sd easmseed.Seed) SeedView {
 	return v
 }
 
-// Create adds a seed and starts its first expansion in the background.
+// Create adds a seed and starts its first expansion in the background. The
+// caller needs access to all assets.
 func (s *NetworkSeedService) Create(ctx context.Context, tenantID shared.ID, actor *shared.ID, kind easmseed.Kind, value, label string) (*SeedView, error) {
 	norm, err := easmseed.Normalize(kind, value)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", shared.ErrValidation, err)
+	}
+	if err := needsFullAccess(ctx, s.access, tenantID); err != nil {
+		return nil, err
 	}
 	label = cleanText(label, easmseed.MaxLabelBytes)
 	sd, err := s.store.Create(ctx, tenantID, kind, norm, label, actor)
@@ -169,8 +204,22 @@ func (s *NetworkSeedService) Create(ctx context.Context, tenantID shared.ID, act
 	return &v, nil
 }
 
-// Delete removes a seed.
+// MayAnswer reports whether the caller may say which networks are the
+// organization's: they have access to all assets.
+func (s *NetworkSeedService) MayAnswer(ctx context.Context, tenantID shared.ID) (bool, error) {
+	err := needsFullAccess(ctx, s.access, tenantID)
+	if errors.Is(err, ErrNetworkNeedsFullAccess) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Delete removes a seed. It takes "ours" back for everybody, so the caller
+// needs access to all assets.
 func (s *NetworkSeedService) Delete(ctx context.Context, tenantID shared.ID, id string) error {
+	if err := needsFullAccess(ctx, s.access, tenantID); err != nil {
+		return err
+	}
 	return s.store.Delete(ctx, tenantID, id)
 }
 

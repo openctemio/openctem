@@ -275,6 +275,11 @@ func TestFound_RestsLongerAfterEachFailedTry(t *testing.T) {
 	placestest.RestsLonger(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
 }
 
+func TestFound_ComesBackAfterARefusal(t *testing.T) {
+	c := newClock()
+	placestest.ComesBack(t, llm.MemoryPlacesAt(c.now), c.pass, func(_ string, d time.Duration) { c.pass(d) })
+}
+
 // The start counts for what is planned; a chosen number is no start.
 func TestPlaceRange(t *testing.T) {
 	for places, want := range map[int][2]int{llm.Found(2): {2, 16}, llm.Found(5): {5, 16}, 3: {3, 3}, 100: {100, 100}} {

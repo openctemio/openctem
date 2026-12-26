@@ -70,13 +70,22 @@ that last saw the finding with the job of this run
   sensor says it applied (`effective_settings`, with the organization's and the
   sensor's layers) are compared too. So are the run's intensity and depth, the
   two members a job's `context` has that can matter; the rest of `context` names
-  targets, routing and notes, and no sensor reads it. For a tool without a template release, the
+  targets, routing and notes, and no sensor reads it. The request timeout and the
+  retries may be higher than before, never lower: a run that waits less can miss a
+  slow answer. Named by neither job they are the default of both; named by one only
+  they cannot be compared. For a tool without a template release, the
   tool and rule versions must match.
 - **The same place** (`ingestreport.PlaceCovered`). Every target of the earlier
   job that could have found the finding must be covered again: scheme, host,
   port and path. A scan of `:8443` says nothing about `:443`. An address the job
   was told to leave out was not looked at. Neither was a name found through a
   range when the job left out any address of it.
+- **The same scan zone, for an internal address.** An internal address
+  (contract `addrscope`) in another zone is another machine, so a finding there
+  closes only when both jobs ran in the same zone, or both in none. A name counts
+  as internal when any address known for it is, or when none is known. A renamed
+  zone is the same zone; a deleted one is not comparable any more. For a public
+  address the zone does not matter. Another sensor alone never matters.
 - A partial run counts only when its result names what it left out.
 
 Unknown on either side counts as different. The finding keeps its status and
@@ -141,6 +150,10 @@ flowchart TD
   closing mode: under `off` nothing is proposed; otherwise every candidate the
   mode would close or propose is proposed in Ready to close
   (`coverage_autoresolve.go`).
+  This holds for a scan command and for a CI run of the default branch
+  (`ci_coverage.go`): the findings of a repository are listed there too, while
+  those that live only on a side branch are not
+  (`finding-verification-plan.md`, "Ready to close").
 - A retest that confirms a fix with the organization's retest setting
   `auto_resolve` on also passes the closing mode (method `retest_verified`,
   `internal/app/retest/closing_mode.go`): `auto` resolves, `review` records a

@@ -79,16 +79,19 @@ type ciRuleRig struct {
 	*providerRig
 	cfg *cirun.TrustConfig
 	run int
+	ing *ingest.Service
 }
 
 func newCIRuleRig(t *testing.T) *ciRuleRig {
 	t.Helper()
 	idp := newProviderIdP(t)
+	var ing *ingest.Service
 	r := &providerRig{idp: idp, ciRig: newCIRigWith(t, cirunapp.Config{WebBaseURL: "https://console.example"}, func(d *cirunapp.Deps) {
 		d.Verifier = oidc.NewClient(idp.client(), nil)
-		d.Ingester.(*ingest.Service).SetClosureSettings(autoClosing{})
+		ing = d.Ingester.(*ingest.Service)
+		ing.SetClosureSettings(autoClosing{})
 	})}
-	return &ciRuleRig{providerRig: r, cfg: r.trustFor(r.tenant, cirun.ProviderGitHub, cirun.GitHubIssuer, cirun.Rules{Owners: []string{"acme"}})}
+	return &ciRuleRig{providerRig: r, ing: ing, cfg: r.trustFor(r.tenant, cirun.ProviderGitHub, cirun.GitHubIssuer, cirun.Rules{Owners: []string{"acme"}})}
 }
 
 func (r *ciRuleRig) scan(t *testing.T, branch string, tool *ctis.Tool, f ...ctis.Finding) {

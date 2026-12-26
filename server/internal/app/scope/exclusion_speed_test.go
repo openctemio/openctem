@@ -38,7 +38,7 @@ func BenchmarkURLExclusions(b *testing.B) {
 		})
 		b.Run("web targets/"+name, func(b *testing.B) {
 			for range b.N {
-				if _, err := s.WebTargets(ctx, tenant, targets); err != nil {
+				if _, err := s.WebTargets(ctx, tenant, "nuclei", targets); err != nil {
 					b.Fatal(err)
 				}
 			}

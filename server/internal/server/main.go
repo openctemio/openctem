@@ -470,6 +470,7 @@ func run() int {
 	services.Tenant.SetEmailEnqueuer(jobs.NewInvitationEmailJobs(services.Encryptor))
 	// Suspend/reactivate emails need the email service, built above.
 	if services.Email != nil {
+		services.Tenant.SetInvitationMail(repos.Tenant, services.Email)
 		services.Tenant.SetMemberStatusEmailNotifier(services.Email)
 		services.Tenant.SetOwnershipTransferNotifier(services.Email)
 		services.Tenant.SetOwnerInvitationNotifier(services.Email)
@@ -659,11 +660,12 @@ func run() int {
 	var workers *Workers
 	if servesTenant {
 		w, err := NewWorkers(&WorkerDeps{
-			Config:   cfg,
-			Log:      log,
-			DB:       db.DB,
-			Repos:    repos,
-			Services: services,
+			Config:    cfg,
+			Log:       log,
+			DB:        db.DB,
+			Repos:     repos,
+			Services:  services,
+			PingRedis: redisClient.Ping,
 		})
 		if err != nil {
 			log.Error("failed to initialize workers", "error", err)

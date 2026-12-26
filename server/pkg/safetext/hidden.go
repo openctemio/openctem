@@ -1,6 +1,7 @@
 package safetext
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -9,17 +10,7 @@ import (
 // isHidden reports a character a reader does not see. More than Clean removes:
 // joiners, soft hyphens and variation selectors belong in a text, but they do
 // not make a credential another one. A CR is a line break and hides nothing.
-func isHidden(r rune) bool {
-	switch {
-	case r == '\r':
-		return false
-	case r == 0x200c, r == 0x200d, // ZWNJ ZWJ
-		r == 0x00ad, r == 0x034f, // soft hyphen, grapheme joiner
-		r >= 0xfe00 && r <= 0xfe0f: // variation selectors
-		return true
-	}
-	return isInvisibleControl(r)
-}
+func isHidden(r rune) bool { return r != '\r' && unseenByPerson(r) }
 
 // WithoutHidden returns s without the characters a reader does not see. For
 // comparing and searching; Clean is for text that is shown.
@@ -27,7 +18,7 @@ func WithoutHidden(s string) string {
 	if !strings.ContainsFunc(s, isHidden) {
 		return s
 	}
-	seen, _ := withoutHidden(s)
+	seen, _ := drop(s, isHidden, nil)
 	return seen
 }
 
@@ -46,19 +37,43 @@ func (g hiddenGaps) position(pos int) int {
 	return pos + g[i-1].skipped
 }
 
-func withoutHidden(s string) (string, hiddenGaps) {
+// withoutHidden returns s without the characters a reader does not see, and where
+// they stood.
+func withoutHidden(s string) (string, hiddenGaps) { return without(s, isHidden) }
+
+// without returns s without the characters gone names. Where one stood between a
+// credential and a word, a space stays: without it the word would run into the
+// credential, and no rule would know its shape.
+func without(s string, gone func(rune) bool) (string, hiddenGaps) {
+	joined, gaps := drop(s, gone, nil)
+	spaces := edges(joined, gaps)
+	if len(spaces) == 0 {
+		return joined, gaps
+	}
+	return drop(s, gone, spaces)
+}
+
+// drop leaves the characters out. spaces are the places in the result that get a
+// space instead.
+func drop(s string, gone func(rune) bool, spaces map[int]bool) (string, hiddenGaps) {
 	var b strings.Builder
 	b.Grow(len(s))
 	var gaps hiddenGaps
-	skipped := 0
+	skipped, added := 0, 0
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
-		if !isHidden(r) {
+		if !gone(r) {
 			b.WriteString(s[i : i+size])
 			i += size
 			continue
 		}
 		skipped += size
+		if at := b.Len() - added; spaces[at] {
+			delete(spaces, at)
+			b.WriteByte(' ')
+			skipped--
+			added++
+		}
 		if last := len(gaps) - 1; last >= 0 && gaps[last].at == b.Len() {
 			gaps[last].skipped = skipped
 		} else {
@@ -67,4 +82,66 @@ func withoutHidden(s string) (string, hiddenGaps) {
 		i += size
 	}
 	return b.String(), gaps
+}
+
+// maxStart is how much of the text behind a gap is read for the start of a
+// credential.
+const maxStart = 512
+
+// startsSecret matches what a rule of find begins with, at the start of a text.
+var startsSecret = regexp.MustCompile(`^(?:(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35}` +
+	`|eyJ[A-Za-z0-9_-]{8}|gh[pousr]_[0-9A-Za-z]|github_pat_|xox[abeprs]-|xapp-|ya29\.` +
+	`|(?i:(?:authorization|(?:set-)?cookie|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|private[_-]?key` +
+	`|(?:access|refresh|id|auth)[_-]?token|secret|password|passwd|pwd|token|auth)\\?["']?\s*[:=]|bearer\s))`)
+
+// fixedSecret matches the credentials of a fixed length: a letter right behind
+// one makes it another word. The others take that letter in.
+var fixedSecret = regexp.MustCompile(`\b(?:(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35})`)
+
+// edges returns the gaps in text at which a credential begins or ends and that
+// would join it to a word.
+func edges(text string, gaps hiddenGaps) map[int]bool {
+	joins := map[int]bool{}
+	for _, g := range gaps {
+		if g.at > 0 && g.at < len(text) && isWord(text[g.at-1]) && isWord(text[g.at]) {
+			joins[g.at] = true
+		}
+	}
+	if len(joins) == 0 {
+		return nil
+	}
+	var at []int
+	for g := range joins {
+		behind := text[g:min(len(text), g+maxStart)]
+		if !startsSecret.MatchString(behind) {
+			continue
+		}
+		at = append(at, g)
+		if m := fixedSecret.FindStringIndex(behind); len(m) == 2 && m[0] == 0 && joins[g+m[1]] {
+			at = append(at, g+m[1])
+		}
+	}
+	for _, m := range fixedSecret.FindAllStringIndex(text, -1) {
+		if joins[m[1]] {
+			at = append(at, m[1])
+		}
+	}
+	if len(at) == 0 {
+		return nil
+	}
+	spans, _ := find(text)
+	found := joinSpans(spans)
+	out := map[int]bool{}
+	for _, g := range at {
+		i := sort.Search(len(found), func(i int) bool { return found[i].End > g })
+		if i == len(found) || found[i].Start >= g { // not inside one that is found
+			out[g] = true
+		}
+	}
+	return out
+}
+
+// isWord reports a byte that \b counts as part of a word.
+func isWord(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
 }

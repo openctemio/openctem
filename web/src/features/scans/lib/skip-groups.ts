@@ -29,6 +29,7 @@ export const SKIP_REASONS = [
   'zone_no_sensor',
   'sensor_policy',
   'invalid',
+  'not_one_target',
   'window_never_opens',
 ] as const
 

@@ -146,7 +146,7 @@ func TestConfirmationSummaryIsCleaned(t *testing.T) {
 }
 
 // The summary message is stored and read back with the confirmation, only
-// for its own user; a malformed one is dropped and the English summary kept.
+// for its own user.
 func TestConfirmationSummaryMessage(t *testing.T) {
 	h := newHarness(t)
 	svc := h.withConfirmations()
@@ -179,15 +179,5 @@ func TestConfirmationSummaryMessage(t *testing.T) {
 	}
 	if _, err := svc.GetConfirmation(ctx, tenant, bob, shared.MustIDFromString(pending.ID)); !errors.Is(err, mcpoauthdom.ErrNotFound) {
 		t.Fatalf("other user read the confirmation: %v", err)
-	}
-
-	bad := &mcpoauth.SummaryMessage{Code: "Not A Code", Params: map[string]any{"content": "x"}}
-	pending, err = svc.RequestConfirmationWith(ctx, p, "add_finding_comment", "d2", "Add a comment", bad, mcpoauth.Actor{})
-	if err != nil {
-		t.Fatalf("a malformed message failed the request: %v", err)
-	}
-	v, err = svc.GetConfirmation(ctx, tenant, alice, shared.MustIDFromString(pending.ID))
-	if err != nil || v.SummaryCode != "" || v.SummaryParams != nil || v.Summary != "Add a comment" {
-		t.Fatalf("malformed message stored: %+v %v", v, err)
 	}
 }

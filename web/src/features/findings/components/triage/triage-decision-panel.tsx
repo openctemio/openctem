@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { useCornerBar } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,8 @@ export interface TriageDecisionState {
   canTask: boolean
   /** findings:verify and a finding a tool can re-check. */
   canRetest: boolean
+  /** Why a retest would not run now, when the server says so. */
+  retestOffReason?: string
   busy: boolean
   /** Previous / next in the queue. */
   canPrev: boolean
@@ -35,6 +37,7 @@ function ActionButton({
   disabled,
   primary,
   busy,
+  describedBy,
   className,
 }: {
   action: TriageAction
@@ -45,6 +48,8 @@ function ActionButton({
   disabled?: boolean
   primary?: boolean
   busy?: boolean
+  /** The id of a text elsewhere that explains the button. */
+  describedBy?: string
   className?: string
 }) {
   return (
@@ -54,6 +59,7 @@ function ActionButton({
       onClick={() => onAction(action)}
       disabled={disabled}
       aria-keyshortcuts={keyLabel === 'Esc' ? 'Escape' : keyLabel}
+      aria-describedby={describedBy}
       data-triage-action={action}
       className={cn(
         'h-auto min-h-control justify-start gap-2 py-1.5 text-start max-md:h-auto max-md:min-h-control-touch',
@@ -196,6 +202,7 @@ export function TriageDecisionPanel({
 }) {
   const { t } = useTranslation()
   const [othersOpen, setOthersOpen] = useState(false)
+  const retestOffId = useId()
   const locked = !!state.lockedReason
   const others = (
     <>
@@ -237,10 +244,19 @@ export function TriageDecisionPanel({
         action="retest"
         keyLabel="r"
         label={t('findings.triageMode.action.retest', 'Retest')}
+        describedBy={state.retestOffReason ? retestOffId : undefined}
         onAction={onAction}
         disabled={locked || !state.canRetest || state.busy}
       />
     </>
+  )
+  // A sentence, not a hint: in full under the buttons, where it can be read.
+  const retestOff = state.retestOffReason && (
+    <p id={retestOffId} className="text-xs text-muted-foreground" data-testid="triage-retest-off">
+      {t('findings.triageMode.retestOff', 'Retest is off: {reason}', {
+        reason: state.retestOffReason,
+      })}
+    </p>
   )
   const note = state.lockedReason && (
     <p className="rounded-md border bg-muted/50 p-2 text-xs" role="note">
@@ -284,6 +300,7 @@ export function TriageDecisionPanel({
           {/* Kept mounted while folded, so the assign key still finds its picker. */}
           <CollapsibleContent forceMount hidden={!othersOpen} className="grid gap-2 px-4 pb-4">
             {others}
+            {retestOff}
           </CollapsibleContent>
         </Collapsible>
       </section>
@@ -312,6 +329,7 @@ export function TriageDecisionPanel({
           disabled={state.busy}
         />
       </div>
+      {retestOff}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <Button
           type="button"

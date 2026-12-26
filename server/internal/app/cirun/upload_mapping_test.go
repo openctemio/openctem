@@ -115,7 +115,7 @@ func (r *memRuns) RecordRunReport(context.Context, shared.ID, shared.ID, []strin
 func (r *memRuns) RecordRunTools(context.Context, shared.ID, shared.ID, []cirun.ToolLabel) error {
 	return nil
 }
-func (r *memRuns) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, string) error {
+func (r *memRuns) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, cirun.ToolLabel) error {
 	return nil
 }
 func (r *memRuns) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) error { return nil }

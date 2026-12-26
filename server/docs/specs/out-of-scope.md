@@ -73,6 +73,17 @@ organization's own and its findings are real work, so they stay, with a label.
   close one: 409 `EXCLUSION_CLOSES_CRITICAL_FINDINGS` with the count, until the request carries `confirm_critical`. It is
   the same dialog and the same field, not a new blocking step.
 - **R19.** An operator can switch hiding off for the whole installation. Everything hidden comes back, with no loss.
+- **R22. Seen again.** When an archived or retired asset proves to be in use more than a day after it was hidden for that
+  reason, the asset and its findings are visible again with the label "Archived, seen again" or "Retired, seen again".
+  Proof is a scan or an imported file that reports a finding on it, an answer to a web, certificate or port scan, or a CI
+  run on the repository; the time is when the source saw it, not when it was received. A mere listing (name lookups,
+  certificate logs, a code host's repository list, an inventory, a sync of another platform) is no proof.
+  Nothing a person decided is undone: the archive or the exclusion stays, and so does every scan rule. Findings that the
+  retired exclusion closed are reopened, except those closed before the upgrade that brought this rule: they are reopened
+  when a person brings the asset back, so the first pass changes no status, moves no ticket and announces nothing. A
+  person answers, for one asset on its page or for many in the inventory: bring it back, or keep it hidden, which holds until the asset
+  is brought back or hidden for another reason. Assets marked not ours or do not scan, and provider addresses the
+  platform archived itself, are not affected.
 - **R18.** Every query of findings or exposures, and every asset list, declares how it treats out-of-scope rows; a test refuses one that does not.
 
 ## Acceptance scenarios
@@ -182,6 +193,46 @@ organization's own and its findings are real work, so they stay, with a label.
     - Given an organization with exclusions and no finished pass
     - When a person opens the findings
     - Then the page says the change is being applied until the pass that leaves nothing to do
+26. **Seen again** (R22)
+    - Given an asset with an open critical finding that a person archived ten days ago
+    - When a scan reports a finding on the asset
+    - Then the finding is in the lists again, the asset is still archived and says "Archived, seen again", and one audit
+      entry says so
+27. **The last scan does not count** (R22)
+    - Given an asset archived in the morning
+    - When a scan that had already run reports it in the evening
+    - Then it stays hidden
+28. **Kept hidden** (R22)
+    - Given scenario 26
+    - When a person chooses Keep archived and the asset is reported every day after that
+    - Then it is hidden and nobody is asked again; a member without the asset in their data scope, or without
+      `assets:write`, cannot answer
+29. **Only listed** (R22)
+    - Given an asset archived ten days ago
+    - When name lookups report it every day for a week, or the code host lists the repository
+    - Then it stays hidden
+30. **A CI run** (R22)
+    - Given the repository of scenario 29
+    - When a CI run scans it
+    - Then it is visible, "Archived, seen again", and stays so after the run is cleaned up
+31. **An old file** (R22)
+    - Given an asset archived ten days ago
+    - When a person imports today a file of a scan from last month, dated in the file or on its findings
+    - Then it stays hidden; a file of today's scan brings it back
+32. **To the right exclusion** (R22)
+    - Given a retired asset seen again whose exclusion is a wildcard or a range
+    - When a person opens the exclusions from the question
+    - Then the page is searched for the asset and shows the entry that covers it
+33. **The first pass is quiet** (R22)
+    - Given an asset retired long before the upgrade, with a ticketed finding past its deadline that the exclusion closed,
+      and reported since
+    - When the first pass after the upgrade runs
+    - Then the asset is visible, "Retired, seen again", the old finding stays closed, no ticket moves and no notice is sent;
+      a new finding stays open, and the old one opens when a person ends the exclusion
+34. **Many at once** (R22)
+    - Given several assets in the inventory that were seen again, and one that was not
+    - When a person selects them and chooses Keep hidden, or Bring back
+    - Then the answer is saved for those that were seen again and the others stay as they are
 
 ## Permissions and isolation
 
@@ -191,7 +242,7 @@ organization's own and its findings are real work, so they stay, with a label.
 - What could be abused: hiding a finding by excluding its asset. One audit entry per asset, high for a critical-tier
   finding (R5), the dashboard line (R9), the confirmation (R17), a deadline that pauses but never resets (R12), and
   Strict governance's second approver, when on.
-- Audit: `asset.out_of_scope`, `asset.back_in_scope`; exports that include hidden rows.
+- Audit: `asset.out_of_scope`, `asset.back_in_scope`, `asset.kept_hidden`; exports that include hidden rows.
 
 ## Data
 
@@ -258,4 +309,5 @@ organization's own and its findings are real work, so they stay, with a label.
 | R11 to R17 | to write, each with its pull request |
 | R19 | `TestScopeFlagsSwitchOff` |
 | R20 | `routes`: `TestInventoryLeavesOutOfScopeOut`; `assetlist`: `TestWithAssetDefaults`; web: `inventory-out-of-scope.test.ts`, `out-of-scope-chip.test.tsx`, `asset-name-cell.test.tsx` |
+| R22 | `postgres`: `TestScopeFlags_SeenAgain`, `TestScopeFlags_SeenAgainNewReason`, `TestScopeFlags_SeenAgainEvidence`, `TestScopeExclusionSearch_CoveringEntry`; `integration`: `TestSeenAgain_EvidenceOfUse`; `routes`: `TestAssetKeepHidden`; web: `seen-again-callout.test.tsx`, `out-of-scope-chip.test.tsx` |
 | R18 | `TestFindingReadsDeclareOutOfScope`, `TestAssetReadsDeclareOutOfScope` |

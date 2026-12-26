@@ -42,6 +42,8 @@ export interface MembershipRow {
    * or the code its token request would refuse with. Read-only on the API.
    */
   admission?: string
+  /** The organization waits for its deletion and this person, its owner, can cancel it. */
+  deletion_due_at?: string
 }
 
 export type Landing =
@@ -80,15 +82,17 @@ export const ADMISSION_ORGANIZATION_SUSPENDED = 'ORGANIZATION_SUSPENDED'
  * The organizations the picker lists, as stored in its cookie. A suspended
  * organization keeps its mark, so the picker shows it as suspended instead of
  * offering it like the others (choosing it only led back to the suspension
- * page).
+ * page). An owner's organization that waits for its deletion keeps the date,
+ * so the picker offers to cancel it.
  */
 export function pendingTenantsFor(rows: MembershipRow[]) {
-  return rows.map(({ id, slug, name, role, admission }) => ({
+  return rows.map(({ id, slug, name, role, admission, deletion_due_at }) => ({
     id,
     slug,
     name,
     role,
     ...(admission === ADMISSION_ORGANIZATION_SUSPENDED ? { organization_suspended: true } : {}),
+    ...(deletion_due_at ? { deletion_due_at } : {}),
   }))
 }
 
@@ -99,6 +103,7 @@ interface SignInOrganization {
   name: string
   role: string
   organization_suspended?: boolean
+  deletion_due_at?: string
 }
 
 /**
@@ -117,12 +122,13 @@ export function pendingTenantsFromSignIn(
     ...open.map(({ id, slug, name, role }) => ({ id, slug, name, role })),
     ...(unavailable ?? [])
       .filter((o) => o.organization_suspended === true)
-      .map(({ id, slug, name, role }) => ({
+      .map(({ id, slug, name, role, deletion_due_at }) => ({
         id,
         slug,
         name,
         role,
         organization_suspended: true as const,
+        ...(deletion_due_at ? { deletion_due_at } : {}),
       })),
   ]
 }
@@ -242,6 +248,10 @@ export async function prepareLanding(): Promise<Landing> {
     })
     return { kind: 'choose' }
   }
+
+  // It waits for its deletion and this person can cancel that: the account
+  // space offers it. Whatever else the organization asks, nothing opens it.
+  if (first.row.deletion_due_at) return { kind: 'account' }
 
   // The listing already says this organization refuses the session for a
   // reason the console cannot fix in place: no token request (the API would

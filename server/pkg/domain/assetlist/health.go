@@ -36,8 +36,6 @@ func fieldMissingSQL(a, field string) string {
 			AND (hao.user_id IS NULL OR hao.user_id IN (SELECT user_id FROM tenant_members WHERE tenant_id = %[1]s.tenant_id)))`, a)
 	case asset.HealthFieldCriticality:
 		return a + ".criticality = 'none'"
-	case asset.HealthFieldEnvironment:
-		return a + ".environment IS NULL"
 	case asset.HealthFieldDataClassification:
 		return a + ".data_classification IS NULL"
 	}

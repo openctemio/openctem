@@ -24,6 +24,7 @@ import (
 // scripted answers its calls in turn.
 type scripted struct {
 	says []string
+	by   []string // the models that answer, as the provider names them
 	got  []llm.CompletionRequest
 	cut  bool
 	err  error
@@ -38,6 +39,9 @@ func (m *scripted) Complete(_ context.Context, r llm.CompletionRequest) (*llm.Co
 		return nil, m.err
 	}
 	out := &llm.CompletionResponse{Content: m.says[min(len(m.got), len(m.says))-1], PromptTokens: 30, CompletionTokens: 10, TotalTokens: 40}
+	if len(m.by) > 0 {
+		out.Model = m.by[min(len(m.got), len(m.by))-1]
+	}
 	if m.cut {
 		out.StopReason = "length"
 	}
@@ -163,6 +167,32 @@ func TestCheckQuestion_AskedTwice(t *testing.T) {
 				require.NotContains(t, r.model.got[1].UserPrompt, "likely_false_positive\"")
 				require.NotContains(t, r.model.got[1].UserPrompt, "the page is not there")
 			}
+		})
+	}
+}
+
+// With each answer goes which question it was given to, which model gave it, by
+// the provider's own name, and what the first answer was by itself.
+func TestCheckQuestion_SourceOfTheAnswer(t *testing.T) {
+	fp, real := says("likely_false_positive", notThere), says("real", notThere)
+	for name, tc := range map[string]struct {
+		severity vulnerability.Severity
+		says, by []string
+		want     aicheck.Kept
+	}{
+		"one answer":       {vulnerability.SeverityLow, []string{fp}, []string{"m-2026-12"}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "m-2026-12"}},
+		"the same twice":   {vulnerability.SeverityHigh, []string{fp, fp}, []string{"m"}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "m"}},
+		"two answers":      {vulnerability.SeverityHigh, []string{real, fp}, []string{"m"}, aicheck.Kept{First: aicheck.Real, Model: "m"}},
+		"two models":       {vulnerability.SeverityHigh, []string{fp, fp}, []string{"a", "b"}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "a", SecondModel: "b"}},
+		"a long name":      {vulnerability.SeverityHigh, []string{fp, fp}, []string{"a\x00\n" + strings.Repeat("b", 300), "c\x1b[0m" + strings.Repeat("d", 300)}, aicheck.Kept{First: aicheck.LikelyFalsePositive, Model: "a" + strings.Repeat("b", 199), SecondModel: "c[0m" + strings.Repeat("d", 196)}},
+		"a nameless model": {vulnerability.SeverityLow, []string{fp}, nil, aicheck.Kept{First: aicheck.LikelyFalsePositive}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newQuestionRig(t, tc.severity, &scripted{says: tc.says, by: tc.by}, webEvidence(true))
+			require.NoError(t, r.ask(t))
+			got := r.kept.all[r.row.ID()]
+			require.Equal(t, aiquestion.Version, got.Question)
+			require.Equal(t, tc.want, aicheck.Kept{First: got.First, Model: got.Model, SecondModel: got.SecondModel})
 		})
 	}
 }

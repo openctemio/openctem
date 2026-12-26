@@ -13,10 +13,13 @@ import { RequestAccessForm } from './request-access-form'
 import { SIGNUP_NOT_AVAILABLE } from '../lib/signup-outcome'
 
 const providers = vi.hoisted(() => ({
-  current: undefined as { request_access?: boolean; registration_enabled?: boolean } | undefined,
+  current: undefined as
+    | { request_access?: boolean; registration_enabled?: boolean; email_delivery?: boolean }
+    | undefined,
 }))
 vi.mock('../api/use-auth-providers', () => ({
   useAuthProviders: () => ({ data: providers.current }),
+  useEmailUnavailable: () => providers.current?.email_delivery === false,
 }))
 
 vi.mock('../actions/local-auth-actions', () => ({
@@ -52,6 +55,17 @@ describe('request access', () => {
     providers.current = { request_access: true, registration_enabled: false }
     render(<RequestAccessForm />)
     expect(screen.getByLabelText(/company/i)).toBeInTheDocument()
+  })
+
+  it('promises no email on a server that cannot send any', async () => {
+    providers.current = { request_access: true, email_delivery: false }
+    vi.mocked(submitAccessRequestAction).mockResolvedValue({ success: true, data: null })
+    render(<RequestAccessForm />)
+    await userEvent.type(screen.getByLabelText(/company/i), 'Example')
+    await userEvent.type(screen.getByLabelText(/email/i), 'ana@example.com')
+    await userEvent.click(screen.getByRole('button', { name: /send request/i }))
+    expect(await screen.findByText(/cannot send email/)).toBeInTheDocument()
+    expect(screen.queryByText(/you will get an email/)).toBeNull()
   })
 
   it('has en and vi text and opens without a session', () => {

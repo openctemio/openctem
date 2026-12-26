@@ -55,7 +55,7 @@ The stored spec cannot widen a capability: validation refuses it and the engine 
 ### 2.3 Templates
 
 `{{ path | filter:arg }}` only. Paths come from the catalog of the profile's object kind; filters are `join`,
-`truncate`, `date`, `default`, `upper`, `lower`, `first`, `count`. No loops, conditionals, calls, includes or
+`truncate`, `date`, `default`, `upper`, `lower`, `first`, `count`, `prefix` (its text only before a value). No loops, conditionals, calls, includes or
 variables. Values above the profile's data level are removed before rendering, so a template cannot reach them.
 **Redaction** (the shared secret redactor) runs on every value before a filter reads it, and again on every rendered
 text, label and option value; encoding for the tracker's markup follows. Neither can be turned off by a profile. The

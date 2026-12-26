@@ -48,6 +48,22 @@ func TestCILegacyAudience_DB(t *testing.T) {
 	if again := read(); again.LegacyAudience == "" {
 		t.Fatal("an edit that keeps the audience dropped the legacy audience")
 	}
+	// Saved before audiences were normalised: an edit that changes nothing
+	// but the white space keeps the audience, and with it the legacy one.
+	for _, stored := range []string{"openctem:tenant: " + tenant.String(), " \t" + cirun.DefaultAudience(tenant) + "\r\n"} {
+		if _, err := db.ExecContext(ctx, `UPDATE ci_trust_configs SET audience = $2 WHERE id = $1`, c.ID.String(), stored); err != nil {
+			t.Fatal(err)
+		}
+		got = read()
+		if err := repo.UpdateTrustConfig(ctx, &got); err != nil {
+			t.Fatal(err)
+		}
+		again := read()
+		if again.LegacyAudience == "" {
+			t.Fatalf("an edit of %q dropped the legacy audience", stored)
+		}
+		got = again
+	}
 	got.Audience = cirun.DefaultAudience(tenant) + ":v2"
 	if err := repo.UpdateTrustConfig(ctx, &got); err != nil {
 		t.Fatal(err)

@@ -144,7 +144,8 @@ export function validIntegrationName(name: string): boolean {
   return name.trim() === '' || /^[a-z0-9._-]{1,64}$/.test(name.trim().toLowerCase())
 }
 
-export const PAIRING_NOT_FOUND_MESSAGE = 'Code not found or expired'
+export const PAIRING_NOT_FOUND_MESSAGE =
+  "Code not found or expired. The sensor's log shows its current code; with Docker: docker logs openctem-sensor"
 
 /** A message for a failed pairing call, without leaking which case it was. */
 export function pairingErrorMessage(err: unknown, fallback: string, tr?: Tr): string {

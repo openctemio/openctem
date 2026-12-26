@@ -75,12 +75,12 @@ func TestOptionsFirstOrganization(t *testing.T) {
 
 func TestSetupLinkURL(t *testing.T) {
 	cases := map[string]string{
-		"https://ctem.example.com/": "https://ctem.example.com/set-password#token=tok",
-		"https://ctem.example.com":  "https://ctem.example.com/set-password#token=tok",
-		"":                          "<ui-url>/set-password#token=tok",
+		"https://ctem.example.com/": "https://ctem.example.com/set-password#token=tok&email=owner%40example.com",
+		"https://ctem.example.com":  "https://ctem.example.com/set-password#token=tok&email=owner%40example.com",
+		"":                          "<ui-url>/set-password#token=tok&email=owner%40example.com",
 	}
 	for base, want := range cases {
-		if got := setupLinkURL(base, "tok"); got != want {
+		if got := setupLinkURL(base, "tok", "owner@example.com"); got != want {
 			t.Fatalf("base %q: got %q want %q", base, got, want)
 		}
 	}

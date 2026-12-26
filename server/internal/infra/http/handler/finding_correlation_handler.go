@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -51,6 +52,7 @@ type FindingDetection struct {
 func toDetections(in []postgres.Detection) []FindingDetection {
 	out := make([]FindingDetection, 0, len(in))
 	for _, d := range in {
+		d.MatchedURL = evidence.ShownText(d.MatchedURL)
 		out = append(out, FindingDetection(d))
 	}
 	return out

@@ -96,9 +96,9 @@ type BranchStore interface {
 // BaselineReader reads which findings are open on a branch.
 type BaselineReader interface {
 	FingerprintsOpenOnBranch(ctx context.Context, tenantID, branchID shared.ID, fingerprints []string) ([]string, error)
-	// BranchCountsAsExposure: the branch is default, protected, or of type
-	// main or release (a release line, never a feature branch).
-	BranchCountsAsExposure(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
+	// BranchMayBeBaseline: the branch is the default or a protected one
+	// that a person or the code host's own list named (never by its name).
+	BranchMayBeBaseline(ctx context.Context, tenantID, branchID shared.ID) (bool, error)
 }
 
 // ReportIngester applies a run's report (internal/app/ingest).
@@ -396,9 +396,9 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 		// jobs hold a signed token; on a hosted issuer anyone does, and the
 		// job gets the generic refusal.
 		cause := VerifyCause(err)
-		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
-		if verifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
-			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, s.now())}
+		s.recordRefused(ctx, tenantID, issuer, UnverifiedNotVerified, cause, tokenDetailOf(in.IDToken, configs[0].Provider))
+		if VerifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyMessage(err, in.IDToken, tenantID, s.now())}
 		}
 		return nil, ErrExchangeRefused
 	}
@@ -586,13 +586,17 @@ func (s *Service) checkRepositoryBinding(ctx context.Context, tenantID shared.ID
 		return nil, nil
 	}
 	name := asset.NormalizeName(c.CanonicalRepository(), asset.AssetTypeRepository, "")
-	bound, err := s.repo.RepositoryBoundElsewhere(ctx, tenantID, cfg.Provider, cfg.Issuer, name, c.RepositoryID)
-	if err != nil {
-		return nil, fmt.Errorf("check repository binding: %w", err)
-	}
-	if bound {
-		return &cirun.Refusal{Code: RefuseRepositoryBinding,
-			Detail: fmt.Sprintf("repository %q reports under another repository id", name)}, nil
+	names := []string{name, c.RepositoryKey("").Name(), cirun.NameWithoutPort(name)}
+	slices.Sort(names)
+	for _, name := range slices.Compact(names) {
+		bound, err := s.repo.RepositoryBoundElsewhere(ctx, tenantID, cfg.Provider, cfg.Issuer, name, c.RepositoryID)
+		if err != nil {
+			return nil, fmt.Errorf("check repository binding: %w", err)
+		}
+		if bound {
+			return &cirun.Refusal{Code: RefuseRepositoryBinding,
+				Detail: fmt.Sprintf("repository %q reports under another repository id", name)}, nil
+		}
 	}
 	return nil, nil
 }
@@ -678,7 +682,8 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 			}
 			tried[key] = true
 			tok, err := s.verifier.VerifyWorkloadToken(ctx, raw, oidc.WorkloadExpectations{Issuer: c.Issuer, Audience: aud,
-				JTIOptional: cirun.JTIOptional(c.Provider), Keys: keys})
+				NormalizeAudience: cirun.NormalizeAudience,
+				JTIOptional:       cirun.JTIOptional(c.Provider), Keys: keys})
 			if err != nil {
 				lastErr = err
 				switch {
@@ -744,7 +749,8 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name())
+	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), protectedPush(c))
+	s.recordProtectedClaim(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name(), defaultBranch, c)
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)
@@ -931,7 +937,7 @@ func (s *Service) continueRun(ctx context.Context, tenantID shared.ID, cfg *ciru
 		return nil, fmt.Errorf("load run: %w", err)
 	}
 	now := s.now().UTC()
-	if run.Repository != asset.NormalizeName(c.CanonicalRepository(), asset.AssetTypeRepository, "") ||
+	if !namesRepository(run.Repository, c) ||
 		run.CommitSHA != c.SHA || run.ExternalRunID == "" || run.ExternalRunID != c.RunID || run.Issuer != cfg.Issuer ||
 		run.RunAttempt != truncate(c.RunAttempt, 16) || (run.ExternalJobID != "" && run.ExternalJobID != truncate(c.JobID, 64)) ||
 		run.Status != cirun.StatusRunning || now.Sub(run.CreatedAt) > MaxRunContinuation {
@@ -964,10 +970,12 @@ func (s *Service) continueRun(ctx context.Context, tenantID shared.ID, cfg *ciru
 // RepositoryIdentity finds a repository asset by the code host's immutable
 // repository id (postgres.RepositoryIdentityRepository).
 type RepositoryIdentity interface {
-	FindRepositoryByProviderID(ctx context.Context, tenantID shared.ID, host, repoID string) (shared.ID, bool, error)
+	RepositoryCandidates(ctx context.Context, tenantID shared.ID, repoIDs, names []string) ([]asset.RepositoryCandidate, error)
+	RepositoryCandidatesAnyPort(ctx context.Context, tenantID shared.ID, host, path string) ([]asset.RepositoryCandidate, error)
 	StampRepositoryIdentity(ctx context.Context, tenantID, assetID shared.ID, host, path, repoID string) error
 	RenameRepositoryAsset(ctx context.Context, tenantID, assetID shared.ID, name string) (bool, error)
 	RepositoryAssetOfPipelineRepo(ctx context.Context, tenantID shared.ID, provider, issuer, externalRepoID string) (shared.ID, bool, error)
+	RepositoryAssetOfPipeline(ctx context.Context, tenantID shared.ID, key cirun.PipelineKey) (shared.ID, bool, error)
 }
 
 // SetRepositoryIdentity makes the exchange find a repository asset by the
@@ -988,23 +996,45 @@ func providerRepositoryID(c cirun.Claims) string {
 	return ""
 }
 
+// namesRepository reports whether a stored repository name is that of the
+// job's repository. An older name may leave out the port of the server, and a
+// checkout address may have another one.
+func namesRepository(stored string, c cirun.Claims) bool {
+	k := c.RepositoryKey("")
+	return stored == asset.NormalizeName(c.CanonicalRepository(), asset.AssetTypeRepository, "") || k.KeepsName(stored) ||
+		(c.RepositoryAddress != "" && k.AtHost(stored))
+}
+
 // resolveRepositoryAsset finds the job's repository asset by identity, in
 // order: the asset of an existing pipeline of the same provider repository
-// id (a renamed repository keeps its asset); the asset whose repository
-// extension carries that id on the same host (repository import); the asset
-// named host/path; else a new one. An asset found by id whose name is not the
-// current host/path is renamed when the name is free. The id is recorded on
+// id (a renamed repository keeps its asset), or of this pipeline when its
+// token signs no id; the asset with that id on the
+// same server (repository import, an added repository); the asset with the same
+// path there; else a new one named host/path, with the port when another one
+// has that name. An asset found under another path is renamed when the name is
+// free; a name that only leaves out the port stays. The id is recorded on
 // the asset so repository import finds it too.
 func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID, c cirun.Claims, key cirun.PipelineKey, name string) (*asset.Asset, error) {
 	repoID := providerRepositoryID(c)
 	norm := asset.NormalizeName(name, asset.AssetTypeRepository, "")
-	host, path, _ := strings.Cut(norm, "/")
-	if s.identity == nil || repoID == "" || host == "" || path == "" {
+	if s.identity == nil || !strings.Contains(norm, "/") {
 		return s.repositoryAsset(ctx, tenantID, name)
 	}
-	id, found, err := s.identity.RepositoryAssetOfPipelineRepo(ctx, tenantID, string(key.Provider), key.Issuer, key.ExternalRepoID)
+	repo := c.RepositoryKey(repoID)
+	norm = cirun.NameWithoutPort(norm)
+	var id shared.ID
+	var found bool
+	var err error
+	if repoID != "" {
+		id, found, err = s.identity.RepositoryAssetOfPipelineRepo(ctx, tenantID, string(key.Provider), key.Issuer, key.ExternalRepoID)
+	} else {
+		id, found, err = s.pipelineRepository(ctx, tenantID, key, repo)
+	}
 	if err == nil && !found {
-		id, found, err = s.identity.FindRepositoryByProviderID(ctx, tenantID, host, repoID)
+		var newName string
+		if id, found, newName, err = s.storedRepository(ctx, tenantID, c, repo); newName != "" {
+			norm = newName
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -1016,11 +1046,15 @@ func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID
 		}
 	}
 	if a == nil || a.Type() != asset.AssetTypeRepository {
-		if a, err = s.repositoryAsset(ctx, tenantID, name); err != nil {
+		if a, err = s.repositoryAsset(ctx, tenantID, norm); err != nil {
 			return nil, err
 		}
-	} else if a.Name() != norm {
+	} else if a.Name() != norm && !namesRepository(a.Name(), c) {
 		renamed, err := s.identity.RenameRepositoryAsset(ctx, tenantID, a.ID(), norm)
+		if err == nil && !renamed && repo.Server.Port != "" {
+			norm = repo.Name() // the name without the port is taken
+			renamed, err = s.identity.RenameRepositoryAsset(ctx, tenantID, a.ID(), norm)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1033,10 +1067,57 @@ func (s *Service) resolveRepositoryAsset(ctx context.Context, tenantID shared.ID
 			s.log.Info("ci exchange: repository asset keeps its name (the new name is taken)", "asset_id", a.ID().String())
 		}
 	}
-	if err := s.identity.StampRepositoryIdentity(ctx, tenantID, a.ID(), host, path, repoID); err != nil {
+	if err := s.identity.StampRepositoryIdentity(ctx, tenantID, a.ID(), repo.Server.String(), repo.Path, repoID); err != nil {
 		return nil, err
 	}
 	return a, nil
+}
+
+// pipelineRepository keeps a pipeline whose token signs no repository id on
+// the asset it reports to, while that is still the same path on the same host:
+// its findings stay together also when the job reaches the server by a port
+// of its own.
+func (s *Service) pipelineRepository(ctx context.Context, tenantID shared.ID, key cirun.PipelineKey, k cirun.RepositoryKey) (shared.ID, bool, error) {
+	id, found, err := s.identity.RepositoryAssetOfPipeline(ctx, tenantID, key)
+	if err != nil || !found {
+		return shared.ID{}, false, err
+	}
+	a, err := s.assets.GetByID(ctx, tenantID, id)
+	if errors.Is(err, shared.ErrNotFound) {
+		return shared.ID{}, false, nil
+	}
+	if err != nil {
+		return shared.ID{}, false, fmt.Errorf("load repository asset: %w", err)
+	}
+	return id, a != nil && k.AtHost(a.Name()), nil
+}
+
+// storedRepository finds the stored repository a job reports for, or says how
+// to name a new one. A row that
+// does not say which server it is on is not taken: a report must not land on
+// a guess. A job that knows the repository by its checkout address only takes
+// the one row of that path on the host, whatever its port.
+func (s *Service) storedRepository(ctx context.Context, tenantID shared.ID, c cirun.Claims, k cirun.RepositoryKey) (id shared.ID, found bool, newName string, err error) {
+	if c.RepositoryAddress != "" {
+		stored, err := s.identity.RepositoryCandidatesAnyPort(ctx, tenantID, k.Server.Host, k.Path)
+		if err != nil {
+			return shared.ID{}, false, "", err
+		}
+		if m := k.MatchCheckout(stored); m != nil {
+			return m.AssetID, true, "", nil
+		}
+		return shared.ID{}, false, k.NewName(stored), nil
+	}
+	stored, err := s.identity.RepositoryCandidates(ctx, tenantID, k.IDs(), k.Names())
+	if err != nil {
+		return shared.ID{}, false, "", err
+	}
+	newName = k.NewName(stored)
+	stored = slices.DeleteFunc(stored, func(c asset.RepositoryCandidate) bool { return !k.NamesServer(c) })
+	if c, same := k.Match(stored); c != nil && same {
+		return c.AssetID, true, "", nil
+	}
+	return shared.ID{}, false, newName, nil
 }
 
 // repositoryRenamedEvent records that a CI run renamed the repository asset
@@ -1277,16 +1358,18 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// The tool block is self-declared: a label on the run, sanitized and
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
-		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version,
-				Sources: ingest.ReportFindingSources(report), Content: toolContent(report.Tool)}}); err != nil {
+		label := cirun.ToolLabel{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report),
+			Stated: ingest.ReportStatesTechnique(report), Content: toolContent(report.Tool)}
+		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID, []cirun.ToolLabel{label}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
-		// A report of a capability that failed in an earlier attempt clears
-		// that capability, and only that one: the report's tool name is
-		// matched against the tool registry.
-		if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, report.Tool.Name); err != nil {
-			return nil, fmt.Errorf("clear carried capabilities: %w", err)
+		// A report that did a capability which failed in an earlier attempt
+		// clears that capability, and only that one. What a tool found before
+		// it failed again clears nothing.
+		if !targetFailed(report) {
+			if err := s.repo.ClearCarriedCapabilities(ctx, run.TenantID, run.ID, label); err != nil {
+				return nil, fmt.Errorf("clear carried capabilities: %w", err)
+			}
 		}
 		s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	}
@@ -1295,6 +1378,11 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	s.raiseSecretExposure(ctx, run, report, out)
 	s.auditUpload(ctx, run, report, out)
 	return out, nil
+}
+
+// targetFailed reports whether the report says its scan did not finish.
+func targetFailed(report *ctis.Report) bool {
+	return slices.ContainsFunc(report.Metadata.Targets, func(t ctis.TargetOutcome) bool { return t.State == ctis.TargetFailed })
 }
 
 // toolContent is the content releases (rule packs) a report's tool declared.
@@ -1338,14 +1426,16 @@ func nonEmptyPrefix(prefix, s string) string {
 const repoAssetRef = "ci-repository"
 
 // ScopeReport limits a report to the run's repository: every asset must be
-// that repository, or the container image the run scanned (else
+// that repository (named with or without the port of its server), or the
+// container image the run scanned (else
 // ErrReportOutOfScope); every finding is attached to the repository, the
 // only asset left, and the branch information is the run's. A CTIS document
 // was validated before (DecodeReport), so a reference cleared here is one the
 // cut itself broke.
 func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	want := asset.NormalizeName(run.Repository, asset.AssetTypeRepository, "")
-	repoValue, err := ctis.CanonicalRepository(run.Repository)
+	reported := cirun.NameWithoutPort(want)
+	repoValue, err := ctis.CanonicalRepository(cirun.NameWithoutPort(run.Repository))
 	if err != nil {
 		return ErrReportOutOfScope
 	}
@@ -1360,7 +1450,7 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 			refs[a.ID] = true
 			continue
 		}
-		if a.Type != ctis.AssetTypeRepository || asset.NormalizeName(a.Value, asset.AssetTypeRepository, "") != want {
+		if got := asset.NormalizeName(a.Value, asset.AssetTypeRepository, ""); a.Type != ctis.AssetTypeRepository || (got != want && got != reported) {
 			return ErrReportOutOfScope
 		}
 		if a.ID != "" {

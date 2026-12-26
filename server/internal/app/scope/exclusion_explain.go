@@ -17,7 +17,8 @@ const maxRulesPerTarget = 5
 
 // ExclusionsMatching names, for each target, the tenant's exclusions in
 // effect that remove it or part of it: the first exclusion that matches the
-// target (as a run matches it), or for a range target the address-kind
+// target (as a run matches it, also by another name of the asset), or for a
+// range target the address-kind
 // exclusions that overlap it (up to five). Targets nothing matches are
 // absent. Only the tenant's own exclusions are read.
 func (s *Service) ExclusionsMatching(ctx context.Context, tenantID string, targets []string) (map[string][]scopedom.RuleRef, error) {
@@ -63,6 +64,19 @@ func (s *Service) ExclusionsMatching(ctx context.Context, tenantID string, targe
 				}
 			}
 		}
+	}
+	rest := make([]string, 0, len(targets))
+	for _, t := range targets {
+		if len(out[t]) == 0 {
+			rest = append(rest, t)
+		}
+	}
+	byOther, err := s.excludedByOtherName(ctx, id, excl, rest)
+	if err != nil {
+		return nil, err
+	}
+	for t, r := range byOther {
+		out[t] = []scopedom.RuleRef{r}
 	}
 	return out, nil
 }

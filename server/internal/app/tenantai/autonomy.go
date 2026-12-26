@@ -153,7 +153,7 @@ func (s *Service) SaveAutonomy(ctx context.Context, tenantID string, in Autonomy
 	}
 	if len(loosened) > 0 && s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.ai_autonomy_widened", "AI agents may change more without a person",
-			strings.Join(autonomyLoosenedText(loosened, next), "; "), "/settings/ai?tab=autonomy",
+			strings.Join(autonomyLoosenedText(loosened, next), "; "), "/settings/ai?tab=use-cases",
 			"changes", autonomyLoosenedMessage(loosened, next))
 	}
 	return AutonomyView{Autonomy: next, Loosened: loosened}, nil

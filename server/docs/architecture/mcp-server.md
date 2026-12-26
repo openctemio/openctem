@@ -56,8 +56,9 @@ plaintext `oct_…` once). Pentest tools need a key with an owning user.
 
 Every tool requires a permission matched against the credential's scopes and
 is listed only to credentials that hold it. Every tool carries annotations:
-read tools `readOnlyHint: true, idempotentHint: true`, the write tool
-`readOnlyHint: false`; all `destructiveHint: false, openWorldHint: false`.
+read tools `readOnlyHint: true, idempotentHint: true`, the write tool and the
+two proposal tools both `false` (they file a request or save a draft, and a
+second call does it again); all `destructiveHint: false, openWorldHint: false`.
 
 | Tool | Permission | Returns |
 |---|---|---|
@@ -66,7 +67,9 @@ read tools `readOnlyHint: true, idempotentHint: true`, the write tool
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |
-| `get_exposure_chains` | `assets:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
+| `list_finding_transitions` (`finding_id`) | `findings:read` | the status moves this connection may make on the finding: allowed or not, how (direct, an approval request), the inputs it needs or the reason codes; `status` and `finding_id` beside it |
+| `check_scope` (`target`, `intensity`, `program_id`) | `attack_surface:scope:read` | whether the target may be tested at that intensity: `allowed`, `passive_only` or `refused` with reason codes ([RFC-062 §10b](../rfcs/RFC-062-mcp-authorization.md)) |
+| `get_exposure_chains` | `attack_surface:paths:read` | shortest attack paths to KEV/crown-jewel assets; summary with directly exposed (length 0) and multi-hop counts, `relationship_note` when no asset relationships can build a longer path |
 | `list_remediation_groups` | `findings:read` | solution families, most findings first, paged |
 | `list_assets` | `assets:read` | assets, riskiest first (exposure/criticality/search), paged; `risk_score` 0..100 from open findings, `risk_scored_at` |
 | `search_assets` | `assets:read` | the inventory list as the caller: free text, an IP or CIDR (assets inside it), a CVE (assets with an open finding of it), `type`, `exposure`, `criticality`, `internet_facing`, `monitoring_state`, `scope_status`, `owner_id`, `technology`, `has_findings`; riskiest first, paged, with `console_url` |
@@ -86,6 +89,17 @@ read tools `readOnlyHint: true, idempotentHint: true`, the write tool
 
 Tools that took `id` take `campaign_id` or `finding_id` like the others; `id`
 is still accepted.
+
+### Arguments
+
+The arguments are a JSON object with exactly the names of the tool's input
+schema, each at most once, in the same case. Anything else is
+`invalid_argument` and the tool does not run: a filter left out silently would
+answer more than was asked. The message names the argument and lists the ones
+the tool takes, so an AI client corrects itself. Prompts refuse an argument
+they do not have in the same way. No arguments, or `null`, is an empty object.
+
+A call is at most 1 MB; a larger one is answered `413` (`REQUEST_TOO_LARGE`).
 
 ### Asset tools
 
@@ -107,7 +121,8 @@ and remediation tasks of an asset are not sections yet.
 Every generic list tool (`list_findings`, `list_active_cves`, `list_assets`,
 `list_remediation_groups`) takes `page` (from 1) and `limit` (default 25, at
 most 100) and returns `total`, `page`, `limit`, `has_more` and, when there is
-one, `next_page`, the same shape as the pentest list tools.
+one, `next_page`, the same shape as the pentest list tools. `page` ends at
+100,000: a larger number is read as that.
 
 ### Polling for changes
 
@@ -258,7 +273,10 @@ and every prompt DATA message, so a new tool cannot forget it:
   Unicode tag characters (invisible ASCII), invisible math operators and C0/C1
   controls (`safetext.Clean`), so the model reads what a person would read;
 - secrets are redacted (`safetext.RedactSecrets`: cloud keys, tokens, JWTs,
-  private key blocks, `password=` values);
+  private key blocks, `password=` values, also behind a longer name such as
+  `DB_PASSWORD=`), and the value of a field whose name says it holds one
+  (`password`, `db_password`, `api_key`, `tokens`: `safetext.SecretField`) is
+  redacted whatever it looks like, except a setting such as `required`;
 - each string is capped by field kind (titles and names 240 characters,
   narrative fields such as descriptions, steps, impact and notes 16,000, all
   others 1,024); a cut field ends with `…`;
@@ -272,7 +290,8 @@ organization) is wrapped like every other tool that carries free text.
 
 A failed call is a normal result with `isError: true` and JSON text
 `{"error": {"code", "message", "retryable"}}`; a failed `prompts/get` is a
-JSON-RPC error whose message starts with the code.
+JSON-RPC error whose message starts with the code. The message passes the
+result guard too, since it can quote a name people wrote.
 
 | Code | When |
 |---|---|
@@ -287,7 +306,8 @@ JSON-RPC error whose message starts with the code.
 
 ## Prompts (shipped)
 
-`exec_summary` and `attack_narrative` (`campaign_id`, `pentest:campaigns:read`),
+`exec_summary` and `attack_narrative` (`campaign_id`, `pentest:campaigns:read`
+and `pentest:findings:read`),
 `finding_writeup` and `remediation_guidance` (`finding_id`,
 `pentest:findings:read`). Each returns an instruction message and a separate
 DATA message holding the context as fenced JSON, marked untrusted.
@@ -323,6 +343,13 @@ cut.
   can call nothing.
 - **Offboarding**: a user-scoped key stops authenticating the moment its owner's
   membership is suspended or removed.
+- **Every call is in the audit log**, also one that fails inside the server or
+  names a tool or prompt that does not exist (resource `unknown`, with
+  `requested_name`; a connection that keeps inventing names gets 10 such
+  entries and then two a minute). The entry keeps the tool's own argument
+  names, the value of ids and filters only when it is one word (at most 64
+  characters) or a number, and the number of arguments the tool does not have;
+  every other value is `<redacted>`.
 - **Network policy**: the organization IP allowlist (`security.ip_whitelist`)
   runs right after credential auth, for both MCP credentials (an `oct_` key
   and an OAuth access token) exactly as on the REST API: a credential used from

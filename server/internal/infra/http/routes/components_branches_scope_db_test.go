@@ -141,7 +141,7 @@ func (h *cbsHarness) seed() {
 		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, $3, 'repository', 'private', 'high')`,
 			aid, a[0], a[1])
 		h.exec(`INSERT INTO asset_repositories (asset_id) VALUES ($1)`, aid)
-		h.exec(`INSERT INTO repository_branches (repository_id, name, is_default) VALUES ($1, 'main', true)`, aid)
+		h.exec(`INSERT INTO repository_branches (repository_id, name, is_default, default_source) VALUES ($1, 'main', true, 'admin')`, aid)
 	}
 	sfx := h.repoOut[:8]
 	var bV string

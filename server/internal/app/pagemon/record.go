@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/domain/evidence"
 	exposuredom "github.com/openctemio/openctem/server/pkg/domain/exposure"
 	"github.com/openctemio/openctem/server/pkg/domain/pagemon"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -80,7 +81,7 @@ func (s *Service) recordOne(ctx context.Context, tenantID shared.ID, w pagemon.W
 	switch {
 	case prev == nil: // baseline: no change, no alert
 		out.Snapshot = &snap
-	case prev.ContentHash == snap.ContentHash:
+	case snap.SameContent(*prev):
 	default:
 		d, sum, sev := pagemon.Compare(*prev, snap)
 		diff = d
@@ -213,7 +214,7 @@ func (s *Service) alert(ctx context.Context, tenantID shared.ID, w pagemon.Watch
 		var srcs []string
 		for _, sc := range snap.Scripts {
 			if sc.Host == h && len(srcs) < 10 {
-				srcs = append(srcs, sc.Src)
+				srcs = append(srcs, evidence.ShownText(sc.Src))
 			}
 		}
 		ev, err := exposuredom.NewExposureEvent(tenantID, exposuredom.EventTypeThirdPartyScriptAdded, exposuredom.SeverityHigh,

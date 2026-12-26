@@ -359,7 +359,7 @@ older than 12 hours), `import_refused` or `import_failing` (the bundle or a
 feed import is refused or keeps failing), `volume_low` (far fewer CVEs than usual for the weekday in each of the last two
 24-hour windows). The administrators also get an e-mail and every
 user sees a banner while data is stale. Open System, Threat intelligence in
-the platform console: the banner there names the feed and the cause. For
+the platform console: the line at the top opens to the feed and the cause. For
 `data_stale` on the bundle with a clean import, the publisher has not released
 recently: check the newest release of the bundle repository. In relay mode
 check the relay sensor first.
@@ -551,7 +551,10 @@ a shared cause (an integration down, a recent change).
 The audit log hash chain has a new break: an audit entry was changed or
 removed outside the API. **Treat it as a security incident**: keep the
 database as is (snapshot), find who had database access, compare with the
-latest backup. The admin console shows the break.
+latest backup. The admin console shows the break. With more than 300 known
+breaks the administrators are told only when their number grows: one repaired
+and one new break within the same hour give no message, only the server log line
+(`alert=audit_chain_break`).
 
 ### SignerOutOfLedger
 
@@ -812,17 +815,28 @@ The platform console's **Monitoring > Health** page (`/health` on the console's
 site, every platform administrator role, read-only) shows service health, free space of the
 configured data volumes, the database size, the last successful backup,
 certificate expiry and the running version. A watcher checks the same values
-every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and emails
-the active platform administrators through the system SMTP sender when a check
-gets worse (a standing warning is mailed again after 24 hours). Without SMTP
-the WARN log line (`alert=system_storage`, `system_backup`, `system_cert`) and
-the metrics are the alert.
+every `SYSTEM_WATCH_INTERVAL` (5 minutes), sets the metrics below, and tells
+the active platform administrators by e-mail and the alert webhook when a check
+gets worse (a standing warning is sent again after 24 hours, also across
+restarts). A message that neither accepted is sent again at the next check.
+Without e-mail and webhook the WARN log line (`alert=system_service`,
+`system_storage`, `system_backup`, `system_backup_run`, `system_cert`,
+`system_unreadable`) and the metrics are the alert. While the database is down
+the platform can tell nobody, because the settings, the administrators' addresses
+and the lease of the watcher are in it: that case belongs to a monitor outside
+the platform, the host monitor of the installation kit or your own check of
+`/ready`. After the server clock ran ahead and was set back, times stored
+meanwhile do not count: a standing warning is sent once more.
 
 | Check | Warning | Critical |
 |---|---|---|
 | Free space of a `SYSTEM_STORAGE_PATHS` volume | below 20% | below 10% |
 | Last successful backup (`SYSTEM_BACKUP_STATUS_FILE`) | older than 26 h | - |
 | Certificate (the sensor CA and `SYSTEM_TLS_CERT_FILES`) | within 30 days | within 7 days |
+| Last backup run | failed | - |
+| Service (Redis, web app, gateway) | - | no answer for 2 minutes |
+| Sensors | - | every sensor offline for 2 minutes |
+| A check that gave a value before | no value for 10 minutes | - |
 
 Metrics: `openctem_system_storage_free_ratio{volume}`,
 `openctem_system_storage_level{volume}`, `openctem_system_database_bytes`,

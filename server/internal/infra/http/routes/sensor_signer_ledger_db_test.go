@@ -74,6 +74,7 @@ func TestSignerLedger_DatabaseCommandsOutsideTheLedgerAreNotSigned(t *testing.T)
 	db := &postgres.DB{DB: h.db}
 	scopeSvc := scope.NewService(postgres.NewScopeTargetRepository(db), postgres.NewScopeExclusionRepository(db),
 		postgres.NewAssetRepository(db), logger.NewNop())
+	scopeSvc.SetCoverage(nil, unrestrictedScope{})
 	scopeSvc.SetLedger(client)
 
 	// Nobody approved anything yet: a command row naming any target fails
@@ -168,6 +169,7 @@ func TestSignerLedger_WideningFailsWhenTheSignerDoesNotAccept(t *testing.T) {
 	db := &postgres.DB{DB: h.db}
 	scopeSvc := scope.NewService(postgres.NewScopeTargetRepository(db), postgres.NewScopeExclusionRepository(db),
 		postgres.NewAssetRepository(db), logger.NewNop())
+	scopeSvc.SetCoverage(nil, unrestrictedScope{})
 	dir, err := os.MkdirTemp("", "sl")
 	if err != nil {
 		t.Fatal(err)
