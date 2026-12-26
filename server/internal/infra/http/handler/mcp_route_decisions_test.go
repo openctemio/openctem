@@ -10,29 +10,29 @@ import (
 	"github.com/openctemio/openctem/server/internal/authzdoc"
 )
 
-// agentRoutesFile records, for every REST route, the MCP tool that does the
+// aiAgentRoutesFile records, for every REST route, the MCP tool that does the
 // same or why there is none (docs/specs/mcp-connected-work.md, R7 and R8).
-const agentRoutesFile = "testdata/agent_routes.txt"
+const aiAgentRoutesFile = "testdata/agent_routes.txt"
 
-// agentRouteReasons are the only reasons a route may have no tool. The head
-// of agentRoutesFile explains each.
-var agentRouteReasons = []string{"account", "admin", "browser", "machine", "open", "page", "platform", "public"}
+// aiAgentRouteReasons are the only reasons a route may have no tool. The head
+// of aiAgentRoutesFile explains each.
+var aiAgentRouteReasons = []string{"account", "admin", "browser", "machine", "open", "page", "platform", "public"}
 
-type agentRoute struct {
+type aiAgentRoute struct {
 	tools  []string
 	reason string
 }
 
-// parseAgentRoutes reads the list. Each problem names its line.
-func parseAgentRoutes(text string, toolExists func(string) bool) (map[string]agentRoute, []string) {
-	out, problems := map[string]agentRoute{}, []string{}
+// parseAIAgentRoutes reads the list. Each problem names its line.
+func parseAIAgentRoutes(text string, toolExists func(string) bool) (map[string]aiAgentRoute, []string) {
+	out, problems := map[string]aiAgentRoute{}, []string{}
 	last := ""
 	for i, line := range strings.Split(text, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		bad := func(format string, args ...any) {
-			problems = append(problems, fmt.Sprintf("%s:%d: %s", agentRoutesFile, i+1, fmt.Sprintf(format, args...)))
+			problems = append(problems, fmt.Sprintf("%s:%d: %s", aiAgentRoutesFile, i+1, fmt.Sprintf(format, args...)))
 		}
 		f := strings.Fields(line)
 		if len(f) < 4 {
@@ -48,7 +48,7 @@ func parseAgentRoutes(text string, toolExists func(string) bool) (map[string]age
 		} else {
 			last = order
 		}
-		var r agentRoute
+		var r aiAgentRoute
 		switch f[2] {
 		case "tool:":
 			r.tools = f[3:]
@@ -59,8 +59,8 @@ func parseAgentRoutes(text string, toolExists func(string) bool) (map[string]age
 			}
 		case "none:":
 			r.reason = f[3]
-			if len(f) != 4 || !slices.Contains(agentRouteReasons, r.reason) {
-				bad("%s: %q is no known reason (%s)", key, strings.Join(f[3:], " "), strings.Join(agentRouteReasons, ", "))
+			if len(f) != 4 || !slices.Contains(aiAgentRouteReasons, r.reason) {
+				bad("%s: %q is no known reason (%s)", key, strings.Join(f[3:], " "), strings.Join(aiAgentRouteReasons, ", "))
 			}
 		default:
 			bad("%s: want tool: or none:, got %q", key, f[2])
@@ -70,8 +70,8 @@ func parseAgentRoutes(text string, toolExists func(string) bool) (map[string]age
 	return out, problems
 }
 
-func TestEveryRouteHasAnAgentDecision(t *testing.T) {
-	raw, err := os.ReadFile(agentRoutesFile)
+func TestEveryRouteHasAnAIAgentDecision(t *testing.T) {
+	raw, err := os.ReadFile(aiAgentRoutesFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestEveryRouteHasAnAgentDecision(t *testing.T) {
 			}
 		}
 	}
-	decided, problems := parseAgentRoutes(string(raw), func(n string) bool { return names[n] })
+	decided, problems := parseAIAgentRoutes(string(raw), func(n string) bool { return names[n] })
 	for _, p := range problems {
 		t.Error(p)
 	}
@@ -106,26 +106,26 @@ func TestEveryRouteHasAnAgentDecision(t *testing.T) {
 		exists[key] = true
 		d, ok := decided[key]
 		if !ok {
-			t.Errorf("%s has no line in %s: add `%s %s tool: <tool>` or `%s %s none: <reason>`", key, agentRoutesFile, r.Path, r.Method, r.Path, r.Method)
+			t.Errorf("%s has no line in %s: add `%s %s tool: <tool>` or `%s %s none: <reason>`", key, aiAgentRoutesFile, r.Path, r.Method, r.Path, r.Method)
 			continue
 		}
 		// The parity table is the other half: both name the same tools.
 		want := slices.Clone(twins[key])
 		slices.Sort(want)
 		if !slices.Equal(want, d.tools) {
-			t.Errorf("%s: %s says %v, mcpToolTwins says %v", key, agentRoutesFile, d.tools, want)
+			t.Errorf("%s: %s says %v, mcpToolTwins says %v", key, aiAgentRoutesFile, d.tools, want)
 		}
 	}
 	for key := range decided {
 		if !exists[key] {
-			t.Errorf("%s in %s is no route: delete its line", key, agentRoutesFile)
+			t.Errorf("%s in %s is no route: delete its line", key, aiAgentRoutesFile)
 		}
 	}
 }
 
-func TestAgentRouteListRefusesMistakes(t *testing.T) {
+func TestAIAgentRouteListRefusesMistakes(t *testing.T) {
 	exists := func(n string) bool { return n == "get_finding" }
-	if got, p := parseAgentRoutes("# head\n\n/a GET tool: get_finding\n/a POST none: admin\n", exists); len(p) != 0 || len(got) != 2 || got["POST /a"].reason != "admin" {
+	if got, p := parseAIAgentRoutes("# head\n\n/a GET tool: get_finding\n/a POST none: admin\n", exists); len(p) != 0 || len(got) != 2 || got["POST /a"].reason != "admin" {
 		t.Fatalf("a good list: %v %v", got, p)
 	}
 	for name, c := range map[string]struct{ line, want string }{
@@ -137,7 +137,7 @@ func TestAgentRouteListRefusesMistakes(t *testing.T) {
 		"not in order":     {"/b GET none: admin\n/a GET none: admin", "not in order"},
 		"reason and words": {"/a GET none: admin really", "no known reason"},
 	} {
-		if _, p := parseAgentRoutes(c.line, exists); len(p) == 0 || !strings.Contains(strings.Join(p, "\n"), c.want) {
+		if _, p := parseAIAgentRoutes(c.line, exists); len(p) == 0 || !strings.Contains(strings.Join(p, "\n"), c.want) {
 			t.Errorf("%s: %v, want %q", name, p, c.want)
 		}
 	}
