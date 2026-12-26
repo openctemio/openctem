@@ -210,7 +210,7 @@ describe('series visualizations', () => {
     expect(netOf(result)).toBe(-12)
     render(<DivergingViz result={result} />)
     expect(
-      screen.getByText('12 fewer open: 14 found, 21 fixed, 5 closed without a lasting fix')
+      screen.getByText('12 fewer open: 14 found, 21 fixed, 5 other closings')
     ).toBeInTheDocument()
     expect(screen.queryByText(/faster/)).toBeNull()
   })
@@ -221,7 +221,7 @@ describe('series visualizations', () => {
     render(<DivergingViz result={result} />)
     expect(
       screen.getByText(
-        '1 fewer open: 0 found, 0 fixed, 2 reopened, 3 held for a check, 1 no longer held, 1 closed without a lasting fix'
+        '1 fewer open: 0 found, 0 fixed, 2 reopened, 3 held for a check, 1 no longer held, 1 other closing'
       )
     ).toBeInTheDocument()
   })

@@ -322,6 +322,15 @@ func TestFiguresAgree_DB(t *testing.T) {
 		if n := periods(copied); n != 2 {
 			t.Errorf("held by an import: %d periods, want 2", n)
 		}
+		// A lasting period left behind (a restore with triggers off) does not
+		// refuse the hold.
+		stale := add(tenant, row{critical, "new", "other", "unchecked", "60 days", ""})
+		exec(`INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from) VALUES ($1, $2, 'held', now() - interval '9 days')`, tenant.String(), stale)
+		exec(`UPDATE findings SET verification_state = 'held' WHERE id = $1`, stale)
+		var state string
+		if err := db.QueryRowContext(ctx, `SELECT verification_state FROM findings WHERE id = $1`, stale).Scan(&state); err != nil || state != "held" || periods(stale) != 1 {
+			t.Errorf("held with a period left behind: %q with %d periods, %v; want held with 1", state, periods(stale), err)
+		}
 		exec(`DELETE FROM findings WHERE id = $1`, copied)
 		if n := periods(copied); n != 0 {
 			t.Errorf("the finding is deleted, %d periods stay", n)

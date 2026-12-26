@@ -397,7 +397,11 @@ export function useFlowParts(f: {
     f.released > 0 &&
       t('dashboardKit.flow.partReleased', '{count} no longer held', say(f.released)),
     other > 0 &&
-      t('dashboardKit.flow.partOther', '{count} closed without a lasting fix', say(other)),
+      t(
+        'dashboardKit.flow.partOther',
+        '{count, plural, one {# other closing} other {# other closings}}',
+        { count: other }
+      ),
   ].filter((part) => part !== false)
   const text = [
     t('dashboardKit.flow.partFound', '{count} found', say(f.opened)),

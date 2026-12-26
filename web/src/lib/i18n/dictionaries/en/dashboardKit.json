@@ -83,7 +83,7 @@
   "dashboardKit.flow.partFixed": "{count} fixed",
   "dashboardKit.flow.partFound": "{count} found",
   "dashboardKit.flow.partHeld": "{count} held for a check",
-  "dashboardKit.flow.partOther": "{count} closed without a lasting fix",
+  "dashboardKit.flow.partOther": "{count, plural, one {# other closing} other {# other closings}}",
   "dashboardKit.flow.partReleased": "{count} no longer held",
   "dashboardKit.flow.partReopened": "{count} reopened",
   "dashboardKit.flow.period": "{days, plural, one {# day} other {# days}}",

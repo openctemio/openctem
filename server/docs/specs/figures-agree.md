@@ -30,7 +30,8 @@ It is solved when one fixed set of findings gives one number on the three pages.
   the period began.
 - **R3.** A sentence that states the change says how many findings were found and
   fixed, and, each by its own name and only when there are any, how many were
-  reopened, held for a check, no longer held, and closed without a lasting fix.
+  reopened, held for a check, no longer held, and closed in another way (accepted,
+  a false alarm, gone, or fixed and reopened since).
   A finding that comes back moves the open count on the day it comes back, never
   on the day it was first found.
 - **R4.** A day already stored keeps its count. The first day counted with the new

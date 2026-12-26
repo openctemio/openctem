@@ -73,7 +73,10 @@ BEGIN
         RETURN NULL;
     END IF;
     IF now_held THEN
-        INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from) VALUES (NEW.tenant_id, NEW.id, 'held', NOW());
+        -- A lasting row left behind (a restore with triggers off) must not
+        -- refuse the hold itself.
+        INSERT INTO finding_open_gaps (tenant_id, finding_id, kind, gap_from) VALUES (NEW.tenant_id, NEW.id, 'held', NOW())
+        ON CONFLICT (tenant_id, finding_id) WHERE gap_until IS NULL DO NOTHING;
     END IF;
     RETURN NULL;
 END;
