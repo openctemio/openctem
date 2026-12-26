@@ -26,12 +26,13 @@ export function LastModelChangeSection({ tenantId }: { tenantId: string | undefi
   if (!change) return null
   const p0Label = t('riskScore.modelChange.p0', 'New P0')
   const p0Href = `/findings?${new URLSearchParams({ p0_by_scoring_change: String(change.id), state: 'all' })}`
-  const moves = [
+  const counts: [label: string, n: number, href?: string][] = [
     [t('riskScore.modelChange.raised', 'Findings moved up'), change.findings_raised],
     [p0Label, change.raised_to_p0, p0Href],
     [t('riskScore.modelChange.lowered', 'Findings moved down'), change.findings_lowered],
     [t('riskScore.modelChange.deadlines', 'Due dates moved earlier'), change.deadlines_tightened],
-  ].filter((m): m is [string, number, string?] => Number(m[1]) > 0)
+  ]
+  const moves = counts.filter(([, n]) => n > 0)
   if (moves.length === 0) return null
   const assets = all ? change.assets : change.assets.slice(0, FIRST_ASSETS)
   const more = change.assets_total - change.assets.length
