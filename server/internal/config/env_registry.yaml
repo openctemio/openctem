@@ -186,7 +186,7 @@ vars:
     group: "HTTP server"
     type: duration
     default: "30s"
-    description: "Grace period for in-flight requests on shutdown."
+    description: "Grace period on shutdown for requests in flight, and for the audit events and sensor totals of the last results."
   - name: SERVER_TRUSTED_PROXIES
     component: api
     group: "HTTP server"

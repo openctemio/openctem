@@ -80,7 +80,7 @@ export function FolderDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && requestClose()}>
-      <DialogContent size="md">
+      <DialogContent size="md" guardUnsaved={false}>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>{t('settings.ai.knowledge.folder.title', 'New folder')}</DialogTitle>
@@ -170,7 +170,7 @@ export function FolderDialog({
           </DialogBody>
           <DialogSubmitError message={error} />
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={busy}>
@@ -228,7 +228,7 @@ export function RenameDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && requestClose()}>
-      <DialogContent size="sm">
+      <DialogContent size="sm" guardUnsaved={false}>
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -246,7 +246,7 @@ export function RenameDialog({
           </DialogBody>
           <DialogSubmitError message={error} />
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={busy}>

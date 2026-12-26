@@ -381,6 +381,7 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
+                      role="searchbox"
                       placeholder={t('org.roleSheet.searchPlaceholder', 'Search permissions...')}
                       aria-label={t('org.roleSheet.searchLabel', 'Search permissions')}
                       value={searchQuery}
