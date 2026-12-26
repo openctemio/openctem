@@ -426,8 +426,9 @@ active member with `findings:write` and `ai_triage:trigger`, the finding in thei
 data scope, its pentest campaign open to them. If that no longer holds, or cannot
 be read, nothing is filed: the result stays a suggestion and the card says why
 (`not_filed`: `requester_rights`, `rights_not_checked`). A pentest finding never
-gets such a request (`pentest`): it is decided in its campaign. An automatic run
-has no person to check.
+gets such a request (`pentest`): it is decided in its campaign. A run of automatic
+triage has no person to check; one an automation asked for is checked for the person the
+automation acts as ([automation-ai-step.md](../specs/automation-ai-step.md)).
 
 What an administrator can turn off is read again at the same moment, because the
 model takes its time: AI of the organization, the module, the use case and its
