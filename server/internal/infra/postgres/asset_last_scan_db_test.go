@@ -131,10 +131,15 @@ func TestAssetLastScan_EveryTraceAndNothingElse(t *testing.T) {
 		if m, err := c.count(ctx, a, nil, ids); err != nil || m[c.id] != len(never) {
 			t.Errorf("%s: never scanned %v (%v), want %d", c.name, m, err, len(never))
 		}
-		if m, err := c.count(ctx, b, nil, ids); err != nil || len(m) != 0 {
-			t.Errorf("%s: another organization reads %v (%v)", c.name, m, err)
+		if m, err := c.count(ctx, a, nil, nil); err != nil || len(m) != 1 || m[c.id] != len(never) {
+			t.Errorf("%s: never scanned in all of them %v (%v), want %d", c.name, m, err, len(never))
 		}
-		if m, err := c.count(ctx, a, &shared.DataScope{TenantID: a, UserID: shared.NewID()}, ids); err != nil || m[c.id] != 0 {
+		for _, only := range [][]shared.ID{ids, nil} {
+			if m, err := c.count(ctx, b, nil, only); err != nil || len(m) != 0 {
+				t.Errorf("%s: another organization reads %v (%v)", c.name, m, err)
+			}
+		}
+		if m, err := c.count(ctx, a, &shared.DataScope{TenantID: a, UserID: shared.NewID()}, ids); err != nil || len(m) != 0 {
 			t.Errorf("%s: a member without scope counts %v (%v)", c.name, m, err)
 		}
 	}

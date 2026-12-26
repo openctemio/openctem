@@ -72,6 +72,7 @@
   "ticketMapping.direction.out": "{product} to Jira",
   "ticketMapping.editor.checkAgain": "Check again",
   "ticketMapping.editor.checkFailed": "Could not check against the Jira project. There may be problems not shown here.",
+  "ticketMapping.editor.checkFailedEarlier": "Could not check against the Jira project. The problems below are from before.",
   "ticketMapping.editor.checkingJira": "Checking against the Jira project…",
   "ticketMapping.editor.delete": "Delete",
   "ticketMapping.editor.discard": "Discard draft",

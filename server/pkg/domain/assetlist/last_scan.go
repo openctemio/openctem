@@ -37,6 +37,7 @@ func activeFreshnessClasses() string {
 // the FROM ... WHERE that selects the asset's rows (alias A.).
 type lastScanSource struct{ at, from string }
 
+// lastScanSources lists them, the findings last (LastScanSQL).
 func lastScanSources() []lastScanSource {
 	repo := "A.asset_type = '" + string(asset.AssetTypeRepository) + "' AND "
 	return []lastScanSource{
@@ -57,14 +58,16 @@ func lastScanSources() []lastScanSource {
 }
 
 // LastScanSQL is when the asset (an assets alias) was last scanned, NULL
-// when it never was.
+// when it never was. The findings come last and are read only when no other
+// trace gives a time: one asset can hold a hundred thousand of them.
 func LastScanSQL(a string) string {
 	src := lastScanSources()
 	parts := make([]string, len(src))
 	for i, s := range src {
 		parts[i] = "(SELECT MAX(" + s.at + ") FROM " + s.from + ")"
 	}
-	return strings.ReplaceAll("GREATEST("+strings.Join(parts, ",\n\t\t")+")", "A.", a+".")
+	last := len(parts) - 1
+	return strings.ReplaceAll("COALESCE(GREATEST("+strings.Join(parts[:last], ",\n\t\t")+"),\n\t\t"+parts[last]+")", "A.", a+".")
 }
 
 // NeverScannedSQL is LastScanSQL IS NULL, stopping at the first trace.

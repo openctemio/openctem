@@ -1,6 +1,7 @@
 'use client'
 
 import { groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
 import { AssetsSectionTabs } from '@/features/assets/components/assets-section-tabs'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -214,15 +215,20 @@ export default function AssetGroupsPage() {
   // Fetch data
   // The server searches (name, description, tags) across every group.
   const {
-    data: groups,
+    data: loadedGroups,
     total: groupsTotal,
     truncated,
     cap,
     isLoading,
     isError,
     error: listError,
-    mutate: refreshData,
+    mutate: refreshList,
   } = useAllAssetGroups({ filters: searchFilters })
+  const { rows: groups, refresh: refreshScans } = useNeverScanned('asset-groups', loadedGroups)
+  const refreshData = () => {
+    refreshList()
+    refreshScans()
+  }
   const fetchedGroups = groups
 
   const exportFields = useMemo(() => assetGroupExportFields(t), [t])
@@ -1014,7 +1020,7 @@ export default function AssetGroupsPage() {
 
       {/* Quick View Sheet */}
       <GroupQuickView
-        group={viewGroup}
+        group={viewGroup && (groups.find((g) => g.id === viewGroup.id) ?? viewGroup)}
         onClose={() => setViewGroup(null)}
         onEdit={setEditGroup}
         onDelete={setDeleteGroup}

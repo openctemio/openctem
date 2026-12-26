@@ -72,6 +72,7 @@
   "ticketMapping.direction.out": "{product} sang Jira",
   "ticketMapping.editor.checkAgain": "Kiểm tra lại",
   "ticketMapping.editor.checkFailed": "Không kiểm tra được với dự án Jira. Có thể còn vấn đề chưa hiện ở đây.",
+  "ticketMapping.editor.checkFailedEarlier": "Không kiểm tra được với dự án Jira. Các vấn đề dưới đây là của lần kiểm tra trước.",
   "ticketMapping.editor.checkingJira": "Đang kiểm tra với dự án Jira…",
   "ticketMapping.editor.delete": "Xóa",
   "ticketMapping.editor.discard": "Bỏ bản nháp",

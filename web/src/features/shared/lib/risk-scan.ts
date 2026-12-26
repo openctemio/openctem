@@ -14,6 +14,8 @@ export type RiskScan =
   | { kind: 'partly'; count: number }
   /** There are open findings: the score is below 1, not "none". */
   | { kind: 'open' }
+  /** The scans of the group's assets are still being read. */
+  | { kind: 'pending' }
   /** The answer is not known here: claim nothing. */
   | { kind: 'unknown' }
   /** The score comes from the reported components themselves, not a scan. */
@@ -32,11 +34,12 @@ export function assetRiskScan(a: {
 /** The scan state of a group or a business unit, from its counts. */
 export function groupRiskScan(g: {
   neverScanned?: number
+  neverScannedPending?: boolean
   assetCount: number
   findingCount?: number
 }): RiskScan {
   if ((g.findingCount ?? 0) > 0) return { kind: 'open' }
-  if (g.neverScanned === undefined) return { kind: 'unknown' }
+  if (g.neverScanned === undefined) return { kind: g.neverScannedPending ? 'pending' : 'unknown' }
   if (g.neverScanned === 0) return { kind: 'allScanned' }
   return g.neverScanned >= g.assetCount
     ? { kind: 'never' }

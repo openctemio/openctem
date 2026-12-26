@@ -112,31 +112,32 @@ export function addedByLevel(
 /** What the problems list may claim: nothing before a check answered. */
 export type CheckState = 'checking' | 'done' | 'failed'
 
-export function IssueList({
-  issues,
-  onRemoveRow,
-  onMapField,
-  onFixBlocked,
-  canUseTemplate,
-  check = 'done',
-  onCheckAgain,
-}: IssueListProps) {
+export function IssueList({ issues, check = 'done', onCheckAgain, ...fixes }: IssueListProps) {
+  const { onRemoveRow, onMapField, onFixBlocked, canUseTemplate } = fixes
   const { t, locale } = useTranslation()
   if (check === 'failed') {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-sm text-warning" role="alert">
-        <TriangleAlert className="h-4 w-4" aria-hidden />
-        <span>
-          {t(
-            'ticketMapping.editor.checkFailed',
-            'Could not check against the Jira project. There may be problems not shown here.'
+      <div className="grid gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-warning" role="alert">
+          <TriangleAlert className="h-4 w-4" aria-hidden />
+          <span>
+            {issues.length > 0
+              ? t(
+                  'ticketMapping.editor.checkFailedEarlier',
+                  'Could not check against the Jira project. The problems below are from before.'
+                )
+              : t(
+                  'ticketMapping.editor.checkFailed',
+                  'Could not check against the Jira project. There may be problems not shown here.'
+                )}
+          </span>
+          {onCheckAgain && (
+            <Button variant="outline" size="sm" onClick={onCheckAgain}>
+              {t('ticketMapping.editor.checkAgain', 'Check again')}
+            </Button>
           )}
-        </span>
-        {onCheckAgain && (
-          <Button variant="outline" size="sm" onClick={onCheckAgain}>
-            {t('ticketMapping.editor.checkAgain', 'Check again')}
-          </Button>
-        )}
+        </div>
+        {issues.length > 0 && <IssueList issues={issues} {...fixes} />}
       </div>
     )
   }
@@ -286,8 +287,8 @@ export function MappingEditor({ id }: { id: string }) {
         setFieldStates(res.field_states ?? [])
         setCheckState('done')
       } catch {
-        // The editor still works without the check, but what an earlier check
-        // found is not about this spec: say that nothing was checked.
+        // The editor still works without the check: say that it failed, and
+        // keep what an earlier check found on screen.
         if (seq === checkSeq.current) setCheckState('failed')
       } finally {
         if (seq === checkSeq.current) setChecking(false)

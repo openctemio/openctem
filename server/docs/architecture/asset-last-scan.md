@@ -33,10 +33,14 @@ person worked on the asset.
 - `last_scan` on an asset (inventory list, asset, members of an asset group):
   `{"at": "<time>"}`, `{"at": null}` when no scan reached it, and absent when it
   could not be read. It is read in one query per page, for assets the caller
-  already passed the data scope for.
-- `never_scanned` on an asset group and a business unit: how many of the assets
-  **the caller may see** in it were never scanned. Sent only where the risk
-  score is 0, since only there does it change what the score means.
+  already passed the data scope for. The findings are read only for an asset
+  without any other trace: one asset can hold a hundred thousand of them. So
+  the time can be a little older than the newest finding, never missing.
+- `GET /asset-groups/never-scanned` (`?id=` for one group) and
+  `GET /business-units/never-scanned`: `{"counts": {"<id>": n}}`, how many of
+  the assets **the caller may see** in it were never scanned. A request of its
+  own, because it looks at every member (about a second for 200,000), so the
+  lists do not wait for it. An id the caller may not see is left out.
 - `scanned` on the exposure statistics: whether any scan or report reached the
   organization yet. Absent when it could not be read.
 
@@ -52,4 +56,5 @@ behind it:
 | Never scanned | "Not scanned yet" |
 | Group with some members never scanned | "{count} not scanned yet" |
 | Open findings, score below 1 | "Under 1" |
-| The answer could not be read | "None known" |
+| The counts of a group are still being read | "Not known yet" |
+| The answer could not be read, or the page does not ask for it (Business impact) | "None known" |

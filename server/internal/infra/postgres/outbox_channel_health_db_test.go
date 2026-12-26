@@ -61,12 +61,28 @@ func TestUndeliveredByChannel(t *testing.T) {
 	gone.Abandon(now, outbox.AbandonedReason)
 	entry(a, true, gone)
 
+	// Failed, worked, failed again: only what came after the last success.
+	const again = "44444444-4444-4444-4444-444444444444"
+	for i, msg := range []string{"old", "", "status 503", "status 504"} {
+		at := now.Add(time.Duration(i-4) * time.Hour)
+		d := failedAt(again, at, msg)
+		d.Status, d.NextAttemptAt = outbox.DeliveryDead, nil
+		if msg == "" {
+			d = outbox.NewChannelDelivery(again, "c", "slack")
+			d.RecordSuccess(at, "m")
+		}
+		entry(a, true, d)
+	}
+
 	got, err := repo.UndeliveredByChannel(ctx, a, now.Add(-outbox.UndeliveredWindow))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[broken].Count != 2 || got[broken].LastError != "status 404" || !got[broken].LastAt.Equal(now.Add(-time.Hour)) {
-		t.Errorf("undelivered = %+v, want 2 on the broken channel only", got)
+	if len(got) != 2 || got[again].Count != 2 || got[again].LastError != "status 504" || !got[again].LastAt.Equal(now.Add(-time.Hour)) {
+		t.Errorf("undelivered = %+v, want 2 after the last success on the channel that failed again", got)
+	}
+	if got[broken].Count != 2 || got[broken].LastError != "status 404" || !got[broken].LastAt.Equal(now.Add(-time.Hour)) {
+		t.Errorf("undelivered = %+v, want 2 on the broken channel", got)
 	}
 	if other, err := repo.UndeliveredByChannel(ctx, b, now.Add(-outbox.UndeliveredWindow)); err != nil || len(other) != 0 {
 		t.Errorf("another organization reads %+v (%v)", other, err)

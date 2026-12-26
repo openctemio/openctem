@@ -36,8 +36,9 @@ export interface AssetGroup {
 
   // Risk metrics
   riskScore: number
-  /** Assets no scan reached yet; only with a score of 0, absent = not known. */
+  /** Assets no scan reached yet (useNeverScanned); absent = not known. */
   neverScanned?: number
+  neverScannedPending?: boolean
   findingCount: number
 
   // Timestamps

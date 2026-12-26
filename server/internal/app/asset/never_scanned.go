@@ -2,6 +2,8 @@ package asset
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -19,44 +21,38 @@ func (s *AssetGroupService) SetNeverScanned(r NeverScannedReader) { s.scans = r 
 // SetNeverScanned wires the reader.
 func (s *BusinessUnitService) SetNeverScanned(r NeverScannedReader) { s.scans = r }
 
+var errNoScanReader = errors.New("never scanned: no reader")
+
 // NeverScanned counts, per group, the caller's assets in it that were never
-// scanned. nil when it cannot be told: the caller then says so instead of
-// calling the group fine.
-func (s *AssetGroupService) NeverScanned(ctx context.Context, tenantIDStr string, ids []shared.ID) map[shared.ID]int {
-	if s.scans == nil || len(ids) == 0 {
-		return nil
-	}
+// scanned: the groups in ids, or all of them. An error is told to the caller,
+// who then says "not known" instead of calling the group fine.
+func (s *AssetGroupService) NeverScanned(ctx context.Context, tenantIDStr string, ids ...shared.ID) (map[shared.ID]int, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	if s.scans == nil {
+		return nil, errNoScanReader
 	}
 	scope, err := s.dataScope.Resolve(ctx, tenantID)
-	if err == nil {
-		var m map[shared.ID]int
-		if m, err = s.scans.NeverScannedInGroups(ctx, tenantID, scope, ids); err == nil {
-			return m
-		}
+	if err != nil {
+		return nil, err
 	}
-	s.logger.Warn("assets never scanned not counted for groups", "error", err)
-	return nil
+	return s.scans.NeverScannedInGroups(ctx, tenantID, scope, ids)
 }
 
 // NeverScanned is AssetGroupService.NeverScanned for business units.
-func (s *BusinessUnitService) NeverScanned(ctx context.Context, tenantIDStr string, ids []shared.ID) map[shared.ID]int {
-	if s.scans == nil || len(ids) == 0 {
-		return nil
-	}
+func (s *BusinessUnitService) NeverScanned(ctx context.Context, tenantIDStr string, ids ...shared.ID) (map[shared.ID]int, error) {
 	tenantID, err := shared.IDFromString(tenantIDStr)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	if s.scans == nil {
+		return nil, errNoScanReader
 	}
 	scope, err := s.resolveScope(ctx, tenantID)
-	if err == nil {
-		var m map[shared.ID]int
-		if m, err = s.scans.NeverScannedInUnits(ctx, tenantID, scope, ids); err == nil {
-			return m
-		}
+	if err != nil {
+		return nil, err
 	}
-	s.logger.Warn("assets never scanned not counted for business units", "error", err)
-	return nil
+	return s.scans.NeverScannedInUnits(ctx, tenantID, scope, ids)
 }

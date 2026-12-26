@@ -56,7 +56,6 @@ export function transformApiAssetGroup(api: ApiAssetGroup): AssetGroup {
 
     // Risk metrics
     riskScore: api.risk_score ?? 0,
-    neverScanned: api.never_scanned,
     findingCount: api.finding_count ?? 0,
 
     // Timestamps

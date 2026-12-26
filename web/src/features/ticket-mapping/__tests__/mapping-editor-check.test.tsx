@@ -157,6 +157,23 @@ describe('MappingEditor check', () => {
     expect(screen.queryByText(/Could not check against/)).toBeNull()
   })
 
+  it('keeps the problems of an earlier check listed when a later one fails', async () => {
+    const problem = {
+      severity: 'error' as const,
+      code: 'unknown_option',
+      message: 'value "Blocker" is not an option',
+    }
+    api.verify.mockResolvedValueOnce({ issues: [problem], field_states: [] })
+    const user = userEvent.setup()
+    render(<MappingEditor id="mp1" />)
+    const before = (await screen.findByRole('list', { name: 'Problems' })).textContent
+    api.verify.mockRejectedValue(new Error('Jira answered 502'))
+    await user.click(screen.getByRole('button', { name: 'Suggest rows' }))
+    expect(await screen.findByText(/The problems below are from before/)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Problems' })).toHaveTextContent(before!)
+    expect(screen.queryByText(/No problems found/)).toBeNull()
+  })
+
   it('claims nothing while the first check runs', async () => {
     api.verify.mockReturnValue(new Promise(() => {}))
     render(<MappingEditor id="mp1" />)

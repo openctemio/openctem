@@ -12,7 +12,6 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/businessunit"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -52,7 +51,6 @@ func (h *BusinessUnitHandler) List(w http.ResponseWriter, r *http.Request) {
 	for _, bu := range result.Data {
 		resp = append(resp, toBUResp(bu))
 	}
-	h.addNeverScanned(r, tenantID, resp)
 	writeJSON(w, http.StatusOK, pagination.NewResult(resp, result.Total, page))
 }
 
@@ -87,30 +85,18 @@ func (h *BusinessUnitHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err)
 		return
 	}
-	resp := []BUResponse{toBUResp(bu)}
-	h.addNeverScanned(r, tenantID, resp)
-	writeJSON(w, http.StatusOK, resp[0])
+	writeJSON(w, http.StatusOK, toBUResp(bu))
 }
 
-// addNeverScanned fills NeverScanned on the units with a risk score of 0:
-// only there does it change what the score means.
-func (h *BusinessUnitHandler) addNeverScanned(r *http.Request, tenantID string, units []BUResponse) {
-	var ids []shared.ID
-	for _, u := range units {
-		if id, err := shared.IDFromString(u.ID); err == nil && u.AvgRiskScore == 0 && u.AssetCount > 0 {
-			ids = append(ids, id)
-		}
-	}
-	counts := h.service.NeverScanned(r.Context(), tenantID, ids)
-	if counts == nil {
+// GetNeverScanned counts, per business unit, the assets no scan reached yet:
+// AssetGroupHandler.GetNeverScanned for units.
+func (h *BusinessUnitHandler) GetNeverScanned(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.NeverScanned(r.Context(), middleware.MustGetTenantID(r.Context()))
+	if err != nil {
+		h.handleError(w, err)
 		return
 	}
-	for i := range units {
-		id, err := shared.IDFromString(units[i].ID)
-		if n, ok := counts[id]; err == nil && ok {
-			units[i].NeverScanned = &n
-		}
-	}
+	writeNeverScanned(w, counts)
 }
 
 // Update updates a business unit.
@@ -216,20 +202,17 @@ type CreateBURequest struct {
 }
 
 type BUResponse struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	Description   string  `json:"description"`
-	OwnerName     string  `json:"owner_name,omitempty"`
-	OwnerEmail    string  `json:"owner_email,omitempty"`
-	Criticality   string  `json:"criticality"`
-	RiskTolerance string  `json:"risk_tolerance"`
-	ParentID      *string `json:"parent_id"`
-	AssetCount    int     `json:"asset_count"`
-	FindingCount  int     `json:"finding_count"`
-	AvgRiskScore  float64 `json:"avg_risk_score"`
-	// NeverScanned is how many of the unit's assets no scan reached yet;
-	// only on a unit whose avg_risk_score is 0, absent when not known.
-	NeverScanned         *int      `json:"never_scanned,omitempty"`
+	ID                   string    `json:"id"`
+	Name                 string    `json:"name"`
+	Description          string    `json:"description"`
+	OwnerName            string    `json:"owner_name,omitempty"`
+	OwnerEmail           string    `json:"owner_email,omitempty"`
+	Criticality          string    `json:"criticality"`
+	RiskTolerance        string    `json:"risk_tolerance"`
+	ParentID             *string   `json:"parent_id"`
+	AssetCount           int       `json:"asset_count"`
+	FindingCount         int       `json:"finding_count"`
+	AvgRiskScore         float64   `json:"avg_risk_score"`
 	CriticalFindingCount int       `json:"critical_finding_count"`
 	Tags                 []string  `json:"tags"`
 	CreatedAt            time.Time `json:"created_at"`

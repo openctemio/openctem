@@ -126,7 +126,6 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
           <RiskScoreBadge
             score={Number((row.original.avg_risk_score || 0).toFixed(1))}
             scan={groupRiskScan({
-              neverScanned: row.original.never_scanned,
               assetCount: row.original.asset_count,
               findingCount: row.original.finding_count,
             })}

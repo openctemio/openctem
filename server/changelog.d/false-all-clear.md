@@ -8,5 +8,5 @@
 - External attack surface: "No open external risks" shows only once an external asset is known. Validation coverage shows a failed read as an error.
 - Exposures: an organization that was never scanned reads "Nothing scanned yet".
 - Scans, Runs: failed runs, timed out included, have their own figure. Pending runs moved to the Status filter.
-- API: new optional fields `last_scan` (assets), `never_scanned` (asset groups, business units), `scanned` (exposure statistics), `undelivered` and `delivery_unknown` (integrations), `retrying` (delivery queue statistics).
+- API: new optional fields `last_scan` (assets), `scanned` (exposure statistics), `undelivered` and `delivery_unknown` (integrations), `retrying` (delivery queue statistics). New reads `GET /asset-groups/never-scanned` and `GET /business-units/never-scanned`.
 - Docs: server/docs/architecture/asset-last-scan.md, server/docs/architecture/notification-system.md

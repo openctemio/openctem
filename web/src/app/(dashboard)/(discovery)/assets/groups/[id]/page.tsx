@@ -1,6 +1,7 @@
 'use client'
 
 import { assetRiskScan, groupRiskScan } from '@/features/shared/lib/risk-scan'
+import { useNeverScanned } from '@/features/shared/api/use-never-scanned'
 import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
@@ -143,11 +144,18 @@ function AssetGroupDetailContent({ params }: PageProps) {
 
   // Data fetching with hooks
   const {
-    data: group,
+    data: loadedGroup,
     isLoading: groupLoading,
     error: groupError,
-    mutate: refreshGroup,
+    mutate: refreshLoadedGroup,
   } = useAssetGroup(id)
+  const loadedRows = useMemo(() => (loadedGroup ? [loadedGroup] : []), [loadedGroup])
+  const scans = useNeverScanned('asset-groups', loadedRows, id)
+  const group = scans.rows[0] ?? null
+  const refreshGroup = () => {
+    refreshLoadedGroup()
+    scans.refresh()
+  }
   useBreadcrumbTitle(group?.name)
   // One page of 100 (the API default is 20). A larger group is said to be
   // partial wherever its rows are counted (see `partialNote`).
