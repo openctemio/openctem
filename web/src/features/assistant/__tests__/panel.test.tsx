@@ -121,7 +121,7 @@ describe('assistant panel', () => {
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
   })
 
-  it.each(['no_model', 'ai_off', 'assistant_off'])(
+  it.each(['no_model', 'ai_off', 'assistant_off'] as const)(
     'shows nothing to a member while it is not set up (%s)',
     async (reason) => {
       show({ enabled: false, reason, can_configure: false })
@@ -134,7 +134,7 @@ describe('assistant panel', () => {
   it.each([
     ['ai_off', 'AI is not set up yet', 'Set up AI', '/settings/ai'],
     ['assistant_off', 'Nobody can ask yet', 'Open the settings', '/settings/ai?tab=assistant'],
-  ])(
+  ] as const)(
     'takes an administrator to the settings in one step (%s)',
     async (reason, text, link, href) => {
       show({ enabled: false, reason, can_configure: true, offer_setup: true })
