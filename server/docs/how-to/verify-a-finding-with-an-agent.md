@@ -3,6 +3,9 @@
 An AI agent of your own can read one finding, ask whether it may test the target, and bring its answer back to OpenCTEM. It
 works as you: it sees what you see, and it closes nothing.
 
+This is the detailed form of the first of three ways to [work with your own AI agent](https://docs.openctem.io/user-guide/work-with-your-ai-agent/):
+OpenCTEM and an AI agent, without Jira. That page also covers OpenCTEM with Jira, and Jira without OpenCTEM.
+
 ```mermaid
 sequenceDiagram
     actor P as Person
@@ -108,7 +111,8 @@ A proposal is refused while another one is pending, and for a pentest finding, w
 ## 6. A person decides
 
 - **Comment:** open the link, read the exact text and confirm within 5 minutes. The agent then sends the same comment again, it is added once, and the status stays.
-- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent.
+- **Proposal:** another person approves or rejects it. You cannot approve it, and neither can the agent. If you are alone in the
+  organization, reject the proposal and change the status yourself.
 
 ## Disconnect it
 
