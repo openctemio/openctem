@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -158,5 +158,58 @@ describe('focus after Escape: the caller keeps control', () => {
     await screen.findByRole('menuitem', { name: 'One' })
     await user.keyboard('{Escape}')
     await waitFor(() => expect(document.activeElement).toBe(menu))
+  })
+})
+
+describe('focus after closing: the person has already moved on', () => {
+  // The focus goes back in a timer after the surface has left. On a busy page a
+  // click is handled before that timer.
+  const wait = () => new Promise((r) => setTimeout(r, 30))
+
+  it('a surface opened in the meantime keeps the focus and stays open', async () => {
+    render(
+      <>
+        {['First', 'Second'].map((name) => (
+          <Popover key={name}>
+            <PopoverTrigger>{name}</PopoverTrigger>
+            <PopoverContent aria-label={`${name} panel`}>
+              <button>{`in ${name}`}</button>
+            </PopoverContent>
+          </Popover>
+        ))}
+      </>
+    )
+    const second = screen.getByRole('button', { name: 'Second' })
+    fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'in First' })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'First panel' })).toBeNull()
+    fireEvent.click(second)
+    await wait()
+    expect(screen.getByRole('dialog', { name: 'Second panel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'in Second' })).toHaveFocus()
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(second).toHaveFocus())
+  })
+
+  it('a field focused in the meantime keeps the focus', async () => {
+    render(
+      <>
+        <Popover>
+          <PopoverTrigger>First</PopoverTrigger>
+          <PopoverContent>
+            <button>in First</button>
+          </PopoverContent>
+        </Popover>
+        <input aria-label="Name" />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'in First' })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    screen.getByRole('textbox', { name: 'Name' }).focus()
+    await wait()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
   })
 })
