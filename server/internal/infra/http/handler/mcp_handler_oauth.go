@@ -19,23 +19,31 @@ func (h *MCPHandler) SetResourceMetadataURL(u string) {
 	h.resourceMetadata = u
 }
 
-// writeScopeChallenge answers a call refused for perm with an OAuth step-up
+// writeScopeChallenge answers a call refused for one of perms with an OAuth step-up
 // challenge when that is what would help: the request carries an MCP access
-// token, the user holds perm, and a scope the token lacks covers it. The
+// token, the user holds one of perms, and a scope the token lacks covers it. The
 // client can then ask the person for that scope (MCP authorization, scope
 // challenge handling: 403 with WWW-Authenticate error="insufficient_scope").
 // It reports whether it wrote the response; otherwise the caller answers
 // with the ordinary permission error, because no new scope would change the
 // outcome.
-func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, perm string) bool {
+func (h *MCPHandler) writeScopeChallenge(w http.ResponseWriter, r *http.Request, id json.RawMessage, perms ...string) bool {
 	p := middleware.GetMCPPrincipal(r.Context())
-	if p == nil || h.resourceMetadata == "" || perm == "" {
+	if p == nil || h.resourceMetadata == "" {
 		return false
 	}
-	if !p.HeldAll && !slices.Contains(p.Held, perm) {
-		return false
+	// Only what the person holds counts: no scope would help with the rest.
+	var needed []mcpoauth.Scope
+	for _, perm := range perms {
+		if !p.HeldAll && !slices.Contains(p.Held, perm) {
+			continue
+		}
+		for _, s := range mcpoauth.ScopesFor(perm) {
+			if !slices.Contains(needed, s) {
+				needed = append(needed, s)
+			}
+		}
 	}
-	needed := mcpoauth.ScopesFor(perm)
 	if len(needed) == 0 {
 		return false
 	}

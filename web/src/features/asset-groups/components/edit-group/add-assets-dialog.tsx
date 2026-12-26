@@ -502,6 +502,7 @@ export function AddAssetsDialog({
               <div className="relative pt-3 shrink-0">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 mt-1.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  role="searchbox"
                   placeholder={t('assetGroups.addAssets.search', 'Search assets...')}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}

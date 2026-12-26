@@ -248,6 +248,15 @@ type OwnerSetter interface {
 	SetOwner(ctx context.Context, tenantID, id, ownerID shared.ID) error
 }
 
+// OwnerRefusalMarker remembers that a step was refused because of the owner, so the
+// administrators hear of it once. Optional extension of WorkflowRepository. A change of
+// owner (OwnerSetter) forgets it.
+type OwnerRefusalMarker interface {
+	// MarkOwnerRefused reports true only for the call that set the mark.
+	MarkOwnerRefused(ctx context.Context, tenantID, id shared.ID) (bool, error)
+	ClearOwnerRefused(ctx context.Context, tenantID, id shared.ID) error
+}
+
 // ModeSetter sets an automation's mode (simulate or live) without touching
 // its other columns. Switching to live goes through VersionRepository.Publish.
 type ModeSetter interface {

@@ -401,6 +401,7 @@ export function WizardFrame<S extends string>({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !isLoading && onRequestClose()}>
       <DialogContent
+        guardUnsaved={false}
         size={size}
         className={WIZARD_SURFACE_CLASS}
         onKeyDown={onKeyDown}
