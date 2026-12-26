@@ -280,8 +280,16 @@ test('Cmd+K finds settings pages', { tag: ['@settings', '@smoke'] }, async ({ pa
 // is retried instead of clicked once.
 async function openUserMenuItem(page: Page, name: string | RegExp) {
   await expect(async () => {
-    await page.getByRole('button', { name: 'Open user menu' }).click()
-    await page.getByRole('menuitem', { name }).click({ timeout: 2_000 })
+    // A try that opened the menu but missed its item leaves it open, and an
+    // open sheet hides the button from the accessibility tree.
+    const button = page.getByRole('button', { name: 'Open user menu' })
+    if (!(await button.isVisible())) await page.keyboard.press('Escape')
+    await button.click({ timeout: 2_000 })
+    // On a phone the menu is a bottom sheet, whose rows are links, not menu items.
+    await page
+      .getByRole('menuitem', { name })
+      .or(page.locator('[data-slot="action-sheet-row"]').filter({ hasText: name }))
+      .click({ timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
 }
 

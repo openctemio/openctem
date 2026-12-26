@@ -22,7 +22,8 @@ export function SettingsMenuButton() {
   const menuOutOfSight = isMobile || (isTablet && state === 'collapsed')
   if (!menuOutOfSight || !settingsNavItems.some((i) => i.url === pathname)) return null
   return (
-    <ShellNoticeFrame className="-mb-3 pt-3">
+    // Part of the shell above the page, as its notices are: the page starts after it.
+    <ShellNoticeFrame data-slot="shell-banners" className="-mb-3 pt-3">
       <Button
         variant="ghost"
         aria-haspopup="dialog"
