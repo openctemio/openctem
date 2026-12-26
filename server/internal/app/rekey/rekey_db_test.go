@@ -191,7 +191,11 @@ func seedAll(t *testing.T, db *sql.DB, key string) map[string]string {
 	if err := credential.NewSecretProtector(c, []byte(key)).Seal(shared.MustIDFromString(tenantID), details, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := credential.NewSecretProtector(c, []byte(key)).SealExtra(shared.MustIDFromString(tenantID), details, map[string]any{"pass": "extra-leaked"}, true); err != nil {
+		t.Fatal(err)
+	}
 	plain["exposure_events.details.secret_value_enc"] = "hunter2-leaked"
+	plain["exposure_events.details.extra_enc"] = `{"pass":"extra-leaked"}`
 	raw, _ := json.Marshal(details)
 	exec(`INSERT INTO exposure_events (tenant_id, event_type, title, fingerprint, source, details)
 		VALUES ($1, 'credential_leaked', 'leak', 'fp-rekey', 'test', $2)`, tenantID, raw)
@@ -277,6 +281,7 @@ func readAll(t *testing.T, db *sql.DB, key string) map[string]string {
 		"bounty_programs.sync_token_encrypted":                           `SELECT sync_token_encrypted FROM bounty_programs`,
 		"durable_jobs.payload@invitation_email":                          `SELECT payload FROM durable_jobs WHERE kind = 'invitation_email'`,
 		"exposure_events.details.secret_value_enc":                       `SELECT details->>'secret_value_enc' FROM exposure_events`,
+		"exposure_events.details.extra_enc":                              `SELECT details->>'extra_enc' FROM exposure_events`,
 	} {
 		out[loc] = dec(one(q))
 	}

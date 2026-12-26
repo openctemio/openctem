@@ -140,11 +140,17 @@ type CredentialContextReq struct {
 
 // ImportOptionsRequest represents import options in the request.
 type ImportOptionsRequest struct {
-	DedupStrategy        string `json:"dedup_strategy,omitempty" validate:"omitempty,oneof=skip update upsert"`
-	ReactivateResolved   bool   `json:"reactivate_resolved"`
-	NotifyReactivated    bool   `json:"notify_reactivated"`
-	NotifyNewCritical    bool   `json:"notify_new_critical"`
-	AutoClassifySeverity bool   `json:"auto_classify_severity"`
+	// "update" and "upsert" are older names the API took and read as
+	// update_last_seen.
+	DedupStrategy string `json:"dedup_strategy,omitempty" validate:"omitempty,oneof=skip update_last_seen update_all create_new update upsert"`
+	// ReactivateResolved reopens a resolved credential when a report brings
+	// new evidence; true when left out.
+	ReactivateResolved *bool `json:"reactivate_resolved,omitempty"`
+	// Deprecated: accepted and ignored, an import sends no alert.
+	NotifyReactivated bool `json:"notify_reactivated"`
+	// Deprecated: accepted and ignored, an import sends no alert.
+	NotifyNewCritical    bool `json:"notify_new_critical"`
+	AutoClassifySeverity bool `json:"auto_classify_severity"`
 }
 
 // ImportMetadataRequest represents import metadata in the request.
@@ -239,10 +245,11 @@ func readCSVRecords(r *csv.Reader, max int) ([][]string, error) {
 // @Produce json
 // @Param file formData file true "CSV file"
 // @Param dedup_strategy query string false "Deduplication strategy"
-// @Param reactivate_resolved query bool false "Reactivate resolved credentials"
+// @Param reactivate_resolved query bool false "Reopen a resolved credential when a row brings new evidence"
 // @Success 201 {object} credential.ImportResult
 // @Failure 400 {object} apierror.Error
 // @Failure 401 {object} apierror.Error
+// @Failure 422 {object} apierror.Error "No row could be read; details name each row and the reason"
 // @Router /credentials/import/csv [post]
 func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
@@ -285,6 +292,10 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 
 	// Perform import
 	result, err := h.service.ImportCSV(r.Context(), tenantID, records, options)
+	if rowsErr := (*integration.CSVRowsError)(nil); errors.As(err, &rowsErr) {
+		apierror.ValidationFailed("No row of the file could be read", csvRowDetails(rowsErr.Rows)).WriteJSON(w)
+		return
+	}
 	if err != nil {
 		h.logger.Error("CSV import failed", "error", err)
 		apierror.BadRequest(err.Error()).WriteJSON(w)
@@ -296,6 +307,17 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 	_ = json.NewEncoder(w).Encode(result)
 }
 
+// maxCSVRowDetails bounds the refused rows one error answer lists.
+const maxCSVRowDetails = 50
+
+func csvRowDetails(rows []credential.ImportError) []apierror.ValidationError {
+	out := make([]apierror.ValidationError, 0, min(len(rows), maxCSVRowDetails))
+	for _, r := range rows[:min(len(rows), maxCSVRowDetails)] {
+		out = append(out, apierror.ValidationError{Field: fmt.Sprintf("row %d", r.Row), Message: r.Error})
+	}
+	return out
+}
+
 // List handles GET /api/v1/credentials
 // @Summary List credential leaks
 // @Description List credential leaks with filtering and pagination
@@ -305,7 +327,7 @@ func (h *CredentialImportHandler) ImportCSV(w http.ResponseWriter, r *http.Reque
 // @Param per_page query int false "Page size (max 100)" default(20)
 // @Param severity query string false "Filter by severity (comma-separated)"
 // @Param state query string false "Filter by state (comma-separated)"
-// @Param source query string false "Filter by source (comma-separated)"
+// @Param source query string false "Filter by kind of source, e.g. data_breach (comma-separated)"
 // @Param search query string false "Search in identifier"
 // @Param sort query string false "Sort field (prefix - for desc)"
 // @Success 200 {object} integration.CredentialListResult
@@ -802,7 +824,7 @@ func (h *CredentialImportHandler) toImportRequest(req CredentialImportRequest) (
 		Credentials: credentials,
 		Options: credential.ImportOptions{
 			DedupStrategy:        credential.ParseDedupStrategy(req.Options.DedupStrategy),
-			ReactivateResolved:   req.Options.ReactivateResolved,
+			ReactivateResolved:   req.Options.ReactivateResolved == nil || *req.Options.ReactivateResolved,
 			NotifyReactivated:    req.Options.NotifyReactivated,
 			NotifyNewCritical:    req.Options.NotifyNewCritical,
 			AutoClassifySeverity: req.Options.AutoClassifySeverity,

@@ -70,6 +70,7 @@ const KNOWN_SOURCES = new Set([
   'api_response',
   'ci_cd',
   'code_repository',
+  'combolist',
   'commit_history',
   'config_file',
   'dark_web',
@@ -82,6 +83,7 @@ const KNOWN_SOURCES = new Set([
   'paste_site',
   'phishing',
   'public_bucket',
+  'stealer_log',
   'underground_forum',
 ])
 
@@ -96,6 +98,14 @@ export function credentialSourceLabel(t: TFn, source: string): string {
     KNOWN_SOURCES.has(source) ? `credentials.source.${source}` : 'credentials.source.other',
     'Other'
   )
+}
+
+/** A leak's source in one text: its kind, and its name when it has one. */
+export function credentialSourceText(t: TFn, kind: string, name?: string): string {
+  const label = credentialSourceLabel(t, kind)
+  return name
+    ? t('exposures.source.named', '{kind}: {name}', { kind: label, name: toDisplayText(name, 100) })
+    : label
 }
 
 export function credentialStatusLabel(t: TFn, status: CredentialStatus): string {
@@ -259,7 +269,9 @@ export function CredentialPhoneCard({
   const user = toDisplayText(item.metadata.username, 200)
   const facts = [
     credentialTypeLabel(t, item.metadata.credentialType),
-    item.metadata.source ? credentialSourceLabel(t, item.metadata.source) : null,
+    item.metadata.source
+      ? credentialSourceText(t, item.metadata.source, item.metadata.sourceName)
+      : null,
   ].filter(Boolean)
   const leakDate = item.metadata.leakDate
   const recent = !!leakDate && daysSince(leakDate) <= RECENT_DAYS
