@@ -4,4 +4,4 @@
 - The skills can be downloaded there as a zip file. They are part of the server, so this works without internet access.
 - An application without the skills reads them over the connection: the new tool `get_guide`, or the MCP prompts of the same names.
 - The new tool `about_connection` tells an application which organization and person it works for and the server version. It shows no e-mail address and nothing of another organization.
-- Docs: architecture/mcp-server.md, architecture/authorization-matrix.md, specs/agent-skills.md, skills/README.md
+- Docs: server/docs/architecture/mcp-server.md, server/docs/architecture/authorization-matrix.md, server/docs/specs/agent-skills.md, skills/README.md
