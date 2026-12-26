@@ -91,7 +91,9 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
         '[type=number],[type=date],[type=time],[type=month],[type=datetime-local],[type=color],[inputmode=numeric],[class*=w-field-short]'
       const NOT_A_FORM =
         'table,[role=table],[role=grid],[role=search],[role=toolbar],[data-slot=list-toolbar],[data-slot=page-header],[data-slot=pagination],.react-flow'
-      // A label counts: the field beside may hold its value as text.
+      // A label counts (the field beside may hold its value as text); it stands
+      // on the line above the field.
+      const LABEL_LINE = 28
       const CONTENT = `${FIELD},label,button,[role=switch],[role=checkbox],[role=radio],img,svg`
 
       const nameOf = (f: Element) =>
@@ -168,7 +170,7 @@ export async function findFieldEdges(page: Page, scope = 'main'): Promise<FieldE
             return (
               (r.left >= box.right - 1 || (!toTheEnd && r.right <= box.left + 1)) &&
               r.top < box.bottom - 2 &&
-              r.bottom > box.top + 2
+              r.bottom > box.top + (c.matches('label') ? -LABEL_LINE : 2)
             )
           })
         const length = Math.round((framed(box.el) ? box.el : f).getBoundingClientRect().width)
