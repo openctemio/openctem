@@ -355,7 +355,8 @@ export default function ScanWorkflowsPage() {
     setIsFormOpen(false)
   }
   // Escape, a click outside, the X and Cancel ask before dropping what was
-  // typed; a save closes at once.
+  // changed; a save closes at once. Cancel asks too: the panel holds the whole
+  // step editor (web/docs/ui/design-principles.md).
   const formDirty = useRef(false)
   const setFormDirty = useCallback((dirty: boolean) => {
     formDirty.current = dirty

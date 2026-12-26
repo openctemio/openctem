@@ -75,7 +75,7 @@ Before a change to many things the page says how many it touches. What can be un
 offers Undo. An error says how to fix it. Nothing typed is ever lost. A second
 check of identity comes only where the risk is real.
 
-Escape, a click outside and the X ask first, and only when something was typed; Cancel is a decision and closes at once.
+Escape, a click outside and the X ask first, and only when something was typed; Cancel is a decision and closes at once. The exception is an editor of a whole layout or a list of steps (the dashboard editor, the workflow form): there Cancel asks when something was changed, because one click would drop a long piece of work.
 
 _Ask: what happens to a person who clicks the wrong thing here?_
 

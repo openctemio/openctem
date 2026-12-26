@@ -19,7 +19,8 @@
  *   </FormDialog>
  *
  * Closing by X, Escape or a click outside asks before typed text is dropped.
- * With `dirty` (the form knows of changes no field shows) Cancel asks too. While `submitting`, the dialog cannot be closed.
+ * Cancel is a decision: it closes at once. While `submitting`, the dialog cannot
+ * be closed.
  */
 
 import { useId, useRef, type FormEvent, type ReactNode } from 'react'
@@ -76,7 +77,7 @@ export interface FormDialogProps {
   /** At the start of the footer row (a secondary action such as "Test"). */
   footerStart?: ReactNode
   /**
-   * Unsaved changes exist: closing asks first. Left out, the fields on screen
+   * Unsaved changes exist: X, Escape and a click outside ask first. Left out, the fields on screen
    * answer (typed text counts; a choice or a chip does not).
    */
   dirty?: boolean
@@ -142,7 +143,7 @@ export function FormDialog({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={dirty === undefined ? () => onOpenChange(false) : requestClose}
+                onClick={() => onOpenChange(false)}
                 disabled={submitting}
               >
                 {cancelLabel ?? t('common.cancel')}
