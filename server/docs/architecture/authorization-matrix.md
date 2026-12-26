@@ -835,13 +835,15 @@ the billing page in the UI.
 | `GET /api/v1/credentials` · `/{id}` · `/{id}/related` · `/identities` · `/identities/{identity}/exposures` · `/stats` | `findings:credentials:read` |
 | `POST /api/v1/credentials/import` · `/import/csv` · `/{id}/resolve` · `/reactivate` | `findings:credentials:write` |
 | `POST /api/v1/credentials/{id}/accept` · `/{id}/false-positive` · `/{id}/disposition/reject` | `findings:credentials:write` **and** `findings:approve` (same dispositions and the same four-eyes rule as the exposure routes) |
-| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited |
+| `POST /api/v1/credentials/{id}/reveal` | `findings:credentials:reveal` + **step-up**; audited; 20 per person in 10 minutes |
 
 > **The leaked secret is reveal-only.** Read endpoints (here and under
 > `/api/v1/exposures`) return `secret_masked` and `secret_fingerprint` (a
 > keyed HMAC), never the plaintext. `findings:credentials:reveal` is held by
-> owner and admin only (migration `000232`); viewer and member read the
-> masked value. Every reveal writes `credential.revealed` to the audit log
+> owner and admin by default (migration `000232`) and can be given to custom
+> roles. Member and Viewer hold none of the three. The exposure register leaves
+> leaked accounts out without `findings:credentials:read` and does not change
+> them without `findings:credentials:write`. Every reveal writes `credential.revealed` to the audit log
 > before the secret is returned, and the call answers 503 if the audit event
 > cannot be written. At rest the secret is AES-256-GCM encrypted with
 > `APP_ENCRYPTION_KEY` (`details.secret_value_enc`); the server seals legacy
