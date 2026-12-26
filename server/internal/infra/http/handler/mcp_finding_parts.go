@@ -65,7 +65,6 @@ type mcpTicketReader interface {
 // nil makes its part answer that it is not available.
 func (h *MCPHandler) SetWorkReaders(r MCPWorkReaders, webBase string) {
 	h.work = r
-	h.tools = append(h.tools, h.buildTaskTools()...)
 	h.webBase = strings.TrimRight(webBase, "/")
 }
 
