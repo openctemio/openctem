@@ -124,7 +124,7 @@
   "settings.ai.dataPolicy": "Pentest findings follow your AI data policy: a campaign above your TLP limit for AI (Settings > AI assistants (MCP), Policy), or with AI turned off by its lead, is never sent.",
   "settings.ai.dataSent": "For each analysis, by default: the finding’s title, description, severity and score, source and tool, file path, CVE, CWE and OWASP ids, and whether the asset is internet-facing. The code snippet is sent only where a use case allows restricted data (Use cases tab). Detected secrets are masked before they are stored.",
   "settings.ai.dataTitle": "What is sent",
-  "settings.ai.description": "Decide what this organization may send to an AI provider.",
+  "settings.ai.description": "Choose the provider, the data it receives and the limits.",
   "settings.ai.evidence.confirm": "Send what scanners recorded?",
   "settings.ai.evidence.confirmDesc": "Requests, answers, tool output and package versions go to {address}, masked as you set and without login data.",
   "settings.ai.evidence.label": "Send what scanners recorded",

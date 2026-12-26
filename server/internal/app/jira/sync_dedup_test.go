@@ -30,7 +30,7 @@ func (c *stubCreateClient) GetIssueStatus(_ context.Context, _ string) (string, 
 	return "", nil
 }
 func (c *stubCreateClient) TransitionToStatus(_ context.Context, _, _, _ string) error { return nil }
-func (c *stubCreateClient) AddComment(_ context.Context, _, _ string) error            { return nil }
+func (c *stubCreateClient) AddComment(_ context.Context, _, _ string) (string, error)  { return "", nil }
 func (c *stubCreateClient) ListProjects(_ context.Context) ([]ProjectRef, error)       { return nil, nil }
 
 // stubFindingRepo implements only the two methods CreateTicketFromFinding uses;

@@ -118,7 +118,7 @@ export default function AISettingsPage() {
           title={t('settings.ai.title', 'AI')}
           description={t(
             'settings.ai.description',
-            'Decide what this organization may send to an AI provider.'
+            'Choose the provider, the data it receives and the limits.'
           )}
         />
 

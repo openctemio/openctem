@@ -114,7 +114,7 @@ export function Answer({
   const needs = message.steps.find((s) => s.needs)?.needs
   if (needs)
     return (
-      <Card title={t('assistant.card.permission.title', 'You do not have access to this')}>
+      <Card title={t('assistant.card.permission.title', 'You cannot open this')}>
         <p className="text-muted-foreground">
           {describePermissionDenied({ missing_permissions: [needs] }, t)}
         </p>

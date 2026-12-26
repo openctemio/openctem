@@ -146,7 +146,7 @@ export function AssistantSettingsCard({
         <CardDescription>
           {t(
             'assistant.settings.description',
-            'Members ask questions about their data and the product. It reads only what the person asking can open, and changes nothing.'
+            'Answers members from what each of them can open, and changes nothing.'
           )}
         </CardDescription>
       </CardHeader>
@@ -210,9 +210,12 @@ export function AssistantSettingsCard({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
+          {t('assistant.settings.limitHint', 'Per person; 0 is unlimited.')}
+        </p>
+        <p className="text-xs text-muted-foreground">
           {t(
-            'assistant.settings.limitHint',
-            'Per person; 0 is unlimited. Conversations are private to each person, administrators included.'
+            'assistant.settings.privateHint',
+            'Conversations stay private, from administrators too.'
           )}
         </p>
         <FieldError

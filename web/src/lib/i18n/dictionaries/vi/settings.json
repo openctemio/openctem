@@ -124,7 +124,7 @@
   "settings.ai.dataPolicy": "Phát hiện pentest tuân theo chính sách dữ liệu AI của bạn: chiến dịch vượt giới hạn TLP cho AI (Cài đặt > Trợ lý AI (MCP), Chính sách), hoặc bị trưởng nhóm tắt AI, không bao giờ được gửi.",
   "settings.ai.dataSent": "Mỗi lần phân tích, theo mặc định: tiêu đề, mô tả, mức độ nghiêm trọng và điểm, nguồn và công cụ, đường dẫn tệp, mã CVE, CWE và OWASP của phát hiện, và tài sản có tiếp xúc Internet hay không. Đoạn mã chỉ được gửi khi một trường hợp sử dụng cho phép dữ liệu hạn chế (thẻ Trường hợp sử dụng). Bí mật được phát hiện sẽ được che trước khi lưu.",
   "settings.ai.dataTitle": "Những gì được gửi",
-  "settings.ai.description": "Quyết định tổ chức này được gửi gì tới nhà cung cấp AI.",
+  "settings.ai.description": "Chọn nhà cung cấp, dữ liệu được gửi và giới hạn.",
   "settings.ai.evidence.confirm": "Gửi những gì công cụ quét đã ghi lại?",
   "settings.ai.evidence.confirmDesc": "Yêu cầu, phản hồi, kết quả của công cụ và phiên bản gói được gửi đến {address}, đã che theo thiết lập và bỏ dữ liệu đăng nhập.",
   "settings.ai.evidence.label": "Gửi những gì công cụ quét đã ghi lại",

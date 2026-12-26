@@ -349,13 +349,11 @@ describe('assistant panel', () => {
       .mockResolvedValueOnce(Response.json({ code: 'ASSISTANT_BUDGET_USED' }, { status: 409 }))
       .mockResolvedValueOnce(Response.json({ code: 'ASSISTANT_LIMIT_REACHED' }, { status: 429 }))
     send('first one')
-    await waitFor(() =>
-      expect(panel.textContent).toContain('AI budget of your organization is used up')
-    )
+    await waitFor(() => expect(panel.textContent).toContain('AI budget is used up'))
     send('second one')
     await waitFor(() => expect(panel.textContent).toContain('reached your question limit'))
     expect(panel.textContent).toMatch(
-      /first one.*AI budget of your organization is used up.*second one.*reached your question limit/
+      /first one.*AI budget is used up.*second one.*reached your question limit/
     )
   })
 
@@ -494,7 +492,7 @@ describe('assistant panel', () => {
     )
     expect(panel.textContent).toContain('my question')
     expect(panel.textContent).toMatch(
-      /budget of your organization is used up.*It starts again on (January 1|December 31)\./
+      /budget is used up.*It starts again on (January 1|December 31)\./
     )
     expect(within(panel).getByRole('link', { name: 'AI limits' }).getAttribute('href')).toBe(
       '/settings/ai?tab=limits'
@@ -562,7 +560,7 @@ describe('assistant panel', () => {
       />
     )
     expect(answer.container.textContent).toMatch(
-      /You do not have access to this.*You need the permission.*scans.*Ask an owner or administrator/i
+      /You cannot open this.*You need the permission.*scans.*Ask an owner or administrator/i
     )
     expect(answer.container.textContent).not.toMatch(/scans:read|no scans|there are/i)
   })
@@ -599,7 +597,7 @@ describe('assistant panel', () => {
     ['provider_error', false, 'The AI service did not answer', 'does not count'],
     ['provider_refused', false, 'The AI service refused this question', 'does not count'],
     ['timeout', false, 'The answer took too long', 'does not count'],
-    ['unreadable_reply', false, 'gave no usable answer', 'does not count'],
+    ['unreadable_reply', false, 'answer was not usable', 'does not count'],
     ['too_many_steps', true, 'needs too many steps', 'counts against'],
     ['too_many_records', true, 'uses too many records', 'counts against'],
     ['access_changed', false, 'Your access changed', 'does not count'],
@@ -654,7 +652,7 @@ describe('assistant panel', () => {
     )
     await waitFor(() => expect(csrfFetch).toHaveBeenCalledTimes(3), { timeout: 3000 })
     await waitFor(() => expect(panel.textContent).toContain('Too many answers'))
-    expect(panel.textContent).not.toContain('already being written')
+    expect(panel.textContent).not.toContain('still being written')
   })
 
   it('has the question back after a reload, for the same person only', async () => {
