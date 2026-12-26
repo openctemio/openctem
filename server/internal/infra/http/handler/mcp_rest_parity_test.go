@@ -178,8 +178,8 @@ func TestMCPToolsAndPromptsMatchTheirRESTRoutes(t *testing.T) {
 func checkTwin(t *testing.T, what, perm, module string, twin mcpTwin, gates map[string]authzdoc.Gate) {
 	t.Helper()
 	if twin.everyone != "" {
-		if perm != "" || module != "" || len(twin.routes) > 0 {
-			t.Errorf("%s is recorded as open to every connection, but asks for %q in module %q", what, perm, module)
+		if perm != "" || module != "" || len(twin.routes) > 0 || len(twin.partial) > 0 {
+			t.Errorf("%s is recorded as open to every connection, but asks for %q or %v in module %q", what, perm, twin.partial, module)
 		}
 		return
 	}

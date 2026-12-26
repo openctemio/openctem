@@ -1109,6 +1109,7 @@
 /api/v1/mcp-access/requests/{id}/deny POST none: admin
 /api/v1/mcp-access/settings GET none: admin
 /api/v1/mcp-access/settings PUT none: admin
+/api/v1/mcp-access/skills GET none: browser
 /api/v1/me/2fa/replacement/complete POST none: account
 /api/v1/me/2fa/replacement/start POST none: account
 /api/v1/me/account DELETE none: account
