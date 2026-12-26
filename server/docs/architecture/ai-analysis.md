@@ -371,7 +371,7 @@ run).
 | summary, remediation steps, needs-info | a comment by the AI agent |
 | `true_positive` on a `new` finding | the move to `confirmed` when the use case is on auto-apply at or above its minimum confidence **and** the organization's switch and limits allow it ([ai-autonomy.md](ai-autonomy.md)); a comment otherwise |
 | a severity raise | a comment (a person decides) |
-| a severity downgrade | a severity request a person decides (never from a run a person started) |
+| a severity downgrade | a severity request a person decides (never from a run a person started). It must quote the code location or the platform's own answer "not reachable", whole. For a known exploited or reachable finding the request begins with that reason |
 | `likely_false_positive` | a false-positive request a person decides (never from a run a person started) |
 
 Lowering risk (false positive, a lower severity, duplicate, risk acceptance, closing) is never

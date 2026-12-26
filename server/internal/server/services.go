@@ -2338,6 +2338,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 			aibundle.NewBuilder(aiEgress), s.Audit, log)
 		s.AIMasking.SetConnections(aiSettings, repos.TenantAISettings)
 		s.AIMasking.SetEvidence(aievidence.NewService(repos.FindingEvidence, repos.TenantAISettings), repos.TenantAISettings)
+		s.AIMasking.SetKnownExploited(repos.ThreatIntel.KEV())
 		s.AIMasking.SetOwnNames(postgres.NewOwnNamesRepository(&postgres.DB{DB: deps.DB}))
 		if s.Tenant != nil {
 			s.AIMasking.SetLooseningNotifier(s.Tenant)

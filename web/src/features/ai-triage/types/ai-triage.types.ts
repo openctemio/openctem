@@ -64,6 +64,10 @@ export interface AITriageResult {
   errorCode?: string
   /** Why no request was filed from the result; the UI translates it. */
   notFiled?: string
+  /** Why a proposed lower severity waits for a person; the UI translates it. */
+  severityNeedsPerson?: string[]
+  /** The AI was asked before it got what the finding's page shows. */
+  olderInformation?: boolean
   /** One of three answers with its quotes; absent for older results. */
   answer?: CheckAnswer
   /** Rough seconds until the answer of a waiting run, once they are known. */

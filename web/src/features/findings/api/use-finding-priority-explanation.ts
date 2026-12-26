@@ -36,6 +36,8 @@ export interface PriorityFactors {
   validated_exploitable?: boolean
   is_reachable: boolean
   is_internet_accessible: boolean
+  /** Reachable, not reachable or not known, and why. */
+  internet_reach?: { state: 'reachable' | 'not_reachable' | 'unknown'; reasons?: string[] }
   is_network_accessible: boolean
   on_open_threat_path: boolean
   reachable_from_count: number

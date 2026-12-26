@@ -21,7 +21,7 @@ import (
 
 const aiUseCaseVerdictAndSeverity = `{"suggestions":[
  {"kind":"verdict","payload":{"verdict":"true_positive","reason":"Reproduced."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.title"}]},
- {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"false"}]}
+ {"kind":"severity","payload":{"severity":"low","reason":"Internal only."},"confidence":0.9,"evidence":[{"ref":"bundle:finding.internet_accessible","quote":"not reachable (the asset is marked private)"}]}
 ]}`
 
 func (h *aiExecHarness) findingRow(id string) (status, severity string, requests int) {

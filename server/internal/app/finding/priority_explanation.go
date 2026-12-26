@@ -82,12 +82,15 @@ type PriorityFactors struct {
 	OnOpenThreatPath       bool   `json:"on_open_threat_path"`
 	// ReachabilityUnknown: no exposure, attack-path, threat-path or scanner
 	// signal decided reachability, so the classifier treats it as unknown.
-	ReachabilityUnknown bool   `json:"reachability_unknown"`
-	ReachableFromCount  int    `json:"reachable_from_count"`
-	AssetCriticality    string `json:"asset_criticality,omitempty"`
-	AssetExposure       string `json:"asset_exposure,omitempty"`
-	AssetIsCrownJewel   bool   `json:"asset_is_crown_jewel"`
-	AssetUnowned        bool   `json:"asset_unowned"`
+	ReachabilityUnknown bool `json:"reachability_unknown"`
+	// InternetReach is the answer to give a person: reachable, not reachable or
+	// not known, and why. IsInternetAccessible is false in the last two.
+	InternetReach      vulnerability.InternetReach `json:"internet_reach"`
+	ReachableFromCount int                         `json:"reachable_from_count"`
+	AssetCriticality   string                      `json:"asset_criticality,omitempty"`
+	AssetExposure      string                      `json:"asset_exposure,omitempty"`
+	AssetIsCrownJewel  bool                        `json:"asset_is_crown_jewel"`
+	AssetUnowned       bool                        `json:"asset_unowned"`
 	// AttributionUnconfirmed is the asset's attribution state when it caps
 	// the class at P2 (needs_review, candidate, rejected); empty otherwise.
 	AttributionUnconfirmed string  `json:"attribution_unconfirmed,omitempty"`
@@ -176,6 +179,7 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 			IsNetworkAccessible:    pctx.IsNetworkAccessible,
 			OnOpenThreatPath:       pctx.OnOpenThreatPath,
 			ReachabilityUnknown:    pctx.ReachabilityUnknown,
+			InternetReach:          internetReach(f, a, pctx),
 			ReachableFromCount:     pctx.ReachableFromCount,
 			AssetCriticality:       pctx.AssetCriticality,
 			AssetExposure:          pctx.AssetExposure,
@@ -210,6 +214,22 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 		exp.Stale = exp.StoredClass != exp.ComputedClass
 	}
 	return exp, nil
+}
+
+// internetReach is the shared rule, with an attack path that was found since the
+// finding was last classified.
+func internetReach(f *vulnerability.Finding, a *asset.Asset, pctx vulnerability.PriorityContext) vulnerability.InternetReach {
+	var out vulnerability.InternetReach
+	if a == nil {
+		out = vulnerability.InternetReachOf(f, "", false)
+	} else {
+		out = vulnerability.InternetReachOf(f, a.Exposure(), a.IsInternetAccessible())
+	}
+	if pctx.IsInternetAccessible && out.State != vulnerability.InternetReachable {
+		out = vulnerability.InternetReach{State: vulnerability.InternetReachable,
+			Reasons: []vulnerability.InternetReachReason{vulnerability.ReachEntryPoint}, EntryPoints: max(pctx.ReachableFromCount, 1)}
+	}
+	return out
 }
 
 // classifyWithRules applies tenant override rules (first match wins) then the

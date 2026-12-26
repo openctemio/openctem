@@ -41,6 +41,8 @@ type Asset struct {
 	Criticality string
 	Environment string
 	Exposure    string
+	// Reached: a source reached the asset from the internet.
+	Reached     bool
 	Identifiers []string
 }
 
@@ -49,6 +51,9 @@ type Input struct {
 	TenantID shared.ID
 	Finding  *vulnerability.Finding
 	Asset    *Asset // optional
+	// Ransomware: the catalog of known exploited vulnerabilities says that
+	// ransomware uses this one. False: not known.
+	Ransomware bool
 	// Ceiling is the use case's data class ceiling.
 	Ceiling aipolicy.Class
 	// Policy is the organization's masking policy for internal data.
@@ -376,28 +381,15 @@ func candidates(in Input, words aievidence.Words) []candidate {
 	add(aipolicy.FieldFindingSnippet, codesecret.Mask(f.Snippet(), f.FilePath()), true, true)
 	add(aipolicy.FieldFindingMessage, words.Message, true, true)
 	add(aipolicy.FieldFindingAdvice, words.Advice, true, true)
-	add(aipolicy.FieldFindingExposure, strconv.FormatBool(f.IsInternetAccessible()), false, false)
 	add(aipolicy.FieldFindingDataExposure, string(f.DataExposureRisk()), false, false)
 	add(aipolicy.FieldFindingCompliance, strings.Join(f.ComplianceImpact(), ", "), true, false)
-	if f.IsInKEV() {
-		add(aipolicy.FieldFindingKEV, "true", false, false)
-	}
-	if e := f.EPSSScore(); e != nil {
-		add(aipolicy.FieldFindingEPSS, strconv.FormatFloat(*e, 'f', 4, 64), false, false)
-	}
-	if pc := f.PriorityClass(); pc != nil {
-		v := string(*pc)
-		if r := f.PriorityClassReason(); r != "" {
-			v += " (" + r + ")"
-		}
-		add(aipolicy.FieldFindingPriority, v, false, true)
+	for _, known := range Facts(f, in.Asset, in.Ransomware) {
+		add(known.Field, known.Value, known.Written, known.Written)
 	}
 	if a := in.Asset; a != nil {
 		add(aipolicy.FieldAssetName, a.Name, true, true)
 		add(aipolicy.FieldAssetType, a.Type, false, false)
-		add(aipolicy.FieldAssetCriticality, a.Criticality, false, false)
 		add(aipolicy.FieldAssetEnvironment, a.Environment, true, true)
-		add(aipolicy.FieldAssetExposure, a.Exposure, false, false)
 	}
 	return c
 }
