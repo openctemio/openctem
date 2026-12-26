@@ -29,6 +29,7 @@ import {
   PageHeader,
   PageStack,
 } from '@/features/shared'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -119,26 +120,32 @@ function useColumns(onOpen: (row: ExposureChain) => void): ColumnDef<ExposureCha
           </HintText>
         ),
         enableSorting: false,
-        meta: { kind: 'text', label: findings },
-        cell: ({ row: { original: r } }) => (
-          <span className="flex items-center gap-2 whitespace-nowrap">
-            {r.kevCount > 0 && (
-              <KevBadge
-                title={kevHint}
-                label={t('components.kev.count', 'KEV {count}', {
-                  count: formatNumber(r.kevCount),
-                })}
-              />
-            )}
-            {r.criticalCount > 0 && (
-              <SeverityBadge severity="critical">
-                {t('prioritization.attackPaths.criticalCount', '{n} critical', {
-                  n: formatNumber(r.criticalCount),
-                })}
-              </SeverityBadge>
-            )}
-          </span>
-        ),
+        meta: { kind: 'signals', label: findings, width: 240 },
+        cell: ({ row: { original: r } }) => {
+          const kev = t('components.kev.count', 'KEV {count}', { count: formatNumber(r.kevCount) })
+          const critical = t('prioritization.attackPaths.criticalCount', '{n} critical', {
+            n: formatNumber(r.criticalCount),
+          })
+          return (
+            <ChipList
+              label={findings}
+              items={[
+                ...(r.kevCount > 0
+                  ? [{ key: 'kev', text: kev, node: <KevBadge title={kevHint} label={kev} /> }]
+                  : []),
+                ...(r.criticalCount > 0
+                  ? [
+                      {
+                        key: 'critical',
+                        text: critical,
+                        node: <SeverityBadge severity="critical">{critical}</SeverityBadge>,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )
+        },
       },
     ]
   }, [t, labels, onOpen])
