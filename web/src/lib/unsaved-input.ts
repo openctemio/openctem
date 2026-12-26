@@ -90,6 +90,18 @@ export function watchUnsavedInput(): () => void {
   }
 }
 
+/**
+ * For a dialog that saves a field and stays open, on success only: `sent`, the
+ * text as it went out, is the field's new starting value. Text typed while the
+ * request ran differs from it and still counts. A password field is left alone:
+ * its value is never kept here, so clear it after the save.
+ */
+export function markSaved(field: Element | null, sent: string): void {
+  if (field instanceof HTMLInputElement && field.type === 'password') return
+  const known = touched.find((t) => t.field === field)
+  if (known) known.before = sent
+}
+
 /** For a form that knows it has changes a field does not show. */
 export function holdUnsaved(): () => void {
   let held = true
