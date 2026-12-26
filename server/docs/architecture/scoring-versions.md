@@ -356,6 +356,13 @@ that the model has not ranked (`Claim` marks it). When a finding cannot be
 ranked, the summary goes out an hour after the last count. A later pass opens
 it again only when it moved something.
 
+A change sends an organization at most two summaries (`MaxSummaries`): the
+first, and one with the new totals when more moved after it. The second closes
+the change: `Claim` takes it off the assets that are still queued for it, so a
+finding that becomes P0 from then on sends its own message, within the flood
+guard. A finding that is never ranked therefore cannot hold messages back. Due
+dates of a new model keep counting from the day of the change.
+
 Recomputes for other reasons (new findings, intel, asset context, controls)
 keep their per-finding events and the priority flood guard.
 

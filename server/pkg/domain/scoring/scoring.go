@@ -96,7 +96,15 @@ type QueueItem struct {
 type ModelChange struct {
 	ID int64
 	At time.Time
+	// Closed: its last summary is sent (MaxSummaries). Deadlines still count
+	// from At, but a move is announced like on any other day.
+	Closed bool
 }
+
+// MaxSummaries bounds the summaries of one scoring change to one organization:
+// the first, and one more when findings moved after it. Without an end a
+// finding that is never ranked would hold back single messages for ever.
+const MaxSummaries = 2
 
 type modelChangeKey struct{}
 

@@ -113,7 +113,8 @@ var beforeModelSQL = vulnerability.OpenStatusSQL("f.status") + `
 // over a big inventory) cannot starve the others. SKIP LOCKED keeps two
 // replicas from claiming the same asset. A claimed row is deleted: a pass
 // that crashes is healed by the reconcile (the findings keep a stale
-// version).
+// version). A scoring change whose last summary is sent is taken off the item
+// (Closed on a model): what still moves is announced on its own.
 func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]scoring.QueueItem, error) {
 	if limit <= 0 {
 		return nil, nil
@@ -141,11 +142,15 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			WHERE q.asset_id = due.asset_id
 			RETURNING q.tenant_id, q.asset_id, q.reason, q.scoring_change_id, q.enqueued_at
 		)
-		SELECT q.tenant_id, q.asset_id, q.reason, q.scoring_change_id, q.enqueued_at, c.id, c.created_at
+		SELECT q.tenant_id, q.asset_id, q.reason,
+			CASE WHEN qi.summaries_sent >= $4 THEN NULL ELSE q.scoring_change_id END,
+			q.enqueued_at, c.id, c.created_at, COALESCE(ci.summaries_sent >= $4, false)
 		FROM claimed q
 		LEFT JOIN scoring_changes c ON c.kind = 'finding_priority' AND c.source = 'platform_model' AND c.model_version = $3
-			AND EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.asset_id = q.asset_id AND ` + beforeModelSQL + `)`
-	rows, err := r.db.QueryContext(ctx, q, limit, perTenant, scoring.PriorityModelVersion)
+			AND EXISTS (SELECT 1 FROM findings f WHERE f.tenant_id = q.tenant_id AND f.asset_id = q.asset_id AND ` + beforeModelSQL + `)
+		LEFT JOIN scoring_change_impacts qi ON qi.tenant_id = q.tenant_id AND qi.scoring_change_id = q.scoring_change_id
+		LEFT JOIN scoring_change_impacts ci ON ci.tenant_id = q.tenant_id AND ci.scoring_change_id = c.id`
+	rows, err := r.db.QueryContext(ctx, q, limit, perTenant, scoring.PriorityModelVersion, scoring.MaxSummaries)
 	if err != nil {
 		return nil, fmt.Errorf("claim finding priority queue: %w", err)
 	}
@@ -158,8 +163,9 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			at               time.Time
 			model            sql.NullInt64
 			modelAt          sql.NullTime
+			closed           bool
 		)
-		if err := rows.Scan(&tid, &aid, &reason, &change, &at, &model, &modelAt); err != nil {
+		if err := rows.Scan(&tid, &aid, &reason, &change, &at, &model, &modelAt, &closed); err != nil {
 			return nil, fmt.Errorf("scan finding priority queue: %w", err)
 		}
 		tenantID, err := shared.IDFromString(tid)
@@ -176,7 +182,7 @@ func (r *ScoringRepository) Claim(ctx context.Context, limit, perTenant int) ([]
 			it.ScoringChangeID = &v
 		}
 		if model.Valid {
-			it.Model = &scoring.ModelChange{ID: model.Int64, At: modelAt.Time}
+			it.Model = &scoring.ModelChange{ID: model.Int64, At: modelAt.Time, Closed: closed}
 		}
 		items = append(items, it)
 	}
@@ -371,7 +377,8 @@ func (r *ScoringRepository) RecordImpact(ctx context.Context, tenantID shared.ID
 // moved something re-opens it with its new counts (RecordImpact clears
 // notified_at). The summary of a new priority model also waits for findings
 // that a worker holds or nothing has queued yet, so there is one; an hour
-// after the last count it goes out without the rest.
+// after the last count it goes out without the rest. After MaxSummaries the
+// change is closed (Claim).
 func (r *ScoringRepository) ClaimDrainedSummaries(ctx context.Context, limit int, send scoring.SummarySender) (int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -414,7 +421,8 @@ func (r *ScoringRepository) ClaimDrainedSummaries(ctx context.Context, limit int
 				}
 			}
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE scoring_change_impacts SET notified_at = now()
+				UPDATE scoring_change_impacts SET notified_at = now(),
+					summaries_sent = summaries_sent + CASE WHEN findings_changed + deadlines_tightened > 0 THEN 1 ELSE 0 END
 				WHERE tenant_id = $1 AND scoring_change_id = $2`, s.TenantID.String(), s.ChangeID); err != nil {
 				return fmt.Errorf("mark scoring change summary notified: %w", err)
 			}

@@ -2,7 +2,17 @@
 -- links to the list of exactly these (docs/architecture/scoring-versions.md,
 -- "No alert storms"). Written with the counts of scoring_change_impacts.
 --
--- Live impact: a new, empty table.
+-- A change sends at most two summaries to an organization; summaries_sent
+-- counts them.
+--
+-- Live impact: a new, empty table and a column with a constant default (no
+-- table rewrite).
+ALTER TABLE scoring_change_impacts
+    ADD COLUMN IF NOT EXISTS summaries_sent smallint NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN scoring_change_impacts.summaries_sent IS
+    'Summary notifications sent for this change; after the second one the change is closed.';
+
 CREATE TABLE IF NOT EXISTS scoring_change_p0_findings (
     tenant_id         uuid   NOT NULL,
     scoring_change_id bigint NOT NULL,

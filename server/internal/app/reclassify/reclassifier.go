@@ -185,7 +185,7 @@ func (r *Reclassifier) ProcessQueue(ctx context.Context, limit, perTenant int, s
 			}
 			break
 		}
-		if it.Model != nil {
+		if it.Model != nil && !it.Model.Closed {
 			// Whatever queued it, the new model is what this pass applies first.
 			it.ScoringChangeID = &it.Model.ID
 		}

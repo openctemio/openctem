@@ -576,7 +576,7 @@ func (s *PriorityClassificationService) publishIfChanged(
 	if previousClass != nil && *previousClass == c.Class {
 		return // no transition
 	}
-	if _, model := scoring.ModelChangeFrom(ctx); model {
+	if model, ok := scoring.ModelChangeFrom(ctx); ok && !model.Closed {
 		// A new platform model can move many findings to P0 at once: its one
 		// summary, critical then, stands for all of them.
 		return
