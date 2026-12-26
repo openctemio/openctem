@@ -60,8 +60,9 @@ before the window is first opened.
 
 ## Interface
 
-The assistant's button and window. Two curves join the motion tokens of the theme:
-`--ease-enter` for what arrives and `--ease-exit` for what leaves. A browser
+The assistant's button and window. Three curves join the motion tokens of the
+theme: `--ease-enter` for what arrives, `--ease-exit` for what leaves, and
+`--ease-sheet` for what slides in from an edge. A browser
 without entry transitions shows the window at once, as today.
 
 ## Out of scope

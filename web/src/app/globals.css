@@ -555,21 +555,21 @@
    keeps the sheet mounted until it is out. */
 [data-vaul-drawer].assistant-sheet[data-state] {
   animation: none !important;
-  transition: transform 320ms var(--ease-enter);
+  transition: transform 320ms var(--ease-sheet);
 }
 [data-slot='drawer-overlay'][data-state]:has(+ .assistant-sheet) {
   animation: none !important;
-  transition: opacity 320ms var(--ease-enter);
+  transition: opacity 320ms var(--ease-sheet);
 }
 [data-vaul-drawer].assistant-sheet[data-state='closed'] {
   animation: assistant-leaves 200ms !important;
   transform: translate3d(0, 100%, 0) !important;
-  transition: transform 200ms var(--ease-exit) !important;
+  transition: transform 200ms var(--ease-sheet) !important;
 }
 [data-slot='drawer-overlay'][data-state='closed']:has(+ .assistant-sheet) {
   animation: assistant-leaves 200ms !important;
   opacity: 0 !important;
-  transition: opacity 200ms var(--ease-exit) !important;
+  transition: opacity 200ms var(--ease-sheet) !important;
 }
 @starting-style {
   [data-vaul-drawer].assistant-sheet[data-state='open'] {
