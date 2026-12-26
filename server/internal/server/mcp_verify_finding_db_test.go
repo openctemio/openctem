@@ -232,10 +232,10 @@ func TestVerifyAFindingWithAnApplication(t *testing.T) {
 		id := r.findingAt("Admin page without a password", "https://"+host+"/admin")
 		got := app.tool("get_finding", map[string]any{"finding_id": id})
 		data, _ := got.fields["untrusted_data"].(map[string]any)
-		if got.failed || data["display_title"] != "Admin page without a password on https://"+host+"/admin" || data["asset_id"] != r.assetIn {
+		if got.failed || data["target"] != "https://"+host+"/admin" || data["target_protocol"] != "https" || data["asset_id"] != r.assetIn {
 			t.Fatalf("get_finding: %.600s", got.text)
 		}
-		if in := app.tool("check_scope", map[string]any{"target": "https://" + host + "/admin", "intensity": "active"}); in.str("decision") != "allowed" {
+		if in := app.tool("check_scope", map[string]any{"target": data["target"], "intensity": "active"}); in.str("decision") != "allowed" {
 			t.Errorf("in scope: %.400s", in.text)
 		}
 		if out := app.tool("check_scope", map[string]any{"target": "https://elsewhere.example.net/", "intensity": "active"}); out.str("decision") != "refused" {
