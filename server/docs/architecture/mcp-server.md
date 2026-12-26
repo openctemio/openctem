@@ -63,7 +63,7 @@ second call does it again); all `destructiveHint: false, openWorldHint: false`.
 | Tool | Permission | Returns |
 |---|---|---|
 | `list_findings` | `findings:read` | the findings list (GET /findings) as the caller: `severity`, `status`, `state`, `source`, `search`, `asset_id`, `cve`, `kev`, `min_epss`, `priority_class`, `sla_status`, `assignee` (`me` or a user id), `created_after/before`, `updated_after/before`, `out_of_scope` (`exclude` by default, `only`, `include`), `sort`, paged; parsed by the list's own parser (unknown values refused); `status_note` |
-| `get_finding` (`finding_id`) | `findings:read` | one finding |
+| `get_finding` (`finding_id`) | `findings:read` | one finding; `target` (where it can be tested) and `target_protocol` (`unknown` when the scanner named none), absent for a finding in code, for no single place on the network and for an address over 250 characters ([rules](../specs/verify-a-finding.md#the-target-field)) |
 | `finding_stats` | `findings:read` | totals by severity/status + KEV/EPSS/SLA rollups, over the findings list's compiled filter |
 | `list_active_cves` | `findings:read` | one row per CVE named on an open finding in scope, riskiest first (the vulnerabilities list read); `catalog_status` (`in catalog` / `not in catalog`), `open_kev_findings` per row and in total |
 | `explain_finding_priority` (`finding_id`) | `findings:read` | priority explanation (KEV/EPSS/reachability) |

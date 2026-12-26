@@ -180,8 +180,10 @@ func (h *MCPHandler) buildTools() []mcpTool {
 			call:         h.toolListFindings,
 		},
 		{
-			Name:         "get_finding",
-			Description:  "Get a single finding by its ID, scoped to this tenant." + mcpUntrustedHint,
+			Name: "get_finding",
+			Description: "Get a single finding by its ID, scoped to this tenant. target is where it can be tested " +
+				"(target_protocol: the scheme or the protocol the scanner named, unknown when it named none); no target " +
+				"when it is in code, not one place on the network, or too long to send whole: ask the person, do not guess." + mcpUntrustedHint,
 			InputSchema:  json.RawMessage(`{"type":"object","properties":{"finding_id":{"type":"string","format":"uuid","description":"finding UUID"}},"required":["finding_id"]}`),
 			RequiredPerm: string(permission.FindingsRead),
 			call:         h.toolGetFinding,
@@ -481,7 +483,15 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
 		return nil, err
 	}
-	return untrustedResult(toFindingDTO(f, h.findingAssetName(ctx, tenantID, f, nil)), map[string]any{"finding_id": id}), nil
+	a := h.findingAsset(ctx, tenantID, f)
+	name := ""
+	if a != nil {
+		name = a.Name()
+	}
+	return untrustedResult(struct {
+		mcpFindingDTO
+		mcpFindingTarget
+	}{toFindingDTO(f, name), toFindingTarget(f, a)}, map[string]any{"finding_id": id}), nil
 }
 
 // findingAssetName names f's asset for its display title. The person may read
@@ -491,21 +501,32 @@ func (h *MCPHandler) toolGetFinding(ctx context.Context, tenantID string, raw js
 // only, so call it for a finding the caller already read. cache (may be nil)
 // saves repeat lookups on a page; a failed read leaves the name out.
 func (h *MCPHandler) findingAssetName(ctx context.Context, tenantID string, f *vulnerability.Finding, cache map[string]string) string {
-	if h.assets == nil || f.AssetID().IsZero() {
-		return ""
-	}
 	id := f.AssetID().String()
 	if name, ok := cache[id]; ok {
 		return name
 	}
 	name := ""
-	if a, err := h.assets.GetAsset(ctx, tenantID, id); err == nil && a != nil {
+	if a := h.findingAsset(ctx, tenantID, f); a != nil {
 		name = a.Name()
 	}
 	if cache != nil {
 		cache[id] = name
 	}
 	return name
+}
+
+// findingAsset is f's asset, nil when it cannot be read. The rule of
+// findingAssetName holds: only its name, and what follows from its type for
+// the finding's target, may be shown.
+func (h *MCPHandler) findingAsset(ctx context.Context, tenantID string, f *vulnerability.Finding) *assetdom.Asset {
+	if h.assets == nil || f.AssetID().IsZero() {
+		return nil
+	}
+	a, err := h.assets.GetAsset(ctx, tenantID, f.AssetID().String())
+	if err != nil {
+		return nil
+	}
+	return a
 }
 
 func (h *MCPHandler) toolFindingStats(ctx context.Context, tenantID string, _ json.RawMessage) (any, error) {
