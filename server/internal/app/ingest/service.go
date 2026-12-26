@@ -13,7 +13,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/assetdiscovery"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
-	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetfreshness"
 	"github.com/openctemio/openctem/server/pkg/domain/assetresolution"
@@ -62,6 +61,8 @@ func normalizeDiscoverySource(s string) string {
 // This is the unified service that uses CTIS as the internal format.
 // Supported input formats: CTIS (native), SARIF (via SDK converter), Recon (via SDK converter).
 type Service struct {
+	// inBackground is what still runs after an ingest returned (background.go).
+	inBackground backgroundWork
 	// vaStore: network scanner evidence (va_evidence.go).
 	vaStore VAEvidenceStore
 	// scopeStage: the configured scope of connectors (source_scope.go).
@@ -1129,7 +1130,7 @@ func (s *Service) updateSensorStatsAsync(sensorID shared.ID, output *Output) {
 	if sensorID.IsZero() {
 		return
 	}
-	safego.Go(s.logger, "ingest:sensor-stats", func() {
+	s.background("ingest:sensor-stats", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
@@ -1295,7 +1296,7 @@ func (s *Service) createIngestAuditLog(ctx context.Context, agt *sensor.Sensor, 
 	// events. Detached from the request's deadline — the audit must outlive
 	// the request, and keeps its values (the label of an API key) — but
 	// capped so a stalled DB cannot pin the goroutine.
-	safego.Go(s.logger, "ingest:audit-log", func() {
+	s.background("ingest:audit-log", func() {
 		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 

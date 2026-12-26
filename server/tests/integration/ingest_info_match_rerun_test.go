@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/lib/pq"
 	"github.com/openctemio/ctis/v2"
@@ -263,6 +264,10 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 		if _, err := g.sendRich(j); err != nil {
 			t.Fatalf("run: %v", err)
 		}
+		// Audit events and the totals of the sensor are written beside the ingest.
+		if err := g.svc.WaitBackground(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		return g.footprint(tables, tn), [3]int32{n.discovered.Load(), n.exposed.Load(), n.findings.Load()}
 	}
 	clean, cleanCalls := run(nil, nil)
@@ -303,5 +308,50 @@ func TestInfoMatchRerun_LeavesWhatOneRunLeaves(t *testing.T) {
 	}
 	if after := g.footprint(tables, bystander); !maps.Equal(before, after) {
 		t.Errorf("another organization's rows changed: %s", fmt.Sprint(before, after))
+	}
+}
+
+// The process stops while the audit event of an ingest is being written: the
+// event is in the database afterwards.
+func TestIngestStop_AuditEventUnderWayIsWritten(t *testing.T) {
+	g, _ := newRerunRig(t, &flakyFindings{})
+	tn := g.newTenant("nuclei")
+	j := g.job(tn)
+	hold, err := g.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback() }()
+	if _, err := hold.ExecContext(t.Context(), `LOCK TABLE audit_logs IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.sendRich(j); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	events := func() (n int) {
+		if err := g.db.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE tenant_id = $1`, tn.tenant.String()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := events(); n != 0 {
+		t.Fatalf("%d events before the stop: the test holds nothing back", n)
+	}
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		g.svc.StopBackground(t.Context())
+	}()
+	select {
+	case <-stopped:
+		t.Fatal("the stop did not wait for the event")
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := hold.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	<-stopped
+	if n := events(); n == 0 {
+		t.Fatal("the event is lost")
 	}
 }
