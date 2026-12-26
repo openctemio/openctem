@@ -31,7 +31,6 @@ import { useSWRConfig } from 'swr'
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import {
-  AlertTriangle,
   FlaskConical,
   Info,
   LayoutGrid,
@@ -55,7 +54,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
 import {
@@ -97,6 +95,7 @@ import {
   ValidationEvidencePanel,
 } from '@/features/findings/components/detail'
 import { FromTaskCrumb } from '@/features/remediation-hub/components/from-task-crumb'
+import { FindingSlaLateBand } from '@/features/findings/components/detail/finding-sla-late-band'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { isLoadFailure } from '@/features/findings/components/detail/section-load-error'
 import { PentestDetailsTab } from '@/features/findings/components/detail/pentest-details-tab'
@@ -374,32 +373,7 @@ export default function FindingDetailPage() {
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
                 <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 <FindingKeptOpenBand findingId={finding.id} onEnded={() => mutateFinding()} />
-                {slaLate && (
-                  <DetailCallout
-                    tone="destructive"
-                    icon={AlertTriangle}
-                    title={
-                      slaDays !== null && slaDays < 0
-                        ? Math.abs(slaDays) === 1
-                          ? t('findings.detail.sla.overdueOne', 'SLA overdue by 1 day')
-                          : t('findings.detail.sla.overdueMany', 'SLA overdue by {n} days', {
-                              n: Math.abs(slaDays),
-                            })
-                        : t('findings.detail.sla.breached', 'SLA breached')
-                    }
-                  >
-                    {finding.priorityClass
-                      ? t(
-                          'findings.detail.sla.classPastDeadline',
-                          '{class} findings must be fixed within the SLA; this one is past its deadline.',
-                          { class: finding.priorityClass }
-                        )
-                      : t(
-                          'findings.detail.sla.pastDeadline',
-                          'This finding is past its remediation deadline.'
-                        )}
-                  </DetailCallout>
-                )}
+                {slaLate && <FindingSlaLateBand finding={finding} />}
                 <FindingTaskBand findingId={finding.id} />
               </div>
 

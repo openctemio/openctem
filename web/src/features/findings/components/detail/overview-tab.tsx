@@ -23,11 +23,12 @@
 import { CveLink } from '@/features/vulnerabilities/components/cve-link'
 import { isCveId } from '@/features/vulnerabilities/lib/vuln-page'
 import { FindingLastSeenIn } from '../receipt-summary'
-import { useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import Link from '@/components/link'
 import {
   ArrowUpRight,
   Bot,
+  ChevronRight,
   ExternalLink,
   FileText,
   Fingerprint,
@@ -346,14 +347,33 @@ export function FindingScannerOutput({ finding }: { finding: FindingDetail }) {
 /**
  * The scanner's output (Nessus plugin output, a tool's proof). Attacker-
  * influenced: shown through UntrustedTextBlock (escaped, never markup), with
- * when the latest sighting wrote it. Collapsed by default.
+ * when the latest sighting wrote it. Closed until asked for.
  */
 function ScannerOutputSection({ output }: { output: NonNullable<FindingDetail['scannerOutput']> }) {
   const { t, locale } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const outputId = useId()
   return (
     <DetailSection
       title={t('findings.overviewTab.scannerOutput', 'Scanner output')}
       icon={Terminal}
+      // On the title row, as the other sections' links: the output itself
+      // opens under the source line, at full width.
+      actions={
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={outputId}
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-touch-target"
+        >
+          <ChevronRight
+            className={cn('size-3 transition-transform', open && 'rotate-90')}
+            aria-hidden
+          />
+          {t('findings.overviewTab.showOutput', 'Show output')}
+        </button>
+      }
     >
       <p className="text-xs text-muted-foreground">
         {t('findings.overviewTab.printedProof', 'What the scanner printed as its proof')}
@@ -368,13 +388,13 @@ function ScannerOutputSection({ output }: { output: NonNullable<FindingDetail['s
         {output.truncated && <>, {t('findings.overviewTab.cutAt', 'cut at 64 KiB')}</>}.{' '}
         {t('findings.overviewTab.shownPlain', 'Shown as plain text.')}
       </p>
-      <DetailDisclosure summary={t('findings.overviewTab.showOutput', 'Show output')}>
+      <div id={outputId} hidden={!open}>
         <UntrustedTextBlock
           className="mt-2"
           text={output.text}
           label={t('findings.overviewTab.scannerOutput', 'Scanner output')}
         />
-      </DetailDisclosure>
+      </div>
     </DetailSection>
   )
 }
