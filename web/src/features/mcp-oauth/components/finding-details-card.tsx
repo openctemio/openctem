@@ -100,7 +100,7 @@ export function FindingDetailsCard({ policy, canEdit }: FindingDetailsCardProps)
         <p className="text-muted-foreground text-sm">
           {t(
             'mcp.details.warning',
-            'Not everything can be recognized, host names stay readable, and what was sent cannot be taken back.'
+            'Login data is removed first, but not everything can be recognized. Host names stay readable, and what was sent cannot be taken back.'
           )}
         </p>
       </ConfirmDialog>
