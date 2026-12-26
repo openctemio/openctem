@@ -2,31 +2,21 @@
 
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import { useTranslation } from '@/context/i18n-provider'
+import { slaCountdown, slaCountdownText } from '@/features/sla/lib/sla'
 import { useNow } from '@/hooks/use-now'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import type { AssistantCitation } from '../types'
 import { CitationLink } from './citation-link'
 
-const DAY = 86_400_000
-
-/** "2 days overdue" or "4 days left", from the record's own deadline. */
+/** The time left or past due, in the words of the findings list. */
 export function DueText({ due }: { due: string }) {
   const { t } = useTranslation()
-  const now = useNow(60_000)
-  const days = Math.ceil((Date.parse(due) - now) / DAY)
-  if (Number.isNaN(days)) return null
+  const c = slaCountdown(due, useNow(60_000))
+  if (!c) return null
   return (
-    <span className={cn('whitespace-nowrap', days <= 0 && 'text-destructive')}>
-      {days > 0
-        ? t('assistant.due.left', '{count, plural, one {# day left} other {# days left}}', {
-            count: days,
-          })
-        : days === 0
-          ? t('assistant.due.today', 'Due today')
-          : t('assistant.due.over', '{count, plural, one {# day overdue} other {# days overdue}}', {
-              count: -days,
-            })}
+    <span className={cn('whitespace-nowrap', c.overdue && 'text-destructive')}>
+      {slaCountdownText(c, t)}
     </span>
   )
 }

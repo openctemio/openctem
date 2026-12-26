@@ -198,7 +198,7 @@ export function Answer({
           {listed?.total && !listed.capped
             ? t(
                 'assistant.openListed',
-                '{count, plural, one {Open this finding} other {Open these # findings}} in the list',
+                '{count, plural, one {Open the finding} other {Open all # findings}} in the list',
                 { count: listed.total }
               )
             : t('assistant.openList', 'Open the list')}
