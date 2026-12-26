@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useSWRConfig } from 'swr'
 
@@ -43,6 +43,12 @@ const pick = (s: AssistantSettingsInput): AssistantSettingsInput => ({
   daily_limit: s.daily_limit,
 })
 
+/** The edits that differ from what is stored. */
+const changed = (edits: Partial<AssistantSettingsInput>, stored: AssistantSettingsInput) =>
+  Object.fromEntries(
+    Object.entries(edits).filter(([k, v]) => v !== stored[k as keyof AssistantSettingsInput])
+  ) as Partial<AssistantSettingsInput>
+
 /** Settings > AI > Assistant: whether members may ask, what is sent, how much. */
 export function AssistantSettingsCard({
   canEdit,
@@ -55,14 +61,12 @@ export function AssistantSettingsCard({
   const { t } = useTranslation()
   const { mutate: mutateKey } = useSWRConfig()
   const { data, error, mutate } = useAssistantSettings()
-  const [draft, setDraft] = useState<AssistantSettingsInput | null>(null)
+  // Only what the person changed: the rest follows the server, so a save does
+  // not undo what another administrator stored meanwhile.
+  const [edits, setEdits] = useState<Partial<AssistantSettingsInput>>({})
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    if (data) setDraft(pick(data))
-  }, [data])
-
-  if (!data || !draft) {
+  if (!data) {
     return (
       <Card id="ai-assistant">
         <CardContent className="py-6">
@@ -76,19 +80,24 @@ export function AssistantSettingsCard({
     )
   }
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(pick(data))
+  const draft = { ...pick(data), ...edits }
+  const dirty = Object.keys(changed(edits, data)).length > 0
   const valid = validSettings(draft)
   const disabled = !canEdit || saving
-  const set = (patch: Partial<AssistantSettingsInput>) => setDraft({ ...draft, ...patch })
+  const set = (patch: Partial<AssistantSettingsInput>) =>
+    setEdits(changed({ ...edits, ...patch }, data))
 
   const save = async () => {
     setSaving(true)
     try {
       await mutate(await saveAssistantSettings(draft), { revalidate: false })
-      await mutateKey(ASSISTANT_STATUS_URL)
+      setEdits({})
+      void mutateKey(ASSISTANT_STATUS_URL)
       toast.success(t('assistant.settings.saved', 'Saved'))
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err))
+      return false
     } finally {
       setSaving(false)
     }
@@ -242,11 +251,12 @@ export function AssistantSettingsCard({
 
         {canEdit && (
           <SettingsSaveBar
+            label={t('assistant.settings.title', 'Assistant')}
             dirty={dirty}
             saving={saving}
             saveDisabled={!valid}
-            onSave={() => void save()}
-            onDiscard={() => setDraft(pick(data))}
+            onSave={save}
+            onDiscard={() => setEdits({})}
           />
         )}
       </CardContent>
