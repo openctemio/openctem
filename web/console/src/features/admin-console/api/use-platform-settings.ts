@@ -9,6 +9,8 @@ import type {
   EmailRelayMode,
   EmailRelaySettings,
   FeedFreshnessLimits,
+  LeakedClearFields,
+  LeakedClearFieldsResult,
   LeakedSecretStorageSettings,
   OutboundConnectionsInput,
   OutboundConnectionsSettings,
@@ -61,6 +63,8 @@ export const useMFAFloor = () => useSWR<MFAFloorSettings>(MFA_FLOOR, adminFetche
 export const useEmailRelay = () => useSWR<EmailRelaySettings>(EMAIL_RELAY, adminFetcher)
 export const useLeakedSecretStorage = () =>
   useSWR<LeakedSecretStorageSettings>(LEAKED_SECRETS, adminFetcher)
+export const useLeakedClearFields = () =>
+  useSWR<LeakedClearFields>(`${LEAKED_SECRETS}/clear-fields`, adminFetcher)
 /** Any administrator may read it; pass false to skip the request. */
 export const useSecondApproval = (enabled = true) =>
   useSWR<SecondApprovalSettings>(enabled ? SECOND_APPROVAL : null, adminFetcher)
@@ -110,6 +114,14 @@ export function saveLeakedSecretStorage(input: {
   version: number
 }) {
   return adminFetch<LeakedSecretStorageSettings>(LEAKED_SECRETS, { method: 'PUT', body: input })
+}
+
+/** Super admin, fresh step-up, a confirmed backup and a reason. Safe to repeat. */
+export function encryptLeakedClearFields(input: { backup_made: boolean; reason: string }) {
+  return adminFetch<LeakedClearFieldsResult>(`${LEAKED_SECRETS}/encrypt`, {
+    method: 'POST',
+    body: input,
+  })
 }
 
 /**

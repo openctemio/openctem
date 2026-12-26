@@ -310,6 +310,28 @@ export function buildJobAttention(
   ]
 }
 
+/** Old leaked accounts that still hold fields in clear text: one line, one link. */
+export function buildLeakedFieldsAttention(
+  fields: { accounts: number } | undefined
+): AttentionItem[] {
+  if (!fields?.accounts) return []
+  return [
+    {
+      id: 'leaked-clear-fields',
+      severity: 'warning',
+      titleKey: 'admin.attention.leakedFields.title',
+      title: 'Old leaked accounts are not encrypted',
+      detailKey: 'admin.attention.leakedFields.detail',
+      detail:
+        '{count, plural, one {# account holds} other {# accounts hold}} extra fields in clear text in the database.',
+      vars: { count: fields.accounts },
+      href: '/system/leaked-credentials',
+      actionKey: 'admin.attention.inspect',
+      action: 'Inspect',
+    },
+  ]
+}
+
 /** The platform's vulnerability data is out of date: one line, one link. */
 export function buildFeedAttention(freshness: { stale: boolean } | undefined): AttentionItem[] {
   if (!freshness?.stale) return []

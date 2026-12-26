@@ -106,8 +106,8 @@ func (p *SecretProtector) OpenExtra(details map[string]any) (map[string]any, err
 			return nil, ErrSecretUnreadable
 		}
 	}
-	var extra map[string]any
-	if err := json.Unmarshal([]byte(plain), &extra); err != nil {
+	extra, err := decodeExtra(plain)
+	if err != nil {
 		return nil, ErrSecretUnreadable
 	}
 	return extra, nil

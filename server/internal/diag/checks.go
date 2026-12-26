@@ -668,6 +668,27 @@ func (d Deps) checkAuditChain(ctx context.Context) Check {
 	return c
 }
 
+// checkLeakedClearFields counts leaked accounts that an older version stored
+// with extra fields in clear text. Numbers only.
+func (d Deps) checkLeakedClearFields(ctx context.Context) Check {
+	c := Check{ID: "leaked_accounts.clear_fields", Name: "Leaked accounts", Status: StatusPass,
+		Summary: "No leaked account holds extra fields in clear text."}
+	err := d.readOnly(ctx, func(q Querier) error {
+		n, err := postgres.CountLeakedClearFields(ctx, q)
+		if err == nil && n.Accounts > 0 {
+			c.Status = StatusWarn
+			c.Summary = fmt.Sprintf("%d leaked accounts in %d organizations hold extra fields in clear text.", n.Accounts, n.Organizations)
+			c.Fix = "Make a backup, then encrypt them in the console: System > Leaked credentials."
+		}
+		return err
+	})
+	if err != nil {
+		c.Status, c.Detail = StatusInfo, err.Error()
+		c.Summary = "Leaked accounts were not checked for fields in clear text (the read failed or took longer than the time limit)."
+	}
+	return c
+}
+
 // safeName keeps a short configured name or version made of plain
 // characters; anything else is reported as "(name withheld)".
 func safeName(s string) string {

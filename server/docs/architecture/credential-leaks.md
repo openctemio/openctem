@@ -62,6 +62,30 @@ not named: messages to channels and the audit entries of the register say
 "Leaked credential" and link to it, and the attack surface change feed leaves
 the kind out.
 
+## Fields stored readable by an older version
+
+An older import kept every extra field readable, also one that held a password.
+No page or API shows them now, but the database and its backups hold them. The
+upgrade counts them and changes nothing: a line in the server log at start, the
+`doctor` command, and the console (Overview and **System > Leaked credentials**)
+give the number of accounts and organizations, never an account.
+
+There an administrator with `platform.settings.general.write` encrypts them:
+a fresh step-up, a confirmed backup and a reason. One press works in batches of
+200 for at most 10 seconds and says how many are left; pressing again goes on,
+and an encrypted account is not touched twice. Only the fields change and the
+row's "updated" time, not the state, first and last seen, or history of the leak. The audit entry holds numbers. Accounts
+whose encrypted part belongs to another key are left as they are and counted.
+
+The main leaked password is different: the server encrypts a value still stored
+readable by itself at every start, because it always knew that field to be a
+secret. The extra fields wait for an administrator: which of them hold a secret
+is decided by a list of harmless names.
+
+It cannot be undone, and an older version of the server does not show the
+fields afterwards. Backups made before still hold the clear text: delete them
+when they are no longer needed.
+
 ## Showing one value
 
 `POST /api/v1/credentials/{id}/reveal` shows the secret, or one hidden extra

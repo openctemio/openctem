@@ -40,6 +40,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/llm"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/admin"
+	"github.com/openctemio/openctem/server/pkg/domain/credential"
 	"github.com/openctemio/openctem/server/pkg/domain/platformsetting"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -774,6 +775,93 @@ func (h *AdminPlatformSettingsHandler) UpdateLeakedSecretStorage(w http.Response
 		return
 	}
 	writeJSON(w, http.StatusOK, h.leakedSecretStorageResponse(r.Context(), s))
+}
+
+// LeakedClearFieldsResponse counts leaked accounts with extra fields in clear
+// text, over all organizations. Numbers only.
+type LeakedClearFieldsResponse struct {
+	Accounts      int64 `json:"accounts"`
+	Organizations int64 `json:"organizations"`
+	// CanEncrypt is false while no platform key is configured.
+	CanEncrypt bool `json:"can_encrypt"`
+}
+
+// EncryptLeakedClearFieldsRequest starts one run.
+type EncryptLeakedClearFieldsRequest struct {
+	// BackupMade confirms that a backup of the database was made.
+	BackupMade bool   `json:"backup_made"`
+	Reason     string `json:"reason"`
+}
+
+// EncryptLeakedClearFieldsResponse is what one run did.
+type EncryptLeakedClearFieldsResponse struct {
+	Encrypted int `json:"encrypted"`
+	// Skipped accounts also hold fields encrypted with another key; they are
+	// unchanged.
+	Skipped int   `json:"skipped"`
+	Left    int64 `json:"left"`
+}
+
+func (h *AdminPlatformSettingsHandler) writeClearFieldsError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, consolesetting.ErrReasonRequired):
+		h.writeSettingError(w, "leaked accounts", err)
+	case errors.Is(err, leakedsecretpolicy.ErrBackupNotConfirmed):
+		apierror.WriteServiceError(w, h.logger, err, "")
+	case errors.Is(err, credential.ErrNoEncryptionKey):
+		apierror.Conflict("No encryption key is configured (APP_ENCRYPTION_KEY), so nothing was changed").WriteJSON(w)
+	case errors.Is(err, leakedsecretpolicy.ErrNoFieldStore):
+		apierror.ServiceUnavailable("Leaked accounts are not available on this server").WriteJSON(w)
+	default:
+		h.logger.Error("fields of leaked accounts", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("Leaked accounts could not be read or encrypted. Accounts already encrypted stay encrypted; try again").WriteJSON(w)
+	}
+}
+
+// GetLeakedClearFields counts leaked accounts with extra fields in clear text.
+// @Summary      Count leaked accounts with fields in clear text
+// @Description  Leaked accounts imported by an older version can hold extra fields that were stored readable. No page or API shows them; the database and its backups hold them. Returns numbers over all organizations and changes nothing. Any administrator.
+// @Tags         Admin System
+// @Produce      json
+// @Success      200  {object}  LeakedClearFieldsResponse
+// @Security     AdminAuth
+// @Router       /admin/settings/leaked-secret-storage/clear-fields [get]
+func (h *AdminPlatformSettingsHandler) GetLeakedClearFields(w http.ResponseWriter, r *http.Request) {
+	n, err := h.LeakedSecretStorage.ClearFields(r.Context())
+	if err != nil {
+		h.writeClearFieldsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, LeakedClearFieldsResponse{Accounts: n.Accounts, Organizations: n.Organizations, CanEncrypt: n.CanEncrypt})
+}
+
+// EncryptLeakedClearFields encrypts them.
+// @Summary      Encrypt fields in clear text of leaked accounts
+// @Description  Super admin with a fresh step-up, a reason and a confirmed backup. Encrypts the fields with the platform key, in batches, for at most 10 seconds; `left` says how many accounts remain, and the same request goes on. Repeating it is harmless. Audited critical, every administrator is told.
+// @Tags         Admin System
+// @Accept       json
+// @Produce      json
+// @Param        request  body      EncryptLeakedClearFieldsRequest  true  "Confirmation"
+// @Success      200  {object}  EncryptLeakedClearFieldsResponse
+// @Failure      400  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error
+// @Security     AdminAuth
+// @Router       /admin/settings/leaked-secret-storage/encrypt [post]
+func (h *AdminPlatformSettingsHandler) EncryptLeakedClearFields(w http.ResponseWriter, r *http.Request) {
+	actor := requireActor(w, r)
+	if actor == nil {
+		return
+	}
+	var req EncryptLeakedClearFieldsRequest
+	if !decodeSetting(w, r, &req) {
+		return
+	}
+	res, err := h.LeakedSecretStorage.EncryptClearFields(r.Context(), actor, req.BackupMade, req.Reason, middleware.ClientIP(r), r.UserAgent())
+	if err != nil {
+		h.writeClearFieldsError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, EncryptLeakedClearFieldsResponse{Encrypted: res.Encrypted, Skipped: res.Skipped, Left: res.Left})
 }
 
 // ---- Alert webhook ---------------------------------------------------------

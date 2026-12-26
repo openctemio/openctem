@@ -1074,6 +1074,21 @@ export interface LeakedSecretStorageSettings extends SettingChange {
   version: number
 }
 
+/** Old leaked accounts with extra fields in clear text, over all organizations. */
+export interface LeakedClearFields {
+  accounts: number
+  organizations: number
+  /** false while the server has no encryption key */
+  can_encrypt: boolean
+}
+
+/** What one run of the encryption did; `left` > 0: run it again. */
+export interface LeakedClearFieldsResult {
+  encrypted: number
+  skipped: number
+  left: number
+}
+
 /** One opened private range. */
 export interface PrivateRange {
   cidr: string

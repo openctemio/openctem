@@ -4,6 +4,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SettingsPage } from '@/features/shared'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { useLeakedSecretStorage } from '@console/features/admin-console/api/use-platform-settings'
+import { LeakedClearFieldsSection } from '@console/features/admin-console/components/leaked-clear-fields-section'
 import { LeakedSecretStorageForm } from '@console/features/admin-console/components/leaked-secret-storage-form'
 import { adminHas } from '@console/features/admin-console/types'
 
@@ -32,7 +33,14 @@ export default function LeakedCredentialsSettingsPage() {
       }
     >
       {data && (
-        <LeakedSecretStorageForm settings={data} canEdit={canEdit} onSaved={() => void mutate()} />
+        <>
+          <LeakedClearFieldsSection canEdit={canEdit} />
+          <LeakedSecretStorageForm
+            settings={data}
+            canEdit={canEdit}
+            onSaved={() => void mutate()}
+          />
+        </>
       )}
     </SettingsPage>
   )

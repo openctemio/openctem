@@ -238,7 +238,7 @@ func Run(ctx context.Context, d Deps) Report {
 	if dbUp.Status == StatusPass {
 		add(d.checkQueue(ctx)...)
 		add(d.checkSensors(ctx)...)
-		add(d.checkAuditChain(ctx))
+		add(d.checkAuditChain(ctx), d.checkLeakedClearFields(ctx))
 	}
 
 	for _, c := range r.Checks {

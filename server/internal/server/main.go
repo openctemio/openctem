@@ -711,6 +711,15 @@ func run() int {
 				log.Info("leaked credential fingerprints keyed per organization",
 					"rekeyed", rep.Rekeyed, "unrecomputable", rep.Unrecomputable)
 			}
+			// Extra fields that an older version stored readable are counted,
+			// never changed here: an administrator encrypts them.
+			clearFields, err := postgres.CountLeakedClearFields(ctx, db.DB)
+			if err != nil {
+				log.Warn("leaked accounts with fields in clear text could not be counted", "error", err)
+			} else if clearFields.Accounts > 0 {
+				log.Warn("leaked accounts hold extra fields in clear text; encrypt them in the console: System > Leaked credentials",
+					"accounts", clearFields.Accounts, "organizations", clearFields.Organizations)
+			}
 		}()
 
 		// Request/responses recorded before they went through the evidence
