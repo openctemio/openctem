@@ -160,7 +160,7 @@ export function ClientSetup({ endpoint, deviceUrl }: ClientSetupProps) {
     ),
     own: t(
       'mcp.setup.own.connect',
-      'Give this address to the MCP client of your framework. A person signs in once for the AI agent. For a job with nobody at the keyboard, use an API key from below and keep it in the secret store of the job.'
+      'Give this address to the MCP client of your framework. A person signs in once for the AI agent. For a job with nobody at the keyboard, use an API key from below, kept in its secret store.'
     ),
   }
 
