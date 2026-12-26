@@ -173,6 +173,25 @@ describe('assistant window', () => {
     window.removeEventListener('keydown', onKey)
   })
 
+  it('keeps the focus when the pressed control goes away, so Escape still closes it', async () => {
+    answering()
+    render(<Shell />)
+    const w = await openWindow()
+    const press = (name: string) => {
+      const button = within(w).getByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+    }
+    press('Conversations')
+    expect(w.contains(document.activeElement)).toBe(true)
+    press('Back')
+    expect(document.activeElement).toBe(box(w))
+    press('Why does this finding have its priority?')
+    expect(document.activeElement).toBe(box(w))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(theWindow()).toBeNull()
+  })
+
   it('does not take the focus from the page when the shortcut closes it', async () => {
     render(<Shell />)
     await openWindow()
