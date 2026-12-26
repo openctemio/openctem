@@ -143,13 +143,14 @@ func TestMCP_NoToolShowsWhatTheCallerMayNotSee(t *testing.T) {
 	assets := []string{r.assetIn, r.assetOut, private, programStep, target, farTarget}
 	campaigns := []string{r.campaign, other, red}
 	// A task and a request on the finding they see and on one they do not.
+	// The task is not the member's: its owner may read the findings of it.
 	request := func(finding string) string {
 		id := r.uid()
 		r.exec(`INSERT INTO finding_status_approvals (id, tenant_id, finding_id, requested_status, requested_by, justification, status)
 			VALUES ($1, $2, $3, 'false_positive', $4, 'words of a sweep request', 'pending')`, id, r.tenantA.String(), finding, r.userA.String())
 		return id
 	}
-	tasks := []string{r.seedTaskFor(r.findingIn, r.userA.String(), "task in the sweep"), r.seedTaskFor(r.findingOut, r.member.String(), "unseen-task-sweep")}
+	tasks := []string{r.seedTaskFor(r.findingIn, r.userA.String(), "task in the sweep"), r.seedTaskFor(r.findingOut, r.userA.String(), "unseen-task-sweep")}
 	requests := []string{request(r.findingIn), request(r.findingOut)}
 	secret["task on a finding out of scope"], secret["title of that task"] = tasks[1], "unseen-task-sweep"
 	secret["request on a finding out of scope"], secret["words of a request"] = requests[1], "words of a sweep request"
