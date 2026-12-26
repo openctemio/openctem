@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -305,6 +306,10 @@ func TestKnowledgeFiles_HiddenDraftNamesItsWriter(t *testing.T) {
 			t.Errorf("%s: %v, want the draft hidden", name, err)
 		}
 	}
+	// Its name is taken all the same (R8). The answer tells that and nothing more.
+	if _, err := f.svc.CreateFile(ctx, a, f.team.ID, "private NAME", "x", f.noAudit); err != kdom.ErrFileNameTaken { //nolint:errorlint // exactly this error, with nothing added
+		t.Fatalf("a name somebody else's draft has: %v", err)
+	}
 	// Members of the team, and the owner, open it.
 	f.join(f.approver)
 	owner := aiknowledge.Viewer{Actor: aiknowledge.Actor{TenantID: f.tA, UserID: f.person("Owner"), Owner: true}, Manage: true}
@@ -312,6 +317,67 @@ func TestKnowledgeFiles_HiddenDraftNamesItsWriter(t *testing.T) {
 		if x = f.get(v, d.FileID); x.DraftText != "private words" {
 			t.Fatalf("may open it: %+v", x)
 		}
+	}
+}
+
+// Scenario 28: a draft started after the check, by somebody whose drafts the
+// person may not open, is not deleted unseen.
+func TestKnowledgeFiles_DeletingSparesAnUnseenDraft(t *testing.T) {
+	f := newFilesFixture(t)
+	ctx := context.Background()
+	ha := f.person("Lê Hà")
+	file, _ := f.inUse(f.team.ID, "Payments hosts", "Payments hosts sit behind a WAF.")
+	for name, del := range map[string]func() error{
+		"file":   func() error { return f.svc.DeleteFile(ctx, f.actor(f.approver), file, f.noAudit) },
+		"folder": func() error { return f.svc.DeleteSource(ctx, f.actor(f.approver), f.team.ID, f.noAudit) },
+	} {
+		f.exec(`DELETE FROM ai_knowledge_drafts WHERE lineage_id = $1`, file.String())
+		// Lê Hà is saving: the folder is locked, her draft is not visible yet.
+		tx, err := f.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM ai_knowledge_sources WHERE id = $1 FOR UPDATE`, f.team.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO ai_knowledge_drafts (tenant_id, lineage_id, source_id, title, content_enc, bytes, authors, created_by, updated_by)
+			VALUES ($1, $2, $3, 'Private name', 'sealed', 6, ARRAY[$4]::uuid[], $4, $4)`,
+			f.tA.String(), file.String(), f.team.ID.String(), ha.String()); err != nil {
+			t.Fatal(err)
+		}
+		var pid int
+		if err := tx.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- del() }()
+		blocked := false
+		for range 200 {
+			if err := f.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE $1 = ANY(pg_blocking_pids(pid)))`, pid).Scan(&blocked); err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !blocked || !errors.Is(err, kdom.ErrDraftChanged) {
+			t.Errorf("%s: %v (waited for the lock: %v), want the draft changed", name, err, blocked)
+		}
+		if d, err := f.repo.GetDraft(ctx, f.tA, file); err != nil || d == nil {
+			t.Fatalf("%s: the unseen draft is gone: %v", name, err)
+		}
+		// With the draft there from the start, the answer says whom to ask.
+		wantErr(t, del(), aiknowledge.ErrDraftHidden)
+	}
+	// Somebody who may open it deletes the folder with everything in it.
+	f.join(f.approver)
+	if err := f.svc.DeleteSource(ctx, f.actor(f.approver), f.team.ID, f.noAudit); err != nil {
+		t.Fatal(err)
 	}
 }
 
