@@ -1794,8 +1794,12 @@ The shared pieces are in `src/features/shared/components/forms/`.
   `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
   value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
   (`placeholder-hints.test.ts`).
-- **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
-  `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
+- **Leaving with unsaved changes.** A dialog or sheet closed by Escape, a click outside or the X asks before
+  typed text is lost (`unsaved-guard`, built into `DialogContent` and `SheetContent`), and only then. Cancel is a
+  decision: it closes at once. A form that knows of changes no field shows (chips, a step out of sight, a draft)
+  passes `dirty` to `FormDialog`, or uses `useDiscardPrompt` with `guardUnsaved={false}` on the content: Keep
+  editing, Discard, and Keep as draft where the form keeps a draft. A search field in a dialog is
+  `type="search"` or `role="searchbox"`, so a search text never asks. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A
   settings form gets the same from `SettingsSaveBar`.
 

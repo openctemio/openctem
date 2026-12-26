@@ -821,7 +821,7 @@ export default function ScanWorkflowsPage() {
 
       {/* Create/Edit Workflow Sheet */}
       <Sheet open={isFormOpen} onOpenChange={(open) => !open && requestCloseForm()}>
-        <SheetContent className="w-full sm:max-w-xl lg:max-w-3xl">
+        <SheetContent guardUnsaved={false} className="w-full sm:max-w-xl lg:max-w-3xl">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <Workflow className="h-5 w-5" />

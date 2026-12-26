@@ -29,7 +29,7 @@ let holds = 0
 
 function fieldOf(target: EventTarget | null): Element | null {
   if (!(target instanceof Element)) return null
-  if (target.closest('[role="search"], [cmdk-input]')) return null
+  if (target.closest('[role="search"], [role="searchbox"], [cmdk-input]')) return null
   if (target instanceof HTMLInputElement) return NOT_INPUT.has(target.type) ? null : target
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return target
   return target.closest('[contenteditable="true"]')
@@ -98,6 +98,20 @@ export function holdUnsaved(): () => void {
     if (held) holds--
     held = false
   }
+}
+
+/**
+ * hasUnsavedInputIn is true while a field inside `root` that is on screen holds
+ * something other than before the person touched it. Asked before a dialog
+ * closes, so a field a script filled does not count: only one that was seen
+ * before its edit.
+ */
+export function hasUnsavedInputIn(root: Element | null): boolean {
+  if (!root) return false
+  return touched.some(
+    (t) =>
+      t.edited && t.before !== undefined && root.contains(t.field) && valueOf(t.field) !== t.before
+  )
 }
 
 /**
