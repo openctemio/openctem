@@ -5,7 +5,7 @@
  */
 import axe from 'axe-core'
 import { SWRConfig } from 'swr'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -283,6 +283,55 @@ describe('/attack-paths list: search and filter', () => {
     expect(screen.getByText('Showing the first 100 of 240')).toBeInTheDocument()
     expect(screen.queryByText(/most urgent first/)).toBeNull()
     expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search these 100')
+  })
+})
+
+describe('/attack-paths list: room for the columns', () => {
+  const PX_PER_CHAR = 7
+  const realWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  // jsdom has no layout: the frame is as wide as the table's on an 1100 px
+  // window, and a measured line is as wide as the text it shows.
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 776 })
+    const real = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      if (!this.parentElement?.hasAttribute('data-measure-columns')) return real.call(this)
+      const chars = Array.from(this.children, (line) => {
+        const shown = line.cloneNode(true) as Element
+        shown.querySelectorAll('.sr-only').forEach((el) => el.remove())
+        return shown.textContent?.length ?? 0
+      })
+      return new DOMRect(0, 0, Math.max(...chars) * PX_PER_CHAR, 20)
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    if (realWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', realWidth)
+    else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+  })
+
+  it('keeps the findings beside a long name and a long path on an 1100 px window', async () => {
+    const name = `${'a'.repeat(48)}.example.com`
+    expect(name).toHaveLength(60)
+    answer([
+      chain(
+        [
+          hop('a', 'vpn-gateway-01.example.com'),
+          hop('b', 'jump-host-01.example.com'),
+          hop('c', name),
+        ],
+        {
+          kev_count: 1101,
+          critical_count: 1237,
+        }
+      ),
+    ])
+    open()
+    await screen.findByRole('link', { name })
+    expect(screen.getByRole('columnheader', { name: /Findings/ })).toBeInTheDocument()
+    expect(rows()[0]).toHaveTextContent('1,237 critical')
   })
 })
 
