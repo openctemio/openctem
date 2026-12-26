@@ -159,17 +159,22 @@ export interface About {
   page: PageKey
   record?: AssistantPage
   filter?: PageFilter
+  /** The record's name as the page shows it. For the person only, never sent. */
+  name?: string
 }
+
+/** One record, wherever the person has it open. */
+export const aboutRecord = (record: AssistantPage): About => ({
+  place: `${record.type}/${record.id}`,
+  page: record.type,
+  record,
+})
 
 export function aboutOf(pathname: string, search: URLSearchParams): About {
   const record = pageOf(pathname, search)
+  if (record) return aboutRecord(record)
   const page = pageKeyOf(pathname, search)
-  return {
-    place: record ? `${record.type}/${record.id}` : pathname,
-    page,
-    record,
-    filter: pageFilterOf(page, search),
-  }
+  return { place: pathname, page, filter: pageFilterOf(page, search) }
 }
 
 /** Whether a page has anything that could go with a question. */

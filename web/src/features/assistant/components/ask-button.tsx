@@ -1,12 +1,12 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { MessageCircleQuestion } from 'lucide-react'
 
 import { CORNER_BUTTON, useCornerLift, useCornerRoom } from '@/components/ui/corner-clearance'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
+import { AskMark } from './ask-mark'
 import { useAssistant } from './assistant-provider'
 
 /**
@@ -66,7 +66,7 @@ function Corner({
         <Button
           ref={button}
           size="icon"
-          className="fixed right-4 z-40 size-11 rounded-full shadow-overlay print:hidden"
+          className="fixed right-4 z-40 size-12 rounded-full shadow-overlay print:hidden"
           style={{ bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${lift}px)` }}
           aria-label={label}
           aria-haspopup="dialog"
@@ -74,7 +74,7 @@ function Corner({
           data-slot="ask-button"
           onClick={onOpen}
         >
-          <MessageCircleQuestion className="size-5" aria-hidden />
+          <AskMark className="size-7" />
           {news && (
             <span
               aria-hidden

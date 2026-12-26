@@ -90,8 +90,10 @@ links to its sources, and never learns anything they could not open themselves.
   above it. Closing it keeps the conversation, the text being typed and an answer
   being written; the button shows when that answer is there. It stays open from
   page to page. Button and window rise above a bar at the bottom of the page that
-  they would touch, and toasts stand beside them. Without the right to it, or
-  while the organization has it off, there is no button and nothing is loaded.
+  they would touch, and toasts stand beside them. While AI or the assistant is
+  not set up, only an administrator who may set it up sees the button; it opens
+  the way to the settings. Everybody else, and everybody once an administrator
+  chose to leave it off, has no button, and nothing is loaded.
 
 **In the window**
 
@@ -104,7 +106,9 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
   the kind of page, the open record, or how many filters are used. The person
   can remove it. When the person moves to another record, the window keeps the
   one it was opened on and offers the new page with one button; opened again, it
-  starts with the page that is open then. Sent are the kind of page, a record's id, and filters whose
+  starts with the page that is open then. A finding, on its page and in its
+  drawer, offers "Ask about this", and the line then has its name, which is not
+  sent. Sent are the kind of page, a record's id, and filters whose
   value comes from a fixed set, an id, a number or a date, checked by the same
   parser as the list. Text the person typed into a search is not sent, and the
   line says so. Nothing shown on the page is ever sent.
@@ -220,7 +224,9 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     another tab, then the run ends and is stored as stopped.
 16. **Limit or budget reached** (R14). Then the question is refused with a
     reason and nothing is sent.
-17. **Off** (R13, R17). Then there is no button, and asking is refused.
+17. **Off** (R13, R17). Then asking is refused. There is no button for a member,
+    nor for an administrator after one chose off. While nobody chose yet, an
+    administrator has the button, and one step leads to the settings.
 18. **Offboarded** (R15). Then the person's conversations there are gone;
     another member's stay.
 19. **Secret in a question** (R7). Given a person who pastes a token into a
@@ -320,6 +326,9 @@ If one of these and R1 to R18 disagree, R1 to R18 win.
     lies above the window.
 52. **Nothing before it is opened** (R17). A page load makes no request for the
     assistant and loads none of its code.
+54. **Ask about this** (R21). Given a finding in the drawer of the list, when the
+    person presses "Ask about this", then the drawer closes and the window names
+    the finding; only its type and id are sent.
 
 ## Permissions and isolation
 

@@ -1,9 +1,10 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useAssistantStatus } from '../api/use-assistant'
-import type { AssistantStatus } from '../types'
+import { aboutRecord, type About } from '../lib/page-context'
+import type { AssistantPage, AssistantStatus } from '../types'
 
 interface AssistantContextValue {
   /** The person can reach the window: it answers, or says what is missing. */
@@ -11,6 +12,9 @@ interface AssistantContextValue {
   status: AssistantStatus | undefined
   open: boolean
   setOpen: (open: boolean) => void
+  /** The record a page asked about, new for every press. */
+  subject: About | null
+  askAbout: (about: About) => void
   /** What arrived while the window was closed; opening it clears this. */
   news: AssistantNews | null
   setNews: (news: AssistantNews | null) => void
@@ -23,6 +27,8 @@ const AssistantContext = createContext<AssistantContextValue>({
   status: undefined,
   open: false,
   setOpen: () => {},
+  subject: null,
+  askAbout: () => {},
   news: null,
   setNews: () => {},
 })
@@ -33,16 +39,41 @@ const underDialog = () =>
     '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
   )
 
+const CLOSING_MS = 600
+
+/**
+ * Runs once the menu or drawer the press came from is gone and has given its
+ * focus back, so the window keeps the focus it takes.
+ */
+function afterClosing(run: () => void) {
+  const until = performance.now() + CLOSING_MS
+  const look = () => {
+    const closing = document.querySelector('[role="dialog"][data-state], [role="menu"][data-state]')
+    if (closing && performance.now() < until) requestAnimationFrame(look)
+    else setTimeout(run, 0)
+  }
+  requestAnimationFrame(look)
+}
+
 /**
  * Whether the assistant's window is open, for its button, the command menu and
- * the window itself. An organization that has it off never sees it; one that has
- * it on without a working model gets a window that says so.
+ * the window itself. While it is not set up, only somebody who may set it up
+ * sees it, with the way to the settings.
  */
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const { data: status } = useAssistantStatus()
   const [wanted, setOpen] = useState(false)
   const available =
-    status?.enabled === true || status?.reason === 'no_model' || status?.reason === 'budget'
+    status?.enabled === true || status?.reason === 'budget' || status?.offer_setup === true
+  const [subject, setSubject] = useState<About | null>(null)
+  const askAbout = useCallback(
+    (about: About) =>
+      afterClosing(() => {
+        setSubject({ ...about })
+        setOpen(true)
+      }),
+    []
+  )
   const [news, setNews] = useState<AssistantNews | null>(null)
   const open = wanted && available
   // Seen as soon as the window shows (derived state, set during render).
@@ -66,10 +97,25 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   }, [available])
 
   const value = useMemo(
-    () => ({ available, status, open, setOpen, news, setNews }),
-    [available, status, open, news]
+    () => ({ available, status, open, setOpen, subject, askAbout, news, setNews }),
+    [available, status, open, subject, askAbout, news]
   )
   return <AssistantContext.Provider value={value}>{children}</AssistantContext.Provider>
 }
 
 export const useAssistant = () => useContext(AssistantContext)
+
+/**
+ * "Ask about this" for a page or drawer that shows one record: opens the window
+ * with that record. Undefined while nobody can ask. The name is only shown to
+ * the person; the type and the id are sent.
+ */
+export function useAskAbout(
+  type: AssistantPage['type'],
+  id: string | undefined,
+  name?: string
+): (() => void) | undefined {
+  const { status, askAbout } = useAssistant()
+  if (!id || status?.enabled !== true) return undefined
+  return () => askAbout({ ...aboutRecord({ type, id }), name })
+}

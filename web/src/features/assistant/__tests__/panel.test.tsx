@@ -114,15 +114,39 @@ describe('assistant panel', () => {
   })
   afterEach(() => vi.clearAllMocks())
 
-  it('has no button while the organization has it off', async () => {
+  it('has no button while an administrator chose to leave it off', async () => {
     show({ enabled: false, reason: 'assistant_off', can_configure: true })
     await waitFor(() => expect(get).toHaveBeenCalled())
     await act(async () => {})
     expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
   })
 
+  it.each(['no_model', 'ai_off', 'assistant_off'])(
+    'shows nothing to a member while it is not set up (%s)',
+    async (reason) => {
+      show({ enabled: false, reason, can_configure: false })
+      await waitFor(() => expect(get).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    }
+  )
+
+  it.each([
+    ['ai_off', 'AI is not set up yet', 'Set up AI', '/settings/ai'],
+    ['assistant_off', 'Nobody can ask yet', 'Open the settings', '/settings/ai?tab=assistant'],
+  ])(
+    'takes an administrator to the settings in one step (%s)',
+    async (reason, text, link, href) => {
+      show({ enabled: false, reason, can_configure: true, offer_setup: true })
+      const panel = await openPanel()
+      expect(panel.textContent).toContain(text)
+      expect(within(panel).getByRole('link', { name: link }).getAttribute('href')).toBe(href)
+      expect(within(panel).queryByRole('textbox')).toBeNull()
+    }
+  )
+
   it('says what is missing without a model, and offers the setting to who can change it', async () => {
-    show({ enabled: false, reason: 'no_model', can_configure: true })
+    show({ enabled: false, reason: 'no_model', can_configure: true, offer_setup: true })
     const panel = await openPanel()
     expect(panel.textContent).toContain('No AI model is set up')
     expect(within(panel).getByRole('link', { name: 'Set up AI' }).getAttribute('href')).toBe(
