@@ -276,7 +276,7 @@
   "common.permission.code.findings.credentials.write": "Handle leaked accounts",
   "common.permission.code.team.update": "Manage organization settings",
   "common.permission.opens.findings.credentials.read": "See which accounts were leaked, where and when. Passwords stay hidden.",
-  "common.permission.opens.findings.credentials.reveal": "Open the stored password of a leaked account, one at a time. Each time is written to the audit log.",
+  "common.permission.opens.findings.credentials.reveal": "Open the stored password of a leaked account, one at a time.",
   "common.permission.opens.findings.credentials.write": "Import leaked accounts, close them, reopen them.",
   "common.permission.thing.ai_knowledge": "AI knowledge",
   "common.permission.thing.ai_triage": "AI triage",

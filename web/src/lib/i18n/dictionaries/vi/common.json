@@ -276,7 +276,7 @@
   "common.permission.code.findings.credentials.write": "Xử lý tài khoản bị lộ",
   "common.permission.code.team.update": "Quản lý cài đặt tổ chức",
   "common.permission.opens.findings.credentials.read": "Xem tài khoản nào bị lộ, ở đâu và khi nào. Mật khẩu vẫn được ẩn.",
-  "common.permission.opens.findings.credentials.reveal": "Mở xem mật khẩu đã lưu của tài khoản bị lộ, mỗi lần một mật khẩu. Mỗi lần xem đều được ghi vào nhật ký kiểm toán.",
+  "common.permission.opens.findings.credentials.reveal": "Mở xem mật khẩu đã lưu của tài khoản bị lộ, mỗi lần một mật khẩu.",
   "common.permission.opens.findings.credentials.write": "Nhập, đóng và mở lại tài khoản bị lộ.",
   "common.permission.thing.ai_knowledge": "kiến thức AI",
   "common.permission.thing.ai_triage": "phân loại bằng AI",
